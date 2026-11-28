@@ -793,6 +793,12 @@ public class Revision20260909 : IRevision
                 MessageEvent.RequestRoomPropertySetMessageEvent,
                 new RequestRoomPropertySetMessageParser()
             },
+            // Build 116's By Room tab; the headers are the port's own.
+            { MessageEvent.RequestFurniByRoomMessageEvent, new RequestFurniByRoomMessageParser() },
+            {
+                MessageEvent.PickUpAllItemsFromRoomMessageEvent,
+                new PickUpAllItemsFromRoomMessageParser()
+            },
             #endregion
 
             #region Inventory Pets
@@ -2473,6 +2479,19 @@ public class Revision20260909 : IRevision
                 typeof(PostItPlacedEventMessageComposer),
                 new PostItPlacedEventMessageComposerSerializer(
                     MessageComposer.PostItPlacedMessageComposer
+                )
+            },
+            // Build 116's By Room tab; the headers are the port's own.
+            {
+                typeof(FurniByRoomInventoryEventMessageComposer),
+                new FurniByRoomInventoryEventMessageComposerSerializer(
+                    MessageComposer.FurniByRoomInventoryMessageComposer
+                )
+            },
+            {
+                typeof(PickUpAllItemsFromRoomResultEventMessageComposer),
+                new PickUpAllItemsFromRoomResultEventMessageComposerSerializer(
+                    MessageComposer.PickUpAllItemsFromRoomResultMessageComposer
                 )
             },
             #endregion

@@ -26,6 +26,11 @@ Rules for inventory sections, unseen items, badges and trading.
   for that list alone and never join the section, and their rooms come from
   `INavigatorService.GetRoomsByIdsAsync`, not from the room grains, which await the inventory
   when a pet is placed (`docs/client-features.md`).
+- The By Room tab (`InventoryFurniModule.GetRoomsAsync`) is the furni section's one read of
+  what stands in rooms: counts per room from the rows, and the rooms from the navigator, as the
+  pets tab does. Sending them home is the room's (`IRoomGrain.PickUpAllOwnedFromAfarAsync`), and
+  the inventory never awaits it: the room awaits the inventory when it hands the furni over, so
+  the handler asks the inventory's count first and then the room (`docs/client-features.md`).
 - Retiring a pet (`InventoryPetModule.RetireAsync`) charges `PetRetirementCreditsPrice` before it
   deletes, numbers the pet's movement after the charge's, and refunds when the delete fails.
 - Inventory items are built by `IInventoryFurnitureLoader` and nowhere else, so loaded, granted,

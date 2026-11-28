@@ -117,6 +117,33 @@ public sealed partial class RoomGrain
             }
         );
 
+    public Task<bool> PickUpAllOwnedFromAfarAsync(PlayerId ownerId, CancellationToken ct)
+    {
+        var ctx = ActionContext.CreateForPlayer(ownerId, RoomId);
+
+        return RunLoggedAsync(
+            ctx,
+            "pick up all their furni",
+            "from the inventory's By Room tab",
+            async () =>
+            {
+                // The owner may be anywhere, and nobody may be in this room: its furniture
+                // stands on its map.
+                await MapModule.EnsureMapBuiltAsync(ct);
+                await FurniModule.EnsureFurniLoadedAsync(ct);
+
+                await ActionModule.PickUpAllOwnedAsync(
+                    ctx,
+                    buildersClub: false,
+                    MovementCause.New(MovementCauses.ROOM_PICKALL_BY_ROOM, ownerId, RoomId.Value),
+                    ct
+                );
+
+                return true;
+            }
+        );
+    }
+
     public async Task<bool> UseItemByIdAsync(
         ActionContext ctx,
         RoomObjectId itemId,

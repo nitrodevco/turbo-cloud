@@ -164,7 +164,12 @@ public sealed class RoomFurnitureCustodyTests : IDisposable
         (
             await _room
                 .Harness.Module<RoomActionModule>()
-                .PickUpAllOwnedAsync(ActionContext.CreateForPlayer(OWNER, ROOM_A), false, Ct)
+                .PickUpAllOwnedAsync(
+                    ActionContext.CreateForPlayer(OWNER, ROOM_A),
+                    false,
+                    MovementCause.New(MovementCauses.ROOM_PICKALL, OWNER),
+                    Ct
+                )
         )
             .Should()
             .Be(count);

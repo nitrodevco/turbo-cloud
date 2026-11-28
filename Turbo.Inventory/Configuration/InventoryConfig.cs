@@ -25,6 +25,12 @@ public class InventoryConfig
     /// <summary>Pets per fragment of the pets tab.</summary>
     public int PetInventoryFragmentSize { get; init; } = 100;
 
+    /// <summary>
+    /// Rooms the By Room tab lists at most (client build 116): those holding the most of the
+    /// player's furniture. The client receives the list in one packet.
+    /// </summary>
+    public int FurniByRoomMaxRooms { get; init; } = 500;
+
     /// <summary>Badges per fragment of the badges tab.</summary>
     public int BadgeInventoryFragmentSize { get; init; } = 500;
 

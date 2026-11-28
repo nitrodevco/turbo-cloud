@@ -145,6 +145,15 @@ public partial interface IRoomGrain
     /// yet and the player is about to be told how much they stand to get back.
     /// </summary>
     public Task<int> GetItemCountByOwnerAsync(PlayerId ownerId, CancellationToken ct);
+
+    /// <summary>
+    /// Everything <paramref name="ownerId"/> owns standing in this room goes back to their
+    /// inventory, as <c>:pickall</c> sends it, for a player who need not be in the room (the
+    /// inventory's By Room tab, client build 116); borrowed and temporary furni stay. The room's
+    /// furni are loaded when they are not. False, logged, when that failed.
+    /// </summary>
+    public Task<bool> PickUpAllOwnedFromAfarAsync(PlayerId ownerId, CancellationToken ct);
+
     public Task<RoomItemSnapshot?> GetItemSnapshotByIdAsync(
         RoomObjectId itemId,
         CancellationToken ct

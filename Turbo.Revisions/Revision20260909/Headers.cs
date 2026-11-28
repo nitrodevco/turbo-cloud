@@ -374,6 +374,7 @@ internal static class MessageEvent
     public const int PetSelectedMessageEvent = 1497;
     public const int PhotoCompetitionMessageEvent = 3216;
     public const int PickIssuesMessageEvent = 3087;
+    public const int PickUpAllItemsFromRoomMessageEvent = 7721;
     public const int PickupObjectMessageEvent = 913;
     public const int PlaceBotMessageEvent = 853;
     public const int PlaceObjectMessageEvent = 575;
@@ -432,6 +433,7 @@ internal static class MessageEvent
     public const int RequestABadgeMessageEvent = 918;
     public const int RequestCameraConfigurationMessageEvent = 3483;
     public const int RequestFriendMessageEvent = 3498;
+    public const int RequestFurniByRoomMessageEvent = 7720;
     public const int RequestFurniInventoryMessageEvent = 281;
     public const int RequestFurniInventoryWhenNotInRoomMessageEvent = 3943;
     public const int RequestRoomPropertySetMessageEvent = 3645;
@@ -771,6 +773,7 @@ internal static class MessageComposer
     public const int FriendListUpdateMessageComposer = 2663;
     public const int FriendNotificationMessageComposer = 2242;
     public const int FriendRequestsMessageComposer = 310;
+    public const int FurniByRoomInventoryMessageComposer = 7720;
     public const int FurniListAddOrUpdateMessageComposer = 128;
     public const int FurniListInvalidateMessageComposer = 1640;
     public const int FurniListMessageComposer = 1049;
@@ -1006,6 +1009,7 @@ internal static class MessageComposer
     public const int PetStatusUpdateMessageComposer = 609;
     public const int PetSupplementedNotificationMessageComposer = 2201;
     public const int PhoneCollectionStateMessageComposer = 2151;
+    public const int PickUpAllItemsFromRoomResultMessageComposer = 7721;
     public const int PingMessageComposer = 2503;
     public const int PlayListMessageComposer = 1743;
     public const int PlayListSongAddedMessageComposer = 2292;

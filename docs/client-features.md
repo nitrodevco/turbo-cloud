@@ -208,6 +208,10 @@ newer-client packets:
 | 7702 | out | `PetRenameResultMessageComposer` | `int petId`, `bool success` |
 | 7710 | in | `RelinkTeleportMessage` | `int sourceItemId`, `int targetItemId` |
 | 7710 | out | `TeleportRelinkResultMessageComposer` | `short result`: 0 linked, 1 not (`TeleportRelinkResultType`) |
+| 7720 | in | `RequestFurniByRoomMessage` | none |
+| 7720 | out | `FurniByRoomInventoryEventMessageComposer` | `int count`, then each room: `int roomId`, `string roomName`, `string ownerName`, `int doorMode`, `int furniCount` |
+| 7721 | in | `PickUpAllItemsFromRoomMessage` | `int roomId` |
+| 7721 | out | `PickUpAllItemsFromRoomResultEventMessageComposer` | `int roomId`, `bool success` |
 
 - **Retirement** deletes a pet in the inventory for good (`IInventoryGrain.RetirePetAsync`, cause
   `pet.retire`). `Turbo:Inventory:PetRetirementCreditsPrice` (default 0) is charged first and given
@@ -236,6 +240,24 @@ newer-client packets:
   owner's friends walk in; anyone else is answered as a room that takes no visitors is
   (`CantConnect` with `NoEntry`, then `CloseConnection`), because the client asks nothing before
   it tries the door. The room stays listed in the navigator.
+- **The inventory's By Room tab** lists the rooms where the player's own furni stand and sends
+  all of them home from one. The client has the tab only when its configuration sets
+  `enable_furni_by_room_fetching`, asks for the list at most every 20 seconds and sorts it by
+  count itself. The list (`IInventoryGrain.GetFurnitureRoomsAsync`) is counted from the rows,
+  which placing and picking up write at once, so borrowed and temporary furni are not in it; it
+  holds the `Turbo:Inventory:FurniByRoomMaxRooms` rooms (default 500) with the most, and each
+  room's name, owner and door come from the navigator, which leaves out a room that no longer
+  exists. A room that hides its owner names none, except to the owner: the client tells "Your
+  rooms" from "Other rooms" by the name. Turbo has no frozen rooms, the client's door mode 6,
+  which refuses the pick-up before it is sent.
+- **"Pick up furni from here"** asks the rows first how many of the player's furni stand in the
+  room (`GetFurnitureCountInRoomAsync`), so a room id the client makes up loads no room. Then the
+  room sends them home as `:pickall` does (`IRoomGrain.PickUpAllOwnedFromAfarAsync`, cause
+  `room.pickall_by_room`), loading its furni when nobody is in it; borrowed and temporary furni
+  stay. The handler asks the inventory and then the room, because the room awaits the inventory
+  when it hands the furni over. The client waits 15 seconds for the answer: `success` is true once
+  nothing of the player's is left there (also when nothing was), false when the room failed, and
+  on success the client asks for its list again.
 
 ## Not client capabilities
 

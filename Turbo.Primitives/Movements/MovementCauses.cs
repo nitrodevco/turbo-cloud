@@ -83,6 +83,12 @@ public static class MovementCauses
     public const string ROOM_PLACE = "room.place";
     public const string ROOM_PICKUP = "room.pickup";
     public const string ROOM_PICKALL = "room.pickall";
+
+    /// <summary>
+    /// "Pick up furni from here" on the inventory's By Room tab: what <see cref="ROOM_PICKALL"/>
+    /// does, asked from the inventory, wherever the player is.
+    /// </summary>
+    public const string ROOM_PICKALL_BY_ROOM = "room.pickall_by_room";
     public const string ROOM_EJECTALL = "room.ejectall";
     public const string ROOM_DELETE = "room.delete";
     public const string ROOM_FLOORPLAN = "room.floorplan";

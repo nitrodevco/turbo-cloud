@@ -7,6 +7,7 @@ using Turbo.Primitives.Inventory.Snapshots;
 using Turbo.Primitives.Movements;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Snapshots.Furniture;
 
@@ -226,4 +227,14 @@ public partial interface IInventoryGrain
     /// by a chest or jukebox alike. Counted from the rows, which every change writes through.
     /// </summary>
     public Task<int> GetOwnedFurnitureCountAsync(CancellationToken ct);
+
+    /// <summary>
+    /// The rooms where the player's own furni stand, with how many stand in each, most first and
+    /// as many as the hotel lists (<c>Turbo:Inventory:FurniByRoomMaxRooms</c>): the inventory's
+    /// By Room tab (client build 116). Counted from the rows; the rooms are the navigator's.
+    /// </summary>
+    public Task<ImmutableArray<FurnitureRoomSnapshot>> GetFurnitureRoomsAsync(CancellationToken ct);
+
+    /// <summary>How many of the player's own furni stand in the room, counted from the rows.</summary>
+    public Task<int> GetFurnitureCountInRoomAsync(RoomId roomId, CancellationToken ct);
 }

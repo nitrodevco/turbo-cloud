@@ -191,6 +191,8 @@ interface [GrainInterfaceType("Turbo.Primitives.Inventory.Grains.IInventoryGrain
   3B1FBB26: GetAllItemSnapshotsAsync(System.Threading.CancellationToken) -> Task<System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Inventory.Snapshots.FurnitureItemSnapshot>>
   FB8EABCA: GetAllPetSnapshotsAsync(System.Threading.CancellationToken) -> Task<System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Pets.Snapshots.PetSnapshot>>
   B916659F: GetBotSnapshotAsync(int, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Bots.Snapshots.BotSnapshot?>
+  1E3EE433: GetFurnitureCountInRoomAsync(Turbo.Primitives.Rooms.RoomId, System.Threading.CancellationToken) -> Task<int>
+  B699DF92: GetFurnitureRoomsAsync(System.Threading.CancellationToken) -> Task<System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Inventory.Snapshots.FurnitureRoomSnapshot>>
   93437806: GetItemSnapshotAsync(Turbo.Primitives.Rooms.Object.RoomObjectId, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Inventory.Snapshots.FurnitureItemSnapshot?>
   0FAD35D9: GetItemSnapshotsAsync(System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Rooms.Object.RoomObjectId>, System.Threading.CancellationToken) -> Task<System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Inventory.Snapshots.FurnitureItemSnapshot>>
   36AFAD07: GetOwnedFurnitureCountAsync(System.Threading.CancellationToken) -> Task<int>
@@ -626,6 +628,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Rooms.Grains.IRoomGrain")] Turbo
   6A78629F: OrderBotAsync(int, Turbo.Primitives.Bots.BotOrder, System.Threading.CancellationToken) -> Task<bool>
   25E77423: PassHandItemAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task<bool>
   8133AFC8: PassHandItemToPetAsync(Turbo.Primitives.Action.ActionContext, int, System.Threading.CancellationToken) -> Task<bool>
+  07D93C5E: PickUpAllOwnedFromAfarAsync(Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task<bool>
   67C120C8: PickupBotAsync(Turbo.Primitives.Action.ActionContext, int, System.Threading.CancellationToken) -> Task<bool>
   DE37E1DD: PickupPetAsync(Turbo.Primitives.Action.ActionContext, int, System.Threading.CancellationToken) -> Task<bool>
   2C94B437: PlaceBotAsync(Turbo.Primitives.Action.ActionContext, int, int, int, System.Threading.CancellationToken) -> Task<bool>

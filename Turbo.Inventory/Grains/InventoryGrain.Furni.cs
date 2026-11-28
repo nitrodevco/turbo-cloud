@@ -5,6 +5,7 @@ using Turbo.Primitives.Inventory.Snapshots;
 using Turbo.Primitives.Movements;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Snapshots.Furniture;
 
@@ -28,6 +29,13 @@ internal sealed partial class InventoryGrain
 
     public Task<int> GetOwnedFurnitureCountAsync(CancellationToken ct) =>
         FurniModule.CountOwnedAsync(ct);
+
+    public Task<ImmutableArray<FurnitureRoomSnapshot>> GetFurnitureRoomsAsync(
+        CancellationToken ct
+    ) => FurniModule.GetRoomsAsync(ct);
+
+    public Task<int> GetFurnitureCountInRoomAsync(RoomId roomId, CancellationToken ct) =>
+        FurniModule.CountInRoomAsync(roomId, ct);
 
     public async Task<bool> AddFurnitureFromRoomItemSnapshotAsync(
         RoomItemSnapshot snapshot,

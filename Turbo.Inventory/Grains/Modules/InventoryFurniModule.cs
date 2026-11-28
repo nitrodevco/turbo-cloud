@@ -26,6 +26,7 @@ using Turbo.Primitives.Movements;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Snapshots.Furniture;
 
@@ -128,6 +129,73 @@ internal sealed partial class InventoryFurniModule(
         return await dbCtx
             .Furnitures.AsNoTracking()
             .CountAsync(x => x.PlayerEntityId == PlayerId.Value, ct);
+    }
+
+    /// <summary>
+    /// The rooms where the player's own furni stand, with how many stand in each, most first and
+    /// at most <c>FurniByRoomMaxRooms</c> (the By Room tab). Counted from the rows, which placing
+    /// and picking up write at once; borrowed and temporary furni have none. The rooms come from
+    /// the navigator, which leaves out a room that no longer exists.
+    /// </summary>
+    public async Task<ImmutableArray<FurnitureRoomSnapshot>> GetRoomsAsync(CancellationToken ct)
+    {
+        await using var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct);
+
+        var counts = await dbCtx
+            .Furnitures.AsNoTracking()
+            .Where(x => x.PlayerEntityId == PlayerId.Value && x.RoomEntityId != null)
+            .GroupBy(x => x.RoomEntityId!.Value)
+            .Select(x => new { RoomId = x.Key, Count = x.Count() })
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.RoomId)
+            .Take(Config.FurniByRoomMaxRooms)
+            .ToListAsync(ct);
+
+        if (counts.Count == 0)
+            return [];
+
+        var rooms = await Navigator.GetRoomsByIdsAsync(
+            [.. counts.Select(x => RoomId.Parse(x.RoomId))],
+            ct
+        );
+
+        return
+        [
+            .. counts
+                .Where(x => rooms.ContainsKey(RoomId.Parse(x.RoomId)))
+                .Select(x =>
+                {
+                    var room = rooms[RoomId.Parse(x.RoomId)];
+
+                    return new FurnitureRoomSnapshot
+                    {
+                        RoomId = room.RoomId,
+                        RoomName = room.Name,
+                        OwnerName =
+                            room.HideOwner && room.OwnerId != PlayerId
+                                ? string.Empty
+                                : room.OwnerName,
+                        DoorMode = room.ListedDoorMode,
+                        FurnitureCount = x.Count,
+                    };
+                }),
+        ];
+    }
+
+    /// <summary>
+    /// How many of the player's own furni stand in <paramref name="roomId"/>, from the rows: a
+    /// cheap check before a room is asked (and loaded) to send them back.
+    /// </summary>
+    public async Task<int> CountInRoomAsync(RoomId roomId, CancellationToken ct)
+    {
+        await using var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct);
+
+        return await dbCtx
+            .Furnitures.AsNoTracking()
+            .CountAsync(
+                x => x.PlayerEntityId == PlayerId.Value && x.RoomEntityId == roomId.Value,
+                ct
+            );
     }
 
     /// <summary>

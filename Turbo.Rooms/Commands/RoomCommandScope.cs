@@ -8,6 +8,7 @@ using Turbo.Primitives.Action;
 using Turbo.Primitives.Commands;
 using Turbo.Primitives.Messages.Outgoing.Notifications;
 using Turbo.Primitives.Messages.Outgoing.Room.Engine;
+using Turbo.Primitives.Movements;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players.Notifications;
 using Turbo.Primitives.Rooms.Enums;
@@ -163,7 +164,12 @@ internal sealed class RoomCommandScope(RoomGrain roomGrain, ActionContext action
         roomGrain.ModerationModule.SetRoomMutedBySystemAsync(muted, ct);
 
     public Task<int> PickUpAllOwnedAsync(bool buildersClub, CancellationToken ct) =>
-        roomGrain.ActionModule.PickUpAllOwnedAsync(action, buildersClub, ct);
+        roomGrain.ActionModule.PickUpAllOwnedAsync(
+            action,
+            buildersClub,
+            MovementCause.New(MovementCauses.ROOM_PICKALL, action.PlayerId),
+            ct
+        );
 
     public Task<int?> EjectAllAsync(CancellationToken ct) =>
         roomGrain.ActionModule.EjectAllAsync(action, ct);

@@ -36,7 +36,7 @@ internal sealed partial class InventoryGrain : Grain, IInventoryGrain
     internal readonly InventoryConfig _inventoryConfig;
     internal readonly IGrainFactory _grainFactory;
     internal readonly IWordFilter _wordFilter;
-    private readonly INavigatorService _navigatorService;
+    internal readonly INavigatorService _navigatorService;
     private readonly ILogger<IInventoryGrain> _logger;
     internal readonly IAchievementFactRecorder _achievementFacts;
     internal readonly IAssetMovementRecorder _movements;

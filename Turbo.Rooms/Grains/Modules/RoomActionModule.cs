@@ -180,14 +180,16 @@ public sealed partial class RoomActionModule(RoomGrain roomGrain) : RoomGrainCom
     }
 
     /// <summary>
-    /// <c>:pickall</c> and <c>:pickallbc</c>: every furni the player owns in the room goes back
-    /// to them at once, their own furni to their inventory or, for <c>:pickallbc</c>, their
-    /// borrowed furni to the club. Anybody's own furni is theirs to take back, as one at a time.
-    /// Returns how many left the room.
+    /// <c>:pickall</c>, <c>:pickallbc</c> and the inventory's By Room tab: every furni the player
+    /// owns in the room goes back to them at once, their own furni to their inventory or, for
+    /// <c>:pickallbc</c>, their borrowed furni to the club. Anybody's own furni is theirs to take
+    /// back, as one at a time, whether or not they are in the room. Returns how many left the room.
     /// </summary>
+    /// <param name="cause">Why they leave; written with their movements into the inventory.</param>
     public async Task<int> PickUpAllOwnedAsync(
         ActionContext ctx,
         bool buildersClub,
+        MovementCause cause,
         CancellationToken ct
     )
     {
@@ -197,11 +199,7 @@ public sealed partial class RoomActionModule(RoomGrain roomGrain) : RoomGrainCom
             )
             .ToList();
 
-        await ReturnItemsToOwnersAsync(
-            items,
-            MovementCause.New(MovementCauses.ROOM_PICKALL, ctx.PlayerId),
-            ct
-        );
+        await ReturnItemsToOwnersAsync(items, cause, ct);
 
         return items.Count;
     }
