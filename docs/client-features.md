@@ -274,6 +274,7 @@ newer-client packets:
 | 7743 | out | `PrivateMarketplaceBuyResultMessageComposer` | `int result` (1 bought, 2 gone, 4 short of credits), `int offerId` |
 | 7744 | in | `CancelPrivateMarketplaceOfferMessage` | `int offerId` |
 | 7744 | out | `PrivateMarketplaceCancelResultMessageComposer` | `int count`, `count` times `int offerId`, `bool success` |
+| 7750 | in | `TurnToMessage` | `int x`, `int y` |
 
 - **Retirement** deletes a pet in the inventory for good (`IInventoryGrain.RetirePetAsync`, cause
   `pet.retire`). `Turbo:Inventory:PetRetirementCreditsPrice` (default 0) is charged first and given
@@ -340,6 +341,22 @@ newer-client packets:
   when it hands the furni over. The client waits 15 seconds for the answer: `success` is true once
   nothing of the player's is left there (also when nothing was), false when the room failed, and
   on success the client asks for its list again.
+- **Drag to turn**: a player presses on their own avatar, holds and drags it round; letting go
+  sends the tile next to the avatar in the direction the client shows (7750). The room turns the
+  avatar whole, head and body, where a look (`LookToMessage`, a click on a tile) turns only the
+  head for a target ahead or one octant off (`IRoomGrain.TurnToAsync`). A floor sitter keeps a
+  look's rule: a diagonal turns the head onto it and the body to the straight direction clockwise
+  of it. A walking avatar is not turned; one held by a seat or bed, or lying down, is not turned
+  either, but its update is sent all the same, as it is for every turn: the client drew the turn
+  before it sent it, and the update turns its drawing back where the room did not turn the
+  avatar. The target may lie off the map, for an avatar at the edge turning outwards.
+- **The sit status says whether the sitter may stand up**, which every client reads and build 116
+  needs: `sit 0.55 1` on the floor, `sit 0.55 0` on a seat (Habbo's: `/sit 1.2 0/` on a seat). The
+  client calls the last token `canStandUp`: it shows the own avatar menu's Stand button and lets
+  build 116 drag only a floor sitter round. Turbo wrote the height alone, so a floor sitter had no
+  Stand button and stood up only by walking.
+- **The furni area menu** (a right click on the room lists the furni under the cursor, to select
+  one) is the client's alone: it sends nothing new.
 
 ## Not client capabilities
 

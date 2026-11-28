@@ -98,7 +98,20 @@ public abstract class RoomAvatar<TSelf, TLogic, TContext>
         MarkDirty();
     }
 
-    public virtual void Sit(bool flag = true, Altitude? height = null, Rotation? rot = null)
+    /// <summary>
+    /// Sits the avatar down, or stands it up with <paramref name="flag"/> false. The status
+    /// carries the height and whether the sitter may stand up where it is, as Habbo writes it:
+    /// <c>sit 0.55 1</c> on the floor, <c>sit 0.55 0</c> on a seat (official captures
+    /// <c>/wf/sit 0.55 0/</c> and <c>/sit 1.2 0/</c> on seats). The client reads the last as
+    /// <c>canStandUp</c>: it shows the own avatar menu's Stand button (Flash
+    /// <c>OwnAvatarMenuView.as:205</c>), and build 116 lets only a floor sitter be dragged round.
+    /// </summary>
+    public virtual void Sit(
+        bool flag = true,
+        Altitude? height = null,
+        Rotation? rot = null,
+        bool canStandUp = true
+    )
     {
         var finalHeight = height ?? Altitude.FromValue(0.5);
 
@@ -113,7 +126,10 @@ public abstract class RoomAvatar<TSelf, TLogic, TContext>
             rot ??= Rotation;
 
             SetRotation(rot.Value.ToSitRotation());
-            AddStatus(AvatarStatusType.Sit, finalHeight.ToStatusString());
+            AddStatus(
+                AvatarStatusType.Sit,
+                $"{finalHeight.ToStatusString()} {(canStandUp ? 1 : 0)}"
+            );
         }
         else
         {

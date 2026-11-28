@@ -67,8 +67,12 @@ public sealed class RoomPetAvatar : RoomAvatar<IRoomPet, IRoomPetLogic, IRoomPet
     /// the posture's height, and the base's default of 0.5 is a person's seat on the floor; a pet
     /// given it hovered half a tile up. A seat or a nest still passes its own height.
     /// </summary>
-    public override void Sit(bool flag = true, Altitude? height = null, Rotation? rot = null) =>
-        base.Sit(flag, height ?? Altitude.Zero, rot);
+    public override void Sit(
+        bool flag = true,
+        Altitude? height = null,
+        Rotation? rot = null,
+        bool canStandUp = true
+    ) => base.Sit(flag, height ?? Altitude.Zero, rot, canStandUp);
 
     /// <summary>Lies on whatever it stands on, as <see cref="Sit"/>.</summary>
     public override void Lay(bool flag = true, Altitude? height = null, Rotation? rot = null) =>

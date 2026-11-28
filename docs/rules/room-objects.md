@@ -299,6 +299,14 @@ plugin authors.
   or either adjacent octant.** Ignore speakers outside that range and on the same tile.
   AS3's avatar renderer accepts the server's head direction; apply this rule in the chat
   system, not as a global clamp that changes explicit direction updates or pet behavior.
+- **A change the client draws before it asks is answered with the avatar's update, whatever
+  came of it.** Build 116's drag to turn shows the avatar turned before it sends `TurnTo`; a
+  refusal that changed nothing and sent nothing left the drawing turned for good, so
+  `TurnToAsync` marks the avatar dirty on every outcome but a walk, which sends its own updates.
+- **A sit on a seat passes `canStandUp: false`.** The sit status's last token is the client's
+  `canStandUp` (`sit 0.55 1` on the floor, `sit 0.55 0` on a seat): it shows the own avatar
+  menu's Stand button and lets build 116 drag a floor sitter round. Turbo wrote the height
+  alone, which left every floor sitter without a Stand button.
 - **Where people come in is `RoomMapModule.EntryX` / `EntryY`, never the model's `DoorX` /
   `DoorY`.** It is the model's door, or the open tile nearest it when a model row puts its door
   off the map or on a hole. The spawn, the entry tile and camera the client is told

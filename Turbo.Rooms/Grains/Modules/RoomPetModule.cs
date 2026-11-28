@@ -774,7 +774,7 @@ public sealed partial class RoomPetModule(RoomGrain roomGrain) : RoomGrainCompon
         }
 
         if (!pet.HasStatus(AvatarStatusType.Sit))
-            pet.Sit(true, Config.PetSeatHeight, seat.Rotation);
+            pet.Sit(true, Config.PetSeatHeight, seat.Rotation, canStandUp: false);
     }
 
     /// <summary>The context-menu flags the client keys its buttons on.</summary>

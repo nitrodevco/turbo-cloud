@@ -364,7 +364,17 @@ public sealed partial class RoomGrain
         int targetY,
         CancellationToken ct
     ) =>
-        RunLoggedAsync(ctx, "turn towards", (targetX, targetY), () =>
+        RunLoggedAsync(ctx, "look towards", (targetX, targetY), () =>
             AvatarModule.LookToAsync(ctx, targetX, targetY, ct)
+        );
+
+    public Task<bool> TurnToAsync(
+        ActionContext ctx,
+        int targetX,
+        int targetY,
+        CancellationToken ct
+    ) =>
+        RunLoggedAsync(ctx, "turn towards", (targetX, targetY), () =>
+            AvatarModule.TurnToAsync(ctx, targetX, targetY, ct)
         );
 }

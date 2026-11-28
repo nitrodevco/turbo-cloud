@@ -125,7 +125,17 @@ public interface IRoomAvatar : IRoomObject
     public void SetFrozen(bool isFrozen, bool thawsOnTeleport = false);
     public void SetBodyRotation(Rotation rot);
     public void SetHeadRotation(Rotation rot);
-    public void Sit(bool flag = true, Altitude? height = null, Rotation? rot = null);
+
+    /// <summary>
+    /// Sits down, or stands up with <paramref name="flag"/> false. <paramref name="canStandUp"/>
+    /// is false on a seat, which holds the sitter: the client then offers no Stand.
+    /// </summary>
+    public void Sit(
+        bool flag = true,
+        Altitude? height = null,
+        Rotation? rot = null,
+        bool canStandUp = true
+    );
     public void Lay(bool flag = true, Altitude? height = null, Rotation? rot = null);
 
     public void AddStatus(AvatarStatusType type, string value);

@@ -82,15 +82,16 @@ public sealed class RoomPetTests
     }
 
     [Theory]
-    [InlineData("sit", "sit")]
-    [InlineData("lay", "lay")]
+    [InlineData("sit", "/sit 0.0 1/")]
+    [InlineData("lay", "/lay 0.0/")]
     public async Task APetToldToSitOrLie_DoesSoOnTheFloor_NotAboveIt(string word, string status)
     {
         await PlaceAsync();
 
         await SayAsync($"Rex {word}");
 
-        PetSnapshot().Status.Should().Contain($"/{status} 0.0/");
+        // A sit on the floor also says it may stand up there, as a player's does.
+        PetSnapshot().Status.Should().Contain(status);
     }
 
     [Fact]

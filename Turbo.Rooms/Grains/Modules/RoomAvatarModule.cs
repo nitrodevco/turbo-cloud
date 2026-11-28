@@ -1360,28 +1360,60 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
 
     public Task<bool> LookToAsync(ActionContext ctx, int targetX, int targetY, CancellationToken ct)
     {
-        if (!MapModule.InBounds(targetX, targetY) || !TryGetPlayer(ctx.PlayerId, out var avatar))
+        if (!MapModule.InBounds(targetX, targetY))
             return Task.FromResult(false);
+
+        return Task.FromResult(TurnTowards(ctx, targetX, targetY, headFirst: true));
+    }
+
+    /// <summary>
+    /// Turns the player's avatar whole to face a tile: build 116's drag to turn, which sends the
+    /// tile next to the avatar in the direction it was dragged round to. The target may lie off
+    /// the map, an avatar at the edge turning outwards; only its direction counts.
+    /// </summary>
+    public Task<bool> TurnToAsync(
+        ActionContext ctx,
+        int targetX,
+        int targetY,
+        CancellationToken ct
+    ) => Task.FromResult(TurnTowards(ctx, targetX, targetY, headFirst: false));
+
+    /// <summary>
+    /// Turns the avatar towards a tile. With <paramref name="headFirst"/> a target ahead or one
+    /// octant either side turns the head only (a look); without, the whole avatar turns (a turn).
+    /// </summary>
+    private bool TurnTowards(ActionContext ctx, int targetX, int targetY, bool headFirst)
+    {
+        if (!TryGetPlayer(ctx.PlayerId, out var avatar))
+            return false;
 
         // Turning mid-walk would fight the next step's rotation; the walk already faces its path.
         if (avatar.IsWalking || (avatar.X == targetX && avatar.Y == targetY))
-            return Task.FromResult(false);
+            return false;
 
         var rotation = RotationExtensions.FromPoints(avatar.X, avatar.Y, targetX, targetY);
 
         // Official client capture: an avatar sitting or lying on a seat or bed turns neither head
         // nor body, but the room still gets its unchanged update when the target lies elsewhere.
-        if (IsHeldByFurni(avatar))
+        // A turn is only asked for by a client that already drew the avatar turned (the drag's
+        // preview), so its update always goes, and turns the drawing back.
+        if (IsHeldByFurni(avatar) || (!headFirst && avatar.HasStatus(AvatarStatusType.Lay)))
         {
-            if (rotation != avatar.HeadRotation)
+            if (!headFirst || rotation != avatar.HeadRotation)
                 avatar.MarkDirty();
+
+            return headFirst;
         }
+
         // A target ahead or one octant either side turns the head only, the body stays; past the
         // head's reach the avatar turns whole, one sitting on the floor too (its sit is kept).
-        else if (
-            rotation == avatar.Rotation
-            || rotation == avatar.Rotation.Rotate(-1)
-            || rotation == avatar.Rotation.Rotate(1)
+        if (
+            headFirst
+            && (
+                rotation == avatar.Rotation
+                || rotation == avatar.Rotation.Rotate(-1)
+                || rotation == avatar.Rotation.Rotate(1)
+            )
         )
             avatar.SetHeadRotation(rotation);
         // A floor sitter's body only faces a straight direction: past the head's reach to a
@@ -1402,7 +1434,12 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
         avatar.HeadRevertAtMs =
             avatar.HeadRotation == avatar.Rotation ? 0 : NowMs() + RoomConfig.LookToRevertMs;
 
-        return Task.FromResult(true);
+        // The drag's preview drew the body on the diagonal too; the update that turns it back
+        // goes even when the head and body ended where they were.
+        if (!headFirst)
+            avatar.MarkDirty();
+
+        return true;
     }
 
     /// <summary>Whether the avatar sits or lies on a seat or bed, which holds it still.</summary>

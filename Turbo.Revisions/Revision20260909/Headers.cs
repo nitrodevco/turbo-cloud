@@ -523,6 +523,7 @@ internal static class MessageEvent
     public const int ToggleStaffPickMessageEvent = 1675;
     public const int TriggerHabbiconMessageEvent = 1358;
     public const int TryPhoneNumberMessageEvent = 3079;
+    public const int TurnToMessageEvent = 7750;
     public const int UnacceptTradingMessageEvent = 1324;
     public const int UnbanUserFromRoomMessageEvent = 3989;
     public const int UnblockGroupMemberMessageEvent = 2564;

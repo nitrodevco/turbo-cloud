@@ -51,10 +51,20 @@ public sealed partial class RoomMapModule
                     if (pet.HasStatus(AvatarStatusType.Lay))
                         canLay = true;
                     else if (!pet.HasStatus(AvatarStatusType.Sit))
-                        pet.Sit(true, _roomGrain._petConfig.PetSeatHeight, floorItem.Rotation);
+                        pet.Sit(
+                            true,
+                            _roomGrain._petConfig.PetSeatHeight,
+                            floorItem.Rotation,
+                            canStandUp: false
+                        );
                 }
                 else if (canSit)
-                    avatar.Sit(true, floorItem.Logic.GetPostureOffset(), floorItem.Rotation);
+                    avatar.Sit(
+                        true,
+                        floorItem.Logic.GetPostureOffset(),
+                        floorItem.Rotation,
+                        canStandUp: false
+                    );
                 else if (canLay)
                     avatar.Lay(true, floorItem.Logic.GetPostureOffset(), floorItem.Rotation);
 

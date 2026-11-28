@@ -1223,6 +1223,7 @@ public class Revision20260909 : IRevision
             { MessageEvent.PassCarryItemMessageEvent, new PassCarryItemMessageParser() },
             { MessageEvent.PassCarryItemToPetMessageEvent, new PassCarryItemToPetMessageParser() },
             { MessageEvent.SignMessageEvent, new SignMessageParser() },
+            { MessageEvent.TurnToMessageEvent, new TurnToMessageParser() },
             #endregion
 
             #region Room Bots

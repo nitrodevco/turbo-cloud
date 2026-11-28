@@ -58,6 +58,17 @@ public partial interface IRoomGrain
         CancellationToken ct
     );
 
+    /// <summary>
+    /// Turns the player's avatar whole, head and body, to face a tile (build 116's drag to turn).
+    /// False for an avatar walking, or held by a seat or lying down.
+    /// </summary>
+    public Task<bool> TurnToAsync(
+        ActionContext ctx,
+        int targetX,
+        int targetY,
+        CancellationToken ct
+    );
+
     /// <summary>Hands the carried item to an adjacent player.</summary>
     public Task<bool> PassHandItemAsync(ActionContext ctx, PlayerId targetId, CancellationToken ct);
     public Task<bool> DropHandItemAsync(ActionContext ctx, CancellationToken ct);
