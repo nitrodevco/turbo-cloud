@@ -304,7 +304,10 @@ out. The rules are the ones the client's avatar editor offers clothing by:
 - A piece must be offered (`selectable`), for the wearer's gender (`U` is anyone's), and within
   their club level. A member wears at the level the client is told: VIP.
 - A piece **sold** (`sellable`) is worn only by players who own it (`player_figure_sets`). The
-  client is sent what a player owns at login and whenever it changes.
+  client is sent what a player owns at login and whenever it changes. A row also keeps the
+  number and series size of the limited clothing furni the piece was bound from, 0 for any
+  other; that is shown in rooms ([avatar_collectibles](client-features.md#avatar_collectibles))
+  and plays no part in what may be worn.
 - A colour must be offered and within their club level. A piece takes no more colours than its
   parts have layers, and none when it takes no colour.
 - Each kind is worn at most once. A kind the figure data makes mandatory for the wearer's gender

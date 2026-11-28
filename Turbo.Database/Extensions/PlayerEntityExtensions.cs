@@ -1,13 +1,14 @@
 using System;
 using Turbo.Database.Entities.Catalog;
 using Turbo.Database.Entities.Players;
+using Turbo.Primitives.Figures.Snapshots;
 using Turbo.Primitives.Players.Snapshots;
 using Turbo.Primitives.Players.Snapshots.Wardrobe;
 using Turbo.Primitives.Players.Wallet;
 
 namespace Turbo.Database.Extensions;
 
-/// <summary>Rows a player owns (wardrobe, wallet, subscriptions) and the currency types the wallet is keyed by.</summary>
+/// <summary>Rows a player owns (wardrobe, clothing, wallet, subscriptions) and the currency types the wallet is keyed by.</summary>
 public static class PlayerEntityExtensions
 {
     public static OutfitDataSnapshot ToSnapshot(this PlayerOutfitEntity entity) =>
@@ -16,6 +17,14 @@ public static class PlayerEntityExtensions
             SlotId = entity.SlotId,
             Figure = entity.Figure,
             Gender = entity.Gender,
+        };
+
+    public static PlayerFigureSetSnapshot ToSnapshot(this PlayerFigureSetEntity entity) =>
+        new()
+        {
+            SetId = entity.SetId,
+            SerialNumber = entity.SerialNumber,
+            SeriesSize = entity.SeriesSize,
         };
 
     /// <param name="kind">The currency the row's type id stands for, resolved by the caller.</param>

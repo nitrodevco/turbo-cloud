@@ -32,8 +32,17 @@ public sealed class RoomLoads(int width = 8, int height = 8, WiredConfig? wiredC
     public WiredRoom? Room { get; private set; }
 
     /// <summary>A floor furni row: in the room from its next load.</summary>
-    public void AddFloorItem(int id, int x, int y, string logicName, int totalStates = 2) =>
-        _rows[id] = new Row(id, x, y, logicName, totalStates);
+    public void AddFloorItem(
+        int id,
+        int x,
+        int y,
+        string logicName,
+        int totalStates = 2,
+        string? extraData = null
+    ) => _rows[id] = new Row(id, x, y, logicName, totalStates) { ExtraData = extraData };
+
+    /// <summary>The extra data of a furni row as it was last written.</summary>
+    public string? ExtraDataOf(int id) => _rows[id].ExtraData;
 
     public async Task<WiredRoom> LoadAsync(CancellationToken ct)
     {

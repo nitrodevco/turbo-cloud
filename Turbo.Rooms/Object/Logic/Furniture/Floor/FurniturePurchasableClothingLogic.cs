@@ -23,7 +23,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// Avatar Editor…forever! Note: You can only use this once!" - and "Use &amp; Bind Clothing" sends
 /// <c>CustomizeAvatarWithFurniMessageComposer</c> with the furni. Its owner then owns the figure
 /// sets its <c>customparams</c> list, the furni is bound to them and used up, and the client, told
-/// so by <c>FigureSetIdsMessage</c>, puts the clothes on.
+/// so by <c>FigureSetIdsMessage</c>, puts the clothes on. A limited one's number and series size
+/// (its stuff data's) are kept with each of those sets, for the collectibles the info stand lists
+/// (<c>docs/client-features.md</c>, <c>avatar_collectibles</c>).
 /// </summary>
 [RoomObjectLogic(LOGIC_NAME)]
 public class FurniturePurchasableClothingLogic(
@@ -87,7 +89,15 @@ public class FurniturePurchasableClothingLogic(
 
         try
         {
-            await _clothing.BindFurnitureAsync(ctx.PlayerId, _ctx.Definition.Id, setIds, ct);
+            // A limited one's number and series go with its sets: the furni itself is used up.
+            await _clothing.BindFurnitureAsync(
+                ctx.PlayerId,
+                _ctx.Definition.Id,
+                setIds,
+                StuffData.UniqueNumber,
+                StuffData.UniqueSeries,
+                ct
+            );
 
             // The sets are the owner's now; the furni must not survive to be bound twice.
             return await ActionModule.DeleteItemByIdAsync(

@@ -6,6 +6,7 @@
 - [Feature serializers](#feature-serializers)
 - [room_dimmer_lights](#room_dimmer_lights)
 - [pet_inventory_locations](#pet_inventory_locations)
+- [avatar_collectibles](#avatar_collectibles)
 - [Build 116 without a feature](#build-116-without-a-feature)
 - [Not client capabilities](#not-client-capabilities)
 
@@ -18,7 +19,7 @@ revision therefore serves both.
 
 | Feature | Constant | Server |
 | --- | --- | --- |
-| `avatar_collectibles` | `ClientFeatures.AVATAR_COLLECTIBLES` | kept on the session, no layout yet |
+| `avatar_collectibles` | `ClientFeatures.AVATAR_COLLECTIBLES` | implemented for numbered clothing, no NFT avatars, [below](#avatar_collectibles) |
 | `paid_name_change` | `ClientFeatures.PAID_NAME_CHANGE` | kept on the session, no layout yet |
 | `pet_inventory_locations` | `ClientFeatures.PET_INVENTORY_LOCATIONS` | implemented, [below](#pet_inventory_locations) |
 | `private_marketplace_offers` | `ClientFeatures.PRIVATE_MARKETPLACE_OFFERS` | kept on the session, no layout yet |
@@ -141,6 +142,57 @@ which build 116 keeps the pet, marks it as in the room it is in and asks for the
 room's next hand-over, so its level in the list can trail the room by a moment; a rename is
 written at once.
 
+## avatar_collectibles
+
+Build 116's layout of the room's user packets. A user's info stand lists what they wear that is
+a collectible: "NFT Avatar #id" and, per numbered piece of clothing, the name of the clothing
+furni whose custom params hold the figure set, "#serial" and, for a series size above zero,
+"/size" (`InfoStandUserView`). The block is `AvatarCollectiblesSnapshot`: `string nftAvatarId`
+(empty for none), `int count`, then `count` times `int figureSetId`, `int serialNumber`,
+`int seriesSize`; the client lists only an entry whose serial number is above zero.
+
+| Composer | Without the feature | With it |
+| --- | --- | --- |
+| `UsersMessageComposer`, a real user (type 1) | ..., `int achievementScore`, `bool isModerator`, `int badgesRank` | ..., `int achievementScore`, `bool isModerator`, `string` (empty), the block, `int badgesRank`, `int` (0) |
+| `UsersMessageComposer`, a pet or a bot | unchanged | unchanged |
+| `UserUpdateMessageComposer`, each entry | `int id`, `int x`, `int y`, `string z`, `int headDirection`, `int bodyDirection`, `int jumpPower`, `string status` | the same, then `int` (0) |
+| `UserChangeMessageComposer` | `int id`, `string figure`, `string sex`, `string customInfo`, `int achievementScore`, the block, `int badgesRank` | the same: not replaced |
+
+- The client reads the string before the block and the two trailing integers and keeps nothing
+  of them, so what they stand for is not known; they are written empty and zero.
+- **The integer in `UserUpdate` is tied to this feature by assumption.** Nothing in the client
+  says which feature it belongs to. It is written under `avatar_collectibles` so that one name
+  selects build 116's layout of all the room's user packets; should a build name the features
+  apart, it moves.
+- `UserChange` always had the block's place (an empty string and a zero count were written
+  there), so it has one serializer and carries `UserChangeMessageComposer.Collectibles` for
+  every client.
+- **The entries are the numbered clothing in the user's figure.** A limited clothing furni has
+  its number and series size in its stuff data, and binding it
+  (`FurniturePurchasableClothingLogic`) uses the furni up, so both are kept with every figure
+  set it gives: `player_figure_sets.serial_number` and `series_size`
+  (`PlayerFigureSetSnapshot`), 0 for clothing that is not numbered, for a series size that is
+  not known and for every row from before the columns (migration `AddFigureSetSerialNumbers`).
+  The player grain owns the figure, so it reads which sets in it (`FigureRules.SetIdsOf`) the
+  player owns with a number (`IPlayerClothingService.GetNumberedAsync`), in the figure's order,
+  whenever the figure is set or fitted and when it activates, and hands them on as
+  `PlayerSummarySnapshot.Collectibles`. The room takes them with the rest of the summary: on
+  entry (`RoomPlayerAvatarSnapshot.Collectibles`, the Users packet) and in the `UserChange` a
+  change of looks sends. A set without a number is not sent; owning a numbered set without
+  wearing it shows nothing.
+- **The first number a set is given is the one it keeps.** Two copies of one limited clothing
+  furni carry two numbers and give the same sets. Binding the second uses it up like the first
+  and changes nothing: the number a player has been shown wearing does not change under them.
+  A set owned without a number (granted by staff, bound from an ordinary furni, or from before
+  the columns) takes the number of the first numbered furni bound to it. Binding a numbered
+  furni refits the player's look (`IPlayerGrain.RefitFigureAsync`, told, not awaited), which
+  tells the room when a piece they already wear got its number; clothing taken away
+  (`RevokeAsync`) loses its row and its number with it.
+- **Still empty**: `nftAvatarId`. Turbo keeps no NFT avatars (the NFT wardrobe answers empty),
+  so the id is never written and "NFT Avatar #id" never shows. Clothing granted without a furni
+  (the admin panel's grant, the Morningstar import) has no number; nothing but binding a
+  limited clothing furni gives one.
+
 ## Build 116 without a feature
 
 What build 116 added that no feature name gates. The packets are in the revision's block for
@@ -154,6 +206,8 @@ newer-client packets:
 | 7701 | out | `PetRetirementResultMessageComposer` | `int petId`, `bool success` |
 | 7702 | in | `RenamePetMessage` | `int petId`, `string name` |
 | 7702 | out | `PetRenameResultMessageComposer` | `int petId`, `bool success` |
+| 7710 | in | `RelinkTeleportMessage` | `int sourceItemId`, `int targetItemId` |
+| 7710 | out | `TeleportRelinkResultMessageComposer` | `short result`: 0 linked, 1 not (`TeleportRelinkResultType`) |
 
 - **Retirement** deletes a pet in the inventory for good (`IInventoryGrain.RetirePetAsync`, cause
   `pet.retire`). `Turbo:Inventory:PetRetirementCreditsPrice` (default 0) is charged first and given
@@ -166,6 +220,16 @@ newer-client packets:
   (`IInventoryGrain.RenamePetAsync`). Both hold the name to the rules a new pet's name is held to
   (`PetNames.Validate`), and the room refuses a dead monsterplant waiting to be revived, for
   which the client hides the button. A pet standing in another room is not renamed from afar.
+- **Teleport relink** pairs two teleporters with each other from the info stand of one. Both
+  must stand in the room the player is in, be teleporters proper (logic `teleport`; not a room
+  linker), be different items and be the player's own, neither lent by the Builders Club nor
+  temporary: what the client offers. It is a `RelinkTeleportInteraction` on the first one
+  (`FurnitureTeleportLogic`), and the dialog is answered whatever came of it; the client shows
+  no reason for a refusal. The client shows the button and lists a target only for a furni
+  whose furnidata says `canrelink`, which the generated FurnitureData.json
+  (`FurnitureDataWriter`) writes for a teleporter; the server trusts none of that and checks
+  for itself. The rules for the halves they were paired with before are in
+  [the teleporter rules](rules/room-objects.md#teleporters).
 - **Door mode 7, friends only** (`RoomDoorModeType.FriendsOnly`) is saved by the room settings
   like any other door. The owner, rights holders (in a group's homeroom, whoever the group gives
   rights), staff with `room.enter.locked` or control of every room, a teleporter arrival and the

@@ -66,6 +66,12 @@ internal sealed partial class InventoryGrain
         CancellationToken ct
     ) => FurniModule.ReturnPostItSheetAsync(taken, cause, ct);
 
+    public Task<bool> ReleaseTeleportLinkAsync(
+        RoomObjectId itemId,
+        RoomObjectId formerPartnerId,
+        CancellationToken ct
+    ) => FurniModule.ReleaseTeleportLinkAsync(itemId, formerPartnerId, ct);
+
     public Task ReleaseFurnitureAsync(ImmutableArray<RoomObjectId> itemIds, CancellationToken ct) =>
         FurniModule.ReleaseAsync(itemIds, ct);
 

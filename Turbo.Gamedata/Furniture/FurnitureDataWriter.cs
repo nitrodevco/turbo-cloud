@@ -4,6 +4,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Turbo.Database.Entities.Furniture;
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
 
 namespace Turbo.Gamedata.Furniture;
@@ -122,6 +123,11 @@ internal static class FurnitureDataWriter
             AddFields(item, definition, FLOOR_LEADING);
             AddOffers(item, definition, offerId, buildersClubOfferId);
             AddFields(item, definition, FLOOR_TRAILING);
+
+            // Client build 116 offers its relink dialog only for a floor furni marked so. Only a
+            // teleporter is, and last: where Habbo's own file puts the field is not known.
+            if (TeleportFurniture.IsTeleport(definition.Logic))
+                item["canrelink"] = true;
         }
 
         return item;

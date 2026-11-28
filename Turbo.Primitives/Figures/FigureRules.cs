@@ -49,13 +49,10 @@ public static class FigureRules
         var wearer = GenderOf(gender);
         var worn = new List<(FigureSetType Type, FigureSet Set, List<int> Colors)>();
 
-        foreach (var part in figure.Split('.', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var fields in Parts(figure))
         {
-            var fields = part.Split('-');
-
             if (
-                fields.Length < 2
-                || !data.SetTypes.TryGetValue(fields[0], out var type)
+                !data.SetTypes.TryGetValue(fields[0], out var type)
                 || worn.Any(x => x.Type == type)
                 || !TryNumber(fields[1], out var setId)
                 || !type.Sets.TryGetValue(setId, out var set)
@@ -131,6 +128,33 @@ public static class FigureRules
         }
 
         return string.Join('.', parts);
+    }
+
+    /// <summary>
+    /// The figure sets a figure names, in the order it names them, whatever the figure data
+    /// knows of them: what a player wears, for what is kept per owned set (its number, when it
+    /// is a collectible).
+    /// </summary>
+    public static IEnumerable<int> SetIdsOf(string figure)
+    {
+        foreach (var fields in Parts(figure))
+            if (TryNumber(fields[1], out var setId))
+                yield return setId;
+    }
+
+    /// <summary>
+    /// A figure's parts, each split into its fields: the kind, the set and its colours. A part
+    /// without a set is not one.
+    /// </summary>
+    private static IEnumerable<string[]> Parts(string figure)
+    {
+        foreach (var part in figure.Split('.', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var fields = part.Split('-');
+
+            if (fields.Length >= 2)
+                yield return fields;
+        }
     }
 
     /// <summary>Whether the wearer may put the piece on.</summary>

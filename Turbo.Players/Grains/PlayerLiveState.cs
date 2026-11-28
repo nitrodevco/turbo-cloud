@@ -2,6 +2,7 @@ using System;
 using Turbo.Primitives.Badges;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums;
+using Turbo.Primitives.Rooms.Snapshots.Avatars;
 
 namespace Turbo.Players.Grains;
 
@@ -12,6 +13,12 @@ internal sealed class PlayerLiveState
     public string Motto { get; set; } = string.Empty;
     public string Figure { get; set; } = string.Empty;
     public AvatarGenderType Gender { get; set; } = AvatarGenderType.Male;
+
+    /// <summary>
+    /// The numbered clothing in <see cref="Figure"/>, read again whenever the look is set or
+    /// fitted (which is also what a change to the clothing they own ends in).
+    /// </summary>
+    public AvatarCollectiblesSnapshot Collectibles { get; set; } = AvatarCollectiblesSnapshot.NONE;
     public int AchievementScore { get; set; } = 0;
     public int AchievementLevel { get; set; }
 

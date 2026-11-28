@@ -75,6 +75,18 @@ public partial interface IInventoryGrain
     );
 
     /// <summary>
+    /// A teleporter held here lets go of the half it was paired with, which was paired with
+    /// another: its link is set to no item and written to its row, so it leads nowhere when it
+    /// is next placed. False, and nothing changes, when no such teleporter is held here or it
+    /// names another item than <paramref name="formerPartnerId"/> by now.
+    /// </summary>
+    public Task<bool> ReleaseTeleportLinkAsync(
+        RoomObjectId itemId,
+        RoomObjectId formerPartnerId,
+        CancellationToken ct
+    );
+
+    /// <summary>
     /// Items whose rows another grain has already taken out of this inventory (put into a wired
     /// chest). Memory only: drops them from the list and tells the client once. Ids not held are
     /// ignored.

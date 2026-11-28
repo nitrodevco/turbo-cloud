@@ -227,7 +227,8 @@ Recorded so nobody goes looking:
   is told that tile as the entry tile; they used to land on the hole, or on `0,0`.
 - **Purchasable clothing.** `CustomizeAvatarWithFurni` binds a clothing furni's figure sets to
   its owner (`FurniturePurchasableClothingLogic`, a `BindClothingInteraction`) and uses the furni
-  up.
+  up. A limited one's number and series size are kept with those sets and shown on whoever
+  wears them ([avatar_collectibles](client-features.md#avatar_collectibles)).
 - **Chat styles on entry.** Every entry opens with the player's NFT chat styles (an empty list for
   an account without any), and an owner of purchasable styles is sent those too
   (`UserPurchasableChatStyles`), both from `RoomService`.

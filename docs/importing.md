@@ -73,7 +73,7 @@ seconds, so a hotel of millions of items takes minutes.
 | `users_subscriptions`, `users_settings.club_expire_timestamp` | `player_subscriptions` | Habbo Club, the later of the two. |
 | `users_settings` | `players`, `player_settings` | Respect, online time, volumes, privacy switches, chat bubble and style, home room. |
 | `users.rank` | `player_permission_groups` | See [Ranks](#ranks). |
-| `users_badges`, `users_wardrobe`, `users_effects`, `users_clothing` | `player_badges`, `player_outfits`, `player_effects`, `player_figure_sets` | An effect keeps its running time and its waiting copies. |
+| `users_badges`, `users_wardrobe`, `users_effects`, `users_clothing` | `player_badges`, `player_outfits`, `player_effects`, `player_figure_sets` | An effect keeps its running time and its waiting copies. Clothing comes over without a number (`serial_number` and `series_size` 0): Morningstar keeps none. |
 | `messenger_friendships`, `messenger_friendrequests`, `messenger_categories`, `users_ignored` | `messenger_*` | |
 | `users_saved_searches`, `users_favorite_rooms` | `player_navigator_saved_searches`, `player_favorite_rooms` | |
 | `rooms`, `room_models`, `room_models_custom` | `rooms`, `room_models` | A room's own floor plan becomes `room_<id>`, as Turbo's floor plan editor names one. A model neither hotel has falls back to `model_a`. Name, description, tags and visitor limit are held to this hotel's room limits (`Turbo:Rooms`). |

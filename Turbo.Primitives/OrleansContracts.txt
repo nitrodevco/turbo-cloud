@@ -204,6 +204,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Inventory.Grains.IInventoryGrain
   2BB63B2B: ReceiveStaffPresentAsync(Turbo.Primitives.Inventory.StaffPresentGrantRequest, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Inventory.Snapshots.FurnitureItemSnapshot>
   3D836647: ReconcileFurnitureTradesAsync(System.Threading.CancellationToken) -> Task
   A1AD01B1: ReleaseFurnitureAsync(System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Rooms.Object.RoomObjectId>, System.Threading.CancellationToken) -> Task
+  A24E0D29: ReleaseTeleportLinkAsync(Turbo.Primitives.Rooms.Object.RoomObjectId, Turbo.Primitives.Rooms.Object.RoomObjectId, System.Threading.CancellationToken) -> Task<bool>
   5E4C6106: RemoveFurnitureAsync(Turbo.Primitives.Rooms.Object.RoomObjectId, System.Threading.CancellationToken) -> Task<bool>
   C92F5257: RenamePetAsync(int, string, System.Threading.CancellationToken) -> Task<bool>
   763CF477: RetirePetAsync(int, System.Threading.CancellationToken) -> Task<bool>
@@ -605,6 +606,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Rooms.Grains.IRoomGrain")] Turbo
   60FAFA3B: HarvestPetAsync(Turbo.Primitives.Action.ActionContext, int, System.Threading.CancellationToken) -> Task<bool>
   A4DBA584: HoldAsync(Turbo.Primitives.Rooms.Watching.RoomHold, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Watching.RoomHoldOutcome>
   24810EA8: InteractWithItemAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Object.RoomObjectId, Turbo.Primitives.Furniture.Interactions.FurnitureInteraction, System.Threading.CancellationToken) -> Task<bool>
+  84A1C167: InteractWithItemRemotelyAsync(Turbo.Primitives.Rooms.Object.RoomObjectId, Turbo.Primitives.Furniture.Interactions.FurnitureInteraction, System.Threading.CancellationToken) -> Task<bool>
   2580838F: InteractWithMusicPlayerAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Furniture.Interactions.FurnitureInteraction, System.Threading.CancellationToken) -> Task<bool>
   F476C8A7: InvokeFurniLogicAsync(int, Turbo.Primitives.Furniture.FurniLogicMessage, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Furniture.FurniLogicReply>
   79E3CFE4: KickPlayerAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task<bool>

@@ -13,6 +13,11 @@ namespace Turbo.Primitives.Networking.Features;
 /// </summary>
 public static class ClientFeatures
 {
+    /// <summary>
+    /// Build 116's layout of the room's user packets: a real user of
+    /// <c>UsersMessageComposer</c> carries what they wear that is a collectible, and each entry
+    /// of <c>UserUpdateMessageComposer</c> ends with one more integer.
+    /// </summary>
     public const string AVATAR_COLLECTIBLES = "avatar_collectibles";
     public const string PAID_NAME_CHANGE = "paid_name_change";
     public const string PET_INVENTORY_LOCATIONS = "pet_inventory_locations";

@@ -1,6 +1,7 @@
 using System;
 using Orleans;
 using Turbo.Primitives.Rooms.Enums;
+using Turbo.Primitives.Rooms.Snapshots.Avatars;
 
 namespace Turbo.Primitives.Players.Snapshots;
 
@@ -55,4 +56,11 @@ public sealed record PlayerSummarySnapshot
     /// </summary>
     [Id(14)]
     public int AccountLevel { get; init; } = PlayerAccountLevel.DEFAULT;
+
+    /// <summary>
+    /// The collectibles in <see cref="Figure"/>: the numbered clothing the player wears, which
+    /// the room's user packets carry (<c>docs/client-features.md</c>, <c>avatar_collectibles</c>).
+    /// </summary>
+    [Id(15)]
+    public AvatarCollectiblesSnapshot Collectibles { get; init; } = AvatarCollectiblesSnapshot.NONE;
 }

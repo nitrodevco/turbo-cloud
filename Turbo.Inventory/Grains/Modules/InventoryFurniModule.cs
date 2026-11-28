@@ -14,6 +14,7 @@ using Turbo.Primitives.Catalog;
 using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
+using Turbo.Primitives.Furniture.ExtraData;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Inventory;
@@ -382,6 +383,82 @@ internal sealed partial class InventoryFurniModule(
             new PostItPlacedEventMessageComposer { ItemId = item.ItemId, ItemsLeft = sheets },
             ct
         );
+
+        return true;
+    }
+
+    /// <summary>
+    /// A teleporter held here lets go of the half it names, which a relink paired with another:
+    /// its link becomes no item, written to its row first and then to its item, as a pad's
+    /// sheets are. The client is told nothing, as it is shown no link. False when no such
+    /// teleporter is held here, or it names another item by now and is left as it is.
+    /// </summary>
+    public async Task<bool> ReleaseTeleportLinkAsync(
+        RoomObjectId itemId,
+        RoomObjectId formerPartnerId,
+        CancellationToken ct
+    )
+    {
+        await EnsureReadyAsync(ct);
+
+        if (
+            !_state.FurnitureById.TryGetValue(itemId, out var item)
+            || !TeleportFurniture.IsTeleport(item.Definition.LogicName)
+        )
+        {
+            _logger.LogInformation(
+                "Player {PlayerId} holds no teleporter {ItemId}; its link to {FormerPartnerId} is not theirs to release",
+                PlayerId,
+                itemId,
+                formerPartnerId
+            );
+
+            return false;
+        }
+
+        var link = FurnitureExtraDataSections.Read<RoomLinkerData>(
+            item.ExtraData,
+            item.Definition.ExtraData,
+            RoomLinkerData.SECTION,
+            _logger
+        );
+
+        // Pointed elsewhere since, or at nothing: not the pair that was broken.
+        if (link is null || link.ItemId != formerPartnerId.Value)
+            return false;
+
+        // The row first: the released copy replaces the held one only once it is written.
+        var released = _furnitureLoader.Create(
+            item.ItemId,
+            PlayerId,
+            item.OwnerName,
+            item.Definition,
+            item.ExtraData.GetJsonString(),
+            item.GetSnapshot().CreatedAtUtc
+        );
+
+        released.ExtraData.UpdateSection(RoomLinkerData.SECTION, link with { ItemId = 0 });
+
+        if (
+            !await _custody.SetExtraDataInInventoryAsync(
+                PlayerId,
+                item.ItemId,
+                released.ExtraData.GetJsonString(),
+                ct
+            )
+        )
+        {
+            _logger.LogWarning(
+                "Teleporter {ItemId} is listed in the inventory of player {PlayerId} but has no row there; its link to {FormerPartnerId} was not released",
+                item.ItemId,
+                PlayerId,
+                formerPartnerId
+            );
+
+            return false;
+        }
+
+        _state.FurnitureById[item.ItemId] = released;
 
         return true;
     }

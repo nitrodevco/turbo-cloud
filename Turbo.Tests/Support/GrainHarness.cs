@@ -141,6 +141,9 @@ public static class GrainHarness
                 f.SetValue(grain, Turbo.Players.Policies.GamePolicies.None);
             else if (t == typeof(Turbo.Primitives.Moderation.IWordFilter))
                 f.SetValue(grain, new PassThroughWordFilter());
+            // No numbered clothing unless a test puts the real service in.
+            else if (t == typeof(Turbo.Primitives.Figures.IPlayerClothingService))
+                f.SetValue(grain, fakes.Create<Turbo.Primitives.Figures.IPlayerClothingService>());
             // Unlocked unless a test answers IsLockedAsync.
             else if (t == typeof(Turbo.Primitives.Players.Accounts.IPlayerSafetyLockService))
                 f.SetValue(

@@ -13,7 +13,9 @@ public interface IPlayerGrain : IGrainWithIntegerKey
 
     /// <summary>
     /// Fits what the player wears to what they may wear now - after their club ran out, or
-    /// clothing was taken from them - changing it only when it must.
+    /// clothing was taken from them - changing it only when it must. It also reads again which
+    /// of it is numbered clothing, and tells whoever sees the player when that changed with the
+    /// look staying the same (a limited clothing furni bound while its set is worn).
     /// </summary>
     public Task RefitFigureAsync(CancellationToken ct);
     public Task SetMottoAsync(string text, CancellationToken ct);

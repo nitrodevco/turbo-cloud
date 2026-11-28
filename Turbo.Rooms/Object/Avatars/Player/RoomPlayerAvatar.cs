@@ -30,6 +30,10 @@ public sealed class RoomPlayerAvatar
     /// <summary>The player's place on the total badges board, as their summary last said.</summary>
     public int BadgesRank { get; private set; } = BadgeRanks.NONE;
     public int AchievementScore { get; private set; }
+
+    /// <summary>The numbered clothing in the player's figure, as their summary last said.</summary>
+    public AvatarCollectiblesSnapshot Collectibles { get; private set; } =
+        AvatarCollectiblesSnapshot.NONE;
     public int AccountLevel { get; private set; } = PlayerAccountLevel.DEFAULT;
     public RoomEntrySnapshot RoomEntry { get; private set; } = RoomEntrySnapshot.Default;
 
@@ -51,6 +55,7 @@ public sealed class RoomPlayerAvatar
         Figure = snapshot.Figure;
         Gender = snapshot.Gender;
         BadgesRank = snapshot.BadgesRank;
+        Collectibles = snapshot.Collectibles;
         AchievementScore = snapshot.AchievementScore;
         AccountLevel = snapshot.AccountLevel;
 
@@ -113,6 +118,7 @@ public sealed class RoomPlayerAvatar
             ActivityPoints = AchievementScore,
             IsModerator = IsModerator,
             BadgesRank = BadgesRank,
+            Collectibles = Collectibles,
         };
     }
 }

@@ -1335,6 +1335,7 @@ public class Revision20260909 : IRevision
             },
             { MessageEvent.SpinWheelOfFortuneMessageEvent, new SpinWheelOfFortuneMessageParser() },
             { MessageEvent.ThrowDiceMessageEvent, new ThrowDiceMessageParser() },
+            { MessageEvent.RelinkTeleportMessageEvent, new RelinkTeleportMessageParser() },
             #endregion
 
             #region Room Layout
@@ -3342,6 +3343,12 @@ public class Revision20260909 : IRevision
                 typeof(RoomMessageNotificationMessageComposer),
                 new RoomMessageNotificationMessageComposerSerializer(
                     MessageComposer.RoomMessageNotificationMessageComposer
+                )
+            },
+            {
+                typeof(TeleportRelinkResultMessageComposer),
+                new TeleportRelinkResultMessageComposerSerializer(
+                    MessageComposer.TeleportRelinkResultMessageComposer
                 )
             },
             {
@@ -5414,6 +5421,28 @@ public class Revision20260909 : IRevision
     > FeatureSerializers { get; } =
         new Dictionary<string, IReadOnlyDictionary<Type, ISerializer>>
         {
+            {
+                // Build 116's layout of the room's user packets: a real user's collectibles in
+                // Users, and one more integer in each entry of UserUpdate.
+                ClientFeatures.AVATAR_COLLECTIBLES,
+                new Dictionary<Type, ISerializer>
+                {
+                    {
+                        typeof(UsersMessageComposer),
+                        new UsersMessageComposerSerializer(
+                            MessageComposer.UsersMessageComposer,
+                            avatarCollectibles: true
+                        )
+                    },
+                    {
+                        typeof(UserUpdateMessageComposer),
+                        new UserUpdateMessageComposerSerializer(
+                            MessageComposer.UserUpdateMessageComposer,
+                            avatarCollectibles: true
+                        )
+                    },
+                }.ToFrozenDictionary()
+            },
             {
                 // Every packet build 116 reads a PetData from: its parser reads the room there.
                 ClientFeatures.PET_INVENTORY_LOCATIONS,

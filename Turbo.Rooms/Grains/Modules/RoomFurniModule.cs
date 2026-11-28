@@ -143,6 +143,44 @@ public sealed partial class RoomFurniModule(RoomGrain roomGrain) : RoomGrainComp
     }
 
     /// <summary>
+    /// Where an item that does not stand in this room is kept: another room, its owner's
+    /// inventory (no room), or inside another furni (a wired chest, a present), which is in
+    /// neither. Null when it stands here or no longer exists. A paired furni asks before it has
+    /// its other half let go: that half's data is its room's or its inventory's, and this room
+    /// asks them rather than change it.
+    /// </summary>
+    internal async Task<(RoomId? RoomId, PlayerId OwnerId, bool IsHeld)?> FindOutsideRoomAsync(
+        int itemId,
+        CancellationToken ct
+    )
+    {
+        if (State.ItemsById.ContainsKey(itemId))
+            return null;
+
+        await using var dbCtx = await _roomGrain._dbCtxFactory.CreateDbContextAsync(ct);
+
+        var row = await dbCtx
+            .Furnitures.AsNoTracking()
+            .Where(x => x.Id == itemId)
+            .Select(x => new
+            {
+                x.RoomEntityId,
+                x.PlayerEntityId,
+                x.ChestItemEntityId,
+            })
+            .FirstOrDefaultAsync(ct);
+
+        if (row is null)
+            return null;
+
+        return (
+            row.RoomEntityId is > 0 ? RoomId.Parse(row.RoomEntityId.Value) : null,
+            row.PlayerEntityId,
+            row.ChestItemEntityId is not null
+        );
+    }
+
+    /// <summary>
     /// Creates a brand-new wall item directly in the room, for furniture the room produces
     /// itself (a note pinned to a post-it wall), through the furniture custody under
     /// <paramref name="cause"/>. The row is written first so the object id is the database id;

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -21,6 +22,7 @@ using Turbo.Primitives.Players.Grains;
 using Turbo.Primitives.Players.Snapshots;
 using Turbo.Primitives.Quests;
 using Turbo.Primitives.Rooms.Enums;
+using Turbo.Primitives.Rooms.Snapshots.Avatars;
 using Turbo.Primitives.Texts;
 
 namespace Turbo.Players.Grains;
@@ -38,6 +40,7 @@ internal sealed partial class PlayerGrain : Grain, IPlayerGrain
     private readonly ILogger<IPlayerGrain> _logger;
     private readonly IAchievementFactRecorder _achievementFacts;
     private readonly IPlayerFigurePolicy _figurePolicy;
+    private readonly IPlayerClothingService _clothing;
 
     private readonly PlayerLiveState _state;
 
@@ -50,10 +53,12 @@ internal sealed partial class PlayerGrain : Grain, IPlayerGrain
         IWordFilter wordFilter,
         IAchievementFactRecorder achievementFacts,
         IPlayerFigurePolicy figurePolicy,
+        IPlayerClothingService clothing,
         ILogger<IPlayerGrain> logger
     )
     {
         _figurePolicy = figurePolicy;
+        _clothing = clothing;
         _dbCtxFactory = dbCtxFactory;
         _playerConfig = playerConfig.Value;
         _grainFactory = grainFactory;
@@ -123,6 +128,10 @@ internal sealed partial class PlayerGrain : Grain, IPlayerGrain
                 figure
             );
 
+        // What of it is a numbered collectible is read with the look: a set they wear can get or
+        // lose its number (a limited furni bound, clothing taken) while the look stays the same.
+        var collectibles = await WornCollectiblesAsync(figure, ct);
+
         if (_state.Figure == figure && _state.Gender == gender)
         {
             // The client shows the look it asked for until told otherwise.
@@ -133,12 +142,23 @@ internal sealed partial class PlayerGrain : Grain, IPlayerGrain
                     ct
                 );
 
+            if (!SameCollectibles(_state.Collectibles, collectibles))
+            {
+                _state.Collectibles = collectibles;
+
+                await _grainFactory
+                    .GetPlayerPresenceGrain(PlayerId)
+                    .OnPlayerUpdatedAsync(await GetSummaryAsync(ct), ct);
+            }
+
             return;
         }
         var previousFigure = _state.Figure;
         var previousGender = _state.Gender;
+        var previousCollectibles = _state.Collectibles;
         _state.Figure = figure;
         _state.Gender = gender;
+        _state.Collectibles = collectibles;
 
         try
         {
@@ -151,6 +171,7 @@ internal sealed partial class PlayerGrain : Grain, IPlayerGrain
         {
             _state.Figure = previousFigure;
             _state.Gender = previousGender;
+            _state.Collectibles = previousCollectibles;
             _logger.LogError(ex, "Failed to change figure for player {PlayerId}", PlayerId);
             throw;
         }
@@ -170,6 +191,45 @@ internal sealed partial class PlayerGrain : Grain, IPlayerGrain
 
     public Task RefitFigureAsync(CancellationToken ct) =>
         SetFigureAsync(_state.Figure, _state.Gender, ct);
+
+    /// <summary>
+    /// The numbered pieces of clothing in a figure: the sets it names that the player owns with
+    /// a number, in the figure's order. There is no NFT avatar to name; the hotel keeps none.
+    /// </summary>
+    private async Task<AvatarCollectiblesSnapshot> WornCollectiblesAsync(
+        string figure,
+        CancellationToken ct
+    )
+    {
+        var numbered = await _clothing.GetNumberedAsync(PlayerId, ct);
+
+        if (numbered.IsDefaultOrEmpty)
+            return AvatarCollectiblesSnapshot.NONE;
+
+        var bySetId = numbered.ToDictionary(x => x.SetId);
+        var worn = ImmutableArray.CreateBuilder<AvatarCollectibleSnapshot>();
+
+        foreach (var setId in FigureRules.SetIdsOf(figure).Distinct())
+            if (bySetId.TryGetValue(setId, out var set) && set.IsNumbered)
+                worn.Add(
+                    new AvatarCollectibleSnapshot
+                    {
+                        FigureSetId = set.SetId,
+                        SerialNumber = set.SerialNumber,
+                        SeriesSize = set.SeriesSize,
+                    }
+                );
+
+        return worn.Count == 0
+            ? AvatarCollectiblesSnapshot.NONE
+            : new AvatarCollectiblesSnapshot { Items = worn.ToImmutable() };
+    }
+
+    // A record compares its array by reference, and two reads of the same rows are two arrays.
+    private static bool SameCollectibles(
+        AvatarCollectiblesSnapshot left,
+        AvatarCollectiblesSnapshot right
+    ) => left.NftAvatarId == right.NftAvatarId && left.Items.SequenceEqual(right.Items);
 
     public async Task<NameCheckResult> ChooseNameAsync(string name, CancellationToken ct)
     {
@@ -313,6 +373,7 @@ internal sealed partial class PlayerGrain : Grain, IPlayerGrain
         _state.Motto = entity.Motto ?? string.Empty;
         _state.Figure = entity.Figure;
         _state.Gender = entity.Gender;
+        _state.Collectibles = await WornCollectiblesAsync(entity.Figure, ct);
         var achievements = await dbCtx
             .AchievementProjections.AsNoTracking()
             .SingleOrDefaultAsync(x => x.PlayerId == _state.PlayerId.Value, ct);
@@ -401,6 +462,7 @@ internal sealed partial class PlayerGrain : Grain, IPlayerGrain
                 Gender = _state.Gender,
                 AchievementScore = _state.AchievementScore,
                 BadgesRank = _state.BadgesRank,
+                Collectibles = _state.Collectibles,
                 IsOnline = _state.IsOnline,
                 CreatedAt = _state.CreatedAt,
                 LastUpdated = _state.LastUpdated,

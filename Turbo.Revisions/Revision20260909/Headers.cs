@@ -408,6 +408,7 @@ internal static class MessageEvent
     public const int RejectMembershipRequestMessageEvent = 3446;
     public const int RejectQuestMessageEvent = 3787;
     public const int ReleaseIssuesMessageEvent = 78;
+    public const int RelinkTeleportMessageEvent = 7710;
     public const int RemoveAdminRightsFromMemberMessageEvent = 2208;
     public const int RemoveAllRightsMessageEvent = 1713;
     public const int RemoveBotFromFlatMessageEvent = 1734;
@@ -1101,6 +1102,7 @@ internal static class MessageComposer
     public const int TalentTrackMessageComposer = 599;
     public const int TargetedOfferMessageComposer = 697;
     public const int TargetedOfferNotFoundMessageComposer = 3978;
+    public const int TeleportRelinkResultMessageComposer = 7710;
     public const int ThreadMessagesMessageComposer = 2555;
     public const int ThumbnailStatusMessageComposer = 2261;
     public const int TradeNftAssetInventoryMessageComposer = 2522;

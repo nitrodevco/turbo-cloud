@@ -30,4 +30,8 @@ public sealed record RoomPlayerAvatarSnapshot : RoomAvatarSnapshot
 
     [Id(21)]
     public required int BadgesRank { get; init; }
+
+    /// <summary>What the user wears that is a collectible; <see cref="AvatarCollectiblesSnapshot.NONE"/> when nothing.</summary>
+    [Id(22)]
+    public AvatarCollectiblesSnapshot Collectibles { get; init; } = AvatarCollectiblesSnapshot.NONE;
 }

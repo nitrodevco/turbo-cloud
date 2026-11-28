@@ -6828,6 +6828,14 @@ namespace Turbo.Database.Migrations
                         .HasColumnType("int")
                         .HasColumnName("player_id");
 
+                    b.Property<int>("SerialNumber")
+                        .HasColumnType("int")
+                        .HasColumnName("serial_number");
+
+                    b.Property<int>("SeriesSize")
+                        .HasColumnType("int")
+                        .HasColumnName("series_size");
+
                     b.Property<int>("SetId")
                         .HasColumnType("int")
                         .HasColumnName("set_id");

@@ -5,8 +5,10 @@ using System.Threading.Tasks;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.ExtraData;
+using Turbo.Primitives.Furniture.Interactions;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Orleans;
+using Turbo.Primitives.Players;
 using Turbo.Primitives.Quests;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
@@ -48,6 +50,10 @@ public class FurnitureTeleportLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
 
     // Who it holds, from stepping in until they have walked out or left.
     private RoomObjectId? _occupantId;
+
+    // The half in another room it must let go of once it holds nobody (0 for none): that half
+    // was paired anew while this one had someone inside.
+    private int _letGoOfWhenFree;
 
     private int StepMs => RoomConfig.TeleportStepMs;
 
@@ -111,6 +117,186 @@ public class FurnitureTeleportLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
         _waitUntilMs = NowMs() + RoomConfig.TeleportWalkTimeoutMs;
 
         Schedule(RoomConfig.AvatarTickMs, WaitForApproachAsync);
+    }
+
+    public override Task<bool> OnInteractAsync(
+        ActionContext ctx,
+        FurnitureInteraction interaction,
+        CancellationToken ct
+    ) =>
+        interaction switch
+        {
+            RelinkTeleportInteraction relink => RelinkAsync(ctx, relink, ct),
+            ReleaseTeleportLinkInteraction release => Task.FromResult(LetGoOf(ctx, release)),
+            _ => base.OnInteractAsync(ctx, interaction, ct),
+        };
+
+    /// <summary>
+    /// The owner pairs this teleporter with another of theirs standing in this room (the info
+    /// stand's relink dialog, build 116 on): each becomes the other's partner. A half either of
+    /// them was paired with before is released when it still names it back, whoever owns it,
+    /// so that it leads nowhere rather than to a teleporter that no longer leads back. One
+    /// standing in this room is this room's to change. One in another room or in an inventory
+    /// is its room's or its owner's inventory's: they are told, not awaited, and release it
+    /// themselves (<see cref="ReleaseTeleportLinkInteraction"/>,
+    /// <c>IInventoryGrain.ReleaseTeleportLinkAsync</c>). Refused while either of the two, or a
+    /// half to release in this room, holds someone, rather than break their trip; and while a
+    /// half to release is kept inside another furni (a wired chest, a present), which nothing
+    /// can release.
+    /// </summary>
+    private async Task<bool> RelinkAsync(
+        ActionContext ctx,
+        RelinkTeleportInteraction relink,
+        CancellationToken ct
+    )
+    {
+        if (!IsRelinkableBy(ctx))
+            return Reject(ctx, relink, "not a teleporter the player owns outright");
+
+        if (relink.TargetItemId == _ctx.ObjectId)
+            return Reject(ctx, relink, "a teleporter cannot be paired with itself");
+
+        if (
+            !FurniModule.TryGetFloorItem(relink.TargetItemId, out var targetItem)
+            || targetItem.Logic is not FurnitureTeleportLogic target
+            || !target.IsRelinkableBy(ctx)
+        )
+            return Reject(
+                ctx,
+                relink,
+                $"item {relink.TargetItemId} is not a teleporter of the player's standing here"
+            );
+
+        if (IsBusy || target.IsBusy)
+            return Reject(ctx, relink, "one of the two is in use");
+
+        var (release, refusal) = await FindPartnerToReleaseAsync(target, ct);
+        var (targetRelease, targetRefusal) = await target.FindPartnerToReleaseAsync(this, ct);
+
+        if ((refusal ?? targetRefusal) is { } reason)
+            return Reject(ctx, relink, reason);
+
+        release?.Invoke();
+        targetRelease?.Invoke();
+
+        LinkTo(target._ctx.ObjectId.Value);
+        target.LinkTo(_ctx.ObjectId.Value);
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the acting player may pair this half anew: a teleporter proper (a room linker is
+    /// not offered by the client's dialog), theirs, and neither lent nor temporary.
+    /// </summary>
+    private bool IsRelinkableBy(ActionContext ctx) =>
+        TeleportFurniture.IsTeleport(_ctx.Definition.LogicName) && IsOwnedOutrightBy(ctx);
+
+    /// <summary>
+    /// How the half that is left behind when this one is paired with
+    /// <paramref name="newPartner"/> is released: the one it leads to now. Standing in this
+    /// room and still leading back, its link is cleared here. In another room or an inventory,
+    /// that room or inventory is told to; whether it still leads back is theirs to check, as
+    /// only they know its data as it stands. Nothing to do when this half leads nowhere, to the
+    /// new partner already, to a half in this room that has since been pointed elsewhere, or to
+    /// an item that no longer exists. A reason instead when the relink cannot go ahead: that
+    /// half holds someone in this room, or is kept where nothing can release it.
+    /// </summary>
+    private async Task<(Action? Release, string? Refusal)> FindPartnerToReleaseAsync(
+        FurnitureTeleportLogic newPartner,
+        CancellationToken ct
+    )
+    {
+        var partnerId = GetPartnerId();
+
+        if (partnerId <= 0 || partnerId == newPartner._ctx.ObjectId.Value)
+            return (null, null);
+
+        if (FurniModule.TryGetFloorItem(partnerId, out var partnerItem))
+        {
+            if (
+                partnerItem.Logic is not FurnitureTeleportLogic partner
+                || partner.GetPartnerId() != _ctx.ObjectId.Value
+            )
+                return (null, null);
+
+            return partner.IsBusy
+                ? (null, $"its previous partner {partnerId} is in use")
+                : (() => partner.LinkTo(0), null);
+        }
+
+        if (await FurniModule.FindOutsideRoomAsync(partnerId, ct) is not { } whereabouts)
+            return (null, null);
+
+        // Inside a wired chest or a present it is in no room and no inventory, and its row is
+        // nobody's to rewrite; and a row that says this room for an item this room does not
+        // have is not one to act on.
+        if (whereabouts.IsHeld || whereabouts.RoomId == _roomGrain.RoomId)
+            return (null, $"its previous partner {partnerId} is kept where it cannot be released");
+
+        return whereabouts.RoomId is { } farRoomId
+            ? (() => TellRoomToRelease(farRoomId, partnerId), null)
+            : (() => TellInventoryToRelease(whereabouts.OwnerId, partnerId), null);
+    }
+
+    /// <summary>
+    /// Has the room a former partner stands in release it. Told, not awaited: a room never waits
+    /// on another room, and that room may have to load first.
+    /// </summary>
+    private void TellRoomToRelease(RoomId farRoomId, int partnerId) =>
+        _roomGrain
+            ._grainFactory.GetRoomGrain(farRoomId)
+            .InteractWithItemRemotelyAsync(
+                partnerId,
+                new ReleaseTeleportLinkInteraction { FormerPartnerId = _ctx.ObjectId },
+                CancellationToken.None
+            )
+            .LogAndForget(
+                Logger,
+                "release teleporter {ItemId} in room {RoomId} from {FormerPartnerId}",
+                partnerId,
+                farRoomId,
+                _ctx.ObjectId
+            );
+
+    /// <summary>
+    /// Has the inventory a former partner lies in release it, whoever's it is. Told, not
+    /// awaited, as the room is: that inventory may have thousands of furni to load first.
+    /// </summary>
+    private void TellInventoryToRelease(PlayerId ownerId, int partnerId) =>
+        _roomGrain
+            ._grainFactory.GetInventoryGrain(ownerId)
+            .ReleaseTeleportLinkAsync(partnerId, _ctx.ObjectId, CancellationToken.None)
+            .LogAndForget(
+                Logger,
+                "release teleporter {ItemId} in the inventory of player {PlayerId} from {FormerPartnerId}",
+                partnerId,
+                ownerId,
+                _ctx.ObjectId
+            );
+
+    /// <summary>
+    /// The half this one leads to was paired with another, in another room: this one lets go.
+    /// Only the hotel asks (<c>IRoomGrain.InteractWithItemRemotelyAsync</c>); a half pointed
+    /// elsewhere since is left as it is. While it holds someone it waits until they are out:
+    /// their trip goes on as it began, and it lets go when it lets them go.
+    /// </summary>
+    private bool LetGoOf(ActionContext ctx, ReleaseTeleportLinkInteraction release)
+    {
+        if (ctx.Origin != ActionOrigin.System)
+            return Reject(ctx, release, "only the room of the half paired anew may ask");
+
+        var formerPartnerId = release.FormerPartnerId.Value;
+
+        if (formerPartnerId <= 0 || GetPartnerId() != formerPartnerId)
+            return false;
+
+        if (IsBusy)
+            _letGoOfWhenFree = formerPartnerId;
+        else
+            LinkTo(0);
+
+        return true;
     }
 
     public virtual async Task ReceiveArrivalAsync(IRoomAvatar avatar, CancellationToken ct)
@@ -277,7 +463,7 @@ public class FurnitureTeleportLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
         avatar.MarkDirty();
 
         // The player is the other half's now; this one shuts behind them.
-        _occupantId = null;
+        Free();
 
         await SetStateAsync(TeleportStates.CLOSED);
         await partner.ReceiveArrivalAsync(avatar, ct);
@@ -418,7 +604,22 @@ public class FurnitureTeleportLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
         if (TryGetOccupant(out var avatar))
             avatar.IsTeleporting = false;
 
+        Free();
+    }
+
+    /// <summary>Holds nobody from here on, and lets go of a half it was asked to meanwhile.</summary>
+    private void Free()
+    {
         _occupantId = null;
+
+        if (_letGoOfWhenFree == 0)
+            return;
+
+        // Unless it was pointed elsewhere while it waited.
+        if (GetPartnerId() == _letGoOfWhenFree)
+            LinkTo(0);
+
+        _letGoOfWhenFree = 0;
     }
 
     private bool TryGetOccupant([NotNullWhen(true)] out IRoomAvatar? avatar) =>

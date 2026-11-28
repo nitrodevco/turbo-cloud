@@ -1049,6 +1049,7 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
             Gender = avatarPlayer.Gender,
             CustomInfo = avatarPlayer.Motto,
             AchievementScore = snapshot.AchievementScore,
+            Collectibles = snapshot.Collectibles,
             BadgesRank = snapshot.BadgesRank,
         };
 

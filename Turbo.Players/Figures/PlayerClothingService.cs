@@ -1,13 +1,17 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Orleans;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Players;
+using Turbo.Database.Extensions;
 using Turbo.Primitives.Figures;
+using Turbo.Primitives.Figures.Snapshots;
 using Turbo.Primitives.Messages.Outgoing.Inventory.Clothing;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
@@ -17,7 +21,8 @@ namespace Turbo.Players.Figures;
 /// <summary><see cref="IPlayerClothingService"/>, kept in <c>player_figure_sets</c>.</summary>
 internal sealed class PlayerClothingService(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
-    IGrainFactory grainFactory
+    IGrainFactory grainFactory,
+    ILogger<IPlayerClothingService> logger
 ) : IPlayerClothingService
 {
     public async Task<ImmutableHashSet<int>> GetOwnedAsync(PlayerId playerId, CancellationToken ct)
@@ -33,6 +38,24 @@ internal sealed class PlayerClothingService(
             .ConfigureAwait(false);
 
         return [.. owned];
+    }
+
+    public async Task<ImmutableArray<PlayerFigureSetSnapshot>> GetNumberedAsync(
+        PlayerId playerId,
+        CancellationToken ct
+    )
+    {
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        var numbered = await dbCtx
+            .PlayerFigureSets.AsNoTracking()
+            .Where(x => x.PlayerEntityId == playerId.Value && x.SerialNumber > 0)
+            .OrderBy(x => x.SetId)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        return [.. numbered.Select(x => x.ToSnapshot())];
     }
 
     public async Task<int> GrantAsync(
@@ -94,10 +117,14 @@ internal sealed class PlayerClothingService(
         PlayerId playerId,
         int definitionId,
         IEnumerable<int> setIds,
+        int serialNumber,
+        int seriesSize,
         CancellationToken ct
     )
     {
         var wanted = setIds.Where(x => x >= 0).Distinct().ToList();
+        var numbered = serialNumber > 0;
+        var series = numbered ? Math.Max(0, seriesSize) : 0;
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
@@ -105,18 +132,28 @@ internal sealed class PlayerClothingService(
             .PlayerFigureSets.Where(x =>
                 x.PlayerEntityId == playerId.Value && wanted.Contains(x.SetId)
             )
-            .Select(x => x.SetId)
             .ToListAsync(ct)
             .ConfigureAwait(false);
+        var added = wanted.Except(had.Select(x => x.SetId)).ToList();
+
+        // The first number a set is given is the one it keeps: a set owned without one takes
+        // this furni's, and one numbered already is left as it is.
+        var newlyNumbered = numbered ? had.Where(x => x.SerialNumber <= 0).ToList() : [];
+
+        foreach (var row in newlyNumbered)
+        {
+            row.SerialNumber = serialNumber;
+            row.SeriesSize = series;
+        }
 
         dbCtx.PlayerFigureSets.AddRange(
-            wanted
-                .Except(had)
-                .Select(x => new PlayerFigureSetEntity
-                {
-                    PlayerEntityId = playerId.Value,
-                    SetId = x,
-                })
+            added.Select(x => new PlayerFigureSetEntity
+            {
+                PlayerEntityId = playerId.Value,
+                SetId = x,
+                SerialNumber = numbered ? serialNumber : 0,
+                SeriesSize = series,
+            })
         );
 
         var bound = await dbCtx
@@ -139,6 +176,16 @@ internal sealed class PlayerClothingService(
 
         await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
         await SendOwnedAsync(playerId, ct).ConfigureAwait(false);
+
+        // A set that got a number may be on the player already (worn under figure.any, or owned
+        // before without a number): their look is fitted again, which shows what they wear with
+        // its number where they are. Told, not awaited: a room binds the furni in its own turn,
+        // and a room never waits on a change to a player's figure (docs/rules/room-objects.md).
+        if (numbered && (added.Count > 0 || newlyNumbered.Count > 0))
+            grainFactory
+                .GetPlayerGrain(playerId)
+                .RefitFigureAsync(CancellationToken.None)
+                .LogAndForget(logger, "show the numbered clothing of player {PlayerId}", playerId);
     }
 
     public async Task<int> RevokeAsync(

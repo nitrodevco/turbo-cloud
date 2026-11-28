@@ -232,6 +232,51 @@ public sealed partial class RoomGrain
         }
     }
 
+    public async Task<bool> InteractWithItemRemotelyAsync(
+        RoomObjectId itemId,
+        FurnitureInteraction interaction,
+        CancellationToken ct
+    )
+    {
+        try
+        {
+            // Whoever asks is elsewhere: the furni may not be loaded, or this room not at all.
+            await EnsureRoomActiveAsync(ct);
+
+            // Picked up or moved on since the sender looked: no longer this room's to change.
+            if (!FurniModule.HasItem(itemId))
+            {
+                _logger.LogInformation(
+                    "Item {ItemId} no longer stands in room {RoomId}; {Interaction} from another room is dropped",
+                    itemId,
+                    _state.RoomId,
+                    interaction.GetType().Name
+                );
+
+                return false;
+            }
+
+            return await ActionModule.InteractWithItemAsync(
+                ActionContext.CreateForSystem(_state.RoomId),
+                itemId,
+                interaction,
+                ct
+            );
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Failed remote interaction {Interaction} with item {ItemId} in room {RoomId}",
+                interaction,
+                itemId,
+                _state.RoomId
+            );
+
+            return false;
+        }
+    }
+
     public async Task<bool> SetItemDataAsync(
         ActionContext ctx,
         RoomObjectId itemId,

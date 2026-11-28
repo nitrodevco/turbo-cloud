@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using FluentAssertions;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Gamedata.Furniture;
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
 using Xunit;
 
@@ -95,6 +96,25 @@ public sealed class FurnitureDataWriterTests
 
         item.ContainsKey("partcolors").Should().BeFalse();
         item["name"]!.GetValue<string>().Should().Be("chair");
+    }
+
+    [Fact]
+    public void only_a_teleporter_is_marked_as_one_the_client_may_offer_to_relink()
+    {
+        var teleporter = Definition(1, "door", ProductType.Floor);
+        var chair = Definition(2, "chair", ProductType.Floor);
+
+        teleporter.Logic = TeleportFurniture.LOGIC_NAME;
+
+        var item = FurnitureDataWriter.Item(teleporter, Stamps(), Stamps());
+
+        Keys(item).Should().EndWith("canrelink");
+        item["canrelink"]!.GetValue<bool>().Should().BeTrue();
+        FurnitureDataWriter
+            .Item(chair, Stamps(), Stamps())
+            .ContainsKey("canrelink")
+            .Should()
+            .BeFalse();
     }
 
     [Fact]

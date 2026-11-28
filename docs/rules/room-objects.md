@@ -145,6 +145,44 @@ plugin authors.
   (`RoomEntrySnapshot.ThroughLinkedPair`), but it is no teleporter arrival: the arrival policies
   still place them and the entry method stays a plain one. The pending entry expires after
   `PlayerConfig.PendingRoomEntryTtlMs`, so a forward never followed cannot open a door later.
+- The owner can pair two of their teleporters standing in one room with each other (build 116's
+  relink dialog, `RelinkTeleportInteraction`): each then names the other. The half either was
+  paired with before is **released** when it still names it back: its link is set to no item,
+  so it leads nowhere and lets a player back out, rather than to a teleporter that no longer
+  leads back. A former partner that no longer exists, or that was pointed elsewhere since, is
+  left alone. Whoever owns the released half, it is released, wherever it is: its owner lost
+  nothing they would not lose by the other half being picked up. Wired's
+  `~teleport.target_id` is the other way to change a link and changes one half only.
+- **A released half is released by whoever holds its data, never by the relinking room for
+  them.** Where it is kept is read from its row (`RoomFurniModule.FindOutsideRoomAsync`):
+  - *In the same room*: the room clears its link there and then.
+  - *In another room*: that room is told `IRoomGrain.InteractWithItemRemotelyAsync` with a
+    `ReleaseTeleportLinkInteraction` naming the half that was paired anew, fire-and-forget
+    (`LogAndForget`), because a room never waits on another room. That room loads its
+    contents if they are not loaded (an unloaded room's grain comes up for the call and
+    unloads again when left empty), its teleporter checks that it still names that half and
+    lets go, and the change is saved with the room's other dirty furni. The interaction is
+    honoured only from the hotel (`ActionOrigin.System`); no packet carries it.
+  - *In an inventory*: its owner's inventory is told `IInventoryGrain.ReleaseTeleportLinkAsync`,
+    fire-and-forget as well. The inventory checks the same thing, writes the row through the
+    furniture custody (`SetExtraDataInInventoryAsync`, the row before the item, as a post-it
+    pad's sheets are) and keeps the released item, so it is placed leading nowhere.
+  - *Inside another furni* (a wired chest, a present: in no room and no inventory): nothing
+    owns its data in a way that can release it, so the relink is still **refused** while a
+    former partner is kept there.
+- Who is in use decides differently near and far. The relink is refused while either of the two
+  teleporters, or a half to release **in the same room**, holds someone, rather than break
+  their trip. A half in another room is not asked first (that would be a room waiting on a
+  room): the relink goes ahead, and that half lets go the moment it lets its player go
+  (`FurnitureTeleportLogic.Free`). The trip under way ends as it began, because a teleporter
+  reads its link once, when it sends, and the forward names the arrival half itself.
+- The far releases are tells: one that is lost (the silo stops between the relink and the
+  call), or that arrives after the half was picked up or placed elsewhere, leaves that half
+  naming a teleporter that no longer names it back, which then works one way until it is
+  relinked. The same-room release has no such gap.
+- `IRoomGrain.InteractWithItemRemotelyAsync` is the way one room has a furni of another do
+  something: any `FurnitureInteraction`, run as the hotel's, with the target room loading
+  itself first. It is told, never awaited, and it is not a grain method per furni type.
 - One player at a time. While a teleporter holds someone, their own walk requests are refused
   (`IRoomAvatar.IsTeleporting`) without stopping the walk the teleporter has them on; every
   step re-checks the player is still where it left them and lets go the moment they are not

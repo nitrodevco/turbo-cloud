@@ -6,7 +6,15 @@ namespace Turbo.Revisions.Revision20260909.Serializers.Room.Engine.Data;
 
 internal class RoomAvatarSerializer
 {
-    public static void Serialize(IServerPacket packet, RoomAvatarSnapshot item)
+    /// <summary>
+    /// One user of the Users packet. <paramref name="avatarCollectibles"/> is the layout a client
+    /// with <c>avatar_collectibles</c> reads, which differs for a real user only.
+    /// </summary>
+    public static void Serialize(
+        IServerPacket packet,
+        RoomAvatarSnapshot item,
+        bool avatarCollectibles = false
+    )
     {
         packet
             .WriteInteger(item.WebId)
@@ -23,7 +31,7 @@ internal class RoomAvatarSerializer
         switch (item)
         {
             case RoomPlayerAvatarSnapshot player:
-                SerializePlayerAvatar(packet, player);
+                SerializePlayerAvatar(packet, player, avatarCollectibles);
                 break;
             case RoomPetAvatarSnapshot pet:
                 SerializePetAvatar(packet, pet);
@@ -34,9 +42,16 @@ internal class RoomAvatarSerializer
         }
     }
 
+    /// <summary>
+    /// A real user. With <paramref name="avatarCollectibles"/> build 116's
+    /// <c>UsersMessageParser</c> reads, after the moderator flag, a string it keeps nothing of,
+    /// the collectibles, the badges rank and an integer it keeps nothing of. What that string and
+    /// integer stand for is not known, so they go out empty and zero.
+    /// </summary>
     public static void SerializePlayerAvatar(
         IServerPacket packet,
-        RoomPlayerAvatarSnapshot snapshot
+        RoomPlayerAvatarSnapshot snapshot,
+        bool avatarCollectibles = false
     )
     {
         packet
@@ -46,8 +61,18 @@ internal class RoomAvatarSerializer
             .WriteString(snapshot.GroupName)
             .WriteString(snapshot.SwimFigure)
             .WriteInteger(snapshot.ActivityPoints)
-            .WriteBoolean(snapshot.IsModerator)
-            .WriteInteger(snapshot.BadgesRank);
+            .WriteBoolean(snapshot.IsModerator);
+
+        if (!avatarCollectibles)
+        {
+            packet.WriteInteger(snapshot.BadgesRank);
+
+            return;
+        }
+
+        packet.WriteString(string.Empty);
+        AvatarCollectiblesSerializer.Serialize(packet, snapshot.Collectibles);
+        packet.WriteInteger(snapshot.BadgesRank).WriteInteger(0);
     }
 
     public static void SerializePetAvatar(IServerPacket packet, RoomPetAvatarSnapshot snapshot)

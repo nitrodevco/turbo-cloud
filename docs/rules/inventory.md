@@ -30,6 +30,11 @@ Rules for inventory sections, unseen items, badges and trading.
   deletes, numbers the pet's movement after the charge's, and refunds when the delete fails.
 - Inventory items are built by `IInventoryFurnitureLoader` and nowhere else, so loaded, granted,
   picked-up and traded items read their extra data and stuff data the same way.
+- An item's extra data changes in the inventory only through the custody's
+  `SetExtraDataInInventoryAsync`, the row first and then the held item: a post-it pad's sheets
+  (`TakePostItSheetAsync`), and a teleporter letting go of a half that was relinked elsewhere
+  (`ReleaseTeleportLinkAsync`, told by the relinking room;
+  [the teleporter rules](room-objects.md#teleporters)).
 - Tell the client once per change, not once per item: an addition is one "list changed", a
   removal one batch of removals (`InventoryFurniModule.SendAddedAsync` / `SendRemovedAsync`), and
   a grant of N items is one insert. The

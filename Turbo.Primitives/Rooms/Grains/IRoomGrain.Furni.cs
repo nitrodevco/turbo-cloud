@@ -75,6 +75,20 @@ public partial interface IRoomGrain
     );
 
     /// <summary>
+    /// A furniture action another grain sends to an item of a room it is not in (a teleporter
+    /// letting go of the half in another room it was paired with). Nobody has to be in the room:
+    /// its contents are loaded when they are not, and the action runs as the hotel's
+    /// (<see cref="ActionContext.CreateForSystem"/>), so the item's logic can tell it from a
+    /// player's. False, and nothing logged as a failure, when the item no longer stands here.
+    /// A room tells another room this and never awaits it.
+    /// </summary>
+    public Task<bool> InteractWithItemRemotelyAsync(
+        RoomObjectId itemId,
+        FurnitureInteraction interaction,
+        CancellationToken ct
+    );
+
+    /// <summary>
     /// A music action (the jukebox playlist, what is playing, adding or taking out a disk). The
     /// client keeps one music player per room and names no item, so it goes to the room's
     /// jukebox or sound machine. False when the room has none or it refused.

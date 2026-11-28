@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Microsoft.Extensions.Logging.Abstractions;
 using Orleans;
 using Orleans.Streams;
 using Turbo.Database.Entities.Furniture;
@@ -58,7 +59,39 @@ public class PurchasableClothingTests
         bind.Args[0].Should().Be((PlayerId)OWNER);
         bind.Args[1].Should().Be(1000 + ITEM, "the furni's definition is what is bound");
         ((IEnumerable<int>)bind.Args[2]!).Should().Equal(6621, 6622);
+        bind.Args[3].Should().Be(0, "an ordinary clothing furni has no number");
+        bind.Args[4].Should().Be(0);
         room.ItemsById.ContainsKey((RoomObjectId)ITEM).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_limited_one_hands_its_number_and_series_over_with_its_sets()
+    {
+        var room = CreateRoomWith(
+            "6621,6622",
+            itemExtraData: """{"stuff":{"Data":"0","UniqueNumber":7,"UniqueSeries":50}}"""
+        );
+        room.AddPlayer(OWNER);
+
+        (
+            await room.Room.InteractWithItemAsync(
+                ActionContext.CreateForPlayer(OWNER, 1),
+                ITEM,
+                new BindClothingInteraction(),
+                Ct
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        var bind = room
+            .Fakes.Log.Of(nameof(IPlayerClothingService.BindFurnitureAsync))
+            .Should()
+            .ContainSingle()
+            .Subject;
+        ((IEnumerable<int>)bind.Args[2]!).Should().Equal(6621, 6622);
+        bind.Args[3].Should().Be(7, "the furni is used up: its number lives on with its sets");
+        bind.Args[4].Should().Be(50);
     }
 
     [Fact]
@@ -188,8 +221,8 @@ public class PurchasableClothingTests
         var fakes = new Fakes();
         var clothing = CreateClothingService(db, fakes);
 
-        await clothing.BindFurnitureAsync(OWNER, 19285, [6621, 6622], Ct);
-        await clothing.BindFurnitureAsync(OWNER, 19285, [6621, 6622], Ct);
+        await clothing.BindFurnitureAsync(OWNER, 19285, [6621, 6622], 0, 0, Ct);
+        await clothing.BindFurnitureAsync(OWNER, 19285, [6621, 6622], 0, 0, Ct);
 
         (await clothing.GetOwnedAsync(OWNER, Ct)).Should().BeEquivalentTo([6621, 6622]);
         (await clothing.GetBoundFurnitureNamesAsync(OWNER, Ct)).Should().Equal(NAME);
@@ -227,10 +260,18 @@ public class PurchasableClothingTests
 
     private static IPlayerClothingService CreateClothingService(SqliteDb db, Fakes fakes)
     {
-        return new PlayerClothingService(db, fakes.Create<IGrainFactory>());
+        return new PlayerClothingService(
+            db,
+            fakes.Create<IGrainFactory>(),
+            NullLogger<IPlayerClothingService>.Instance
+        );
     }
 
-    private static RoomHarness CreateRoomWith(string? customParams, int id = ITEM)
+    private static RoomHarness CreateRoomWith(
+        string? customParams,
+        int id = ITEM,
+        string? itemExtraData = null
+    )
     {
         var room = new RoomHarness();
 
@@ -250,7 +291,13 @@ public class PurchasableClothingTests
                 name: NAME,
                 logic: FurniturePurchasableClothingLogic.LOGIC_NAME,
                 createLogic: (stuffDataFactory, ctx) =>
-                    new FurniturePurchasableClothingLogic(stuffDataFactory, ctx, clothing),
+                {
+                    // A logic reads its stuff data from the item as it is built.
+                    if (itemExtraData is not null)
+                        ((RoomFloorItem)ctx.RoomObject).SetExtraData(itemExtraData);
+
+                    return new FurniturePurchasableClothingLogic(stuffDataFactory, ctx, clothing);
+                },
                 category: FurnitureCategory.FigurePurchasableSet,
                 customParams: customParams
             )
