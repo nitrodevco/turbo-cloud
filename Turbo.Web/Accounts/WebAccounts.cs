@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Security;
+using Turbo.Database.Extensions;
 using Turbo.Primitives.Moderation;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Accounts;
@@ -53,15 +54,16 @@ public sealed class WebAccounts(
         return link.PlayerEntityId;
     }
 
-    /// <summary>Whether a player already has a name, whatever its case.</summary>
+    /// <summary>
+    /// Whether a player already has a name, whatever its case, or keeps it reserved after a name
+    /// change.
+    /// </summary>
     public async Task<bool> IsTakenAsync(string name, CancellationToken ct)
     {
         var db = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbScope = db.ConfigureAwait(false);
 
-        var key = PlayerNames.Key(name);
-
-        return await db.Players.AnyAsync(x => x.NameKey == key, ct).ConfigureAwait(false);
+        return await db.IsNameHeldAsync(PlayerNames.Key(name), ct).ConfigureAwait(false);
     }
 
     /// <summary>A hotel name to offer the Discord account: theirs, fitted to the rules and free.</summary>
@@ -88,13 +90,21 @@ public sealed class WebAccounts(
                 .Select(x => x.Name)
                 .ToListAsync(ct)
                 .ConfigureAwait(false);
+            var reserved = await db
+                .PlayerReservedNames.AsNoTracking()
+                .Where(x => x.NameKey.StartsWith(start))
+                .Select(x => x.Name)
+                .ToListAsync(ct)
+                .ConfigureAwait(false);
 
             taken.UnionWith(names);
+            taken.UnionWith(reserved);
         }
 
         return NameSuggestion.Suggest(
             new DiscordCandidates(discord.Username, discord.GlobalName),
-            name => taken.Contains(name) || !wordFilter.IsClean(name) || namePolicy.IsBlocked(name)
+            name =>
+                taken.Contains(name) || !PlayerNames.IsAllowedByHotel(name, namePolicy, wordFilter)
         );
     }
 

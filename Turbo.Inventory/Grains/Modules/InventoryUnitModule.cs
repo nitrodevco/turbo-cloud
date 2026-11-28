@@ -112,6 +112,12 @@ internal abstract class InventoryUnitModule<TEntity, TSnapshot>(
         _section.IsReady = true;
     }
 
+    /// <summary>
+    /// The section is read again on its next use, so its snapshots carry what changed outside
+    /// their rows (the owner's name). Every change writes the row first, so nothing is lost.
+    /// </summary>
+    public void Reload() => _section.IsReady = false;
+
     public async Task<ImmutableArray<TSnapshot>> GetAllAsync(CancellationToken ct)
     {
         await EnsureReadyAsync(ct);

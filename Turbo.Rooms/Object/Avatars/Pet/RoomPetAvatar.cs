@@ -22,7 +22,9 @@ public sealed class RoomPetAvatar : RoomAvatar<IRoomPet, IRoomPetLogic, IRoomPet
 
     public required int PetId { get; init; }
     public required PlayerId OwnerId { get; init; }
-    public required string OwnerName { get; init; }
+
+    /// <summary>The owner's name as the room knows it; renamed with the owner (<see cref="SetOwnerName"/>).</summary>
+    public required string OwnerName { get; set; }
     public required RoomId RoomId { get; init; }
     public required DateTime CreatedAtUtc { get; init; }
     public PetFigureSnapshot PetFigure { get; private set; } = default!;
@@ -74,6 +76,8 @@ public sealed class RoomPetAvatar : RoomAvatar<IRoomPet, IRoomPetLogic, IRoomPet
 
     public bool IsMonsterplant => PetTypes.IsMonsterplant(PetFigure.TypeId);
     public bool IsRiding => RiderObjectId > 0;
+
+    public void SetOwnerName(string ownerName) => OwnerName = ownerName;
 
     public static RoomPetAvatar FromSnapshot(RoomObjectId objectId, PetSnapshot snapshot)
     {

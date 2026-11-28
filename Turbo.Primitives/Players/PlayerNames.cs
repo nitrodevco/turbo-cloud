@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
+using Turbo.Primitives.Moderation;
 
 namespace Turbo.Primitives.Players;
 
@@ -66,6 +67,18 @@ public static partial class PlayerNames
                 )
             );
     }
+
+    /// <summary>
+    /// Whether the hotel's own rules let a player take a name: none of its blocked names
+    /// (<see cref="IPlayerNamePolicy"/>) and nothing its word filter catches. The fixed rules are
+    /// <see cref="Check"/>'s. Every way of getting a name asks both - signing up and its
+    /// suggestions, the new user flow, a paid name change - so each refuses the same names.
+    /// </summary>
+    public static bool IsAllowedByHotel(
+        string name,
+        IPlayerNamePolicy policy,
+        IWordFilter wordFilter
+    ) => !policy.IsBlocked(name) && wordFilter.IsClean(name.Trim());
 
     /// <summary>Whether two names are the same name, as <see cref="Key"/> compares them.</summary>
     public static bool Same(string left, string right) =>

@@ -7,6 +7,7 @@ using Turbo.Players.Accounts;
 using Turbo.Players.Configuration;
 using Turbo.Players.Figures;
 using Turbo.Players.Messenger;
+using Turbo.Players.NameChange;
 using Turbo.Players.Notifications;
 using Turbo.Players.Onboarding;
 using Turbo.Players.Permissions;
@@ -17,6 +18,7 @@ using Turbo.Primitives.Figures;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Accounts;
 using Turbo.Primitives.Players.Messenger;
+using Turbo.Primitives.Players.NameChange;
 using Turbo.Primitives.Players.Notifications;
 using Turbo.Primitives.Players.Onboarding;
 using Turbo.Primitives.Players.Permissions;
@@ -79,6 +81,7 @@ public sealed class PlayerModule : IHostPluginModule
         services.Configure<OnboardingConfig>(
             builder.Configuration.GetSection(OnboardingConfig.SECTION_NAME)
         );
+        services.AddSingleton<IPlayerNameChangeService, PlayerNameChangeService>();
         services.AddSingleton<IPlayerOnboardingService, PlayerOnboardingService>();
         services.AddSingleton<IAssemblyFeatureProcessor, PermissionNodeFeatureProcessor>();
         services.AddSingleton<IPluginDataOwner, PluginPermissionData>();

@@ -323,3 +323,12 @@ Grains may hold cached or in-memory state that will not reflect direct DB change
   the homeroom are refreshed there — two call sites, not eight. Four group edits all end in
   `PublishChangedAsync`. Before adding a notification, find the funnel; if there is not one, that
   is usually the thing to fix first.
+- **A player's name has one funnel: `PlayerGrain.PublishRenameAsync`.** The new user flow's
+  first name and a paid name change both end there, and it tells whatever keeps a copy of the
+  name: the directory and the presence (the room the player is in, their friends) awaited; the
+  inventory and every loaded room holding their furni, pets or bots or owned by them told; the
+  navigator's listings of their rooms dropped. A first rename of an established player found the
+  name cached in nine places that nothing refreshed, and the inventory would have engraved the
+  old name into trophies bought after it. A new copy of a player's name is told from the funnel,
+  or reads the name where it is current (the directory, a database join); copies still left
+  stale are listed in `docs/client-features.md` (*paid_name_change*).

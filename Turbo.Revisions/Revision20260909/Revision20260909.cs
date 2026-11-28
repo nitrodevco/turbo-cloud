@@ -226,6 +226,12 @@ public class Revision20260909 : IRevision
             { MessageEvent.CheckUserNameMessageEvent, new CheckUserNameMessageParser() },
             { MessageEvent.GetWardrobeMessageEvent, new GetWardrobeMessageParser() },
             { MessageEvent.SaveWardrobeOutfitMessageEvent, new SaveWardrobeOutfitMessageParser() },
+            // Build 116's paid name change; the headers are the port's own.
+            { MessageEvent.PurchaseNameChangeMessageEvent, new PurchaseNameChangeMessageParser() },
+            {
+                MessageEvent.ReleaseReservedNameMessageEvent,
+                new ReleaseReservedNameMessageParser()
+            },
             #endregion
 
             #region Camera
@@ -1825,6 +1831,25 @@ public class Revision20260909 : IRevision
                 typeof(CheckUserNameResultMessageComposer),
                 new CheckUserNameResultMessageComposerSerializer(
                     MessageComposer.CheckUserNameResultMessageComposer
+                )
+            },
+            // Build 116's paid name change; the headers are the port's own.
+            {
+                typeof(PaidNameChangeOfferMessageComposer),
+                new PaidNameChangeOfferMessageComposerSerializer(
+                    MessageComposer.PaidNameChangeOfferMessageComposer
+                )
+            },
+            {
+                typeof(ReservedNamesMessageComposer),
+                new ReservedNamesMessageComposerSerializer(
+                    MessageComposer.ReservedNamesMessageComposer
+                )
+            },
+            {
+                typeof(PaidNameChangeResultMessageComposer),
+                new PaidNameChangeResultMessageComposerSerializer(
+                    MessageComposer.PaidNameChangeResultMessageComposer
                 )
             },
             {

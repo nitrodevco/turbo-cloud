@@ -92,6 +92,14 @@ public class PlayerEntity : TurboEntity
     public bool OnboardingRoomPending { get; set; }
 
     /// <summary>
+    /// When the player last changed their name in a paid name change (UTC), which the next one
+    /// waits on (<c>Turbo:Players:NameChange:CooldownDays</c>); null for one who never has. The new
+    /// user flow's first name is not a change.
+    /// </summary>
+    [Column("name_changed_at")]
+    public DateTime? NameChangedAt { get; set; }
+
+    /// <summary>
     /// A system or service account: one the hotel or a plugin acts as, not a person. It stays out
     /// of what players are shown of other players: the online count, the friend search and the
     /// leaderboards. Set in the admin panel.

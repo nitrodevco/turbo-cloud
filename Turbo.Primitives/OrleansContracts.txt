@@ -201,6 +201,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Inventory.Grains.IInventoryGrain
   11832CF3: GrantFurnitureAsync(int, string?, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Inventory.Snapshots.FurnitureItemSnapshot?>
   B7335FE5: GrantFurnitureOnceAsync(int, string, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<bool>
   D9E3A80F: GrantLtdFurnitureAsync(int, int, int, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Inventory.Snapshots.FurnitureItemSnapshot>>
+  AA03FD75: OnOwnerRenamedAsync(string, System.Threading.CancellationToken) -> Task
   3B9E90DC: ReceiveFurnitureAsync(System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Inventory.Snapshots.FurnitureItemSnapshot>, System.Threading.CancellationToken) -> Task
   BB173BAD: ReceivePresentAsync(Turbo.Primitives.Inventory.PresentGrantRequest, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task
   2BB63B2B: ReceiveStaffPresentAsync(Turbo.Primitives.Inventory.StaffPresentGrantRequest, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Inventory.Snapshots.FurnitureItemSnapshot>
@@ -266,12 +267,14 @@ interface [GrainInterfaceType("Turbo.Primitives.Players.Grains.IPlayerDirectoryG
   D254242A: SetSystemAccountAsync(Turbo.Primitives.Players.PlayerId, bool, System.Threading.CancellationToken) -> Task<bool>
 
 interface [GrainInterfaceType("Turbo.Primitives.Players.Grains.IPlayerGrain")] Turbo.Primitives.Players.Grains.IPlayerGrain [Version(0)]
+  9697A013: ChangeNameAsync(string, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Players.Enums.PaidNameChangeResultType>
   3956094B: ChooseNameAsync(string, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Players.NameCheckResult>
   30E4F44A: GetExtendedProfileSnapshotAsync(System.Threading.CancellationToken) -> Task<Turbo.Primitives.Players.Snapshots.PlayerExtendedProfileSnapshot>
   213E1401: GetSummaryAsync(System.Threading.CancellationToken) -> Task<Turbo.Primitives.Players.Snapshots.PlayerSummarySnapshot>
   FBEF7436: ReceiveRespectAsync(System.Threading.CancellationToken) -> Task<int>
   D9CE1F18: ReceiveRespectOperationAsync(string, System.Threading.CancellationToken) -> Task<int>
   F4E05759: RefitFigureAsync(System.Threading.CancellationToken) -> Task
+  6BB00C20: ReleaseReservedNameAsync(int, System.Threading.CancellationToken) -> Task<bool>
   4C5177A0: ReplenishRespectAsync(System.Threading.CancellationToken) -> Task<bool>
   0650838E: SetAchievementTotalsAsync(int, int, System.Threading.CancellationToken) -> Task
   0C280D1C: SetBadgesRankAsync(int, System.Threading.CancellationToken) -> Task
@@ -623,6 +626,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Rooms.Grains.IRoomGrain")] Turbo
   380E97D3: MutePlayerAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Players.PlayerId, int, System.Threading.CancellationToken) -> Task<bool>
   9D6F4F6C: OnGuildChangedAsync(System.Threading.CancellationToken) -> Task
   4C608C6E: OnGuildDeletedAsync(System.Threading.CancellationToken) -> Task
+  138124B1: OnPlayerRenamedAsync(Turbo.Primitives.Players.PlayerId, string, System.Threading.CancellationToken) -> Task
   B3FAD6D2: OnSharedWiredVariableAddonsChangedAsync(Turbo.Primitives.Rooms.RoomId, Turbo.Primitives.Rooms.Wired.Variable.WiredVariableId, System.Threading.CancellationToken) -> Task
   0B198770: OnSharedWiredVariableChangedAsync(Turbo.Primitives.Rooms.RoomId, Turbo.Primitives.Rooms.Wired.Variable.WiredVariableId, Turbo.Primitives.Rooms.Snapshots.Wired.Variables.SharedWiredVariableChange, System.Threading.CancellationToken) -> Task
   6A78629F: OrderBotAsync(int, Turbo.Primitives.Bots.BotOrder, System.Threading.CancellationToken) -> Task<bool>

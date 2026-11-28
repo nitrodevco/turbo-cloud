@@ -724,6 +724,7 @@ projects to.
 | `chat.speak` | `RoomChatSystem.IsHotelMutedAsync`: a player without it is muted everywhere, told the time left when the denial is temporary | — |
 | `command.commands`, `command.kick`, `command.mute` | `RoomCommandSystem`, from the speaker's avatar; registered `GrantedByDefault` because the room's own rules decide who may kick or mute (`docs/commands.md`) | — |
 | `trade` | `RoomTradeGrain`, for both sides of a trade | `RoomConfig.TradeRequiresPerk` over `players.perk_flags`; the option is gone |
+| `name.change` | `PlayerNameChangeService`: the paid name change of client build 116; registered `GrantedByDefault`, and without it the offer says the player is banned from changing their name (`docs/client-features.md`) | — |
 | `room.event.edit_any` | `RoomGrain.UpdateEventAsync` / `CancelEventAsync` | owner only |
 | `guild.delete_any` | `GuildGrain.DeactivateAsync` (the member cap still applies) | owner only |
 | `room.furni.rent_cancel_any` | `FurnitureRentableSpaceLogic` | renter or room owner |

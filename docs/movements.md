@@ -109,7 +109,7 @@ and fee has a code of its own, so what entered, left or was taken per channel is
 | Class | Codes |
 | --- | --- |
 | Sources (currency made) | `vault.<category>` (one per earnings category, below), `reward.achievement`, `reward.quest`, `reward.daily_task`, `reward.track`, `reward.campaign_calendar`, `reward.online`, `catalog.voucher`, `use.credit_furni`, `use.crackable`, `staff.give_currency` |
-| Sinks (currency spent) | `catalog.purchase`, `catalog.gift`, `catalog.room_ad`, `catalog.targeted_offer`, `catalog.ltd_raffle`, `catalog.habbicon`, `camera.purchase`, `camera.publish`, `group.create`, `market.tokens`, `market.fee`, `room.rent`, `wired.chest_upgrade`, `reward.track_premium`, `staff.give_currency` (a negative `:give`) |
+| Sinks (currency spent) | `catalog.purchase`, `catalog.gift`, `catalog.room_ad`, `catalog.targeted_offer`, `catalog.ltd_raffle`, `catalog.habbicon`, `camera.purchase`, `camera.publish`, `group.create`, `market.tokens`, `market.fee`, `room.rent`, `wired.chest_upgrade`, `reward.track_premium`, `player.name_change`, `staff.give_currency` (a negative `:give`) |
 | Transfers (between players) | `trade`, `catalog.gift` (the present, below), `market.buy` and `market.redeem` (through the offer), `wired.chest_deposit` and `wired.chest_withdraw` (through the chest) |
 
 A code that is both tells which by its direction (`None` -> `Wallet` or `Wallet` -> `None`), and a

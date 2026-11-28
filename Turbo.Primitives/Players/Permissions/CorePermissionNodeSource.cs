@@ -24,6 +24,11 @@ public sealed class CorePermissionNodeSource : IPermissionNodeSource
             PerkRefusal: "requirement.unfulfilled.citizenship_level_3"
         ),
         new(
+            PermissionNodes.NAME_CHANGE,
+            "Change one's own name (the paid name change). Denied, the client says the player is banned from it.",
+            GrantedByDefault: true
+        ),
+        new(
             PermissionNodes.Room.CONTROL_ANY,
             "Control every room as its owner.",
             SecurityLevelType.Moderator

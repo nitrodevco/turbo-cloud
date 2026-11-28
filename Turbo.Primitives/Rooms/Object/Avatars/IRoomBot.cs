@@ -14,6 +14,9 @@ public interface IRoomBot : IRoomAvatar<IRoomBot, IRoomBotLogic, IRoomBotContext
     public int BotId { get; }
     public PlayerId OwnerId { get; }
     public string OwnerName { get; }
+
+    /// <summary>The owner was renamed while the bot stands here.</summary>
+    public void SetOwnerName(string ownerName);
     public AvatarGenderType Gender { get; }
     public ImmutableArray<BotSkillType> Skills { get; }
     public bool FreeRoam { get; }

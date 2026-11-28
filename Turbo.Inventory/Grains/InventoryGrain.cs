@@ -113,4 +113,15 @@ internal sealed partial class InventoryGrain : Grain, IInventoryGrain
         _state.OwnerName ??= await _grainFactory
             .GetPlayerDirectoryGrain()
             .GetPlayerNameAsync(PlayerId, ct);
+
+    // A furni's owner name is the room's to set when it is placed, so only the pets and bots,
+    // whose snapshots go into rooms as they are, are read again.
+    public Task OnOwnerRenamedAsync(string name, CancellationToken ct)
+    {
+        _state.OwnerName = name;
+        PetModule.Reload();
+        BotModule.Reload();
+
+        return Task.CompletedTask;
+    }
 }

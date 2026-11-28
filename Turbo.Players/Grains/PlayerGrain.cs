@@ -272,10 +272,7 @@ internal sealed partial class PlayerGrain : Grain, IPlayerGrain
             previous
         );
 
-        await _grainFactory.GetPlayerDirectoryGrain().SetPlayerNameAsync(PlayerId, name, ct);
-        await _grainFactory
-            .GetPlayerPresenceGrain(PlayerId)
-            .OnPlayerUpdatedAsync(await GetSummaryAsync(ct), ct);
+        await PublishRenameAsync(ct);
 
         return NameCheckResult.Available;
     }

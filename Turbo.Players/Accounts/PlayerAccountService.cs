@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Players;
+using Turbo.Database.Extensions;
 using Turbo.Events;
 using Turbo.Players.Configuration;
 using Turbo.Primitives.Moderation;
@@ -58,7 +59,7 @@ public sealed class PlayerAccountService(
         if (PlayerNames.Check(player.Name) is { } refused)
             return NewPlayerResult.Refused(refused);
 
-        if (!wordFilter.IsClean(player.Name.Trim()) || namePolicy.IsBlocked(player.Name))
+        if (!PlayerNames.IsAllowedByHotel(player.Name, namePolicy, wordFilter))
             return NewPlayerResult.Refused(PlayerNames.FILTERED);
 
         var name = player.Name.Trim();
@@ -82,7 +83,8 @@ public sealed class PlayerAccountService(
 
         var key = PlayerNames.Key(name);
 
-        if (await db.Players.AnyAsync(x => x.NameKey == key, ct).ConfigureAwait(false))
+        // Another player's name, or one they keep reserved after a name change.
+        if (await db.IsNameHeldAsync(key, ct).ConfigureAwait(false))
             return NewPlayerResult.Refused($"There is already a player called {name}.");
 
         // The hotel's plugins have the last word: an address's cap, a look of their own.

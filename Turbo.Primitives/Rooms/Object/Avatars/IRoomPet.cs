@@ -15,6 +15,9 @@ public interface IRoomPet : IRoomAvatar<IRoomPet, IRoomPetLogic, IRoomPetContext
     public int PetId { get; }
     public PlayerId OwnerId { get; }
     public string OwnerName { get; }
+
+    /// <summary>The owner was renamed while the pet stands here.</summary>
+    public void SetOwnerName(string ownerName);
     public PetFigureSnapshot PetFigure { get; }
     public int TypeId { get; }
     public int Level { get; }

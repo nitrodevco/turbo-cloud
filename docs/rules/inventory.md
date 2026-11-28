@@ -43,7 +43,9 @@ Rules for inventory sections, unseen items, badges and trading.
 - Tell the client once per change, not once per item: an addition is one "list changed", a
   removal one batch of removals (`InventoryFurniModule.SendAddedAsync` / `SendRemovedAsync`), and
   a grant of N items is one insert. The
-  owner name comes from `InventoryGrain.GetOwnerNameAsync`, cached per activation.
+  owner name comes from `InventoryGrain.GetOwnerNameAsync`, cached per activation and replaced
+  when the owner is renamed (`OnOwnerRenamedAsync`, which also reads the pets and bots again:
+  their snapshots go into rooms as they are).
 - Ownership caps (`MaxPets`, `MaxBots`) count rows, placed or not, in the same context as the
   insert. A catalog purchase validates every product before it creates anything
   (`ValidateProduct` then `GrantProductAsync`).

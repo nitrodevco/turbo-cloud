@@ -19,6 +19,11 @@ public static class ClientFeatures
     /// of <c>UserUpdateMessageComposer</c> ends with one more integer.
     /// </summary>
     public const string AVATAR_COLLECTIBLES = "avatar_collectibles";
+
+    /// <summary>
+    /// The client has build 116's paid name change window. It changes no layout: such a session
+    /// is sent the offer and the reserved names, which it never asks for, with its user object.
+    /// </summary>
     public const string PAID_NAME_CHANGE = "paid_name_change";
     public const string PET_INVENTORY_LOCATIONS = "pet_inventory_locations";
     public const string PRIVATE_MARKETPLACE_OFFERS = "private_marketplace_offers";

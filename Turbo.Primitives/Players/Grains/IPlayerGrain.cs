@@ -1,6 +1,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 using Orleans;
+using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Players.Snapshots;
 using Turbo.Primitives.Rooms.Enums;
 
@@ -26,6 +27,23 @@ public interface IPlayerGrain : IGrainWithIntegerKey
     /// name key is what refuses one taken meanwhile. The player's own name is accepted as is.
     /// </summary>
     public Task<NameCheckResult> ChooseNameAsync(string name, CancellationToken ct);
+
+    /// <summary>
+    /// A paid name change (client build 116): the player takes a new name, or one of their own
+    /// reserved ones back, and their old name becomes one of their reserved names. The hotel's
+    /// rules (<c>Turbo:Players:NameChange</c>: the wait between changes, the reserved names a
+    /// player keeps) and who holds the name are checked in the same transaction as the write; the
+    /// name's spelling, the price and the player's standing are the caller's
+    /// (<c>IPlayerNameChangeService</c>). Whatever keeps the name is told on success.
+    /// </summary>
+    public Task<PaidNameChangeResultType> ChangeNameAsync(string name, CancellationToken ct);
+
+    /// <summary>
+    /// Frees one of the player's reserved names for anyone to take. False when they keep no
+    /// reserved name of that id.
+    /// </summary>
+    public Task<bool> ReleaseReservedNameAsync(int reservedNameId, CancellationToken ct);
+
     public Task<PlayerSummarySnapshot> GetSummaryAsync(CancellationToken ct);
 
     /// <summary>Consumes one daily respect; false when none are left today.</summary>

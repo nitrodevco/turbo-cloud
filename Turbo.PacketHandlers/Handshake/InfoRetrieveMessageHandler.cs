@@ -5,18 +5,27 @@ using Orleans;
 using Turbo.Messages.Registry;
 using Turbo.Players.Configuration;
 using Turbo.Primitives.Messages.Incoming.Handshake;
+using Turbo.Primitives.Messages.Outgoing.Avatar;
 using Turbo.Primitives.Messages.Outgoing.Handshake;
+using Turbo.Primitives.Networking.Features;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players.Accounts;
+using Turbo.Primitives.Players.NameChange;
 using Turbo.Primitives.Players.Onboarding;
 
 namespace Turbo.PacketHandlers.Handshake;
 
+/// <summary>
+/// The user object, asked for after login and, by client build 116, after a paid name change. A
+/// session that named <see cref="ClientFeatures.PAID_NAME_CHANGE"/> is sent the name change offer
+/// and the reserved names with it, which that client never asks for itself.
+/// </summary>
 public class InfoRetrieveMessageHandler(
     IGrainFactory grainFactory,
     IOptions<PlayerConfig> playerConfig,
     IPlayerOnboardingService onboarding,
-    IPlayerSafetyLockService safetyLock
+    IPlayerSafetyLockService safetyLock,
+    IPlayerNameChangeService nameChanges
 ) : IMessageHandler<InfoRetrieveMessage>
 {
     private readonly IGrainFactory _grainFactory = grainFactory;
@@ -43,6 +52,28 @@ public class InfoRetrieveMessageHandler(
                     MaxRespectPerDay = _playerConfig.MaxRespectPerDay,
                     NameChangeAllowed = loginActions.Contains(IPlayerOnboardingService.CHOOSE_NAME),
                     AccountSafetyLocked = safetyLocked,
+                },
+                ct
+            )
+            .ConfigureAwait(false);
+
+        if (!ctx.ClientFeatures.Contains(ClientFeatures.PAID_NAME_CHANGE))
+            return;
+
+        // A hotel with name changes off sends no offer, and the client says they are unavailable.
+        if (await nameChanges.GetOfferAsync(ctx.PlayerId, ct).ConfigureAwait(false) is { } offer)
+            await ctx.SendComposerAsync(
+                    new PaidNameChangeOfferMessageComposer { Offer = offer },
+                    ct
+                )
+                .ConfigureAwait(false);
+
+        await ctx.SendComposerAsync(
+                new ReservedNamesMessageComposer
+                {
+                    Names = await nameChanges
+                        .GetReservedNamesAsync(ctx.PlayerId, ct)
+                        .ConfigureAwait(false),
                 },
                 ct
             )

@@ -8,11 +8,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Orleans;
 using Turbo.Database.Context;
+using Turbo.Database.Extensions;
 using Turbo.Players.Configuration;
 using Turbo.Primitives.Moderation;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Enums;
+using Turbo.Primitives.Players.NameChange;
 using Turbo.Primitives.Players.Onboarding;
 
 namespace Turbo.Players.Onboarding;
@@ -27,7 +29,8 @@ public sealed class PlayerOnboardingService(
     IGrainFactory grainFactory,
     IWordFilter wordFilter,
     IOptions<OnboardingConfig> config,
-    IPlayerNamePolicy namePolicy
+    IPlayerNamePolicy namePolicy,
+    IPlayerNameChangeService nameChanges
 ) : IPlayerOnboardingService
 {
     /// <summary>The words suggestions are made with when the hotel names none.</summary>
@@ -91,15 +94,10 @@ public sealed class PlayerOnboardingService(
         var db = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbScope = db.ConfigureAwait(false);
 
-        var key = PlayerNames.Key(name);
-        var owner = await db
-            .Players.AsNoTracking()
-            .Where(x => x.NameKey == key)
-            .Select(x => (int?)x.Id)
-            .FirstOrDefaultAsync(ct)
-            .ConfigureAwait(false);
+        // Another player's name or one they keep reserved; the player's own, either way, is
+        // theirs to keep.
+        var owner = await db.FindNameHolderAsync(PlayerNames.Key(name), ct).ConfigureAwait(false);
 
-        // Their own name is theirs to keep.
         if (owner is not null && owner != playerId.Value)
             return new(
                 NameCheckResult.Taken,
@@ -114,8 +112,11 @@ public sealed class PlayerOnboardingService(
             .FirstOrDefaultAsync(ct)
             .ConfigureAwait(false);
 
-        // As Habbo answers once the name is chosen: any free name is 6.
-        return pending && config.Value.Enabled
+        // As Habbo answers once the name is chosen: any free name is 6, unless the player may
+        // change their name now (client build 116's paid name change asks with this check).
+        return
+            (pending && config.Value.Enabled)
+            || await nameChanges.MayChangeNowAsync(playerId, ct).ConfigureAwait(false)
             ? new(NameCheckResult.Available, name, [])
             : new(NameCheckResult.ChangeNotAllowed, name, []);
     }
@@ -213,8 +214,7 @@ public sealed class PlayerOnboardingService(
         // as "not a very nice name".
         if (
             PlayerNames.Check(name) is not null
-            || namePolicy.IsBlocked(name)
-            || !wordFilter.IsClean(name)
+            || !PlayerNames.IsAllowedByHotel(name, namePolicy, wordFilter)
         )
             return NameCheckResult.NotAllowed;
 
@@ -247,14 +247,8 @@ public sealed class PlayerOnboardingService(
             .OrderBy(_ => Random.Shared.Next())
             .ToList();
 
-        var keys = candidates.Select(PlayerNames.Key).ToList();
-        var taken = await db
-            .Players.AsNoTracking()
-            .Where(x => keys.Contains(x.NameKey))
-            .Select(x => x.NameKey)
-            .ToListAsync(ct)
+        var takenKeys = await db.FindHeldNameKeysAsync([.. candidates.Select(PlayerNames.Key)], ct)
             .ConfigureAwait(false);
-        var takenKeys = new HashSet<string>(taken, StringComparer.Ordinal);
 
         return
         [

@@ -22,6 +22,7 @@ using Turbo.Primitives.Navigator.Enums;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Players.Grains;
+using Turbo.Primitives.Players.NameChange;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Wired.WebApi;
@@ -75,7 +76,8 @@ public sealed class NewUserOnboardingTests : IDisposable
             Options.Create(config ?? new OnboardingConfig { Enabled = true }),
             new Turbo.Players.Accounts.PlayerNamePolicy(
                 Options.Create(new PlayerConfig { BlockedNames = ["Admin", "MOD-*"] })
-            )
+            ),
+            _fakes.Create<IPlayerNameChangeService>()
         );
 
     [Fact]
@@ -414,7 +416,8 @@ public sealed class NewUserOnboardingTests : IDisposable
             ),
             new Turbo.Players.Accounts.PlayerNamePolicy(
                 Options.Create(new PlayerConfig { BlockedNames = ["MOD-*"] })
-            )
+            ),
+            _fakes.Create<IPlayerNameChangeService>()
         );
 
         var check = await onboarding.CheckNameAsync(NEW_PLAYER, "Mod", Ct);

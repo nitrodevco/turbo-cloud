@@ -7,6 +7,7 @@
 - [room_dimmer_lights](#room_dimmer_lights)
 - [pet_inventory_locations](#pet_inventory_locations)
 - [avatar_collectibles](#avatar_collectibles)
+- [paid_name_change](#paid_name_change)
 - [Build 116 without a feature](#build-116-without-a-feature)
 - [Not client capabilities](#not-client-capabilities)
 
@@ -20,7 +21,7 @@ revision therefore serves both.
 | Feature | Constant | Server |
 | --- | --- | --- |
 | `avatar_collectibles` | `ClientFeatures.AVATAR_COLLECTIBLES` | implemented for numbered clothing, no NFT avatars, [below](#avatar_collectibles) |
-| `paid_name_change` | `ClientFeatures.PAID_NAME_CHANGE` | kept on the session, no layout yet |
+| `paid_name_change` | `ClientFeatures.PAID_NAME_CHANGE` | implemented: no layout, packets of its own, [below](#paid_name_change) |
 | `pet_inventory_locations` | `ClientFeatures.PET_INVENTORY_LOCATIONS` | implemented, [below](#pet_inventory_locations) |
 | `private_marketplace_offers` | `ClientFeatures.PRIVATE_MARKETPLACE_OFFERS` | kept on the session, no layout yet |
 | `room_dimmer_lights` | `ClientFeatures.ROOM_DIMMER_LIGHTS` | implemented, [below](#room_dimmer_lights) |
@@ -192,6 +193,57 @@ furni whose custom params hold the figure set, "#serial" and, for a series size 
   so the id is never written and "NFT Avatar #id" never shows. Clothing granted without a furni
   (the admin panel's grant, the Morningstar import) has no number; nothing but binding a
   limited clothing furni gives one.
+
+## paid_name_change
+
+Build 116's paid name change: an established player picks a new name from the avatar editor or
+their own profile, for a price, and keeps their old names reserved. The feature changes no
+layout. It says the client has the window, and the window's offer and reserved names are never
+asked for, so a session that names it is sent both after its `UserObject` in the answer to
+`InfoRetrieve` (`InfoRetrieveMessageHandler`), which build 116 sends after login and again after
+a change. A session without it is sent neither.
+
+| Header | Direction | Message | Fields |
+| --- | --- | --- | --- |
+| 7730 | out | `PaidNameChangeOfferMessageComposer` | `int cooldownDays`, `int reservedNamesLimit`, `int credits`, `int activityPoints`, `int activityPointType`, `bool banned` |
+| 7731 | out | `ReservedNamesMessageComposer` | `int count`, then each `int id`, `string name` |
+| 7731 | in | `ReleaseReservedNameMessage` | `int id`; answered with 7731 |
+| 7732 | in | `PurchaseNameChangeMessage` | `string name` |
+| 7732 | out | `PaidNameChangeResultMessageComposer` | `short result` (`PaidNameChangeResultType`: 1 success, 2 invalid name, 3 in use, 4 reserved, 5 not allowed, 6 no Habbo Club, 9 banned), `string name` |
+
+- **The rules** are `Turbo:Players:NameChange` (`NameChangeConfig`): `Enabled` (true; off, no
+  offer is sent and the client says changes are unavailable), `CreditsPrice` and
+  `ActivityPointsPrice` (0) in `ActivityPointType` (5, diamonds), `CooldownDays` (30) and
+  `ReservedNamesLimit` (3, Habbo's "up to three of your old names"; 0 for no limit). The offer's
+  days are those left since `players.name_changed_at`, rounded up.
+- **Who may** is the client's own order: the permission node `name.change` (granted by default;
+  without it the offer says banned and a change is 9), then the wait, then Habbo Club (6), then
+  the reserved names at the limit. The client checks a name with `CheckUserName`, which now
+  answers 0 for a free name to a player nothing stands in the way of
+  (`IPlayerNameChangeService.MayChangeNowAsync`); it answered 6 to every established player before.
+- **A change** (`PlayerNameChangeService.ChangeNameAsync`) holds the name to a new player's rules
+  (`PlayerNames.Check`, `PlayerNames.IsAllowedByHotel`: length, characters, blocked names, the word
+  filter; else 2), charges the price under `player.name_change` and gives it back when the change
+  fails, a price the player cannot pay being 5. The player grain writes it
+  (`IPlayerGrain.ChangeNameAsync`) in one transaction with the wait, the limit and who holds the
+  name checked again: another player's name is 3, another player's reserved name 4. The old name
+  becomes a row of `player_reserved_names`; a reserved name of one's own is taken back out of
+  them; a change of case reserves nothing.
+- **A reserved name is held** like a player's own: every way of getting a name asks
+  `FindNameHolderAsync` (sign-up, the web sign-up and its suggestions, the new user flow), so no
+  one else takes it. Releasing one (`IPlayerGrain.ReleaseReservedNameAsync`) frees it at once.
+- **The new name reaches** whatever keeps a copy through `PlayerGrain.PublishRenameAsync`: the
+  directory; the presence, which renames the avatar in the room the player is in
+  (`UserNameChanged`) and tells online friends; the inventory (its cached owner name, its pets and
+  bots read again); each loaded room holding the player's furni, borrowed furni, pets or bots, or
+  owned by them (`IRoomGrain.OnPlayerRenamedAsync`: the owner names, and a room of theirs
+  publishes its info again); and the navigator's listings of their rooms.
+- **Still showing the old name:** a player already in a room keeps the furni owner names they were
+  sent until they enter again (no packet renames a furni's owner); a friend request sent before
+  the change, in the receiver's list until their messenger loads again; a friend's messenger woken
+  while the friend is offline, for up to `MessengerFriendRowsFreshSeconds`; a room's wired variable
+  leaderboard entry for a player not in it, and a game lobby, until they end; trophies and other
+  records already written.
 
 ## Build 116 without a feature
 

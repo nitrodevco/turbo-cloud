@@ -20,7 +20,9 @@ public sealed class RoomBotAvatar : RoomAvatar<IRoomBot, IRoomBotLogic, IRoomBot
 
     public required int BotId { get; init; }
     public required PlayerId OwnerId { get; init; }
-    public required string OwnerName { get; init; }
+
+    /// <summary>The owner's name as the room knows it; renamed with the owner (<see cref="SetOwnerName"/>).</summary>
+    public required string OwnerName { get; set; }
     public required RoomId RoomId { get; init; }
     public required ImmutableArray<BotSkillType> Skills { get; init; }
     public AvatarGenderType Gender { get; private set; }
@@ -39,6 +41,8 @@ public sealed class RoomBotAvatar : RoomAvatar<IRoomBot, IRoomBotLogic, IRoomBot
     public RoomObjectId TargetItemId { get; set; } = -1;
     public RoomObjectId HandOverObjectId { get; set; } = -1;
     public RoomObjectId ReachedObjectId { get; set; } = -1;
+
+    public void SetOwnerName(string ownerName) => OwnerName = ownerName;
 
     public static RoomBotAvatar FromSnapshot(
         RoomObjectId objectId,

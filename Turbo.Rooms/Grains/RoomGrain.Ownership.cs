@@ -143,4 +143,53 @@ public sealed partial class RoomGrain
 
         return RoomOwnerTransferOutcome.Transferred;
     }
+
+    /// <summary>
+    /// Whoever enters from now on is sent the new owner name with the furni, and a pet's or bot's
+    /// info shows it. A player already here keeps the furni owner name they were sent until they
+    /// enter again: no packet renames a furni's owner. The renamed player's own avatar is the
+    /// presence's to rename (<c>UserNameChanged</c>), not this.
+    /// </summary>
+    public async Task OnPlayerRenamedAsync(PlayerId playerId, string name, CancellationToken ct)
+    {
+        if (_state.OwnerNamesById.ContainsKey(playerId))
+            _state.OwnerNamesById[playerId] = name;
+
+        foreach (var item in _state.ItemsById.Values)
+        {
+            if (item.OwnerId == playerId)
+                item.SetOwnerName(name);
+        }
+
+        foreach (var pet in _state.Pets)
+        {
+            if (pet.OwnerId == playerId)
+                pet.SetOwnerName(name);
+        }
+
+        foreach (var bot in _state.Bots)
+        {
+            if (bot.OwnerId == playerId)
+                bot.SetOwnerName(name);
+        }
+
+        var room = _state.RoomSnapshot;
+
+        if (room.OwnerId != playerId || room.OwnerName == name)
+            return;
+
+        _state.RoomSnapshot = room with
+        {
+            OwnerName = name,
+            ActiveEvent =
+                room.ActiveEvent is { } activeEvent && activeEvent.OwnerId == playerId
+                    ? activeEvent with
+                    {
+                        OwnerName = name,
+                    }
+                    : room.ActiveEvent,
+        };
+
+        await PublishRoomInfoUpdatedAsync(ct);
+    }
 }

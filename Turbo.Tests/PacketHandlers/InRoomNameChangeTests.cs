@@ -88,7 +88,8 @@ public sealed class InRoomNameChangeTests
             fakes.Create<Orleans.IGrainFactory>(),
             Options.Create(new PlayerConfig()),
             fakes.Create<IPlayerOnboardingService>(),
-            fakes.Create<Turbo.Primitives.Players.Accounts.IPlayerSafetyLockService>()
+            fakes.Create<Turbo.Primitives.Players.Accounts.IPlayerSafetyLockService>(),
+            fakes.Create<Turbo.Primitives.Players.NameChange.IPlayerNameChangeService>()
         ).HandleAsync(
             new InfoRetrieveMessage(),
             new MessageContext(fakes.Create<ISessionContext>(), PLAYER, -1),

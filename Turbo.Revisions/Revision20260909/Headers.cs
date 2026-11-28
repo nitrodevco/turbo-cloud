@@ -394,6 +394,7 @@ internal static class MessageEvent
     public const int PurchaseFromCatalogAsGiftMessageEvent = 3684;
     public const int PurchaseFromCatalogMessageEvent = 900;
     public const int PurchaseMintTokenMessageEvent = 2130;
+    public const int PurchaseNameChangeMessageEvent = 7732;
     public const int PurchasePhotoMessageEvent = 904;
     public const int PurchaseRewardTrackPremiumMessageEvent = 2717;
     public const int PurchaseRoomAdMessageEvent = 1676;
@@ -409,6 +410,7 @@ internal static class MessageEvent
     public const int RejectMembershipRequestMessageEvent = 3446;
     public const int RejectQuestMessageEvent = 3787;
     public const int ReleaseIssuesMessageEvent = 78;
+    public const int ReleaseReservedNameMessageEvent = 7731;
     public const int RelinkTeleportMessageEvent = 7710;
     public const int RemoveAdminRightsFromMemberMessageEvent = 2208;
     public const int RemoveAllRightsMessageEvent = 1713;
@@ -987,6 +989,8 @@ internal static class MessageComposer
     public const int OpenMessageComposer = 1426;
     public const int OpenPetPackageRequestedMessageComposer = 247;
     public const int OpenPetPackageResultMessageComposer = 1511;
+    public const int PaidNameChangeOfferMessageComposer = 7730;
+    public const int PaidNameChangeResultMessageComposer = 7732;
     public const int PerkAllowancesMessageComposer = 3939;
     public const int PetAddedToInventoryMessageComposer = 1738;
     public const int PetBreedingMessageComposer = 2621;
@@ -1050,6 +1054,7 @@ internal static class MessageComposer
     public const int RentableSpaceRentOkMessageComposer = 3942;
     public const int RentableSpaceStatusMessageComposer = 27;
     public const int RequestSpamWallPostItMessageComposer = 2031;
+    public const int ReservedNamesMessageComposer = 7731;
     public const int RespectNotificationMessageComposer = 3401;
     public const int RestoreClientMessageComposer = 2008;
     public const int RewardTrackClaimResultMessageComposer = 3381;

@@ -11,6 +11,12 @@ public static class PermissionNodes
     /// <summary>Trading, enforced by the server; the client ignores the <c>TRADE</c> perk.</summary>
     public const string TRADE = "trade";
 
+    /// <summary>
+    /// Change one's name in a paid name change (client build 116). Without it the client is told
+    /// the player is banned from changing it, and the server refuses.
+    /// </summary>
+    public const string NAME_CHANGE = "name.change";
+
     public static class Room
     {
         public const string CONTROL_ANY = "room.control.any";

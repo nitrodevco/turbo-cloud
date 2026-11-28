@@ -59,6 +59,14 @@ public partial interface IRoomGrain
     );
 
     /// <summary>
+    /// A player this loaded room knows the name of was renamed (a paid name change): their furni,
+    /// pets and bots here carry the new owner name, and so does the room when it is theirs, which
+    /// then tells the navigator and the players here, as a change to its info does. Told by the
+    /// renamed player's grain, never awaited; a room that is not loaded reads names as it loads.
+    /// </summary>
+    public Task OnPlayerRenamedAsync(PlayerId playerId, string name, CancellationToken ct);
+
+    /// <summary>
     /// Makes the room a new user lobby (<see cref="RoomDoorModeType.NoobLobby"/>), or a lobby an
     /// open room again; false when it already was, or is not a lobby to turn back.
     /// </summary>
