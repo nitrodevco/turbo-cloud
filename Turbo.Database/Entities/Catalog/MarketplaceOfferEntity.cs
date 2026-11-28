@@ -14,6 +14,7 @@ namespace Turbo.Database.Entities.Catalog;
 [Table("marketplace_offers")]
 [Index(nameof(State), nameof(FurnitureDefinitionEntityId))]
 [Index(nameof(PlayerEntityId), nameof(State))]
+[Index(nameof(RecipientPlayerEntityId), nameof(State))]
 public class MarketplaceOfferEntity : TurboEntity
 {
     public const int STATE_OPEN = 1;
@@ -42,7 +43,7 @@ public class MarketplaceOfferEntity : TurboEntity
     [Column("price")]
     public int Price { get; set; }
 
-    /// <summary><see cref="STATE_OPEN"/> or <see cref="STATE_SOLD"/>; an open offer past <see cref="ExpiresAt"/> is expired.</summary>
+    /// <summary><see cref="STATE_OPEN"/> or <see cref="STATE_SOLD"/>; an open public offer past <see cref="ExpiresAt"/> is expired.</summary>
     [Column("state")]
     public int State { get; set; }
 
@@ -66,6 +67,15 @@ public class MarketplaceOfferEntity : TurboEntity
     /// <summary>Whether the seller cleared this sold offer from their history (its credits are kept).</summary>
     [Column("history_cleared")]
     public bool HistoryCleared { get; set; }
+
+    /// <summary>
+    /// The one player a private offer is made to (client build 116's private marketplace), or
+    /// null for a public offer. A private offer is in no public search, list or price, never
+    /// expires (<see cref="ExpiresAt"/> is not read for it), and only its recipient may buy it. No
+    /// foreign key: an offer to a player who is gone stays for its seller to take back.
+    /// </summary>
+    [Column("recipient_player_id")]
+    public int? RecipientPlayerEntityId { get; set; }
 
     [ForeignKey(nameof(PlayerEntityId))]
     public PlayerEntity? PlayerEntity { get; set; }

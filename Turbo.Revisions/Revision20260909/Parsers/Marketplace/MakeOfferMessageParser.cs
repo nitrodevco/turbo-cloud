@@ -6,7 +6,8 @@ namespace Turbo.Revisions.Revision20260909.Parsers.Marketplace;
 
 internal class MakeOfferMessageParser : IParser
 {
-    private const int MAX_ITEMS = 1000;
+    /// <summary>The most items one posting may list, public or private.</summary>
+    internal const int MAX_ITEMS = 1000;
 
     public IMessageEvent Parse(IClientPacket packet)
     {

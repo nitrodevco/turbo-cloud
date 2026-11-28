@@ -1,5 +1,6 @@
 using Turbo.Primitives.Messages.Outgoing.Marketplace;
 using Turbo.Primitives.Packets;
+using Turbo.Revisions.Revision20260909.Serializers.Marketplace.Data;
 
 namespace Turbo.Revisions.Revision20260909.Serializers.Marketplace;
 
@@ -10,13 +11,5 @@ internal class MarketplaceCancelAllOffersResultMessageComposerSerializer(int hea
     protected override void Serialize(
         IServerPacket packet,
         MarketplaceCancelAllOffersResultMessageComposer message
-    )
-    {
-        packet.WriteInteger(message.OfferIds.Length);
-
-        foreach (var offerId in message.OfferIds)
-            packet.WriteInteger(offerId);
-
-        packet.WriteBoolean(message.Success);
-    }
+    ) => MarketplaceOfferIdsSerializer.Serialize(packet, message.OfferIds, message.Success);
 }

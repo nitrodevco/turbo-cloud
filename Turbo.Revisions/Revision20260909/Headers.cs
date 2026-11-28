@@ -36,6 +36,7 @@ internal static class MessageEvent
     public const int BuyHabbiconMessageEvent = 63;
     public const int BuyMarketplaceOfferMessageEvent = 416;
     public const int BuyMarketplaceTokensMessageEvent = 3195;
+    public const int BuyPrivateMarketplaceOfferMessageEvent = 7743;
     public const int CallForHelpMessageEvent = 2005;
     public const int CallForHelpFromForumMessageMessageEvent = 1272;
     public const int CallForHelpFromForumThreadMessageEvent = 1327;
@@ -46,6 +47,7 @@ internal static class MessageEvent
     public const int CancelEventMessageEvent = 1428;
     public const int CancelMarketplaceOfferMessageEvent = 1884;
     public const int CancelPetBreedingMessageEvent = 1409;
+    public const int CancelPrivateMarketplaceOfferMessageEvent = 7744;
     public const int CancelQuestMessageEvent = 3306;
     public const int CancelTypingMessageEvent = 3844;
     public const int CanCreateRoomMessageEvent = 2540;
@@ -237,6 +239,8 @@ internal static class MessageEvent
     public const int GetPetInventoryMessageEvent = 3281;
     public const int GetPetRetirementPriceMessageEvent = 7700;
     public const int GetPopularRoomTagsMessageEvent = 3538;
+    public const int GetPrivateMarketplaceOffersReceivedMessageEvent = 7741;
+    public const int GetPrivateMarketplaceOffersSentMessageEvent = 7742;
     public const int GetProductOfferMessageEvent = 2108;
     public const int GetPromoArticlesMessageEvent = 2990;
     public const int GetQuestsMessageEvent = 1093;
@@ -313,6 +317,7 @@ internal static class MessageEvent
     public const int LockAllChestsMessageEvent = 2850;
     public const int LookToMessageEvent = 2020;
     public const int MakeOfferMessageEvent = 2742;
+    public const int MakePrivateMarketplaceOfferMessageEvent = 7740;
     public const int MarkCatalogNewAdditionsPageOpenedMessageEvent = 266;
     public const int MessengerInitMessageEvent = 595;
     public const int MintItemMessageEvent = 2112;
@@ -1025,6 +1030,11 @@ internal static class MessageComposer
     public const int PostMessageComposer = 1935;
     public const int PostThreadMessageComposer = 324;
     public const int PresentOpenedMessageComposer = 1300;
+    public const int PrivateMarketplaceBuyResultMessageComposer = 7743;
+    public const int PrivateMarketplaceCancelResultMessageComposer = 7744;
+    public const int PrivateMarketplaceMakeOfferResultMessageComposer = 7740;
+    public const int PrivateMarketplaceOffersReceivedMessageComposer = 7741;
+    public const int PrivateMarketplaceOffersSentMessageComposer = 7742;
     public const int ProductOfferMessageComposer = 953;
     public const int PromoArticlesMessageComposer = 147;
     public const int PurchaseErrorMessageComposer = 1854;

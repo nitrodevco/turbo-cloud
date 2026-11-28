@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Threading;
 using System.Threading.Tasks;
+using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Players;
 
 namespace Turbo.Primitives.Catalog.Marketplace;
@@ -12,13 +13,17 @@ namespace Turbo.Primitives.Catalog.Marketplace;
 /// </summary>
 public interface IMarketplaceService
 {
-    /// <summary>Open offers matching a search (Flash <c>GetMarketplaceOffersMessageComposer</c>); -1 is no bound.</summary>
+    /// <summary>
+    /// Open public offers matching a search (Flash <c>GetMarketplaceOffersMessageComposer</c>); -1
+    /// is no bound, and <paramref name="source"/> client build 116's "Type" filter.
+    /// </summary>
     public Task<MarketplaceOfferPage> SearchOffersAsync(
         int minPrice,
         int maxPrice,
         string query,
         int sortType,
         bool combineUniques,
+        MarketplaceOfferSourceType source,
         CancellationToken ct
     );
 
@@ -46,10 +51,45 @@ public interface IMarketplaceService
         CancellationToken ct
     );
 
+    /// <summary>
+    /// A private offer (client build 116): what <see cref="MakeOfferAsync"/> makes, for one friend of
+    /// the seller's alone, who is the only one who may buy it; it does not expire.
+    /// <see cref="MarketplaceMakeOfferCode.NotAFriend"/> when <paramref name="recipient"/> is not a
+    /// friend, or is the seller.
+    /// </summary>
+    public Task<MarketplaceMakeOfferCode> MakePrivateOfferAsync(
+        PlayerId player,
+        int price,
+        ImmutableArray<int> itemRefs,
+        PlayerId recipient,
+        CancellationToken ct
+    );
+
+    /// <summary>
+    /// The player's private offers, newest first, at most the list limit: those made to them that
+    /// are still open, or those they made, open and sold.
+    /// </summary>
+    public Task<ImmutableArray<MarketplacePrivateOfferSnapshot>> GetPrivateOffersAsync(
+        PlayerId player,
+        MarketplacePrivateOfferDirectionType direction,
+        CancellationToken ct
+    );
+
+    /// <summary>
+    /// Buys a private offer made to the player, as a public one is bought:
+    /// <see cref="MarketplaceBuyResultCode.Bought"/>, <see cref="MarketplaceBuyResultCode.NotEnoughCredits"/>,
+    /// or <see cref="MarketplaceBuyResultCode.SoldOut"/> for one that is not theirs to buy or not open.
+    /// </summary>
+    public Task<MarketplaceBuyResultCode> BuyPrivateOfferAsync(
+        PlayerId player,
+        int offerId,
+        CancellationToken ct
+    );
+
     /// <summary>Buys a batch of offer tokens; false when the credits are short or tokens are off.</summary>
     public Task<bool> BuyTokensAsync(PlayerId player, CancellationToken ct);
 
-    /// <summary>Takes back an open or expired own offer: the item returns to the inventory.</summary>
+    /// <summary>Takes back an open or expired own offer, public or private: the item returns to the inventory.</summary>
     public Task<bool> CancelOfferAsync(PlayerId player, int offerId, CancellationToken ct);
 
     public Task<MarketplaceBuyResult> BuyOfferAsync(
@@ -59,7 +99,7 @@ public interface IMarketplaceService
     );
 
     /// <summary>
-    /// Takes back every unsold own offer, open or expired (Flash <c>recallAllOffers</c>): the
+    /// Takes back every unsold own public offer, open or expired (Flash <c>recallAllOffers</c>): the
     /// items return to the inventory. Returns the offer ids taken back.
     /// </summary>
     public Task<ImmutableArray<int>> CancelAllOffersAsync(PlayerId player, CancellationToken ct);

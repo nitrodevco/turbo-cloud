@@ -357,6 +357,8 @@ Every move names its offer:
 What an offer holds therefore always comes off it again: its item when it is sold or taken back,
 its revenue when it is redeemed. The offer keeps the listed item's id for this
 (`marketplace_offers.furniture_id`); an offer listed before it was kept records no item leaving it.
+A private offer (client build 116, made to one friend) moves the same way under the same causes:
+it is a `MarketplaceOffer` place like any other, whoever may buy it.
 
 ## Consuming movements
 

@@ -14,6 +14,7 @@ using Turbo.Database.Movements;
 using Turbo.Players.Accounts;
 using Turbo.Players.Configuration;
 using Turbo.Players.Trading;
+using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Catalog.Marketplace;
 using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Furniture.Snapshots.StuffData;
@@ -49,7 +50,7 @@ namespace Turbo.Tests.Catalog;
 /// stats answer the price history. The packets are written byte for byte as the official client
 /// capture of 2026-10-13 shows them.
 /// </summary>
-public sealed class MarketplaceTests : IDisposable
+public sealed partial class MarketplaceTests : IDisposable
 {
     private const int SELLER = 7;
     private const int BUYER = 8;
@@ -232,7 +233,17 @@ public sealed class MarketplaceTests : IDisposable
         var chair = Give(SELLER, CHAIR, "state:1");
 
         await marketplace.MakeOfferAsync(SELLER, 100, [-chair], Ct);
-        var offerId = (await marketplace.SearchOffersAsync(-1, -1, "", 1, true, Ct))
+        var offerId = (
+            await marketplace.SearchOffersAsync(
+                -1,
+                -1,
+                "",
+                1,
+                true,
+                MarketplaceOfferSourceType.All,
+                Ct
+            )
+        )
             .Offers[0]
             .OfferId;
         await marketplace.BuyOfferAsync(BUYER, offerId, Ct);
@@ -572,7 +583,15 @@ public sealed class MarketplaceTests : IDisposable
 
         _inventories[SELLER].Should().BeEmpty();
 
-        var cheapestFirst = await _marketplace.SearchOffersAsync(-1, -1, "", 2, true, Ct);
+        var cheapestFirst = await _marketplace.SearchOffersAsync(
+            -1,
+            -1,
+            "",
+            2,
+            true,
+            MarketplaceOfferSourceType.All,
+            Ct
+        );
 
         cheapestFirst.TotalItemsFound.Should().Be(2);
         cheapestFirst
@@ -580,14 +599,40 @@ public sealed class MarketplaceTests : IDisposable
             .Should()
             .Equal((CHAIR, 10, 2), (LAMP, 90, 1));
 
-        var dearestFirst = await _marketplace.SearchOffersAsync(-1, -1, "", 1, true, Ct);
+        var dearestFirst = await _marketplace.SearchOffersAsync(
+            -1,
+            -1,
+            "",
+            1,
+            true,
+            MarketplaceOfferSourceType.All,
+            Ct
+        );
 
         dearestFirst.Offers.Select(x => x.FurniTypeId).Should().Equal(LAMP, CHAIR);
 
-        var byName = await _marketplace.SearchOffersAsync(-1, -1, "lamp", 1, true, Ct);
+        var byName = await _marketplace.SearchOffersAsync(
+            -1,
+            -1,
+            "lamp",
+            1,
+            true,
+            MarketplaceOfferSourceType.All,
+            Ct
+        );
 
         byName.Offers.Select(x => x.FurniTypeId).Should().Equal(LAMP);
-        (await _marketplace.SearchOffersAsync(13, 50, "", 1, true, Ct))
+        (
+            await _marketplace.SearchOffersAsync(
+                13,
+                50,
+                "",
+                1,
+                true,
+                MarketplaceOfferSourceType.All,
+                Ct
+            )
+        )
             .TotalItemsFound.Should()
             .Be(0);
 
@@ -605,7 +650,17 @@ public sealed class MarketplaceTests : IDisposable
     {
         var chair = Give(SELLER, CHAIR, "state:1");
         await _marketplace.MakeOfferAsync(SELLER, 100, [-chair], Ct);
-        var offerId = (await _marketplace.SearchOffersAsync(-1, -1, "", 1, true, Ct))
+        var offerId = (
+            await _marketplace.SearchOffersAsync(
+                -1,
+                -1,
+                "",
+                1,
+                true,
+                MarketplaceOfferSourceType.All,
+                Ct
+            )
+        )
             .Offers[0]
             .OfferId;
 
@@ -616,7 +671,17 @@ public sealed class MarketplaceTests : IDisposable
             .Be(new MarketplaceBuyResult(MarketplaceBuyResultCode.Bought, offerId, 100, offerId));
         _credits[BUYER].Should().Be(900);
         _inventories[BUYER].Values.Should().Equal((CHAIR, "state:1"));
-        (await _marketplace.SearchOffersAsync(-1, -1, "", 1, true, Ct))
+        (
+            await _marketplace.SearchOffersAsync(
+                -1,
+                -1,
+                "",
+                1,
+                true,
+                MarketplaceOfferSourceType.All,
+                Ct
+            )
+        )
             .TotalItemsFound.Should()
             .Be(0);
 
@@ -637,7 +702,17 @@ public sealed class MarketplaceTests : IDisposable
     {
         await _marketplace.MakeOfferAsync(SELLER, 10, [-Give(SELLER, CHAIR)], Ct);
         await _marketplace.MakeOfferAsync(SELLER, 15, [-Give(SELLER, CHAIR)], Ct);
-        var cheapest = (await _marketplace.SearchOffersAsync(-1, -1, "", 2, true, Ct)).Offers[0];
+        var cheapest = (
+            await _marketplace.SearchOffersAsync(
+                -1,
+                -1,
+                "",
+                2,
+                true,
+                MarketplaceOfferSourceType.All,
+                Ct
+            )
+        ).Offers[0];
 
         await _marketplace.BuyOfferAsync(OTHER, cheapest.OfferId, Ct);
         var late = await _marketplace.BuyOfferAsync(BUYER, cheapest.OfferId, Ct);
@@ -660,13 +735,33 @@ public sealed class MarketplaceTests : IDisposable
     public async Task A_buyer_short_of_credits_is_told_so_and_the_offer_stays()
     {
         await _marketplace.MakeOfferAsync(SELLER, 5000, [-Give(SELLER, LAMP)], Ct);
-        var offer = (await _marketplace.SearchOffersAsync(-1, -1, "", 1, true, Ct)).Offers[0];
+        var offer = (
+            await _marketplace.SearchOffersAsync(
+                -1,
+                -1,
+                "",
+                1,
+                true,
+                MarketplaceOfferSourceType.All,
+                Ct
+            )
+        ).Offers[0];
 
         (await _marketplace.BuyOfferAsync(BUYER, offer.OfferId, Ct))
             .Code.Should()
             .Be(MarketplaceBuyResultCode.NotEnoughCredits);
         _credits[BUYER].Should().Be(1000);
-        (await _marketplace.SearchOffersAsync(-1, -1, "", 1, true, Ct))
+        (
+            await _marketplace.SearchOffersAsync(
+                -1,
+                -1,
+                "",
+                1,
+                true,
+                MarketplaceOfferSourceType.All,
+                Ct
+            )
+        )
             .TotalItemsFound.Should()
             .Be(1);
     }
@@ -691,7 +786,17 @@ public sealed class MarketplaceTests : IDisposable
         await _marketplace.MakeOfferAsync(SELLER, 10, [-Give(SELLER, CHAIR)], Ct);
         _time.Advance(TimeSpan.FromHours(169));
 
-        (await _marketplace.SearchOffersAsync(-1, -1, "", 1, true, Ct))
+        (
+            await _marketplace.SearchOffersAsync(
+                -1,
+                -1,
+                "",
+                1,
+                true,
+                MarketplaceOfferSourceType.All,
+                Ct
+            )
+        )
             .TotalItemsFound.Should()
             .Be(0);
         (await _marketplace.GetOwnOffersAsync(SELLER, 1, Ct)).Offers.Should().BeEmpty();
@@ -998,7 +1103,17 @@ public sealed class MarketplaceTests : IDisposable
         await _marketplace.MakeOfferAsync(SELLER, 10, [-Give(SELLER, CHAIR)], Ct);
         await _marketplace.MakeOfferAsync(SELLER, 20, [-Give(SELLER, LAMP)], Ct);
         await _marketplace.MakeOfferAsync(SELLER, 30, [-Give(SELLER, LAMP)], Ct);
-        var sold = (await _marketplace.SearchOffersAsync(-1, -1, "", 2, true, Ct)).Offers[0];
+        var sold = (
+            await _marketplace.SearchOffersAsync(
+                -1,
+                -1,
+                "",
+                2,
+                true,
+                MarketplaceOfferSourceType.All,
+                Ct
+            )
+        ).Offers[0];
         await _marketplace.BuyOfferAsync(BUYER, sold.OfferId, Ct);
         _time.Advance(TimeSpan.FromHours(100));
         await _marketplace.MakeOfferAsync(SELLER, 40, [-Give(SELLER, CHAIR)], Ct);
@@ -1073,7 +1188,17 @@ public sealed class MarketplaceTests : IDisposable
         await _marketplace.MakeOfferAsync(SELLER, 50, [-second], Ct);
 
         foreach (
-            var offer in (await _marketplace.SearchOffersAsync(-1, -1, "", 1, true, Ct)).Offers
+            var offer in (
+                await _marketplace.SearchOffersAsync(
+                    -1,
+                    -1,
+                    "",
+                    1,
+                    true,
+                    MarketplaceOfferSourceType.All,
+                    Ct
+                )
+            ).Offers
         )
             await _marketplace.BuyOfferAsync(BUYER, offer.OfferId, Ct);
 

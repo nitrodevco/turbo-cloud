@@ -1943,6 +1943,10 @@ namespace Turbo.Database.Migrations
                         .HasColumnType("int")
                         .HasColumnName("price");
 
+                    b.Property<int?>("RecipientPlayerEntityId")
+                        .HasColumnType("int")
+                        .HasColumnName("recipient_player_id");
+
                     b.Property<int>("Revenue")
                         .HasColumnType("int")
                         .HasColumnName("revenue");
@@ -1960,6 +1964,8 @@ namespace Turbo.Database.Migrations
                     b.HasIndex("FurnitureDefinitionEntityId");
 
                     b.HasIndex("PlayerEntityId", "State");
+
+                    b.HasIndex("RecipientPlayerEntityId", "State");
 
                     b.HasIndex("State", "FurnitureDefinitionEntityId");
 

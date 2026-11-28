@@ -43,6 +43,12 @@ public enum MarketplaceMakeOfferCode
     TechnicalError = 2,
     Disabled = 3,
 
+    /// <summary>
+    /// <c>inventory.marketplace.result.7</c> ("Choose a friend to receive this offer.", client
+    /// build 116): a private offer's recipient is not one of the seller's friends.
+    /// </summary>
+    NotAFriend = 7,
+
     /// <summary><c>inventory.marketplace.result.8</c>: the seller's account is safety locked.</summary>
     SafetyLocked = 8,
     TooManyItems = 9,

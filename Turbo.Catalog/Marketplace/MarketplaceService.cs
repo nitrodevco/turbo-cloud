@@ -14,6 +14,7 @@ using Turbo.Database.Context;
 using Turbo.Database.Entities.Catalog;
 using Turbo.Database.Extensions;
 using Turbo.Database.Movements;
+using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Catalog.Marketplace;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
@@ -73,6 +74,7 @@ public sealed class MarketplaceService(
         string query,
         int sortType,
         bool combineUniques,
+        MarketplaceOfferSourceType source,
         CancellationToken ct
     )
     {
@@ -104,7 +106,7 @@ public sealed class MarketplaceService(
         var soldToday = await SoldTodayAsync(dbCtx, now, ct).ConfigureAwait(false);
 
         var groups = rows.Select(row => (Row: row, Offer: Describe(row, now)))
-            .Where(x => x.Offer is not null)
+            .Where(x => x.Offer is not null && IsOfSource(x.Offer, source))
             .GroupBy(x => GroupKey(x.Row, x.Offer!, combineUniques))
             .Select(group =>
             {
@@ -153,11 +155,14 @@ public sealed class MarketplaceService(
             .MarketplaceOffers.AsNoTracking()
             .Where(x => x.PlayerEntityId == player.Value);
 
+        // A private sale's revenue waits with the rest; its offer is on the private pages only.
         var creditsWaiting = await own.Where(x =>
                 x.State == MarketplaceOfferEntity.STATE_SOLD && !x.CreditsRedeemed
             )
             .SumAsync(x => x.Revenue, ct)
             .ConfigureAwait(false);
+
+        own = own.Where(x => x.RecipientPlayerEntityId == null);
 
         var rows = category switch
         {
@@ -248,6 +253,7 @@ public sealed class MarketplaceService(
                 .Where(x =>
                     x.FurnitureDefinitionEntityId == definition.Id
                     && x.State == MarketplaceOfferEntity.STATE_SOLD
+                    && x.RecipientPlayerEntityId == null
                     && x.SoldAt >= since
                 )
                 .ToListAsync(ct)
@@ -326,10 +332,30 @@ public sealed class MarketplaceService(
         return new MarketplaceCanMakeOffer(MarketplaceCanMakeOfferCode.Allowed, tokens);
     }
 
-    public async Task<MarketplaceMakeOfferCode> MakeOfferAsync(
+    public Task<MarketplaceMakeOfferCode> MakeOfferAsync(
         PlayerId player,
         int price,
         ImmutableArray<int> itemRefs,
+        CancellationToken ct
+    ) => PostAsync(player, price, itemRefs, null, ct);
+
+    public Task<MarketplaceMakeOfferCode> MakePrivateOfferAsync(
+        PlayerId player,
+        int price,
+        ImmutableArray<int> itemRefs,
+        PlayerId recipient,
+        CancellationToken ct
+    ) => PostAsync(player, price, itemRefs, recipient, ct);
+
+    /// <summary>
+    /// A posting, public or for <paramref name="recipient"/> alone: the same items, prices,
+    /// tokens and standing either way, and a private one only to a friend.
+    /// </summary>
+    private async Task<MarketplaceMakeOfferCode> PostAsync(
+        PlayerId player,
+        int price,
+        ImmutableArray<int> itemRefs,
+        PlayerId? recipient,
         CancellationToken ct
     )
     {
@@ -340,6 +366,21 @@ public sealed class MarketplaceService(
         // that comes anyway is refused with the lock's own result.
         if (await safetyLock.IsLockedAsync(player, ct).ConfigureAwait(false))
             return MarketplaceMakeOfferCode.SafetyLocked;
+
+        // Build 116 lists the seller's friends and refuses anyone else itself; the server holds
+        // a made-up recipient to the same.
+        if (
+            recipient is { } to
+            && (
+                to.Value <= 0
+                || to == player
+                || !await grainFactory
+                    .GetPlayerMessengerGrain(player)
+                    .IsFriendAsync(to, ct)
+                    .ConfigureAwait(false)
+            )
+        )
+            return MarketplaceMakeOfferCode.NotAFriend;
 
         // A floor item's ref is its id negated, a wall item's its id (FurnitureItemSerializer.WriteHead).
         var itemIds = itemRefs.Select(x => Math.Abs(x)).Where(x => x > 0).Distinct().ToList();
@@ -401,6 +442,7 @@ public sealed class MarketplaceService(
                     State = MarketplaceOfferEntity.STATE_OPEN,
                     ExpiresAt = now.AddHours(_config.ExpirationHours),
                     Revenue = Revenue(price),
+                    RecipientPlayerEntityId = recipient?.Value,
                 }
             );
         }
@@ -584,30 +626,89 @@ public sealed class MarketplaceService(
             .FirstOrDefaultAsync(x => x.Id == offerId, ct)
             .ConfigureAwait(false);
 
-        if (!_config.Enabled || row is null)
+        // A private offer is its recipient's to buy, from the private page.
+        if (!_config.Enabled || row is null || row.RecipientPlayerEntityId is not null)
             return new MarketplaceBuyResult(MarketplaceBuyResultCode.SoldOut, 0, 0, offerId);
 
         if (row.State != MarketplaceOfferEntity.STATE_OPEN || row.ExpiresAt <= now)
             return await NextOfferAsync(dbCtx, row, now, ct).ConfigureAwait(false);
 
+        return await PurchaseAsync(player, row, now, ct).ConfigureAwait(false) switch
+        {
+            Purchase.Bought => new MarketplaceBuyResult(
+                MarketplaceBuyResultCode.Bought,
+                offerId,
+                row.Price,
+                offerId
+            ),
+            Purchase.CouldNotPay => new MarketplaceBuyResult(
+                MarketplaceBuyResultCode.NotEnoughCredits,
+                0,
+                0,
+                offerId
+            ),
+            _ => await NextOfferAsync(dbCtx, row, now, ct).ConfigureAwait(false),
+        };
+    }
+
+    public async Task<MarketplaceBuyResultCode> BuyPrivateOfferAsync(
+        PlayerId player,
+        int offerId,
+        CancellationToken ct
+    )
+    {
+        var now = Now();
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        var row = await dbCtx
+            .MarketplaceOffers.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == offerId, ct)
+            .ConfigureAwait(false);
+
+        if (
+            !_config.Enabled
+            || row is null
+            || row.RecipientPlayerEntityId != player.Value
+            || row.State != MarketplaceOfferEntity.STATE_OPEN
+        )
+            return MarketplaceBuyResultCode.SoldOut;
+
+        // No next offer to point to: a private offer is the one there is.
+        return await PurchaseAsync(player, row, now, ct).ConfigureAwait(false) switch
+        {
+            Purchase.Bought => MarketplaceBuyResultCode.Bought,
+            Purchase.CouldNotPay => MarketplaceBuyResultCode.NotEnoughCredits,
+            _ => MarketplaceBuyResultCode.SoldOut,
+        };
+    }
+
+    /// <summary>
+    /// The buyer pays, then claims the row with one conditional update: open, and unexpired for a
+    /// public offer or made to the buyer for a private one, so two buyers never get one offer and
+    /// the later one is refunded. Then the item is theirs and the seller's revenue waits.
+    /// </summary>
+    private async Task<Purchase> PurchaseAsync(
+        PlayerId buyer,
+        MarketplaceOfferEntity row,
+        DateTime now,
+        CancellationToken ct
+    )
+    {
+        var offerId = row.Id;
         var debit = new WalletDebitRequest
         {
             CurrencyKind = CurrencyKind.Credits,
             Amount = row.Price,
         };
-        var cause = MovementCause.New(MovementCauses.MARKET_BUY, player.Value, offerId);
+        var cause = MovementCause.New(MovementCauses.MARKET_BUY, buyer.Value, offerId);
         var paid = await grainFactory
-            .GetPlayerWalletGrain(player)
+            .GetPlayerWalletGrain(buyer)
             .TryDebitAsync([debit], cause, ct)
             .ConfigureAwait(false);
 
         if (!paid.Succeeded)
-            return new MarketplaceBuyResult(
-                MarketplaceBuyResultCode.NotEnoughCredits,
-                0,
-                0,
-                offerId
-            );
+            return Purchase.CouldNotPay;
 
         var revenue = Revenue(row.Price);
 
@@ -622,12 +723,15 @@ public sealed class MarketplaceService(
                         .MarketplaceOffers.Where(x =>
                             x.Id == offerId
                             && x.State == MarketplaceOfferEntity.STATE_OPEN
-                            && x.ExpiresAt > now
+                            && (
+                                (x.RecipientPlayerEntityId == null && x.ExpiresAt > now)
+                                || x.RecipientPlayerEntityId == buyer.Value
+                            )
                         )
                         .ExecuteUpdateAsync(
                             u =>
                                 u.SetProperty(x => x.State, MarketplaceOfferEntity.STATE_SOLD)
-                                    .SetProperty(x => x.BuyerPlayerEntityId, player.Value)
+                                    .SetProperty(x => x.BuyerPlayerEntityId, buyer.Value)
                                     .SetProperty(x => x.SoldAt, now)
                                     .SetProperty(x => x.Revenue, revenue),
                             CancellationToken.None
@@ -651,14 +755,14 @@ public sealed class MarketplaceService(
         if (!claimed)
         {
             await grainFactory
-                .RefundAsync(player, [debit], cause, logger, $"marketplace offer {offerId}")
+                .RefundAsync(buyer, [debit], cause, logger, $"marketplace offer {offerId}")
                 .ConfigureAwait(false);
 
-            return await NextOfferAsync(dbCtx, row, now, ct).ConfigureAwait(false);
+            return Purchase.Lost;
         }
 
         // The price and the claim took seqs 0 to 3.
-        await GiveItemAsync(player, row, cause.StartingAt(4)).ConfigureAwait(false);
+        await GiveItemAsync(buyer, row, cause.StartingAt(4)).ConfigureAwait(false);
 
         // The seller's revenue now waits in the earnings vault; an online seller gets Flash's
         // "notification.earning.new" (VaultController.as:139). Inference: the official client
@@ -674,12 +778,59 @@ public sealed class MarketplaceService(
             )
             .ConfigureAwait(false);
 
-        return new MarketplaceBuyResult(
-            MarketplaceBuyResultCode.Bought,
-            offerId,
-            row.Price,
-            offerId
-        );
+        return Purchase.Bought;
+    }
+
+    public async Task<ImmutableArray<MarketplacePrivateOfferSnapshot>> GetPrivateOffersAsync(
+        PlayerId player,
+        MarketplacePrivateOfferDirectionType direction,
+        CancellationToken ct
+    )
+    {
+        var now = Now();
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        var offers = dbCtx.MarketplaceOffers.AsNoTracking();
+
+        // What is made to the player is listed while it can be bought; what they made, open or
+        // sold, so they see what became of it.
+        offers =
+            direction == MarketplacePrivateOfferDirectionType.Received
+                ? offers.Where(x =>
+                    x.RecipientPlayerEntityId == player.Value
+                    && x.State == MarketplaceOfferEntity.STATE_OPEN
+                )
+                : offers.Where(x =>
+                    x.PlayerEntityId == player.Value && x.RecipientPlayerEntityId != null
+                );
+
+        var rows = await offers
+            .OrderByDescending(x => x.Id)
+            .Take(Math.Max(0, _config.OfferListLimit))
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        var averages = await AveragePricesAsync(dbCtx, now, ct).ConfigureAwait(false);
+
+        return
+        [
+            .. rows.Select(row =>
+                    Describe(row, now) is { } offer
+                        ? new MarketplacePrivateOfferSnapshot
+                        {
+                            RecipientId = row.RecipientPlayerEntityId!.Value,
+                            SellerId = row.PlayerEntityId,
+                            Offer = offer with
+                            {
+                                AveragePrice = averages.GetValueOrDefault(
+                                    row.FurnitureDefinitionEntityId
+                                ),
+                            },
+                        }
+                        : null
+                )
+                .OfType<MarketplacePrivateOfferSnapshot>(),
+        ];
     }
 
     public async Task<ImmutableArray<int>> CancelAllOffersAsync(
@@ -693,7 +844,9 @@ public sealed class MarketplaceService(
         var offerIds = await dbCtx
             .MarketplaceOffers.AsNoTracking()
             .Where(x =>
-                x.PlayerEntityId == player.Value && x.State == MarketplaceOfferEntity.STATE_OPEN
+                x.PlayerEntityId == player.Value
+                && x.State == MarketplaceOfferEntity.STATE_OPEN
+                && x.RecipientPlayerEntityId == null
             )
             .Select(x => x.Id)
             .ToListAsync(ct)
@@ -726,6 +879,7 @@ public sealed class MarketplaceService(
                     .MarketplaceOffers.Where(x =>
                         x.PlayerEntityId == player.Value
                         && x.State == MarketplaceOfferEntity.STATE_SOLD
+                        && x.RecipientPlayerEntityId == null
                     )
                     .ExecuteUpdateAsync(
                         u => u.SetProperty(x => x.HistoryCleared, true),
@@ -742,6 +896,7 @@ public sealed class MarketplaceService(
                     .Where(x =>
                         x.PlayerEntityId == player.Value
                         && x.State == MarketplaceOfferEntity.STATE_OPEN
+                        && x.RecipientPlayerEntityId == null
                         && x.ExpiresAt <= now
                     )
                     .Select(x => x.Id)
@@ -904,13 +1059,32 @@ public sealed class MarketplaceService(
 
     private static DateTime Today(DateTime now) => now.Date;
 
+    /// <summary>
+    /// The open public offers: what the search, the item stats and the next cheapest offer read.
+    /// A private offer is its recipient's alone.
+    /// </summary>
     private static IQueryable<MarketplaceOfferEntity> OpenOffers(
         TurboDbContext dbCtx,
         DateTime now
     ) =>
         dbCtx.MarketplaceOffers.Where(x =>
-            x.State == MarketplaceOfferEntity.STATE_OPEN && x.ExpiresAt > now
+            x.State == MarketplaceOfferEntity.STATE_OPEN
+            && x.RecipientPlayerEntityId == null
+            && x.ExpiresAt > now
         );
+
+    /// <summary>Whether an offer is of the search's "Type" (client build 116's offer source).</summary>
+    private static bool IsOfSource(
+        MarketplaceOfferSnapshot offer,
+        MarketplaceOfferSourceType source
+    ) =>
+        source switch
+        {
+            MarketplaceOfferSourceType.Collectibles => offer.FurniType
+                == MarketplaceFurniType.Unique,
+            MarketplaceOfferSourceType.Furni => offer.FurniType != MarketplaceFurniType.Unique,
+            _ => true,
+        };
 
     /// <summary>
     /// Selling gives items away, so the hotel's trade policy decides it as it decides trades: a
@@ -932,7 +1106,10 @@ public sealed class MarketplaceService(
             .ConfigureAwait(false);
     }
 
-    /// <summary>The average sale price per definition over the configured period.</summary>
+    /// <summary>
+    /// The average public sale price per definition over the configured period. A private sale is
+    /// at whatever price two friends agree on, so it moves no price.
+    /// </summary>
     private async Task<Dictionary<int, int>> AveragePricesAsync(
         TurboDbContext dbCtx,
         DateTime now,
@@ -942,7 +1119,11 @@ public sealed class MarketplaceService(
         var since = now.AddDays(-_config.AveragePricePeriod);
         var averages = await dbCtx
             .MarketplaceOffers.AsNoTracking()
-            .Where(x => x.State == MarketplaceOfferEntity.STATE_SOLD && x.SoldAt >= since)
+            .Where(x =>
+                x.State == MarketplaceOfferEntity.STATE_SOLD
+                && x.RecipientPlayerEntityId == null
+                && x.SoldAt >= since
+            )
             .GroupBy(x => x.FurnitureDefinitionEntityId)
             .Select(x => new { Id = x.Key, Average = x.Average(y => (double)y.Price) })
             .ToListAsync(ct)
@@ -961,7 +1142,11 @@ public sealed class MarketplaceService(
         var today = Today(now);
         var counts = await dbCtx
             .MarketplaceOffers.AsNoTracking()
-            .Where(x => x.State == MarketplaceOfferEntity.STATE_SOLD && x.SoldAt >= today)
+            .Where(x =>
+                x.State == MarketplaceOfferEntity.STATE_SOLD
+                && x.RecipientPlayerEntityId == null
+                && x.SoldAt >= today
+            )
             .GroupBy(x => x.FurnitureDefinitionEntityId)
             .Select(x => new { Id = x.Key, Count = x.Count() })
             .ToListAsync(ct)
@@ -1143,7 +1328,10 @@ public sealed class MarketplaceService(
             .GetSnapshot()
             .StuffData;
         var isWall = definition.ProductType == ProductType.Wall;
-        var expired = row.State == MarketplaceOfferEntity.STATE_OPEN && row.ExpiresAt <= now;
+        // A private offer stays open until it is bought or taken back.
+        var isPrivate = row.RecipientPlayerEntityId is not null;
+        var expired =
+            row.State == MarketplaceOfferEntity.STATE_OPEN && !isPrivate && row.ExpiresAt <= now;
 
         return new MarketplaceOfferSnapshot
         {
@@ -1163,7 +1351,7 @@ public sealed class MarketplaceService(
                 : expired ? MarketplaceOfferStatus.Expired
                 : MarketplaceOfferStatus.Open,
             TimeLeftMinutes =
-                expired || row.State != MarketplaceOfferEntity.STATE_OPEN
+                isPrivate || expired || row.State != MarketplaceOfferEntity.STATE_OPEN
                     ? 0
                     : (int)Math.Ceiling((row.ExpiresAt - now).TotalMinutes),
             AveragePrice = 0,
@@ -1195,6 +1383,14 @@ public sealed class MarketplaceService(
             MarketplaceFurniType.Unique => $"{row.FurnitureDefinitionEntityId}:u",
             _ => $"{row.FurnitureDefinitionEntityId}",
         };
+
+    /// <summary>How a purchase ended: bought, the buyer could not pay, or someone else claimed it first (the buyer refunded).</summary>
+    private enum Purchase
+    {
+        Bought,
+        CouldNotPay,
+        Lost,
+    }
 
     private static string EscapeLike(string text) =>
         text.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");

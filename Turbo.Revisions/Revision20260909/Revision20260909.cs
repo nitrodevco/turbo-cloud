@@ -898,6 +898,27 @@ public class Revision20260909 : IRevision
                 MessageEvent.ClearMarketplaceOwnHistoryMessageEvent,
                 new ClearMarketplaceOwnHistoryMessageParser()
             },
+            // Build 116's private marketplace; the headers are the port's own.
+            {
+                MessageEvent.MakePrivateMarketplaceOfferMessageEvent,
+                new MakePrivateMarketplaceOfferMessageParser()
+            },
+            {
+                MessageEvent.GetPrivateMarketplaceOffersReceivedMessageEvent,
+                new GetPrivateMarketplaceOffersReceivedMessageParser()
+            },
+            {
+                MessageEvent.GetPrivateMarketplaceOffersSentMessageEvent,
+                new GetPrivateMarketplaceOffersSentMessageParser()
+            },
+            {
+                MessageEvent.BuyPrivateMarketplaceOfferMessageEvent,
+                new BuyPrivateMarketplaceOfferMessageParser()
+            },
+            {
+                MessageEvent.CancelPrivateMarketplaceOfferMessageEvent,
+                new CancelPrivateMarketplaceOfferMessageParser()
+            },
             #endregion
 
             #region Moderator
@@ -4714,6 +4735,37 @@ public class Revision20260909 : IRevision
                 typeof(MarketplaceClearOwnHistoryResultMessageComposer),
                 new MarketplaceClearOwnHistoryResultMessageComposerSerializer(
                     MessageComposer.MarketplaceClearOwnHistoryResultMessageComposer
+                )
+            },
+            // Build 116's private marketplace; the headers are the port's own.
+            {
+                typeof(PrivateMarketplaceMakeOfferResultMessageComposer),
+                new PrivateMarketplaceMakeOfferResultMessageComposerSerializer(
+                    MessageComposer.PrivateMarketplaceMakeOfferResultMessageComposer
+                )
+            },
+            {
+                typeof(PrivateMarketplaceOffersReceivedMessageComposer),
+                new PrivateMarketplaceOffersReceivedMessageComposerSerializer(
+                    MessageComposer.PrivateMarketplaceOffersReceivedMessageComposer
+                )
+            },
+            {
+                typeof(PrivateMarketplaceOffersSentMessageComposer),
+                new PrivateMarketplaceOffersSentMessageComposerSerializer(
+                    MessageComposer.PrivateMarketplaceOffersSentMessageComposer
+                )
+            },
+            {
+                typeof(PrivateMarketplaceBuyResultMessageComposer),
+                new PrivateMarketplaceBuyResultMessageComposerSerializer(
+                    MessageComposer.PrivateMarketplaceBuyResultMessageComposer
+                )
+            },
+            {
+                typeof(PrivateMarketplaceCancelResultMessageComposer),
+                new PrivateMarketplaceCancelResultMessageComposerSerializer(
+                    MessageComposer.PrivateMarketplaceCancelResultMessageComposer
                 )
             },
             #endregion

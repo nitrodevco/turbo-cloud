@@ -23,7 +23,7 @@ revision therefore serves both.
 | `avatar_collectibles` | `ClientFeatures.AVATAR_COLLECTIBLES` | implemented for numbered clothing, no NFT avatars, [below](#avatar_collectibles) |
 | `paid_name_change` | `ClientFeatures.PAID_NAME_CHANGE` | implemented: no layout, packets of its own, [below](#paid_name_change) |
 | `pet_inventory_locations` | `ClientFeatures.PET_INVENTORY_LOCATIONS` | implemented, [below](#pet_inventory_locations) |
-| `private_marketplace_offers` | `ClientFeatures.PRIVATE_MARKETPLACE_OFFERS` | kept on the session, no layout yet |
+| `private_marketplace_offers` | `ClientFeatures.PRIVATE_MARKETPLACE_OFFERS` | nothing to gate: its one new layout, emerald offers (type 5), is never sent; the private marketplace is [below](#build-116-without-a-feature) |
 | `room_dimmer_lights` | `ClientFeatures.ROOM_DIMMER_LIGHTS` | implemented, [below](#room_dimmer_lights) |
 
 The names are in `Turbo.Primitives/Networking/Features/ClientFeatures.cs`.
@@ -264,6 +264,16 @@ newer-client packets:
 | 7720 | out | `FurniByRoomInventoryEventMessageComposer` | `int count`, then each room: `int roomId`, `string roomName`, `string ownerName`, `int doorMode`, `int furniCount` |
 | 7721 | in | `PickUpAllItemsFromRoomMessage` | `int roomId` |
 | 7721 | out | `PickUpAllItemsFromRoomResultEventMessageComposer` | `int roomId`, `bool success` |
+| 7740 | in | `MakePrivateMarketplaceOfferMessage` | `int price`, `int furniKind`, `int count`, `count` times `int itemRef`, `int recipientId` |
+| 7740 | out | `PrivateMarketplaceMakeOfferResultMessageComposer` | `int result` (`MarketplaceMakeOfferCode`, 7 not a friend) |
+| 7741 | in | `GetPrivateMarketplaceOffersMessage` (received) | none |
+| 7741 | out | `PrivateMarketplaceOffersReceivedMessageComposer` | the private offer list |
+| 7742 | in | `GetPrivateMarketplaceOffersMessage` (sent) | none |
+| 7742 | out | `PrivateMarketplaceOffersSentMessageComposer` | the private offer list |
+| 7743 | in | `BuyPrivateMarketplaceOfferMessage` | `int offerId` |
+| 7743 | out | `PrivateMarketplaceBuyResultMessageComposer` | `int result` (1 bought, 2 gone, 4 short of credits), `int offerId` |
+| 7744 | in | `CancelPrivateMarketplaceOfferMessage` | `int offerId` |
+| 7744 | out | `PrivateMarketplaceCancelResultMessageComposer` | `int count`, `count` times `int offerId`, `bool success` |
 
 - **Retirement** deletes a pet in the inventory for good (`IInventoryGrain.RetirePetAsync`, cause
   `pet.retire`). `Turbo:Inventory:PetRetirementCreditsPrice` (default 0) is charged first and given
@@ -286,6 +296,26 @@ newer-client packets:
   (`FurnitureDataWriter`) writes for a teleporter; the server trusts none of that and checks
   for itself. The rules for the halves they were paired with before are in
   [the teleporter rules](rules/room-objects.md#teleporters).
+- **The marketplace search** gains a sixth int, the "Type" filter (`MarketplaceOfferSourceType`:
+  0 all, 1 collectibles, 2 furni), read when present; the client filters nothing itself. In Habbo
+  the collectibles are its NFT offers; Turbo has none, so they are the limited editions (a floor
+  furni with a serial number) and furni everything else. Build 116's emerald (NFT) offers, the
+  configuration's seven NFT fields and its emerald packets are Habbo's alone: Turbo sends no
+  offer of type 5 and no tail, which leaves the client's emerald selling off.
+- **A private marketplace offer** is made to one friend (`IMarketplaceService.MakePrivateOfferAsync`):
+  what a public posting requires, and a recipient who is one of the seller's friends and not the
+  seller, else result 7. It is kept in `marketplace_offers` with its `recipient_player_id` and stays
+  out of everything public: the search, the item stats and the averages (a sale between friends
+  is at any price), the next cheapest offer of a lost purchase, the seller's public lists, recall
+  all and clear history. It does not expire, because the client offers no take back for an
+  expired one: it is open until its recipient buys it (`BuyPrivateOfferAsync`, as a public
+  purchase, at its price in credits) or its seller takes it back (`CancelOfferAsync`, as a public
+  one; the answer names the one offer). A sale's revenue waits with the public ones and is paid
+  out by the earnings vault. The lists (`GetPrivateOffersAsync`, newest first, at most
+  `OfferListLimit`): made to the player and open (7741), made by them, open and sold (7742).
+  The private offer list is, per offer, `int recipientId`, `int sellerId`, then the public row
+  without its offer count; its parser reads types 1 to 4 only. The client builds the two pages
+  itself next to `marketplace_offers` and names the players from its own friend list.
 - **Door mode 7, friends only** (`RoomDoorModeType.FriendsOnly`) is saved by the room settings
   like any other door. The owner, rights holders (in a group's homeroom, whoever the group gives
   rights), staff with `room.enter.locked` or control of every room, a teleporter arrival and the

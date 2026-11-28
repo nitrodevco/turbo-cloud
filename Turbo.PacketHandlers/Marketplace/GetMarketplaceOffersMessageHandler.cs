@@ -23,6 +23,7 @@ public class GetMarketplaceOffersMessageHandler(IMarketplaceService marketplace)
                 message.SearchQuery,
                 message.SortType,
                 message.CombineUniques,
+                message.OfferSource,
                 ct
             )
             .ConfigureAwait(false);
