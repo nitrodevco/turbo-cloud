@@ -175,8 +175,7 @@ own by default.
   (below), so updating the theme keeps it; **Pick an uploaded image** uses one from its Images. A
   property standing in for a skin's art (the window frames', the title bars', the purse's: an image
   style with an `overlay`) is not changed in the studio: Theme settings and Changes link to its skin
-  under Windows & skins > Skins, where it is replaced, and the inspector links a picked element's
-  skin there too.
+  under Windows & skins > Skins, where it is replaced.
   A style with no default says "Habbo's own". Every appearance save says who has it: "saved - live
   for N players now", the players online whose look it is part of (Live reload, below).
 - **Appearance > Images** (a theme picker, the theme you work on by default; uploads land in the theme shown): the images in its `wwwroot/styles/` (the hotel's:
@@ -233,9 +232,10 @@ own by default.
   each window Nitro draws itself - by the bundle (library) it ships in, found by its id, an element's
   name or key, a text key or a text it shows (the hotel's texts). A window is drawn by the game on a
   canvas, beside its element tree as a patch names it (key, tag, style, name, caption, the text keys
-  it shows, the skins it draws) and the patches on it with what clients report of them; picking an
-  element's key starts a new patch on it (edited in the canvas's place), a text key opens it under
-  Gamedata > Texts, and **Theme studio** opens the window there. **Skins**: the skins by part
+  it shows, the skins it draws) and the patches on it with what clients report of them; a text key
+  opens it under Gamedata > Texts. The tab only shows a window: **Edit in Theme studio** opens it
+  where it is changed, and a patch is turned off, removed or edited as ops on Template patches.
+  **Skins**: the skins by part
   (windows, buttons, boxes, scrollbars...), each part's styles as cards drawn from the theme sheet as
   players see them (tinted, nine-sliced, replaced art included); a style opens beside them with each
   of its states, its sprites (size, nine-slice, the `asset.overlays` key that replaces each, Replace
@@ -265,7 +265,11 @@ own by default.
   it from the plugin's default, with the default beside it to put back. A label's text key is in
   its caption: the client's alt-click inspector copies a label as a patch whose `caption` is
   `"${earnings.title}"`, and `earnings.title` is the key to edit (or to give in a plugin's
-  `gamedata/external_texts.txt`).
+  `gamedata/external_texts.txt`). In the Theme studio, a picked element's **Text** marks the key its
+  caption links and shows its words; typing offers the texts that say it (by words or key), and
+  picking one makes the caption `${key}`. Words no text holds are kept as the element's own caption;
+  typed over a linked text, they can instead become that text's new words in the theme, everywhere
+  it shows.
 - **Installing** one needs `admin.plugins.manage` only, not `admin.plugins.install`: it runs no
   code. That holds while its files are data (JSON, text, Markdown, images, fonts); one bringing texts or
   variables needs `gamedata.manage` as well (`docs/admin-panel.md`, "Installing a package").
