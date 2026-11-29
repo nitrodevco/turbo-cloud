@@ -766,7 +766,7 @@ public sealed partial class RoomPetModule(RoomGrain roomGrain) : RoomGrainCompon
     {
         pet.Lay(false);
 
-        if (!TryGetSeat(pet, out var seat) || !CanRest(pet))
+        if (!TryGetSeat(pet, out _) || !CanRest(pet))
         {
             pet.Sit(false);
 
@@ -774,7 +774,69 @@ public sealed partial class RoomPetModule(RoomGrain roomGrain) : RoomGrainCompon
         }
 
         if (!pet.HasStatus(AvatarStatusType.Sit))
-            pet.Sit(true, Config.PetSeatHeight, seat.Rotation, canStandUp: false);
+            SitDown(pet);
+    }
+
+    /// <summary>
+    /// Sits the pet down where it stands. On a seat or bed it sits as a player does there, facing
+    /// the way the furni faces and held there, at <see cref="TryGetRestingFurni"/>'s height; on
+    /// the floor it sits the way it faces.
+    /// </summary>
+    internal void SitDown(IRoomPet pet)
+    {
+        if (TryGetRestingFurni(pet, out var furni, out var height))
+            pet.Sit(true, height, furni.Rotation, canStandUp: false);
+        else
+            pet.Sit(true);
+    }
+
+    /// <summary>
+    /// Lies the pet down where it stands, on a seat or bed facing its way as <see cref="SitDown"/>
+    /// does.
+    /// </summary>
+    internal void LieDown(IRoomPet pet)
+    {
+        if (TryGetRestingFurni(pet, out var furni, out var height))
+            pet.Lay(true, height, furni.Rotation);
+        else
+            pet.Lay(true);
+    }
+
+    /// <summary>
+    /// The seat or bed on top of the pet's tile, and the height a pet rests at on it: the pet's
+    /// seat height on a seat, which is lower than a player's, and the bed's own on a bed, as a pet
+    /// walking onto one lies there. Every sit and lie of a pet asks this, so each faces the furni
+    /// as a player does: a pet that sat facing its seat and then lay down or was told to sit kept
+    /// whatever way it faced instead.
+    /// </summary>
+    private bool TryGetRestingFurni(
+        IRoomPet pet,
+        [NotNullWhen(true)] out IRoomFloorItem? furni,
+        out Altitude height
+    )
+    {
+        height = Altitude.Zero;
+
+        if (!MapModule.TryGetHighestFloorItem(MapModule.ToIdx(pet.X, pet.Y), out furni))
+            return false;
+
+        if (furni.Logic.CanSit())
+        {
+            height = Config.PetSeatHeight;
+
+            return true;
+        }
+
+        if (furni.Logic.CanLay())
+        {
+            height = furni.Logic.GetPostureOffset();
+
+            return true;
+        }
+
+        furni = null;
+
+        return false;
     }
 
     /// <summary>The context-menu flags the client keys its buttons on.</summary>

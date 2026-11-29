@@ -300,11 +300,9 @@ public sealed class RoomPetTickSystem(RoomGrain roomGrain) : RoomGrainComponent(
 
         TimerSystem.Schedule(pet.ObjectId, Config.SetOffLeadInMs / 2, turnCt =>
         {
-            if (IsLeadingIn(pet) && (pet.X != item.X || pet.Y != item.Y))
-            {
-                pet.SetRotation(RotationExtensions.FromPoints(pet.X, pet.Y, item.X, item.Y));
+            // One seated sets off facing its seat's way; its first step turns it.
+            if (IsLeadingIn(pet) && PetModule.TurnTo(pet, item.X, item.Y))
                 pet.MarkDirty();
-            }
 
             TimerSystem.Schedule(
                 pet.ObjectId,
@@ -378,7 +376,7 @@ public sealed class RoomPetTickSystem(RoomGrain roomGrain) : RoomGrainComponent(
         {
             // The whole pet turns: a body turned alone would leave the head looking elsewhere.
             if (!pet.IsWalking && !target.IsWalking)
-                pet.SetRotation(target.Rotation);
+                PetModule.TurnTo(pet, target.Rotation);
 
             return;
         }
@@ -432,10 +430,10 @@ public sealed class RoomPetTickSystem(RoomGrain roomGrain) : RoomGrainComponent(
         switch (module.NextRandom(0, 6))
         {
             case 0 when module.CanRest(pet) && !module.TryGetSeat(pet, out _):
-                pet.Sit(true);
+                module.SitDown(pet);
                 break;
             case 1 when module.CanRest(pet):
-                pet.Lay(true, module.TryGetSeat(pet, out _) ? Config.PetSeatHeight : null);
+                module.LieDown(pet);
                 break;
             case 2:
                 module.StandOrStaySeated(pet);
@@ -447,8 +445,9 @@ public sealed class RoomPetTickSystem(RoomGrain roomGrain) : RoomGrainComponent(
                 break;
             default:
                 module.StandOrStaySeated(pet);
-                // Looking round turns the whole pet, head with body, as an avatar turns.
-                pet.SetRotation((Rotation)module.NextRandom(0, 8));
+                // Looking round turns the whole pet, head with body, as an avatar turns; a seat
+                // holds it facing the seat's way.
+                module.TurnTo(pet, (Rotation)module.NextRandom(0, 8));
                 break;
         }
     }
@@ -518,12 +517,10 @@ public sealed class RoomPetTickSystem(RoomGrain roomGrain) : RoomGrainComponent(
             if (!PetModule.CanRest(pet))
                 return;
 
-            var onSeat = PetModule.TryGetSeat(pet, out _);
-
             if (status == AvatarStatusType.Lay)
-                pet.Lay(true, onSeat ? Config.PetSeatHeight : null);
-            else if (!onSeat)
-                pet.Sit(true);
+                PetModule.LieDown(pet);
+            else if (!PetModule.TryGetSeat(pet, out _))
+                PetModule.SitDown(pet);
 
             return;
         }

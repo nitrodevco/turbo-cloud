@@ -112,6 +112,65 @@ public sealed class PetFreeRoamTests
     }
 
     [Fact]
+    public async Task A_pet_on_a_seat_keeps_facing_the_seats_way_while_it_looks_round()
+    {
+        await SitCatOnSeatAsync();
+
+        // Dice that have an idle pet look round, to the south-west.
+        await DecideAsync(new ScriptedRandom(step: 5, chance: 99));
+
+        Pet()
+            .Rotation.Should()
+            .Be(Rotation.North, "a seat holds a pet facing its way, as it holds a player");
+        Status().Should().Contain("/sit 0.45 0/");
+    }
+
+    [Fact]
+    public async Task A_pet_on_a_seat_turns_with_the_seat()
+    {
+        await SitCatOnSeatAsync();
+
+        (
+            await _room
+                .Harness.Module<RoomFurniModule>()
+                .MoveFloorItemByIdAsync(
+                    ActionContext.CreateForSystem(1),
+                    SEAT,
+                    5,
+                    5,
+                    null,
+                    Rotation.East,
+                    Ct
+                )
+        )
+            .Should()
+            .BeTrue();
+        await WalkAsync();
+
+        Pet().Rotation.Should().Be(Rotation.East, "a player sitting there turns with the seat");
+        Status().Should().Contain("/sit 0.45 0/");
+    }
+
+    [Theory]
+    [InlineData("sit", "/sit 0.45 0/")]
+    [InlineData("lay", "/lay 0.45/")]
+    public async Task A_pet_told_to_rest_on_a_seat_faces_the_seats_way_at_its_seat_height(
+        string word,
+        string status
+    )
+    {
+        await SitCatOnSeatAsync();
+        await SayAsync("Rex stand");
+        // Standing on the seat it is held by nothing, and turns as feeding it from a hand turns it.
+        Pet().SetRotation(Rotation.East);
+
+        await SayAsync($"Rex {word}");
+
+        Pet().Rotation.Should().Be(Rotation.North, "it rests on the seat as a player sits there");
+        Status().Should().Contain(status);
+    }
+
+    [Fact]
     public async Task A_saddled_horse_keeps_off_seats()
     {
         _pet = _pet with { HasSaddle = true };
@@ -484,15 +543,38 @@ public sealed class PetFreeRoamTests
         (await Pets.PlacePetAsync(ActionContext.CreateForPlayer(OWNER, 1), PET, x, y, Ct))
             .Should()
             .BeTrue();
-        await _room.Harness.Room.ChatSystem.SendChatFromPlayerAsync(
+        await SayAsync("Rex free");
+    }
+
+    /// <summary>The owner says something in the room: a pet command when it names the pet.</summary>
+    private Task SayAsync(string text) =>
+        _room.Harness.Room.ChatSystem.SendChatFromPlayerAsync(
             ActionContext.CreateForPlayer(OWNER, 1),
             RoomChatType.Chat,
-            "Rex free",
+            text,
             0,
             0,
             null,
             Ct
         );
+
+    /// <summary>
+    /// A free cat wanders from 4,4 onto a seat facing north at 5,5, walking south-east, and sits
+    /// there facing the seat's way.
+    /// </summary>
+    private async Task SitCatOnSeatAsync()
+    {
+        _pet = Cat();
+        NoDrinkWanted(toyEither: true);
+        _room.AddFloorItem(SEAT, 5, 5, canWalk: false, canSit: true);
+        await PlaceFreeAsync();
+
+        await DecideAsync(new ScriptedRandom(step: 1));
+        await WalkAsync();
+
+        (Pet().X, Pet().Y).Should().Be((5, 5));
+        Pet().Rotation.Should().Be(Rotation.North, "it sits facing the seat's way");
+        Status().Should().Contain("/sit 0.45 0/");
     }
 
     /// <summary>One decision of the pet's, with the given dice, well after its last.</summary>

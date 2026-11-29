@@ -176,10 +176,10 @@ public sealed partial class RoomPetModule
                 pet.IsFreeRoaming = true;
                 break;
             case PetCommandType.Sit:
-                pet.Sit(true);
+                SitDown(pet);
                 break;
             case PetCommandType.LieDown:
-                pet.Lay(true);
+                LieDown(pet);
                 break;
             case PetCommandType.ComeHere:
                 if (owner is not null)
@@ -509,16 +509,26 @@ public sealed partial class RoomPetModule
     }
 
     /// <summary>
-    /// Turns the whole pet to face a tile. One on that tile, ridden (it turns with its rider) or
-    /// sitting or lying on a seat or bed (which holds it the way it faces, as it holds a player
-    /// looking round) stays as it is.
+    /// Turns the whole pet to face a tile; false when it stays as it is: one already on that tile,
+    /// or one <see cref="TurnTo(IRoomPet, Rotation)"/> does not turn.
     /// </summary>
-    internal void TurnTo(IRoomPet pet, int x, int y)
-    {
-        if ((pet.X == x && pet.Y == y) || pet.IsRiding || AvatarModule.IsHeldByFurni(pet))
-            return;
+    internal bool TurnTo(IRoomPet pet, int x, int y) =>
+        (pet.X != x || pet.Y != y)
+        && TurnTo(pet, RotationExtensions.FromPoints(pet.X, pet.Y, x, y));
 
-        pet.SetRotation(RotationExtensions.FromPoints(pet.X, pet.Y, x, y));
+    /// <summary>
+    /// Turns the whole pet to a direction; false when it stays as it is. A ridden pet turns with
+    /// its rider, and one sitting or lying on a seat or bed keeps facing the furni's way, as a
+    /// player there does: a pet looking round on a sofa turned its back on the sofa's way.
+    /// </summary>
+    internal bool TurnTo(IRoomPet pet, Rotation rotation)
+    {
+        if (pet.IsRiding || AvatarModule.IsHeldByFurni(pet))
+            return false;
+
+        pet.SetRotation(rotation);
+
+        return true;
     }
 
     /// <summary>Whether a pet may stand on the item's tile, whoever stands there now.</summary>

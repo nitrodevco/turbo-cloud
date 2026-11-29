@@ -47,16 +47,15 @@ public sealed partial class RoomMapModule
 
                 if (canSit && pet is not null)
                 {
-                    // One lying down on the seat (an idle "lay") stays lying there.
+                    // One lying down on the seat (an idle "lay") stays lying there. Either way it
+                    // faces the seat's way again, as a player does when the seat turns under them.
                     if (pet.HasStatus(AvatarStatusType.Lay))
+                    {
                         canLay = true;
-                    else if (!pet.HasStatus(AvatarStatusType.Sit))
-                        pet.Sit(
-                            true,
-                            _roomGrain._petConfig.PetSeatHeight,
-                            floorItem.Rotation,
-                            canStandUp: false
-                        );
+                        PetModule.LieDown(pet);
+                    }
+                    else
+                        PetModule.SitDown(pet);
                 }
                 else if (canSit)
                     avatar.Sit(

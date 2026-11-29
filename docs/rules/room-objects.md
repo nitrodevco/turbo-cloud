@@ -283,6 +283,13 @@ plugin authors.
   `FurniturePetSupplyLogic` for all its kinds). Only the drink held it, so a cat playing beside
   its ball looked round mid-play, and the turn faced the item's anchor, a diagonal from beside
   the far end of a long trough.
+- A pet on a seat or bed faces the furni's way, as a player there does. Every sit and lie of a
+  pet goes through `RoomPetModule.SitDown` / `LieDown`, which take the furni's rotation and the
+  pet's height on it (`PetSeatHeight` on a seat, the bed's own on a bed), and every turn of a pet
+  through `TurnTo`, which a seat or bed refuses (`IsHeldByFurni`). A seat turned under a sitting
+  pet turns it too, because the tile's invoke sits it again. Arriving was the only sit that
+  faced the seat: looking round, following, the lead-in to a drink and the sit and lie commands
+  each turned or sat a seated pet its own way.
 - A pet's name changes where the pet is: the room renames one standing in it
   (`RoomPetModule.RenamePetAsync`, the owner only, never a dead monsterplant waiting to be
   revived) and writes the row at once (`PersistNowAsync`), because the client reads its pets tab
