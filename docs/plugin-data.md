@@ -265,11 +265,11 @@ own by default.
   it from the plugin's default, with the default beside it to put back. A label's text key is in
   its caption: the client's alt-click inspector copies a label as a patch whose `caption` is
   `"${earnings.title}"`, and `earnings.title` is the key to edit (or to give in a plugin's
-  `gamedata/external_texts.txt`). In the Theme studio, a picked element's **Text** marks the key its
-  caption links and shows its words; typing offers the texts that say it (by words or key), and
-  picking one makes the caption `${key}`. Words no text holds are kept as the element's own caption;
-  typed over a linked text, they can instead become that text's new words in the theme, everywhere
-  it shows.
+  `gamedata/external_texts.txt`). In the Theme studio, a picked element's **Text** shows the key its
+  caption links, with a link mark in the field while the texts have that key; typing offers the
+  texts that say it (by words or key), and picking one, or typing its key whole, makes the caption
+  `${key}`. Words no text holds are kept as the element's own caption; typed over a linked key, they
+  can instead become that text's new words in the theme, everywhere it shows.
 - **Installing** one needs `admin.plugins.manage` only, not `admin.plugins.install`: it runs no
   code. That holds while its files are data (JSON, text, Markdown, images, fonts); one bringing texts or
   variables needs `gamedata.manage` as well (`docs/admin-panel.md`, "Installing a package").
