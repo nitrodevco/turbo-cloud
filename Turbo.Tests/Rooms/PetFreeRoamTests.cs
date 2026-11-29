@@ -308,6 +308,105 @@ public sealed class PetFreeRoamTests
     }
 
     [Fact]
+    public async Task A_cat_on_a_walkable_ball_plays_facing_the_balls_way()
+    {
+        // It walked onto the ball from 4,4, heading south-east, and played looking that way.
+        _pet = Cat();
+        NoDrinkWanted();
+        var toy = _room.AddFloorItem(TOY, 5, 5, "pet_toy", createLogic: (factory, ctx) =>
+            new FurniturePetToyLogic(factory, ctx)
+        );
+        toy.SetRotation(Rotation.East);
+        await PlaceFreeAsync();
+
+        await DecideAsync(new ScriptedRandom(step: 1));
+        await SetOffAsync();
+        await WalkAsync();
+        await DecideAsync(new ScriptedRandom(step: 1, chance: 99));
+
+        (Pet().X, Pet().Y).Should().Be((5, 5), "a walkable ball is played with standing on it");
+
+        var sent = await SentPetAsync();
+        sent.Status.Should().Contain("/pla");
+        sent.BodyRotation.Should().Be(Rotation.East, "a pet on the furni it uses faces its way");
+    }
+
+    [Fact]
+    public async Task A_cat_told_to_play_beside_a_ball_turns_to_it_and_plays_with_it()
+    {
+        // It played on the spot, looking the way it had looked before, with the ball beside it.
+        _pet = Cat();
+        NoDrinkWanted(toyEither: true);
+        var toy = _room.AddFloorItem(
+            TOY,
+            5,
+            5,
+            "pet_toy",
+            canWalk: false,
+            createLogic: (factory, ctx) => new FurniturePetToyLogic(factory, ctx)
+        );
+        await PlaceFreeAsync(4, 5);
+        Pet().SetRotation(Rotation.North);
+
+        await SayAsync("Rex play");
+        await DecideAsync(new ScriptedRandom(step: 1, chance: 99));
+
+        var sent = await SentPetAsync();
+        sent.Status.Should().Contain("/pla");
+        sent.BodyRotation.Should().Be(Rotation.East, "the ball is on its east");
+        toy.Logic.StuffData.GetLegacyString().Should().Be("1", "the ball shows it is played with");
+    }
+
+    [Fact]
+    public async Task Food_is_eaten_a_level_a_meal_from_full_and_stays_in_the_room_once_finished()
+    {
+        // It went down from its last state at the first meal and was full again a while after it
+        // was empty, so pets came back to food they had eaten up.
+        _pet = Cat() with { Nutrition = 0 };
+        _room.Harness.Room.UsePetConfig(
+            new PetConfig
+            {
+                DrinkChancePercent = 0,
+                ToyPlayChancePercent = 0,
+                FoodNutrition = 1,
+            }
+        );
+        var food = _room.AddFloorItem(
+            FOOD,
+            5,
+            5,
+            "pet_food",
+            canWalk: false,
+            createLogic: (factory, ctx) => new FurniturePetFoodLogic(factory, ctx),
+            totalStates: 3
+        );
+        await PlaceFreeAsync();
+
+        var shown = new List<int>();
+
+        for (var meal = 0; meal < 2; meal++)
+        {
+            await EatOnceAsync();
+            shown.Add(food.Logic.GetState());
+        }
+
+        shown.Should().Equal([1, 2], "state 0 is full; each meal eats a level, 2 is the last");
+        Pet().Nutrition.Should().Be(2, "both meals fed it");
+
+        // Still hungry, and long past the time a drink would be full again.
+        _room.Harness.Clock.AdvanceMs(new PetConfig().SupplyRefillMs + 1);
+        await DecideAsync(new ScriptedRandom(step: 1, chance: 99));
+
+        Pet().TargetItemId.Value.Should().BeLessThanOrEqualTo(0, "the food is finished");
+        food.Logic.GetState().Should().Be(2);
+        _room
+            .Harness.State.ItemsById.ContainsKey((RoomObjectId)FOOD)
+            .Should()
+            .BeTrue("finished food stays where it is");
+        _room.Harness.Fakes.Log.Of("WriteUseAsync").Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_rested_horse_still_goes_for_a_drink_now_and_then()
     {
         AddDrink(5, 5, canWalk: true);
@@ -599,6 +698,26 @@ public sealed class PetFreeRoamTests
         await DecideAsync(new ScriptedRandom(step: 1, chance: 99));
         await RunTimersAsync();
         await RunTimersAsync();
+    }
+
+    /// <summary>One whole meal: the hungry pet decides, walks to the food (once) and eats.</summary>
+    private async Task EatOnceAsync()
+    {
+        await DecideAsync(new ScriptedRandom(step: 1));
+        await WalkAsync();
+        await DecideAsync(new ScriptedRandom(step: 1, chance: 99));
+    }
+
+    /// <summary>The room's next update, and the pet as the client is told of it there.</summary>
+    private async Task<RoomAvatarSnapshot> SentPetAsync()
+    {
+        _now += 1_000;
+        await _room.Harness.Room.AvatarTickSystem.ProcessAvatarsAsync(_now, Ct);
+
+        return _room
+            .Harness.Fakes.AvatarUpdates()
+            .SelectMany(x => x)
+            .Last(x => x.ObjectId == Pet().ObjectId);
     }
 
     /// <summary>
