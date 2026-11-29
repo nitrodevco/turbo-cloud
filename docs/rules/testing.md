@@ -42,6 +42,10 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
   once broke unnoticed, and a migration that seeds rows changes what every one of them starts
   from (`MySqlHostHotelReadsTests` inserted currencies 1 to 3 after `SeedCurrencyTypes` had). A fixture that drives the real host `IHotel` builds it through
   `Turbo.Tests/Hotel/HostHotelServices.Build`.
+- A test that reads a hotel's own git-ignored file (`appsettings.Development.json`,
+  `appsettings.Production.json`) skips with `Assert.SkipUnless(File.Exists(...))` when the checkout
+  has none, as CI's has neither; a file in the repository is read without one, so its absence fails.
+  `ShippedAppSettingsTests` read both unguarded and failed every CI run until it skipped them.
 - `Fakes`: an unconfigured call returns a completed task, `default`, or another fake for an
   interface, so a grain method returning a record or class gives null. Stub it with
   `Fakes.Handlers["MethodName"] = call => ...` or `Fakes.Instances[(typeof(IMyGrain), key)] = ...`;

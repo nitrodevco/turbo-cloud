@@ -15,6 +15,9 @@ namespace Turbo.Tests.Settings;
 /// map setting. The binder ignores a key that names nothing, so a hotel that edits one changes
 /// nothing and is told nothing. <c>Turbo:Rooms:TrophyInscriptionMaxLength</c> stayed in
 /// appsettings.json after the option moved to <c>Turbo:Catalog</c>.
+/// The Development and Production files are a hotel's own and git-ignored
+/// (<c>**/appsettings.*.json</c>), so a checkout without one, as CI's, skips it; appsettings.json
+/// is in the repository and must be there.
 /// </summary>
 public sealed class ShippedAppSettingsTests
 {
@@ -24,12 +27,19 @@ public sealed class ShippedAppSettingsTests
     [InlineData("appsettings.Production.json")]
     public void every_key_under_Turbo_names_an_option(string file)
     {
+        var path = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", file);
+
+        Assert.SkipUnless(
+            file == "appsettings.json" || File.Exists(path),
+            $"{file} is git-ignored and this checkout has none"
+        );
+
         var settings = ServerSettingRegistry
             .From(ConfigClasses())
             .Sections.SelectMany(x => x.Settings)
             .ToList();
         var root = JsonNode.Parse(
-            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", file)),
+            File.ReadAllText(path),
             documentOptions: new() { CommentHandling = System.Text.Json.JsonCommentHandling.Skip }
         )!;
 
