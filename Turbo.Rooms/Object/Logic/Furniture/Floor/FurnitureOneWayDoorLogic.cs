@@ -27,6 +27,8 @@ public class FurnitureOneWayDoorLogic(IStuffDataFactory stuffDataFactory, IRoomF
 {
     public override FurnitureUsageType GetUsagePolicy() => FurnitureUsageType.Everybody;
 
+    private static int CloseDelayMs => (int)GateStates.CLOSE_DELAY.TotalMilliseconds;
+
     private RoomObjectId? _passing;
 
     public override bool CanWalk() => _passing is not null;
@@ -84,7 +86,7 @@ public class FurnitureOneWayDoorLogic(IStuffDataFactory stuffDataFactory, IRoomF
         var (exitX, exitY) = map.GetTileXY(backIdx);
 
         // Shut again even if the avatar never steps in (its walk was taken over).
-        TimerSystem.Schedule(_ctx.ObjectId, RoomConfig.OneWayDoorCloseMs, CloseAsync);
+        TimerSystem.Schedule(_ctx.ObjectId, CloseDelayMs, CloseAsync);
 
         if (!await AvatarModule.WalkAvatarToAsync(avatar, exitX, exitY, ct))
         {
@@ -120,7 +122,7 @@ public class FurnitureOneWayDoorLogic(IStuffDataFactory stuffDataFactory, IRoomF
         // Never close on top of someone still crossing; try again shortly.
         if (tile.Flags.Has(RoomTileFlags.AvatarOccupied))
         {
-            TimerSystem.Schedule(_ctx.ObjectId, RoomConfig.OneWayDoorCloseMs, CloseAsync);
+            TimerSystem.Schedule(_ctx.ObjectId, CloseDelayMs, CloseAsync);
 
             return;
         }

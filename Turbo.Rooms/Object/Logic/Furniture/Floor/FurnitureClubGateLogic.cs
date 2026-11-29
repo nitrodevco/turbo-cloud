@@ -17,10 +17,11 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// The HC Gate (<c>vip_gate</c>, "Only HCs can enter"): only Habbo Club members get through.
 /// The client draws it as a two-state gate (<see cref="GateStates"/>: bars across, bars drawn
 /// back), so it opens as a member steps in and shuts again once nobody stands in it,
-/// <c>RoomConfig.OneWayDoorCloseMs</c> after they step off. A walk is planned through it as
-/// through any open tile, and anyone else's stops in front of it with
+/// <see cref="GateStates.CLOSE_DELAY"/> after they step off or leave the room from it. A walk is
+/// planned through it as through any open tile, and anyone else's stops in front of it with
 /// <see cref="CustomUserNotificationType.VipGate"/> ("To get through this gate you need to be a
-/// member of Habbo HC!"); room rights change nothing, and pets and bots never pass. Nobody is
+/// member of Habbo HC!"), and may not cut past its corner either; room rights change nothing,
+/// and pets and bots never pass. Nobody is
 /// offered a use (its policy is <see cref="FurnitureUsageType.Nobody"/>), but the client sends a
 /// double-click anyway, and a player who is not a member is told the same; for a member it does
 /// nothing, so wired's Furni Is Used does not fire. Its open state does not outlive the passing,
@@ -33,6 +34,8 @@ public class FurnitureClubGateLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
 {
     /// <summary>Its classname, which the gamedata import gives a new definition of it as its logic.</summary>
     public const string LOGIC_NAME = "vip_gate";
+
+    private static int CloseDelayMs => (int)GateStates.CLOSE_DELAY.TotalMilliseconds;
 
     protected override StuffPersistanceType _stuffPersistanceType =>
         StuffPersistanceType.RoomActive;
@@ -83,8 +86,9 @@ public class FurnitureClubGateLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
         if (ctx.RoomObject is not IRoomAvatar avatar || !Admits(avatar))
             return;
 
-        // A member steps in: it opens, and stays open while they cross.
-        TimerSystem.Cancel(_ctx.ObjectId);
+        // A member steps in: it opens, and shuts once nobody stands in it. That is set now, not
+        // only when they step off, since one who leaves the room from it never steps off.
+        TimerSystem.Schedule(_ctx.ObjectId, CloseDelayMs, CloseAsync);
 
         if (GetState() != GateStates.OPEN)
             await SetStateAsync(GateStates.OPEN);
@@ -95,7 +99,7 @@ public class FurnitureClubGateLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
         await base.OnWalkOffAsync(ctx, ct);
 
         if (GetState() == GateStates.OPEN)
-            TimerSystem.Schedule(_ctx.ObjectId, RoomConfig.OneWayDoorCloseMs, CloseAsync);
+            TimerSystem.Schedule(_ctx.ObjectId, CloseDelayMs, CloseAsync);
     }
 
     private async Task CloseAsync(CancellationToken ct)
@@ -103,7 +107,7 @@ public class FurnitureClubGateLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
         // Never on top of someone still in it; try again shortly.
         if (IsStoodOn())
         {
-            TimerSystem.Schedule(_ctx.ObjectId, RoomConfig.OneWayDoorCloseMs, CloseAsync);
+            TimerSystem.Schedule(_ctx.ObjectId, CloseDelayMs, CloseAsync);
 
             return;
         }

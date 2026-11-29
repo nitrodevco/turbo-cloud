@@ -183,17 +183,6 @@ public class RoomConfig
     public int WheelSpinMs { get; init; } = 5000;
 
     /// <summary>
-    /// Delay before a one-way door, or an HC gate, closes behind the avatar that went through.
-    /// </summary>
-    public int OneWayDoorCloseMs { get; init; } = 2000;
-
-    /// <summary>
-    /// How long each step of a teleport or a hop shows: open, shut with the player inside,
-    /// flashing (a hopper: hopping), open again at the other end.
-    /// </summary>
-    public int TeleportStepMs { get; init; } = 500;
-
-    /// <summary>
     /// How long a teleporter or a hopper waits for a player to walk up to it, into it or out of
     /// it before it gives up and lets them go.
     /// </summary>
@@ -207,9 +196,10 @@ public class RoomConfig
     public int TeleportForwardTimeoutMs { get; init; } = 10000;
 
     /// <summary>
-    /// How many hoppers of one kind standing in other rooms a hop chooses among: read from a
-    /// random place in the list of those whose room would let the player in, so a hotel with
-    /// many reads only this many each time and still reaches all of them.
+    /// How many rooms with a hopper of one kind a hop reads at a time, of those whose door would
+    /// let the player in: from a random one, round past the last to the first, and on while
+    /// every room read is full. A hotel with many reads only this many each time and still
+    /// reaches all of them.
     /// </summary>
     public int HopperDestinationCandidates { get; init; } = 50;
 

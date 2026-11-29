@@ -22,7 +22,9 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
   `avatarContexts: true` makes a user's context answer `RoomObject` with the real avatar (walk-ons,
   teleports, doors).
 - `GrainHarness.Create(assembly, typeName, fakes, db?, playerId?)`: any other grain with its live
-  state, the given database, default configs and a recording grain factory.
+  state, the given database, default configs and a recording grain factory; a `Random` field
+  gets `Random.Shared`, and `GrainHarness.Replace(grain, scripted)` gives it a `Random` subclass
+  whose draws the test chooses (`HopperDestinationGrainTests.ScriptedRandom`).
 - `SessionHarness`: the real session gateway with the real presence grain; `.NewSession(n)`,
   `.Received(key)`, `.WasClosed(key)`. `SessionAsserts.PresenceObserver(...)` finds the observer the
   presence routes to.

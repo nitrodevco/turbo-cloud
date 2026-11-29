@@ -126,6 +126,9 @@ public static class GrainHarness
                 f.SetValue(grain, fakes.Create<Turbo.Database.Movements.IAssetMovementRecorder>());
             else if (t == typeof(TimeProvider))
                 f.SetValue(grain, TimeProvider.System);
+            // Its own randomness unless a test gives it a scripted one (Replace).
+            else if (t == typeof(Random))
+                f.SetValue(grain, Random.Shared);
             else if (t == typeof(EventSystem))
                 f.SetValue(grain, new TestEventBus().System);
             else if (t == typeof(Turbo.Primitives.Trading.IPlayerTradePolicy))

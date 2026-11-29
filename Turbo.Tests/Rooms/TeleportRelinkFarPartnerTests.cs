@@ -192,7 +192,7 @@ public sealed class TeleportRelinkFarPartnerTests : IDisposable
         FarRow(FAR_ROOM, partner: A);
         var far = FarRoomWith(partner: A);
 
-        far.Harness.Room.UseRoomConfig(new RoomConfig { TeleportStepMs = 1, AvatarTickMs = 1 });
+        far.Harness.Room.UseRoomConfig(new RoomConfig { AvatarTickMs = 1 });
 
         var traveller = far.Enter(FAR_AVATAR, 2, 2);
 
@@ -211,9 +211,8 @@ public sealed class TeleportRelinkFarPartnerTests : IDisposable
         {
             now += 10_000;
             await far.Harness.Room.AvatarTickSystem.ProcessAvatarsAsync(now, Ct);
-            await far
-                .Harness.Module<RoomTimerSystem>()
-                .ProcessTimersAsync(far.Harness.NowMs() + 500, Ct);
+            far.Clock.Advance(TeleportStates.STEP_DURATION);
+            await far.Harness.Module<RoomTimerSystem>().ProcessTimersAsync(far.Harness.NowMs(), Ct);
         }
 
         traveller.IsTeleporting.Should().BeFalse("they walked out as on any arrival");

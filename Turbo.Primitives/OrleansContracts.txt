@@ -512,7 +512,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Quests.Grains.IPlayerRewardTrack
   345CDD2A: SendTracksAsync(System.Threading.CancellationToken) -> Task
 
 interface [GrainInterfaceType("Turbo.Primitives.Rooms.Grains.IHopperDestinationGrain")] Turbo.Primitives.Rooms.Grains.IHopperDestinationGrain [Version(0)]
-  650B52B8: FindDestinationAsync(int, Turbo.Primitives.Rooms.RoomId, Turbo.Primitives.Rooms.Object.RoomObjectId, Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task
+  409FD1B8: FindDestinationAsync(int, Turbo.Primitives.Rooms.RoomId, Turbo.Primitives.Rooms.Object.RoomObjectId, Turbo.Primitives.Players.PlayerId, int, System.Threading.CancellationToken) -> Task
 
 interface [GrainInterfaceType("Turbo.Primitives.Rooms.Grains.IRoomDirectoryGrain")] Turbo.Primitives.Rooms.Grains.IRoomDirectoryGrain [Version(0)]
   F05B416C: AddPlayerToRoomAsync(Turbo.Primitives.Players.PlayerId, Turbo.Primitives.Rooms.RoomId, System.Threading.CancellationToken) -> Task

@@ -1,7 +1,9 @@
 using System.Collections.Immutable;
 using FluentAssertions;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Interactions;
+using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Furniture.Snapshots.StuffData;
 using Turbo.Primitives.Inventory;
 using Turbo.Primitives.Inventory.Grains;
@@ -14,6 +16,8 @@ using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Grains;
 using Turbo.Primitives.Rooms.Object;
+using Turbo.Primitives.Rooms.Object.Avatars;
+using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Snapshots;
 using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Grains.Modules;
@@ -41,6 +45,8 @@ public sealed class HopperTests
     private const int COSTUME_HOPPER_DEFINITION = 4735;
     private const int AVATAR = 1;
     private const int PLAYER = 100 + AVATAR;
+    private const int OTHER_AVATAR = 2;
+    private const int OTHER_PLAYER = 100 + OTHER_AVATAR;
     private const int ROOM = 1;
     private const int FAR_ROOM = 7;
     private const int FAR_HOPPER = 700;
@@ -53,7 +59,7 @@ public sealed class HopperTests
 
     public HopperTests()
     {
-        _room.Harness.Room.UseRoomConfig(new RoomConfig { TeleportStepMs = 1, AvatarTickMs = 1 });
+        _room.Harness.Room.UseRoomConfig(new RoomConfig { AvatarTickMs = 1 });
         // The answer arrives as a remote interaction, which makes sure the room is loaded: it
         // keeps no pets or bots to read.
         _room.Harness.State.IsPetsLoaded = true;
@@ -89,20 +95,7 @@ public sealed class HopperTests
         AddCostumeHopper();
         var avatar = _room.Enter(AVATAR, 5, 2);
         avatar.SetEffect(wornEffect);
-        _room.Harness.Fakes.Handlers[nameof(IPlayerEffectGrain.GetEffectsAsync)] = _ =>
-            Task.FromResult(
-                ImmutableArray.Create(
-                    new AvatarEffectSnapshot
-                    {
-                        Type = COSTUME,
-                        SubType = ownedSubType,
-                        Duration = 3600,
-                        InactiveEffectsInInventory = 0,
-                        SecondsLeftIfActive = 600,
-                        IsPermanent = false,
-                    }
-                )
-            );
+        OwnEffect(COSTUME, ownedSubType);
 
         await UseAsync(avatar);
         await RunAsync(20, () => Searches().Any());
@@ -221,6 +214,7 @@ public sealed class HopperTests
                     PlayerId = PLAYER,
                     RoomId = FAR_ROOM,
                     ItemId = FAR_HOPPER,
+                    SearchId = SearchIdOf(Searches().Single()),
                 },
                 Ct
             )
@@ -241,20 +235,7 @@ public sealed class HopperTests
         AddCostumeHopper();
         var avatar = _room.Enter(AVATAR, 5, 2);
         avatar.SetEffect(COSTUME);
-        _room.Harness.Fakes.Handlers[nameof(IPlayerEffectGrain.GetEffectsAsync)] = _ =>
-            Task.FromResult(
-                ImmutableArray.Create(
-                    new AvatarEffectSnapshot
-                    {
-                        Type = COSTUME,
-                        SubType = AvatarEffectSubTypes.COSTUME,
-                        Duration = 3600,
-                        InactiveEffectsInInventory = 0,
-                        SecondsLeftIfActive = 600,
-                        IsPermanent = false,
-                    }
-                )
-            );
+        OwnEffect(COSTUME, AvatarEffectSubTypes.COSTUME);
 
         await UseAsync(avatar);
         await RunAsync(20, () => Searches().Any());
@@ -306,6 +287,97 @@ public sealed class HopperTests
         StatesShown().Should().Equal("2", "1", "0");
     }
 
+    // An answer that comes late for an earlier search, after the hopper gave up on it and the
+    // player stepped in again, is not taken for the search under way.
+    [Fact]
+    public async Task A_late_answer_to_an_earlier_search_is_not_taken_for_the_next()
+    {
+        AddClubHopper();
+        var avatar = _room.Enter(AVATAR, 5, 2);
+        MakeMember(avatar);
+
+        await UseAsync(avatar);
+        await RunAsync(20, () => Searches().Any());
+        var earlier = SearchIdOf(Searches().Single());
+        _room.Clock.AdvanceMs(new RoomConfig().TeleportForwardTimeoutMs + 1);
+        await RunAsync(20, () => !avatar.IsTeleporting);
+
+        await UseAsync(avatar);
+        await RunAsync(20, () => Searches().Count() == 2);
+
+        (await AnswerAsync(FAR_ROOM, FAR_HOPPER, searchId: earlier)).Should().BeFalse();
+        await RunAsync(5);
+        Forwards().Should().BeEmpty();
+
+        (await AnswerAsync(FAR_ROOM, FAR_HOPPER)).Should().BeTrue();
+        await RunAsync(5, () => Forwards().Any());
+        Forwards().Should().ContainSingle();
+    }
+
+    // A step that fails is logged by the room's timers; the player it held may walk again and
+    // the hopper takes the next one, rather than both waiting until it is picked up.
+    [Fact]
+    public async Task A_step_that_fails_lets_the_player_go()
+    {
+        _room.AddFloorItem(
+            HOPPER,
+            5,
+            5,
+            FurnitureClubHopperLogic.LOGIC_NAME,
+            definitionId: VIP_HOPPER_DEFINITION,
+            canWalk: false,
+            totalStates: 4,
+            createLogic: (stuff, ctx) => new BrokenHopper(stuff, ctx)
+        );
+        var avatar = _room.Enter(AVATAR, 5, 2);
+        MakeMember(avatar);
+
+        await UseAsync(avatar);
+        await RunAsync(20, () => (avatar.X, avatar.Y) == (5, 5) && !avatar.IsWalking);
+        await RunAsync(2);
+
+        avatar.IsTeleporting.Should().BeFalse();
+        ((IRoomArrivalLogic)_room.FloorItem(HOPPER).Logic).CanReceiveArrival.Should().BeTrue();
+    }
+
+    // A hopper that holds someone takes nobody else, so it asks nothing about whoever else uses
+    // it: the costume check would ask the player's effects in the room's turn for nothing.
+    [Fact]
+    public async Task A_busy_hopper_asks_nothing_of_another_player()
+    {
+        AddCostumeHopper();
+        var inside = _room.Enter(AVATAR, 5, 2);
+        inside.SetEffect(COSTUME);
+        OwnEffect(COSTUME, AvatarEffectSubTypes.COSTUME);
+
+        await UseAsync(inside);
+        await RunAsync(20, () => Searches().Any());
+
+        var asked = _room.Harness.Fakes.Log.Of(nameof(IPlayerEffectGrain.GetEffectsAsync)).Count();
+        var other = _room.Enter(OTHER_AVATAR, 3, 3);
+        other.SetEffect(COSTUME);
+
+        await _room.Harness.Room.UseItemByIdAsync(_room.ContextFor(other), HOPPER, 0, Ct);
+
+        _room
+            .Harness.Fakes.Log.Of(nameof(IPlayerEffectGrain.GetEffectsAsync))
+            .Should()
+            .HaveCount(asked);
+        _room
+            .Harness.Fakes.SentToPlayer<CustomUserNotificationMessageComposer>(OTHER_PLAYER)
+            .Should()
+            .BeEmpty();
+        other.IsWalking.Should().BeFalse();
+    }
+
+    /// <summary>A hopper whose step inside fails.</summary>
+    private sealed class BrokenHopper(IStuffDataFactory stuff, IRoomFloorItemContext ctx)
+        : FurnitureClubHopperLogic(stuff, ctx)
+    {
+        protected override Task OnInsideAsync(IRoomAvatar avatar, CancellationToken ct) =>
+            throw new InvalidOperationException("the step inside fails");
+    }
+
     private void AddClubHopper() =>
         _room.AddFloorItem(
             HOPPER,
@@ -336,8 +408,11 @@ public sealed class HopperTests
     private Task<bool> UseAsync(RoomPlayerAvatar avatar) =>
         _room.Harness.Room.UseItemByIdAsync(_room.ContextFor(avatar), HOPPER, 0, Ct);
 
-    /// <summary>What <see cref="IHopperDestinationGrain"/> tells the hopper, as the hotel.</summary>
-    private Task<bool> AnswerAsync(int? roomId, int itemId) =>
+    /// <summary>
+    /// What <see cref="IHopperDestinationGrain"/> tells the hopper, as the hotel: the answer to
+    /// its latest search unless <paramref name="searchId"/> says which.
+    /// </summary>
+    private Task<bool> AnswerAsync(int? roomId, int itemId, int? searchId = null) =>
         _room.Harness.Room.InteractWithItemRemotelyAsync(
             HOPPER,
             new HopperDestinationInteraction
@@ -345,20 +420,44 @@ public sealed class HopperTests
                 PlayerId = PLAYER,
                 RoomId = roomId is { } id ? (RoomId)id : null,
                 ItemId = itemId,
+                SearchId = searchId ?? SearchIdOf(Searches().Last()),
             },
             Ct
         );
 
-    /// <summary>Avatar ticks and the item timers due after each, until <paramref name="until"/> holds.</summary>
+    private static int SearchIdOf(FakeCall search) => (int)search.Args[4]!;
+
+    /// <summary>The effects grain says the player owns this effect, with this sub type.</summary>
+    private void OwnEffect(int effectId, int subType) =>
+        _room.Harness.Fakes.Handlers[nameof(IPlayerEffectGrain.GetEffectsAsync)] = _ =>
+            Task.FromResult(
+                ImmutableArray.Create(
+                    new AvatarEffectSnapshot
+                    {
+                        Type = effectId,
+                        SubType = subType,
+                        Duration = 3600,
+                        InactiveEffectsInInventory = 0,
+                        SecondsLeftIfActive = 600,
+                        IsPermanent = false,
+                    }
+                )
+            );
+
+    /// <summary>
+    /// Avatar ticks, each with a teleport step of room time and the item timers it brings due,
+    /// until <paramref name="until"/> holds.
+    /// </summary>
     private async Task RunAsync(int ticks, Func<bool>? until = null)
     {
         for (var tick = 0; tick < ticks && until?.Invoke() != true; tick++)
         {
             _now += 10_000;
             await _room.Harness.Room.AvatarTickSystem.ProcessAvatarsAsync(_now, Ct);
+            _room.Clock.Advance(TeleportStates.STEP_DURATION);
             await _room
                 .Harness.Module<RoomTimerSystem>()
-                .ProcessTimersAsync(_room.Harness.NowMs() + 500, Ct);
+                .ProcessTimersAsync(_room.Harness.NowMs(), Ct);
         }
     }
 

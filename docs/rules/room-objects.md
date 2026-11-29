@@ -46,7 +46,12 @@ plugin authors.
   one-way gate, which is how a table announces itself. A single logic's own field offsets and
   ranges (`STATE_INDEX`, `MIN_CHANNEL`, a wired box's `PARAM_*`) stay beside the class that
   reads them, because there is nothing to share and the doc comment above them records the
-  format. Durations and limits are `RoomConfig` tunables either way.
+  format. Limits and the server's own timeouts are `RoomConfig` options, each listed with its
+  kind in `Turbo.Tests/Architecture/config-allowlist.txt`. One of Habbo's own timings is not a
+  setting: it is hard-wired beside its state table as a `TimeSpan`
+  (`TeleportStates.STEP_DURATION`, `GateStates.CLOSE_DELAY`), and a `legacy` setting the list
+  still holds is hard-wired so the next time its code is touched, as `TeleportStepMs` and
+  `OneWayDoorCloseMs` were when the hoppers and the HC gate came to share them.
 - Validate client data in the action module before the logic sees it: colour must be in the
   palette, text within `StickieTextMaxLength`, map entries within the `ObjectData*` limits.
   Reject with a `LogWarning` naming the item, room and player.
@@ -132,13 +137,15 @@ plugin authors.
   `room_linker` section by **item id only**. Where the other half stands is looked up when it
   is used (`RoomFurniModule.GetRoomIdOfItemAsync`), because either half can be picked up and
   placed anywhere.
-- The sequence is Habbo's, one `RoomConfig.TeleportStepMs` step at a time, in the three states
+- The sequence is Habbo's, one `TeleportStates.STEP_DURATION` step at a time, in the three states
   the client draws (`TeleportStates`: closed, open, flashing): used from anywhere, it walks the
   player to the tile in front; opens; they step in; it shuts; it flashes; then the other half
   in this room flashes, opens and lets them walk out, or they are forwarded to the other half's
   room. With no usable other half it opens again and lets them back out. The walk up, in and
   out, the hold and the forward are `FurnitureTransportLogic`'s, which the hoppers share; the
-  teleporter says only what it does with a player inside (`OnInsideAsync`).
+  teleporter says only what it does with a player inside (`OnInsideAsync`). Each step runs
+  through one guard: a step that throws lets go of the player it held (logged by the room's
+  timers) rather than leaving them unable to walk and the furni busy until it is picked up.
 - Arriving from another room goes through `IRoomArrivalLogic`: the forward carries a
   `RoomEntryMethodType.Teleport` entry naming the far half, the avatar module starts the player
   inside it instead of at the door (a module asks the interface; it never names the furni), and
@@ -203,13 +210,21 @@ plugin authors.
   gone; at the other end hop, open, shut. That is what Arcturus Morningstar's hoppers send and
   what the HC hopper's asset draws (its door opens and shuts in 1, it shakes in 2).
 - **A room never waits on a query that looks across rooms.** The hopper tells
-  `IHopperDestinationGrain` and goes on. The grain reads the hoppers of that definition in rooms
-  open to everyone, not hidden by the Builders Club and not banning the player (at most
-  `RoomConfig.HopperDestinationCandidates`, from a random place in the list, so all stay in
-  reach), asks the directory who is in them in one call (`GetRoomPopulationsAsync`), and tells
-  the answer back as a `HopperDestinationInteraction` through `InteractWithItemRemotelyAsync`.
-  The hopper takes it from the hotel only, and only while it still waits for that player
-  (`TeleportForwardTimeoutMs`); with no room, or no answer, it lets them back out. The forward
+  `IHopperDestinationGrain` and goes on. The grain reads the rooms a hopper of that definition
+  stands in, the hotel's own furni or lent by the Builders Club, that are open to everyone, not
+  hidden by the Builders Club and not banning the player, and asks the directory who is in
+  them, one call per read (`GetRoomPopulationsAsync`). It tells the answer back as a
+  `HopperDestinationInteraction` through `InteractWithItemRemotelyAsync`, naming the hopper's
+  search; the hopper takes it from the hotel only, and only as the answer to the search under
+  way (`TeleportForwardTimeoutMs`), so a late one for an earlier search is not taken for a
+  later one. With no room, or no answer, it lets them back out.
+- **A bounded read that samples has to be fair and has to finish.** The rooms are read
+  `RoomConfig.HopperDestinationCandidates` at a time in id order from a random one, round past
+  the last to the first, so each room is among the first read as often as any other; a window
+  from a random place that stopped at the last read the rooms at either end a fraction as
+  often. Full rooms are left out after the read, so reading goes on while every room read was
+  full, until each has been read once; stopping after the first read said there was nowhere
+  to go while rooms further on would have taken the player. The forward
   is `RoomEntryMethodType.RoomNetwork` naming the hopper they arrive in (`TeleportId`), which
   the avatar module places them in as it does a teleporter's far half. It does not pass the
   door: a room that was locked in between turns them away, and the hopper lets them out.
@@ -223,18 +238,26 @@ plugin authors.
   (the HC gate). Its tile is open to every walk's plan; the avatar tick asks it at the step onto
   it, and a walk it refuses stops in front of it while the furni says why (`TurnAwayAsync`).
   Planned around instead, a player with no other way through would get no path and no word
-  why, and saying why is what the client's window is for. Only walking is asked: wired, a
-  roller or a teleport that puts an avatar down on it is not.
+  why, and saying why is what the client's window is for. A diagonal step past its corner
+  counts it as a blocked side for whoever it would turn away
+  (`RoomMapModule.PassageRefusing`): a diagonal is refused only when both its side tiles are
+  blocked, and the gate's tile is open to planning, so a non-member cut past a gate standing in
+  a diagonal fence. Only walking is asked: wired, a roller or a teleport that puts an avatar
+  down on it is not.
 - The HC Gate (`vip_gate`, `FurnitureClubGateLogic`) admits a player who holds Habbo Club
   (`IRoomPlayer.HasHabboClubAt`, the room's clock); room rights do not count, and pets and bots
-  never pass. It opens as a member steps in and shuts `RoomConfig.OneWayDoorCloseMs` after
-  nobody stands in it; the open state is never stored, and wired cannot change it. Nobody is
+  never pass. It opens as a member steps in and shuts `GateStates.CLOSE_DELAY` after nobody
+  stands in it. The close is set when they step in, not only when they step off: one who leaves
+  the room from it (a disconnect, a kick) never steps off, and it stayed drawn open. The open
+  state is never stored, and wired cannot change it. Nobody is
   offered a use, but the client sends a double-click anyway: a non-member is answered with
   `VipGate`, a member with nothing.
 - Whether a player in the room holds Habbo Club is `HasHabboClubAt(UtcNow)` everywhere (chat
   styles, `@is_hc`, the gate, the hopper), never the expiry compared by hand. Whether the
   effect they wear is a costume is their effects grain's to say (`GetEffectsAsync`, interleaved
-  and from memory): the room knows only the effect id.
+  and from memory once the grain is active): the room knows only the effect id. The hopper
+  asks only when it could take the player, never while it holds someone, since the grain's
+  activation reads its rows inside the room's turn.
 - Their logics carry their classnames, so the gamedata import gives them to a new definition
   ahead of the gate's furnidata category (`gate`) and the hoppers' client logic
   (`furniture_random_teleport`, which names the Banzai teleporter's `random_teleport`). The

@@ -17,8 +17,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 
 /// <summary>
 /// A furni a player steps into to be sent on: a teleporter, a hopper. What they share is
-/// Habbo's walk in and out, one <c>RoomConfig.TeleportStepMs</c> step at a time, in the states
-/// the client draws (<see cref="TeleportStates"/>):
+/// Habbo's walk in and out, one <see cref="TeleportStates.STEP_DURATION"/> at a time, in the
+/// states the client draws (<see cref="TeleportStates"/>):
 /// <list type="number">
 /// <item>Used from anywhere, it walks the player to the tile in front of it.</item>
 /// <item>It opens (<see cref="TeleportStates.OPEN"/>) and they step in; then it does what it
@@ -30,7 +30,7 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// </list>
 /// One player at a time; while it holds them their own walk requests are refused
 /// (<see cref="IRoomAvatar.IsTeleporting"/>). Every step re-checks that the player is still
-/// where it left them, and lets go the moment they are not.
+/// where it left them, and lets go the moment they are not, or when the step itself fails.
 /// </summary>
 public abstract class FurnitureTransportLogic(
     IStuffDataFactory stuffDataFactory,
@@ -45,7 +45,7 @@ public abstract class FurnitureTransportLogic(
     // Who it holds, from stepping in until they have walked out or left.
     private RoomObjectId? _occupantId;
 
-    protected int StepMs => RoomConfig.TeleportStepMs;
+    protected static int StepMs => (int)TeleportStates.STEP_DURATION.TotalMilliseconds;
 
     /// <summary>
     /// Where its sequence is (<see cref="TeleportStates"/>), whatever the client is shown for it
@@ -83,7 +83,7 @@ public abstract class FurnitureTransportLogic(
 
     public override async Task OnUseAsync(ActionContext ctx, int param, CancellationToken ct)
     {
-        if (IsBusy || GetAvatar(ctx) is not { IsTeleporting: false } avatar)
+        if (FreeFor(ctx) is not { } avatar)
             return;
 
         var map = MapModule;
@@ -99,7 +99,7 @@ public abstract class FurnitureTransportLogic(
 
         if (avatarIdx == frontIdx && !avatar.IsWalking)
         {
-            await StepInAsync(avatar, ct);
+            await RunStepAsync(token => StepInAsync(avatar, token), ct);
 
             return;
         }
@@ -115,14 +115,25 @@ public abstract class FurnitureTransportLogic(
         Schedule(RoomConfig.AvatarTickMs, WaitForApproachAsync);
     }
 
-    public virtual async Task ReceiveArrivalAsync(IRoomAvatar avatar, CancellationToken ct)
-    {
-        Hold(avatar);
+    public virtual Task ReceiveArrivalAsync(IRoomAvatar avatar, CancellationToken ct) =>
+        RunStepAsync(
+            async _ =>
+            {
+                Hold(avatar);
 
-        await ShowAsync(TeleportStates.ACTIVE);
+                await ShowAsync(TeleportStates.ACTIVE);
 
-        Schedule(StepMs, OpenToLetOutAsync);
-    }
+                Schedule(StepMs, OpenToLetOutAsync);
+            },
+            ct
+        );
+
+    /// <summary>
+    /// The acting player's avatar when it may take them now: it holds nobody and they are in no
+    /// other furni. Null otherwise, and the use does nothing.
+    /// </summary>
+    protected IRoomAvatar? FreeFor(ActionContext ctx) =>
+        !IsBusy && GetAvatar(ctx) is { IsTeleporting: false } avatar ? avatar : null;
 
     /// <summary>
     /// The player has stepped in and stands still inside: what this furni does with them. It
@@ -399,6 +410,26 @@ public abstract class FurnitureTransportLogic(
     private bool TryGetFrontIdx(out int frontIdx) =>
         MapModule.TryGetTileInFront(_ctx.GetTileIdx(), _ctx.RoomObject.Rotation, out frontIdx);
 
+    /// <summary>Runs <paramref name="step"/> after <paramref name="delayMs"/>, on the room's timers.</summary>
     protected void Schedule(int delayMs, Func<CancellationToken, Task> step) =>
-        TimerSystem.Schedule(_ctx.ObjectId, delayMs, step);
+        TimerSystem.Schedule(_ctx.ObjectId, delayMs, token => RunStepAsync(step, token));
+
+    /// <summary>
+    /// Runs one step of the sequence. A step that fails lets go of whoever it holds, so they may
+    /// walk again and the furni takes the next player, rather than both waiting until it is
+    /// picked up; the error goes on to whoever logs it (the room's timers, the use).
+    /// </summary>
+    private async Task RunStepAsync(Func<CancellationToken, Task> step, CancellationToken ct)
+    {
+        try
+        {
+            await step(ct);
+        }
+        catch
+        {
+            Release();
+
+            throw;
+        }
+    }
 }

@@ -7,7 +7,6 @@ using Turbo.Primitives.Furniture.Interactions;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Messages.Outgoing.Room.Furniture;
 using Turbo.Primitives.Orleans;
-using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -41,9 +40,11 @@ public abstract class FurnitureHopperLogic(
     IRoomFloorItemContext ctx
 ) : FurnitureTransportLogic(stuffDataFactory, ctx)
 {
-    // The player it is waiting to be told a room for, and until when; null when it waits for
-    // nothing.
-    private PlayerId? _searchingFor;
+    // Its searches so far, the one it waits for an answer to (0: none), and until when. An
+    // answer names its search, so one that comes late for an earlier search is not taken for
+    // the one under way.
+    private int _searches;
+    private int _awaitedSearch;
     private long _searchUntilMs;
 
     /// <summary>What the client is told when a player who does not meet the requirement uses it.</summary>
@@ -58,7 +59,8 @@ public abstract class FurnitureHopperLogic(
 
     public override async Task OnUseAsync(ActionContext ctx, int param, CancellationToken ct)
     {
-        if (GetAvatar(ctx) is not IRoomPlayer player)
+        // Busy, or the player is in another furni: nothing to ask about the requirement.
+        if (FreeFor(ctx) is not IRoomPlayer player)
             return;
 
         if (!await MeetsRequirementAsync(player, ct))
@@ -100,7 +102,7 @@ public abstract class FurnitureHopperLogic(
             return;
         }
 
-        _searchingFor = player.PlayerId;
+        _awaitedSearch = ++_searches;
         _searchUntilMs = NowMs() + RoomConfig.TeleportForwardTimeoutMs;
 
         // Told, not awaited: the room must not wait on the query behind it.
@@ -111,6 +113,7 @@ public abstract class FurnitureHopperLogic(
                 _roomGrain.RoomId,
                 _ctx.ObjectId,
                 player.PlayerId,
+                _awaitedSearch,
                 CancellationToken.None
             )
             .LogAndForget(
@@ -124,7 +127,7 @@ public abstract class FurnitureHopperLogic(
         Schedule(StepMs, WaitForDestinationAsync);
     }
 
-    protected override void OnFreed() => _searchingFor = null;
+    protected override void OnFreed() => _awaitedSearch = 0;
 
     private async Task WaitForDestinationAsync(CancellationToken ct)
     {
@@ -143,16 +146,16 @@ public abstract class FurnitureHopperLogic(
         }
 
         // No answer in time: it lets them back out.
-        _searchingFor = null;
+        _awaitedSearch = 0;
 
         await OpenToLetOutAsync(ct);
     }
 
     /// <summary>
     /// Where it sends the player it holds, as <c>IHopperDestinationGrain</c> found it; only the
-    /// hotel answers, and only while it still waits for that player's answer. A room: a step
-    /// later they are forwarded to it, arriving in the hopper it names. None: it lets them back
-    /// out.
+    /// hotel answers, and only the answer to the search under way, for the player it holds. A
+    /// room: a step later they are forwarded to it, arriving in the hopper it names. None: it
+    /// lets them back out.
     /// </summary>
     private bool TakeDestination(ActionContext ctx, HopperDestinationInteraction answer)
     {
@@ -160,14 +163,16 @@ public abstract class FurnitureHopperLogic(
             return Reject(ctx, answer, "only the hotel says where a hopper sends a player");
 
         if (
-            _searchingFor != answer.PlayerId
+            _awaitedSearch == 0
+            || answer.SearchId != _awaitedSearch
             || !TryGetOccupant(out var avatar)
             || !IsInside(avatar)
             || avatar is not IRoomPlayer player
+            || player.PlayerId != answer.PlayerId
         )
             return false;
 
-        _searchingFor = null;
+        _awaitedSearch = 0;
 
         if (answer.RoomId is not { } roomId || answer.ItemId.Value <= 0)
         {

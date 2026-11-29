@@ -62,6 +62,8 @@ public sealed class HopperAndClubGateLogicTests
     public void A_morningstar_interaction_maps_to_it(string interaction, string logic) =>
         InteractionLogic.For(interaction, ProductType.Floor, REGISTERED).Should().Be(logic);
 
+    // A colour variant (name*N) is matched by the name before its *, as the import matches it;
+    // a name that only starts the same, or whose _ stands for another character, is not.
     [Fact]
     public void The_migration_maps_existing_definitions_and_leaves_staff_choices()
     {
@@ -71,7 +73,9 @@ public sealed class HopperAndClubGateLogicTests
             connection,
             "CREATE TABLE furniture_definitions (name TEXT, logic TEXT);"
                 + "INSERT INTO furniture_definitions VALUES ('vip_gate', 'gate'), "
-                + "('vip_hopper', 'random_teleport'), ('hween12_costume_hopper', 'default_floor'), "
+                + "('vip_gate*1', 'gate'), ('vip_gate2', 'gate'), ('vipXgate*1', 'gate'), "
+                + "('vip_hopper', 'random_teleport'), ('vip_hopper*3', 'default_floor'), "
+                + "('hween12_costume_hopper', 'default_floor'), "
                 + "('country_gate', 'gate'), ('bb_rnd_tele', 'random_teleport'), "
                 + "('hween12_costume_hopper*2', 'dice');"
         );
@@ -85,12 +89,18 @@ public sealed class HopperAndClubGateLogicTests
                 "country_gate=gate",
                 "hween12_costume_hopper=hween12_costume_hopper",
                 "hween12_costume_hopper*2=dice",
+                "vipXgate*1=gate",
                 "vip_gate=vip_gate",
-                "vip_hopper=vip_hopper"
+                "vip_gate*1=vip_gate",
+                "vip_gate2=gate",
+                "vip_hopper=vip_hopper",
+                "vip_hopper*3=vip_hopper"
             );
 
         DataMigrations.Run(connection, new MapHopperAndClubGateLogic(), up: false);
 
+        // Down cannot tell a hopper that was on random_teleport from one on the default: both
+        // go back to the default.
         Logics(connection)
             .Should()
             .Equal(
@@ -98,8 +108,12 @@ public sealed class HopperAndClubGateLogicTests
                 "country_gate=gate",
                 "hween12_costume_hopper=default_floor",
                 "hween12_costume_hopper*2=dice",
+                "vipXgate*1=gate",
                 "vip_gate=gate",
-                "vip_hopper=default_floor"
+                "vip_gate*1=gate",
+                "vip_gate2=gate",
+                "vip_hopper=default_floor",
+                "vip_hopper*3=default_floor"
             );
     }
 

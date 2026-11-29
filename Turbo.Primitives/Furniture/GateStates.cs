@@ -1,3 +1,5 @@
+using System;
+
 namespace Turbo.Primitives.Furniture;
 
 /// <summary>
@@ -9,4 +11,11 @@ public static class GateStates
 {
     public const int CLOSED = 0;
     public const int OPEN = 1;
+
+    /// <summary>
+    /// How long a one-way gate or an HC gate stays open behind the avatar that went through,
+    /// and how long it waits again while someone still stands in it. Habbo's value, not a
+    /// hotel's to choose.
+    /// </summary>
+    public static readonly TimeSpan CLOSE_DELAY = TimeSpan.FromSeconds(2);
 }

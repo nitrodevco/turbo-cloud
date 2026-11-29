@@ -16,11 +16,12 @@ public interface IHopperDestinationGrain : IGrainWithStringKey
 {
     /// <summary>
     /// Picks, at random, another room where a hopper of furniture definition
-    /// <paramref name="definitionId"/> stands and whose door would let the player in (open to
-    /// everyone, not hidden by the Builders Club, not full, the player not banned), and one such
-    /// hopper there for them to arrive in. The answer, a room or none, goes to the hopper they
-    /// stepped into as a <c>HopperDestinationInteraction</c>; nothing is returned. It holds no
-    /// state, so requests run side by side.
+    /// <paramref name="definitionId"/> stands (its own or lent by the Builders Club) and whose
+    /// door would let the player in (open to everyone, not hidden by the Builders Club, not
+    /// full, the player not banned), and one such hopper there for them to arrive in. The
+    /// answer, a room or none, goes to the hopper they stepped into as a
+    /// <c>HopperDestinationInteraction</c> carrying <paramref name="searchId"/>; nothing is
+    /// returned. It holds no state, so requests run side by side.
     /// </summary>
     [AlwaysInterleave]
     public Task FindDestinationAsync(
@@ -28,6 +29,7 @@ public interface IHopperDestinationGrain : IGrainWithStringKey
         RoomId fromRoomId,
         RoomObjectId hopperId,
         PlayerId playerId,
+        int searchId,
         CancellationToken ct
     );
 }

@@ -90,4 +90,11 @@ public static class TeleportStates
     public const int CLOSED = 0;
     public const int OPEN = 1;
     public const int ACTIVE = 2;
+
+    /// <summary>
+    /// How long each state of a teleport or a hop shows: open, shut with the player inside,
+    /// flashing (a hopper: hopping), open again at the other end. Habbo's step, not a hotel's to
+    /// choose.
+    /// </summary>
+    public static readonly TimeSpan STEP_DURATION = TimeSpan.FromMilliseconds(500);
 }

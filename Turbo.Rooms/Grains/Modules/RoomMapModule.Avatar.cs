@@ -7,6 +7,7 @@ using Turbo.Primitives;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
+using Turbo.Rooms.Object.Logic.Furniture.Floor;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Pets;
 
 namespace Turbo.Rooms.Grains.Modules;
@@ -110,6 +111,11 @@ public sealed partial class RoomMapModule
         if (tileFlags.Has(RoomTileFlags.Disabled) || tileFlags.Has(RoomTileFlags.Closed))
             return false;
 
+        // A furni that turns this avatar away is open to its walk's plan, which meets the
+        // refusal at the step onto it; cutting past its corner is passing it all the same.
+        if (isDiagonalCheck && PassageRefusing(avatar, tileIdx) is not null)
+            return false;
+
         if (!ignoreAvatars && tileFlags.Has(RoomTileFlags.AvatarOccupied))
         {
             if (State.TileAvatarStacks[tileIdx].Contains(avatar.ObjectId))
@@ -143,6 +149,19 @@ public sealed partial class RoomMapModule
 
         return true;
     }
+
+    /// <summary>
+    /// The furni on a tile that turns this avatar away (<see cref="IRoomPassageLogic"/>: the HC
+    /// gate, to anyone but a member), or null. Its tile is open to every walk's plan: the step
+    /// onto it is refused by the avatar tick, and a diagonal step past its corner counts it as a
+    /// blocked side.
+    /// </summary>
+    public IRoomPassageLogic? PassageRefusing(IRoomAvatar avatar, int tileIdx) =>
+        TryGetHighestFloorItem(tileIdx, out var item)
+        && item.Logic is IRoomPassageLogic passage
+        && !passage.Admits(avatar)
+            ? passage
+            : null;
 
     public bool CanAvatarWalkBetween(
         IRoomAvatar avatar,

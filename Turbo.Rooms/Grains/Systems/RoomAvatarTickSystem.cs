@@ -12,7 +12,6 @@ using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Snapshots.Avatars;
-using Turbo.Rooms.Object.Logic.Furniture.Floor;
 
 namespace Turbo.Rooms.Grains.Systems;
 
@@ -322,11 +321,7 @@ public sealed class RoomAvatarTickSystem(RoomGrain roomGrain) : RoomGrainCompone
         CancellationToken ct
     )
     {
-        if (
-            !MapModule.TryGetHighestFloorItem(nextTileId, out var item)
-            || item.Logic is not IRoomPassageLogic passage
-            || passage.Admits(avatar)
-        )
+        if (MapModule.PassageRefusing(avatar, nextTileId) is not { } passage)
             return false;
 
         await AvatarModule.StopWalkingAsync(avatar, ct);

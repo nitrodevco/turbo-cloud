@@ -36,7 +36,7 @@ public sealed class TeleportSequenceTests
 
     public TeleportSequenceTests()
     {
-        _room.Harness.Room.UseRoomConfig(new RoomConfig { TeleportStepMs = 1, AvatarTickMs = 1 });
+        _room.Harness.Room.UseRoomConfig(new RoomConfig { AvatarTickMs = 1 });
     }
 
     [Fact]
@@ -121,8 +121,15 @@ public sealed class TeleportSequenceTests
         _states.Should().Equal("A:1", "A:0", "A:2", "A:0");
     }
 
-    private Task RunTimersAsync() =>
-        _room.Harness.Module<RoomTimerSystem>().ProcessTimersAsync(_room.Harness.NowMs() + 500, Ct);
+    // One teleport step of room time, and the timers it brings due.
+    private Task RunTimersAsync()
+    {
+        _room.Clock.Advance(TeleportStates.STEP_DURATION);
+
+        return _room
+            .Harness.Module<RoomTimerSystem>()
+            .ProcessTimersAsync(_room.Harness.NowMs(), Ct);
+    }
 
     /// <summary>A teleporter that writes down each state it is set to.</summary>
     private sealed class Recording(
