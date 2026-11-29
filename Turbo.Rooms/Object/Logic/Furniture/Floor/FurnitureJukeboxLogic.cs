@@ -185,7 +185,7 @@ public class FurnitureJukeboxLogic(IStuffDataFactory stuffDataFactory, IRoomFloo
         var playing = IsPlaying ? previous[_position] : null;
 
         await SetDisksAsync(result.Disks, ct);
-        await _roomGrain.SendComposerToRoomAsync(ComposePlaylist(), ct);
+        await AnnouncePlaylistAsync(previous, ct);
 
         if (playing is null)
             return true;
@@ -212,6 +212,26 @@ public class FurnitureJukeboxLogic(IStuffDataFactory stuffDataFactory, IRoomFloo
 
         return true;
     }
+
+    /// <summary>
+    /// Tells the room the playlist changed from <paramref name="previous"/>. A jukebox's client
+    /// reads its whole list of disks again.
+    /// </summary>
+    protected virtual Task AnnouncePlaylistAsync(
+        ImmutableArray<SongDiskSnapshot> previous,
+        CancellationToken ct
+    ) => _roomGrain.SendComposerToRoomAsync(ComposePlaylist(), ct);
+
+    /// <summary>
+    /// The song a change added at the end of the playlist, when that is all it changed and the
+    /// hotel has the song; null for any other change.
+    /// </summary>
+    protected SongSnapshot? AppendedSong(ImmutableArray<SongDiskSnapshot> previous) =>
+        !_disks.IsDefault
+        && _disks.Length == previous.Length + 1
+        && _disks.Take(previous.Length).SequenceEqual(previous)
+            ? _songsById.GetValueOrDefault(_disks[^1].SongId)
+            : null;
 
     /// <summary>Switches on at <paramref name="index"/>, or the top when that names no disk.</summary>
     private async Task PlayFromAsync(int index, CancellationToken ct)
@@ -331,7 +351,7 @@ public class FurnitureJukeboxLogic(IStuffDataFactory stuffDataFactory, IRoomFloo
     /// The playlist as a sound machine's client reads it: the songs, and how far into the whole
     /// list the room is, which the client takes modulo the list's length.
     /// </summary>
-    private PlayListMessageComposer ComposeSoundMachinePlaylist()
+    protected PlayListMessageComposer ComposeSoundMachinePlaylist()
     {
         var disks = _disks.IsDefault ? [] : _disks;
         var before = IsPlaying ? disks.Take(_position).Sum(LengthMs) : 0;

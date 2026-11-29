@@ -134,6 +134,7 @@ Other things the hotel supplies, which are not this server's:
 | server to client | `AvatarEffectAdded` (3908) | `type, subType, duration, isPermanent`, once per copy |
 | server to client | `AvatarEffectActivated` (2071) | `type, duration, isPermanent` |
 | server to client | `AvatarEffectExpired` (3701) | `type` |
+| server to client | `AvatarEffectSelected` (2159) | `type`, `-1` for none: once a select is taken; only to a client that asked for `effects.selected` ([client capabilities](client-capabilities.md#effectsselected-version-1)), since Flash throws on it |
 | server to client | `AvatarEffect` (2282) | room broadcast: unit id, effect id, delay |
 
 What the client depends on in the list: `secondsLeft` of **exactly `-1`** means not running and zero
@@ -160,7 +161,8 @@ Found while reading the client for every use of effects, and left for their own 
 - **A refused wear is silent.** While the avatar wears something the hotel put on it (a rider, a
   game team, a freeze) the room will not put an inventory effect over it. The client cannot be
   told: the wardrobe's "worn" mark is its own (it sets it when the player clicks), the only
-  message about the worn effect (`AvatarEffectSelected`) is read by the avatar editor alone, and
-  Flash lives with the same limit by hiding the effects entry while riding. In a game or a freeze
+  message about the worn effect (`AvatarEffectSelected`) says what the player chose and is sent
+  when the grain takes the select, before the room has a say, and Flash lives with the same limit
+  by hiding the effects entry while riding. In a game or a freeze
   the window can therefore show an effect as worn that the avatar does not wear, until the player
   leaves the room, as in Flash.

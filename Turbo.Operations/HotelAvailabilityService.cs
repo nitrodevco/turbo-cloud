@@ -86,6 +86,56 @@ public sealed class HotelAvailabilityService(
             );
     }
 
+    public async Task<IComposer> LoginRefusalAsync(CancellationToken ct)
+    {
+        var current = Current;
+
+        if (current.Phase != HotelAvailabilityPhase.ShuttingDown)
+        {
+            var opens = ReopensAt(current);
+
+            return new LoginFailedHotelClosedMessageComposer
+            {
+                OpenHour = opens.Hour,
+                OpenMinute = opens.Minute,
+            };
+        }
+
+        return new HabboBroadcastMessageComposer
+        {
+            Message = current.Restart
+                ? await AvailabilityMessages.RestartingAsync(textProvider, ct)
+                : await AvailabilityMessages.ShuttingDownAsync(textProvider, ct),
+        };
+    }
+
+    public InfoHotelClosedMessageComposer? ClosedNotice()
+    {
+        var current = Current;
+
+        return current.Phase == HotelAvailabilityPhase.Maintenance
+            ? HotelClosed(ReopensAt(current), thrownOut: false)
+            : null;
+    }
+
+    /// <summary>
+    /// When players are told a maintenance ends, on the hotel's own clock, to the minute:
+    /// <see cref="HotelAvailabilitySnapshot.ReopensAtUtc"/>, or the next minute once that has
+    /// passed with the hotel still closed.
+    /// </summary>
+    private TimeOnly ReopensAt(HotelAvailabilitySnapshot current)
+    {
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var at = current.ReopensAtUtc is { } reopens && reopens > now ? reopens : now;
+        var local = TimeZoneInfo.ConvertTimeFromUtc(at, timeProvider.LocalTimeZone);
+        var past = local.Ticks % TimeSpan.TicksPerMinute;
+
+        // Up to the minute, never before it: a time already passed reads as the next minute.
+        return TimeOnly.FromDateTime(
+            past == 0 ? local : local.AddTicks(TimeSpan.TicksPerMinute - past)
+        );
+    }
+
     public bool ScheduleMaintenance(TimeSpan delay, string reason)
     {
         HotelAvailabilitySnapshot previous;
@@ -254,8 +304,12 @@ public sealed class HotelAvailabilityService(
     )
     {
         var at = timeProvider.GetUtcNow().UtcDateTime + delay;
+        DateTime? reopensAt =
+            phase == HotelAvailabilityPhase.MaintenanceScheduled
+                ? at + TimeSpan.FromMinutes(config.CurrentValue.MaintenanceExpectedMinutes)
+                : null;
 
-        _current = new HotelAvailabilitySnapshot(phase, at, reason, restart, noticeLink);
+        _current = new HotelAvailabilitySnapshot(phase, at, reason, restart, noticeLink, reopensAt);
         _announced.Clear();
         _announcePending = true;
 
@@ -280,6 +334,10 @@ public sealed class HotelAvailabilityService(
                     {
                         IsInMaintenance = false,
                         MinutesUntilMaintenance = minutes,
+                        DurationMinutes = current
+                            is { ReopensAtUtc: { } reopens, AtUtc: { } closes }
+                            ? (int)Math.Ceiling((reopens - closes).TotalMinutes)
+                            : 0,
                     };
 
             var online = sessionGateway.GetOnlinePlayerIds();
@@ -320,7 +378,8 @@ public sealed class HotelAvailabilityService(
                     : HotelAvailabilityPhase.Maintenance,
                 null,
                 scheduled.Reason,
-                scheduled.Restart
+                scheduled.Restart,
+                ReopensAtUtc: scheduled.ReopensAtUtc
             );
 
             if (scheduled.Restart)
@@ -341,9 +400,12 @@ public sealed class HotelAvailabilityService(
 
             await DisconnectAsync(
                 sessionGateway.GetOnlinePlayerIds(),
-                scheduled.Restart
-                    ? await AvailabilityMessages.RestartingAsync(textProvider, ct)
-                    : await AvailabilityMessages.ShuttingDownAsync(textProvider, ct),
+                new HabboBroadcastMessageComposer
+                {
+                    Message = scheduled.Restart
+                        ? await AvailabilityMessages.RestartingAsync(textProvider, ct)
+                        : await AvailabilityMessages.ShuttingDownAsync(textProvider, ct),
+                },
                 ct
             );
 
@@ -359,17 +421,41 @@ public sealed class HotelAvailabilityService(
             await grainFactory.WhoHoldsAsync(online, PermissionNodes.Hotel.MAINTENANCE_BYPASS, ct)
         ).ToHashSet();
         var leaving = online.Where(x => !staying.Contains(x)).ToList();
+        var opens = ReopensAt(Current);
 
-        await DisconnectAsync(
-            leaving,
-            await AvailabilityMessages.MaintenanceStartedAsync(textProvider, ct),
-            ct
-        );
+        // Habbo's opening hours alert, with the time it is said to open again: "you have been
+        // disconnected" to those sent home, "the hotel has been closed" to the staff who stay.
+        await DisconnectAsync(leaving, HotelClosed(opens, thrownOut: true), ct);
+
+        try
+        {
+            await grainFactory.SendComposerToPlayersAsync(
+                staying,
+                HotelClosed(opens, thrownOut: false),
+                ct
+            );
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(
+                ex,
+                "Failed to tell the {Count} players who stay that the hotel closed",
+                staying.Count
+            );
+        }
     }
+
+    private static InfoHotelClosedMessageComposer HotelClosed(TimeOnly opens, bool thrownOut) =>
+        new()
+        {
+            OpenHour = opens.Hour,
+            OpenMinute = opens.Minute,
+            UserThrownOutAtClose = thrownOut,
+        };
 
     private async Task DisconnectAsync(
         IEnumerable<PlayerId> players,
-        string farewell,
+        IComposer farewell,
         CancellationToken ct
     )
     {
@@ -377,11 +463,7 @@ public sealed class HotelAvailabilityService(
         {
             try
             {
-                await sessionGateway.DisconnectPlayerAsync(
-                    playerId,
-                    new HabboBroadcastMessageComposer { Message = farewell },
-                    ct
-                );
+                await sessionGateway.DisconnectPlayerAsync(playerId, farewell, ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

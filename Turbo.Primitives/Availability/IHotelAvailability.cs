@@ -1,6 +1,8 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Turbo.Primitives.Messages.Outgoing.Availability;
+using Turbo.Primitives.Networking;
 using Turbo.Primitives.Players;
 
 namespace Turbo.Primitives.Availability;
@@ -18,6 +20,20 @@ public interface IHotelAvailability
     /// with <c>hotel.maintenance.bypass</c>, and never once it is shutting down.
     /// </summary>
     Task<bool> AdmitsAsync(PlayerId playerId, CancellationToken ct);
+
+    /// <summary>
+    /// What a login <see cref="AdmitsAsync"/> turned away is told, before its connection is
+    /// closed. In maintenance, Habbo's own answer (<c>LoginFailedHotelClosed</c>): disconnected,
+    /// and when the hotel opens again. Once it is stopping there is no opening time to name, so
+    /// the hotel's words for a shutdown or a restart.
+    /// </summary>
+    Task<IComposer> LoginRefusalAsync(CancellationToken ct);
+
+    /// <summary>
+    /// What a player let in during a maintenance (the bypass) is told: the hotel is closed and
+    /// opens again at the time players are told. Null while it is not in maintenance.
+    /// </summary>
+    InfoHotelClosedMessageComposer? ClosedNotice();
 
     /// <summary>
     /// Counts down to maintenance. Replaces a maintenance already scheduled; false when a

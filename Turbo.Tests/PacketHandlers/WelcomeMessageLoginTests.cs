@@ -8,6 +8,7 @@ using Turbo.Primitives.Catalog.Snapshots;
 using Turbo.Primitives.Hotel.Grains;
 using Turbo.Primitives.Inventory;
 using Turbo.Primitives.Messages.Incoming.Handshake;
+using Turbo.Primitives.Messages.Outgoing.Availability;
 using Turbo.Primitives.Messages.Outgoing.Callforhelp;
 using Turbo.Primitives.Messages.Outgoing.Notifications;
 using Turbo.Primitives.Moderation;
@@ -121,6 +122,26 @@ public class WelcomeMessageLoginTests
                 .Where(x => x.Method == "SendComposerAsync")
                 .Select(x => x.Args[0]),
         ];
+
+    [Fact]
+    public async Task InMaintenance_StaffWhoGetIn_AreToldTheHotelIsClosed_AfterItsStatus()
+    {
+        var notice = new InfoHotelClosedMessageComposer
+        {
+            OpenHour = 18,
+            OpenMinute = 5,
+            UserThrownOutAtClose = false,
+        };
+        _fakes.Handlers[nameof(IHotelAvailability.ClosedNotice)] = _ => notice;
+
+        await LogInAsync();
+
+        var sent = SentToSession().ToList();
+        sent.Should().ContainSingle(x => ReferenceEquals(x, notice));
+        sent.IndexOf(notice)
+            .Should()
+            .BeGreaterThan(sent.FindIndex(x => x is AvailabilityStatusMessageComposer));
+    }
 
     [Fact]
     public async Task TheNewUserFlowsSteps_AreTheLoginsSuggestedActions()

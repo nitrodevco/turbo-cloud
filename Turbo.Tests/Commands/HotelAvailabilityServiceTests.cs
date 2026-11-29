@@ -145,12 +145,105 @@ public class HotelAvailabilityServiceTests
         _service.Current.Phase.Should().Be(HotelAvailabilityPhase.Maintenance);
         _service.Current.BlocksLogin.Should().BeTrue();
         _disconnected.Should().Equal(GUEST);
+
+        // Habbo's opening hours alert, naming when it opens again on the hotel's clock: the
+        // countdown's minute and MaintenanceExpectedMinutes (15) after it.
+        var opens = Local(START.AddMinutes(16));
         _farewells[GUEST]
+            .Should()
+            .Be(
+                new InfoHotelClosedMessageComposer
+                {
+                    OpenHour = opens.Hour,
+                    OpenMinute = opens.Minute,
+                    UserThrownOutAtClose = true,
+                }
+            );
+        _fakes
+            .SentToPlayer<InfoHotelClosedMessageComposer>(STAFF)
+            .Should()
+            .Equal(
+                new InfoHotelClosedMessageComposer
+                {
+                    OpenHour = opens.Hour,
+                    OpenMinute = opens.Minute,
+                    UserThrownOutAtClose = false,
+                }
+            );
+        _fakes.SentToPlayer<InfoHotelClosedMessageComposer>(GUEST).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AMaintenance_TellsHowLongItLasts_AndALoginItTurnsAwayWhenItOpensAgain()
+    {
+        _config.Set(new OperationsConfig { MaintenanceExpectedMinutes = 40 });
+        _service.ScheduleMaintenance(TimeSpan.FromMinutes(2), string.Empty);
+        _service.ClosedNotice().Should().BeNull("the hotel is still open");
+
+        await TickAsync();
+
+        _fakes
+            .SentToPlayer<MaintenanceStatusMessageComposer>(GUEST)
+            .Single()
+            .DurationMinutes.Should()
+            .Be(40);
+
+        _clock.Advance(TimeSpan.FromMinutes(2));
+        await TickAsync();
+
+        var opens = Local(START.AddMinutes(42));
+        (await _service.LoginRefusalAsync(CancellationToken.None))
+            .Should()
+            .Be(
+                new LoginFailedHotelClosedMessageComposer
+                {
+                    OpenHour = opens.Hour,
+                    OpenMinute = opens.Minute,
+                }
+            );
+        _service
+            .ClosedNotice()
+            .Should()
+            .Be(
+                new InfoHotelClosedMessageComposer
+                {
+                    OpenHour = opens.Hour,
+                    OpenMinute = opens.Minute,
+                    UserThrownOutAtClose = false,
+                }
+            );
+
+        // Still closed past that time: the next minute, never a time already gone.
+        _clock.Advance(TimeSpan.FromMinutes(50).Add(TimeSpan.FromSeconds(20)));
+        var later = Local(START.AddMinutes(53));
+        (await _service.LoginRefusalAsync(CancellationToken.None))
+            .Should()
+            .Be(
+                new LoginFailedHotelClosedMessageComposer
+                {
+                    OpenHour = later.Hour,
+                    OpenMinute = later.Minute,
+                }
+            );
+    }
+
+    [Fact]
+    public async Task AHotelStopping_TurnsALoginAwayInItsOwnWords_ForItHasNoOpeningTime()
+    {
+        _service.ScheduleShutdown(TimeSpan.FromMinutes(1), string.Empty);
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        await TickAsync();
+
+        (await _service.LoginRefusalAsync(CancellationToken.None))
             .Should()
             .BeOfType<HabboBroadcastMessageComposer>()
             .Which.Message.Should()
-            .Be("The hotel is now in maintenance. Please come back later.");
+            .Be("The hotel is shutting down.");
+        _service.ClosedNotice().Should().BeNull();
     }
+
+    private static TimeOnly Local(DateTime utc) =>
+        TimeOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utc, TimeZoneInfo.Local));
 
     [Fact]
     public async Task EveryChange_IsPublishedForPlugins_AndNothingWhenNothingChanged()

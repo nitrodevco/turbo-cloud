@@ -20,6 +20,16 @@ public class OperationsConfig
     /// <summary>How often the countdown looks at the clock, in milliseconds.</summary>
     public int CountdownTickMs { get; init; } = 1000;
 
+    /// <summary>
+    /// How long a maintenance is expected to last, in minutes, from when it begins. Players are
+    /// told the hotel opens again that long after it closed: the countdown's reminders ("back in
+    /// approximately ..."), the alert of those it sends home and of a login it turns away. It
+    /// opens nothing: the hotel stays closed until <c>:maintenance off</c>. 15 is what the
+    /// client assumes when a server names no length.
+    /// </summary>
+    [LiveSetting]
+    public int MaintenanceExpectedMinutes { get; init; } = 15;
+
     /// <summary>The minutes <c>:shutdown</c> counts down from when it is given none.</summary>
     [LiveSetting]
     public int DefaultShutdownMinutes { get; init; } = 5;

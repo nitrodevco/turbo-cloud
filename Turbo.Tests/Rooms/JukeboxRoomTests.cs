@@ -239,6 +239,74 @@ public sealed class JukeboxRoomTests
         _room.Fakes.SentToRoom<NowPlayingMessageComposer>().Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task A_sound_machine_is_told_a_song_added_last_alone_and_any_other_change_whole()
+    {
+        const int SOUND_MACHINE = 8;
+        const int SONG_C = 23;
+
+        // The room's first music player (the lowest id) takes the jukebox packets.
+        _room.ItemsById.Remove((RoomObjectId)JUKEBOX);
+        _room.AddToRoom(
+            _room.CreateFloorItem(
+                SOUND_MACHINE,
+                3,
+                3,
+                Altitude.Zero,
+                name: "sound_machine*1",
+                logic: "sound_machine",
+                createLogic: (stuffDataFactory, ctx) =>
+                    new FurnitureSoundMachineLogic(stuffDataFactory, ctx)
+            )
+        );
+        (await MusicAsync(GUEST, new RequestSoundMachinePlaylistInteraction())).Should().BeTrue();
+
+        var appended = _disks.Add(new SongDiskSnapshot { DiskId = 102, SongId = SONG_C });
+        AddDiskAnswers(appended);
+
+        (await MusicAsync(ROOM_OWNER, new AddJukeboxDiskInteraction { DiskId = 102, Slot = 2 }))
+            .Should()
+            .BeTrue();
+
+        _room
+            .Fakes.SentToRoom<PlayListSongAddedMessageComposer>()
+            .Should()
+            .ContainSingle()
+            .Which.Song.Id.Should()
+            .Be(SONG_C);
+        _room.Fakes.SentToRoom<PlayListMessageComposer>().Should().BeEmpty();
+        _room
+            .Fakes.SentToRoom<JukeboxSongDisksMessageComposer>()
+            .Should()
+            .BeEmpty("a sound machine's client never reads the jukebox's list");
+
+        // A disk put first moves every song after it: the client is sent the list again.
+        AddDiskAnswers(appended.Insert(0, new SongDiskSnapshot { DiskId = 103, SongId = SONG_B }));
+
+        (await MusicAsync(ROOM_OWNER, new AddJukeboxDiskInteraction { DiskId = 103, Slot = 0 }))
+            .Should()
+            .BeTrue();
+
+        _room
+            .Fakes.SentToRoom<PlayListMessageComposer>()
+            .Should()
+            .ContainSingle()
+            .Which.Songs.Select(x => x.Id)
+            .Should()
+            .Equal(SONG_B, SONG_A, SONG_B, SONG_C);
+        _room.Fakes.SentToRoom<PlayListSongAddedMessageComposer>().Should().ContainSingle();
+    }
+
+    private void AddDiskAnswers(ImmutableArray<SongDiskSnapshot> disks) =>
+        _room.Fakes.Handlers[nameof(IJukeboxGrain.AddDiskAsync)] = _ =>
+            Task.FromResult(
+                new JukeboxChangeResultSnapshot
+                {
+                    Result = JukeboxChangeResultType.Done,
+                    Disks = disks,
+                }
+            );
+
     /// <summary>When the jukebox's pending timer, the end of the song playing, is due.</summary>
     private long SongEndsAtMs()
     {

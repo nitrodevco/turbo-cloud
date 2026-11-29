@@ -58,6 +58,14 @@ public static class ClientCapabilities
     /// </summary>
     public const string WEB_SESSION = "web.session";
 
+    /// <summary>
+    /// Habbo's <c>AvatarEffectSelected</c>, which tells the client the effect the player now
+    /// wears. A packet of Habbo's protocol rather than an extension, but one Flash cannot take
+    /// (its handler is declared for another event and throws), so it goes only to a client that
+    /// asks.
+    /// </summary>
+    public const string EFFECT_SELECTED = "effects.selected";
+
     /// <summary>Maximum preceding argument text in a suggestion request.</summary>
     public const int MAX_SUGGEST_CONTEXT = 1024;
 
@@ -83,6 +91,7 @@ public static class ClientCapabilities
         [CLIENT_MODULES] = 1,
         [CLIENT_MESSAGES] = 1,
         [WEB_SESSION] = 1,
+        [EFFECT_SELECTED] = 1,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>

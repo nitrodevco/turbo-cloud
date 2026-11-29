@@ -7,13 +7,16 @@ namespace Turbo.Primitives.Availability;
 /// <see cref="Restart"/> is a restart: the process ends with the restart exit code, for the host
 /// to start it again. <see cref="NoticeLink"/> is where its countdown notice links to, when the
 /// one who started it named somewhere; otherwise the hotel's default for the kind.
+/// <see cref="ReopensAtUtc"/> is when a maintenance, scheduled or begun, is said to end: what the
+/// client's opening hours alerts name. Nothing opens the hotel then; ending the maintenance does.
 /// </summary>
 public sealed record HotelAvailabilitySnapshot(
     HotelAvailabilityPhase Phase,
     DateTime? AtUtc,
     string Reason,
     bool Restart = false,
-    string NoticeLink = ""
+    string NoticeLink = "",
+    DateTime? ReopensAtUtc = null
 )
 {
     public static HotelAvailabilitySnapshot Open { get; } =

@@ -416,21 +416,21 @@ public sealed class MarketplaceService(
             return MarketplaceMakeOfferCode.TechnicalError;
 
         var now = Now();
-        var rows = new List<MarketplaceOfferEntity>(items.Length);
-        var taken = new List<FurnitureItemSnapshot>(items.Length);
-        // One listing, one operation: each item leaves the inventory, then becomes its offer.
+        // One listing, one operation: the items leave the inventory together, in one
+        // transaction and one removal the client is sent, then each becomes its offer. Taken one
+        // at a time, an item gone in between was skipped, and each sent a removal of its own.
         var cause = MovementCause.New(MovementCauses.MARKET_LIST, player.Value);
+        var taken = await inventory
+            .ConsumeAllFurnitureAsync([.. items.Select(x => x.ItemId)], cause, ct)
+            .ConfigureAwait(false);
 
-        foreach (var item in items)
+        if (taken.IsDefaultOrEmpty)
+            return MarketplaceMakeOfferCode.TechnicalError;
+
+        var rows = new List<MarketplaceOfferEntity>(taken.Length);
+
+        foreach (var consumed in taken)
         {
-            var consumed = await inventory
-                .ConsumeFurnitureAsync(item.ItemId, cause.StartingAt(taken.Count), ct)
-                .ConfigureAwait(false);
-
-            if (consumed is null)
-                continue;
-
-            taken.Add(consumed);
             rows.Add(
                 new MarketplaceOfferEntity
                 {
@@ -447,9 +447,6 @@ public sealed class MarketplaceService(
             );
         }
 
-        if (rows.Count == 0)
-            return MarketplaceMakeOfferCode.TechnicalError;
-
         try
         {
             await dbCtxFactory
@@ -463,7 +460,7 @@ public sealed class MarketplaceService(
 
                         movements.Record(
                             dbCtx,
-                            Listed(cause.StartingAt(taken.Count), taken, rows, now)
+                            Listed(cause.StartingAt(taken.Length), taken, rows, now)
                         );
 
                         if (TokensUsed)

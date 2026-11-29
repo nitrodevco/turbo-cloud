@@ -18,6 +18,7 @@
 - [web.session (version 1)](#websession-version-1)
 - [client.modules (version 1)](#clientmodules-version-1)
 - [client.messages (version 1)](#clientmessages-version-1)
+- [effects.selected (version 1)](#effectsselected-version-1)
 
 ## Introduction
 
@@ -360,3 +361,17 @@ side, the headers, the wire encoding and the schema, is in `docs/plugin-messages
 Sent straight after the capability answer, and again to everyone who accepted it whenever a plugin
 with messages loads, unloads or reloads: always the whole set. Plugin messages themselves go only to
 a session that accepted it.
+
+## `effects.selected` (version 1)
+
+Not an extension of Habbo's protocol but one of its packets: `AvatarEffectSelected` (2159, `int
+type`), the effect the player now wears, `-1` for none. The player's effect grain sends it each
+time a select is taken (`PlayerEffectGrain.SelectEffectAsync`), whether the player chose the
+effect or furni did (the effect box); a select refused sends nothing. nitro-next marks that effect
+in use in the inventory and shows it in the avatar editor.
+
+It goes only to a client that asks, because Flash cannot take it: its avatar editor declares the
+expired event as the handler's parameter (`AvatarEditorMessageHandler.onAvatarEffectSelected`,
+`param1:AvatarEffectExpiredMessageEvent`), so the call throws, and the read of the rest of what
+arrived with it stops. The composer says so as an `ICapabilityComposer`, and the presence drops it
+for a session that did not accept the name.

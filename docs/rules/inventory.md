@@ -41,8 +41,11 @@ Rules for inventory sections, unseen items, badges and trading.
   (`ReleaseTeleportLinkAsync`, told by the relinking room;
   [the teleporter rules](room-objects.md#teleporters)).
 - Tell the client once per change, not once per item: an addition is one "list changed", a
-  removal one batch of removals (`InventoryFurniModule.SendAddedAsync` / `SendRemovedAsync`), and
-  a grant of N items is one insert. The
+  removal one message (`FurniListRemove` for one item, `FurniListRemoveMultiple` naming all of
+  several; `InventoryFurniModule.SendAddedAsync` / `SendRemovedAsync`), and a grant of N items is
+  one insert. So several items leave in one call (`ConsumeAllFurnitureAsync`,
+  `ReleaseFurnitureAsync`), never one call each: the marketplace listed them one at a time, and
+  each sent a removal of its own. The
   owner name comes from `InventoryGrain.GetOwnerNameAsync`, cached per activation and replaced
   when the owner is renamed (`OnOwnerRenamedAsync`, which also reads the pets and bots again:
   their snapshots go into rooms as they are).

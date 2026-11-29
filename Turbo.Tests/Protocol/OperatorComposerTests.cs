@@ -95,4 +95,18 @@ public class OperatorComposerTests
         packet.PopBoolean().Should().BeTrue();
         packet.End.Should().BeTrue();
     }
+
+    [Fact]
+    public void ALoginRefusedForAClosedHotel_IsTheOpeningTime()
+    {
+        // The client reads two ints (LoginFailedHotelClosedMessageParser); Turbo wrote none.
+        var packet = PacketHarness.Encode(
+            new LoginFailedHotelClosedMessageComposer { OpenHour = 7, OpenMinute = 45 }
+        );
+
+        packet.Header.Should().Be(PacketHarness.Outgoing("LoginFailedHotelClosedMessageComposer"));
+        packet.PopInt().Should().Be(7);
+        packet.PopInt().Should().Be(45);
+        packet.End.Should().BeTrue();
+    }
 }

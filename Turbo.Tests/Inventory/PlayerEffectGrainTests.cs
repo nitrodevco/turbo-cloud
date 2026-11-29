@@ -9,6 +9,7 @@ using Turbo.Primitives.Inventory;
 using Turbo.Primitives.Inventory.Grains;
 using Turbo.Primitives.Inventory.Snapshots;
 using Turbo.Primitives.Messages.Outgoing.Inventory.Avatareffect;
+using Turbo.Primitives.Networking.Capabilities;
 using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Players.Grains;
 using Turbo.Primitives.Rooms.Enums;
@@ -328,6 +329,31 @@ public sealed class PlayerEffectGrainTests : IDisposable
         var call = WornCalls().Single();
         call.EffectId.Should().Be(0);
         call.Owned.Should().BeEquivalentTo([EFFECT, OTHER_EFFECT]);
+    }
+
+    [Fact]
+    public async Task ASelectTakenIsToldToThePlayersClient_AsMinusOneForNone_AndARefusedOneIsNot()
+    {
+        var (_, effects) = await NewGrainAsync();
+
+        await effects.GiveEffectAsync(EFFECT, 0, 1, false, Ct);
+        await effects.GiveEffectAsync(OTHER_EFFECT, 0, 1, true, Ct);
+
+        await effects.SelectEffectAsync(EFFECT, Ct);
+        await effects.SelectEffectAsync(OTHER_EFFECT, Ct);
+        await effects.SelectEffectAsync(0, Ct);
+
+        var selected = _fakes.Sent<AvatarEffectSelectedMessageComposer>().ToList();
+        selected
+            .Select(x => x.Type)
+            .Should()
+            .Equal([OTHER_EFFECT, -1], "the waiting copy was refused; 0 and -1 both mean none");
+        selected[0]
+            .Capability.Should()
+            .Be(
+                ClientCapabilities.EFFECT_SELECTED,
+                "Flash throws on it, so only a client that asks receives it"
+            );
     }
 
     [Fact]

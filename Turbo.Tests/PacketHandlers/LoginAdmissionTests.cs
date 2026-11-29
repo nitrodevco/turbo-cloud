@@ -7,6 +7,7 @@ using Turbo.Primitives.Availability;
 using Turbo.Primitives.Catalog.Snapshots;
 using Turbo.Primitives.Inventory;
 using Turbo.Primitives.Messages.Incoming.Handshake;
+using Turbo.Primitives.Messages.Outgoing.Availability;
 using Turbo.Primitives.Messages.Outgoing.Inventory.Achievements;
 using Turbo.Primitives.Messages.Outgoing.Moderation;
 using Turbo.Primitives.Messages.Outgoing.Notifications;
@@ -171,37 +172,19 @@ public class LoginAdmissionTests
     }
 
     [Fact]
-    public async Task InMaintenance_APlayerWhoMayNotStay_IsToldAndTurnedAway()
+    public async Task InMaintenance_APlayerWhoMayNotStay_IsToldWhatTheHotelSaysAndTurnedAway()
     {
+        var refusal = new LoginFailedHotelClosedMessageComposer { OpenHour = 18, OpenMinute = 5 };
+        _fakes.Handlers[nameof(IHotelAvailability.LoginRefusalAsync)] = _ =>
+            Task.FromResult<IComposer>(refusal);
         _admitted = false;
 
         await LogInAsync();
 
-        SentToSession()
-            .Should()
-            .ContainSingle()
-            .Which.Should()
-            .BeOfType<HabboBroadcastMessageComposer>()
-            .Which.Message.Should()
-            .Be("The hotel is now in maintenance. Please come back later.");
+        SentToSession().Should().ContainSingle().Which.Should().BeSameAs(refusal);
         Closed.Should().BeTrue();
         Bound.Should().BeFalse();
         Steps.Should().Equal(Turbo.Primitives.Tracking.ClientLoginSteps.AUTH_FAIL);
-    }
-
-    [Fact]
-    public async Task InMaintenance_TheMessageIsTheHotelsOwn_WhenItHasOne()
-    {
-        _hotelTexts[AvailabilityMessages.MAINTENANCE_STARTED] = "Back at six.";
-        _admitted = false;
-
-        await LogInAsync();
-
-        SentToSession()
-            .OfType<HabboBroadcastMessageComposer>()
-            .Single()
-            .Message.Should()
-            .Be("Back at six.");
     }
 
     [Fact]

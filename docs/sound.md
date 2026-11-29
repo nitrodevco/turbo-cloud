@@ -92,7 +92,14 @@ to a disk; Habbo removed the editor with Shockwave), and nothing opens a playlis
 machine. So the server implements no composing or burning, and `sound_set_*` furni (category 7)
 keep plain logic. Switched on, the client asks `GetSoundMachinePlayList` and plays the list round
 by itself from the point it is told (`PlayList`). The machine shares the jukebox's playlist and
-clock, so it plays whatever disks its grain holds: none, since this client cannot put any in.
+clock, so it plays whatever disks its grain holds. Nothing in this client opens an editor for a
+machine, but the jukebox packets go to the room's first music player, which can be a machine (a
+room whose sound machine has a lower id than its jukebox). A change to a machine's playlist is
+then told the way its client keeps the list, never as `JukeboxSongDisks`, which it does not read: a
+disk added last as that song alone (`PlayListSongAdded`, which the client appends, and plays when
+it is the only song and the machine is on), any other change as the whole list again (`PlayList`).
+Flash ignores an empty `PlayList` (`SoundMachinePlayListController.onPlayListMessage`), so on the
+client a machine whose last disk was taken out keeps the list it had.
 
 ## Setting up
 

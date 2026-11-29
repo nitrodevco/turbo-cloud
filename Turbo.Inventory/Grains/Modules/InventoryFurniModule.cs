@@ -753,19 +753,24 @@ internal sealed partial class InventoryFurniModule(
             _state.FurnitureListSessionKey = SessionKey.Invalid;
     }
 
-    /// <summary>Items left the section: one removal each, as one batch to the one player.</summary>
+    /// <summary>
+    /// Items left the section: one removal, or one message naming them all. The client updates
+    /// its grid, selection and buttons once for the second where it did so per item for each
+    /// single removal (Flash <c>FurniModel.removeFurnis</c> against <c>removeFurni</c>).
+    /// </summary>
     private Task SendRemovedAsync(ImmutableArray<RoomObjectId> itemIds, CancellationToken ct) =>
-        itemIds.IsDefaultOrEmpty
-            ? Task.CompletedTask
-            : Presence.SendComposerAsync(
-                [
-                    .. itemIds.Select(itemId => new FurniListRemoveEventMessageComposer
-                    {
-                        ItemId = itemId,
-                    }),
-                ],
+        itemIds.IsDefaultOrEmpty ? Task.CompletedTask
+        : itemIds.Length == 1
+            ? GrainFactory.SendComposerToPlayerAsync(
+                PlayerId,
+                new FurniListRemoveEventMessageComposer { ItemId = itemIds[0] },
                 ct
-            );
+            )
+        : GrainFactory.SendComposerToPlayerAsync(
+            PlayerId,
+            new FurniListRemoveMultipleEventMessageComposer { ItemIds = itemIds },
+            ct
+        );
 
     /// <summary>
     /// Furni the player received (bought, rewarded, traded in) is new until they open the tab;

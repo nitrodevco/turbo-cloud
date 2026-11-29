@@ -132,14 +132,26 @@ public sealed partial class MarketplaceTests : IDisposable
                     .ToImmutableArray()
             );
         };
-        fakes.Handlers["ConsumeFurnitureAsync"] = call =>
+        fakes.Handlers["ConsumeAllFurnitureAsync"] = call =>
         {
             var inventory = _inventories[(long)call.Key!];
-            var id = ((RoomObjectId)call.Args[0]!).Value;
+            var ids = ((ImmutableArray<RoomObjectId>)call.Args[0]!).Select(x => x.Value).ToList();
 
             _consumeCauses.Add((MovementCause)call.Args[1]!);
 
-            return Task.FromResult(inventory.Remove(id, out var item) ? Snapshot(id, item) : null);
+            // All or none, as the inventory takes them.
+            if (!ids.All(inventory.ContainsKey))
+                return Task.FromResult(ImmutableArray<FurnitureItemSnapshot>.Empty);
+
+            return Task.FromResult(
+                ids.Select(id =>
+                    {
+                        inventory.Remove(id, out var item);
+
+                        return Snapshot(id, item);
+                    })
+                    .ToImmutableArray()
+            );
         };
         fakes.Handlers["GrantFurnitureAsync"] = call =>
         {

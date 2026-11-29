@@ -244,6 +244,8 @@ internal sealed class PlayerEffectGrain : Grain, IPlayerEffectGrain
         if (effectId <= 0)
         {
             await Presence.OnWornEffectChangedAsync(0, OwnedEffectIds(), ct);
+            // Told as -1, the value Flash itself sends for none.
+            await SendSelectedAsync(-1, ct);
 
             return true;
         }
@@ -255,9 +257,26 @@ internal sealed class PlayerEffectGrain : Grain, IPlayerEffectGrain
             return false;
 
         await Presence.OnWornEffectChangedAsync(effectId, OwnedEffectIds(), ct);
+        await SendSelectedAsync(effectId, ct);
 
         return true;
     }
+
+    /// <summary>
+    /// Tells the player's client which effect it now wears, as Habbo does once a select is taken,
+    /// whether the player chose it or furni did (the effect box): the avatar editor shows it
+    /// and the port's inventory marks it in use. Only a client that asked is sent it.
+    /// </summary>
+    private Task SendSelectedAsync(int type, CancellationToken ct) =>
+        NotifyAsync(
+            () =>
+                _grainFactory.SendComposerToPlayerAsync(
+                    _state.PlayerId,
+                    new AvatarEffectSelectedMessageComposer { Type = type },
+                    ct
+                ),
+            "selected"
+        );
 
     /// <summary>The expiry timer: tells the player about every copy that has run out.</summary>
     private async Task OnExpiryTimerAsync(CancellationToken ct)

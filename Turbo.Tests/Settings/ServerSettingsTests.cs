@@ -141,6 +141,7 @@ public sealed class ServerSettingsTests : IDisposable
             .BeEquivalentTo([
                 "Turbo:Operations:CountdownReminderMinutes",
                 "Turbo:Operations:DefaultShutdownMinutes",
+                "Turbo:Operations:MaintenanceExpectedMinutes",
                 "Turbo:Operations:MaxCountdownMinutes",
                 "Turbo:Operations:RestartExitCode",
                 .. new[] { "RestartNotice", "ShutdownNotice", "MaintenanceNotice" }.SelectMany(

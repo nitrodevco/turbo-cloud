@@ -110,22 +110,17 @@ public class SSOTicketMessageHandler(
             return;
         }
 
-        // In maintenance only staff who may stay get in.
+        // In maintenance only staff who may stay get in; once the hotel is stopping, nobody.
         if (!await _hotelAvailability.AdmitsAsync(playerId, ct).ConfigureAwait(false))
         {
             await ctx.SendComposerAsync(
-                    new HabboBroadcastMessageComposer
-                    {
-                        Message = await AvailabilityMessages
-                            .MaintenanceStartedAsync(_textProvider, ct)
-                            .ConfigureAwait(false),
-                    },
+                    await _hotelAvailability.LoginRefusalAsync(ct).ConfigureAwait(false),
                     ct
                 )
                 .ConfigureAwait(false);
             telemetry.RecordLoginStep(ctx.SessionKey, playerId, ClientLoginSteps.AUTH_FAIL);
             Failed(ctx, playerId, LoginFailure.Maintenance);
-            await ctx.CloseSessionAsync("hotel closed for maintenance").ConfigureAwait(false);
+            await ctx.CloseSessionAsync("hotel closed").ConfigureAwait(false);
 
             return;
         }
@@ -307,6 +302,10 @@ public class SSOTicketMessageHandler(
                 ct
             )
             .ConfigureAwait(false);
+        // Let in while the hotel is closed (the bypass): told so, as the staff who stayed were
+        // when it closed.
+        if (_hotelAvailability.ClosedNotice() is { } closed)
+            await ctx.SendComposerAsync(closed, ct).ConfigureAwait(false);
         await ctx.SendComposerAsync(new InfoFeedEnableMessageComposer { Enabled = true }, ct)
             .ConfigureAwait(false);
         // What a call for help can be about: the help window builds its report flow from these.
