@@ -11,6 +11,12 @@
       harnesses finish their in-memory setup synchronously in constructors (VSTHRD002).
     -->
     <NoWarn>$(NoWarn);CA1707;CA2007;VSTHRD200;VSTHRD002;CA1515;CA1034;CA1062</NoWarn>
+    <!--
+      The server's collector, one heap per core: under the workstation one the parallel suite waited
+      on its single collecting thread (10-20% of 24 cores busy; WiredOfficialEditorContractTests,
+      2 s alone, took 167 s in the run), and the whole run took 395 s instead of 176 s.
+    -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Protocol\Fixtures\achievements.json" />

@@ -1,0 +1,104 @@
+"""run_tests.py puts each serial test class, and only those, in the second process."""
+
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import run_tests
+
+
+def matches(expression, name):
+    """dotnet test's filter for the shapes run_tests uses: a|b of ~, or a&b of !~, over FullyQualifiedName."""
+    def term(condition):
+        negated = "!~" in condition
+        value = condition.split("~", 1)[1]
+        return (value not in name) if negated else (value in name)
+
+    if "|" in expression or "!~" not in expression:
+        return any(term(condition) for condition in expression.split("|"))
+    return all(term(condition) for condition in expression.split("&"))
+
+
+SOURCES = {
+    "Plugins/UnloadTests.cs": """
+namespace Turbo.Tests.Plugins;
+
+[CollectionDefinition("Plugin unload", DisableParallelization = true)]
+public class PluginUnloadCollection { }
+
+[Collection("Plugin unload")]
+public sealed class UnloadTests : IDisposable { }
+""",
+    "Plugins/SourceTests.cs": """
+namespace Turbo.Tests.Plugins
+{
+    [Collection("Plugin unload")]
+    [Trait("Kind", "slow")]
+    public sealed partial class SourceTests { }
+}
+""",
+    "Rooms/SharedTests.cs": """
+namespace Turbo.Tests.Rooms;
+
+[CollectionDefinition("Shared room", DisableParallelization = false)]
+public class SharedRoomCollection { }
+
+[Collection("Shared room")]
+public class SharedTests { }
+""",
+    "bin/Debug/Copied.cs": """
+namespace Turbo.Tests.Copied;
+
+[Collection("Plugin unload")]
+public class CopiedTests { }
+""",
+}
+
+
+class SerialClassTests(unittest.TestCase):
+    def test_finds_the_classes_of_a_collection_that_disables_parallelization(self):
+        with tempfile.TemporaryDirectory() as root:
+            for name, text in SOURCES.items():
+                path = Path(root, name)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+
+            self.assertEqual(
+                run_tests.serial_classes(root),
+                ["Turbo.Tests.Plugins.SourceTests", "Turbo.Tests.Plugins.UnloadTests"],
+            )
+
+    def test_finds_the_real_suites_plugin_unload_collection(self):
+        classes = run_tests.serial_classes(run_tests.ROOT / "Turbo.Tests")
+
+        self.assertIn("Turbo.Tests.Plugins.PluginUnloadTests", classes)
+
+
+class FilterTests(unittest.TestCase):
+    CLASSES = ["Turbo.Tests.Plugins.PluginUnloadTests", "Turbo.Tests.Rooms.RoomTelemetryTests"]
+    NAMES = (
+        "Turbo.Tests.Plugins.PluginUnloadTests.A_plugin_unloads",
+        "Turbo.Tests.Rooms.RoomTelemetryTests.A_room_reports",
+        "Turbo.Tests.Plugins.PluginUnloadTestsHelpers.A_helper",
+        "Turbo.Tests.Rooms.RoomChatTests.A_message_is_heard",
+    )
+
+    def test_each_test_runs_in_exactly_one_process(self):
+        rest, only = run_tests.filters(self.CLASSES)
+
+        for name in self.NAMES:
+            with self.subTest(name=name):
+                self.assertNotEqual(matches(rest, name), matches(only, name))
+
+    def test_a_class_whose_name_starts_with_a_serial_ones_stays_parallel(self):
+        rest, only = run_tests.filters(self.CLASSES)
+        name = "Turbo.Tests.Plugins.PluginUnloadTestsHelpers.A_helper"
+
+        self.assertTrue(matches(rest, name))
+        self.assertFalse(matches(only, name))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -46,6 +46,12 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
   `appsettings.Production.json`) skips with `Assert.SkipUnless(File.Exists(...))` when the checkout
   has none, as CI's has neither; a file in the repository is read without one, so its absence fails.
   `ShippedAppSettingsTests` read both unguarded and failed every CI run until it skipped them.
+- `Turbo.Tests` runs on the server garbage collector (its csproj): under the workstation one the
+  parallel suite waited on a single collecting thread, 10-20% of 24 cores busy, and a class of 2 s
+  alone took 167 s in the run. A test that is quick alone and slow in the suite waits on something
+  shared; time it alone (`--filter`) first. A collection with `DisableParallelization` runs after
+  every parallel test, alone, except under `scripts/run_tests.py`, which gives it a process of its
+  own: keep such collections few, and only for what another test's work would disturb.
 - `Fakes`: an unconfigured call returns a completed task, `default`, or another fake for an
   interface, so a grain method returning a record or class gives null. Stub it with
   `Fakes.Handlers["MethodName"] = call => ...` or `Fakes.Instances[(typeof(IMyGrain), key)] = ...`;

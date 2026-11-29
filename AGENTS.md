@@ -194,7 +194,8 @@ Before writing one, read `docs/rules/testing.md`: what each `Turbo.Tests/Support
    outside the repository, `git checkout -- <those files>`, run step 1 again and expect it to
    fail, then `git apply` the patch. Do not use `git stash`: the stash list is shared by every
    session and worktree on the machine, and a parallel agent's `pop` can take yours.
-3. At the end, one `TurboCloudQualityGate` build and one full `dotnet test`.
+3. At the end, one `TurboCloudQualityGate` build and one full test run, `python scripts/run_tests.py`
+   (the serial collections in a process beside the rest: `docs/testing.md`).
 
 A change to markdown alone (root `*.md`, `docs/**/*.md`, `.claude/rules/*.md`) needs no build
 and no test run; CI skips them for it too (`scripts/ci_scope.py`). When it moves or renames a
@@ -248,7 +249,7 @@ taught it, and many more.
 ```bash
 dotnet build Turbo.Main/Turbo.Main.csproj -t:TurboCloudFastCheck
 dotnet build Turbo.Main/Turbo.Main.csproj -t:TurboCloudQualityGate
-dotnet test Turbo.Tests/Turbo.Tests.csproj
+python scripts/run_tests.py
 ```
 
 ## Definition of done for AI changes

@@ -67,6 +67,7 @@ client's bytes through `PacketHarness`) and assert on what a player or the clien
 
 ```shell
 dotnet test Turbo.Tests/Turbo.Tests.csproj --filter MyFeatureTests
+python scripts/run_tests.py                     # the whole suite (docs/testing.md)
 ```
 
 ## AI-Assisted Contributions

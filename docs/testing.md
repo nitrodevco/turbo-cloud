@@ -199,4 +199,15 @@ in `Turbo.Tests/Support`). Every change to behaviour comes with a test that fail
 
 ```shell
 dotnet test Turbo.Tests/Turbo.Tests.csproj --filter RoomStackingTests
+python scripts/run_tests.py                         # the whole suite
 ```
+
+For the whole suite, `scripts/run_tests.py` is quicker than a plain `dotnet test` (120 s and 176 s on
+24 cores): it runs the collections that disable parallelization (the plugin unload tests) in a
+second process from the start, where `dotnet test` keeps them for the end and runs them alone.
+`--filter` runs one process, and what follows `--` goes to each `dotnet test`.
+
+`--no-analyzers` builds as CI's test shards do: a rebuild after a change to `Turbo.Primitives`' API
+takes 26 s instead of 76 s. It pays only while nothing else builds, though: the next build with the
+analyzers (the IDE's, the debugger's, the quality gate) compiles every project again, about 35 s,
+even when nothing changed.
