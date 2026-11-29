@@ -3,6 +3,7 @@
 - [Logic classes](#logic-classes)
 - [Furni that gives, rents or plays something](#furni-that-gives-rents-or-plays-something)
 - [Teleporters](#teleporters)
+- [Hoppers and the HC gate](#hoppers-and-the-hc-gate)
 - [Temporary furni](#temporary-furni)
 - [Avatar effects](#avatar-effects)
 - [Pets and bots](#pets-and-bots)
@@ -103,9 +104,9 @@ plugin authors.
   composers nitro-next constructs and the messages it listens to with the handlers that do
   something and the composers something sends. Its "stub" and "unsent" are heuristics, so read
   the file before acting on a line. What it still lists, and why, is kept in
-  [docs/room-gaps.md](../room-gaps.md): rented furni, the room queue and spectators, the
-  hoppers and VIP gates, and `UseObject` and `BotSkillListUpdate`, whose composers are complete
-  but which nothing known causes. `SpecialRoomEffect` is sent by the `:roomeffect` room command.
+  [docs/room-gaps.md](../room-gaps.md): rented furni, the room queue and spectators, talent
+  shows, and `UseObject` and `BotSkillListUpdate`, whose composers are complete but which
+  nothing known causes. `SpecialRoomEffect` is sent by the `:roomeffect` room command.
 - The configuration furni (`FurnitureConfigurationControlLogic`: the Invisible Furni
   Controller, the Handitem blocker and the `:chooser` disabler) each switch one flag of
   `ConfigurationItemStates`. The room is told whenever a switched-on one changes, arrives or
@@ -135,7 +136,9 @@ plugin authors.
   the client draws (`TeleportStates`: closed, open, flashing): used from anywhere, it walks the
   player to the tile in front; opens; they step in; it shuts; it flashes; then the other half
   in this room flashes, opens and lets them walk out, or they are forwarded to the other half's
-  room. With no usable other half it opens again and lets them back out.
+  room. With no usable other half it opens again and lets them back out. The walk up, in and
+  out, the hold and the forward are `FurnitureTransportLogic`'s, which the hoppers share; the
+  teleporter says only what it does with a player inside (`OnInsideAsync`).
 - Arriving from another room goes through `IRoomArrivalLogic`: the forward carries a
   `RoomEntryMethodType.Teleport` entry naming the far half, the avatar module starts the player
   inside it instead of at the door (a module asks the interface; it never names the furni), and
@@ -174,7 +177,7 @@ plugin authors.
   teleporters, or a half to release **in the same room**, holds someone, rather than break
   their trip. A half in another room is not asked first (that would be a room waiting on a
   room): the relink goes ahead, and that half lets go the moment it lets its player go
-  (`FurnitureTeleportLogic.Free`). The trip under way ends as it began, because a teleporter
+  (`FurnitureTransportLogic.Free`). The trip under way ends as it began, because a teleporter
   reads its link once, when it sends, and the forward names the arrival half itself.
 - The far releases are tells: one that is lost (the silo stops between the relink and the
   call), or that arrives after the half was picked up or placed elsewhere, leaves that half
@@ -187,6 +190,57 @@ plugin authors.
   (`IRoomAvatar.IsTeleporting`) without stopping the walk the teleporter has them on; every
   step re-checks the player is still where it left them and lets go the moment they are not
   (left, disconnected, moved by wired). Picking it up lets them go.
+
+## Hoppers and the HC gate
+- A hopper (`FurnitureHopperLogic`) is stepped into like a teleporter and sends the player to a
+  random other room where a hopper of the same definition stands, arriving inside that one.
+  Its kinds differ only in their requirement (`MeetsRequirementAsync`) and the code they refuse
+  with (`RefusalCode`): the HC Room Hopper (`vip_hopper`, a Habbo Club member,
+  `CustomUserNotificationType.VipHopper`) and the Costume Hopper (`hween12_costume_hopper`, a
+  player wearing an effect of theirs whose sub type is `AvatarEffectSubTypes.COSTUME`,
+  `CostumeHopper`). A use without the requirement is answered with the code and nothing else.
+  With it: open (1) as they step in, hop (2) while the room is looked for, shut once they have
+  gone; at the other end hop, open, shut. That is what Arcturus Morningstar's hoppers send and
+  what the HC hopper's asset draws (its door opens and shuts in 1, it shakes in 2).
+- **A room never waits on a query that looks across rooms.** The hopper tells
+  `IHopperDestinationGrain` and goes on. The grain reads the hoppers of that definition in rooms
+  open to everyone, not hidden by the Builders Club and not banning the player (at most
+  `RoomConfig.HopperDestinationCandidates`, from a random place in the list, so all stay in
+  reach), asks the directory who is in them in one call (`GetRoomPopulationsAsync`), and tells
+  the answer back as a `HopperDestinationInteraction` through `InteractWithItemRemotelyAsync`.
+  The hopper takes it from the hotel only, and only while it still waits for that player
+  (`TeleportForwardTimeoutMs`); with no room, or no answer, it lets them back out. The forward
+  is `RoomEntryMethodType.RoomNetwork` naming the hopper they arrive in (`TeleportId`), which
+  the avatar module places them in as it does a teleporter's far half. It does not pass the
+  door: a room that was locked in between turns them away, and the hopper lets them out.
+- **Never show a state the asset does not draw.** The client draws a state it has no animation
+  for as animation 0 (`AnimatedFurnitureVisualization.getAnimationId`): the costume hopper,
+  whose asset draws only idle and lit, would look idle while it hops. A logic whose sequence
+  has more steps than its asset draws keeps the step (`FurnitureTransportLogic.Phase`) apart
+  from the state shown (`DrawnState`), and decides by the step, never the state shown: the
+  costume hopper is lit while it hops, yet nobody may walk onto it then.
+- **A furni that decides avatar by avatar who may step onto it implements `IRoomPassageLogic`**
+  (the HC gate). Its tile is open to every walk's plan; the avatar tick asks it at the step onto
+  it, and a walk it refuses stops in front of it while the furni says why (`TurnAwayAsync`).
+  Planned around instead, a player with no other way through would get no path and no word
+  why, and saying why is what the client's window is for. Only walking is asked: wired, a
+  roller or a teleport that puts an avatar down on it is not.
+- The HC Gate (`vip_gate`, `FurnitureClubGateLogic`) admits a player who holds Habbo Club
+  (`IRoomPlayer.HasHabboClubAt`, the room's clock); room rights do not count, and pets and bots
+  never pass. It opens as a member steps in and shuts `RoomConfig.OneWayDoorCloseMs` after
+  nobody stands in it; the open state is never stored, and wired cannot change it. Nobody is
+  offered a use, but the client sends a double-click anyway: a non-member is answered with
+  `VipGate`, a member with nothing.
+- Whether a player in the room holds Habbo Club is `HasHabboClubAt(UtcNow)` everywhere (chat
+  styles, `@is_hc`, the gate, the hopper), never the expiry compared by hand. Whether the
+  effect they wear is a costume is their effects grain's to say (`GetEffectsAsync`, interleaved
+  and from memory): the room knows only the effect id.
+- Their logics carry their classnames, so the gamedata import gives them to a new definition
+  ahead of the gate's furnidata category (`gate`) and the hoppers' client logic
+  (`furniture_random_teleport`, which names the Banzai teleporter's `random_teleport`). The
+  definitions a hotel had are mapped by `MapHopperAndClubGateLogic`, and Morningstar's
+  `club_gate`, `club_hopper` and `costume_hopper` by the import. The Costume Gate is not built:
+  the client has no window to say why it refuses.
 
 ## Temporary furni
 - A temporary furni is a floor item the room makes from a definition alone

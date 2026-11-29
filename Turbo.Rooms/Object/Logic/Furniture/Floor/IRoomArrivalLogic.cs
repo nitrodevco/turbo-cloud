@@ -5,9 +5,9 @@ using Turbo.Primitives.Rooms.Object.Avatars;
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 
 /// <summary>
-/// A furni a player can arrive in from another room (a teleporter's far half). The avatar
-/// module asks this rather than naming the furni, and starts the player on its tile instead of
-/// the door when it can take them.
+/// A furni a player can arrive in from another room (a teleporter's far half, a hopper). The
+/// avatar module asks this rather than naming the furni, and starts the player on its tile
+/// instead of the door when it can take them.
 /// </summary>
 public interface IRoomArrivalLogic
 {

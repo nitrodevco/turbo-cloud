@@ -208,7 +208,7 @@ currency cannot be charged.
 
 A definition's `logic` column says what a furni does when it is used, stepped on or placed.
 The import sets it from three things it can read: a logic registered under the classname (the
-wired boxes), the client logic the furni's file names (`furniture_dice` is `dice`), and the
+wired boxes, the HC gate and the hoppers), the client logic the furni's file names (`furniture_dice` is `dice`), and the
 furnidata's category (`vending_machine`, `gate`, `teleport`, `roller`, which the file calls
 `furniture_multistate` like any other). The behaviours table gives the known vending machines
 their hand items and the crackables their contents as the definition is made.

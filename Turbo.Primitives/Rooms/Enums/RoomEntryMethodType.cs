@@ -13,6 +13,9 @@ public enum RoomEntryMethodType
     /// <summary>Through a teleporter, which is paired with another one somewhere.</summary>
     Teleport = 2,
 
-    /// <summary>Through a furni that leads to one fixed room.</summary>
+    /// <summary>
+    /// Through a furni that leads to one fixed room, the reception's room hopper, or a hopper,
+    /// which sends a player to a random room of the rooms its kind stands in.
+    /// </summary>
     RoomNetwork = 3,
 }

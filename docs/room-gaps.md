@@ -4,7 +4,7 @@
 - [How this was measured](#how-this-was-measured)
 - [1. Missing because the system behind them does not exist](#1-missing-because-the-system-behind-them-does-not-exist)
     - [The room queue and spectators](#the-room-queue-and-spectators)
-    - [Hoppers, VIP gates and talent shows](#hoppers-vip-gates-and-talent-shows)
+    - [Talent shows](#talent-shows)
     - [Chat styles granted in play](#chat-styles-granted-in-play)
     - [Rented furni](#rented-furni)
     - [Games](#games)
@@ -68,12 +68,12 @@ alone would leave a handler that lies.
 A full room turns visitors away today (`RoomEntryAccessType.Full`). A queue would hold them
 instead, and spectating would let them watch without a slot.
 
-### Hoppers, VIP gates and talent shows
+### Talent shows
 
-`CustomUserNotificationMessage` is complete (`CustomUserNotificationType`) and never sent. The
-client opens a window with it when a costume hopper, a VIP hopper or a VIP gate turns a user
-away, or a talent show vote finds no stage or no audience. None of those furni has a logic on
-the server, and there are no talent shows.
+`CustomUserNotificationMessage` codes 4 and 5 are never sent: the client opens them when a
+talent show respect vote finds no stage or no audience, and gives the respect back
+(`AvatarInfoWidgetHandler`), and there are no talent shows. Codes 1 to 3 are the hoppers' and
+the HC gate's (see *Closed* below).
 
 ### Chat styles granted in play
 
@@ -243,6 +243,16 @@ Recorded so nobody goes looking:
   track actions (58, 59), the level condition (44), the achievement enabler and action, the
   global placeholder (2000), the web API addon (2002) and the chest item type scanner (addon 18).
 - **Wired link networks** are answered (see *How this was measured*).
+- **Hoppers and the HC gate** have logics, each registered under its classname, and send
+  `CustomUserNotificationMessage` 1 to 3. The HC Gate (`vip_gate`) lets only Habbo Club members
+  through and stops anyone else's walk in front of it with 3; the HC Room Hopper
+  (`vip_hopper`, 2) and the Costume Hopper (`hween12_costume_hopper`, 1) send a player who
+  meets their requirement to a random other room with a hopper of the same kind whose door
+  would let them in ([Room Object Logic Rules](rules/room-objects.md#hoppers-and-the-hc-gate)).
+  Not done: the Costume Gate (`costume_gate`), for which the client has no window to say why;
+  Morningstar's plain `hopper`; the room network hoppers (`val12_hopper*`, `horse_hopper`,
+  whose custom params name a network); and the Freak Out achievement
+  (`ACH_CostumeHopper`), which Morningstar counts on a costume hopper arrival.
 - **`SpecialRoomEffect`** is the staff room command `:roomeffect rotate|shake|flip|disco`
   (`command.roomeffect`). The effect is the client's: a few seconds of play, nothing kept. It is
   not a snowstorm, as this page once said.

@@ -22,6 +22,5 @@ public sealed class UserIsHabboClubVariable(RoomGrain roomGrain)
     // for @level and @is_group_admin.
     protected override ushort Order => 40;
 
-    protected override bool HasFlag(IRoomPlayer avatar) =>
-        avatar.HabboClubExpiresAt is { } expiresAt && expiresAt > UtcNow.UtcDateTime;
+    protected override bool HasFlag(IRoomPlayer avatar) => avatar.HasHabboClubAt(UtcNow);
 }

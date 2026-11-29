@@ -12,6 +12,7 @@ using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Snapshots.Avatars;
+using Turbo.Rooms.Object.Logic.Furniture.Floor;
 
 namespace Turbo.Rooms.Grains.Systems;
 
@@ -276,6 +277,9 @@ public sealed class RoomAvatarTickSystem(RoomGrain roomGrain) : RoomGrainCompone
                 && MapModule.TryGetHighestFloorItem(nextTileId, out var entered)
                 && ReferenceEquals(left, entered);
 
+            if (!withinOneFurni && await IsTurnedAwayAsync(avatar, nextTileId, ct))
+                return;
+
             if (!withinOneFurni)
                 await AvatarModule.NotifyWalkOffAsync(avatar, prevTileId, ct);
 
@@ -305,5 +309,29 @@ public sealed class RoomAvatarTickSystem(RoomGrain roomGrain) : RoomGrainCompone
 
             await AvatarModule.StopWalkingAsync(avatar, ct);
         }
+    }
+
+    /// <summary>
+    /// Whether the furni the next step goes onto turns this avatar away (the HC gate, anyone but
+    /// a member): the walk stops in front of it and the furni says why. The way was planned
+    /// through it like any open tile, so the refusal is met here, at the step.
+    /// </summary>
+    private async Task<bool> IsTurnedAwayAsync(
+        IRoomAvatar avatar,
+        int nextTileId,
+        CancellationToken ct
+    )
+    {
+        if (
+            !MapModule.TryGetHighestFloorItem(nextTileId, out var item)
+            || item.Logic is not IRoomPassageLogic passage
+            || passage.Admits(avatar)
+        )
+            return false;
+
+        await AvatarModule.StopWalkingAsync(avatar, ct);
+        await passage.TurnAwayAsync(avatar, ct);
+
+        return true;
     }
 }

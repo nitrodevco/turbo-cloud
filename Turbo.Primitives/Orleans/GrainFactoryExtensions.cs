@@ -87,6 +87,9 @@ public static class GrainFactoryExtensions
     public static IRoomDirectoryGrain GetRoomDirectoryGrain(this IGrainFactory factory) =>
         factory.GetGrain<IRoomDirectoryGrain>(SingletonGrainId.GLOBAL);
 
+    public static IHopperDestinationGrain GetHopperDestinationGrain(this IGrainFactory factory) =>
+        factory.GetGrain<IHopperDestinationGrain>(SingletonGrainId.GLOBAL);
+
     public static IPlayerGrain GetPlayerGrain(this IGrainFactory factory, PlayerId playerId) =>
         factory.GetGrain<IPlayerGrain>((long)playerId.Value);
 

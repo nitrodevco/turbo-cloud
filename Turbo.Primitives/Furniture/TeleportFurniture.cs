@@ -81,7 +81,9 @@ public static class TeleportFurniture
 
 /// <summary>
 /// A teleporter's states as the client draws them: shut, open for someone to step in or out,
-/// and flashing while it sends or receives.
+/// and flashing while it sends or receives. A hopper is drawn from the same table: the HC
+/// hopper's asset opens and shuts its door in state 1 and shakes in state 2, the costume
+/// hopper's draws only idle (0) and lit (1).
 /// </summary>
 public static class TeleportStates
 {

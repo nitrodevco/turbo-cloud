@@ -511,6 +511,9 @@ interface [GrainInterfaceType("Turbo.Primitives.Quests.Grains.IPlayerRewardTrack
   0F164BCA: ResetTrackAsync(string, System.Threading.CancellationToken) -> Task<bool>
   345CDD2A: SendTracksAsync(System.Threading.CancellationToken) -> Task
 
+interface [GrainInterfaceType("Turbo.Primitives.Rooms.Grains.IHopperDestinationGrain")] Turbo.Primitives.Rooms.Grains.IHopperDestinationGrain [Version(0)]
+  650B52B8: FindDestinationAsync(int, Turbo.Primitives.Rooms.RoomId, Turbo.Primitives.Rooms.Object.RoomObjectId, Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task
+
 interface [GrainInterfaceType("Turbo.Primitives.Rooms.Grains.IRoomDirectoryGrain")] Turbo.Primitives.Rooms.Grains.IRoomDirectoryGrain [Version(0)]
   F05B416C: AddPlayerToRoomAsync(Turbo.Primitives.Players.PlayerId, Turbo.Primitives.Rooms.RoomId, System.Threading.CancellationToken) -> Task
   F6580B46: GetActiveAmongAsync(System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Rooms.RoomId>, System.Threading.CancellationToken) -> Task<System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Rooms.RoomId>>
@@ -520,6 +523,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Rooms.Grains.IRoomDirectoryGrain
   63B8C8DC: GetRandomPopulatedRoomAsync(System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.RoomId?>
   090D4FC6: GetRoomPlayersAsync(Turbo.Primitives.Rooms.RoomId, System.Threading.CancellationToken) -> Task<System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Players.PlayerId>>
   FEF061C0: GetRoomPopulationAsync(Turbo.Primitives.Rooms.RoomId, System.Threading.CancellationToken) -> Task<int>
+  A068FFF3: GetRoomPopulationsAsync(System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Rooms.RoomId>, System.Threading.CancellationToken) -> Task<System.Collections.Immutable.ImmutableDictionary<Turbo.Primitives.Rooms.RoomId, int>>
   88A62A33: PublishListingChangesAsync(System.Collections.Generic.IReadOnlyCollection<string>, System.Threading.CancellationToken) -> Task
   B3C03E11: RemoveActiveRoomAsync(Turbo.Primitives.Rooms.RoomId, bool, System.Threading.CancellationToken) -> Task
   C6667C66: RemovePlayerFromRoomAsync(Turbo.Primitives.Players.PlayerId, Turbo.Primitives.Rooms.RoomId, System.Threading.CancellationToken) -> Task

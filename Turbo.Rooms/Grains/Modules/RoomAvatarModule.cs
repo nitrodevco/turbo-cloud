@@ -49,8 +49,9 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
         var startY = MapModule.EntryY;
         var startRot = State.Model?.DoorRotation ?? Rotation.North;
 
-        // Arriving through a teleporter starts the player inside it rather than at the door,
-        // when it is still here and free; otherwise they walk in the ordinary way.
+        // Arriving through a teleporter or a hopper starts the player inside the one here rather
+        // than at the door, when it is still here and free; otherwise they walk in the ordinary
+        // way.
         var arrival = FindArrivalPoint(entry, out var arrivalItem);
 
         if (arrival is not null && arrivalItem is not null)
@@ -166,16 +167,15 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
     }
 
     /// <summary>
-    /// The furni an entry names for the player to arrive in (a teleporter's far half), when it
-    /// stands in this room and can take them now.
+    /// The furni an entry names for the player to arrive in (a teleporter's far half, a hopper),
+    /// when it stands in this room and can take them now. Only a furni that sent them names one.
     /// </summary>
     private IRoomArrivalLogic? FindArrivalPoint(RoomEntrySnapshot entry, out IRoomFloorItem? item)
     {
         item = null;
 
         if (
-            entry.Method != RoomEntryMethodType.Teleport
-            || entry.TeleportId <= 0
+            entry.TeleportId <= 0
             || !FurniModule.TryGetFloorItem(entry.TeleportId, out var found)
             || found.Logic is not IRoomArrivalLogic { CanReceiveArrival: true } arrival
         )

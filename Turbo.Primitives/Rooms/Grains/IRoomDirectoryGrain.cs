@@ -27,6 +27,15 @@ public interface IRoomDirectoryGrain : IGrainWithStringKey
     public Task<int> GetRoomPopulationAsync(RoomId roomId, CancellationToken ct);
 
     /// <summary>
+    /// How many players are in each of <paramref name="roomIds"/> right now, zero for a room
+    /// nobody is in or that is not loaded: one call for a caller weighing several rooms.
+    /// </summary>
+    public Task<ImmutableDictionary<RoomId, int>> GetRoomPopulationsAsync(
+        ImmutableArray<RoomId> roomIds,
+        CancellationToken ct
+    );
+
+    /// <summary>
     /// The players in a room right now, as their presences reported entering and leaving. Asking
     /// does not wake the room, which a call on the room grain would.
     /// </summary>

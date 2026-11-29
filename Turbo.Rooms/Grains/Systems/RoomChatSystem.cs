@@ -836,7 +836,7 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
 
         var canSpeakWith = ChatStyles.CanSpeakWith(
             style,
-            hasClub: speaker.HabboClubExpiresAt is { } expiresAt && expiresAt > UtcNow.UtcDateTime,
+            hasClub: speaker.HasHabboClubAt(UtcNow),
             isAmbassador: SecurityModule.HasPermission(speaker, PermissionNodes.Role.AMBASSADOR),
             isStaff: SecurityModule.HasPermission(speaker, PermissionNodes.Chat.STYLE_STAFF),
             ownsStyle

@@ -18,8 +18,8 @@ public sealed record RoomEntrySnapshot
     public required RoomEntryMethodType Method { get; init; }
 
     /// <summary>
-    /// The teleporter they arrive at, when they came through one; zero otherwise. It is the
-    /// furni in this room, the far half of the pair they stepped into.
+    /// The furni in this room they arrive in, when one sent them: the far half of the teleporter
+    /// pair they stepped into, or a hopper of the kind they hopped in. Zero otherwise.
     /// </summary>
     [Id(1)]
     public required int TeleportId { get; init; }

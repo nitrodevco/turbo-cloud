@@ -57,6 +57,11 @@ internal static class InteractionLogic
         ["pet_toy"] = "pet_toy",
         ["breeding_nest"] = "pet_breeding_nest",
         ["onewaygate"] = "one_way_door",
+        // Turbo's logics for these carry Habbo's classnames: the HC gate, the HC Room Hopper and
+        // the Costume Hopper. Morningstar's plain "hopper", which asks nothing, has none.
+        ["club_gate"] = "vip_gate",
+        ["club_hopper"] = "vip_hopper",
+        ["costume_hopper"] = "hween12_costume_hopper",
         ["stack_helper"] = "custom_stack_height",
         ["tile_walkmagic"] = "custom_stack_height",
         ["random_state"] = "random_state",

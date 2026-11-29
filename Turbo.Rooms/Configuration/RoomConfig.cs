@@ -182,26 +182,36 @@ public class RoomConfig
     /// <summary>How long the wheel of fortune spins before stopping on a segment.</summary>
     public int WheelSpinMs { get; init; } = 5000;
 
-    /// <summary>Delay before a one-way door closes behind the avatar that entered it.</summary>
+    /// <summary>
+    /// Delay before a one-way door, or an HC gate, closes behind the avatar that went through.
+    /// </summary>
     public int OneWayDoorCloseMs { get; init; } = 2000;
 
     /// <summary>
-    /// How long each step of a teleport shows: open, shut with the player inside, flashing,
-    /// open again at the other half.
+    /// How long each step of a teleport or a hop shows: open, shut with the player inside,
+    /// flashing (a hopper: hopping), open again at the other end.
     /// </summary>
     public int TeleportStepMs { get; init; } = 500;
 
     /// <summary>
-    /// How long a teleporter waits for a player to walk up to it, into it or out of it before
-    /// it gives up and lets them go.
+    /// How long a teleporter or a hopper waits for a player to walk up to it, into it or out of
+    /// it before it gives up and lets them go.
     /// </summary>
     public int TeleportWalkTimeoutMs { get; init; } = 10000;
 
     /// <summary>
-    /// How long a teleporter holds a player it forwarded to another room. If they are still
-    /// here after this (the room refused them), it opens and lets them back out.
+    /// How long a teleporter or a hopper holds a player it forwarded to another room, and how
+    /// long a hopper waits to be told which room that is. If they are still here after this
+    /// (no room was found, or the room refused them), it opens and lets them back out.
     /// </summary>
     public int TeleportForwardTimeoutMs { get; init; } = 10000;
+
+    /// <summary>
+    /// How many hoppers of one kind standing in other rooms a hop chooses among: read from a
+    /// random place in the list of those whose room would let the player in, so a hotel with
+    /// many reads only this many each time and still reaches all of them.
+    /// </summary>
+    public int HopperDestinationCandidates { get; init; } = 50;
 
     public int StickieTextMaxLength { get; init; } = 500;
 

@@ -276,6 +276,21 @@ internal sealed class RoomDirectoryGrain : Grain, IRoomDirectoryGrain
     public Task<int> GetRoomPopulationAsync(RoomId roomId, CancellationToken ct) =>
         Task.FromResult(_state.RoomPopulations.TryGetValue(roomId, out var pop) ? pop : 0);
 
+    public Task<ImmutableDictionary<RoomId, int>> GetRoomPopulationsAsync(
+        ImmutableArray<RoomId> roomIds,
+        CancellationToken ct
+    ) =>
+        Task.FromResult(
+            roomIds.IsDefaultOrEmpty
+                ? ImmutableDictionary<RoomId, int>.Empty
+                : roomIds
+                    .Distinct()
+                    .ToImmutableDictionary(
+                        roomId => roomId,
+                        roomId => _state.RoomPopulations.GetValueOrDefault(roomId)
+                    )
+        );
+
     public Task<ImmutableArray<PlayerId>> GetRoomPlayersAsync(
         RoomId roomId,
         CancellationToken ct

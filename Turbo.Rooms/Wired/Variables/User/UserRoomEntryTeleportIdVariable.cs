@@ -6,9 +6,9 @@ using Turbo.Rooms.Grains;
 namespace Turbo.Rooms.Wired.Variables.User;
 
 /// <summary>
-/// The teleporter in this room the player arrived at, when they came through one; zero for
-/// every other way in. It is the far half of the pair they stepped into, so a stack can tell
-/// which door someone used.
+/// The furni in this room the player arrived in, when one sent them: the far half of the
+/// teleporter pair they stepped into, or the hopper they hopped out of. Zero for every other
+/// way in, so a stack can tell which door someone used.
 /// </summary>
 public sealed class UserRoomEntryTeleportIdVariable(RoomGrain roomGrain)
     : UserValueVariable<IRoomPlayer>(roomGrain)

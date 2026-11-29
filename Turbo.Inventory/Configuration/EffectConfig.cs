@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Turbo.Primitives.Inventory;
 using Turbo.Primitives.Pets;
 
 namespace Turbo.Inventory.Configuration;
@@ -25,9 +26,11 @@ public class EffectConfig
     /// </summary>
     public HashSet<int> CostumeEffectIds { get; init; } = [];
 
-    /// <summary>The sub type an effect is stored with: 1 for a costume, else 0.</summary>
+    /// <summary>The sub type an effect is stored with: a costume, or a plain effect.</summary>
     public int GetSubType(int effectId, int requested) =>
-        (CostumeEffectIds.Contains(effectId) || requested == 1) ? 1 : 0;
+        (CostumeEffectIds.Contains(effectId) || requested == AvatarEffectSubTypes.COSTUME)
+            ? AvatarEffectSubTypes.COSTUME
+            : AvatarEffectSubTypes.EFFECT;
 
     /// <summary>
     /// Effect ids that are never a player's to own: the ones the hotel puts on avatars itself and
