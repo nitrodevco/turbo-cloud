@@ -116,10 +116,11 @@ and show as tabs along its header:
 You only see the places and tabs you may open. The hotel's state (open, maintenance, shutting
 down) and who is online sit at the top of the sidebar; click it for the hotel controls.
 
-On a phone or a tablet a bar along the bottom holds the most used places, the search in the
-middle, and **Menu**, which shows every place as a tile with your account, the theme and signing
-out. The hotel's state is the pill in each page's header. Questions before something can't be
-undone open as a sheet from the bottom.
+On a phone or a tablet a bar along the bottom holds the most used places and **More**, a sheet
+with the search, the hotel's state (tap it for the hotel controls), every place as a tile, and
+your account, the theme and signing out. Questions before something can't be undone open as a
+sheet from the bottom too. Pull a sheet down, or tap above it, to close it; More and the hotel
+controls also keep their ✕ at the top however far down you scroll them.
 
 `Ctrl K` (or `/`) searches everything, and `g` then a letter goes to a page; `?` lists the keys.
 
