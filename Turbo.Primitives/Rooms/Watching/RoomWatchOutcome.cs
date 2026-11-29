@@ -12,7 +12,10 @@ public enum RoomWatchOutcome
     /// <summary>The player has no session.</summary>
     NotOnline,
 
-    /// <summary>The player is in that room: they get its packets as any player in it does.</summary>
+    /// <summary>
+    /// The player is in that room, or watches it from its line as a spectator: they get its
+    /// packets as any player in it does.
+    /// </summary>
     InThatRoom,
 
     /// <summary>The player watches as many rooms as they may (<see cref="RoomWatchLimits.MAX_WATCHES_PER_PLAYER"/>).</summary>

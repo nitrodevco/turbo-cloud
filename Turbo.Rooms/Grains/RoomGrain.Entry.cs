@@ -10,6 +10,7 @@ using Turbo.Primitives.Messages.Outgoing.Navigator;
 using Turbo.Primitives.Messages.Outgoing.Room.Action;
 using Turbo.Primitives.Messages.Outgoing.Room.Engine;
 using Turbo.Primitives.Messages.Outgoing.Room.Permissions;
+using Turbo.Primitives.Messages.Outgoing.Room.Session;
 using Turbo.Primitives.Messages.Outgoing.Roomsettings;
 using Turbo.Primitives.Messages.Outgoing.Userdefinedroomevents.Wiredmenu;
 using Turbo.Primitives.Networking;
@@ -288,12 +289,73 @@ public sealed partial class RoomGrain
                 Sequence = shared.Sequence,
                 Composers =
                 [
-                    .. shared.Before,
+                    .. shared.Room,
+                    .. shared.Drawn,
                     .. EffectsOf(shared.Avatars, watcherId),
                     .. shared.Sleeps,
                 ],
             }
         );
+    }
+
+    /// <summary>
+    /// A spectator's first view (<c>docs/room-queue.md</c>): the watch's, whose client draws the
+    /// room as its own session without an avatar, so it opens with YouAreSpectator (which the
+    /// client must have before FloorHeightMap builds the room: <c>RoomUI</c> then leaves out the
+    /// me menu, the chat input and the avatar info, and <c>RoomDesktop</c> draws the spectator
+    /// frame), takes from the entry's tail what someone in the room but with no avatar is told
+    /// (RoomEntryInfo, whose answer fills the room info, and the event card), and ends with where
+    /// they stand in the line. What only an avatar is told (its own Users, rights, ownership,
+    /// wired permissions, the rating, the raid protection) waits for the entry their turn brings.
+    /// </summary>
+    public async Task<RoomWatchView?> GetSpectatorViewAsync(PlayerId playerId, CancellationToken ct)
+    {
+        try
+        {
+            if (!QueueModule.IsSpectating(playerId))
+                return null;
+
+            // A full room has had its visitors walk in, so this loads nothing; it is asked anyway,
+            // as an entry asks it.
+            await EnsureRoomActiveAsync(ct);
+
+            if (!QueueModule.IsSpectating(playerId))
+                return null;
+
+            var shared = TakeSharedWatchView(ct);
+            List<IComposer> composers =
+            [
+                new YouAreSpectatorMessageComposer { RoomId = _state.RoomId },
+                .. shared.Room,
+                new RoomEntryInfoMessageComposer { RoomId = _state.RoomId, IsOwner = false },
+                new RoomEventMessageComposer
+                {
+                    Event = GetActiveEvent(),
+                    SentAtUtc = UtcNow.UtcDateTime,
+                },
+                .. shared.Drawn,
+                .. EffectsOf(shared.Avatars, playerId),
+                .. shared.Sleeps,
+            ];
+
+            // No place in the line: their turn came while this was on its way, and they are
+            // about to walk in.
+            if (QueueModule.GetStatus(playerId) is { } status)
+                composers.Add(status);
+
+            return new RoomWatchView { Sequence = shared.Sequence, Composers = [.. composers] };
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Failed to take the view of spectator {PlayerId} in room {RoomId}",
+                playerId,
+                _state.RoomId
+            );
+
+            throw;
+        }
     }
 
     /// <summary>
@@ -315,35 +377,37 @@ public sealed partial class RoomGrain
 
         var view = TakeEntryView(ct);
         var avatars = view.Avatars;
-        var before = new List<IComposer>(
-            RoomEntryComposers.RoomOf(_state.RoomId, view, _roomConfig)
-        )
+        var drawn = new List<IComposer>
         {
             FurnitureConfigurationControlLogic.GetConfigurationItemStates(FurniModule),
             WiredSystem.GetLabelsAndRegions(),
         };
 
         if (!avatars.IsDefaultOrEmpty)
-            before.Add(new UserUpdateMessageComposer { Avatars = avatars });
+            drawn.Add(new UserUpdateMessageComposer { Avatars = avatars });
 
-        before.AddRange(DancesOf(avatars));
+        drawn.AddRange(DancesOf(avatars));
 
         return _sharedWatchView = new SharedWatchView(
             _outboundSequence,
             nowMs,
             avatars,
-            [.. before],
+            [.. RoomEntryComposers.RoomOf(_state.RoomId, view, _roomConfig)],
+            [.. drawn],
             [.. SleepsOf(avatars)]
         );
     }
 
     private SharedWatchView? _sharedWatchView;
 
+    /// <param name="Room">The room itself (<see cref="RoomEntryComposers.RoomOf"/>).</param>
+    /// <param name="Drawn">Of the entry's tail, what the room engine draws: the configuration states, the WIRED labels, everyone's status, the dances.</param>
     private sealed record SharedWatchView(
         long Sequence,
         long TakenAtMs,
         ImmutableArray<RoomAvatarSnapshot> Avatars,
-        ImmutableArray<IComposer> Before,
+        ImmutableArray<IComposer> Room,
+        ImmutableArray<IComposer> Drawn,
         ImmutableArray<IComposer> Sleeps
     );
 

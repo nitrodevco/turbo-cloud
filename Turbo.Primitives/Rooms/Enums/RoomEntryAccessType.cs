@@ -26,4 +26,11 @@ public enum RoomEntryAccessType
 
     /// <summary>The door lets in the owner's friends only (<see cref="RoomDoorModeType.FriendsOnly"/>), and the player is not one.</summary>
     FriendsOnly = 10,
+
+    /// <summary>
+    /// The room is full and nothing else keeps the player out: they may wait in its line for a
+    /// place (<c>RoomConfig.QueueEnabled</c>). A full room whose door would not let them in
+    /// either is <see cref="Full"/>, as it is with the line switched off.
+    /// </summary>
+    Queue = 11,
 }

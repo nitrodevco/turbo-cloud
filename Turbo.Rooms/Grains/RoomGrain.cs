@@ -112,6 +112,7 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
     public readonly RoomSecurityModule SecurityModule;
     public readonly RoomModerationModule ModerationModule;
     public readonly RoomEntryModule EntryModule;
+    public readonly RoomQueueModule QueueModule;
     public readonly RoomMapModule MapModule;
     public readonly RoomObjectModule ObjectModule;
     public readonly RoomAvatarModule AvatarModule;
@@ -246,6 +247,7 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
         SecurityModule = new(this, _dbCtxFactory);
         ModerationModule = new(this, _dbCtxFactory);
         EntryModule = new(this, _dbCtxFactory, onboarding);
+        QueueModule = new(this);
         MapModule = new(this);
         ObjectModule = new(this);
         AvatarModule = new(this);
@@ -363,6 +365,9 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
             }
 
             await TimerSystem.ProcessTimersAsync(now, ct);
+
+            // Dormant or not: a place held for the line that ran out goes to the next in it.
+            await QueueModule.ExpireHeldPlacesAsync(now, ct);
 
             // A floor switch flipping on its timer, or furni a roller moved, fire their stacks
             // in this tick too.
@@ -490,6 +495,20 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
         _tickTimer?.Dispose();
         _tickTimer = null;
 
+        // Whoever still waits in the line goes with the room, as its visitors do.
+        try
+        {
+            QueueModule.SendEveryoneAway();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Failed to send the line of room {RoomId} away on deactivation",
+                _state.RoomId
+            );
+        }
+
         // Each step is isolated: a failed hand-over must not leave the room listed as active.
         try
         {
@@ -520,10 +539,13 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
         }
     }
 
-    /// <summary>The directory unloading a room no one is in; a held room stays.</summary>
+    /// <summary>
+    /// The directory unloading a room no one is in; a held room stays, and so does one whose
+    /// line still waits or holds a place.
+    /// </summary>
     public void DeactivateRoom()
     {
-        if (IsHeld(NowMs()))
+        if (IsHeld(NowMs()) || QueueModule.IsWaiting)
             return;
 
         DeactivateOnIdle();
@@ -532,13 +554,13 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
     /// <summary>
     /// Unloads the room once nobody has been in it for <see cref="EMPTY_ROOM_UNLOAD_MS"/>,
     /// as Habbo's does, rather than at the directory's next check. A hold counts as someone in
-    /// it: the count starts when the last hold ends.
+    /// it, and so does its line: the count starts when the last hold ends and the line is empty.
     /// </summary>
     private void UnloadIfLeftEmpty(long now)
     {
         DropExpiredHolds(now);
 
-        if (_state.AvatarsByPlayerId.Count > 0 || _state.Holds.Count > 0)
+        if (_state.AvatarsByPlayerId.Count > 0 || _state.Holds.Count > 0 || QueueModule.IsWaiting)
         {
             _emptySinceMs = -1;
 

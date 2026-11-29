@@ -75,6 +75,7 @@ internal sealed partial class PlayerPresenceGrain
         DropHolds();
 
         await EndAllWatchesAsync();
+        await EndSpectatingAsync();
         await UnregisterSessionObserverAsync(_state.SessionKey, ct);
     }
 
@@ -95,8 +96,10 @@ internal sealed partial class PlayerPresenceGrain
         _state.OutgoingQueue.Clear();
         DropHolds();
 
-        // What the last session watched, its client drew; the new one starts with none.
+        // What the last session watched, its client drew; the new one starts with none, and
+        // waits in no room's line.
         await EndAllWatchesAsync();
+        await LeaveRoomQueueAsync(ct);
         _sessionObserver = observer;
 
         // A new session starts outside any room; the first flush tells it otherwise. No flush is
@@ -171,6 +174,8 @@ internal sealed partial class PlayerPresenceGrain
         _presenceTimer?.Dispose();
         _presenceTimer = null;
 
+        // A line waited in gives the place to the next; the room the player stood in, theirs.
+        await LeaveRoomQueueAsync(ct);
         await ClearActiveRoomAsync(ct);
 
         _grainFactory
@@ -229,6 +234,18 @@ internal sealed partial class PlayerPresenceGrain
 
     public Task OnNextAsync(RoomOutboundSnapshot item, StreamSequenceToken? token = null)
     {
+        if (
+            item.RoomId != _state.ActiveRoomId
+            && _state.Spectating is { } spectated
+            && item.RoomId == spectated.RoomId
+        )
+        {
+            EnqueueSpectated(item, spectated);
+            StartOutgoingFlush();
+
+            return Task.CompletedTask;
+        }
+
         if (
             item.RoomId != _state.ActiveRoomId
             && _state.Watches.TryGetValue(item.RoomId, out var watch)

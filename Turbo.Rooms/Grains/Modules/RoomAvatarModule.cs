@@ -449,6 +449,9 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
                 },
                 ct
             );
+
+            // Every way out ends here, so the place they leave goes to the room's line here.
+            await QueueModule.AdmitAsync(ct);
         }
         catch (Exception ex)
         {

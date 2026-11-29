@@ -40,6 +40,12 @@ internal sealed class PlayerPresenceLiveState
     /// <summary>The rooms the player watches for a plugin, besides the one they are in.</summary>
     public Dictionary<RoomId, WatchedRoom> Watches { get; } = [];
 
+    /// <summary>
+    /// The room the player watches from its line, as its spectator, while their pending entry
+    /// waits in it; null otherwise.
+    /// </summary>
+    public SpectatedRoom? Spectating { get; set; }
+
     /// <summary>Composers waiting for the session, in the order they were sent.</summary>
     public Queue<IComposer> OutgoingQueue { get; } = new();
     public bool IsProcessingQueue { get; set; }
@@ -55,16 +61,76 @@ internal sealed class WatchedRoom
     public required PluginMessageComposer Envelope { get; set; }
     public required DateTime ExpiresAtUtc { get; set; }
     public StreamSubscriptionHandle<RoomOutboundSnapshot>? Subscription { get; set; }
+    public RoomViewGate Gate { get; } = new();
+}
 
+/// <summary>
+/// A room the player watches from its line, with no avatar in it: its packets reach the session
+/// as they are, since the client's room session is that room (<c>PlayerPresenceGrain.Queue</c>).
+/// </summary>
+internal sealed class SpectatedRoom(RoomId roomId)
+{
+    public RoomId RoomId { get; } = roomId;
+    public StreamSubscriptionHandle<RoomOutboundSnapshot>? Subscription { get; set; }
+    public RoomViewGate Gate { get; } = new();
+}
+
+/// <summary>
+/// A room's publishes around the first view of it, which is taken once its stream is
+/// subscribed: those that arrive while the view is on its way wait for it, and those it already
+/// shows are dropped. A watch and a spectator's watch start the same way.
+/// </summary>
+internal sealed class RoomViewGate
+{
     /// <summary>
     /// The room's publishes that arrive while its first view is on its way, held until the view
     /// is queued; null once it is.
     /// </summary>
-    public List<RoomOutboundSnapshot>? AwaitingView { get; set; } = [];
+    private List<RoomOutboundSnapshot>? _awaitingView = [];
 
     /// <summary>
     /// The last publish the first view already shows: one up to it that arrives late is dropped.
     /// Null once a later one has arrived, after which every publish is the room's next.
     /// </summary>
-    public long? ShownUpTo { get; set; }
+    private long? _shownUpTo;
+
+    /// <summary>
+    /// Whether the publish is to be shown now: not while the view is on its way (it is kept for
+    /// <see cref="Open"/>), nor when the view already shows it.
+    /// </summary>
+    public bool Admit(RoomOutboundSnapshot item)
+    {
+        if (_awaitingView is { } waiting)
+        {
+            waiting.Add(item);
+
+            return false;
+        }
+
+        // Publishes are numbered in the room's turns and arrive in that order, so the first one
+        // past the view's is the end of those it showed.
+        if (_shownUpTo is { } shown)
+        {
+            if (item.Sequence <= shown)
+                return false;
+
+            _shownUpTo = null;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// The view showing the room up to its publish <paramref name="sequence"/> is queued: the
+    /// publishes that arrived meanwhile, in order, each still to go through <see cref="Admit"/>.
+    /// </summary>
+    public List<RoomOutboundSnapshot> Open(long sequence)
+    {
+        var arrived = _awaitingView ?? [];
+
+        _awaitingView = null;
+        _shownUpTo = sequence;
+
+        return arrived;
+    }
 }

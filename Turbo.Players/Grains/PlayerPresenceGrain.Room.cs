@@ -72,10 +72,16 @@ internal sealed partial class PlayerPresenceGrain
             return;
 
         await ClearActiveRoomAsync(ct);
-        await ClearPendingRoomAsync(ct);
 
         // A room the player watched they now get as anyone in it does, not twice.
         await EndWatchAsync(roomId, releaseHold: true);
+
+        // A room they spectated from its line: the stream that showed it them goes on as their
+        // room's, so nothing it publishes meanwhile is missed. Taken before the pending entry is
+        // cleared, which would end it.
+        var spectated = TakeSpectatedStream(roomId);
+
+        await ClearPendingRoomAsync(ct);
 
         // Admission has succeeded. The distinct visit, the directory, the room stream and the
         // player's summary do not depend on each other, so they are asked together; all of them
@@ -106,11 +112,13 @@ internal sealed partial class PlayerPresenceGrain
 
         var stream = GetRoomStream(roomId);
 
-        var subscribe = RoomTelemetry.MeasureAsync(RoomTelemetry.SUBSCRIBE, roomId, async () =>
-        {
-            await PurgeStaleSubscriptionsAsync(stream, roomId);
-            return await stream.SubscribeAsync(this);
-        });
+        var subscribe = spectated is not null
+            ? Task.FromResult(spectated)
+            : RoomTelemetry.MeasureAsync(RoomTelemetry.SUBSCRIBE, roomId, async () =>
+            {
+                await PurgeStaleSubscriptionsAsync(stream, roomId);
+                return await stream.SubscribeAsync(this);
+            });
 
         var summary = RoomTelemetry.MeasureAsync(RoomTelemetry.PLAYER_SUMMARY, roomId, () =>
             _grainFactory.GetPlayerGrain(_state.PlayerId).GetSummaryAsync(ct)
@@ -292,20 +300,25 @@ internal sealed partial class PlayerPresenceGrain
         return prev;
     }
 
-    public Task SetPendingRoomAsync(RoomId roomId, RoomEntryState state, CancellationToken ct)
+    /// <summary>
+    /// Whatever the player waited for before, they watch no room's line now: a client asking
+    /// for a room again has dropped the room session it watched in.
+    /// </summary>
+    public async Task SetPendingRoomAsync(RoomId roomId, RoomEntryState state, CancellationToken ct)
     {
+        await EndSpectatingAsync();
+
         _state.PendingRoomId = roomId;
         _state.PendingRoomState = state;
-
-        return Task.CompletedTask;
     }
 
-    public Task ClearPendingRoomAsync(CancellationToken ct)
+    /// <summary>Ends the pending entry, and with it a watch from a room's line.</summary>
+    public async Task ClearPendingRoomAsync(CancellationToken ct)
     {
+        await EndSpectatingAsync();
+
         _state.PendingRoomId = -1;
         _state.PendingRoomState = RoomEntryState.None;
-
-        return Task.CompletedTask;
     }
 
     public async Task OnControllerLevelUpdatedAsync(

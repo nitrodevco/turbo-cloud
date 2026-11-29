@@ -66,21 +66,29 @@ public class GetGuestRoomMessageHandler(
 
         var isNavigatorForward = !message.EnterRoom && message.RoomForward;
         var access = RoomEntryAccessType.Allowed;
+        var bypassDoor = false;
 
         if (isNavigatorForward)
+        {
+            bypassDoor = await _grainFactory
+                .PassesRoomDoorAsync(ctx.PlayerId, message.RoomId, ct)
+                .ConfigureAwait(false);
             access = await _roomService
                 .CheckRoomEntryAccessAsync(
                     ctx.PlayerId,
                     message.RoomId,
                     password: null,
-                    bypassDoor: await _grainFactory
-                        .PassesRoomDoorAsync(ctx.PlayerId, message.RoomId, ct)
-                        .ConfigureAwait(false),
+                    bypassDoor,
                     ct
                 )
                 .ConfigureAwait(false);
+        }
 
-        var isOpening = isNavigatorForward && access == RoomEntryAccessType.Allowed;
+        // A full room the player may wait in is opened for them as well: the client would ask
+        // its own door otherwise, and offer a rights holder the doorbell of a locked one.
+        var isOpening =
+            isNavigatorForward
+            && access is RoomEntryAccessType.Allowed or RoomEntryAccessType.Queue;
         if (isNavigatorForward)
             RoomTelemetry.RecordEntryAccess(access);
 
@@ -121,6 +129,8 @@ public class GetGuestRoomMessageHandler(
                     ctx.PlayerId,
                     message.RoomId,
                     access,
+                    password: null,
+                    bypassDoor,
                     ct
                 )
                 .ConfigureAwait(false);

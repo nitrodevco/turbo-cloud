@@ -71,6 +71,7 @@
     - [Reward Tracks](reward-tracks.md)
     - [Room Decorations](room-decorations.md)
     - [Room Polls](room-polls.md)
+    - [Room Queue & Spectators](room-queue.md)
     - [Songs & Jukeboxes](sound.md)
     - [Client Permission Gates](permissions-client-gates.md)
     - [Client Perks](permissions-client-perks.md)

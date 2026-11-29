@@ -35,7 +35,8 @@ internal sealed partial class PlayerPresenceGrain
         if (_sessionObserver is null)
             return RoomWatchOutcome.NotOnline;
 
-        if (roomId == _state.ActiveRoomId)
+        // A room the player spectates from its line their client already draws as theirs.
+        if (roomId == _state.ActiveRoomId || roomId == _state.Spectating?.RoomId)
             return RoomWatchOutcome.InThatRoom;
 
         var existing = _state.Watches.GetValueOrDefault(roomId);
@@ -58,7 +59,8 @@ internal sealed partial class PlayerPresenceGrain
         var room = _grainFactory.GetRoomGrain(roomId);
 
         // As if the player walked in, asked again on each renewal so a ban since ends it. A full
-        // room still shows: a watcher takes no place in it.
+        // room still shows, whether or not its line would take them: a watcher takes no place in
+        // it.
         var access = await room.CheckEntryAccessAsync(
             _state.PlayerId,
             null,
@@ -68,7 +70,8 @@ internal sealed partial class PlayerPresenceGrain
 
         RoomWatchOutcome? refused = access switch
         {
-            RoomEntryAccessType.Allowed or RoomEntryAccessType.Full => null,
+            RoomEntryAccessType.Allowed or RoomEntryAccessType.Full or RoomEntryAccessType.Queue =>
+                null,
             RoomEntryAccessType.Banned => RoomWatchOutcome.Banned,
             _ => RoomWatchOutcome.DoorClosed,
         };
@@ -153,12 +156,7 @@ internal sealed partial class PlayerPresenceGrain
         foreach (var composer in view.Composers)
             EnqueueInEnvelope(composer, watch);
 
-        var arrived = watch.AwaitingView ?? [];
-
-        watch.AwaitingView = null;
-        watch.ShownUpTo = view.Sequence;
-
-        foreach (var item in arrived)
+        foreach (var item in watch.Gate.Open(view.Sequence))
             EnqueueWatched(item, watch);
 
         StartOutgoingFlush();
@@ -175,22 +173,8 @@ internal sealed partial class PlayerPresenceGrain
     /// </summary>
     private void EnqueueWatched(RoomOutboundSnapshot item, WatchedRoom watch)
     {
-        if (watch.AwaitingView is { } waiting)
-        {
-            waiting.Add(item);
-
+        if (!watch.Gate.Admit(item))
             return;
-        }
-
-        // Publishes are numbered in the room's turns and arrive in that order, so the first one
-        // past the view's is the end of those it showed.
-        if (watch.ShownUpTo is { } shown)
-        {
-            if (item.Sequence <= shown)
-                return;
-
-            watch.ShownUpTo = null;
-        }
 
         if (
             _sessionObserver is null

@@ -267,8 +267,16 @@ Grains may hold cached or in-memory state that will not reflect direct DB change
     a three-grain cycle through respect and mannequins). Any grain may await a tell, even while
     the presence is waiting on that grain.
   - **Flows** — entering and leaving a room, the session lifecycle. Not
-    interleaved; they await other grains; only handlers and the presence's own session drive
-    them. No grain awaits a flow.
+    interleaved; they await other grains; handlers and the presence's own session drive them,
+    and a room may *tell* one (`LogAndForget`) when the change starts in the room: a watch the
+    room ends (`UnwatchRoomAsync`), the line's turn of a spectator (`EnterQueuedRoomAsync`, which
+    then awaits the room for the avatar) or the line letting a waiter go
+    (`OnLeftRoomQueueAsync`). No grain awaits a flow.
+  - **A flow a room tells checks first that it is still wanted.** It runs after whatever the
+    presence was doing when the room told it, so the player may have moved on: the line's
+    `EnterQueuedRoomAsync` finds them no longer watching that room and gives the place back
+    (`IRoomGrain.LeaveQueueAsync`) instead of entering. The room, for its part, keeps the place
+    only for `RoomConfig.QueueHeldPlaceMs`, so a tell that is lost costs one place for that long.
   - A new presence method another grain will await is a tell. If it needs to ask something, it is
     a flow, and the grain that wanted it tells instead.
   - Interleaving is safe for a tell because it does its work in synchronous stretches: it

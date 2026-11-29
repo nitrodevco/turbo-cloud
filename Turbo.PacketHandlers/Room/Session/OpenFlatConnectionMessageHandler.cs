@@ -47,17 +47,21 @@ public class OpenFlatConnectionMessageHandler(
         if (message.RoomId <= 0)
             return;
 
-        var access = await _navigatorService
+        var exists = await _navigatorService
             .RoomExistsAsync(message.RoomId, ct)
-            .ConfigureAwait(false)
+            .ConfigureAwait(false);
+        var bypassDoor =
+            exists
+            && await _grainFactory
+                .PassesRoomDoorAsync(ctx.PlayerId, message.RoomId, ct)
+                .ConfigureAwait(false);
+        var access = exists
             ? await _roomService
                 .CheckRoomEntryAccessAsync(
                     ctx.PlayerId,
                     message.RoomId,
                     message.Password,
-                    bypassDoor: await _grainFactory
-                        .PassesRoomDoorAsync(ctx.PlayerId, message.RoomId, ct)
-                        .ConfigureAwait(false),
+                    bypassDoor,
                     ct
                 )
                 .ConfigureAwait(false)
@@ -75,6 +79,8 @@ public class OpenFlatConnectionMessageHandler(
                 ctx.PlayerId,
                 message.RoomId,
                 access,
+                message.Password,
+                bypassDoor,
                 ct
             )
             .ConfigureAwait(false);

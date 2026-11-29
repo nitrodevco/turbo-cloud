@@ -44,6 +44,7 @@ public abstract class RoomGrainComponent(RoomGrain roomGrain)
     protected RoomSecurityModule SecurityModule => _roomGrain.SecurityModule;
     protected RoomModerationModule ModerationModule => _roomGrain.ModerationModule;
     protected RoomEntryModule EntryModule => _roomGrain.EntryModule;
+    protected RoomQueueModule QueueModule => _roomGrain.QueueModule;
     protected RoomMapModule MapModule => _roomGrain.MapModule;
     protected RoomObjectModule ObjectModule => _roomGrain.ObjectModule;
     protected RoomAvatarModule AvatarModule => _roomGrain.AvatarModule;

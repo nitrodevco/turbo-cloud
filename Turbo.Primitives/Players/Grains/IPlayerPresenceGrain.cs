@@ -25,8 +25,9 @@ namespace Turbo.Primitives.Players.Grains;
 /// </item>
 /// <item>
 /// <b>Flows</b> — entering and leaving a room, the session lifecycle. Not
-/// interleaved, and they await other grains. Only handlers and this grain's own session drive
-/// them; no grain awaits one.
+/// interleaved, and they await other grains. Handlers and this grain's own session drive them,
+/// and a room may tell one when the change starts in the room (a watch it ends, its line's turn);
+/// no grain awaits one.
 /// </item>
 /// </list>
 /// A new method that another grain will await must be a tell.

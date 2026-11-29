@@ -8,4 +8,7 @@ public enum RoomEntryState
     None = 0,
     RingingDoorbell = 1,
     Approved = 2,
+
+    /// <summary>In the room's line for a place, blind or watching it as a spectator.</summary>
+    Queued = 3,
 }

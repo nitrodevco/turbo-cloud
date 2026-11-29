@@ -20,7 +20,8 @@ namespace Turbo.Rooms.Grains.Modules;
 
 /// <summary>
 /// Decides whether a player may enter the room (bans, capacity, door mode) and owns the doorbell
-/// queue: players waiting outside a locked door until someone with rights answers.
+/// queue: players waiting outside a locked door until someone with rights answers. The line of
+/// a full room is <see cref="RoomQueueModule"/>'s.
 /// </summary>
 public sealed class RoomEntryModule(
     RoomGrain roomGrain,
@@ -30,10 +31,15 @@ public sealed class RoomEntryModule(
 {
     private readonly IDbContextFactory<TurboDbContext> _dbCtxFactory = dbCtxFactory;
 
+    /// <param name="ignoreCapacity">
+    /// For a player of the room's line whose turn came: everything but the room being full is
+    /// asked (<see cref="RoomQueueModule.AdmitAsync"/>).
+    /// </param>
     public async Task<RoomEntryAccessType> CheckAccessAsync(
         PlayerId playerId,
         string? password,
-        bool bypassDoor
+        bool bypassDoor,
+        bool ignoreCapacity = false
     )
     {
         if (State.IsDeleting)
@@ -47,6 +53,10 @@ public sealed class RoomEntryModule(
         // sending them back to the doorbell would eject them from a room they legitimately
         // occupy. Bans still apply, so a ban placed while they are inside takes effect.
         var isReentering = State.AvatarsByPlayerId.ContainsKey(playerId);
+
+        // The line kept a place for them: the door was asked again when their turn came, so the
+        // place lets them past the full room and the door alike. Bans still apply.
+        var hasHeldPlace = QueueModule.HasHeldPlace(playerId);
 
         if (controllerLevel < RoomControllerType.Owner)
         {
@@ -66,26 +76,49 @@ public sealed class RoomEntryModule(
                 return RoomEntryAccessType.HiddenByBuildersClub;
 
             // Counted here, not asked of the room directory: the singleton only knows this
-            // room's head count because this room's players told it.
+            // room's head count because this room's players told it. The places the line holds
+            // count as taken. Full, a player the door would let in may wait in the line; one it
+            // would not is turned away as before, without being asked the door.
             if (
-                !isReentering
-                && snapshot.PlayersMax > 0
-                && State.AvatarsByPlayerId.Count >= snapshot.PlayersMax
+                !ignoreCapacity
+                && !isReentering
+                && !hasHeldPlace
+                && QueueModule.IsFull()
                 && !await SecurityModule.HasPermissionAsync(
                     playerId,
                     PermissionNodes.Room.ENTER_FULL
                 )
             )
-                return RoomEntryAccessType.Full;
+                return
+                    RoomConfig.QueueEnabled
+                    && await CheckDoorAsync(playerId, controllerLevel, password, bypassDoor)
+                        == RoomEntryAccessType.Allowed
+                    ? RoomEntryAccessType.Queue
+                    : RoomEntryAccessType.Full;
         }
 
+        if (isReentering || hasHeldPlace)
+            return RoomEntryAccessType.Allowed;
+
+        return await CheckDoorAsync(playerId, controllerLevel, password, bypassDoor);
+    }
+
+    /// <summary>Whether the door lets the player through: past it, the doorbell, the password, ...</summary>
+    private async Task<RoomEntryAccessType> CheckDoorAsync(
+        PlayerId playerId,
+        RoomControllerType controllerLevel,
+        string? password,
+        bool bypassDoor
+    )
+    {
         if (
-            isReentering
-            || bypassDoor
+            bypassDoor
             || controllerLevel >= RoomControllerType.Rights
             || await SecurityModule.HasPermissionAsync(playerId, PermissionNodes.Room.ENTER_LOCKED)
         )
             return RoomEntryAccessType.Allowed;
+
+        var snapshot = State.RoomSnapshot;
 
         return snapshot.DoorMode switch
         {

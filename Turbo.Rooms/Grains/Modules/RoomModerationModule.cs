@@ -332,10 +332,14 @@ public sealed class RoomModerationModule(
 
     /// <summary>
     /// Removes every avatar, the owner's and staff's too, and has the room unload when its turn
-    /// is over. Returns whose avatars were removed: their sessions are still to be closed.
+    /// is over. Returns whose avatars were removed: their sessions are still to be closed. The
+    /// room's line goes first, each waiter told the room closed, so no place the avatars leave
+    /// is given to it.
     /// </summary>
     public async Task<ImmutableArray<PlayerId>> RemoveEveryoneAndUnloadAsync(CancellationToken ct)
     {
+        QueueModule.SendEveryoneAway();
+
         var playerIds = AvatarModule.Players.Select(x => x.PlayerId).ToImmutableArray();
 
         foreach (var playerId in playerIds)
@@ -402,6 +406,9 @@ public sealed class RoomModerationModule(
 
         if (AvatarModule.TryGetPlayer(playerId, out _))
             await AvatarModule.RemoveAvatarFromPlayerAsync(ctx, playerId, ct);
+
+        // One who waits in the line for a place leaves it now, rather than when their turn comes.
+        await QueueModule.RefuseAsync(playerId, ct);
 
         return true;
     }

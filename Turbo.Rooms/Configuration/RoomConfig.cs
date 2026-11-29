@@ -74,6 +74,31 @@ public class RoomConfig
     public int RoomCheckMs { get; init; } = 300000;
     public int RoomDeactivationDelayMs { get; init; } = 1800000;
 
+    // A full room's line (RoomQueueModule): whoever the room would let in but for its being full
+    // waits there for a place, blind or watching the room as a spectator.
+
+    /// <summary>
+    /// Whether a full room lets the visitors it would otherwise let in wait in a line for a
+    /// place. Off, a full room turns them away, as it does anyone its door would not let in.
+    /// </summary>
+    public bool QueueEnabled { get; init; } = true;
+
+    /// <summary>The most players a room's line holds; the next is told the line is full.</summary>
+    public int QueueMaxLength { get; init; } = 50;
+
+    /// <summary>
+    /// The most players of a room's line who may watch it while they wait. A spectator takes no
+    /// place in the room and is not counted as one of its visitors.
+    /// </summary>
+    public int QueueMaxSpectators { get; init; } = 20;
+
+    /// <summary>
+    /// How long a freed place is kept for the player at the head of the line: a player waiting
+    /// blind is sent into the room and has this long to arrive, a spectator to walk in where they
+    /// stand. Unused, it passes to the next in line.
+    /// </summary>
+    public int QueueHeldPlaceMs { get; init; } = 30000;
+
     /// <summary>
     /// How long after a wired menu Reload or Rollback sends everyone out they are sent back in.
     /// Habbo forwards about two seconds after the close (official client capture, 2026-10-16:

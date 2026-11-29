@@ -288,6 +288,8 @@ public sealed class GamePolicyTests : IAsyncDisposable
             PLAYER,
             CLOSED_ROOM,
             RoomEntryAccessType.Allowed,
+            password: null,
+            bypassDoor: false,
             Ct
         );
 
@@ -311,6 +313,8 @@ public sealed class GamePolicyTests : IAsyncDisposable
             PLAYER,
             OPEN_ROOM,
             RoomEntryAccessType.Allowed,
+            password: null,
+            bypassDoor: false,
             Ct
         );
 
@@ -373,6 +377,8 @@ public sealed class GamePolicyTests : IAsyncDisposable
                 PLAYER,
                 CLOSED_ROOM,
                 RoomEntryAccessType.Allowed,
+                password: null,
+                bypassDoor: false,
                 Ct
             );
 
@@ -414,6 +420,8 @@ public sealed class GamePolicyTests : IAsyncDisposable
                 PLAYER,
                 CLOSED_ROOM,
                 RoomEntryAccessType.Allowed,
+                password: null,
+                bypassDoor: false,
                 Ct
             );
 

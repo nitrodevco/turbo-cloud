@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Messages.Outgoing.Room.Session;
 using Turbo.Primitives.Messages.Outgoing.Users;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Orleans;
@@ -12,6 +13,7 @@ using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Snapshots;
 using Turbo.Primitives.Players.Snapshots.Permissions;
 using Turbo.Primitives.Rooms.Enums;
+using Turbo.Primitives.Rooms.Events;
 using Turbo.Primitives.Rooms.Events.Player;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
@@ -33,6 +35,9 @@ public sealed partial class RoomGrain
         {
             var avatar = await AvatarModule.CreateAvatarFromPlayerAsync(ctx, snapshot, entry, ct);
 
+            // The place the line held for them, if it did, is theirs now.
+            var fromSpectating = await QueueModule.TakePlaceAsync(snapshot.PlayerId, ct);
+
             await PublishRoomEventAsync(
                 new PlayerEnterEvent
                 {
@@ -50,7 +55,19 @@ public sealed partial class RoomGrain
 
             await SendEntryStatusToOthersAsync(player, ct);
 
-            return tail;
+            if (!fromSpectating)
+                return tail;
+
+            // A spectator walks in where they stand (IPlayerPresenceGrain.EnterQueuedRoomAsync),
+            // not through IRoomService, which raises this for every other entry. The client
+            // leaves the spectator view first (RoomMessageHandler.onYouAreNotSpectator: the frame
+            // and the queue window go, the me menu and the chat input come), then is given its
+            // avatar as any entry gives it.
+            _eventSystem.PublishCommitted(
+                new RoomEnteredEvent { PlayerId = snapshot.PlayerId, RoomId = _state.RoomId }
+            );
+
+            return [new YouAreNotSpectatorMessageComposer { RoomId = _state.RoomId }, .. tail];
         }
         catch (Exception ex)
         {

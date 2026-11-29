@@ -527,9 +527,9 @@ public class RoomEntryPreparationTests
     /// <summary>
     /// The room's door for a player a plugin's linked pair sent to its other half's room
     /// (<see cref="RoomEntrySnapshot.ThroughLinkedPair"/>, checked by core): no doorbell and no
-    /// password, as for a teleporter's arrival, but a ban and a full room still refuse them. The
-    /// same entry without the pair (a plain forward carrying a plugin's data) still rings and
-    /// still asks.
+    /// password, as for a teleporter's arrival, but a ban and a full room still refuse them: a full
+    /// one lets them wait in its line, since its door would let them in. The same entry without
+    /// the pair (a plain forward carrying a plugin's data) still rings and still asks.
     /// </summary>
     [Theory]
     [InlineData(RoomDoorModeType.Locked, true, false, false, RoomEntryAccessType.Allowed)]
@@ -543,7 +543,7 @@ public class RoomEntryPreparationTests
         RoomEntryAccessType.InvalidPassword
     )]
     [InlineData(RoomDoorModeType.Locked, true, true, false, RoomEntryAccessType.Banned)]
-    [InlineData(RoomDoorModeType.Locked, true, false, true, RoomEntryAccessType.Full)]
+    [InlineData(RoomDoorModeType.Locked, true, false, true, RoomEntryAccessType.Queue)]
     public async Task A_linked_pairs_entry_passes_the_door_but_not_a_ban_or_a_full_room(
         RoomDoorModeType door,
         bool throughLinkedPair,

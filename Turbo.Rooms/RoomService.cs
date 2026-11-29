@@ -148,15 +148,18 @@ internal sealed partial class RoomService(
     /// <summary>
     /// OpenConnection is sent first so the client leaves the hotel view, then the decision is
     /// applied: banned → CantConnect + CloseConnection, full → CantConnect alone (the client quits on it
-    /// and its Quit closes the connection, as on Habbo), wrong or missing password →
-    /// GenericError + CloseConnection, locked → doorbell ring (FlatAccessDenied when nobody can
-    /// answer), allowed → the room is streamed.
+    /// and its Quit closes the connection, as on Habbo), full but otherwise open to them → the
+    /// room's line (RoomQueueStatus, or CantConnect with <c>queue_full</c>), wrong or missing
+    /// password → GenericError + CloseConnection, locked → doorbell ring (FlatAccessDenied when
+    /// nobody can answer), allowed → the room is streamed.
     /// </summary>
     public async Task OpenRoomForPlayerIdAsync(
         ActionContext ctx,
         PlayerId playerId,
         RoomId roomId,
         RoomEntryAccessType access,
+        string? password,
+        bool bypassDoor,
         CancellationToken ct
     )
     {
@@ -171,7 +174,7 @@ internal sealed partial class RoomService(
         await RoomTelemetry
             .MeasureAsync(RoomTelemetry.PREPARE_PLAYER, roomId, async () =>
             {
-                await LeavePendingDoorbellAsync(playerPresence, playerId, roomId, ct)
+                await LeavePendingEntryAsync(playerPresence, playerId, roomId, ct)
                     .ConfigureAwait(false);
                 await playerPresence.ClearActiveRoomAsync(ct).ConfigureAwait(false);
             })
@@ -212,6 +215,17 @@ internal sealed partial class RoomService(
                         ct,
                         closeConnection: false
                     )
+                    .ConfigureAwait(false);
+                return;
+
+            case RoomEntryAccessType.Queue:
+                if (
+                    !await PassesEntryPolicyAsync(playerPresence, playerId, roomId, false, ct)
+                        .ConfigureAwait(false)
+                )
+                    return;
+
+                await JoinQueueAsync(playerPresence, playerId, roomId, password, bypassDoor, ct)
                     .ConfigureAwait(false);
                 return;
 
@@ -485,12 +499,82 @@ internal sealed partial class RoomService(
 
         var playerPresence = _grainFactory.GetPlayerPresenceGrain(playerId);
 
-        await LeavePendingDoorbellAsync(playerPresence, playerId, RoomId.Invalid, ct)
+        await LeavePendingEntryAsync(playerPresence, playerId, RoomId.Invalid, ct)
             .ConfigureAwait(false);
         await playerPresence.ClearActiveRoomAsync(ct).ConfigureAwait(false);
 
         await _grainFactory
             .SendComposerToPlayerAsync(playerId, new CloseConnectionMessageComposer(), ct)
+            .ConfigureAwait(false);
+    }
+
+    public async Task ChangeQueueAsync(
+        PlayerId playerId,
+        RoomQueueTargetType target,
+        CancellationToken ct
+    )
+    {
+        if (playerId <= 0)
+            return;
+
+        var playerPresence = _grainFactory.GetPlayerPresenceGrain(playerId);
+        var pendingRoom = await playerPresence.GetPendingRoomAsync(ct).ConfigureAwait(false);
+
+        if (pendingRoom.State != RoomEntryState.Queued || pendingRoom.RoomId <= 0)
+            return;
+
+        if (
+            !await _grainFactory
+                .GetRoomGrain(pendingRoom.RoomId)
+                .ChangeQueueAsync(playerId, target, ct)
+                .ConfigureAwait(false)
+        )
+            return;
+
+        // A spectator's view opens with the player's chat styles as every entry does, then the
+        // room as they watch it, which the presence asks for once it holds the room's stream.
+        await playerPresence
+            .SendComposerAsync(await ChatStylesOfAsync(playerId, ct).ConfigureAwait(false), ct)
+            .ConfigureAwait(false);
+        await playerPresence.SpectateRoomAsync(pendingRoom.RoomId, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Puts the player in the line of a full room. The pending entry names the room first, so
+    /// whatever the room tells the presence of its line finds it; a full line is the line's own
+    /// error, which the client quits on, as on a full room.
+    /// </summary>
+    private async Task JoinQueueAsync(
+        IPlayerPresenceGrain playerPresence,
+        PlayerId playerId,
+        RoomId roomId,
+        string? password,
+        bool bypassDoor,
+        CancellationToken ct
+    )
+    {
+        await playerPresence
+            .SetPendingRoomAsync(roomId, RoomEntryState.Queued, ct)
+            .ConfigureAwait(false);
+
+        if (
+            await _grainFactory
+                .GetRoomGrain(roomId)
+                .JoinQueueAsync(playerId, password, bypassDoor, ct)
+                .ConfigureAwait(false)
+        )
+            return;
+
+        await RejectEntryAsync(
+                playerPresence,
+                new CantConnectMessageComposer
+                {
+                    ErrorType = RoomConnectionErrorType.EnterQueue,
+                    AdditionalInfo = RoomQueueCodes.QUEUE_FULL,
+                },
+                ct,
+                closeConnection: false
+            )
             .ConfigureAwait(false);
     }
 
@@ -540,10 +624,12 @@ internal sealed partial class RoomService(
     }
 
     /// <summary>
-    /// Drops the player from the doorbell queue of any room they are still waiting on, unless
-    /// that room is the one they are entering now.
+    /// Drops the player from the doorbell queue or the line of any room they are still waiting
+    /// on, unless that room is the one they are entering now: one that waits in a room's line
+    /// and asks for it again keeps their place. Clearing the pending entry ends a spectator's
+    /// watch.
     /// </summary>
-    private async Task LeavePendingDoorbellAsync(
+    private async Task LeavePendingEntryAsync(
         IPlayerPresenceGrain playerPresence,
         PlayerId playerId,
         RoomId exceptRoomId,
@@ -555,11 +641,12 @@ internal sealed partial class RoomService(
         if (pendingRoom.RoomId <= 0 || pendingRoom.RoomId == exceptRoomId)
             return;
 
+        var room = _grainFactory.GetRoomGrain(pendingRoom.RoomId);
+
         if (pendingRoom.State == RoomEntryState.RingingDoorbell)
-            await _grainFactory
-                .GetRoomGrain(pendingRoom.RoomId)
-                .RemoveDoorbellRingerAsync(playerId, ct)
-                .ConfigureAwait(false);
+            await room.RemoveDoorbellRingerAsync(playerId, ct).ConfigureAwait(false);
+        else if (pendingRoom.State == RoomEntryState.Queued)
+            await room.LeaveQueueAsync(playerId, ct).ConfigureAwait(false);
 
         await playerPresence.ClearPendingRoomAsync(ct).ConfigureAwait(false);
     }
@@ -660,35 +747,7 @@ internal sealed partial class RoomService(
         // The room as one batch to the player (RoomEntryComposers.RoomOf). The rest of the entry,
         // from the player's own avatar to the raid protection, comes from the room as it makes
         // the avatar (SetActiveRoomAsync).
-        var nftChatStyleIds = await _grainFactory
-            .GetPlayerSettingsGrain(ctx.PlayerId)
-            .GetOwnedNftChatStyleIdsAsync(ct)
-            .ConfigureAwait(false);
-
-        var purchasableChatStyleIds = await _grainFactory
-            .GetPlayerSettingsGrain(ctx.PlayerId)
-            .GetOwnedPurchasableChatStyleIdsAsync(ct)
-            .ConfigureAwait(false);
-
-        var composers = new List<IComposer>
-        {
-            // Habbo opens every entry with the player's NFT chat styles (an empty list for an account
-            // without any) right before RoomReady (hhus, 2026-10-13, 17 of 17 entries); the client
-            // offers an NFT bubble only to an owner it names (RoomChatInputView.hasNftChatStyle).
-            new UserNftChatStylesMessageComposer { ChatStyleIds = nftChatStyleIds },
-        };
-
-        // The purchasable styles the player owns, which the style selector offers only to an
-        // owner it was told of. Habbo never sent it to the recorded accounts, which own none (325
-        // official client captures), so it goes only to an owner: an entry of everyone else stays
-        // as recorded. Where Habbo sends it is unrecorded; with the NFT styles is inferred.
-        if (purchasableChatStyleIds is { Count: > 0 })
-            composers.Add(
-                new UserPurchasableChatStylesMessageComposer
-                {
-                    ChatStyleIds = purchasableChatStyleIds,
-                }
-            );
+        var composers = await ChatStylesOfAsync(ctx.PlayerId, ct).ConfigureAwait(false);
 
         composers.AddRange(RoomEntryComposers.RoomOf(roomId, view, _roomConfig));
 
@@ -711,6 +770,40 @@ internal sealed partial class RoomService(
             .GetPlayerRoomPollGrain(ctx.PlayerId)
             .OfferAsync(roomId, ct)
             .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// What every entry opens with, before RoomReady. Habbo opens every entry with the player's
+    /// NFT chat styles (an empty list for an account without any) right before RoomReady (hhus,
+    /// 2026-10-13, 17 of 17 entries); the client offers an NFT bubble only to an owner it names
+    /// (RoomChatInputView.hasNftChatStyle). Then the purchasable styles the player owns, which
+    /// the style selector offers only to an owner it was told of. Habbo never sent it to the
+    /// recorded accounts, which own none (325 official client captures), so it goes only to an
+    /// owner: an entry of everyone else stays as recorded. Where Habbo sends it is unrecorded;
+    /// with the NFT styles is inferred.
+    /// </summary>
+    private async Task<List<IComposer>> ChatStylesOfAsync(PlayerId playerId, CancellationToken ct)
+    {
+        var settings = _grainFactory.GetPlayerSettingsGrain(playerId);
+        var nftChatStyleIds = await settings.GetOwnedNftChatStyleIdsAsync(ct).ConfigureAwait(false);
+        var purchasableChatStyleIds = await settings
+            .GetOwnedPurchasableChatStyleIdsAsync(ct)
+            .ConfigureAwait(false);
+
+        List<IComposer> composers =
+        [
+            new UserNftChatStylesMessageComposer { ChatStyleIds = nftChatStyleIds },
+        ];
+
+        if (purchasableChatStyleIds is { Count: > 0 })
+            composers.Add(
+                new UserPurchasableChatStylesMessageComposer
+                {
+                    ChatStyleIds = purchasableChatStyleIds,
+                }
+            );
+
+        return composers;
     }
 
     public async Task ClickTileAsync(

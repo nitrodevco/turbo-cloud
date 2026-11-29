@@ -3,7 +3,6 @@
 - [Introduction](#introduction)
 - [How this was measured](#how-this-was-measured)
 - [1. Missing because the system behind them does not exist](#1-missing-because-the-system-behind-them-does-not-exist)
-    - [The room queue and spectators](#the-room-queue-and-spectators)
     - [Talent shows](#talent-shows)
     - [Chat styles granted in play](#chat-styles-granted-in-play)
     - [Rented furni](#rented-furni)
@@ -56,17 +55,6 @@ matter. On this pass it still lists, and none of these is a gap:
 
 Nothing here is a packet that wants writing. Each waits on a feature, and writing the packet
 alone would leave a handler that lies.
-
-### The room queue and spectators
-
-- `ChangeQueueComposer` — handler is a no-op.
-- `RoomQueueStatusMessage` — composer exists with no payload (flat id, then a list of
-  name/target pairs).
-- `YouAreSpectatorMessage` / `YouAreNotSpectatorMessage` — composers complete, never sent,
-  because nothing makes anyone a spectator.
-
-A full room turns visitors away today (`RoomEntryAccessType.Full`). A queue would hold them
-instead, and spectating would let them watch without a slot.
 
 ### Talent shows
 
@@ -206,6 +194,13 @@ Looked at in the same pass and left, with why, so it is not measured again for n
 
 Recorded so nobody goes looking:
 
+- **The room queue and spectators** ([The room queue and spectators](room-queue.md)). A full room
+  keeps a line of the visitors it would otherwise let in (`RoomQueueModule`): `RoomQueueStatus`
+  carries each waiter's place, `ChangeQueue` its target, and a waiter may watch the room as a
+  spectator (`YouAreSpectator`) and walk in where they stand when a place frees
+  (`YouAreNotSpectator`), or is forwarded in when waiting blind. Only the hotel's single lane `d`
+  is used: no HC lane (`c`) is kept, and the window's "back to the visitors' line" keeps a
+  spectator watching, since the client has no message that ends a watch without an avatar.
 - **Guilds** exist (`docs/groups.md`): group rooms, group rights and decoration, the guild furni
   menu and `FavoriteMembershipUpdate` all work.
 - **Staff rank reaches a room.** `RoomPlayerAvatar.IsModerator` comes from the player's

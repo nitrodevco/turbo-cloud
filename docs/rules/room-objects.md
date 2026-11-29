@@ -109,9 +109,9 @@ plugin authors.
   composers nitro-next constructs and the messages it listens to with the handlers that do
   something and the composers something sends. Its "stub" and "unsent" are heuristics, so read
   the file before acting on a line. What it still lists, and why, is kept in
-  [docs/room-gaps.md](../room-gaps.md): rented furni, the room queue and spectators, talent
-  shows, and `UseObject` and `BotSkillListUpdate`, whose composers are complete but which
-  nothing known causes. `SpecialRoomEffect` is sent by the `:roomeffect` room command.
+  [docs/room-gaps.md](../room-gaps.md): rented furni, talent shows, and `UseObject` and
+  `BotSkillListUpdate`, whose composers are complete but which nothing known causes.
+  `SpecialRoomEffect` is sent by the `:roomeffect` room command.
 - The configuration furni (`FurnitureConfigurationControlLogic`: the Invisible Furni
   Controller, the Handitem blocker and the `:chooser` disabler) each switch one flag of
   `ConfigurationItemStates`. The room is told whenever a switched-on one changes, arrives or
@@ -398,6 +398,14 @@ plugin authors.
   for a free tile and the wired place-furni refusal all read it; only the floor plan save reads
   the model's own door, to keep it. The spawn read the raw door and put players on a hole, or on
   0,0 for a door off the map, and each of the other five would have disagreed with it.
+- **A place a room frees goes to its line, from the one funnel every way out goes through.**
+  `RoomAvatarModule.RemoveAvatarFromPlayerAsync` ends with `RoomQueueModule.AdmitAsync`, so
+  leaving, the door tile, a kick, a ban, a wired kick and a session ending all hand the place on;
+  a held place running out or given back, and a raised visitor limit, call it too. Anything that
+  empties a room on purpose (`RemoveEveryoneAndUnloadAsync`, deletion) sends the line away
+  *first* (`SendEveryoneAway`), or the avatars it removes would give their places to the line it
+  is about to close. A held place counts as taken in every full check
+  (`RoomQueueModule.IsFull`), and a spectator in none: they are no visitor.
 - **Rejected room entry does not load room contents.** Activation hydrates the metadata, rights
   and bans needed for the access decision. Load map, furniture and NPC state only after an
   allowed decision, before clearing the player's current room; recheck access after loading

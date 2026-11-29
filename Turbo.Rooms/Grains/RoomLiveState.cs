@@ -66,6 +66,18 @@ internal sealed class RoomLiveState
     public Dictionary<PlayerId, DateTime> BannedUntilByPlayerId { get; } = [];
     public Dictionary<string, PlayerId> DoorbellRingersByName { get; } =
     [with(StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>
+    /// The room's line for a place, in arrival order: who it would let in but for its being full,
+    /// waiting blind or watching (<c>RoomQueueModule</c>).
+    /// </summary>
+    public List<RoomQueueEntry> Queue { get; } = [];
+
+    /// <summary>
+    /// The places kept for players whose turn came: each counts as taken for everyone else, and
+    /// lets its player past the full room and its door, until it runs out.
+    /// </summary>
+    public Dictionary<PlayerId, RoomHeldPlace> HeldPlaces { get; } = [];
     public bool IsRoomMuted { get; internal set; } = false;
 
     /// <summary>Set once deletion starts: no new entries, and hydration must not resurrect it.</summary>

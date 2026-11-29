@@ -243,6 +243,10 @@ public sealed partial class RoomGrain
 
         _state.IsDeleting = true;
 
+        // The line goes with the room, each waiter told it closed; only the visitors' sessions
+        // are the caller's to close.
+        QueueModule.SendEveryoneAway();
+
         return [.. _state.AvatarsByPlayerId.Keys];
     }
 
@@ -469,6 +473,10 @@ public sealed partial class RoomGrain
     )
     {
         _state.RoomSnapshot = next;
+
+        // A room that takes more visitors now has places for its line.
+        if (next.PlayersMax != current.PlayersMax)
+            await QueueModule.AdmitAsync(ct);
 
         await PublishToDirectoryAsync(ct);
 

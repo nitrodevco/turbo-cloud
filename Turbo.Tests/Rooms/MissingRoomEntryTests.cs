@@ -123,6 +123,8 @@ public sealed class MissingRoomEntryTests
             PLAYER,
             MISSING,
             RoomEntryAccessType.NotFound,
+            password: null,
+            bypassDoor: false,
             Ct
         );
 
