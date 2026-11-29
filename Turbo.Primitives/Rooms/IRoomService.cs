@@ -34,9 +34,9 @@ public partial interface IRoomService
     /// <summary>
     /// Acts on an access decision from <see cref="CheckRoomEntryAccessAsync"/>: opens the
     /// connection, then either streams the room, rings the doorbell, puts the player in the line
-    /// of a full room, or reports the rejection. <paramref name="password"/> and
-    /// <paramref name="bypassDoor"/> are what the decision was asked with: the line asks them
-    /// again when the player's turn comes.
+    /// of a full room, or reports the rejection. <paramref name="password"/> is the one the
+    /// decision was asked with: the line asks it again when the player's turn comes, with the way
+    /// they came to the door.
     /// </summary>
     public Task OpenRoomForPlayerIdAsync(
         ActionContext ctx,
@@ -44,7 +44,6 @@ public partial interface IRoomService
         RoomId roomId,
         RoomEntryAccessType access,
         string? password,
-        bool bypassDoor,
         CancellationToken ct
     );
 

@@ -151,7 +151,6 @@ public sealed class FriendsOnlyDoorTests
             1,
             RoomEntryAccessType.FriendsOnly,
             password: null,
-            bypassDoor: false,
             Ct
         );
 

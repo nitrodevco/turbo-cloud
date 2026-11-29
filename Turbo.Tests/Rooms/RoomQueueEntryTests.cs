@@ -31,6 +31,13 @@ public sealed class RoomQueueEntryTests
     private static readonly RoomId FULL_ROOM = 5;
     private static readonly RoomId OTHER_ROOM = 6;
 
+    private static readonly RoomEntrySnapshot TELEPORTED = new()
+    {
+        Method = RoomEntryMethodType.Teleport,
+        TeleportId = 77,
+        SourceRoomId = 9,
+    };
+
     private readonly Fakes _fakes = new();
     private readonly IRoomService _rooms;
 
@@ -54,7 +61,10 @@ public sealed class RoomQueueEntryTests
     [Fact]
     public async Task A_full_room_opens_the_connection_and_puts_the_player_in_its_line()
     {
-        await OpenAsync(FULL_ROOM, RoomEntryAccessType.Queue, password: "secret", bypassDoor: true);
+        // They came through a teleporter, whose entry the presence holds for this room.
+        _fakes.Handlers["GetPendingRoomEntryAsync"] = _ => Task.FromResult(TELEPORTED);
+
+        await OpenAsync(FULL_ROOM, RoomEntryAccessType.Queue, password: "secret");
 
         _fakes
             .Sent()
@@ -68,7 +78,9 @@ public sealed class RoomQueueEntryTests
         pending.Args[0].Should().Be(FULL_ROOM);
         pending.Args[1].Should().Be(RoomEntryState.Queued);
         Convert.ToInt64(join.Key).Should().Be(FULL_ROOM.Value);
-        join.Args.Take(3).Should().Equal((Turbo.Primitives.Players.PlayerId)PLAYER, "secret", true);
+        join.Args.Take(3)
+            .Should()
+            .Equal((Turbo.Primitives.Players.PlayerId)PLAYER, "secret", TELEPORTED);
         _fakes
             .Log.Calls.ToList()
             .IndexOf(pending)
@@ -122,6 +134,68 @@ public sealed class RoomQueueEntryTests
         // Turned away from it, too: leaving the line comes first, whatever the other room says.
         await OpenAsync(OTHER_ROOM, RoomEntryAccessType.Banned);
         LeftLineOf().Should().Equal(FULL_ROOM.Value);
+    }
+
+    [Theory]
+    [InlineData(RoomEntryAccessType.Full)]
+    [InlineData(RoomEntryAccessType.Banned)]
+    [InlineData(RoomEntryAccessType.HiddenByBuildersClub)]
+    public async Task Turned_away_from_the_room_they_wait_for_they_leave_its_line(
+        RoomEntryAccessType access
+    )
+    {
+        // Through a teleporter they could wait; from the navigator its door now shuts them out.
+        WaitsIn(FULL_ROOM);
+
+        await OpenAsync(FULL_ROOM, access);
+
+        LeftLineOf()
+            .Should()
+            .Equal(
+                [FULL_ROOM.Value],
+                "a wait their client no longer knows of would send them in later"
+            );
+    }
+
+    [Fact]
+    public async Task A_player_reloading_their_room_has_their_place_held_before_their_avatar_leaves()
+    {
+        var view = await new WiredRoom(8, 8).Harness.Room.GetEntryViewAsync(PLAYER, Ct);
+
+        _fakes.Handlers["GetEntryViewAsync"] = _ => Task.FromResult(view);
+
+        await OpenAsync(FULL_ROOM, RoomEntryAccessType.Allowed);
+
+        var calls = _fakes.Log.Calls.ToList();
+        var hold = calls.Single(x => x.Method == nameof(IRoomGrain.HoldPlaceForReentryAsync));
+        var leave = calls.First(x => x.Method == nameof(IPlayerPresenceGrain.ClearActiveRoomAsync));
+
+        Convert.ToInt64(hold.Key).Should().Be(FULL_ROOM.Value);
+        calls.IndexOf(hold).Should().BeLessThan(calls.IndexOf(leave));
+
+        await OpenAsync(OTHER_ROOM, RoomEntryAccessType.Queue);
+        _fakes
+            .Log.Of(nameof(IRoomGrain.HoldPlaceForReentryAsync))
+            .Should()
+            .ContainSingle("only a player let in walks in again");
+    }
+
+    [Fact]
+    public async Task A_doorbell_answered_late_leaves_the_ringers_wait_for_another_room_alone()
+    {
+        // The ringer went to wait in another room's line while the doorbell rang.
+        _fakes.Handlers["AnswerDoorbellAsync"] = _ =>
+            Task.FromResult<Turbo.Primitives.Players.PlayerId?>(PLAYER);
+        WaitsIn(OTHER_ROOM);
+
+        await _rooms.AnswerDoorbellAsync(
+            ActionContext.CreateForPlayer(1, FULL_ROOM),
+            "ringer",
+            accepted: true,
+            Ct
+        );
+
+        _fakes.Log.Of(nameof(IPlayerPresenceGrain.ClearPendingRoomAsync)).Should().BeEmpty();
     }
 
     [Fact]
@@ -216,19 +290,13 @@ public sealed class RoomQueueEntryTests
                 new RoomPendingSnapshot { RoomId = roomId, State = RoomEntryState.Queued }
             );
 
-    private Task OpenAsync(
-        RoomId roomId,
-        RoomEntryAccessType access,
-        string? password = null,
-        bool bypassDoor = false
-    ) =>
+    private Task OpenAsync(RoomId roomId, RoomEntryAccessType access, string? password = null) =>
         _rooms.OpenRoomForPlayerIdAsync(
             ActionContext.CreateForPlayer(PLAYER, -1),
             PLAYER,
             roomId,
             access,
             password,
-            bypassDoor,
             Ct
         );
 

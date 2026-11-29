@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -19,10 +18,11 @@ namespace Turbo.Rooms.Grains.Modules;
 /// blind or watching the room as a spectator (at most <see cref="Configuration.RoomConfig.QueueMaxSpectators"/>),
 /// and is told where they stand (<see cref="RoomQueueStatusMessageComposer"/>) on joining, on every
 /// change and whenever the line moves. A freed place goes to the head of the line and is held for
-/// them (<see cref="Configuration.RoomConfig.QueueHeldPlaceMs"/>): a blind waiter is forwarded
-/// into the room and comes in through its door, a spectator walks in where they stand. Their
-/// presences are told, never awaited: a presence awaits this room to make the avatar. Nothing is
-/// persisted; the line goes with the room.
+/// them (<see cref="Configuration.RoomConfig.QueueHeldPlaceMs"/>), and they arrive the way they
+/// came to the door (the entry they were forwarded with): a blind waiter is forwarded into the
+/// room, a spectator walks in where they stand. Their presences are told, never awaited: a
+/// presence awaits this room to make the avatar. Nothing is persisted; the line goes with the
+/// room.
 /// </summary>
 public sealed class RoomQueueModule(RoomGrain roomGrain) : RoomGrainComponent(roomGrain)
 {
@@ -50,22 +50,66 @@ public sealed class RoomQueueModule(RoomGrain roomGrain) : RoomGrainComponent(ro
     public bool HasHeldPlace(PlayerId playerId) =>
         State.HeldPlaces.TryGetValue(playerId, out var place) && place.ExpiresAtMs > NowMs();
 
+    /// <summary>Whether the player watches the room from its line.</summary>
+    public bool IsSpectating(PlayerId playerId) => Find(playerId) is { IsSpectating: true };
+
     /// <summary>
-    /// Whether the player watches the room from its line, or is about to walk in from watching
-    /// it (their turn came while their view of it was on its way).
+    /// Whether the place held for the player is one they walk into from watching the room, and
+    /// the way they came to its door. False once it was taken from them (a ban, the room closing)
+    /// or ran out.
     /// </summary>
-    public bool IsSpectating(PlayerId playerId) =>
-        Find(playerId) is { IsSpectating: true }
-        || (State.HeldPlaces.TryGetValue(playerId, out var place) && place.FromSpectating);
+    public bool WalksInFromSpectating(PlayerId playerId, out RoomEntrySnapshot entry)
+    {
+        entry = RoomEntrySnapshot.Default;
+
+        if (
+            !State.HeldPlaces.TryGetValue(playerId, out var place)
+            || !place.FromSpectating
+            || place.ExpiresAtMs <= NowMs()
+        )
+            return false;
+
+        entry = place.Entry;
+
+        return true;
+    }
+
+    /// <summary>
+    /// The player stands here and is about to walk in again (a reload, a forward to this room).
+    /// In a full room their place is held through the moment their avatar is gone, so the line,
+    /// or anyone at the door, is not given the place they come straight back to.
+    /// </summary>
+    public void HoldForReentry(PlayerId playerId)
+    {
+        if (!State.AvatarsByPlayerId.ContainsKey(playerId) || !IsFull())
+            return;
+
+        State.HeldPlaces[playerId] = new(
+            NowMs() + RoomConfig.QueueHeldPlaceMs,
+            RoomEntrySnapshot.Default,
+            FromSpectating: false
+        );
+    }
 
     /// <inheritdoc cref="Primitives.Rooms.Grains.IRoomGrain.JoinQueueAsync"/>
     public async Task<bool> JoinAsync(
         PlayerId playerId,
         string? password,
-        bool bypassDoor,
+        RoomEntrySnapshot arrival,
         CancellationToken ct
     )
     {
+        // Their turn came while their client asked for the room again: the place is theirs, and
+        // they are sent in for it, through the door, since the client that asks again shows
+        // nothing it watched.
+        if (State.HeldPlaces.TryGetValue(playerId, out var held) && held.ExpiresAtMs > NowMs())
+        {
+            State.HeldPlaces[playerId] = held with { FromSpectating = false };
+            Forward(playerId, held.Entry);
+
+            return true;
+        }
+
         var entry = Find(playerId);
 
         if (entry is null)
@@ -78,10 +122,10 @@ public sealed class RoomQueueModule(RoomGrain roomGrain) : RoomGrainComponent(ro
         }
 
         entry.Password = password;
-        entry.BypassDoor = bypassDoor;
+        entry.Arrival = arrival;
         entry.IsSpectating = false;
 
-        await SendStatusAsync(entry, State.Queue.IndexOf(entry), ct);
+        SendStatus(entry, State.Queue.IndexOf(entry));
 
         // A place freed while they were on their way to the door, and nobody else waits for it.
         await AdmitAsync(ct);
@@ -90,11 +134,7 @@ public sealed class RoomQueueModule(RoomGrain roomGrain) : RoomGrainComponent(ro
     }
 
     /// <inheritdoc cref="Primitives.Rooms.Grains.IRoomGrain.ChangeQueueAsync"/>
-    public async Task<bool> ChangeAsync(
-        PlayerId playerId,
-        RoomQueueTargetType target,
-        CancellationToken ct
-    )
+    public bool Change(PlayerId playerId, RoomQueueTargetType target)
     {
         var index = IndexOf(playerId);
 
@@ -106,22 +146,19 @@ public sealed class RoomQueueModule(RoomGrain roomGrain) : RoomGrainComponent(ro
 
         switch (target)
         {
-            case RoomQueueTargetType.Spectator when !entry.IsSpectating:
-                // No place to watch from: they keep waiting blind, and are told so. Never a
-                // CantConnect, which the client answers by leaving the line.
-                if (SpectatorCount() >= RoomConfig.QueueMaxSpectators)
-                    break;
-
-                entry.IsSpectating = true;
-
-                // Where they stand comes with the room, after it (GetSpectatorView).
+            // Asked only: the place is taken in the turn that shows them the room
+            // (StartSpectating), once their presence holds the room's stream, so their turn never
+            // finds them half way between waiting blind and watching.
+            case RoomQueueTargetType.Spectator when !entry.IsSpectating && HasSpectatorPlace():
                 return true;
 
+            // No place to watch from: they keep waiting blind, and are told so. Never a
+            // CantConnect, which the client answers by leaving the line.
+            case RoomQueueTargetType.Spectator:
             // The window offers a spectator only "back to the visitors' line", and the client has
             // no message that ends a watch without giving them an avatar: they keep watching, in
             // the same place.
             case RoomQueueTargetType.Visitor:
-            case RoomQueueTargetType.Spectator:
                 break;
 
             default:
@@ -135,49 +172,58 @@ public sealed class RoomQueueModule(RoomGrain roomGrain) : RoomGrainComponent(ro
         }
 
         // The client closed the window on the press and opens it again only with this.
-        await SendStatusAsync(entry, index, ct);
+        SendStatus(entry, index);
 
         return false;
+    }
+
+    /// <summary>
+    /// Takes a spectator's place for a player waiting blind, if one is still free: true when
+    /// they watch the room from now on. Otherwise they are told again where they stand.
+    /// </summary>
+    public bool StartSpectating(PlayerId playerId)
+    {
+        var index = IndexOf(playerId);
+
+        if (index < 0)
+            return false;
+
+        var entry = State.Queue[index];
+
+        if (entry.IsSpectating)
+            return true;
+
+        if (!HasSpectatorPlace())
+        {
+            SendStatus(entry, index);
+
+            return false;
+        }
+
+        entry.IsSpectating = true;
+
+        return true;
     }
 
     /// <inheritdoc cref="Primitives.Rooms.Grains.IRoomGrain.LeaveQueueAsync"/>
     public async Task LeaveAsync(PlayerId playerId, CancellationToken ct)
     {
-        if (State.HeldPlaces.Remove(playerId))
-        {
-            await AdmitAsync(ct);
-
-            return;
-        }
-
-        var index = IndexOf(playerId);
-
-        if (index < 0)
+        if (!Remove(playerId))
             return;
 
-        State.Queue.RemoveAt(index);
-
-        await SendStatusesAsync(index, ct);
+        await AdmitAsync(ct);
     }
 
     /// <summary>
     /// The player walks in: out of the line if they still were in it, and the place held for
-    /// them is theirs now. True when they walk in from watching the room, where they stand.
+    /// them is theirs now. One whose held place was only on the way to it frees nothing, so a
+    /// place the line can have now (a reload held one) goes to it.
     /// </summary>
-    public async Task<bool> TakePlaceAsync(PlayerId playerId, CancellationToken ct)
+    public async Task TakePlaceAsync(PlayerId playerId, CancellationToken ct)
     {
-        var fromSpectating =
-            State.HeldPlaces.Remove(playerId, out var place) && place.FromSpectating;
-        var index = IndexOf(playerId);
+        Remove(playerId);
 
-        if (index >= 0)
-        {
-            State.Queue.RemoveAt(index);
-
-            await SendStatusesAsync(index, ct);
-        }
-
-        return fromSpectating;
+        await AdmitAsync(ct);
     }
 
     /// <summary>
@@ -185,6 +231,7 @@ public sealed class RoomQueueModule(RoomGrain roomGrain) : RoomGrainComponent(ro
     /// takes more visitors): the head of the line gets it, as many as there are places. Each is
     /// asked the door again first; one it no longer lets in leaves the line, told so. The place
     /// is held for them; a spectator is told to walk in, anyone else is forwarded into the room.
+    /// At most the whole line is asked, once each.
     /// </summary>
     public async Task AdmitAsync(CancellationToken ct)
     {
@@ -206,6 +253,7 @@ public sealed class RoomQueueModule(RoomGrain roomGrain) : RoomGrainComponent(ro
 
             State.HeldPlaces[entry.PlayerId] = new(
                 NowMs() + RoomConfig.QueueHeldPlaceMs,
+                entry.Arrival,
                 entry.IsSpectating
             );
 
@@ -224,22 +272,11 @@ public sealed class RoomQueueModule(RoomGrain roomGrain) : RoomGrainComponent(ro
                         _roomGrain.RoomId
                     );
             else
-                GrainFactory
-                    .ForwardPlayerToRoomAsync(
-                        entry.PlayerId,
-                        _roomGrain.RoomId,
-                        CancellationToken.None
-                    )
-                    .LogAndForget(
-                        Logger,
-                        "forward player {PlayerId} from the line into room {RoomId}",
-                        entry.PlayerId,
-                        _roomGrain.RoomId
-                    );
+                Forward(entry.PlayerId, entry.Arrival);
         }
 
         if (moved)
-            await SendStatusesAsync(0, ct);
+            SendStatuses(0);
     }
 
     /// <summary>
@@ -269,28 +306,31 @@ public sealed class RoomQueueModule(RoomGrain roomGrain) : RoomGrainComponent(ro
     }
 
     /// <summary>
-    /// Takes a player the room no longer lets in (banned) out of the line, or their held place
+    /// Takes a player the room no longer lets in (banned) out of the line and their held place
     /// away, told so, and gives the place to the next.
     /// </summary>
     public async Task RefuseAsync(PlayerId playerId, CancellationToken ct)
     {
-        if (State.HeldPlaces.Remove(playerId))
-        {
-            TellLeft(playerId, refused: true);
-            await AdmitAsync(ct);
-
-            return;
-        }
-
-        var index = IndexOf(playerId);
-
-        if (index < 0)
+        if (!Remove(playerId))
             return;
 
-        State.Queue.RemoveAt(index);
         TellLeft(playerId, refused: true);
 
-        await SendStatusesAsync(index, ct);
+        await AdmitAsync(ct);
+    }
+
+    /// <summary>
+    /// Takes the player out of the line and their held place away, told the room closed: their
+    /// walk in could not be made.
+    /// </summary>
+    public async Task SendAwayAsync(PlayerId playerId, CancellationToken ct)
+    {
+        if (!Remove(playerId))
+            return;
+
+        TellLeft(playerId, refused: false);
+
+        await AdmitAsync(ct);
     }
 
     /// <summary>
@@ -352,19 +392,59 @@ public sealed class RoomQueueModule(RoomGrain roomGrain) : RoomGrainComponent(ro
             ],
         };
 
-    private Task SendStatusAsync(RoomQueueEntry entry, int ahead, CancellationToken ct) =>
-        GrainFactory.SendComposerToPlayerAsync(entry.PlayerId, StatusOf(entry, ahead), ct);
+    /// <summary>
+    /// Tells the player where they stand. Told, not awaited: a status that is lost is replaced by
+    /// the next, and the room's turn (the tick among them) never waits on a presence.
+    /// </summary>
+    private void SendStatus(RoomQueueEntry entry, int ahead) =>
+        GrainFactory
+            .SendComposerToPlayerAsync(
+                entry.PlayerId,
+                StatusOf(entry, ahead),
+                CancellationToken.None
+            )
+            .LogAndForget(
+                Logger,
+                "tell player {PlayerId} their place in the line of room {RoomId}",
+                entry.PlayerId,
+                _roomGrain.RoomId
+            );
 
     /// <summary>Everyone from <paramref name="fromIndex"/> back moved up: each is told where they stand now.</summary>
-    private Task SendStatusesAsync(int fromIndex, CancellationToken ct)
+    private void SendStatuses(int fromIndex)
     {
-        List<Task> sends = [];
-
         for (var i = fromIndex; i < State.Queue.Count; i++)
-            sends.Add(SendStatusAsync(State.Queue[i], i, ct));
-
-        return Task.WhenAll(sends);
+            SendStatus(State.Queue[i], i);
     }
+
+    /// <summary>
+    /// Takes the player out of the line, telling those behind them, and their held place away.
+    /// False when they were in neither.
+    /// </summary>
+    private bool Remove(PlayerId playerId)
+    {
+        var held = State.HeldPlaces.Remove(playerId);
+        var index = IndexOf(playerId);
+
+        if (index < 0)
+            return held;
+
+        State.Queue.RemoveAt(index);
+        SendStatuses(index);
+
+        return true;
+    }
+
+    /// <summary>Sends the player into the room for their place, the way they came to its door.</summary>
+    private void Forward(PlayerId playerId, RoomEntrySnapshot arrival) =>
+        GrainFactory
+            .ForwardPlayerToRoomAsync(playerId, _roomGrain.RoomId, arrival, CancellationToken.None)
+            .LogAndForget(
+                Logger,
+                "forward player {PlayerId} from the line into room {RoomId}",
+                playerId,
+                _roomGrain.RoomId
+            );
 
     /// <summary>
     /// Whether the room still lets the player in now their turn has come: the same entry checks,
@@ -378,7 +458,7 @@ public sealed class RoomQueueModule(RoomGrain roomGrain) : RoomGrainComponent(ro
             return await EntryModule.CheckAccessAsync(
                     entry.PlayerId,
                     entry.Password,
-                    entry.BypassDoor,
+                    entry.Arrival.PassesDoor,
                     ignoreCapacity: true
                 ) == RoomEntryAccessType.Allowed;
         }
@@ -410,7 +490,14 @@ public sealed class RoomQueueModule(RoomGrain roomGrain) : RoomGrainComponent(ro
                 _roomGrain.RoomId
             );
 
-    private int SpectatorCount() => State.Queue.Count(x => x.IsSpectating);
+    /// <summary>
+    /// Whether one more may watch: the line's spectators and those walking in from watching, who
+    /// watch until their avatar is made, count.
+    /// </summary>
+    private bool HasSpectatorPlace() =>
+        State.Queue.Count(x => x.IsSpectating)
+            + State.HeldPlaces.Values.Count(x => x.FromSpectating)
+        < RoomConfig.QueueMaxSpectators;
 
     private RoomQueueEntry? Find(PlayerId playerId) =>
         State.Queue.FirstOrDefault(x => x.PlayerId == playerId);

@@ -42,13 +42,16 @@ as the room is loaded; nothing of it is stored.
   each of those waits. It is sent when they join, after each press of the window's change button,
   and to everyone behind whenever the line moves. With `QueueMaxSpectators` at 0 only the visitors'
   set is sent, and there is nothing to change to.
-- **Watching.** The window's "Change to spectator view" (`ChangeQueue` 1) takes a spectator place
-  when one of the room's `QueueMaxSpectators` is free. The player is sent their chat styles, then
-  `YouAreSpectator` ahead of the room, then the room as an entry draws it with its room info
-  (`RoomEntryInfo`, the event card), then their place in the line; from then on the room's packets
-  reach them as they reach anyone in it. The client builds the room without the me menu, the chat
-  input and the avatar info, frames it, and ignores tile clicks. With no place free they keep
-  waiting blind and are sent their place again: never a `CantConnect`, which would end their wait.
+- **Watching.** The window's "Change to spectator view" (`ChangeQueue` 1) watches the room when
+  one of its `QueueMaxSpectators` places is free (those walking in from watching still take one).
+  The player is sent their chat styles, then `YouAreSpectator` ahead of the room, then the room
+  as an entry draws it with its room info (`RoomEntryInfo`, the event card), then their place in
+  the line; from then on the room's packets reach them as they reach anyone in it. The place is
+  taken in the room's turn that takes that view, once their presence holds the room's stream, so
+  a turn that comes as they press finds them still waiting blind and forwards them in, rather than
+  finding them half way. The client builds the room without the me menu, the chat input and the
+  avatar info, frames it, and ignores tile clicks. With no place free they keep waiting blind and
+  are sent their place again: never a `CantConnect`, which would end their wait.
 - **Back to the visitors' line.** Pressed while watching, the window sends `ChangeQueue` 2. The
   client has no message that ends a spectator's watch without giving them an avatar, so they keep
   watching, in the same place, and are sent their place again.
@@ -67,19 +70,32 @@ as the room is loaded; nothing of it is stored.
 - The place is **held** for them for `QueueHeldPlaceMs`: it counts as taken for everyone else and
   lets its player past the full room and the door (bans still apply). Unused, it runs out, the
   player is told the room closed, and the place passes on.
+- They arrive **the way they came to the door**: the entry their forward carried (a teleporter's
+  far half, a plugin's linked pair and its data for the arrival policies) is kept with them in
+  the line and sent with them at their turn.
 - **A blind waiter** is forwarded into the room (`RoomForward`), and the client asks for it again:
-  the held place opens it for them.
+  the held place opens it for them. One whose client asks for the room again just as their turn
+  comes is sent in for their place, not put in the line a second time.
 - **A spectator** walks in where they stand: `YouAreNotSpectator` (the client takes the frame and
   the queue window away and gives them the me menu and the chat input), then their own avatar and
-  the rest of an entry, from the stream they already watch the room through. The entry is a room
-  entry like any (`RoomEnteredEvent`, the room's poll).
+  the rest of an entry, from the stream they already watch the room through. The room asks for the
+  held place in the same turn it makes the avatar: banned, sent away or out of time since it told
+  them, they stay out, as it told them. The entry is a room entry like any (`RoomEnteredEvent`,
+  raised once, the room's poll); a spectator whose client asks for the room again instead enters
+  as anyone does.
+- **A reload of a full room** (asking again for the room one stands in, a forward to it) holds the
+  place the player comes straight back to before their avatar leaves, so the line is not given
+  it in between and the room never ends a visitor over.
 
 ## Leaving the line
 
 - Quit (the window's exit and close buttons both send it), entering another room (following a
   forward included), the session ending and a new login each take the player out of the line and
   free their spectator place; everyone behind is sent their new place. Asking for the room they
-  wait for again keeps their place, waiting blind: their client dropped what it showed.
+  wait for again keeps their place, waiting blind (their client dropped what it showed), when
+  they wait in it again or walk in; turned away from it this time (a door that shuts them out
+  from where they ask now, a ban, the room hidden), they leave it, or their turn would send them
+  in later for a wait their client no longer knows of.
 - A room that unloads, is deleted, or is cleared for a floor plan or wired reload sends its line
   away as it sends its visitors: `CloseConnection`. Nobody in the line is given a place the
   visitors leave then. A room with a line, or a held place, does not unload on its own.
@@ -111,16 +127,20 @@ Under `Turbo:Rooms` (`RoomConfig`):
   each waiter their place. The player's presence keeps which room they wait for (the pending
   entry, `RoomEntryState.Queued`) and, for a spectator, the room's stream
   (`PlayerPresenceGrain.Queue`). A spectator's first view is a watch's view
-  (`IRoomGrain.GetSpectatorViewAsync`, sharing the watch's first-view gate), so nothing the room
-  publishes while it is taken is lost or shown twice.
+  (`IRoomGrain.StartSpectatingAsync`, which takes the spectator place in the same turn, sharing
+  the watch's first-view gate), so nothing the room publishes while it is taken is lost or shown
+  twice.
 - `RoomService` puts a player in the line (`OpenRoomForPlayerIdAsync` with `Queue`), takes them
   out (`LeavePendingEntryAsync`, as it takes a doorbell ringer out) and answers the change button
   (`ChangeQueueAsync`), which starts a spectator's watch through the presence.
 - A place frees inside the room's turn, which the presence of whoever left may be waiting on, so
   the room never awaits a waiter's presence: it tells it (`EnterQueuedRoomAsync`,
   `OnLeftRoomQueueAsync`, the forward). The spectator's presence then makes the entry itself and
-  awaits the room for the avatar, and the room adds `YouAreNotSpectator` ahead of the entry it
-  returns.
+  awaits the room for the avatar (`IRoomGrain.WalkInFromLineAsync`), which the room makes only if
+  the place is still theirs, adding `YouAreNotSpectator` ahead of the entry it returns; only then
+  does the presence take the room as its own.
+- A reload holds its place (`IRoomGrain.HoldPlaceForReentryAsync`, asked by `RoomService` for
+  every entry it lets in, a no-op unless the player stands there and the room is full).
 
 ## Evidence
 

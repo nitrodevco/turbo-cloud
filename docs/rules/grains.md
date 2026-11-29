@@ -272,11 +272,21 @@ Grains may hold cached or in-memory state that will not reflect direct DB change
     room ends (`UnwatchRoomAsync`), the line's turn of a spectator (`EnterQueuedRoomAsync`, which
     then awaits the room for the avatar) or the line letting a waiter go
     (`OnLeftRoomQueueAsync`). No grain awaits a flow.
-  - **A flow a room tells checks first that it is still wanted.** It runs after whatever the
-    presence was doing when the room told it, so the player may have moved on: the line's
-    `EnterQueuedRoomAsync` finds them no longer watching that room and gives the place back
-    (`IRoomGrain.LeaveQueueAsync`) instead of entering. The room, for its part, keeps the place
-    only for `RoomConfig.QueueHeldPlaceMs`, so a tell that is lost costs one place for that long.
+  - **A flow a room tells checks first that it is still wanted, and the room decides again.**
+    It runs after whatever the presence was doing when the room told it, so the player may have
+    moved on: the line's `EnterQueuedRoomAsync` finds them no longer waiting for that room and
+    gives the place back (`IRoomGrain.LeaveQueueAsync`) instead of entering. And the room may
+    have changed its mind in between (a ban, the room closing, the place running out), so what
+    the flow then asks of the room is decided there in one turn: `WalkInFromLineAsync` asks for
+    the held place in the turn that makes the avatar, and answers null with no avatar made. A
+    check the presence made first would leave the window between its check and the room's act.
+    The room keeps the place only for `RoomConfig.QueueHeldPlaceMs`, so a tell that is lost
+    costs one place for that long.
+  - **State two grains must agree on changes in the grain that acts on it last.** The window's
+    spectator button only asks the room whether a place is free (`ChangeQueueAsync`); the place
+    is taken in `StartSpectatingAsync`, the call that hands the presence its view, once the
+    presence has marked itself watching. Taken on the button, a turn that came before the
+    presence's watch began found a spectator the presence did not know of.
   - A new presence method another grain will await is a tell. If it needs to ask something, it is
     a flow, and the grain that wanted it tells instead.
   - Interleaving is safe for a tell because it does its work in synchronous stretches: it

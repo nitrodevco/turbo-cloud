@@ -405,7 +405,10 @@ plugin authors.
   empties a room on purpose (`RemoveEveryoneAndUnloadAsync`, deletion) sends the line away
   *first* (`SendEveryoneAway`), or the avatars it removes would give their places to the line it
   is about to close. A held place counts as taken in every full check
-  (`RoomQueueModule.IsFull`), and a spectator in none: they are no visitor.
+  (`RoomQueueModule.IsFull`), and a spectator in none: they are no visitor. A reload of a full
+  room is a leave and an entry of one avatar, so the place is held for the reloader first
+  (`IRoomGrain.HoldPlaceForReentryAsync`, from `RoomService`), or the leave hands it to the line
+  and the re-entry, which no capacity check stops, puts the room one over.
 - **Rejected room entry does not load room contents.** Activation hydrates the metadata, rights
   and bans needed for the access decision. Load map, furniture and NPC state only after an
   allowed decision, before clearing the player's current room; recheck access after loading

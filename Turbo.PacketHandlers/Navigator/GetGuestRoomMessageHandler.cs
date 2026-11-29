@@ -130,7 +130,6 @@ public class GetGuestRoomMessageHandler(
                     message.RoomId,
                     access,
                     password: null,
-                    bypassDoor,
                     ct
                 )
                 .ConfigureAwait(false);

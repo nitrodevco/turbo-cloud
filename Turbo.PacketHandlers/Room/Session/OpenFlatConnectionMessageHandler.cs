@@ -80,7 +80,6 @@ public class OpenFlatConnectionMessageHandler(
                 message.RoomId,
                 access,
                 message.Password,
-                bypassDoor,
                 ct
             )
             .ConfigureAwait(false);

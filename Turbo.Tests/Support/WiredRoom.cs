@@ -1,5 +1,7 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans;
+using Turbo.Database.Context;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Figures;
 using Turbo.Primitives.Furniture.Enums;
@@ -40,10 +42,18 @@ public sealed class WiredRoom
         RoomConfig? roomConfig = null,
         ManualTimeProvider? clock = null,
         bool avatarContexts = false,
-        RoomModelSnapshot? model = null
+        RoomModelSnapshot? model = null,
+        IDbContextFactory<TurboDbContext>? db = null
     )
     {
-        Harness = new LiveRoomHarness(width, height, roomConfig, clock: clock, model: model);
+        Harness = new LiveRoomHarness(
+            width,
+            height,
+            roomConfig,
+            clock: clock,
+            model: model,
+            db: db
+        );
         Harness.State.IsRightsLoaded = true;
         // The test stands the furni itself: there are none to read (RoomLoads reads them).
         Harness.State.IsFurniLoaded = true;

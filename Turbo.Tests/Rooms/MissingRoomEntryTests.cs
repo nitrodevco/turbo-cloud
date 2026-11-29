@@ -124,7 +124,6 @@ public sealed class MissingRoomEntryTests
             MISSING,
             RoomEntryAccessType.NotFound,
             password: null,
-            bypassDoor: false,
             Ct
         );
 

@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Orleans.Streams;
+using Turbo.Primitives.Action;
 using Turbo.Primitives.Messages.Outgoing.Room.Session;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Orleans;
@@ -29,22 +30,21 @@ internal sealed partial class PlayerPresenceGrain
         if (!IsQueuedIn(roomId) || _state.Spectating?.RoomId == roomId)
             return;
 
-        // Gone, or on their way elsewhere since the room gave them the place: it goes back.
+        // Gone since the room said a place was free: they leave its line.
         if (_sessionObserver is null)
         {
-            await LetGoOfQueuedRoomAsync(roomId, ct);
+            await LeaveRoomQueueAsync(ct);
 
             return;
         }
-
-        await EndSpectatingAsync();
 
         // A plugin's watch of the same room would bring its packets twice.
         await EndWatchAsync(roomId, releaseHold: true);
 
         var spectated = new SpectatedRoom(roomId);
 
-        // In place before the subscription, so the room's first publish finds it.
+        // In place before the subscription, so the room's first publish finds it, and before the
+        // room takes the place, so the walk in the room may tell next finds them watching.
         _state.Spectating = spectated;
 
         RoomWatchView? view;
@@ -57,8 +57,9 @@ internal sealed partial class PlayerPresenceGrain
             spectated.Subscription = await stream.SubscribeAsync(this);
 
             // Asked once the subscription is in place, so every publish after the ones the view
-            // shows reaches the spectator; those that arrive meanwhile wait for it.
-            view = await _grainFactory.GetRoomGrain(roomId).GetSpectatorViewAsync(PlayerId, ct);
+            // shows reaches the spectator; those that arrive meanwhile wait for it. The room takes
+            // the place in the turn it takes the view.
+            view = await _grainFactory.GetRoomGrain(roomId).StartSpectatingAsync(PlayerId, ct);
         }
         catch (Exception ex)
         {
@@ -70,8 +71,8 @@ internal sealed partial class PlayerPresenceGrain
             );
 
             // The client closed its queue window on the press: it is told the room closed instead.
-            await LeaveQueuedRoomAsync(roomId, refused: false, ct);
             await LetGoOfQueuedRoomAsync(roomId, ct);
+            await LeaveQueuedRoomAsync(roomId, refused: false, ct);
 
             return;
         }
@@ -80,7 +81,8 @@ internal sealed partial class PlayerPresenceGrain
         if (!ReferenceEquals(_state.Spectating, spectated))
             return;
 
-        // The room no longer has them watching: they left its line meanwhile.
+        // No place left to watch from (the room told them where they stand), or no longer in
+        // its line: they wait blind, or not at all.
         if (view is null)
         {
             await EndSpectatingAsync();
@@ -99,19 +101,66 @@ internal sealed partial class PlayerPresenceGrain
 
     public async Task EnterQueuedRoomAsync(RoomId roomId, PlayerId ownerId, CancellationToken ct)
     {
-        // Moved on since the room gave them the place: it goes to the next in its line, and a
-        // session still waiting for this room is told it closed.
-        if (_sessionObserver is null || _state.Spectating?.RoomId != roomId || !IsQueuedIn(roomId))
+        if (
+            _sessionObserver is not null
+            && _state.Spectating?.RoomId == roomId
+            && IsQueuedIn(roomId)
+        )
         {
-            await LeaveQueuedRoomAsync(roomId, refused: false, ct);
-            await LetGoOfQueuedRoomAsync(roomId, ct);
+            await WalkInFromLineAsync(roomId, ownerId, ct);
 
             return;
         }
 
-        // The stream they watched the room through goes on as their room's (SetActiveRoomAsync),
-        // and the room makes their avatar and sends YouAreNotSpectator ahead of it.
-        await SetActiveRoomAsync(roomId, ownerId, ct);
+        // Asking for this room again since (their client dropped what it watched): the line
+        // sends them in for the place, or their entry takes it.
+        if (_state.PendingRoomId == roomId)
+            return;
+
+        // Moved on to another room, or none: the place goes to the next in the line.
+        await LetGoOfQueuedRoomAsync(roomId, ct);
+    }
+
+    /// <summary>
+    /// The spectator walks in where they stand: the room makes their avatar, if the place is
+    /// still theirs, and only then are they in it, through the stream they watched it by, so
+    /// nothing it publishes meanwhile is missed. A place gone by now leaves them as they are:
+    /// the room that took it told them so.
+    /// </summary>
+    private async Task WalkInFromLineAsync(RoomId roomId, PlayerId ownerId, CancellationToken ct)
+    {
+        var playerSnapshot = await _grainFactory
+            .GetPlayerGrain(_state.PlayerId)
+            .GetSummaryAsync(ct);
+
+        var walkedIn = await RoomTelemetry.MeasureAsync(RoomTelemetry.AVATAR, roomId, () =>
+            _grainFactory
+                .GetRoomGrain(roomId)
+                .WalkInFromLineAsync(
+                    ActionContext.CreateForPlayer(_state.PlayerId, roomId),
+                    playerSnapshot,
+                    ct
+                )
+        );
+
+        if (walkedIn is not { } entryTail)
+            return;
+
+        // From here to the room being theirs nothing awaits, so the stream is never without a
+        // room to bring its packets for.
+        var stream = TakeSpectatedStream(roomId);
+
+        await ClearPendingRoomAsync(ct);
+
+        var visits = BeginActiveRoomAsync(roomId, ownerId, ct);
+
+        _roomOutboundSub = stream ?? await SubscribeToRoomAsync(roomId);
+
+        // YouAreNotSpectator, then their own avatar and the rest of an entry.
+        await SendComposerAsync(entryTail, ct);
+        await visits;
+
+        RefreshBadgesRank();
 
         // Last, as for any entry (RoomService.EnterRoomAsync): the client takes a poll offer only
         // for the room session it has.

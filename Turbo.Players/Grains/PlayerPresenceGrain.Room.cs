@@ -73,58 +73,25 @@ internal sealed partial class PlayerPresenceGrain
 
         await ClearActiveRoomAsync(ct);
 
+        // Ends a watch from a room's line too: an entry this way is a new room session of the
+        // client's, whatever it watched before (a spectator's walk in keeps its stream:
+        // WalkInFromLineAsync).
+        await ClearPendingRoomAsync(ct);
+
         // A room the player watched they now get as anyone in it does, not twice.
         await EndWatchAsync(roomId, releaseHold: true);
-
-        // A room they spectated from its line: the stream that showed it them goes on as their
-        // room's, so nothing it publishes meanwhile is missed. Taken before the pending entry is
-        // cleared, which would end it.
-        var spectated = TakeSpectatedStream(roomId);
-
-        await ClearPendingRoomAsync(ct);
 
         // Admission has succeeded. The distinct visit, the directory, the room stream and the
         // player's summary do not depend on each other, so they are asked together; all of them
         // are in place before the room makes the avatar. The owner comes from the room that
         // admitted the player, so an entry never reads the room back from the database.
-        var visit =
-            ownerId > 0 && ownerId != _state.PlayerId
-                ? RecordRoomVisitAsync(roomId, ct)
-                : Task.CompletedTask;
-
-        _state.ActiveRoomId = roomId;
-        _state.ActiveRoomSinceUtc = DateTime.UtcNow;
-        OnActiveRoomChanged();
-
-        var directory = _grainFactory
-            .GetRoomDirectoryGrain()
-            .AddPlayerToRoomAsync(_state.PlayerId, roomId, ct);
-
-        _grainFactory
-            .GetPlayerNavigatorGrain(_state.PlayerId)
-            .RecordRoomVisitAsync(roomId, CancellationToken.None)
-            .LogAndForget(
-                _logger,
-                "record visit of player {PlayerId} to room {RoomId}",
-                _state.PlayerId,
-                roomId
-            );
-
-        var stream = GetRoomStream(roomId);
-
-        var subscribe = spectated is not null
-            ? Task.FromResult(spectated)
-            : RoomTelemetry.MeasureAsync(RoomTelemetry.SUBSCRIBE, roomId, async () =>
-            {
-                await PurgeStaleSubscriptionsAsync(stream, roomId);
-                return await stream.SubscribeAsync(this);
-            });
-
+        var visits = BeginActiveRoomAsync(roomId, ownerId, ct);
+        var subscribe = SubscribeToRoomAsync(roomId);
         var summary = RoomTelemetry.MeasureAsync(RoomTelemetry.PLAYER_SUMMARY, roomId, () =>
             _grainFactory.GetPlayerGrain(_state.PlayerId).GetSummaryAsync(ct)
         );
 
-        await Task.WhenAll(visit, directory, subscribe, summary);
+        await Task.WhenAll(visits, subscribe, summary);
 
         _roomOutboundSub = await subscribe;
         var playerSnapshot = await summary;
@@ -150,14 +117,64 @@ internal sealed partial class PlayerPresenceGrain
         // (the avatar's first UserUpdate among it), so the entry ends in Habbo's order.
         await SendComposerAsync(entryTail, ct);
 
-        // A rank moves when other players get badges too, so entering a room is when it is
-        // looked at again. Told, not awaited: the presence never awaits the badge grain. A rank
-        // that did change comes back as OnBadgesRankChangedAsync, now that the avatar exists.
+        RefreshBadgesRank();
+    }
+
+    /// <summary>
+    /// The player is in <paramref name="roomId"/> from now on: the session is told with its next
+    /// flush, and the room's directory, the navigator's history and the distinct visit to another
+    /// player's room are recorded. Returns what is awaited of that (the directory, the visit).
+    /// </summary>
+    private Task BeginActiveRoomAsync(RoomId roomId, PlayerId ownerId, CancellationToken ct)
+    {
+        var visit =
+            ownerId > 0 && ownerId != _state.PlayerId
+                ? RecordRoomVisitAsync(roomId, ct)
+                : Task.CompletedTask;
+
+        _state.ActiveRoomId = roomId;
+        _state.ActiveRoomSinceUtc = DateTime.UtcNow;
+        OnActiveRoomChanged();
+
+        var directory = _grainFactory
+            .GetRoomDirectoryGrain()
+            .AddPlayerToRoomAsync(_state.PlayerId, roomId, ct);
+
+        _grainFactory
+            .GetPlayerNavigatorGrain(_state.PlayerId)
+            .RecordRoomVisitAsync(roomId, CancellationToken.None)
+            .LogAndForget(
+                _logger,
+                "record visit of player {PlayerId} to room {RoomId}",
+                _state.PlayerId,
+                roomId
+            );
+
+        return Task.WhenAll(visit, directory);
+    }
+
+    /// <summary>The room's stream, subscribed once any this activation did not make are let go.</summary>
+    private Task<StreamSubscriptionHandle<RoomOutboundSnapshot>> SubscribeToRoomAsync(
+        RoomId roomId
+    ) => RoomTelemetry.MeasureAsync(RoomTelemetry.SUBSCRIBE, roomId, async () =>
+        {
+            var stream = GetRoomStream(roomId);
+
+            await PurgeStaleSubscriptionsAsync(stream, roomId);
+
+            return await stream.SubscribeAsync(this);
+        });
+
+    /// <summary>
+    /// A rank moves when other players get badges too, so entering a room is when it is looked
+    /// at again. Told, not awaited: the presence never awaits the badge grain. A rank that did
+    /// change comes back as OnBadgesRankChangedAsync, now that the avatar exists.
+    /// </summary>
+    private void RefreshBadgesRank() =>
         _grainFactory
             .GetPlayerBadgeGrain(_state.PlayerId)
             .RefreshBadgesRankAsync(CancellationToken.None)
             .LogAndForget(_logger, "refresh the badges rank of player {PlayerId}", _state.PlayerId);
-    }
 
     /// <summary>
     /// Persists the distinct visit to another player's room. A failed write is logged and never

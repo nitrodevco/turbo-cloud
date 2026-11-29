@@ -5,7 +5,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Turbo.Primitives.Action;
-using Turbo.Primitives.Messages.Outgoing.Room.Session;
 using Turbo.Primitives.Messages.Outgoing.Users;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Orleans;
@@ -13,7 +12,6 @@ using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Snapshots;
 using Turbo.Primitives.Players.Snapshots.Permissions;
 using Turbo.Primitives.Rooms.Enums;
-using Turbo.Primitives.Rooms.Events;
 using Turbo.Primitives.Rooms.Events.Player;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
@@ -33,41 +31,7 @@ public sealed partial class RoomGrain
     {
         try
         {
-            var avatar = await AvatarModule.CreateAvatarFromPlayerAsync(ctx, snapshot, entry, ct);
-
-            // The place the line held for them, if it did, is theirs now.
-            var fromSpectating = await QueueModule.TakePlaceAsync(snapshot.PlayerId, ct);
-
-            await PublishRoomEventAsync(
-                new PlayerEnterEvent
-                {
-                    RoomId = _state.RoomId,
-                    CausedBy = ctx,
-                    PlayerId = snapshot.PlayerId,
-                },
-                ct
-            );
-
-            if (avatar is not IRoomPlayer player)
-                return [];
-
-            var tail = await BuildEntryTailAsync(player, ct);
-
-            await SendEntryStatusToOthersAsync(player, ct);
-
-            if (!fromSpectating)
-                return tail;
-
-            // A spectator walks in where they stand (IPlayerPresenceGrain.EnterQueuedRoomAsync),
-            // not through IRoomService, which raises this for every other entry. The client
-            // leaves the spectator view first (RoomMessageHandler.onYouAreNotSpectator: the frame
-            // and the queue window go, the me menu and the chat input come), then is given its
-            // avatar as any entry gives it.
-            _eventSystem.PublishCommitted(
-                new RoomEnteredEvent { PlayerId = snapshot.PlayerId, RoomId = _state.RoomId }
-            );
-
-            return [new YouAreNotSpectatorMessageComposer { RoomId = _state.RoomId }, .. tail];
+            return await EnterAsync(ctx, snapshot, entry, ct);
         }
         catch (Exception ex)
         {
@@ -80,6 +44,43 @@ public sealed partial class RoomGrain
 
             return [];
         }
+    }
+
+    /// <summary>
+    /// Makes the player's avatar and the rest of their entry: what every way in shares, an entry
+    /// through <c>IRoomService</c> and a spectator walking in from the line
+    /// (<see cref="WalkInFromLineAsync"/>) alike.
+    /// </summary>
+    private async Task<ImmutableArray<IComposer>> EnterAsync(
+        ActionContext ctx,
+        PlayerSummarySnapshot snapshot,
+        RoomEntrySnapshot entry,
+        CancellationToken ct
+    )
+    {
+        var avatar = await AvatarModule.CreateAvatarFromPlayerAsync(ctx, snapshot, entry, ct);
+
+        // The place the line held for them, if it did, is theirs now.
+        await QueueModule.TakePlaceAsync(snapshot.PlayerId, ct);
+
+        await PublishRoomEventAsync(
+            new PlayerEnterEvent
+            {
+                RoomId = _state.RoomId,
+                CausedBy = ctx,
+                PlayerId = snapshot.PlayerId,
+            },
+            ct
+        );
+
+        if (avatar is not IRoomPlayer player)
+            return [];
+
+        var tail = await BuildEntryTailAsync(player, ct);
+
+        await SendEntryStatusToOthersAsync(player, ct);
+
+        return tail;
     }
 
     public Task<RoomAvatarPositionSnapshot?> GetAvatarPositionAsync(

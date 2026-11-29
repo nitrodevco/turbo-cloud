@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Runtime;
@@ -57,30 +58,48 @@ public sealed class PresenceRoomQueueTests
 
             return Task.FromResult<StreamSubscriptionHandle<RoomOutboundSnapshot>>(handle);
         };
-        fakes.Handlers[nameof(IRoomGrain.GetSpectatorViewAsync)] = _ =>
+        fakes.Handlers[nameof(IRoomGrain.StartSpectatingAsync)] = _ =>
             Task.FromResult<RoomWatchView?>(
                 new RoomWatchView { Sequence = _published, Composers = [] }
             );
+        // The room lets them walk in: the rest of their entry, YouAreNotSpectator first.
+        fakes.Handlers[nameof(IRoomGrain.WalkInFromLineAsync)] = _ =>
+            Task.FromResult<ImmutableArray<IComposer>?>([_walkedIn]);
     }
+
+    // What the room answers a walk in with.
+    private readonly IComposer _walkedIn = new YouAreNotSpectatorMessageComposer { RoomId = ROOM };
 
     [Fact]
     public Task A_spectator_is_shown_the_room_then_only_what_it_published_after_and_stays_outside_it() =>
         SessionHarness.InTurns(async () =>
         {
             var key = await LogInAsync();
-            IComposer[] view = [Core(), Core()];
+            var view = Core();
+            var shown = Core();
+            var after = Core();
             var next = Core();
 
             await QueueAsync();
-            // A publish the view already shows is still on its way when the view arrives.
-            ViewIs(_published + 1, view);
+
+            // The room changes as the watch starts: a publish the view shows and one after it
+            // reach the presence while the view is on its way.
+            _hotel.Fakes.Handlers[nameof(IRoomGrain.StartSpectatingAsync)] = _ => TakeViewAsync();
+
+            async Task<RoomWatchView?> TakeViewAsync()
+            {
+                await PublishAsync(shown);
+                var taken = new RoomWatchView { Sequence = _published, Composers = [view] };
+                await PublishAsync(after);
+
+                return taken;
+            }
 
             await _hotel.PresenceGrain.SpectateRoomAsync(ROOM, Ct);
-            await PublishAsync(Core());
             await PublishAsync(next);
             await _hotel.WhenPresenceIdleAsync();
 
-            _hotel.Received(key).Should().Equal([.. view, next], ReferenceEquals);
+            _hotel.Received(key).Should().Equal([view, after, next], ReferenceEquals);
             (await _hotel.PresenceGrain.GetActiveRoomAsync(Ct)).RoomId.Value.Should().Be(-1);
             _hotel.Fakes.Log.Of("AddPlayerToRoomAsync").Should().BeEmpty("they are no visitor");
         });
@@ -98,10 +117,8 @@ public sealed class PresenceRoomQueueTests
             _subscriptions.Should().ContainSingle("the stream they watched through goes on");
             _subscriptions[0].Unsubscribed.Should().BeFalse();
             (await _hotel.PresenceGrain.GetActiveRoomAsync(Ct)).RoomId.Should().Be(ROOM);
-            _hotel
-                .Fakes.Log.Of(nameof(IRoomGrain.CreateAvatarFromPlayerAsync))
-                .Should()
-                .ContainSingle();
+            _hotel.Fakes.Log.Of(nameof(IRoomGrain.WalkInFromLineAsync)).Should().ContainSingle();
+            _hotel.Fakes.Log.Of("AddPlayerToRoomAsync").Should().ContainSingle();
             (await _hotel.PresenceGrain.GetPendingRoomAsync(Ct))
                 .State.Should()
                 .Be(RoomEntryState.None);
@@ -110,7 +127,46 @@ public sealed class PresenceRoomQueueTests
 
             await PublishAsync(inside);
             await _hotel.WhenPresenceIdleAsync();
-            _hotel.Received(key).Should().Contain(inside);
+            _hotel.Received(key).Should().ContainInOrder(_walkedIn, inside);
+        });
+
+    [Fact]
+    public Task A_walk_in_the_room_turns_down_leaves_them_outside_as_they_were() =>
+        SessionHarness.InTurns(async () =>
+        {
+            var key = await LogInAsync();
+
+            await QueueAsync();
+            await _hotel.PresenceGrain.SpectateRoomAsync(ROOM, Ct);
+
+            // Banned, or the room closing, between the room telling them and their coming back:
+            // the room that took the place tells them so itself.
+            _hotel.Fakes.Handlers[nameof(IRoomGrain.WalkInFromLineAsync)] = _ =>
+                Task.FromResult<ImmutableArray<IComposer>?>(null);
+
+            await _hotel.PresenceGrain.EnterQueuedRoomAsync(ROOM, OWNER, Ct);
+            await _hotel.WhenPresenceIdleAsync();
+
+            (await _hotel.PresenceGrain.GetActiveRoomAsync(Ct)).RoomId.Value.Should().Be(-1);
+            _hotel.Fakes.Log.Of("AddPlayerToRoomAsync").Should().BeEmpty();
+            _hotel.Received(key).Should().BeEmpty();
+        });
+
+    [Fact]
+    public Task A_walk_in_told_as_they_ask_for_the_room_again_is_left_to_the_room() =>
+        SessionHarness.InTurns(async () =>
+        {
+            var key = await LogInAsync();
+
+            // Waiting for the room, but not watching it (their client asked for it again, or the
+            // place came before the room was shown them).
+            await QueueAsync();
+            await _hotel.PresenceGrain.EnterQueuedRoomAsync(ROOM, OWNER, Ct);
+            await _hotel.WhenPresenceIdleAsync();
+
+            LeftQueueOf().Should().BeEmpty("the place is theirs: the line sends them in for it");
+            _hotel.Fakes.Log.Of(nameof(IRoomGrain.WalkInFromLineAsync)).Should().BeEmpty();
+            _hotel.Received(key).Should().BeEmpty();
         });
 
     [Fact]
@@ -218,12 +274,6 @@ public sealed class PresenceRoomQueueTests
                 Sequence = ++_published,
             }
         );
-
-    private void ViewIs(long sequence, params IComposer[] composers) =>
-        _hotel.Fakes.Handlers[nameof(IRoomGrain.GetSpectatorViewAsync)] = _ =>
-            Task.FromResult<RoomWatchView?>(
-                new RoomWatchView { Sequence = sequence, Composers = [.. composers] }
-            );
 
     private IEnumerable<RoomId> LeftQueueOf() =>
         _hotel

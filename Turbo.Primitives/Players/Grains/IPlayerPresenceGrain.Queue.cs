@@ -14,16 +14,18 @@ public partial interface IPlayerPresenceGrain
 {
     /// <summary>
     /// Starts the player's watch of the room whose line they wait in, as its spectator: its
-    /// stream first, then its view (<c>IRoomGrain.GetSpectatorViewAsync</c>), then only the
-    /// publishes after that view. Driven by <c>IRoomService</c> once the room gave them a
-    /// spectator's place.
+    /// stream first, then the place and its view (<c>IRoomGrain.StartSpectatingAsync</c>), then
+    /// only the publishes after that view. Driven by <c>IRoomService</c> once the room said a
+    /// spectator's place is free; with none left by then, they keep waiting blind.
     /// </summary>
     public Task SpectateRoomAsync(RoomId roomId, CancellationToken ct);
 
     /// <summary>
     /// The room the player watches from its line gave them a place: they walk in where they
-    /// stand, the stream they watched it through becoming their room's. Told by the room, never
-    /// awaited: it calls the room back to make the avatar.
+    /// stand (<c>IRoomGrain.WalkInFromLineAsync</c>, which the room answers only while the place
+    /// is still theirs), the stream they watched it through becoming their room's. One asking
+    /// for the room again meanwhile is left to that entry; one who moved on gives the place back.
+    /// Told by the room, never awaited: it calls the room back to make the avatar.
     /// </summary>
     public Task EnterQueuedRoomAsync(RoomId roomId, PlayerId ownerId, CancellationToken ct);
 

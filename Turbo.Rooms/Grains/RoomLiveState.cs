@@ -74,8 +74,9 @@ internal sealed class RoomLiveState
     public List<RoomQueueEntry> Queue { get; } = [];
 
     /// <summary>
-    /// The places kept for players whose turn came: each counts as taken for everyone else, and
-    /// lets its player past the full room and its door, until it runs out.
+    /// The places kept for players whose turn came, or who walk in again (a reload of a full
+    /// room): each counts as taken for everyone else, and lets its player past the full room and
+    /// its door, until it runs out.
     /// </summary>
     public Dictionary<PlayerId, RoomHeldPlace> HeldPlaces { get; } = [];
     public bool IsRoomMuted { get; internal set; } = false;

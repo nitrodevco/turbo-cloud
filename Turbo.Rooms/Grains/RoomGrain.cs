@@ -367,7 +367,7 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
             await TimerSystem.ProcessTimersAsync(now, ct);
 
             // Dormant or not: a place held for the line that ran out goes to the next in it.
-            await QueueModule.ExpireHeldPlacesAsync(now, ct);
+            await ExpireHeldPlacesAsync(now, ct);
 
             // A floor switch flipping on its timer, or furni a roller moved, fire their stacks
             // in this tick too.
@@ -386,6 +386,27 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
 
             // Always re-arm: a failed tick must not stop the room.
             RearmTickTimer();
+        }
+    }
+
+    /// <summary>
+    /// The line's part of the tick, kept to itself: a failure (an access check that throws past
+    /// its own guard) is logged, and the rest of the tick (wired, tiles, persistence, unloading)
+    /// still runs. It asks the door of at most the whole line, once each.
+    /// </summary>
+    private async Task ExpireHeldPlacesAsync(long now, CancellationToken ct)
+    {
+        try
+        {
+            await QueueModule.ExpireHeldPlacesAsync(now, ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Room {RoomId} failed to give the line's run out places on",
+                _state.RoomId
+            );
         }
     }
 

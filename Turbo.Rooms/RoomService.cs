@@ -159,7 +159,6 @@ internal sealed partial class RoomService(
         RoomId roomId,
         RoomEntryAccessType access,
         string? password,
-        bool bypassDoor,
         CancellationToken ct
     )
     {
@@ -167,14 +166,19 @@ internal sealed partial class RoomService(
             return;
 
         var playerPresence = _grainFactory.GetPlayerPresenceGrain(playerId);
+        var room = _grainFactory.GetRoomGrain(roomId);
 
         // Re-entering the room the player is already in is a full reload, not a no-op: by the time
         // this arrives the client has already torn its room view down and is waiting for the entry
-        // sequence. Returning early here leaves it on a black screen forever.
+        // sequence. Returning early here leaves it on a black screen forever. A full room holds the
+        // place they come straight back to, or the avatar leaving would give it to the line.
+        if (access == RoomEntryAccessType.Allowed)
+            await room.HoldPlaceForReentryAsync(playerId, ct).ConfigureAwait(false);
+
         await RoomTelemetry
             .MeasureAsync(RoomTelemetry.PREPARE_PLAYER, roomId, async () =>
             {
-                await LeavePendingEntryAsync(playerPresence, playerId, roomId, ct)
+                await LeavePendingEntryAsync(playerPresence, playerId, roomId, access, ct)
                     .ConfigureAwait(false);
                 await playerPresence.ClearActiveRoomAsync(ct).ConfigureAwait(false);
             })
@@ -187,8 +191,6 @@ internal sealed partial class RoomService(
                 ct
             )
             .ConfigureAwait(false);
-
-        var room = _grainFactory.GetRoomGrain(roomId);
 
         switch (access)
         {
@@ -225,7 +227,7 @@ internal sealed partial class RoomService(
                 )
                     return;
 
-                await JoinQueueAsync(playerPresence, playerId, roomId, password, bypassDoor, ct)
+                await JoinQueueAsync(playerPresence, playerId, room, roomId, password, ct)
                     .ConfigureAwait(false);
                 return;
 
@@ -313,7 +315,13 @@ internal sealed partial class RoomService(
                     !await PassesEntryPolicyAsync(playerPresence, playerId, roomId, false, ct)
                         .ConfigureAwait(false)
                 )
+                {
+                    // Not back in after all: the place held for them (a reload, their turn in the
+                    // line) goes to the next now rather than when it runs out.
+                    await room.LeaveQueueAsync(playerId, ct).ConfigureAwait(false);
+
                     return;
+                }
 
                 await playerPresence
                     .SetPendingRoomAsync(roomId, RoomEntryState.Approved, ct)
@@ -434,14 +442,17 @@ internal sealed partial class RoomService(
         var ringerPresence = _grainFactory.GetPlayerPresenceGrain(ringerId.Value);
         var pendingRoom = await ringerPresence.GetPendingRoomAsync(ct).ConfigureAwait(false);
 
-        // The ringer moved on (entered elsewhere, quit, or disconnected) while waiting.
+        // The ringer moved on (entered elsewhere, quit, or disconnected) while waiting. Only a
+        // pending entry of this room is theirs to clear: one of another room (its doorbell, its
+        // line) is that room's, which still holds them.
         if (
             pendingRoom.RoomId != ctx.RoomId
             || pendingRoom.State != RoomEntryState.RingingDoorbell
             || !await ringerPresence.HasActiveSessionAsync(ct).ConfigureAwait(false)
         )
         {
-            await ringerPresence.ClearPendingRoomAsync(ct).ConfigureAwait(false);
+            if (pendingRoom.RoomId == ctx.RoomId)
+                await ringerPresence.ClearPendingRoomAsync(ct).ConfigureAwait(false);
 
             return;
         }
@@ -499,7 +510,7 @@ internal sealed partial class RoomService(
 
         var playerPresence = _grainFactory.GetPlayerPresenceGrain(playerId);
 
-        await LeavePendingEntryAsync(playerPresence, playerId, RoomId.Invalid, ct)
+        await LeavePendingEntryAsync(playerPresence, playerId, RoomId.Invalid, null, ct)
             .ConfigureAwait(false);
         await playerPresence.ClearActiveRoomAsync(ct).ConfigureAwait(false);
 
@@ -540,29 +551,30 @@ internal sealed partial class RoomService(
     }
 
     /// <summary>
-    /// Puts the player in the line of a full room. The pending entry names the room first, so
-    /// whatever the room tells the presence of its line finds it; a full line is the line's own
-    /// error, which the client quits on, as on a full room.
+    /// Puts the player in the line of a full room, with the way they came to its door (the
+    /// entry a teleporter or a linked pair forwarded them with), which their turn sends them in
+    /// by. The pending entry names the room first, so whatever the room tells the presence of its
+    /// line finds it; a full line is the line's own error, which the client quits on, as on a
+    /// full room.
     /// </summary>
     private async Task JoinQueueAsync(
         IPlayerPresenceGrain playerPresence,
         PlayerId playerId,
+        IRoomGrain room,
         RoomId roomId,
         string? password,
-        bool bypassDoor,
         CancellationToken ct
     )
     {
+        var arrival = await playerPresence
+            .GetPendingRoomEntryAsync(roomId, ct)
+            .ConfigureAwait(false);
+
         await playerPresence
             .SetPendingRoomAsync(roomId, RoomEntryState.Queued, ct)
             .ConfigureAwait(false);
 
-        if (
-            await _grainFactory
-                .GetRoomGrain(roomId)
-                .JoinQueueAsync(playerId, password, bypassDoor, ct)
-                .ConfigureAwait(false)
-        )
+        if (await room.JoinQueueAsync(playerId, password, arrival, ct).ConfigureAwait(false))
             return;
 
         await RejectEntryAsync(
@@ -625,20 +637,34 @@ internal sealed partial class RoomService(
 
     /// <summary>
     /// Drops the player from the doorbell queue or the line of any room they are still waiting
-    /// on, unless that room is the one they are entering now: one that waits in a room's line
-    /// and asks for it again keeps their place. Clearing the pending entry ends a spectator's
-    /// watch.
+    /// on, unless that room is the one they are entering now. Asking again for the room whose
+    /// doorbell they rang keeps them at it; asking again for the room whose line they wait in
+    /// keeps their place only when they wait in it again (<see cref="RoomEntryAccessType.Queue"/>)
+    /// or walk in (their place passes to their avatar): turned away this time, they leave it, or
+    /// the room would send them in later for a wait their client no longer knows of. Clearing
+    /// the pending entry ends a spectator's watch.
     /// </summary>
+    /// <param name="access">What the player is told about <paramref name="roomId"/> now; none for a player leaving every room.</param>
     private async Task LeavePendingEntryAsync(
         IPlayerPresenceGrain playerPresence,
         PlayerId playerId,
-        RoomId exceptRoomId,
+        RoomId roomId,
+        RoomEntryAccessType? access,
         CancellationToken ct
     )
     {
         var pendingRoom = await playerPresence.GetPendingRoomAsync(ct).ConfigureAwait(false);
 
-        if (pendingRoom.RoomId <= 0 || pendingRoom.RoomId == exceptRoomId)
+        if (pendingRoom.RoomId <= 0)
+            return;
+
+        if (
+            pendingRoom.RoomId == roomId
+            && (
+                pendingRoom.State != RoomEntryState.Queued
+                || access is RoomEntryAccessType.Queue or RoomEntryAccessType.Allowed
+            )
+        )
             return;
 
         var room = _grainFactory.GetRoomGrain(pendingRoom.RoomId);

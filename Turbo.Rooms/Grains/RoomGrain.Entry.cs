@@ -299,57 +299,60 @@ public sealed partial class RoomGrain
     }
 
     /// <summary>
-    /// A spectator's first view (<c>docs/room-queue.md</c>): the watch's, whose client draws the
-    /// room as its own session without an avatar, so it opens with YouAreSpectator (which the
-    /// client must have before FloorHeightMap builds the room: <c>RoomUI</c> then leaves out the
-    /// me menu, the chat input and the avatar info, and <c>RoomDesktop</c> draws the spectator
-    /// frame), takes from the entry's tail what someone in the room but with no avatar is told
-    /// (RoomEntryInfo, whose answer fills the room info, and the event card), and ends with where
-    /// they stand in the line. What only an avatar is told (its own Users, rights, ownership,
-    /// wired permissions, the rating, the raid protection) waits for the entry their turn brings.
+    /// A spectator's place and first view (<c>docs/room-queue.md</c>), taken in one stretch of
+    /// one turn: the place is theirs from the moment the room is shown them, so their turn finds
+    /// them either waiting blind or watching, never between. The view is the watch's, whose
+    /// client draws the room as its own session without an avatar, so it opens with
+    /// YouAreSpectator (which the client must have before FloorHeightMap builds the room:
+    /// <c>RoomUI</c> then leaves out the me menu, the chat input and the avatar info, and
+    /// <c>RoomDesktop</c> draws the spectator frame), takes from the entry's tail what someone in
+    /// the room but with no avatar is told (RoomEntryInfo, whose answer fills the room info, and
+    /// the event card), and ends with where they stand in the line. What only an avatar is told
+    /// (its own Users, rights, ownership, wired permissions, the rating, the raid protection)
+    /// waits for the entry their turn brings.
     /// </summary>
-    public async Task<RoomWatchView?> GetSpectatorViewAsync(PlayerId playerId, CancellationToken ct)
+    public async Task<RoomWatchView?> StartSpectatingAsync(PlayerId playerId, CancellationToken ct)
     {
         try
         {
-            if (!QueueModule.IsSpectating(playerId))
-                return null;
-
             // A full room has had its visitors walk in, so this loads nothing; it is asked anyway,
-            // as an entry asks it.
+            // as an entry asks it, and before the place, which no await may then separate from
+            // the view.
             await EnsureRoomActiveAsync(ct);
 
-            if (!QueueModule.IsSpectating(playerId))
+            if (
+                !QueueModule.StartSpectating(playerId)
+                || QueueModule.GetStatus(playerId) is not { } status
+            )
                 return null;
 
             var shared = TakeSharedWatchView(ct);
-            List<IComposer> composers =
-            [
-                new YouAreSpectatorMessageComposer { RoomId = _state.RoomId },
-                .. shared.Room,
-                new RoomEntryInfoMessageComposer { RoomId = _state.RoomId, IsOwner = false },
-                new RoomEventMessageComposer
-                {
-                    Event = GetActiveEvent(),
-                    SentAtUtc = UtcNow.UtcDateTime,
-                },
-                .. shared.Drawn,
-                .. EffectsOf(shared.Avatars, playerId),
-                .. shared.Sleeps,
-            ];
 
-            // No place in the line: their turn came while this was on its way, and they are
-            // about to walk in.
-            if (QueueModule.GetStatus(playerId) is { } status)
-                composers.Add(status);
-
-            return new RoomWatchView { Sequence = shared.Sequence, Composers = [.. composers] };
+            return new RoomWatchView
+            {
+                Sequence = shared.Sequence,
+                Composers =
+                [
+                    new YouAreSpectatorMessageComposer { RoomId = _state.RoomId },
+                    .. shared.Room,
+                    new RoomEntryInfoMessageComposer { RoomId = _state.RoomId, IsOwner = false },
+                    new RoomEventMessageComposer
+                    {
+                        Event = GetActiveEvent(),
+                        SentAtUtc = UtcNow.UtcDateTime,
+                    },
+                    .. shared.Drawn,
+                    .. EffectsOf(shared.Avatars, playerId),
+                    .. shared.Sleeps,
+                    status,
+                ],
+            };
         }
         catch (Exception ex)
         {
             _logger.LogError(
                 ex,
-                "Failed to take the view of spectator {PlayerId} in room {RoomId}",
+                "Failed to start the watch of spectator {PlayerId} in room {RoomId}",
                 playerId,
                 _state.RoomId
             );
