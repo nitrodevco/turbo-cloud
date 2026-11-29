@@ -175,7 +175,7 @@ public class PetConfig
     public int DrinkEndMs { get; init; } = 500;
 
     /// <summary>
-    /// How long a food or drink has to be left alone to be full again at its next serving; one not
+    /// How long a drink has to be left alone to be full again at its next serving; one not
     /// served since the room loaded is full too. Official: the first drink at each of a stable's
     /// three (left at 4, 2 and 3) showed it full less one (4 of 5), and 205 s between two drinks
     /// did not refill one (official client capture 2026-10-17, room "saddle club"); the period

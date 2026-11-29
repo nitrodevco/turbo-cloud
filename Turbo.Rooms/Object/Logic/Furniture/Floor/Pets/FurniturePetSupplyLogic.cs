@@ -9,13 +9,14 @@ using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Pets;
 
 /// <summary>
-/// Base of the pet supplies; a nest or toy is never used up. A consumable (food, drink) shows how
-/// much is left in its state, its highest state full, and goes down one with every serving; an
-/// empty one stays in the room. Official troughs went 4, 3, 2, 1 and a water bowl 4, 3, 2 with the
-/// drinks, none was removed in 9 minutes, and a hay bucket stood at 0 (official client capture
-/// 2026-10-17, room "saddle club"). One left alone for <c>SupplyRefillMs</c>, or not served
-/// since the room loaded, is full again at its next serving. A pet served stays until its action
-/// is done: no decision of its own turns it from the item or walks it off meanwhile.
+/// Base of the pet supplies; a nest or toy is never used up, and food keeps its own count (see
+/// <see cref="FurniturePetFoodLogic"/>). A consumable (a drink) shows how much is left in its
+/// state, its highest state full, and goes down one with every serving; an empty one stays in
+/// the room. Official troughs went 4, 3, 2, 1 and a water bowl 4, 3, 2 with the drinks, and none
+/// was removed in 9 minutes (official client capture 2026-10-17, room "saddle club"). One left
+/// alone for <c>SupplyRefillMs</c>, or not served since the room loaded, is full again at its
+/// next serving. A pet served stays until its action is done: no decision of its own turns it
+/// from the item or walks it off meanwhile.
 /// </summary>
 public abstract class FurniturePetSupplyLogic(
     IStuffDataFactory stuffDataFactory,
@@ -73,7 +74,7 @@ public abstract class FurniturePetSupplyLogic(
 
     /// <summary>
     /// Serves the pet; <paramref name="left"/> is the state a consumable is left at once it is
-    /// done (shown with <see cref="ShowLeftAsync"/>), -1 for one that is never used up.
+    /// done (shown with <see cref="ShowLeftAsync"/>), -1 for one that keeps no such count.
     /// </summary>
     protected abstract Task ServeAsync(IRoomPet pet, int left, CancellationToken ct);
 

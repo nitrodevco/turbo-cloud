@@ -219,7 +219,11 @@ public sealed partial class RoomPetModule
                 await SpeakAsync(pet, ct);
                 break;
             case PetCommandType.Play:
-                SetTimedStatus(pet, AvatarStatusType.Play, Config.ActionDurationMs);
+                // To a toy and plays with it there, facing it, as nest and drink go to theirs;
+                // with no toy to go to it plays where it stands. It played on the spot even
+                // beside a ball, looking wherever it had looked before.
+                if (!await WalkToSupplyAsync(pet, PetSupplyType.Toy, ct))
+                    SetTimedStatus(pet, AvatarStatusType.Play, Config.ActionDurationMs);
                 break;
             case PetCommandType.Silent:
                 pet.IsSilenced = true;
@@ -494,16 +498,32 @@ public sealed partial class RoomPetModule
     }
 
     /// <summary>
-    /// Turns a pet beside the item it uses to face it: toward the item's tile next to it, as the
+    /// Turns a pet to the item it uses. Beside it, toward the item's tile next to it, as the
     /// official horses faced a trough (4,1 facing 4,2), not toward the item's anchor, which from
-    /// beside the far end of a long item lies on a diagonal. A pet on the item keeps the way it
-    /// came on.
+    /// beside the far end of a long item lies on a diagonal. On it (a walkable toy, bowl or
+    /// food), the furni's way, as on a seat, bed or nest, and as Arcturus turns a pet on its toy,
+    /// food or drink. It kept the way it walked on, so where it looked while it played or ate
+    /// depended on the side it came from (inference: no official pet was recorded on one).
     /// </summary>
     internal void TurnToItem(IRoomPet pet, IRoomObject item)
     {
-        var (x, y) = item is IRoomFloorItem floorItem
-            ? FloorFootprint.Of(floorItem).NearestTileTo(pet.X, pet.Y)
-            : (item.X, item.Y);
+        if (item is not IRoomFloorItem floorItem)
+        {
+            TurnTo(pet, item.X, item.Y);
+
+            return;
+        }
+
+        var footprint = FloorFootprint.Of(floorItem);
+
+        if (footprint.DistanceTo(pet.X, pet.Y) == 0)
+        {
+            TurnTo(pet, item.Rotation);
+
+            return;
+        }
+
+        var (x, y) = footprint.NearestTileTo(pet.X, pet.Y);
 
         TurnTo(pet, x, y);
     }

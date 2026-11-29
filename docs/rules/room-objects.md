@@ -355,11 +355,22 @@ plugin authors.
   rented items (`FurnitureItemSnapshot.IsRented`) instead.
 - A pet using something faces it and stays until it is done. Arriving beside an item it
   cannot stand on, it turns to the item's tile next to it (`RoomPetModule.TurnToItem`, through
-  `FloorFootprint.NearestTileTo`); fed from a hand, it turns to the player (`TurnTo`). Every
-  serving then holds the pet's next decision until its action ends (`StayUntilActionEnds`, in
-  `FurniturePetSupplyLogic` for all its kinds). Only the drink held it, so a cat playing beside
-  its ball looked round mid-play, and the turn faced the item's anchor, a diagonal from beside
-  the far end of a long trough.
+  `FloorFootprint.NearestTileTo`); standing on one it can (a walkable ball, bowl or food), it
+  faces the furni's way, as on a seat, bed or nest; fed from a hand, it turns to the player
+  (`TurnTo`). Every serving then holds the pet's next decision until its action ends
+  (`StayUntilActionEnds`, in `FurniturePetSupplyLogic` for all its kinds). Only the drink held
+  it, so a cat playing beside its ball looked round mid-play; the turn faced the item's anchor,
+  a diagonal from beside the far end of a long trough; and a pet on a walkable ball kept the
+  way it walked on.
+- A command that names a supply sends the pet to one, as the free pet goes on its own: nest,
+  drink and play (`WalkToSupplyAsync`). Play with no toy in the room plays where the pet
+  stands; it did so beside a ball too, looking wherever it had looked.
+- A drink and food keep different counts. A drink shows what is left, its highest state full,
+  goes down a level a drink, stays in the room empty and is full again after
+  `PetConfig.SupplyRefillMs` (official captures). Food is never refilled: it comes at state 0,
+  full, goes up a level a meal, and the meal at its last state eats it up, deleted before the
+  pet is fed (`DeleteItemByIdAsync`, `pet.eat`; inferred, as `FurniturePetFoodLogic` says why). It had the drink's count and refill, so a
+  fresh food jumped to its last state and pets came back to food they had eaten up.
 - A pet on a seat or bed faces the furni's way, as a player there does. Every sit and lie of a
   pet goes through `RoomPetModule.SitDown` / `LieDown`, which take the furni's rotation and the
   pet's height on it (`PetSeatHeight` on a seat, the bed's own on a bed), and every turn of a pet
