@@ -161,9 +161,11 @@ own by default.
   or its plugin's state when it is not loaded), who gets it in a few words, and how many style
   properties it has (and declares itself) and staff changed. **Edit** opens it in the Theme studio;
   its **More** has the rest: **Work on it** (the theme the editors save into, tinted in the list),
-  **Who gets it** (below), Preview as this theme, its images and patches, **Duplicate**, and turning
-  its plugin off or on. Admin API: `GET /plugins/themes`. **New theme** makes one (below).
-- **Theme studio > Theme settings**: a theme picker (the same tree) and an area picker (the
+  **Who gets it** (below), Preview as this theme, its images and patches, **Duplicate**, **Make a
+  plugin** (a zip of it for another hotel, below), and turning its plugin off or on. Admin API:
+  `GET /plugins/themes`. **New theme** makes one (below).
+- **Theme studio > Theme settings** (the theme is picked at the top right of the studio's header,
+  the same tree): an area picker (the
   `theme.json` groups; the base theme's say what each restyles) over each style property as a
   picker (colour, number, image upload, font), with **Reset** and a "changed" mark. Reset says
   whose default it goes back to: **Habbo's own** for one the base theme declares, or the theme's
@@ -244,7 +246,8 @@ own by default.
   "<url>" | null } }` (`admin.plugins.manage`, one command log line), every entry checked before any
   is written; a sprite the base theme declares as an image style (the window frames, the purse) is
   set through that style, so its Theme tab shows it.
-- **Plugins > a data plugin > Make a plugin**: a zip of it under a new key, name and version, ready
+- **Appearance > Themes > a theme's More > Make a plugin** (Template patches has it too, for the
+  theme worked on): a zip of it under a new key, name and version, ready
   to install on another hotel. A theme's package carries this hotel's style values as its defaults
   (and the images uploaded for them); the hotel's own plugin's carries its enabled patches, its
   images, and a `theme.json` that extends `habbo` with the base theme's values staff changed.
@@ -280,7 +283,7 @@ folder replaced by an outside writer so rollback leaves that replacement alone. 
 coordinate operations on one host; external filesystem writers, multiple server processes sharing
 the folder, and crash recovery are not covered by a filesystem transaction.
 
-The panel's **Working on** picker (the Theme studio's theme, and a bar at the top of Template patches
+The panel's **Working on** picker (at the top right of the Theme studio's header, and a bar at the top of Template patches
 and Windows & skins' Skins, with the folder it writes) is where staff edits land, XenForo's development mode: one
 choice for every editor, kept in the browser, `hotel` by default. Working on a theme, its edits are
 written into its own files and the theme is loaded again:
