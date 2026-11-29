@@ -368,9 +368,10 @@ plugin authors.
 - A drink and food keep different counts. A drink shows what is left, its highest state full,
   goes down a level a drink, stays in the room empty and is full again after
   `PetConfig.SupplyRefillMs` (official captures). Food is never refilled: it comes at state 0,
-  full, goes up a level a meal, and the meal at its last state eats it up, deleted before the
-  pet is fed (`DeleteItemByIdAsync`, `pet.eat`; inferred, as `FurniturePetFoodLogic` says why). It had the drink's count and refill, so a
-  fresh food jumped to its last state and pets came back to food they had eaten up.
+  full, goes up a level a meal, and at its last state it is finished, stays in the room and is
+  eaten from no more (inferred, as `FurniturePetFoodLogic` says why). It had the drink's count
+  and refill, so a fresh food jumped to its last state and pets came back to food they had
+  eaten up.
 - A pet on a seat or bed faces the furni's way, as a player there does. Every sit and lie of a
   pet goes through `RoomPetModule.SitDown` / `LieDown`, which take the furni's rotation and the
   pet's height on it (`PetSeatHeight` on a seat, the bed's own on a bed), and every turn of a pet

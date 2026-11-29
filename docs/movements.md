@@ -256,7 +256,7 @@ stays queued, ahead of the next flush's updates, and is written again with its m
 | `room.pickall_by_room` | "Pick up furni from here" on the inventory's By Room tab: `:pickall` asked from the inventory, wherever the player is, one operation (cause ref: the room) |
 | `room.delete`, `room.floorplan`, `room.rent_end`, `group.furni_removed` | furni sent home when the room goes (cause ref: the room), is left off a new floor plan (the room), a rented space ends (the rentable furni), the room's group goes (the room) |
 | `room.delete_item` | a furni the client deletes |
-| `use.credit_furni`, `use.crackable`, `use.present`, `use.effect_box`, `use.clothing`, `use.pet_product`, `use.pet_package`, `use.monsterplant_seed`, `pet.breed`, `pet.eat` | the furni a use takes out of the room (cause ref: the furni; `pet.breed`: the nest; `pet.eat`: the pet food a pet ate up, actor 0) |
+| `use.credit_furni`, `use.crackable`, `use.present`, `use.effect_box`, `use.clothing`, `use.pet_product`, `use.pet_package`, `use.monsterplant_seed`, `pet.breed` | the furni a use takes out of the room (cause ref: the furni; `pet.breed`: the nest) |
 
 ## Holders, made-in-room and borrowed furni
 

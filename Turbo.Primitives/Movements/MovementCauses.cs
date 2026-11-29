@@ -117,10 +117,6 @@ public static class MovementCauses
     public const string PET_UNSADDLE = "pet.unsaddle";
     public const string PET_COMPOST = "pet.compost";
     public const string PET_RETIRE = "pet.retire";
-
-    /// <summary>Pet food a pet ate up (actor 0: nobody used it; cause ref: the food).</summary>
-    public const string PET_EAT = "pet.eat";
-
     public const string BOT_PLACE = "bot.place";
     public const string BOT_PICKUP = "bot.pickup";
     public const string PRODUCT_CLAIM = "product.claim";

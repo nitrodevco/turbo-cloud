@@ -2,7 +2,6 @@ using FluentAssertions;
 using Microsoft.Extensions.Options;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Inventory.Grains;
-using Turbo.Primitives.Movements;
 using Turbo.Primitives.Pets;
 using Turbo.Primitives.Pets.Snapshots;
 using Turbo.Primitives.Rooms.Enums;
@@ -11,7 +10,6 @@ using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic.Avatars;
 using Turbo.Primitives.Rooms.Snapshots.Avatars;
-using Turbo.Primitives.Rooms.Snapshots.Furniture;
 using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Grains.Modules;
 using Turbo.Rooms.Object.Avatars.Player;
@@ -360,10 +358,10 @@ public sealed class PetFreeRoamTests
     }
 
     [Fact]
-    public async Task Food_is_eaten_a_level_a_meal_from_full_and_leaves_the_room_once_eaten_up()
+    public async Task Food_is_eaten_a_level_a_meal_from_full_and_stays_in_the_room_once_finished()
     {
-        // It went down from its last state at the first meal, stayed in the room once empty and
-        // was full again a while later, so pets came back to food they had eaten up.
+        // It went down from its last state at the first meal and was full again a while after it
+        // was empty, so pets came back to food they had eaten up.
         _pet = Cat() with { Nutrition = 0 };
         _room.Harness.Room.UsePetConfig(
             new PetConfig
@@ -392,24 +390,20 @@ public sealed class PetFreeRoamTests
             shown.Add(food.Logic.GetState());
         }
 
-        shown.Should().Equal([1, 2], "state 0 is full; each meal eats a level");
-        Status().Should().Contain("/eat");
+        shown.Should().Equal([1, 2], "state 0 is full; each meal eats a level, 2 is the last");
+        Pet().Nutrition.Should().Be(2, "both meals fed it");
 
-        await EatOnceAsync();
-
-        Status().Should().Contain("/eat", "it eats the last of it");
-        _room
-            .Harness.State.ItemsById.ContainsKey((RoomObjectId)FOOD)
-            .Should()
-            .BeFalse("food eaten up is gone");
-        var write = _room.Harness.Fakes.Log.Of("WriteUseAsync").Should().ContainSingle().Subject;
-        ((UsedUpItem)write.Args[1]!).Cause.Cause.Should().Be(MovementCauses.PET_EAT);
-        Pet().Nutrition.Should().Be(3, "every meal fed it, the last too");
-
+        // Still hungry, and long past the time a drink would be full again.
         _room.Harness.Clock.AdvanceMs(new PetConfig().SupplyRefillMs + 1);
         await DecideAsync(new ScriptedRandom(step: 1, chance: 99));
 
-        Pet().TargetItemId.Value.Should().BeLessThanOrEqualTo(0, "there is no food left to go to");
+        Pet().TargetItemId.Value.Should().BeLessThanOrEqualTo(0, "the food is finished");
+        food.Logic.GetState().Should().Be(2);
+        _room
+            .Harness.State.ItemsById.ContainsKey((RoomObjectId)FOOD)
+            .Should()
+            .BeTrue("finished food stays where it is");
+        _room.Harness.Fakes.Log.Of("WriteUseAsync").Should().BeEmpty();
     }
 
     [Fact]

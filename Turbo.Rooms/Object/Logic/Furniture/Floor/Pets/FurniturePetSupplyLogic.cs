@@ -30,8 +30,11 @@ public abstract class FurniturePetSupplyLogic(
 
     protected virtual bool IsConsumable => false;
 
-    public bool HasSuppliesLeft =>
-        !IsBusy && (!IsConsumable || FullState > 0 && (IsRefillDue || GetState() > 0));
+    public bool HasSuppliesLeft => !IsBusy && HasAnyLeft;
+
+    /// <summary>Whether there is anything left to serve, whether or not a pet is at it now.</summary>
+    protected virtual bool HasAnyLeft =>
+        !IsConsumable || FullState > 0 && (IsRefillDue || GetState() > 0);
 
     /// <summary>A pet is still being served here; the next waits until it is done.</summary>
     protected virtual bool IsBusy => false;
