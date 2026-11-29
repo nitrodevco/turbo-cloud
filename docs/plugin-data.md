@@ -175,7 +175,7 @@ own by default.
   (below), so updating the theme keeps it; **Pick an uploaded image** uses one from its Images. A
   property standing in for a skin's art (the window frames', the title bars', the purse's: an image
   style with an `overlay`) is not changed in the studio: Theme settings and Changes link to its skin
-  under Windows & skins > Skins, where it is replaced.
+  under Skins, where it is replaced.
   A style with no default says "Habbo's own". Every appearance save says who has it: "saved - live
   for N players now", the players online whose look it is part of (Live reload, below).
 - **Appearance > Images** (a theme picker, the theme you work on by default; uploads land in the theme shown): the images in its `wwwroot/styles/` (the hotel's:
@@ -227,21 +227,15 @@ own by default.
 - **Appearance > Texts**: the texts windows show, by window (pick one; every text key it shows with
   the text players see, edited in place) or by what they say (type "Earnings" to find
   `earnings.title`, with the windows showing it).
-- **Appearance > Windows & skins**, laid out as nitro-studio's client UI pages, with the theme worked
-  on picked at the top right. **Windows**: every window of the client - each template window and
-  each window Nitro draws itself - by the bundle (library) it ships in, found by its id, an element's
-  name or key, a text key or a text it shows (the hotel's texts). A window is drawn by the game on a
-  canvas, beside its element tree as a patch names it (key, tag, style, name, caption, the text keys
-  it shows, the skins it draws) and the patches on it with what clients report of them; a text key
-  opens it under Gamedata > Texts. The tab only shows a window: **Edit in Theme studio** opens it
-  where it is changed, and a patch is turned off, removed or edited as ops on Template patches.
-  **Skins**: the skins by part
+- **Appearance > Skins**, laid out as nitro-studio's client UI pages, with the theme worked on picked
+  at the top right; a window is seen (and changed) in the Theme studio, whose Patches tab lists the
+  patches on it with what clients report of them. **Skins** has two tabs. **Skins**: the skins by part
   (windows, buttons, boxes, scrollbars...), each part's styles as cards drawn from the theme sheet as
   players see them (tinted, nine-sliced, replaced art included); a style opens beside them with each
   of its states, its sprites (size, nine-slice, the `asset.overlays` key that replaces each, Replace
-  and Habbo's again) and the windows drawing it. **Pictures**: every sprite of the theme sheet by
+  and Habbo's again) and the windows drawing it, each opening in the Theme studio. **Pictures**: every sprite of the theme sheet by
   part, the replaced ones alone at a click; an image dropped on one (or picked from it) replaces it. The
-  panel reads both from the client: `template-index.json` and `skins.json`, which the client's build
+  panel reads the client's windows and skins from its own files: `template-index.json` (the Theme studio's windows) and `skins.json`, which the client's build
   writes beside its page (nitro-next `docs/template-patches.md`, "The skin map"), through
   `GET /api/client/windows/index` and `/api/client/windows/skins` (`admin.plugins.view`; read beside
   `Turbo:Admin:ClientPreviewUrl`, else `ClientLoginUrl`, and kept 10 minutes, `?fresh=true` reads them
@@ -298,7 +292,7 @@ coordinate operations on one host; external filesystem writers, multiple server 
 the folder, and crash recovery are not covered by a filesystem transaction.
 
 The panel's **Working on** picker (at the top right of the Theme studio's, Template patches' and
-Windows & skins' headers, with the folder it writes) is where staff edits land, XenForo's
+Skins' headers, with the folder it writes) is where staff edits land, XenForo's
 development mode: one choice for every editor, kept in the browser, `hotel` by default. The Theme
 studio keeps a theme's unsaved changes in the browser too, as they are made: another theme picked, a
 link followed away or the page reloaded, they are offered back (**Bring them back** or **Discard**)
@@ -470,6 +464,6 @@ cold requests.
   screen reach a player at their next load: live reload sends them, the client reads them as it starts.
 - Changes made on another silo reach the players on this one at their next load.
 - Working on a theme, **Appearance > Texts** and **Chat bubbles** still save the hotel's own (a
-  plugin's texts reach clients only for keys the hotel has none of), and Windows & skins shows the
+  plugin's texts reach clients only for keys the hotel has none of), and Skins shows the
   hotel's skin replacements.
 - One language per hotel: texts are the hotel's external texts, so "per language" is per hotel.
