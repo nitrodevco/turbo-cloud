@@ -1,6 +1,7 @@
 # Upgrading a Plugin
 
 - [Introduction](#introduction)
+- [Plugin files served from src (2026-11-29)](#plugin-files-served-from-src-2026-11-29)
 - [To .NET 11 (2026-11-22)](#to-net-11-2026-11-22)
 - [Furniture-service replacements (2026-10-29)](#furniture-service-replacements-2026-10-29)
 - [Theme-file providers (2026-10-28)](#theme-file-providers-2026-10-28)
@@ -25,6 +26,24 @@ What a plugin author does when Turbo changes what plugins are. Each change, with
 whether it breaks a plugin, is in `docs/plugin-changelog.md` (one file per change in
 `docs/changelog/`); this page is the work, in order. A pull request with a breaking change adds its
 changelog entry and its steps here together.
+
+## Plugin files served from src (2026-11-29)
+
+Clients are served a plugin's `wwwroot/src/` at `/gamedata/plugins/<key>/<path>`, and its
+`wwwroot/template-patches.json` at `/gamedata/plugins/<key>/patches/<hash>`; nothing else of
+`wwwroot/` is served (`docs/client-modules.md` §3). A plugin with no `wwwroot/` files but its patch
+file needs nothing.
+
+1. Move every file of `wwwroot/` but `template-patches.json` into `wwwroot/src/`, keeping its folders:
+   `wwwroot/icon.png` becomes `wwwroot/src/icon.png`, `wwwroot/styles/` becomes
+   `wwwroot/src/styles/`, `wwwroot/windows/` becomes `wwwroot/src/windows/`. A file left beside
+   `src/` is the hotel's to read and no client's.
+2. Paths stay as they were: `"styles/tab0.png"` in a patch, an overlay, a font or an image style, and
+   `assetUrl('icon.png')` in a module, name the same file, now in `src/`.
+3. An address a plugin wrote out in full names `/gamedata/plugins/<key>/<path>`, with no `assets/`.
+4. A hotel moves its own data plugin and the themes made in its panel the same way:
+   `plugins/hotel/wwwroot/styles/` and `wwwroot/windows/` into `plugins/hotel/wwwroot/src/`, and so for
+   each theme. The panel writes uploads and windows into `src/` from now on.
 
 ## To .NET 11 (2026-11-22)
 
@@ -124,7 +143,8 @@ build fails where the server's compile would. `TurboBin` names that bin folder.
 manifest.json                 at the plugin's root
 server/                       the C# sources (and the server project, server/<Name>.csproj)
 client/src/index.ts(x)        the client module's entry, if the plugin has one
-wwwroot/                      files clients load (icons, images, data): no JavaScript
+wwwroot/src/                  files clients load (icons, images, data): no JavaScript
+wwwroot/template-patches.json changes to the game's windows, as data
 gamedata/                     texts and variables, as before
 tests/<Name>.Tests/           the tests
 ```
@@ -213,9 +233,9 @@ The server reads the `.cs` files the manifest names and nothing else: not the `.
 ### 6. Client module
 
 The server builds the module from `client/src/index.tsx` (or `index.ts`) and registers it; it serves
-no JavaScript from `wwwroot/` (`docs/client-modules.md`, "How the server builds a module").
+no JavaScript from `wwwroot/src/` (`docs/client-modules.md`, "How the server builds a module").
 
-- A module shipped as built JavaScript (`wwwroot/<key>.js`): move its sources to `client/src/`, entry
+- A module shipped as built JavaScript (`wwwroot/<key>.js`, now `wwwroot/src/`): move its sources to `client/src/`, entry
   `index.ts` or `index.tsx`, and delete the built file and the build step (esbuild in your scripts).
   A plain `.js` module becomes `index.ts` as it is: rename it and fix what TypeScript reports.
 - A module may import its own `.ts`, `.tsx` and `.json` files under `client/src/`,

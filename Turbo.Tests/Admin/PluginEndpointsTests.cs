@@ -451,8 +451,8 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
     [Theory]
     [InlineData("data", null)]
     [InlineData("font", null)]
-    [InlineData("page", "has code (wwwroot/page.html)")]
-    [InlineData("script", "has code (wwwroot/mytheme.js)")]
+    [InlineData("page", "has code (wwwroot/src/page.html)")]
+    [InlineData("script", "has code (wwwroot/src/mytheme.js)")]
     [InlineData(
         "texts",
         "brings texts or variables (its gamedata folder): installing it needs gamedata.manage too."
@@ -477,16 +477,16 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
                 """{ "styles": { "frame.header": { "type": "color", "default": "#6b6861" } } }"""
             ),
             ("wwwroot/template-patches.json", "[]"),
-            ("wwwroot/frame.png", "PNG"),
+            ("wwwroot/src/frame.png", "PNG"),
             ("LICENSE", "MIT"),
         };
 
         if (kind == "font")
-            files.Add(("wwwroot/styles/pixel.woff2", "wOF2"));
+            files.Add(("wwwroot/src/styles/pixel.woff2", "wOF2"));
         if (kind == "page")
-            files.Add(("wwwroot/page.html", "<script>alert(1)</script>"));
+            files.Add(("wwwroot/src/page.html", "<script>alert(1)</script>"));
         if (kind == "script")
-            files.Add(("wwwroot/mytheme.js", "export default {}"));
+            files.Add(("wwwroot/src/mytheme.js", "export default {}"));
         if (kind == "texts")
             files.Add(("gamedata/external_texts.txt", "earnings.title=Riches"));
 
@@ -496,7 +496,9 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
         if (refusal is null)
         {
             response.StatusCode.Should().Be(HttpStatusCode.OK, message);
-            File.Exists(Path.Combine(_folder, key, "wwwroot", "frame.png")).Should().BeTrue();
+            File.Exists(Path.Combine(_folder, key, "wwwroot", "src", "frame.png"))
+                .Should()
+                .BeTrue();
             Log().Should().Equal([($"install {key} 1.0.0", "completed")]);
         }
         else
@@ -873,7 +875,7 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
                 .GetProperty("base")
                 .GetString()
                 .Should()
-                .Be("https://gamedata.example.com/gamedata/plugins/night/assets/");
+                .Be("https://gamedata.example.com/gamedata/plugins/night/");
         }
         finally
         {

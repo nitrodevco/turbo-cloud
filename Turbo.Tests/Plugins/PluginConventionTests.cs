@@ -58,7 +58,7 @@ public sealed class PluginConventionTests : IDisposable
         host.Modules.Modules.Should()
             .ContainSingle()
             .Which.Url.Should()
-            .StartWith("/gamedata/plugins/rates/assets/rates.js?v=");
+            .StartWith("/gamedata/plugins/rates/rates.js?v=");
         host.SettingsType.Should().NotBeNull().And.Subject!.Name.Should().Be("RateSettings");
 
         await manager.UnloadAllAsync(Ct);

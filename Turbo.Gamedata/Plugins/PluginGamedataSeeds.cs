@@ -15,6 +15,7 @@ using Turbo.Database.Entities.Gamedata;
 using Turbo.Gamedata.ClientModules;
 using Turbo.Gamedata.Texts;
 using Turbo.Gamedata.Variables;
+using Turbo.Primitives.ClientModules;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
@@ -65,7 +66,7 @@ internal sealed class PluginGamedataSeeds(
 
     /// <summary>
     /// The windows it defines as data (nitro-next <c>docs/template-patches.md</c>, "Windows as data"),
-    /// in its <c>wwwroot/</c>: each listed for clients in <see cref="ExternalVariablesFile.TEMPLATE_WINDOWS"/>.
+    /// in its <c>wwwroot/src/</c>: each listed for clients in <see cref="ExternalVariablesFile.TEMPLATE_WINDOWS"/>.
     /// </summary>
     public const string WINDOWS_FOLDER = "windows";
 
@@ -82,7 +83,7 @@ internal sealed class PluginGamedataSeeds(
             .Where(x => ExternalVariablesFile.IsMerged(x.Key))
             .ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal);
 
-        // A patch file in its wwwroot is its entry of the patches list, by its own key, so two
+        // A patch file in its wwwroot/ (beside src/) is its entry of the patches list, by its own key, so two
         // plugins' entries never meet; one it names itself in its variables comes first.
         if (
             !parts.ContainsKey(ExternalVariablesFile.TEMPLATE_PATCHES)
@@ -217,7 +218,7 @@ internal sealed class PluginGamedataSeeds(
 
     /// <summary>
     /// A plugin's <see cref="ExternalVariablesFile.ASSET_OVERLAYS"/> or <see cref="ExternalVariablesFile.TEXT_FONTS"/>:
-    /// a file it names by its path in its <c>wwwroot/</c> (<c>"frame.png"</c>, <c>"styles/pixel.woff2"</c>)
+    /// a file it names by its path in its <c>wwwroot/src/</c> (<c>"frame.png"</c>, <c>"styles/pixel.woff2"</c>)
     /// is given to clients at its address by hash, as its patch file is; a url (<c>/...</c>,
     /// <c>https://...</c>) is kept as it is. One whose file is not there is logged and left out, so the
     /// library's own bitmap stays (a font's family is not loaded).
@@ -241,7 +242,7 @@ internal sealed class PluginGamedataSeeds(
                 addressed[entry] = node;
             else
                 logger.LogWarning(
-                    "The plugin {Key}'s {What} {Entry} names {Path}, which is no file of its wwwroot: {Outcome}",
+                    "The plugin {Key}'s {What} {Entry} names {Path}, which is no file of its wwwroot/src: {Outcome}",
                     pluginKey,
                     what,
                     entry,
@@ -255,7 +256,7 @@ internal sealed class PluginGamedataSeeds(
 
     /// <summary>
     /// A plugin's <see cref="ExternalVariablesFile.LOADING_SCREEN"/>: its pictures (<c>backgroundImage</c>,
-    /// <c>logo</c>, each of <c>layers</c>' <c>image</c>) named by their path in its <c>wwwroot/</c> are
+    /// <c>logo</c>, each of <c>layers</c>' <c>image</c>) named by their path in its <c>wwwroot/src/</c> are
     /// given to clients at their address, as its overlays are; one whose file is not there is logged and
     /// left out (the screen is drawn without it).
     /// </summary>
@@ -278,7 +279,7 @@ internal sealed class PluginGamedataSeeds(
 
             owner.Remove(key);
             logger.LogWarning(
-                "The plugin {Key}'s loading screen {Part} names {Path}, which is no file of its wwwroot: it is left out",
+                "The plugin {Key}'s loading screen {Part} names {Path}, which is no file of its wwwroot/src: it is left out",
                 pluginKey,
                 part,
                 value?.ToString()
@@ -320,7 +321,7 @@ internal sealed class PluginGamedataSeeds(
     /// </summary>
     private string? WindowEntries(string pluginKey, string wwwroot)
     {
-        var folder = Path.Combine(wwwroot, WINDOWS_FOLDER);
+        var folder = Path.Combine(wwwroot, PluginFileAddresses.SOURCE, WINDOWS_FOLDER);
 
         if (!Directory.Exists(folder))
             return null;
@@ -346,9 +347,9 @@ internal sealed class PluginGamedataSeeds(
     }
 
     /// <summary>
-    /// A picture a plugin names: by its path in its <c>wwwroot/</c> (<c>"frame.png"</c>), its address by
-    /// hash, as its patch file's; a url (<c>/...</c>, <c>https://...</c>) or a value that is no text as
-    /// it is; <see langword="null"/> for a path that is no file of its wwwroot.
+    /// A picture a plugin names: by its path in its <c>wwwroot/src/</c> (<c>"frame.png"</c>), its address
+    /// by hash, as its patch file's; a url (<c>/...</c>, <c>https://...</c>) or a value that is no text
+    /// as it is; <see langword="null"/> for a path that is no file of its wwwroot/src.
     /// </summary>
     private JsonNode? Address(string pluginKey, string wwwroot, JsonNode? value)
     {

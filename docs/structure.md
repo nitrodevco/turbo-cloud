@@ -45,7 +45,9 @@ Skills/
 │   │   ├── index.tsx            defineModule: the entry point
 │   │   └── made/                what `npm run make` adds
 │   └── tests/               client tests (node --test)
-├── wwwroot/             files clients load beside the module, and template-patches.json
+├── wwwroot/
+│   ├── template-patches.json  changes to core windows, as data (patches/<hash>)
+│   └── src/                 every file clients load beside the module (/gamedata/plugins/<key>/<path>)
 ├── gamedata/            the plugin's texts (external_texts.txt)
 ├── tests/Skills.Tests/  server tests (xUnit, against FakeHotel)
 ├── tools/               the template's dev, make and package scripts
@@ -127,8 +129,9 @@ A module imports only its own files, the SDK, `react` and `zustand`. See
 
 ### Files Clients Load
 
-`wwwroot/` is served beside the module at `/gamedata/plugins/<key>/assets/` (the toolbar icon above is
-`wwwroot/skills.png`). `wwwroot/template-patches.json` changes core windows as data, with no code:
+`wwwroot/src/` is served beside the module at `/gamedata/plugins/<key>/` (the toolbar icon above is
+`wwwroot/src/skills.png`, at `/gamedata/plugins/<key>/skills.png`); nothing else of `wwwroot/` is,
+but `wwwroot/template-patches.json`, which changes core windows as data, with no code:
 the template's adds a Skills button to the purse. See [Template Patches](https://github.com/nitrodevco/nitro-next/blob/pixi-render/docs/template-patches.md).
 
 ### Texts

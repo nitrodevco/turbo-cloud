@@ -141,7 +141,7 @@ public sealed class ClientModuleTests : IAsyncDisposable
                 new ClientModuleSnapshot
                 {
                     Key = "hello",
-                    Url = $"/gamedata/plugins/hello/assets/hello.js?v={hash[..16]}",
+                    Url = $"/gamedata/plugins/hello/hello.js?v={hash[..16]}",
                     Version = "1.0.0",
                     Sha256 = hash,
                 }
@@ -156,19 +156,21 @@ public sealed class ClientModuleTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_plugin_without_a_module_has_its_wwwroot_served_while_it_is_loaded()
+    public async Task A_plugin_without_a_module_has_its_wwwroot_src_served_while_it_is_loaded()
     {
         // A theme: files its variables name, no module.
         PluginBuilder.Write(_folder, "theme", THEME);
 
         var wwwroot = Path.Combine(_folder, "theme", "wwwroot");
 
-        Directory.CreateDirectory(wwwroot);
+        Directory.CreateDirectory(Path.Combine(wwwroot, "src"));
         await File.WriteAllTextAsync(
-            Path.Combine(wwwroot, "habbo-room-ui-com.nitro"),
+            Path.Combine(wwwroot, "src", "habbo-room-ui-com.nitro"),
             "library",
             Ct
         );
+        // Beside src/, not in it: the hotel's to read, never served.
+        await File.WriteAllTextAsync(Path.Combine(wwwroot, "notes.txt"), "private", Ct);
 
         var manager = Manager();
         var http = await StartServerAsync();
@@ -181,55 +183,62 @@ public sealed class ClientModuleTests : IAsyncDisposable
         _registry
             .AddressOf("theme", "habbo-room-ui-com.nitro")
             .Should()
-            .StartWith("/gamedata/plugins/theme/assets/habbo-room-ui-com.nitro?v=");
+            .StartWith("/gamedata/plugins/theme/habbo-room-ui-com.nitro?v=");
 
         using (
-            var file = await http.GetAsync(
-                "/gamedata/plugins/theme/assets/habbo-room-ui-com.nitro",
-                Ct
-            )
+            var file = await http.GetAsync("/gamedata/plugins/theme/habbo-room-ui-com.nitro", Ct)
         )
         {
             file.StatusCode.Should().Be(HttpStatusCode.OK);
             (await file.Content.ReadAsStringAsync(Ct)).Should().Be("library");
         }
 
-        // Only under assets/: not at the address files had before it.
-        using (
-            var before = await http.GetAsync("/gamedata/plugins/theme/habbo-room-ui-com.nitro", Ct)
+        foreach (
+            var path in new[]
+            {
+                "notes.txt",
+                "src/habbo-room-ui-com.nitro",
+                "..%2Fnotes.txt",
+                "..%2Fmanifest.json",
+            }
         )
-            before.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        {
+            using var none = await http.GetAsync($"/gamedata/plugins/theme/{path}", Ct);
+
+            none.StatusCode.Should().Be(HttpStatusCode.NotFound, path);
+        }
 
         await manager.UnloadAllAsync(Ct);
 
-        using var gone = await http.GetAsync(
-            "/gamedata/plugins/theme/assets/habbo-room-ui-com.nitro",
-            Ct
-        );
+        using var gone = await http.GetAsync("/gamedata/plugins/theme/habbo-room-ui-com.nitro", Ct);
 
         gone.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]
-    public async Task A_plugins_patch_file_is_served_under_patches_by_its_hash_and_its_relative_pictures_load_from_its_wwwroot()
+    public async Task A_plugins_patch_file_is_served_under_patches_by_its_hash_and_its_relative_pictures_load_from_its_src()
     {
         PluginBuilder.Write(_folder, "theme", THEME);
 
         var wwwroot = Path.Combine(_folder, "theme", "wwwroot");
         var file = Path.Combine(wwwroot, "template-patches.json");
         // As an author's editor writes it: a byte order mark, a comment and a trailing comma, a picture
-        // by its path in wwwroot/.
+        // by its path in wwwroot/src/.
         const string PATCHES = """
             // The purse's help button, drawn with the theme's tab.
             { "patches": [ { "template": "habbo-toolbar-com/purse_xml", "ops": [
                 { "element": "help_button", "bind": { "asset": "styles/tab0.png" } } ] }, ] }
             """;
 
-        Directory.CreateDirectory(Path.Combine(wwwroot, "styles"));
-        Directory.CreateDirectory(Path.Combine(wwwroot, "patches"));
+        Directory.CreateDirectory(Path.Combine(wwwroot, "src", "styles"));
+        Directory.CreateDirectory(Path.Combine(wwwroot, "src", "patches"));
         await File.WriteAllTextAsync(file, PATCHES, new UTF8Encoding(true), Ct);
-        await File.WriteAllTextAsync(Path.Combine(wwwroot, "styles", "tab0.png"), "tab", Ct);
-        await File.WriteAllTextAsync(Path.Combine(wwwroot, "patches", "note.png"), "note", Ct);
+        await File.WriteAllTextAsync(Path.Combine(wwwroot, "src", "styles", "tab0.png"), "tab", Ct);
+        await File.WriteAllTextAsync(
+            Path.Combine(wwwroot, "src", "patches", "note.png"),
+            "note",
+            Ct
+        );
 
         var manager = Manager();
         var http = await StartServerAsync();
@@ -272,10 +281,16 @@ public sealed class ClientModuleTests : IAsyncDisposable
 
         picture
             .AbsolutePath.Should()
-            .Be("/gamedata/plugins/theme/assets/styles/tab0.png", "where its files are");
+            .Be("/gamedata/plugins/theme/styles/tab0.png", "where its files are");
 
         using (var tab = await http.GetAsync(picture, Ct))
-            (await tab.Content.ReadAsStringAsync(Ct)).Should().Be("tab", "the file of its wwwroot");
+            (await tab.Content.ReadAsStringAsync(Ct))
+                .Should()
+                .Be("tab", "the file of its wwwroot/src/");
+
+        // The patch file is served at patches/<hash> only: it is beside src/, not in it.
+        using (var plain = await http.GetAsync("/gamedata/plugins/theme/template-patches.json", Ct))
+            plain.StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         // Variables loaded before the file changed name an older hash: the file as it is, not cached for good.
         using (
@@ -286,14 +301,9 @@ public sealed class ClientModuleTests : IAsyncDisposable
             stale.Headers.CacheControl!.NoCache.Should().BeTrue();
         }
 
-        // Its own wwwroot/patches/ folder is under assets/ as any other; patches/ holds the patch file only.
-        using (
-            var note = await http.GetAsync("/gamedata/plugins/theme/assets/patches/note.png", Ct)
-        )
+        // A file of its own wwwroot/src/patches/ is served there as any other of its files.
+        using (var note = await http.GetAsync("/gamedata/plugins/theme/patches/note.png", Ct))
             (await note.Content.ReadAsStringAsync(Ct)).Should().Be("note");
-
-        using (var none = await http.GetAsync("/gamedata/plugins/theme/patches/note.png", Ct))
-            none.StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         // A file naming its own base keeps it.
         const string ELSEWHERE = """{ "base": "https://cdn.example.com/theme/", "patches": [] }""";
@@ -325,7 +335,7 @@ public sealed class ClientModuleTests : IAsyncDisposable
             .Modules.Single()
             .Url.Should()
             .Be(
-                $"https://gamedata.example.com/gamedata/plugins/hello/assets/sub/hello%20world.js?v={Sha(SCRIPT)[..16]}"
+                $"https://gamedata.example.com/gamedata/plugins/hello/sub/hello%20world.js?v={Sha(SCRIPT)[..16]}"
             );
     }
 
@@ -389,14 +399,15 @@ public sealed class ClientModuleTests : IAsyncDisposable
     public async Task The_gamedata_host_serves_a_modules_files_to_any_site_cached_for_good_by_hash()
     {
         using var registration = Add("hello", "hello.js");
+        var source = Path.Combine(_folder, "hello", "wwwroot", "src");
+
+        Directory.CreateDirectory(source);
+        await File.WriteAllTextAsync(Path.Combine(source, "icon.png"), "png", Ct);
+        await File.WriteAllTextAsync(Path.Combine(source, "prebuilt.js"), "export {};", Ct);
+        // Beside src/, not in it: never served.
         await File.WriteAllTextAsync(
-            Path.Combine(_folder, "hello", "wwwroot", "icon.png"),
-            "png",
-            Ct
-        );
-        await File.WriteAllTextAsync(
-            Path.Combine(_folder, "hello", "wwwroot", "prebuilt.js"),
-            "export {};",
+            Path.Combine(_folder, "hello", "wwwroot", "readme.txt"),
+            "notes",
             Ct
         );
         var http = await StartServerAsync();
@@ -410,7 +421,7 @@ public sealed class ClientModuleTests : IAsyncDisposable
         entry.Headers.CacheControl!.ToString().Should().Contain("immutable");
         (await entry.Content.ReadAsStringAsync(Ct)).Should().Be(SCRIPT);
 
-        url.Should().StartWith("/gamedata/plugins/hello/assets/hello.js?v=");
+        url.Should().StartWith("/gamedata/plugins/hello/hello.js?v=");
 
         // What the module loads beside it is asked for again each time, answered 304 while the same.
         using var icon = await http.GetAsync(
@@ -423,14 +434,14 @@ public sealed class ClientModuleTests : IAsyncDisposable
 
         using var again = new HttpRequestMessage(
             HttpMethod.Get,
-            "/gamedata/plugins/hello/assets/icon.png"
+            "/gamedata/plugins/hello/icon.png"
         );
         again.Headers.IfNoneMatch.Add(icon.Headers.ETag!);
         using var notModified = await http.SendAsync(again, Ct);
 
         notModified.StatusCode.Should().Be(HttpStatusCode.NotModified);
 
-        using var stale = await http.GetAsync("/gamedata/plugins/hello/assets/hello.js?v=0000", Ct);
+        using var stale = await http.GetAsync("/gamedata/plugins/hello/hello.js?v=0000", Ct);
 
         stale
             .Headers.CacheControl!.NoCache.Should()
@@ -439,14 +450,14 @@ public sealed class ClientModuleTests : IAsyncDisposable
         foreach (
             var path in new[]
             {
-                "hello/assets/..%2F..%2Fhello%2Fmanifest.json",
-                "hello/assets/missing.js",
-                "other/assets/hello.js",
+                "hello/..%2F..%2Fhello%2Fmanifest.json",
+                "hello/missing.js",
+                "other/hello.js",
                 // No JavaScript from a wwwroot: the module the server built is the only code.
-                "hello/assets/prebuilt.js",
-                // Only under assets/: not at the address files had before it.
-                "hello/icon.png",
-                "hello/hello.js",
+                "hello/prebuilt.js",
+                // Only wwwroot/src/ is served.
+                "hello/readme.txt",
+                "hello/..%2Freadme.txt",
             }
         )
         {
@@ -490,7 +501,7 @@ public sealed class ClientModuleTests : IAsyncDisposable
                     new ClientModuleSnapshot
                     {
                         Key = "hello",
-                        Url = "/gamedata/plugins/hello/assets/hello.js?v=abc",
+                        Url = "/gamedata/plugins/hello/hello.js?v=abc",
                         Version = "1.0.0",
                         Sha256 = "abc",
                     },
@@ -501,7 +512,7 @@ public sealed class ClientModuleTests : IAsyncDisposable
         packet.Header.Should().Be(30009);
         packet.PopInt().Should().Be(1);
         packet.PopString().Should().Be("hello");
-        packet.PopString().Should().Be("/gamedata/plugins/hello/assets/hello.js?v=abc");
+        packet.PopString().Should().Be("/gamedata/plugins/hello/hello.js?v=abc");
         packet.PopString().Should().Be("1.0.0");
         packet.PopString().Should().Be("abc");
         packet.End.Should().BeTrue();

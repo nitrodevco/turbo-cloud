@@ -15,16 +15,17 @@ namespace Turbo.Gamedata.ClientModules;
 
 /// <summary>
 /// The client modules the hotel's plugins brought (<see cref="IClientModuleDirectory"/>). Each is
-/// the file the server built from the plugin's sources, served beside its plugin's <c>wwwroot/</c>
-/// by the gamedata host, under <see cref="PluginFileAddresses.FilesOf"/>; its address names
-/// the module's SHA-256 (<c>?v=</c>), so a browser keeps a version for good and loads the next one
-/// when it changes. No JavaScript is served from a <c>wwwroot/</c>: the only code a client is
-/// given is a module the server built. The
-/// address starts with <see cref="GamedataConfig.PublicUrl"/> when the hotel set one, and is
-/// site-relative otherwise. A registry reached outside a plugin has no folder to serve from and
-/// refuses <see cref="Register"/>: plugins are given one bound to their own folder. A loaded
-/// plugin's <c>wwwroot/</c> is served under its key even when it registers no module
-/// (<see cref="AddFiles"/>), for a theme or data-only plugin whose variables name its files.
+/// the file the server built from the plugin's sources, served beside the files of its plugin's
+/// <c>wwwroot/src/</c> by the gamedata host, under <see cref="PluginFileAddresses.FilesOf"/>; its
+/// address names the module's SHA-256 (<c>?v=</c>), so a browser keeps a version for good and loads
+/// the next one when it changes. No JavaScript is served from a <c>wwwroot/</c>: the only code a
+/// client is given is a module the server built. The address starts with
+/// <see cref="GamedataConfig.PublicUrl"/> when the hotel set one, and is site-relative otherwise. A
+/// registry reached outside a plugin has no folder to serve from and refuses <see cref="Register"/>:
+/// plugins are given one bound to their own folder. A loaded plugin's <c>wwwroot/src/</c> is served
+/// under its key even when it registers no module (<see cref="AddFiles"/>), for a theme or data-only
+/// plugin whose variables name its files, and its <c>wwwroot/template-patches.json</c> at
+/// <c>patches/&lt;hash&gt;</c> (<see cref="PatchFileOf"/>); nothing else of the folder is served.
 /// </summary>
 internal sealed class ClientModuleRegistry(
     IOptionsMonitor<GamedataConfig> config,
@@ -153,10 +154,25 @@ internal sealed class ClientModuleRegistry(
         if (_modules.TryGetValue(key, out var source))
             return string.Equals(Normalize(path), source.Entry, StringComparison.OrdinalIgnoreCase)
                 ? Built(source)
-                : Resolve(source.Root, path);
+                : Resolve(Served(source.Root), path);
 
-        return _files.TryGetValue(key, out var root) ? Resolve(root, path) : null;
+        return WwwrootOf(key) is { } root ? Resolve(Served(root), path) : null;
     }
+
+    public string? PatchFileOf(string key) =>
+        WwwrootOf(key) is { } root
+            ? Resolve(root, PluginGamedataSeeds.TEMPLATE_PATCHES_FILE)
+            : null;
+
+    /// <summary>The <c>wwwroot/</c> the plugin <paramref name="key"/> is served from; null while it is not.</summary>
+    private string? WwwrootOf(string key) =>
+        _modules.TryGetValue(key, out var source) ? source.Root
+        : _files.TryGetValue(key, out var root) ? root
+        : null;
+
+    /// <summary>The folder of a plugin's <paramref name="wwwroot"/> clients are served (<see cref="PluginFileAddresses.SOURCE"/>).</summary>
+    private static string Served(string wwwroot) =>
+        Path.Combine(wwwroot, PluginFileAddresses.SOURCE);
 
     public string HashOf(string fullPath)
     {
@@ -220,12 +236,13 @@ internal sealed class ClientModuleRegistry(
     }
 
     /// <summary>
-    /// The address clients load a file of a plugin's <c>wwwroot/</c> at, by its hash (cached for
-    /// good, a new one when it changes); null when <paramref name="path"/> is not a file there.
+    /// The address clients load a file of a plugin's <c>wwwroot/src/</c> at, the plugin's
+    /// <c>wwwroot/</c> being <paramref name="root"/>, by its hash (cached for good, a new one when it
+    /// changes); null when <paramref name="path"/> is not a file there.
     /// </summary>
     public string? AddressOf(string key, string root, string path)
     {
-        var file = Resolve(root, path);
+        var file = Resolve(Served(root), path);
 
         return file is null ? null : Address(key, path, HashOf(file));
     }
@@ -240,7 +257,7 @@ internal sealed class ClientModuleRegistry(
     /// </summary>
     public string? PatchesAddressOf(string key, string root) =>
         Resolve(root, PluginGamedataSeeds.TEMPLATE_PATCHES_FILE) is { } file
-            ? $"{Host}{PluginFileAddresses.RootOf(key)}{PluginFileAddresses.PATCHES}/{HashOf(file)[..VERSION_LENGTH]}"
+            ? $"{FilesAddressOf(key)}{PluginFileAddresses.PATCHES}/{HashOf(file)[..VERSION_LENGTH]}"
             : null;
 
     public string FilesAddressOf(string key) => $"{Host}{PluginFileAddresses.FilesOf(key)}";

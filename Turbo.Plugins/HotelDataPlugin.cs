@@ -50,6 +50,14 @@ internal sealed partial class HotelDataPlugin(PluginManager manager, IServicePro
     private string Folder => Path.Combine(manager.Config.PluginFolderPath, IHotelDataPlugin.KEY);
 
     /// <summary>
+    /// The folder of a plugin's <paramref name="folder"/> that clients are served: its
+    /// <c>wwwroot/src/</c> (<see cref="PluginFileAddresses.SOURCE"/>), where its images, fonts and
+    /// windows are. Its patch file is beside it, in <c>wwwroot/</c>.
+    /// </summary>
+    private static string SourceOf(string folder) =>
+        Path.Combine(folder, WWWROOT, PluginFileAddresses.SOURCE);
+
+    /// <summary>
     /// The hotel's plugin's manifest as this server takes it. The server writes that file itself,
     /// with the plugin API it has (<see cref="Ensure"/>), so one written under another API is
     /// stamped with this server's before the API check; any other folder's manifest is
@@ -184,7 +192,7 @@ internal sealed partial class HotelDataPlugin(PluginManager manager, IServicePro
         try
         {
             var created = Ensure();
-            var file = Path.Combine(Folder, WWWROOT, relative);
+            var file = Path.Combine(SourceOf(Folder), relative);
 
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
 
@@ -210,7 +218,7 @@ internal sealed partial class HotelDataPlugin(PluginManager manager, IServicePro
         if (FolderOf(pluginKey) is not { } folder)
             return Task.FromResult<ImmutableArray<PluginImage>?>(null);
 
-        var styles = Path.Combine(folder, WWWROOT, STYLES);
+        var styles = Path.Combine(SourceOf(folder), STYLES);
 
         if (!Directory.Exists(styles))
             return Task.FromResult<ImmutableArray<PluginImage>?>([]);
@@ -232,7 +240,7 @@ internal sealed partial class HotelDataPlugin(PluginManager manager, IServicePro
         if (FolderOf(pluginKey) is not { } folder)
             return Task.FromResult<ImmutableArray<PluginFont>?>(null);
 
-        var styles = Path.Combine(folder, WWWROOT, STYLES);
+        var styles = Path.Combine(SourceOf(folder), STYLES);
 
         if (!Directory.Exists(styles))
             return Task.FromResult<ImmutableArray<PluginFont>?>([]);
@@ -360,7 +368,7 @@ internal sealed partial class HotelDataPlugin(PluginManager manager, IServicePro
     }
 
     /// <summary>
-    /// Keeps a file staff uploaded in the plugin's <c>wwwroot/styles/</c> as <paramref name="name"/>
+    /// Keeps a file staff uploaded in the plugin's <c>wwwroot/src/styles/</c> as <paramref name="name"/>
     /// (one there by that name is replaced), once its content is checked to be of the name's type
     /// (<see cref="IsStyleFile"/>): one of <paramref name="types"/>, which <paramref name="kind"/>
     /// names in a refusal.
@@ -403,7 +411,7 @@ internal sealed partial class HotelDataPlugin(PluginManager manager, IServicePro
             var created = hotel && Ensure();
             var folder = FolderOf(pluginKey)
                 ?? throw new KeyNotFoundException("There is no plugin with that key.");
-            var path = Path.Combine(folder, WWWROOT, STYLES, file);
+            var path = Path.Combine(SourceOf(folder), STYLES, file);
 
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await File.WriteAllBytesAsync(path, memory.ToArray(), ct).ConfigureAwait(false);
@@ -428,7 +436,7 @@ internal sealed partial class HotelDataPlugin(PluginManager manager, IServicePro
         if (FolderOf(pluginKey) is not { } folder)
             return null;
 
-        var windows = Path.Combine(folder, WWWROOT, DataWindowSchema.FOLDER);
+        var windows = Path.Combine(SourceOf(folder), DataWindowSchema.FOLDER);
 
         if (!Directory.Exists(windows))
             return [];
@@ -486,7 +494,7 @@ internal sealed partial class HotelDataPlugin(PluginManager manager, IServicePro
             if (pluginKey == IHotelDataPlugin.KEY)
                 Ensure();
 
-            var path = Path.Combine(folder, WWWROOT, DataWindowSchema.FOLDER, $"{name}.json");
+            var path = Path.Combine(SourceOf(folder), DataWindowSchema.FOLDER, $"{name}.json");
 
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await File.WriteAllBytesAsync(path, bytes, ct).ConfigureAwait(false);
@@ -513,7 +521,7 @@ internal sealed partial class HotelDataPlugin(PluginManager manager, IServicePro
 
         try
         {
-            var path = Path.Combine(folder, WWWROOT, DataWindowSchema.FOLDER, $"{name}.json");
+            var path = Path.Combine(SourceOf(folder), DataWindowSchema.FOLDER, $"{name}.json");
 
             if (!File.Exists(path))
                 return false;
@@ -574,8 +582,8 @@ internal sealed partial class HotelDataPlugin(PluginManager manager, IServicePro
         if (FolderOf(pluginKey) is not { } folder)
             return false;
 
-        var root = Path.GetFullPath(Path.Combine(folder, WWWROOT, STYLES));
-        var full = Path.GetFullPath(Path.Combine(folder, WWWROOT, path.Replace('\\', '/')));
+        var root = Path.GetFullPath(Path.Combine(SourceOf(folder), STYLES));
+        var full = Path.GetFullPath(Path.Combine(SourceOf(folder), path.Replace('\\', '/')));
 
         if (
             !full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
@@ -600,8 +608,7 @@ internal sealed partial class HotelDataPlugin(PluginManager manager, IServicePro
 
     private PluginImage Image(string pluginKey, string folder, FileInfo file)
     {
-        var path = Path.GetRelativePath(Path.Combine(folder, WWWROOT), file.FullName)
-            .Replace('\\', '/');
+        var path = Path.GetRelativePath(SourceOf(folder), file.FullName).Replace('\\', '/');
 
         return new PluginImage(
             path,
@@ -739,7 +746,7 @@ internal sealed partial class HotelDataPlugin(PluginManager manager, IServicePro
     /// The theme's <c>theme.json</c> with each style the hotel changed defaulting to the hotel's
     /// value (one it inherits redeclared with only its default; the hotel's own plugin, with no
     /// file, gets one that extends the base theme); an image staff uploaded to the hotel's plugin
-    /// goes into the new plugin's <c>wwwroot/styles/</c>, named by its path there.
+    /// goes into the new plugin's <c>wwwroot/src/styles/</c>, named by its path there.
     /// </summary>
     private async Task BakeStylesAsync(
         string pluginKey,
@@ -779,8 +786,8 @@ internal sealed partial class HotelDataPlugin(PluginManager manager, IServicePro
                 if (path is not null && ClientModuleFile(path) is { } file && File.Exists(file))
                 {
                     value = $"styles/{Path.GetFileName(path)}";
-                    files[$"{WWWROOT}/{value}"] = await File.ReadAllBytesAsync(file, ct)
-                        .ConfigureAwait(false);
+                    files[$"{WWWROOT}/{PluginFileAddresses.SOURCE}/{value}"] =
+                        await File.ReadAllBytesAsync(file, ct).ConfigureAwait(false);
                 }
             }
 
@@ -795,10 +802,10 @@ internal sealed partial class HotelDataPlugin(PluginManager manager, IServicePro
 
     private string? ClientModuleFile(string path)
     {
-        var full = Path.GetFullPath(Path.Combine(Folder, WWWROOT, Uri.UnescapeDataString(path)));
+        var full = Path.GetFullPath(Path.Combine(SourceOf(Folder), Uri.UnescapeDataString(path)));
 
         return full.StartsWith(
-            Path.GetFullPath(Path.Combine(Folder, WWWROOT)),
+            Path.GetFullPath(SourceOf(Folder)),
             StringComparison.OrdinalIgnoreCase
         )
             ? full

@@ -36,7 +36,7 @@ export default defineModule({
 ```
 
 The module talks to the plugin's server half through [named messages](plugin-messages.md); its
-words are the hotel's texts; its pictures are the plugin's `wwwroot/` files. This page is the
+words are the hotel's texts; its pictures are the plugin's `wwwroot/src/` files. This page is the
 server's side: how a module is built, registered, served and announced. What a module can do in the
 client (`api.windows`, `api.toolbar`, `api.links`, `api.events`, `api.state`...) is in
 [Client Modules (Client Side)](https://github.com/nitrodevco/nitro-next/blob/pixi-render/docs/client-modules.md).
@@ -60,8 +60,9 @@ plugins/hello/
     HelloPlugin.cs
   client/src/         the module's TypeScript, which the server builds into hello.js
     index.ts
-  wwwroot/            the files the module loads (icons, images, data); no JavaScript
-    hello.png
+  wwwroot/
+    src/              every file clients load (icons, images, data), served as it is (§3); no JavaScript
+      hello.png
   gamedata/           optional: what the plugin brings of the client's gamedata (§5)
     external_texts.txt
     external_variables.json
@@ -99,7 +100,7 @@ public Task StopAsync(CancellationToken ct)
 - One module per plugin; a second `Register` while the first is live is refused
   (`InvalidOperationException`). The module is one file, served as `<key>.js`: nitro-next runs the
   checked bytes, so it cannot import files beside it; the build bundles its sources and it loads its
-  images and data from `wwwroot/` by address (§3, §4).
+  images and data from `wwwroot/src/` by address (§3, §4).
 - Disposing the handle takes the module away. Unloading, reloading, turning off or uninstalling the
   plugin takes it away too, whether or not the plugin disposed it.
 - Only a plugin can register: the registry in the host's own container has no folder to serve from
@@ -107,7 +108,7 @@ public Task StopAsync(CancellationToken ct)
 
 `docs/examples/client-modules/hello` is a complete plugin: `HelloPlugin.cs`, its `manifest.json`,
 `client/src/index.ts` (a toolbar icon, a me menu entry and the `hello/open` link opening a window, and
-a small bar over the player's own avatar), its icon `wwwroot/hello.png`, and the texts and variables (the bar's colour and width) it brings. `Turbo.Tests` (`HelloExamplePluginTests`) builds and loads it
+a small bar over the player's own avatar), its icon `wwwroot/src/hello.png`, and the texts and variables (the bar's colour and width) it brings. `Turbo.Tests` (`HelloExamplePluginTests`) builds and loads it
 as a hotel would, so it keeps working as the server changes. Build it with
 `dotnet build docs/examples/client-modules/hello/Hello.csproj` and copy `bin/Debug/net11.0/` to
 `plugins/hello/`, or name that folder in `Turbo:Plugin:DevPluginPaths`, with its `client/src/` beside it.
@@ -215,7 +216,7 @@ The hosts a plugin uses are off by default. One block for the server's
 }
 ```
 
-- `Gamedata` serves the module, the plugin's `wwwroot/` and its texts; with `PublicUrl` the module's
+- `Gamedata` serves the module, the plugin's `wwwroot/src/` and its texts; with `PublicUrl` the module's
   address is absolute, so the client (nitro-next's dev server on 5173) can load it from 8094 once its
   configuration lists the host: `"client.modules.hosts": [ "127.0.0.1:8094" ]` (section 4).
 - `Web` serves the plugin's routes (`docs/plugin-web-routes.md`): clients call them at
@@ -242,8 +243,8 @@ The hosts a plugin uses are off by default. One block for the server's
 - **`key`** is the plugin's key. **`version`** is its manifest's version, for people to read.
 - **`url`** is the entry file's address, ending in `?v=` and the first 16 characters of its hash, so
   every version has its own address. It is absolute when the hotel set `Turbo:Gamedata:PublicUrl`
-  (`https://gamedata.example.com/gamedata/plugins/hello/assets/hello.js?v=...`), and site-relative
-  (`/gamedata/plugins/hello/assets/hello.js?v=...`) when the gamedata host is reached on the client's own
+  (`https://gamedata.example.com/gamedata/plugins/hello/hello.js?v=...`), and site-relative
+  (`/gamedata/plugins/hello/hello.js?v=...`) when the gamedata host is reached on the client's own
   site.
 - **`sha256`** is the lowercase hex SHA-256 of the entry file as it is served. A client checks the
   file against it before running it; empty means unchecked (the server always fills it in).
@@ -273,26 +274,49 @@ variables), or serve plugin files from the client's own origin.
 
 ## 3. How the files are served
 
-The gamedata host (`Turbo:Gamedata`, `docs/gamedata.md`) serves every loaded plugin's `wwwroot/`
-under `/gamedata/plugins/<key>/assets/`, its module beside them, whether or not it registers a
-module: a theme or data-only plugin whose variables name its files
-(`asset.bundles.templates.overrides` pointing at its template libraries) needs no module, and
-clients are sent none for it. Its window patches are at `/gamedata/plugins/<key>/patches/<hash>`
-(`docs/extensions.md` §4.5). Under `/gamedata/`, so the reverse proxy that already passes the
-gamedata on passes the modules too.
+The gamedata host (`Turbo:Gamedata`, `docs/gamedata.md`) serves what every loaded plugin's
+`wwwroot/` gives clients, whether or not it registers a module: a theme or data-only plugin whose
+variables name its files (`asset.bundles.templates.overrides` pointing at its template libraries)
+needs no module, and clients are sent none for it. Under `/gamedata/`, so the reverse proxy that
+already passes the gamedata on passes the modules too. Two things of the folder are served, and
+nothing else (`PluginFileAddresses`):
 
-- GET only. A path outside `wwwroot/`, a hidden file or folder, a JavaScript file (`.js`, `.mjs`,
+```
+plugins/<key>/wwwroot/
+  template-patches.json   its window patches: /gamedata/plugins/<key>/patches/<hash> (docs/extensions.md §4.5)
+  src/                    every file clients load, at /gamedata/plugins/<key>/<path>:
+    skills.png              /gamedata/plugins/<key>/skills.png
+    styles/tab0.png         /gamedata/plugins/<key>/styles/tab0.png
+    windows/welcome.json    a window defined as data (docs/plugin-data.md, "Windows of its own")
+  anything else           not served: the hotel's to read, never a client's
+```
+
+- **`wwwroot/src/<path>` is at `/gamedata/plugins/<key>/<path>`**, and the built module beside its
+  files as `<key>.js`, so `new URL('hello.png', api.baseUrl)` is `src/hello.png`. Every path a
+  plugin names a file by - an overlay, a font, a loading screen picture, an image style's default, a
+  patch's relative `asset`, a data window's `asset_uri` - is a path in `src/` (`"styles/tab0.png"`).
+- **`wwwroot/template-patches.json`** sits beside `src/`, not in it. Clients get it only at
+  `/gamedata/plugins/<key>/patches/<hash>`, the address `templates.patches` names, by the start of
+  its hash: cached for good while the hash is its own; an older hash, from variables a client loaded
+  before the file changed, is answered the file as it is now, revalidated. It is served as strict
+  JSON (its comments, trailing commas and byte order mark taken out) with `"base": "../"` when it
+  names none, so a relative `asset` in it, `styles/tab0.png`, loads from
+  `/gamedata/plugins/<key>/styles/tab0.png`. A last segment there that is no hash is a file of
+  `src/patches/`, as any of its files is.
+- A file of `wwwroot/` outside `src/` (a readme, notes, the patch file as a plain file) is a 404, as
+  is anything outside `wwwroot/`.
+- GET only. A path that leaves `src/`, a hidden file or folder, a JavaScript file (`.js`, `.mjs`,
   `.cjs`: the module the server built, at `<key>.js`, is the only code served), an unknown key or a
   missing file is a 404. A plugin that unloads (turned off, uninstalled, reloading) is not served any more.
 - `Access-Control-Allow-Origin: *`, as for every gamedata file: they are what every player's client
-  downloads, never anything private. Do not put secrets in `wwwroot/`.
+  downloads, never anything private. Do not put secrets in `wwwroot/src/` or the patch file.
 - Asked for with `?v=` matching the start of the file's own hash (the address the list gives), it is
   cached for good (`immutable`). Asked for otherwise, as the files a module loads beside it are
   (`new URL('hello.png', api.baseUrl)`), it is `no-cache` with its hash as `ETag`, answered 304 while
   unchanged. Those files are therefore always current, and a new version's entry has a new address.
 - The content type follows the extension (`.js`/`.mjs` as `text/javascript`, `.json`, `.css`,
   images, fonts).
-- A file changed in `wwwroot/` is served as it is now at once. The module is built again at the
+- A file changed in `wwwroot/src/` is served as it is now at once. The module is built again at the
   plugin's next load, which a changed file under `client/src/` starts by itself in development (hot
   reload); clients are then sent its new hash and address.
 
@@ -400,7 +424,8 @@ plugin is turned off).
   `TurboClientModulesMessage`, `ClientCapabilities.CLIENT_MODULES`; `IPluginGamedataSeeds`;
   `PluginDataKind.Variable` and `Text`, and `PluginDataScope.Folder`; `GetValuesAsync`, `SeedAsync`,
   `RemoveUnchangedAsync` and `ReplaceUnchangedAsync` on the variable and text services;
-  `IClientModuleDirectory.AddFiles` (a plugin's `wwwroot/` without a module).
+  `IClientModuleDirectory.AddFiles` (a plugin's `wwwroot/` without a module: its `src/` and patch
+  file), `PluginFileAddresses` (the addresses and the `src/` folder).
 - `Turbo.Database`: `gamedata_plugin_values` (`GamedataPluginValueEntity`), what each plugin gave.
 - `Turbo.Gamedata`: `ClientModuleRegistry` (paths, hashes, addresses), `ClientModuleBroadcast`
   (sends the list to everyone online on a change), the `/gamedata/plugins/` route in
@@ -408,7 +433,7 @@ plugin is turned off).
   the uninstall), `LoadedPluginGamedata` (the plugins loaded here), and `GamedataFileService`
   leaving out the own values of a plugin that is not loaded.
 - `Turbo.Plugins`: `PluginClientModules`, the registry bound to one plugin's folder, key and version,
-  given through its `IHostServices` and disposed when it unloads, which serves its `wwwroot/` from the
+  given through its `IHostServices` and disposed when it unloads, which serves its `wwwroot/src/` from the
   load and builds its module from `client/src/` before it starts (`PluginClientBuilder`, with the
   esbuild and SDK `ClientBuild/ClientBuild.targets` puts beside the server); the seeding before a
   plugin starts, and the handle that sends its own while it is loaded.
@@ -417,7 +442,7 @@ plugin is turned off).
 ## 7. Tests
 
 - `ClientModuleBuildTests`: a plugin's TypeScript is built into one module on the client's own
-  React, not minified, source map inline, a prebuilt `wwwroot/<key>.js` beside it ignored; a package
+  React, not minified, source map inline, a prebuilt `wwwroot/src/<key>.js` beside it ignored; a package
   (a `node_modules` in the plugin's folder too), a `.js` file and a syntax error each fail the plugin
   at their `file:line:column`; an unchanged module comes from the cache and a changed one is built
   again; a saved client source reloads the plugin with its module built again; without esbuild the
@@ -426,8 +451,10 @@ plugin is turned off).
   online, and taken away when the plugin unloads without disposing it; the public address; an entry
   outside `client/src/` or prebuilt, another plugin's key, a second module and core's registry are
   refused; the gamedata host serves the files to any site, immutable by hash, revalidated otherwise,
-  404 for anything else (a `.js` in `wwwroot/` too), GET only; a client that does not ask is sent nothing; the wire layout; a
-  plugin without a module has its `wwwroot/` served while it is loaded, and no module listed.
+  404 for anything else (a `.js` in `wwwroot/src/` too, and a file of `wwwroot/` outside `src/`), GET
+  only; a client that does not ask is sent nothing; the wire layout; a plugin without a module has
+  its `wwwroot/src/` served while it is loaded, and no module listed; its patch file is served at
+  `patches/<hash>` with a `base` its relative pictures load from, never as a plain file.
 - `PluginGamedataSeedTests`: loading adds what the hotel lacks once and keeps the hotel's own; the
   uninstall dry run lists, and deleting the data removes, only what is still as the plugin gave it.
 - `PluginOwnedGamedataTests`: the client's files carry a plugin's own variables and texts only while

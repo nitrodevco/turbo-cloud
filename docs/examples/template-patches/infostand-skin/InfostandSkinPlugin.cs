@@ -15,7 +15,7 @@ namespace InfostandSkin;
 /// the window's context, an override binding, a move, layout params and a post-layout hook;</item>
 /// <item>its <c>gamedata/external_variables.json</c> recolours the wired setup window, which is drawn
 /// without a template (<c>frame.overrides</c>), and replaces the default window frame's art with
-/// <c>wwwroot/frame.png</c> (<c>asset.overlays</c>, a path in its wwwroot the server gives clients
+/// <c>wwwroot/src/frame.png</c> (<c>asset.overlays</c>, a path in its wwwroot/src the server gives clients
 /// the address of).</item>
 /// </list>
 /// The class registers the module; the variables need nothing but the file being there.

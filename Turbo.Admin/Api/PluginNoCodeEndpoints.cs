@@ -342,7 +342,7 @@ internal sealed class PluginNoCodeEndpoints(
             );
 
     /// <summary>
-    /// An image for the plugin's <c>wwwroot/styles/</c>, under its own file name (or the form's
+    /// An image for the plugin's <c>wwwroot/src/styles/</c>, under its own file name (or the form's
     /// <c>name</c>), so its patches name it by its path and its styles and variables by its address.
     /// </summary>
     private Task<IResult> UploadImageAsync(string key, HttpContext http, CancellationToken ct) =>
@@ -397,7 +397,7 @@ internal sealed class PluginNoCodeEndpoints(
             );
 
     /// <summary>
-    /// A font file for the plugin's <c>wwwroot/styles/</c>, under its own file name (or the form's
+    /// A font file for the plugin's <c>wwwroot/src/styles/</c>, under its own file name (or the form's
     /// <c>name</c>), given to clients as the family its name says (the hotel's <c>text.fonts</c>), so a
     /// font style property or a text style names it.
     /// </summary>
@@ -828,7 +828,7 @@ internal sealed record PluginThemesResponse(
     bool CanManage
 );
 
-/// <summary>The windows a plugin defines as data (its <c>wwwroot/windows/</c>); <c>canManage</c>: may change them.</summary>
+/// <summary>The windows a plugin defines as data (its <c>wwwroot/src/windows/</c>); <c>canManage</c>: may change them.</summary>
 internal sealed record PluginWindowsResponse(
     string Key,
     ImmutableArray<PluginWindow> Windows,
@@ -841,14 +841,14 @@ internal sealed record PluginTemplatePatchesResponse(
     ImmutableArray<PluginTemplatePatch> Patches
 );
 
-/// <summary>The images in a plugin's <c>wwwroot/styles/</c>; <c>canManage</c>: may upload and remove them.</summary>
+/// <summary>The images in a plugin's <c>wwwroot/src/styles/</c>; <c>canManage</c>: may upload and remove them.</summary>
 internal sealed record PluginImagesResponse(
     string Key,
     ImmutableArray<PluginImage> Images,
     bool CanManage
 );
 
-/// <summary>The font files in a plugin's <c>wwwroot/styles/</c>; <c>canManage</c>: may upload and remove them.</summary>
+/// <summary>The font files in a plugin's <c>wwwroot/src/styles/</c>; <c>canManage</c>: may upload and remove them.</summary>
 internal sealed record PluginFontsResponse(
     string Key,
     ImmutableArray<PluginFont> Fonts,

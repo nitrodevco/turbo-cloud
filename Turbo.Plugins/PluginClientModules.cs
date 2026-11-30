@@ -11,10 +11,11 @@ namespace Turbo.Plugins;
 /// <summary>
 /// The client module registry as one plugin reaches it (<see cref="IClientModuleRegistry"/>): its
 /// module is built by the server from its folder's <c>client/src/</c> (<see cref="PluginClientBuilder"/>)
-/// and served as <c>&lt;key&gt;.js</c> beside its <c>wwwroot/</c>, at its manifest's version. What it
-/// registered and did not take away itself is taken away when it unloads. Its <c>wwwroot/</c> is
-/// served from the load (<see cref="ServeFiles"/>), module or not, for the files its own variables
-/// name (a theme's template libraries), until it unloads.
+/// and served as <c>&lt;key&gt;.js</c> beside the files of its <c>wwwroot/src/</c>, at its manifest's
+/// version. What it registered and did not take away itself is taken away when it unloads. Its
+/// <c>wwwroot/src/</c> and <c>wwwroot/template-patches.json</c> are served from the load
+/// (<see cref="ServeFiles"/>), module or not, for the files its own variables name (a theme's
+/// template libraries), until it unloads; nothing else of the folder is.
 /// </summary>
 internal sealed class PluginClientModules(
     IClientModuleDirectory directory,
@@ -24,14 +25,17 @@ internal sealed class PluginClientModules(
     PluginContributionLog? contributions = null
 ) : IClientModuleRegistry, IDisposable
 {
-    /// <summary>The folder under a plugin's own that its client files are served from.</summary>
+    /// <summary>
+    /// The folder under a plugin's own that holds what clients load: its <c>src/</c>
+    /// (<see cref="PluginFileAddresses.SOURCE"/>) served as it is, and its <c>template-patches.json</c>.
+    /// </summary>
     public const string WWWROOT = "wwwroot";
 
     private readonly List<IDisposable> _registrations = [];
     private bool _registered;
     private (string Entry, PluginClientBuild Build)? _conventional;
 
-    /// <summary>Serves its <c>wwwroot/</c>, when it has one, until it unloads.</summary>
+    /// <summary>Serves its <c>wwwroot/</c>'s <c>src/</c> and patch file, when it has one, until it unloads.</summary>
     public void ServeFiles()
     {
         var root = Path.Combine(folder, WWWROOT);

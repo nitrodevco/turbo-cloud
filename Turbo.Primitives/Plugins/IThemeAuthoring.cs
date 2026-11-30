@@ -26,7 +26,7 @@ public interface IThemeAuthoring
     /// <summary>
     /// Makes the theme and loads it: <c>plugins/&lt;key&gt;/</c> with a manifest naming no assembly,
     /// a <c>theme.json</c> that extends its parent, an empty <c>wwwroot/template-patches.json</c> and
-    /// <c>wwwroot/styles/</c>; a copy has every file of the theme it copies as this hotel has it (its
+    /// <c>wwwroot/src/styles/</c>; a copy has every file of the theme it copies as this hotel has it (its
     /// styles' values as its defaults, as Make a plugin does) under the new key, and its patches with
     /// their names. Throws <see cref="System.ArgumentException"/> for a key the plugin folder can't
     /// take or one in use, no name, or a parent or copy that is no installed theme.

@@ -41,7 +41,7 @@ public sealed class PluginOwnedGamedataTests : IDisposable
 {
     private const string OVERRIDES = "asset.bundles.templates.overrides";
     private const string OVERRIDES_VALUE =
-        """{"habbo-room-ui-com":"/gamedata/plugins/theme/assets/habbo-room-ui-com.nitro"}""";
+        """{"habbo-room-ui-com":"/gamedata/plugins/theme/habbo-room-ui-com.nitro"}""";
 
     private static readonly PlayerId STAFF = new(7);
 
@@ -821,7 +821,7 @@ public sealed class PluginOwnedGamedataTests : IDisposable
             string.Empty
         );
 
-        var art = Path.Combine(_folder, "theme", "wwwroot", "art");
+        var art = Path.Combine(_folder, "theme", "wwwroot", "src", "art");
 
         Directory.CreateDirectory(art);
         await File.WriteAllBytesAsync(Path.Combine(art, "frame.png"), [1, 2, 3], Ct);
@@ -843,7 +843,7 @@ public sealed class PluginOwnedGamedataTests : IDisposable
         sent["habbo-window-manager-com/theme-habbo-frame-frame-default"]
             .Should()
             .MatchRegex(
-                @"^/gamedata/plugins/theme/assets/art/frame\.png\?v=[0-9a-f]{16}$",
+                @"^/gamedata/plugins/theme/art/frame\.png\?v=[0-9a-f]{16}$",
                 "served from its wwwroot by hash"
             );
         sent["habbo-room-ui-com/roomtools_gear"].Should().Be("/shared/gear.png", "a url is kept");
@@ -859,7 +859,7 @@ public sealed class PluginOwnedGamedataTests : IDisposable
             string.Empty
         );
 
-        var styles = Path.Combine(_folder, "theme", "wwwroot", "styles");
+        var styles = Path.Combine(_folder, "theme", "wwwroot", "src", "styles");
 
         Directory.CreateDirectory(styles);
         await File.WriteAllBytesAsync(Path.Combine(styles, "pixel.woff2"), "wOF2"u8.ToArray(), Ct);
@@ -874,7 +874,7 @@ public sealed class PluginOwnedGamedataTests : IDisposable
         sent["Pixel"]!
             .GetValue<string>()
             .Should()
-            .MatchRegex(@"^/gamedata/plugins/theme/assets/styles/pixel\.woff2\?v=[0-9a-f]{16}$");
+            .MatchRegex(@"^/gamedata/plugins/theme/styles/pixel\.woff2\?v=[0-9a-f]{16}$");
 
         await _manager.UnloadAllAsync(Ct);
     }
@@ -889,7 +889,7 @@ public sealed class PluginOwnedGamedataTests : IDisposable
             string.Empty
         );
 
-        var loading = Path.Combine(_folder, "theme", "wwwroot", "loading");
+        var loading = Path.Combine(_folder, "theme", "wwwroot", "src", "loading");
 
         Directory.CreateDirectory(loading);
         await File.WriteAllBytesAsync(Path.Combine(loading, "logo.png"), [1, 2, 3], Ct);
@@ -904,7 +904,7 @@ public sealed class PluginOwnedGamedataTests : IDisposable
             .GetValue<string>()
             .Should()
             .MatchRegex(
-                @"^/gamedata/plugins/theme/assets/loading/logo\.png\?v=[0-9a-f]{16}$",
+                @"^/gamedata/plugins/theme/loading/logo\.png\?v=[0-9a-f]{16}$",
                 "served from its wwwroot by hash"
             );
         look["backgroundImage"]!
@@ -914,7 +914,7 @@ public sealed class PluginOwnedGamedataTests : IDisposable
         layers[0]!["image"]!
             .GetValue<string>()
             .Should()
-            .MatchRegex(@"^/gamedata/plugins/theme/assets/loading/left\.png\?v=[0-9a-f]{16}$");
+            .MatchRegex(@"^/gamedata/plugins/theme/loading/left\.png\?v=[0-9a-f]{16}$");
         layers[0]!["position"]!.GetValue<string>().Should().Be("left bottom");
         layers[1]!
             .AsObject()

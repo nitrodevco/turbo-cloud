@@ -20,8 +20,8 @@ public sealed record HotelPatch(
 );
 
 /// <summary>
-/// An image in a plugin's <c>wwwroot/styles/</c> (a theme's Theme tab, Images): <see cref="Path"/> is
-/// where it is in the plugin's <c>wwwroot/</c>, as a patch's relative <c>asset</c> or an image style
+/// An image in a plugin's <c>wwwroot/src/styles/</c> (a theme's Theme tab, Images): <see cref="Path"/> is
+/// where it is in the plugin's <c>wwwroot/src/</c>, as a patch's relative <c>asset</c> or an image style
 /// names it; <see cref="Url"/> the address clients load it at, as a variable's value names it.
 /// </summary>
 public sealed record PluginImage(
@@ -32,7 +32,7 @@ public sealed record PluginImage(
 );
 
 /// <summary>
-/// A font file in a plugin's <c>wwwroot/styles/</c> (a theme's Theme tab, Fonts): <see cref="Family"/>
+/// A font file in a plugin's <c>wwwroot/src/styles/</c> (a theme's Theme tab, Fonts): <see cref="Family"/>
 /// is the name clients load it as (the file's name without its type), which a font style property
 /// or a text style's <c>fontFamily</c> names; <see cref="Url"/> the address of the file, as the
 /// <c>text.fonts</c> variable names it.
@@ -54,7 +54,7 @@ public sealed record PluginTemplatePatch(string Template, JsonElement Ops, int? 
 
 /// <summary>
 /// A window a plugin defines as data (nitro-next <c>docs/template-patches.md</c>, "Windows as data"):
-/// its <c>wwwroot/windows/&lt;name&gt;.json</c>, <see cref="Name"/> the file's name without its type,
+/// its <c>wwwroot/src/windows/&lt;name&gt;.json</c>, <see cref="Name"/> the file's name without its type,
 /// <see cref="Title"/> what staff call it, <see cref="Url"/> the address clients load the file at
 /// (null while the plugin is not loaded) and <see cref="File"/> the file as it is (null: not JSON).
 /// </summary>
@@ -127,14 +127,14 @@ public interface IHotelDataPlugin
     );
 
     /// <summary>
-    /// The windows the plugin defines as data, by name; none without a <c>wwwroot/windows/</c>, null
+    /// The windows the plugin defines as data, by name; none without a <c>wwwroot/src/windows/</c>, null
     /// for no plugin with the key. A file that isn't JSON is listed with a null <c>File</c>.
     /// </summary>
     public Task<ImmutableArray<PluginWindow>?> WindowsAsync(string pluginKey, CancellationToken ct);
 
     /// <summary>
     /// Writes the window <paramref name="name"/> into the plugin <paramref name="pluginKey"/>'s
-    /// <c>wwwroot/windows/</c> (one by that name is replaced) and loads the plugin again, so clients
+    /// <c>wwwroot/src/windows/</c> (one by that name is replaced) and loads the plugin again, so clients
     /// are given it as they next load. Throws <see cref="System.ArgumentException"/> listing what is
     /// wrong with a file that isn't a window (<c>docs/template-patches.md</c>, "Windows as data"), a
     /// name that isn't one, or a plugin staff can't edit (<see cref="EditableFolderOf"/>).
@@ -150,20 +150,20 @@ public interface IHotelDataPlugin
     public Task<bool> RemoveWindowAsync(string pluginKey, string name, CancellationToken ct);
 
     /// <summary>
-    /// Keeps a file staff uploaded in the hotel's plugin's <c>wwwroot/</c> at
+    /// Keeps a file staff uploaded in the hotel's plugin's <c>wwwroot/src/</c> at
     /// <paramref name="path"/>, and answers the address clients load it at. Throws
     /// <see cref="System.ArgumentException"/> for a path outside it or a type that isn't an image.
     /// </summary>
     public Task<string> SaveFileAsync(string path, Stream content, CancellationToken ct);
 
     /// <summary>
-    /// The images in the plugin's <c>wwwroot/styles/</c>, by path; null for no plugin with the key.
+    /// The images in the plugin's <c>wwwroot/src/styles/</c>, by path; null for no plugin with the key.
     /// The hotel's own plugin has none until staff upload one.
     /// </summary>
     public Task<ImmutableArray<PluginImage>?> ImagesAsync(string pluginKey, CancellationToken ct);
 
     /// <summary>
-    /// Keeps an image staff uploaded in the plugin's <c>wwwroot/styles/</c> as <paramref name="name"/>
+    /// Keeps an image staff uploaded in the plugin's <c>wwwroot/src/styles/</c> as <paramref name="name"/>
     /// (one there by that name is replaced), so its patches and styles name it. Throws
     /// <see cref="System.ArgumentException"/> for a name that isn't a file name, or content that is no
     /// PNG, GIF, JPEG or WebP of the name's type; <see cref="System.Collections.Generic.KeyNotFoundException"/>
@@ -176,14 +176,14 @@ public interface IHotelDataPlugin
         CancellationToken ct
     );
 
-    /// <summary>Takes an image of the plugin's <c>wwwroot/styles/</c> away; false when there is none at <paramref name="path"/>.</summary>
+    /// <summary>Takes an image of the plugin's <c>wwwroot/src/styles/</c> away; false when there is none at <paramref name="path"/>.</summary>
     public Task<bool> RemoveImageAsync(string pluginKey, string path, CancellationToken ct);
 
-    /// <summary>The font files in the plugin's <c>wwwroot/styles/</c>, by path; null for no plugin with the key.</summary>
+    /// <summary>The font files in the plugin's <c>wwwroot/src/styles/</c>, by path; null for no plugin with the key.</summary>
     public Task<ImmutableArray<PluginFont>?> FontsAsync(string pluginKey, CancellationToken ct);
 
     /// <summary>
-    /// Keeps a font file staff uploaded in the plugin's <c>wwwroot/styles/</c> as <paramref name="name"/>
+    /// Keeps a font file staff uploaded in the plugin's <c>wwwroot/src/styles/</c> as <paramref name="name"/>
     /// (one there by that name is replaced). A font is data: a browser loads it as a face, never runs
     /// it. Throws <see cref="System.ArgumentException"/> for a name that isn't a file name, or content
     /// that is no WOFF2, WOFF, TrueType or OpenType font of the name's type;
@@ -196,7 +196,7 @@ public interface IHotelDataPlugin
         CancellationToken ct
     );
 
-    /// <summary>Takes a font file of the plugin's <c>wwwroot/styles/</c> away; false when there is none at <paramref name="path"/>.</summary>
+    /// <summary>Takes a font file of the plugin's <c>wwwroot/src/styles/</c> away; false when there is none at <paramref name="path"/>.</summary>
     public Task<bool> RemoveFontAsync(string pluginKey, string path, CancellationToken ct);
 
     /// <summary>

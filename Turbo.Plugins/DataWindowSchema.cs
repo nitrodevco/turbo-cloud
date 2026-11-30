@@ -7,14 +7,14 @@ namespace Turbo.Plugins;
 
 /// <summary>
 /// What a window defined as data is (nitro-next <c>docs/template-patches.md</c>, "Windows as data"):
-/// a plugin's <c>wwwroot/windows/&lt;name&gt;.json</c>, a template in the shape the client's template
+/// a plugin's <c>wwwroot/src/windows/&lt;name&gt;.json</c>, a template in the shape the client's template
 /// bundles carry, what its buttons do (open an in-client link, close the window, show one of its pages) and where players
 /// open it from (a me menu entry, a toolbar icon). The client skips what it can't draw; this
 /// refuses, before a window is saved, what no client could.
 /// </summary>
 internal static partial class DataWindowSchema
 {
-    /// <summary>The folder of a plugin's <c>wwwroot/</c> its windows are in.</summary>
+    /// <summary>The folder of a plugin's <c>wwwroot/src/</c> its windows are in.</summary>
     public const string FOLDER = "windows";
 
     /// <summary>How deep elements nest, and how many a window has, at most.</summary>

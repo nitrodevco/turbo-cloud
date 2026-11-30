@@ -2,7 +2,7 @@
 
 This repository is a **Turbo plugin**: one folder that adds a feature to a Turbo hotel (server in
 C#, client in TypeScript/React). The hotel compiles the server half from its sources, builds the
-client module from `client/src/`, serves `wwwroot/`, seeds `gamedata/`, and takes all of it away
+client module from `client/src/`, serves `wwwroot/src/` and `wwwroot/template-patches.json`, seeds `gamedata/`, and takes all of it away
 when the plugin unloads. Write against the plugin surface only; never against the server's internals.
 
 ### Layout
@@ -12,7 +12,8 @@ when the plugin unloads. Write against the plugin surface only; never against th
 | `manifest.json` | `Name`, `Key` (lower case: the prefix of everything the plugin names), `Version`, `Dependencies`, `TablePrefix`, `ApiVersion: 1`, `Sources` (default `server/**/*.cs`) |
 | `server/*.cs` | the server half: `npm run make` puts each kind in its folder (`Commands/`, `Messages/`, `Logic/`, `Wired/`, `Policies/`, `Routes/`, `Tasks/`, `Listeners/`, `Database/`) |
 | `client/src/index.tsx` | the client module (`defineModule` from `@nitrodevco/client-module-sdk`); imports only its own files, the SDK, `react`, `zustand` |
-| `wwwroot/` | files clients load (icons, `template-patches.json`); never JavaScript or an assembly |
+| `wwwroot/src/` | every file clients load (icons, images, fonts, windows), at `/gamedata/plugins/<key>/<path>`; never JavaScript or an assembly |
+| `wwwroot/template-patches.json` | changes to core windows as data, at `/gamedata/plugins/<key>/patches/<hash>`; nothing else of `wwwroot/` is served |
 | `gamedata/external_texts.txt`, `external_variables.json` | the plugin's texts and client variables, staff can change them |
 | `tests/<Name>.Tests/`, `client/tests/` | xunit tests against `FakeHotel`; `node --test` for client logic |
 

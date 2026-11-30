@@ -225,7 +225,7 @@ internal sealed partial class PluginStyleService(
     {
         var own = pluginKey != IHotelDataPlugin.KEY;
 
-        // A theme's files name its own images by their path in its wwwroot, as its author writes them.
+        // A theme's files name its own images by their path in its wwwroot/src, as its author writes them.
         if (own)
             overlays = overlays.ToDictionary(
                 x => x.Key,
@@ -380,7 +380,7 @@ internal sealed partial class PluginStyleService(
         {
             value = OwnPath(pluginKey, value.Trim());
 
-            // Checked as clients would be given it: an image is a file of its wwwroot or an address.
+            // Checked as clients would be given it: an image is a file of its wwwroot/src or an address.
             ThemeStyles.ClientValue(property, value, path => IsOwnFile(folder, path) ? path : null);
         }
 
@@ -545,14 +545,14 @@ internal sealed partial class PluginStyleService(
 
     /// <summary>
     /// A value naming one of the theme's own served files by its address
-    /// (<c>/gamedata/plugins/&lt;key&gt;/assets/styles/a.png?v=...</c>, as an upload answers) as its
-    /// path in its wwwroot (<c>styles/a.png</c>), as its files name it wherever it is installed; any
+    /// (<c>/gamedata/plugins/&lt;key&gt;/styles/a.png?v=...</c>, as an upload answers) as its
+    /// path in its wwwroot/src (<c>styles/a.png</c>), as its files name it wherever it is installed; any
     /// other as it is.
     /// </summary>
     private static string OwnPath(string pluginKey, string value) =>
         PluginFileAddresses.PathOf(pluginKey, value) ?? value;
 
-    /// <summary>Whether <paramref name="path"/> is a file of the plugin's wwwroot in <paramref name="folder"/>.</summary>
+    /// <summary>Whether <paramref name="path"/> is a file of the plugin's wwwroot/src in <paramref name="folder"/>.</summary>
     private static bool IsOwnFile(string folder, string path)
     {
         if (
@@ -562,7 +562,7 @@ internal sealed partial class PluginStyleService(
         )
             return false;
 
-        var root = Path.GetFullPath(Path.Combine(folder, WWWROOT));
+        var root = Path.GetFullPath(Path.Combine(folder, WWWROOT, PluginFileAddresses.SOURCE));
         var full = Path.GetFullPath(Path.Combine(root, path));
 
         return full.StartsWith(

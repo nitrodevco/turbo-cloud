@@ -370,7 +370,7 @@ internal static class ThemeStyles
     /// <summary>
     /// <paramref name="value"/> as clients are given it: a colour (<c>#rgb</c>, <c>#rrggbb</c>,
     /// <c>#aarrggbb</c>) the <c>0xAARRGGBB</c> number a patch's <c>color</c> is, a number a number,
-    /// an image its address (<paramref name="address"/> for a path in the plugin's <c>wwwroot/</c>),
+    /// an image its address (<paramref name="address"/> for a path in the plugin's <c>wwwroot/src/</c>),
     /// a position (<c>x,y</c>) <c>{ "x": x, "y": y }</c>, a font or text the text. Throws <see cref="ArgumentException"/> for one the type refuses.
     /// </summary>
     public static JsonNode ClientValue(
@@ -396,7 +396,7 @@ internal static class ThemeStyles
             ThemeStyleType.Image => JsonValue.Create(
                 address(value)
                     ?? throw new ArgumentException(
-                        $"The image {value} of the style {property.Name} is no file of the plugin's wwwroot.",
+                        $"The image {value} of the style {property.Name} is no file of the plugin's wwwroot/src.",
                         nameof(value)
                     )
             ),
@@ -465,7 +465,7 @@ internal static class ThemeStyles
                 "is where the window opens: x,y (84,153)",
             ThemeStyleType.Image when value.Length == 0 => "names an image",
             ThemeStyleType.Image when value.StartsWith("//", StringComparison.Ordinal) =>
-                "is a path in the plugin's wwwroot, /a/path on the hotel or https://...",
+                "is a path in the plugin's wwwroot/src, /a/path on the hotel or https://...",
             _ when value.Length > TEXT_MAX_LENGTH => $"is at most {TEXT_MAX_LENGTH} characters",
             _ => null,
         };

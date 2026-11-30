@@ -8,9 +8,9 @@ server/          the server half (C#): SkillsPlugin (its services), its settings
                  as it loads
 client/src/      the client module (TypeScript + React): a window, a toolbar icon, a patch to the purse;
                  made/ holds what `npm run make` adds
-wwwroot/         files clients load beside the module (its icon), and template-patches.json: changes to
-                 core windows as data, no code (nitro-next docs/template-patches.md); the built
-                 module lands here in dist/
+wwwroot/src/     files clients load beside the module (its icon), served as they are; nothing else
+                 of wwwroot/ is served but wwwroot/template-patches.json: changes to core windows
+                 as data, no code (nitro-next docs/template-patches.md)
 gamedata/        the plugin's texts, given to the hotel as it loads (staff can change them)
 tests/           server tests (xunit) and client/tests (node --test)
 manifest.json    key, version, Sources (the server compiles server/**/*.cs; no assembly is shipped)
@@ -57,7 +57,7 @@ environment variables (`Turbo__Gamedata__Enabled=true`, ...):
 | Key | Why |
 | --- | --- |
 | `Plugin:DevPluginPaths` | The hotel loads the plugin from `dist/` and reloads it as it changes. |
-| `Gamedata` | Serves the client module and `wwwroot/` (`/gamedata/plugins/skills/assets/`) and the plugin's texts. `PublicUrl` makes the module's address absolute, so a client on another port can load it. |
+| `Gamedata` | Serves the client module and `wwwroot/src/` (`/gamedata/plugins/skills/`) and the plugin's texts. `PublicUrl` makes the module's address absolute, so a client on another port can load it. |
 | `Web` | Serves the plugin's web routes (`/api/plugins/skills/...`, turbo-cloud `docs/plugin-web-routes.md`). Clients call them at `PluginRoutes:PublicUrl`; `ClientUrl` is the client's address, whose origin may call them. |
 | `Admin` | The admin API, for the panel's Settings and Plugins pages (Schedule, Run now). `PanelUrl` is the panel's own address: passkeys are bound to it. The client's dev server has 5173, so run the panel on another port (`yarn dev --port 5174` in turbo-admin). |
 | `Owner:Name` | Your player becomes the hotel's owner: the `admin` group, and at the next start a setup link for your panel passkey in the server log (turbo-cloud `docs/admin-panel.md`, "The first admin"). |

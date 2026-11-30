@@ -23,19 +23,28 @@ public interface IClientModuleDirectory
     IDisposable Add(ClientModuleSource source);
 
     /// <summary>
-    /// Serves the files under <paramref name="root"/> (a plugin's <c>wwwroot/</c>) as the plugin
-    /// <paramref name="key"/>'s, whether or not it registers a module: a theme or data-only plugin
-    /// whose variables name them. Disposing the handle stops it. Clients are sent no module for it.
+    /// Serves the plugin <paramref name="key"/>'s files from <paramref name="root"/>, its
+    /// <c>wwwroot/</c>, whether or not it registers a module: a theme or data-only plugin whose
+    /// variables name them. Its <c>wwwroot/src/</c> is served (<see cref="FindFile"/>) and its
+    /// <c>wwwroot/template-patches.json</c> (<see cref="PatchFileOf"/>), nothing else of the folder.
+    /// Disposing the handle stops it. Clients are sent no module for it.
     /// </summary>
     IDisposable AddFiles(string key, string root);
 
     /// <summary>
     /// The full path of a file a plugin serves: its built module under the module's name, or
-    /// <paramref name="path"/> under its <c>wwwroot/</c>; null when no module or files are served
+    /// <paramref name="path"/> under its <c>wwwroot/src/</c>; null when no module or files are served
     /// under the key, the path leaves the folder, names a hidden file or folder or a JavaScript
     /// file, or there is no such file.
     /// </summary>
     string? FindFile(string key, string path);
+
+    /// <summary>
+    /// The full path of the plugin <paramref name="key"/>'s window patches, its
+    /// <c>wwwroot/template-patches.json</c>, served at <c>patches/&lt;hash&gt;</c>; null when it has
+    /// none or the plugin is not served.
+    /// </summary>
+    string? PatchFileOf(string key);
 
     /// <summary>The SHA-256 of a file <see cref="FindFile"/> answered, lowercase hex; kept while the file is unchanged.</summary>
     string HashOf(string fullPath);
@@ -48,7 +57,7 @@ public interface IClientModuleDirectory
 
     /// <summary>
     /// Where clients load the files the plugin <paramref name="key"/> serves, ending in <c>/</c>: what a
-    /// path in its <c>wwwroot/</c> is read against (<c>styles/logo.png</c>), served or not yet.
+    /// path in its <c>wwwroot/src/</c> is read against (<c>styles/logo.png</c>), served or not yet.
     /// </summary>
     string FilesAddressOf(string key);
 }

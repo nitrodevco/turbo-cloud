@@ -72,7 +72,7 @@ public sealed class PluginTemplateTests : IDisposable
         host.Modules.Modules.Should()
             .ContainSingle()
             .Which.Url.Should()
-            .StartWith($"/gamedata/plugins/{key}/assets/{key}.js?v=");
+            .StartWith($"/gamedata/plugins/{key}/{key}.js?v=");
         host.Modules.FindFile(key, $"{key}.png").Should().NotBeNull("the module's toolbar icon");
         _fakes
             .Log.Of(nameof(IPluginSettingSections.Add))
@@ -446,7 +446,7 @@ public sealed class PluginTemplateTests : IDisposable
                 );
 
         File.Exists(Path.Combine(Template, "server", "Skills.csproj")).Should().BeTrue();
-        File.Exists(Path.Combine(Template, "wwwroot", "skills.png")).Should().BeTrue();
+        File.Exists(Path.Combine(Template, "wwwroot", "src", "skills.png")).Should().BeTrue();
     }
 
     /// <summary>

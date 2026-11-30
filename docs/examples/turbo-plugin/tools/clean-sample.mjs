@@ -29,7 +29,7 @@ for (const file of [ 'SkillBook.cs', `${assembly}Command.cs`, `${assembly}Messag
 remove('tests', `${assembly}.Tests`, `${assembly}Tests.cs`);
 for (const file of [ 'skill.ts', 'skillStore.ts', `${assembly}Window.tsx` ]) remove('client', 'src', file);
 remove('client', 'tests', 'skill.test.ts');
-remove('wwwroot', `${key}.png`);
+remove('wwwroot', 'src', `${key}.png`);
 
 const rewrite = (file, content) => {
     writeFileSync(path.join(root, file), content.replace(/^\n/, ''));

@@ -59,7 +59,7 @@ internal static class ExternalVariablesFile
 
     /// <summary>
     /// The windows plugins define as data (nitro-next <c>docs/template-patches.md</c>, "Windows as
-    /// data"): <c>{ "&lt;plugin key&gt;/&lt;name&gt;": "&lt;url&gt;" }</c>. Each <c>wwwroot/windows/&lt;name&gt;.json</c>
+    /// data"): <c>{ "&lt;plugin key&gt;/&lt;name&gt;": "&lt;url&gt;" }</c>. Each <c>wwwroot/src/windows/&lt;name&gt;.json</c>
     /// of a plugin is its entry without it naming it; the hotel takes one away with an empty url.
     /// </summary>
     public const string TEMPLATE_WINDOWS = "templates.windows";
@@ -75,7 +75,7 @@ internal static class ExternalVariablesFile
 
     /// <summary>
     /// Single bitmaps of a template library a theme replaces (nitro-next <c>docs/template-patches.md</c>):
-    /// <c>{ "&lt;library&gt;/&lt;asset&gt;": "&lt;url&gt;" }</c>. A plugin names a file of its <c>wwwroot/</c>
+    /// <c>{ "&lt;library&gt;/&lt;asset&gt;": "&lt;url&gt;" }</c>. A plugin names a file of its <c>wwwroot/src/</c>
     /// by its path there, which clients are given its address for (<see cref="Plugins.PluginGamedataSeeds"/>).
     /// </summary>
     public const string ASSET_OVERLAYS = "asset.overlays";
@@ -105,7 +105,7 @@ internal static class ExternalVariablesFile
     /// Font files a theme or the hotel gives the client (nitro-next <c>docs/text.md</c>):
     /// <c>{ "&lt;family&gt;": "&lt;url&gt;" }</c>, each loaded as that family before the first text is
     /// drawn, so a text style's <c>fontFamily</c> names it. A plugin names a file of its
-    /// <c>wwwroot/</c> by its path there, as an overlay does.
+    /// <c>wwwroot/src/</c> by its path there, as an overlay does.
     /// </summary>
     public const string TEXT_FONTS = "text.fonts";
 

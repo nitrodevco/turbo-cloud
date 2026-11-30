@@ -19,7 +19,8 @@ over avatars, another room drawn beside the current one.
   the last three are the client's own at run time. No other npm package.
 - A module that does not build fails the plugin with each error's `file:line:column`
   (`plugin_errors` on the dev hotel shows them). `npm run typecheck` checks types locally.
-- Files it loads (icons, data) are in `wwwroot/`, by `assetUrl('icon.png')`.
+- Files it loads (icons, data) are in `wwwroot/src/`, by `assetUrl('icon.png')`; nothing else of
+  `wwwroot/` is served but `wwwroot/template-patches.json`.
 - Whatever it adds through the API is taken out when it stops; `deactivate` only undoes what it did
   outside the API. Everything it draws sits in its own error boundary.
 

@@ -99,7 +99,7 @@ public interface IPluginStyles
     /// Gives the property the theme's own default in its <c>theme.json</c> in <paramref name="folder"/>
     /// (staff working on the theme: their edit lands in its files, XenForo's development mode), as
     /// staff type it; null takes the theme's own default away, so the one it inherits holds. An image
-    /// uploaded into the theme is named by its path in its wwwroot. Throws
+    /// uploaded into the theme is named by its path in its wwwroot/src. Throws
     /// <see cref="System.ArgumentException"/> for an unknown property or a value its type refuses. The
     /// plugin is to be loaded again for clients to be given it.
     /// </summary>

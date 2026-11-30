@@ -111,7 +111,7 @@ public sealed class ClientModuleBuildTests : IDisposable
             .Modules.Should()
             .ContainSingle()
             .Which.Url.Should()
-            .StartWith($"/gamedata/plugins/{KEY}/assets/{KEY}.js?v=");
+            .StartWith($"/gamedata/plugins/{KEY}/{KEY}.js?v=");
         Served()
             .Should()
             .Contain(

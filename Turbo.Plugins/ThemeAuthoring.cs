@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Turbo.Contracts.Plugins;
+using Turbo.Primitives.ClientModules;
 using Turbo.Primitives.Plugins;
 
 namespace Turbo.Plugins;
@@ -94,7 +95,9 @@ internal sealed partial class ThemeAuthoring(
             copy = copyOf is null
                 ? null
                 : await CopyAsync(copyOf, key, name, author, ct).ConfigureAwait(false);
-            Directory.CreateDirectory(Path.Combine(staging, WWWROOT, "styles"));
+            Directory.CreateDirectory(
+                Path.Combine(staging, WWWROOT, PluginFileAddresses.SOURCE, "styles")
+            );
 
             if (copy is not null)
             {

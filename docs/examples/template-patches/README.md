@@ -23,7 +23,7 @@ the framework.
   (`bind` with `override`) and makes the border taller after the window's own layout code
   (`api.templates.arrange`). Its `gamedata/external_variables.json` recolours the wired setup window,
   which has no template (`frame.overrides`), and replaces the default window frame's art with
-  `wwwroot/frame.png` (`asset.overlays`, named by its path in the wwwroot).
+  `wwwroot/src/frame.png` (`asset.overlays`, named by its path in `wwwroot/src/`).
 
 The purse examples can be installed together, alone, or in either order: the theme's order (-10)
 runs it first, and the add-on's elements are named `skills:<name>`, so neither can overwrite the

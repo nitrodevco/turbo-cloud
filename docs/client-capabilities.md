@@ -335,7 +335,7 @@ hotel serves no plugin routes. nitro-next asks the first time a module calls `ap
 ## `client.modules` (version 1)
 
 The client modules the hotel's plugins bring: JavaScript ES modules the client loads and runs beside
-its own code, served from each plugin's `wwwroot/` by the gamedata host. The whole of it, the
+its own code, served beside each plugin's `wwwroot/src/` by the gamedata host. The whole of it, the
 plugin side, the serving and the client side, is in `docs/client-modules.md`.
 
 | Direction | Header | Packet | Body |

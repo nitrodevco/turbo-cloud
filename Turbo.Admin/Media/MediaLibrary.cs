@@ -15,6 +15,7 @@ using Turbo.Admin.Assets;
 using Turbo.Admin.Catalog;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Assets;
+using Turbo.Primitives.ClientModules;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Players;
@@ -26,7 +27,7 @@ namespace Turbo.Admin.Media;
 /// One index of every image the hotel can show (<c>docs/media-library.md</c>), whatever keeps it:
 /// the client's image library (<c>c_images</c>) and the catalog's pictures and icons
 /// in the asset folder (each from Habbo, an upload or put there by hand), the client's own images
-/// (the window manager's, which notices name), and each plugin's <c>wwwroot/styles/</c> images.
+/// (the window manager's, which notices name), and each plugin's <c>wwwroot/src/styles/</c> images.
 /// Each image says what each kind of field stores to show it, and where the hotel shows it:
 /// notices and other variables, hotel view articles, catalog pages, icons and front page,
 /// campaigns and theme values. An image anything shows can't be deleted or renamed. Uploads go
@@ -810,7 +811,7 @@ public sealed class MediaLibrary(
         }
     }
 
-    /// <summary>Each plugin's <c>wwwroot/styles/</c> images, the hotel's own data plugin's among them.</summary>
+    /// <summary>Each plugin's <c>wwwroot/src/styles/</c> images, the hotel's own data plugin's among them.</summary>
     private async Task<List<Entry>> PluginImagesAsync(
         IReadOnlyDictionary<string, string[]> tags,
         CancellationToken ct
@@ -834,7 +835,7 @@ public sealed class MediaLibrary(
 
             foreach (var image in images ?? [])
             {
-                var full = Path.Combine(folder, "wwwroot", image.Path);
+                var full = Path.Combine(folder, "wwwroot", PluginFileAddresses.SOURCE, image.Path);
                 var info = new FileInfo(full);
                 var id = $"plugin:{key}/{image.Path}";
 

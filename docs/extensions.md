@@ -37,15 +37,16 @@ plugins/skills/
   manifest.json                 key, version, dependencies, table prefix, API version
   server/*.cs                   server half, compiled by the server: services, handlers, commands, listeners, migrations
   client/src/index.tsx          client half: a client module the server builds (docs/client-modules.md)
-  wwwroot/                      its files, served at /gamedata/plugins/skills/assets/ (no JavaScript)
-    template-patches.json       changes to existing windows, as data (§4.5)
-    icons/...
+  wwwroot/
+    template-patches.json       changes to existing windows, as data (§4.5), at /gamedata/plugins/skills/patches/<hash>
+    src/                        every file clients load, at /gamedata/plugins/skills/<path> (no JavaScript)
+      icons/...
   gamedata/
     external_texts.txt          its words, editable by staff
     external_variables.json     its client settings
 ```
 
-Turbo is the host for both halves: it compiles the server half from its sources (`docs/plugin-loading.md`), serves `wwwroot/`, seeds the texts and
+Turbo is the host for both halves: it compiles the server half from its sources (`docs/plugin-loading.md`), serves `wwwroot/src/` and the patch file beside it (`docs/client-modules.md` §3), seeds the texts and
 variables it owns, tells clients which modules to run, and takes all of it away when the plugin goes.
 Nitro runs what Turbo names and gives modules a versioned API. That split is the Laravel-and-Inertia
 shape: the server owns routing, data, auth and packaging; the client owns rendering, and a shared
@@ -103,7 +104,7 @@ each forces on an author.
    host; a failed load could leave registrations behind; `MinVersion` is ignored; exports are never
    unbound; a plugin overriding a core logic key leaves no logic behind on unload. (The first three
    are being fixed in the plugin isolation work.)
-9. **A plugin cannot serve players over HTTP.** It has static `wwwroot/` files and the staff-only
+9. **A plugin cannot serve players over HTTP.** It has static `wwwroot/src/` files and the staff-only
    admin API (`/api/plugins/{key}/api/...`, panel sign-in). Anything a player's client or a hotel's
    site asks a plugin for over the web - rare values, toplists, profiles, news, a shop page, a game's
    leaderboard - needs the plugin to host its own web server beside Turbo's, with its own auth.
@@ -315,10 +316,10 @@ for a window keeps a theme's first position for it - collisions logged):
 | Variable | Entries |
 | --- | --- |
 | `asset.bundles.templates.overrides` | a whole library's bundle url, for what nothing finer expresses (new art sheets) |
-| `templates.patches` | a patch file's url per plugin - its `wwwroot/template-patches.json`, listed without it naming it at `/gamedata/plugins/<key>/patches/<hash>`, which names `"base": "../assets/"`: a relative picture its ops bind (`styles/tab0.png`) loads from `/gamedata/plugins/<key>/assets/styles/tab0.png`, the plugin's own `wwwroot/` file |
+| `templates.patches` | a patch file's url per plugin - its `wwwroot/template-patches.json`, listed without it naming it at `/gamedata/plugins/<key>/patches/<hash>`, which names `"base": "../"`: a relative picture its ops bind (`styles/tab0.png`) loads from `/gamedata/plugins/<key>/styles/tab0.png`, the plugin's own `wwwroot/src/styles/tab0.png` |
 | `frame.overrides` | `{ "<frame id or window name>": { "variant", "color", "position" } }`: a window's frame style, below every template patch. A patch restyles the same frame in one place: `color`, `style` and `position` on a window's root (`''`) go over what its code sets, and a window drawn without a template (the wired setup window) is named by its frame id as the patch's `template` (nitro-next `docs/template-patches.md`) |
-| `asset.overlays` | `{ "<library>/<asset>": "<url>" }`: one bitmap of a library - one frame's art in the theme sheet (`theme-...`), one icon. A plugin names a file of its `wwwroot/` by its path (`"frame.png"`); clients are given its address by hash, and one that is not there is logged and left out |
-| `loading.screen` | `{ "background", "backgroundImage", "layers", "logo", "bar", "order", ... }`: the loading screen's look, a key per part (nitro-next `docs/client-modules.md`); each key a theme leaves out is Habbo's own. A plugin names its pictures (`backgroundImage`, `logo`, each layer's `image`) by their path in its `wwwroot/`, as its overlays; one that is not there is logged and left out |
+| `asset.overlays` | `{ "<library>/<asset>": "<url>" }`: one bitmap of a library - one frame's art in the theme sheet (`theme-...`), one icon. A plugin names a file of its `wwwroot/src/` by its path (`"frame.png"`); clients are given its address by hash, and one that is not there is logged and left out |
+| `loading.screen` | `{ "background", "backgroundImage", "layers", "logo", "bar", "order", ... }`: the loading screen's look, a key per part (nitro-next `docs/client-modules.md`); each key a theme leaves out is Habbo's own. A plugin names its pictures (`backgroundImage`, `logo`, each layer's `image`) by their path in its `wwwroot/src/`, as its overlays; one that is not there is logged and left out |
 | `text.styles.overrides` | `{ "<text style>": "<another style>" }` or the format fields it changes (`{ "u_regular": { "fontFamily": "Volter" } }`): the client's text styles (nitro-next `docs/template-patches.md`) |
 
 So a theme replaces the one frame or icon it changes rather than shipping a copy of the window

@@ -25,17 +25,19 @@ admin panel, and what a theme author puts in a folder. The patch format itself i
 A plugin with no C# source (none of the files its manifest's `Sources` names, `server/**/*.cs`
 by default: `docs/plugin-loading.md`) is a **data plugin**: its files are all it has. It is installed, turned off and on, updated, rolled back and uninstalled from the Plugins page
 as any plugin is, and it runs no code - not on the server, and not in the client either (a
-`client/src/` in it is never built, and no `.js` file is served).
+`client/src/` in it is never built, and no `.js` file is served). Of its `wwwroot/`, clients get
+its `src/` and its patch file, nothing else (`docs/client-modules.md` §3).
 
 ```
 plugins/mytheme/
   manifest.json            { "Name": "My theme", "Key": "mytheme", "Version": "1.0.0", "Author": "me" }
   theme.json               its style properties (below)
   wwwroot/
-    template-patches.json  its window patches, listed for clients without naming it
-    windows/welcome.json   a window of its own, as data (below), listed for clients without naming it
-    frame.png              files its patches and styles name
-    styles/pixel.woff2     a font its text.fonts names ({ "Pixel": "styles/pixel.woff2" })
+    template-patches.json  its window patches, listed for clients without naming it (patches/<hash>)
+    src/                   every file clients load, each by its path here (/gamedata/plugins/mytheme/<path>)
+      windows/welcome.json a window of its own, as data (below), listed for clients without naming it
+      frame.png            files its patches and styles name ("frame.png")
+      styles/pixel.woff2   a font its text.fonts names ({ "Pixel": "styles/pixel.woff2" })
   gamedata/
     external_texts.txt     its phrases (key=value), editable by staff; a theme's are its look (below)
     external_variables.json
@@ -66,7 +68,7 @@ list the server can't read, or a bitmap that isn't an image, is logged and the p
 ### Windows of its own
 
 A theme can bring windows the game does not have - a welcome card, a rules dialog - with no code:
-each `wwwroot/windows/<name>.json` is one, a Habbo window template with what its buttons do and where
+each `wwwroot/src/windows/<name>.json` is one, a Habbo window template with what its buttons do and where
 players open it from (the format is nitro-next `docs/template-patches.md`, "Windows as data"). While
 the plugin is loaded each is listed for clients in `templates.windows` by `<plugin key>/<name>`, and
 the link `window/<plugin key>/<name>` opens it from a notice, a hotel view button, a catalogue page or
@@ -178,10 +180,10 @@ own by default.
   the studio's Skins, where it is replaced.
   A style with no default says "Habbo's own". Every appearance save says who has it: "saved - live
   for N players now", the players online whose look it is part of (Live reload, below).
-- **Appearance > Images** (a theme picker, the theme you work on by default; uploads land in the theme shown): the images in its `wwwroot/styles/` (the hotel's:
-  `plugins/hotel/wwwroot/styles/`). Upload a PNG, GIF, JPEG or WebP (at most 2 MB, checked by its
+- **Appearance > Images** (a theme picker, the theme you work on by default; uploads land in the theme shown): the images in its `wwwroot/src/styles/` (the hotel's:
+  `plugins/hotel/wwwroot/src/styles/`). Upload a PNG, GIF, JPEG or WebP (at most 2 MB, checked by its
   content; one of the same name is replaced) and copy its **Path** (`styles/tab0.png`: what a patch's
-  `asset` and an image style take, resolved against the plugin's served files) or its **Address**
+  `asset` and an image style take, its path in `wwwroot/src/`, resolved against the plugin's served files) or its **Address**
   (what a variable such as `asset.overlays` takes). Uploading and removing need
   `admin.plugins.manage` and go to the command log. Admin API: `GET`/`POST /plugins/{key}/images`
   (form field `file`, optional `name`), `DELETE /plugins/{key}/images?path=styles/x.png`.
@@ -192,7 +194,7 @@ own by default.
   ships. Admin API: `GET`/`POST /plugins/{key}/fonts` (form field `file`, optional `name`),
   `DELETE /plugins/{key}/fonts?path=styles/pixel.woff2` (the family goes with it). A theme plugin
   names its own fonts in its `gamedata/external_variables.json` `text.fonts`, each a path in its
-  `wwwroot/`, as its overlays are.
+  `wwwroot/src/`, as its overlays are.
 - **Appearance > Template patches**: the patches by who made them - this hotel, then each plugin
   (its `wwwroot/template-patches.json`, read through `GET /plugins/{key}/template-patches`; turn the
   plugin off or on there) - each with how many players' clients report it applied / unmatched /
@@ -276,7 +278,7 @@ own by default.
 theme it starts from - Habbo's own (`habbo`), this hotel's, or any installed theme - which it
 `extends`. The server writes `plugins/<key>/` as a package would install it - `manifest.json` (no sources),
 `theme.json` `{ "extends": "<parent>", "styles": {} }`, an empty
-`wwwroot/template-patches.json` and `wwwroot/styles/` - and loads it. **Duplicate** makes a copy of a
+`wwwroot/template-patches.json` and `wwwroot/src/styles/` - and loads it. **Duplicate** makes a copy of a
 theme as this hotel has it (what **Make a plugin** packages: its files, the hotel's values of its
 styles as its defaults, the images uploaded for them) under a new key, with its patches' names. Both
 need `admin.plugins.manage` and go to the command log. Admin API: `POST /plugins/themes`
@@ -303,7 +305,7 @@ a theme, its edits are written into its own files and the theme is loaded again:
 
 - a style property: its default in the theme's `theme.json` (an inherited one is named again with
   only its `default`; **Reset** takes it away, back to the parent's), an image by its path in the
-  theme's `wwwroot/` - `PUT`/`DELETE /plugins/{key}/styles/{name}?target={key}`, an image upload
+  theme's `wwwroot/src/` - `PUT`/`DELETE /plugins/{key}/styles/{name}?target={key}`, an image upload
   `POST /plugins/{key}/styles/{name}/image?target={key}`. Without `target` (or `target=hotel`) the
   change is this hotel's value, as above;
 - a window patch: the theme's `patches.json` (names, on/off) and the `wwwroot/template-patches.json`
@@ -311,7 +313,7 @@ a theme, its edits are written into its own files and the theme is loaded again:
   hotel's own are `key` `hotel`; the list's `base` is where clients load the plugin's files, which
   the panel's preview reads a draft's relative pictures against). A theme whose patches were
   written by hand lists those of its file, each named by its window, until the first save;
-- images and fonts: its `wwwroot/styles/`; a font's family and a skin set's bitmaps
+- images and fonts: its `wwwroot/src/styles/`; a font's family and a skin set's bitmaps
   (`PUT /plugins/{key}/overlays`) its `gamedata/external_variables.json` `text.fonts` and
   `asset.overlays`, each by its own path (a bitmap an image style stands in for: that style's default);
 - texts: its `gamedata/external_texts.txt` - `GET`/`PUT /plugins/{key}/texts` `{ "texts": { "<key>": "<text>" | null } }`
@@ -341,8 +343,8 @@ install.
 What staff make is kept as a plugin too: the folder `plugins/hotel/` (key `hotel`), made the
 first time something is saved. `patches.json` holds staff's patches with their names and whether
 they are on; `wwwroot/template-patches.json` is what clients load (the enabled ones), served at
-`/gamedata/plugins/hotel/patches/<hash>` as every plugin's is; `wwwroot/styles/` holds uploaded
-images and fonts. It is listed on the Plugins page like any other, and turning it off takes every
+`/gamedata/plugins/hotel/patches/<hash>` as every plugin's is; `wwwroot/src/styles/` holds uploaded
+images and fonts, and `wwwroot/src/windows/` its windows. It is listed on the Plugins page like any other, and turning it off takes every
 staff patch away at once.
 
 ## Who gets which theme

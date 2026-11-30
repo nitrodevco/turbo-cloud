@@ -166,7 +166,7 @@ public sealed class TemplatePatchExampleTests : IDisposable
             .RootElement.GetProperty("habbo-window-manager-com/theme-habbo-frame-frame-default")
             .GetString()
             .Should()
-            .StartWith("/gamedata/plugins/infostandskin/assets/frame.png?v=");
+            .StartWith("/gamedata/plugins/infostandskin/frame.png?v=");
 
         await manager.UnloadAllAsync(Ct);
 
@@ -264,10 +264,19 @@ public sealed class TemplatePatchExampleTests : IDisposable
             if (!Directory.Exists(Path.Combine(example, part)))
                 continue;
 
-            Directory.CreateDirectory(Path.Combine(_folder, key, part));
+            foreach (
+                var file in Directory.EnumerateFiles(
+                    Path.Combine(example, part),
+                    "*",
+                    SearchOption.AllDirectories
+                )
+            )
+            {
+                var to = Path.Combine(_folder, key, Path.GetRelativePath(example, file));
 
-            foreach (var file in Directory.EnumerateFiles(Path.Combine(example, part)))
-                File.Copy(file, Path.Combine(_folder, key, part, Path.GetFileName(file)));
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                File.Copy(file, to);
+            }
         }
     }
 

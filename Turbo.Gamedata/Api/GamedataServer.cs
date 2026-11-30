@@ -19,7 +19,6 @@ using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using Turbo.Gamedata.ClientModules;
 using Turbo.Gamedata.Configuration;
-using Turbo.Gamedata.Plugins;
 using Turbo.Primitives.Authentication;
 using Turbo.Primitives.Camera;
 using Turbo.Primitives.ClientModules;
@@ -65,10 +64,10 @@ namespace Turbo.Gamedata.Api;
 /// the gamedata on passes it too. Its owner can take it again at any time, so the browser asks
 /// again each time it shows it (<c>no-cache</c>, answered 304 while it is the same), the 404 of a
 /// room without one included.</item>
-/// <item><c>/gamedata/plugins/&lt;key&gt;/assets/&lt;path&gt;</c> is a file of a plugin
+/// <item><c>/gamedata/plugins/&lt;key&gt;/&lt;path&gt;</c> is a file of a plugin
 /// (<see cref="IClientModuleDirectory"/>, <see cref="PluginFileAddresses"/>): its built client
-/// module, or a file of its folder's <c>wwwroot/</c>. GET only, and never a hidden file or one
-/// outside the folder. Asked for with <c>?v=</c> its own hash's start, as every address the hotel
+/// module, or the file <c>wwwroot/src/&lt;path&gt;</c> of its folder. GET only, and never a hidden
+/// file, a JavaScript file or a file outside <c>wwwroot/src/</c>. Asked for with <c>?v=</c> its own hash's start, as every address the hotel
 /// gives clients is, it is cached for good; otherwise the browser asks again each time
 /// (<c>no-cache</c>, answered 304 while it is the same), so a module's own imports always load the
 /// files beside it. Under <c>/gamedata/</c>, so the reverse proxy that passes the gamedata on
@@ -76,7 +75,7 @@ namespace Turbo.Gamedata.Api;
 /// <item><c>/gamedata/plugins/&lt;key&gt;/patches/&lt;hash&gt;</c> is a plugin's window patches, its
 /// <c>wwwroot/template-patches.json</c> (<see cref="PluginPatchesAsync"/>), by the start of its own
 /// hash as <c>templates.patches</c> names it: cached for good while the hash is its own. Its
-/// <c>base</c> is <c>../assets/</c>, so the pictures its ops name by a relative path load from the
+/// <c>base</c> is <c>../</c>, so the pictures its ops name by a relative path load from the
 /// plugin's files.</item>
 /// </list>
 /// Anyone may load them, from any site: they are what every player's client downloads. Its own
@@ -222,13 +221,13 @@ internal sealed class GamedataServer(
         if (modules is not null)
         {
             app.MapGet(
-                PluginFileAddresses.ROUTE + "{key}/" + PluginFileAddresses.ASSETS + "/{**path}",
-                (HttpContext http, string key, string path) => PluginFile(http, modules, key, path)
-            );
-            app.MapGet(
                 PluginFileAddresses.ROUTE + "{key}/" + PluginFileAddresses.PATCHES + "/{hash}",
                 (HttpContext http, string key, string hash) =>
                     PluginPatchesAsync(http, modules, key, hash)
+            );
+            app.MapGet(
+                PluginFileAddresses.ROUTE + "{key}/{**path}",
+                (HttpContext http, string key, string path) => PluginFile(http, modules, key, path)
             );
         }
         if (themes is not null && tickets is not null)
@@ -482,10 +481,11 @@ internal sealed class GamedataServer(
 
     /// <summary>
     /// A plugin's window patches (<see cref="PluginFileAddresses.PATCHES"/>), as its patch file is with a
-    /// <c>base</c> (<see cref="PatchFileForClients"/>); 404 when it has none, or for a last segment
-    /// that is no hash. Cached for good when asked for by its own hash; an older hash, from variables
-    /// a client loaded before the file changed, is answered the file as it is now and asked for again
-    /// each time, as a stale <c>?v=</c> is.
+    /// <c>base</c> (<see cref="PatchFileForClients"/>); 404 when it has none. Cached for good when
+    /// asked for by its own hash; an older hash, from variables a client loaded before the file
+    /// changed, is answered the file as it is now and asked for again each time, as a stale
+    /// <c>?v=</c> is. A last segment that is no hash is a file of the plugin's
+    /// <c>wwwroot/src/patches/</c>, as any of its files is.
     /// </summary>
     internal static async Task<IResult> PluginPatchesAsync(
         HttpContext http,
@@ -494,9 +494,10 @@ internal sealed class GamedataServer(
         string hash
     )
     {
-        var file = IsHex(hash, ClientModuleRegistry.VERSION_LENGTH)
-            ? modules.FindFile(key, PluginGamedataSeeds.TEMPLATE_PATCHES_FILE)
-            : null;
+        if (!IsHex(hash, ClientModuleRegistry.VERSION_LENGTH))
+            return PluginFile(http, modules, key, $"{PluginFileAddresses.PATCHES}/{hash}");
+
+        var file = modules.PatchFileOf(key);
 
         if (file is null)
             return Results.NotFound();
@@ -522,7 +523,7 @@ internal sealed class GamedataServer(
     }
 
     /// <summary>
-    /// A patch file as a client reads it: with <c>"base": "../assets/"</c>
+    /// A patch file as a client reads it: with <c>"base": "../"</c>
     /// (<see cref="PluginFileAddresses.PATCH_FILE_BASE"/>) when it names none, so a relative asset is
     /// read from the plugin's files rather than from beside it in <c>patches/</c>, and without the
     /// comments, trailing commas and byte order mark its

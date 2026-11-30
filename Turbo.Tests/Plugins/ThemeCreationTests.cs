@@ -309,7 +309,10 @@ public sealed class ThemeCreationTests : IDisposable
     {
         _fakes.Handlers["ExportAsync"] = _ =>
             Task.FromResult<byte[]?>(
-                Package("night", ("wwwroot/styles", "a file cannot replace the styles directory"))
+                Package(
+                    "night",
+                    ("wwwroot/src/styles", "a file cannot replace the styles directory")
+                )
             );
         var create = () => _themes.CreateAsync(Request("night", copy: true), Ct);
         await create
