@@ -236,8 +236,8 @@ own by default.
   `asset.overlays` key that replaces it, to **Replace** or give back (Habbo's again); and **Drawn by**,
   folded, the windows drawing it, each opening in the studio. **Every picture**, at the top of Skins:
   every sprite of the theme sheet by part, the replaced ones alone at a click; an image dropped on one
-  (or picked from it) replaces it. A window's patches, with what clients report of them, are the
-  studio's Patches tab. The panel reads the client's windows and skins from its own files: `template-index.json` (the Theme studio's windows) and `skins.json`, which the client's build
+  (or picked from it) replaces it. A window's patches, with what clients report of them and other
+  plugins' patches on it, head the studio's Changes tab, over everything else the theme changes. The panel reads the client's windows and skins from its own files: `template-index.json` (the Theme studio's windows) and `skins.json`, which the client's build
   writes beside its page (nitro-next `docs/template-patches.md`, "The skin map"), through
   `GET /api/client/windows/index` and `/api/client/windows/skins` (`admin.plugins.view`; read beside
   `Turbo:Admin:ClientPreviewUrl`, else `ClientLoginUrl`, and kept 10 minutes, `?fresh=true` reads them
