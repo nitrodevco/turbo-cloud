@@ -452,6 +452,11 @@ longer publishes them.
   what it was: a setting's value, or a file's `/0` address (it redirects to the current build; an
   address by hash is pruned in time). An import leaves a variable that follows something alone.
   Links are change sets and roll back like edits.
+- **`wired.timezones` always offers UTC**, the zone every room starts in: the file writes it
+  first when the list doesn't name it, and staff see their list as they kept it. The client
+  offers a zone that is not on the list only while it is the room's own, and habbo.com's list
+  names no UTC, so a room set to another zone could not be set back. It is also the zone a new
+  time or date condition starts on.
 - **Clients online** keep the variables they loaded until they reload. FurnitureData still reaches
   them at once through `CatalogPublished`.
 - **The panel** draws catalog, furniture and badge pictures from the same variables

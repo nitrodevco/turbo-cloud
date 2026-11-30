@@ -639,6 +639,11 @@ internal sealed class GamedataFileService(
                 variables.Remove(key);
         }
 
+        // The zone every room starts in stays one a room can be set back to.
+        if (variables.TryGetValue(ExternalVariablesFile.WIRED_TIMEZONES, out var timezones))
+            variables[ExternalVariablesFile.WIRED_TIMEZONES] =
+                ExternalVariablesFile.WithRoomTimezone(timezones);
+
         // Where a client asks for its own theme before it connects, while a player may draw
         // another than the default: a theme in development, or one players may choose.
         if (themes.Values.Any(x => x.Status == ThemeStatus.Development || x.Selectable))

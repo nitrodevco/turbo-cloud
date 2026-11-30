@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using Turbo.Database.Entities.Room;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Settings;
 
@@ -151,6 +152,14 @@ internal static class ExternalVariablesFile
     /// <summary>The address of the hotel's texts the client loads (the external texts file's, by its hash).</summary>
     public const string EXTERNAL_TEXTS_URL = "gamedata.urls.externalTexts";
 
+    /// <summary>
+    /// The time zones the client offers in a room's wired settings and in the time and date
+    /// conditions, comma separated: the room's (or the box's) own zone first, then these without
+    /// it (nitro-next <c>WiredMenuSettingsTab</c> and <c>TimezoneCondition</c>, after Flash's
+    /// <c>updateTimezoneUI</c>). A new box takes the first of them.
+    /// </summary>
+    public const string WIRED_TIMEZONES = "wired.timezones";
+
     /// <summary>The theme route on the gamedata host, under the public address when there is one.</summary>
     public static string ThemeSessionAddress(Addresses addresses) =>
         Text($"{addresses.Root}{Api.GamedataServer.THEME_ROUTE}");
@@ -248,6 +257,39 @@ internal static class ExternalVariablesFile
         {
             return [];
         }
+    }
+
+    /// <summary>
+    /// A <see cref="WIRED_TIMEZONES"/> value with the zone every room starts in
+    /// (<see cref="RoomEntity.DEFAULT_WIRED_TIMEZONE"/>) first when the list does not name it.
+    /// habbo.com's list names no UTC, and the client offers a zone that is not on the list only
+    /// while it is the room's own, so a room moved off UTC could never be put back on it. An empty
+    /// list (the client then offers UTC alone) or a value that is not text is written as it is.
+    /// </summary>
+    public static string WithRoomTimezone(string value)
+    {
+        string? zones;
+
+        try
+        {
+            zones =
+                JsonNode.Parse(value) is JsonValue text && text.TryGetValue<string>(out var list)
+                    ? list
+                    : null;
+        }
+        catch (JsonException)
+        {
+            return value;
+        }
+
+        // Compared as the client compares them: whole entries, exactly.
+        if (
+            string.IsNullOrEmpty(zones)
+            || zones.Split(',').Contains(RoomEntity.DEFAULT_WIRED_TIMEZONE, StringComparer.Ordinal)
+        )
+            return value;
+
+        return Text($"{RoomEntity.DEFAULT_WIRED_TIMEZONE},{zones}");
     }
 
     /// <summary>

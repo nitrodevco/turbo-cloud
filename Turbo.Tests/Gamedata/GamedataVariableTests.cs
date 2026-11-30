@@ -332,6 +332,41 @@ public sealed class GamedataVariableTests : IAsyncDisposable
             .BeTrue();
     }
 
+    /// <summary>
+    /// Habbo's <c>wired.timezones</c> names no UTC, the zone every room starts in, and the client
+    /// offers a zone that is not on the list only while it is the room's own: a room set to
+    /// another could never be set back to UTC. The file writes it first; staff keep their list as
+    /// they wrote it, and a list that names UTC already is written as it is.
+    /// </summary>
+    [Fact]
+    public async Task the_wired_timezones_always_offer_the_zone_rooms_start_in()
+    {
+        var hotel = Hotel();
+
+        await hotel.Variables.SaveAsync(
+            "wired.timezones",
+            "\"Europe/London,US/Eastern\"",
+            STAFF,
+            Ct
+        );
+
+        (await VariablesAsync(hotel)).Variables["wired.timezones"]!
+            .GetValue<string>()
+            .Should()
+            .Be("UTC,Europe/London,US/Eastern");
+        (await hotel.Variables.SearchAsync("wired.timezones", 0, Ct))
+            .Items.Single()
+            .Value.Should()
+            .Be("\"Europe/London,US/Eastern\"");
+
+        await hotel.Variables.SaveAsync("wired.timezones", "\"Europe/London,UTC\"", STAFF, Ct);
+
+        (await VariablesAsync(hotel)).Variables["wired.timezones"]!
+            .GetValue<string>()
+            .Should()
+            .Be("Europe/London,UTC");
+    }
+
     [Theory]
     [InlineData("", "true")]
     [InlineData("socket.url", "wss://not-quoted")]
