@@ -26,7 +26,9 @@ namespace Turbo.Gamedata.Plugins;
 /// their look (<see cref="IThemeFileService.ThemeLookAsync"/>) compared by revision with the one
 /// their client draws: the look it was given before it connected or sent since, else the look every
 /// client loads, as of the last time. Only a player whose look differs is sent
-/// <see cref="ThemeChanged"/>. This silo's players, for changes this silo made. Not Habbo's.
+/// <see cref="ThemeChanged"/>. This silo's players, for changes this silo made. A player's own
+/// choice of theme changes no file, so it is sent to them alone (<see cref="SendLookAsync"/>).
+/// Not Habbo's.
 /// </summary>
 internal sealed class ThemeLiveReload(
     IThemeFileService files,
@@ -109,6 +111,38 @@ internal sealed class ThemeLiveReload(
         }
     }
 
+    public async Task<bool> SendLookAsync(PlayerId player, CancellationToken ct)
+    {
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+
+        try
+        {
+            var own = clients.DrawnBy(player);
+            var (_, players) = await resolver
+                .ResolveAsync(new Dictionary<PlayerId, string?> { [player] = own?.Requested }, ct)
+                .ConfigureAwait(false);
+            var look = await files
+                .ThemeLookAsync(players.Single(x => x.Player == player).Theme, ct)
+                .ConfigureAwait(false);
+
+            // A client whose look nothing records is sent it: it draws only what differs from its own.
+            if ((own?.Revision ?? _loaded) == look.Revision)
+                return false;
+
+            var addresses = await ExternalVariablesFile
+                .AddressesAsync(files, config.Value.PublicUrl, ct)
+                .ConfigureAwait(false);
+
+            Send(player, own?.Requested, look, addresses.Root);
+
+            return true;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     /// <summary>This silo's players online; none on a host with no game connections.</summary>
     private IReadOnlyCollection<PlayerId> Online() => sessions?.GetOnlinePlayerIds() ?? [];
 
@@ -178,19 +212,8 @@ internal sealed class ThemeLiveReload(
             if ((own?.Revision ?? _loaded) is not { } had || had == look.Revision)
                 continue;
 
-            clients.NoteDrawn(player, own?.Requested, look.Revision);
+            Send(player, own?.Requested, look, addresses.Root);
             sent++;
-            grainFactory
-                .SendPluginMessageToPlayerAsync(
-                    player,
-                    new ThemeChanged(
-                        look.Theme,
-                        look.Revision,
-                        $"{addresses.Root}{GamedataServer.THEME_LIVE_ROUTE}{look.Revision}"
-                    ),
-                    CancellationToken.None
-                )
-                .LogAndForget(logger, "send player {PlayerId} the hotel's new look", player);
         }
 
         _loaded = loaded;
@@ -204,5 +227,22 @@ internal sealed class ThemeLiveReload(
             );
 
         return new ThemeLiveResult(sent, online.Count, at);
+    }
+
+    /// <summary>Records <paramref name="look"/> as the one the player's client draws and sends it to them.</summary>
+    private void Send(PlayerId player, string? requested, ThemeLook look, string? root)
+    {
+        clients.NoteDrawn(player, requested, look.Revision);
+        grainFactory
+            .SendPluginMessageToPlayerAsync(
+                player,
+                new ThemeChanged(
+                    look.Theme,
+                    look.Revision,
+                    $"{root}{GamedataServer.THEME_LIVE_ROUTE}{look.Revision}"
+                ),
+                CancellationToken.None
+            )
+            .LogAndForget(logger, "send player {PlayerId} the hotel's new look", player);
     }
 }

@@ -381,8 +381,10 @@ nothing of it is a setting, it is the hotel's data (`gamedata_themes`, `player_t
   `variables` are its theme's merged variables, built once per theme, or null when they are the
   file's own. A client never takes the address from its page's query: the ticket goes there.
 - **Choosing**: the client's **Other settings** lists **Hotel default** and the themes the player
-  may choose; **Apply and reload** sends the Turbo named message `turbo.theme.choose { key }`
-  (answered `turbo.theme.chosen { key, ok, message }`, `docs/plugin-messages.md`) and reloads.
+  may choose; picking one sends the Turbo named message `turbo.theme.choose { key }` (answered
+  `turbo.theme.chosen { key, ok, message }`, `docs/plugin-messages.md`). A kept choice is followed
+  by the player's new look, `turbo.theme.changed`, sent to them alone (Live reload, below), and the
+  client draws it with no reload: the login used up the page's ticket, so a reload would not log in.
 - **Preview as this theme** opens the client page with `?theme=<key>`: honoured for that load for a
   player who may have the theme.
 
@@ -390,9 +392,9 @@ nothing of it is a setting, it is the hotel's data (`gamedata_themes`, `player_t
 
 A change to the look a player draws reaches their client as it is saved, with no reload: a theme's
 or a data plugin's style values, patches, images, overlays and fonts (saved in the panel, or a data
-plugin's file changed on disk, below), the hotel's own entries of them, the hotel's texts, and who
-gets which theme (status, the default, an audience). Not Habbo's: a Turbo feature, over a Turbo named
-message.
+plugin's file changed on disk, below), the hotel's own entries of them, the hotel's texts, who
+gets which theme (status, the default, an audience), and a player's own choice of theme. Not
+Habbo's: a Turbo feature, over a Turbo named message.
 
 - Every such change ends in the client's variables or texts being built again; a moment later
   (200 ms, a burst is one) the server works out each online player's theme again and its **look**:
@@ -405,6 +407,9 @@ message.
   sent `turbo.theme.changed { theme, revision, url }` (`docs/plugin-messages.md`). Everyone else is
   sent nothing: a change to a theme reaches only the players whose chain has it; a change to the
   hotel's texts or a plugin that is no theme reaches everyone.
+- **A player's choice** changes no file: once it is kept, `turbo.theme.choose`'s handler works out
+  that player's look alone (`IThemeLiveReload.SendLookAsync`) and sends it as above when their
+  client draws another.
 - The client reads `url` (`GET /gamedata/theme/live/<revision>`: `{ theme, variables }`, the same
   for good, so cached for good; the newest 64 looks are kept) and draws what changed over what is
   open (nitro-next `docs/template-patches.md`, "Live reload"); its room session is untouched.

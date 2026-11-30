@@ -132,6 +132,13 @@ public interface IThemeLiveReload
     /// </summary>
     public Task<ThemeLiveResult> SettleAsync(CancellationToken ct);
 
+    /// <summary>
+    /// Sends one player their look when it is not the one their client draws, and says whether it
+    /// was sent: after they choose another theme (<see cref="IThemeAudiences.ChooseAsync"/>), which
+    /// changes no file, so no live reload would look at them.
+    /// </summary>
+    public Task<bool> SendLookAsync(PlayerId player, CancellationToken ct);
+
     /// <summary>A look a client was sent, by its revision; null for one not kept any more.</summary>
     public ThemeLook? Find(string revision);
 }

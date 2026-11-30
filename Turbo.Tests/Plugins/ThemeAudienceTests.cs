@@ -28,6 +28,7 @@ using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Players.Snapshots.Permissions;
 using Turbo.Primitives.Plugins;
 using Turbo.Primitives.Plugins.Messages;
+using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Settings;
 using Turbo.Tests.Support;
@@ -359,6 +360,48 @@ public sealed class ThemeAudienceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_player_s_choice_of_theme_is_sent_to_them_with_no_reload()
+    {
+        var live = Live();
+        var choose = new ChooseThemeHandler(_themes, live);
+        var b = new Session(B);
+
+        await _themes.SetAsync("blue", new ThemeAudienceChange(Selectable: true), STAFF, Ct);
+        // B loaded the hotel's look before connecting.
+        await _themes.SessionAsync(B, null, Ct);
+        await live.SettleAsync(Ct);
+
+        await choose.HandleAsync(new ChooseTheme("night"), b, Ct);
+
+        b.Replies.Should().ContainSingle().Which.Should().Match<ThemeChosen>(x => !x.Ok);
+        Changed(B).Should().BeEmpty("a refused choice changes nothing they draw");
+
+        await choose.HandleAsync(new ChooseTheme("blue"), b, Ct);
+
+        b.Replies[^1].Should().Be(new ThemeChosen("blue", true, string.Empty));
+
+        var (theme, revision, url) = Changed(B).Should().ContainSingle().Subject;
+
+        theme.Should().Be("blue");
+        url.Should().Be($"/gamedata/theme/live/{revision}");
+        Owners(live.Find(revision)!.Variables[ExternalVariablesFile.TEMPLATE_PATCHES])
+            .Should()
+            .BeEquivalentTo("blue", "chat");
+        Changed(A).Should().BeEmpty("only the player who chose is sent it");
+
+        // What they draw already is not sent again, and live reload does not resend it either.
+        await choose.HandleAsync(new ChooseTheme("blue"), b, Ct);
+        _files.Invalidate(GamedataFiles.EXTERNAL_VARIABLES);
+        (await live.SettleAsync(Ct)).Players.Should().Be(0);
+        Changed(B).Should().ContainSingle();
+
+        // Back to the hotel's default.
+        await choose.HandleAsync(new ChooseTheme(string.Empty), b, Ct);
+
+        Changed(B).Select(x => x.Theme).Should().Equal("blue", string.Empty);
+    }
+
+    [Fact]
     public async Task A_new_default_theme_is_sent_to_the_players_with_no_theme_of_their_own()
     {
         var live = Live();
@@ -523,6 +566,25 @@ public sealed class ThemeAudienceTests : IDisposable
         _handles.Add(live);
 
         return live;
+    }
+
+    /// <summary>The session a plugin message came from, as the server hands it to a handler.</summary>
+    private sealed class Session(PlayerId player) : PluginMessageContext
+    {
+        public List<IPluginMessage> Replies { get; } = [];
+
+        public override PlayerId PlayerId => player;
+
+        public override RoomId RoomId => RoomId.Invalid;
+
+        public override SessionKey SessionKey => default;
+
+        public override Task ReplyAsync(IPluginMessage message, CancellationToken ct)
+        {
+            Replies.Add(message);
+
+            return Task.CompletedTask;
+        }
     }
 
     /// <summary>The <c>turbo.theme.changed</c> messages a player was sent: theme, revision, address.</summary>

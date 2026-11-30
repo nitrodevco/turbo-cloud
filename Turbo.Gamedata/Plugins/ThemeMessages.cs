@@ -14,7 +14,10 @@ namespace Turbo.Gamedata.Plugins;
 [PluginMessage("turbo.theme.choose")]
 public sealed record ChooseTheme(string Key) : IPluginMessage;
 
-/// <summary>What came of a <see cref="ChooseTheme"/>: the choice kept, or why not. The client draws it from its next load.</summary>
+/// <summary>
+/// What came of a <see cref="ChooseTheme"/>: the choice kept, or why not. A kept choice is followed by
+/// the player's new look (<see cref="ThemeChanged"/>), which the client draws with no reload.
+/// </summary>
 [PluginMessage("turbo.theme.chosen")]
 public sealed record ThemeChosen(string Key, bool Ok, string Message) : IPluginMessage;
 
@@ -26,8 +29,13 @@ public sealed record ThemeChosen(string Key, bool Ok, string Message) : IPluginM
 [PluginMessage("turbo.theme.changed")]
 public sealed record ThemeChanged(string Theme, string Revision, string Url) : IPluginMessage;
 
-/// <summary>Keeps a player's choice of theme (<see cref="IThemeAudiences.ChooseAsync"/>) and says what came of it.</summary>
-public sealed class ChooseThemeHandler(IThemeAudiences themes) : IPluginMessageHandler<ChooseTheme>
+/// <summary>
+/// Keeps a player's choice of theme (<see cref="IThemeAudiences.ChooseAsync"/>), says what came of
+/// it, and sends a kept one's look (<see cref="IThemeLiveReload.SendLookAsync"/>): the login used up
+/// the page's ticket (a reusable one aside), so the client cannot reload to draw it.
+/// </summary>
+public sealed class ChooseThemeHandler(IThemeAudiences themes, IThemeLiveReload live)
+    : IPluginMessageHandler<ChooseTheme>
 {
     public async ValueTask HandleAsync(
         ChooseTheme message,
@@ -38,13 +46,17 @@ public sealed class ChooseThemeHandler(IThemeAudiences themes) : IPluginMessageH
         try
         {
             await themes.ChooseAsync(ctx.PlayerId, message.Key, ct).ConfigureAwait(false);
-            await ctx.ReplyAsync(new ThemeChosen(message.Key, true, string.Empty), ct)
-                .ConfigureAwait(false);
         }
         catch (ArgumentException ex)
         {
             await ctx.ReplyAsync(new ThemeChosen(message.Key, false, ex.Message), ct)
                 .ConfigureAwait(false);
+
+            return;
         }
+
+        await ctx.ReplyAsync(new ThemeChosen(message.Key, true, string.Empty), ct)
+            .ConfigureAwait(false);
+        await live.SendLookAsync(ctx.PlayerId, ct).ConfigureAwait(false);
     }
 }
