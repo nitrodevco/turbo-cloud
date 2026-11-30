@@ -9,8 +9,8 @@ using Turbo.Primitives.Players.Permissions;
 namespace Turbo.Admin.Api;
 
 /// <summary>
-/// The client's window index and skin map (<see cref="ClientWindows"/>) for the panel's windows
-/// browser, for staff with <c>admin.plugins.view</c> - the theme authors. Each is the client's
+/// The client's window index and skin map (<see cref="ClientWindows"/>) for the panel's theme
+/// studio, for staff with <c>admin.plugins.view</c> - the theme authors. Each is the client's
 /// own JSON; <c>?fresh=true</c> reads it again rather than the kept copy. 404 with the reason when
 /// the client page isn't set or the client serves no such file.
 /// </summary>

@@ -174,8 +174,8 @@ own by default.
   reads the new values as it starts. An uploaded image is kept in the hotel's own data plugin
   (below), so updating the theme keeps it; **Pick an uploaded image** uses one from its Images. A
   property standing in for a skin's art (the window frames', the title bars', the purse's: an image
-  style with an `overlay`) is not changed in the studio: Theme settings and Changes link to its skin
-  under Skins, where it is replaced.
+  style with an `overlay`) is not changed in Theme settings: it and Changes link to its skin under
+  the studio's Skins, where it is replaced.
   A style with no default says "Habbo's own". Every appearance save says who has it: "saved - live
   for N players now", the players online whose look it is part of (Live reload, below).
 - **Appearance > Images** (a theme picker, the theme you work on by default; uploads land in the theme shown): the images in its `wwwroot/styles/` (the hotel's:
@@ -227,19 +227,21 @@ own by default.
 - **Appearance > Texts**: the texts windows show, by window (pick one; every text key it shows with
   the text players see, edited in place) or by what they say (type "Earnings" to find
   `earnings.title`, with the windows showing it).
-- **Appearance > Skins**, laid out as nitro-studio's client UI pages, with the theme worked on picked
-  at the top right; a window is seen (and changed) in the Theme studio, whose Patches tab lists the
-  patches on it with what clients report of them. **Skins** has two tabs. **Skins**: the skins by part
-  (windows, buttons, boxes, scrollbars...), each part's styles as cards drawn from the theme sheet as
-  players see them (tinted, nine-sliced, replaced art included); a style opens beside them with each
-  of its states, its sprites (size, nine-slice, the `asset.overlays` key that replaces each, Replace
-  and Habbo's again) and the windows drawing it, each opening in the Theme studio. **Pictures**: every sprite of the theme sheet by
-  part, the replaced ones alone at a click; an image dropped on one (or picked from it) replaces it. The
-  panel reads the client's windows and skins from its own files: `template-index.json` (the Theme studio's windows) and `skins.json`, which the client's build
+- **Theme studio > Skins** (a section on the left, under Windows; the theme worked on picked at the
+  top right): the skins by part, grouped (windows, buttons, boxes, scrollbars...), each part opening
+  to its styles. A part picked draws its styles on the studio's canvas, on the same dotted board as a
+  window, as players see them (tinted, nine-sliced, replaced art included); a style picked is drawn in
+  each of its states, and the inspector's Design shows all of it: what the part is, its style, tint,
+  states and how much of its art is replaced; **Sprites**, each with its size, nine-slice and the
+  `asset.overlays` key that replaces it, to **Replace** or give back (Habbo's again); and **Drawn by**,
+  folded, the windows drawing it, each opening in the studio. **Every picture**, at the top of Skins:
+  every sprite of the theme sheet by part, the replaced ones alone at a click; an image dropped on one
+  (or picked from it) replaces it. A window's patches, with what clients report of them, are the
+  studio's Patches tab. The panel reads the client's windows and skins from its own files: `template-index.json` (the Theme studio's windows) and `skins.json`, which the client's build
   writes beside its page (nitro-next `docs/template-patches.md`, "The skin map"), through
   `GET /api/client/windows/index` and `/api/client/windows/skins` (`admin.plugins.view`; read beside
   `Turbo:Admin:ClientPreviewUrl`, else `ClientLoginUrl`, and kept 10 minutes, `?fresh=true` reads them
-  again: **Read again** on the page). **Upload a set** (Pictures) replaces many sprites at once: pick files,
+  again: the studio's **Sync**). **Upload a set** (Every picture) replaces many sprites at once: pick files,
   a folder or a zip, and each file is matched to a sprite by its name - the sprite's own
   (`theme-habbo-frame-3-frame-3-default.png`) or the skin and part (`frame-3-plain.png`,
   `button-0-hovering.png`, `border-9.png` for a one-sprite skin; a name two sprites take is no match) -
@@ -291,8 +293,8 @@ folder replaced by an outside writer so rollback leaves that replacement alone. 
 coordinate operations on one host; external filesystem writers, multiple server processes sharing
 the folder, and crash recovery are not covered by a filesystem transaction.
 
-The panel's **Working on** picker (at the top right of the Theme studio's, Template patches' and
-Skins' headers, with the folder it writes) is where staff edits land, XenForo's
+The panel's **Working on** picker (at the top right of the Theme studio's and Template patches'
+headers, with the folder it writes) is where staff edits land, XenForo's
 development mode: one choice for every editor, kept in the browser, `hotel` by default. The Theme
 studio keeps a theme's unsaved changes in the browser too, as they are made: another theme picked, a
 link followed away or the page reloaded, they are offered back (**Bring them back** or **Discard**)
@@ -464,6 +466,6 @@ cold requests.
   screen reach a player at their next load: live reload sends them, the client reads them as it starts.
 - Changes made on another silo reach the players on this one at their next load.
 - Working on a theme, **Appearance > Texts** and **Chat bubbles** still save the hotel's own (a
-  plugin's texts reach clients only for keys the hotel has none of), and Skins shows the
-  hotel's skin replacements.
+  plugin's texts reach clients only for keys the hotel has none of), and the studio's Skins
+  show the hotel's skin replacements.
 - One language per hotel: texts are the hotel's external texts, so "per language" is per hotel.
