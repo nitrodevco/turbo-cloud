@@ -152,6 +152,11 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   teleporter and the Black Hole. A colour variant takes its base item's. The
   `MapFurnitureBehaviours` migration gave the same to the definitions a hotel had before it; a
   hotel that imports after it ran gets it from the import, and a logic staff chose is left alone.
+  So does a stock furni whose logic has another name (`StockFurnitureLogics`, in Turbo.Database):
+  the pet products (with the rare seed's and the rebreed products' rarities), the wired chests
+  and contracts, the badge displays and the Ancient boxes, by the names their migrations
+  matched. A room gives the same logic to such a definition it finds still on `default_floor`,
+  so one a hotel imported before this has it too.
 - **Furniture files.** Taking an update in runs in the background. It first reads the asset file
   of each furniture it needs (`FurnitureFileUrl`, `hof_furni/<revision>/<name>.swf`), once per
   asset and revision; a furniture's colours share one file. What a file says is kept in

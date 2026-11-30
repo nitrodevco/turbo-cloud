@@ -192,13 +192,37 @@ public sealed class PetProductFromInventoryTests
         Holds(
             Saddle() with
             {
-                Definition = Saddle().Definition with { LogicName = "default_floor" },
+                Definition = Saddle().Definition with
+                {
+                    Name = "chair_norja",
+                    LogicName = "default_floor",
+                },
             }
         );
 
         (await UseAsync(OWNER)).Should().BeFalse();
 
         NothingConsumed();
+    }
+
+    /// <summary>
+    /// A saddle the furnidata import made after <c>MapPetFurnitureLogic</c> ran is plain furniture
+    /// by its logic column; its classname says it is a saddle, so it saddles the horse all the same.
+    /// </summary>
+    [Fact]
+    public async Task A_saddle_imported_as_plain_furniture_is_still_a_saddle()
+    {
+        await PlaceAsync();
+        Holds(
+            Saddle() with
+            {
+                Definition = Saddle().Definition with { LogicName = "default_floor" },
+            }
+        );
+
+        (await UseAsync(OWNER)).Should().BeTrue();
+
+        Pet().HasSaddle.Should().BeTrue();
     }
 
     [Fact]

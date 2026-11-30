@@ -20,6 +20,14 @@ plugin authors.
 - Behaviour lives in a `[RoomObjectLogic("<type>")]` class under `Turbo.Rooms/Object/Logic/`; the
   type name must equal the `furniture_definitions.logic` value, or the provider falls back to
   `default_floor` and logs a warning. Never special-case a furniture type in a handler or module.
+- A stock furni whose logic has another name than its classname (the pet products, the wired
+  chests and contracts, the badge displays, the Ancient boxes) is named in
+  `StockFurnitureLogics` (Turbo.Database), by the `LIKE` patterns of the migration that mapped
+  it: the import gives a definition it makes that logic (`FurnitureBehaviourApplier`), and
+  `RoomObjectLogics.Resolve` gives it to one still on `default_floor`. A migration reaches only the
+  rows a hotel has when it runs, which on a new hotel is none: a chest imported after
+  `AddWiredChests` was plain furni until both read the table. A new mapping goes into the table
+  and, for the rows hotels already have, a migration of its own.
 - A client action with its own packet (dice, dimmer preset, mannequin outfit, love-lock answer)
   is a `FurnitureInteraction` record under `Turbo.Primitives/Furniture/Interactions/` carrying
   that packet's payload, routed through the single `IRoomGrain.InteractWithItemAsync`; the logic
@@ -341,7 +349,8 @@ plugin authors.
   `pet_toy`, `pet_nest` (`IPetSupplyLogic`), `pet_breeding_nest`, `pet_package`, `pet_saddle`,
   `pet_revive`, `pet_rebreed`, `pet_fertilizer`, `pet_dye`, `pet_custom_part`, `monsterplant_seed`.
   The stock Habbo names are mapped to these by the data migration `MapPetFurnitureLogic`
-  (`pet_rebreed` by `AddPetHasBred`); map new ones in a migration rather than editing rows by hand. A product used on a pet is a
+  (`pet_rebreed` by `AddPetHasBred`), and by `StockFurnitureLogics` for a definition imported
+  after them; map new ones in both rather than editing rows by hand. A product used on a pet is a
   `UseWithPetInteraction` on the item; what an item applies (package contents, a hair part) is
   a JSON section read with `FurnitureExtraDataSections.Read` from the item's extra data, with
   the definition's extra data as the per-type default.

@@ -11,10 +11,12 @@ namespace Turbo.Gamedata.Furniture;
 
 /// <summary>
 /// Gives a definition the behaviour Sulake's furni data says its class has
-/// (<see cref="FurnitureBehaviours"/>): the import applies it to each definition it makes, so a
-/// fridge arrives handing drinks out and a crackable arrives knowing what it holds. The
-/// <c>MapFurnitureBehaviours</c> migration did the same, once, for the definitions a hotel had
-/// before it; a hotel that imports after it ran had nothing for it to map.
+/// (<see cref="FurnitureBehaviours"/>), else the logic its name stands for among Habbo's stock
+/// furni (<see cref="StockFurnitureLogics"/>: the pet products, wired chests and contracts, badge
+/// displays): the import applies it to each definition it makes, so a fridge arrives handing
+/// drinks out, a crackable knowing what it holds and a pet's food bowl feeding it. The
+/// migrations did the same, once, for the definitions a hotel had before them; a hotel that
+/// imports after they ran had nothing for them to map.
 /// </summary>
 internal static class FurnitureBehaviourApplier
 {
@@ -32,7 +34,9 @@ internal static class FurnitureBehaviourApplier
         if (FurnitureBehaviours.VendingByName.ContainsKey(name))
             return FurnitureBehaviours.VENDING_MACHINE;
 
-        return FurnitureBehaviours.LogicsByName.GetValueOrDefault(name) ?? resolvedLogic;
+        return FurnitureBehaviours.LogicsByName.GetValueOrDefault(name)
+            ?? StockFurnitureLogics.LogicOf(className)
+            ?? resolvedLogic;
     }
 
     /// <summary>
@@ -85,6 +89,24 @@ internal static class FurnitureBehaviourApplier
 
             if (logic == FurnitureBehaviours.EFFECT_PROVIDER)
                 definition.UsagePolicy = FurnitureUsageType.Everybody;
+
+            return true;
+        }
+
+        if (
+            StockFurnitureLogics.LogicOf(definition.Name) is { } stock
+            && FurnitureBehaviours.MayTake(definition.Logic, stock)
+        )
+        {
+            definition.Logic = stock;
+
+            // What a rare seed or a rebreed product reaches, as their migrations gave it: only
+            // over no extra data of its own.
+            if (
+                string.IsNullOrEmpty(definition.ExtraData)
+                && StockFurnitureLogics.ExtraDataOf(definition.Name) is { } extraData
+            )
+                definition.ExtraData = extraData;
 
             return true;
         }

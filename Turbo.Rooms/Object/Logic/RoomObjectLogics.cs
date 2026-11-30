@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using Turbo.Database.Furniture;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Snapshots;
@@ -37,8 +38,10 @@ public static class RoomObjectLogics
     /// water area named in <paramref name="waterLogicByDefinition"/>, a recolorable block by its
     /// class, or a multi-height block by its custom params. Plain furniture, or a logic nothing
     /// registered (<paramref name="isRegistered"/>), becomes a game timer, game furni (team gates,
-    /// scoreboards, Banzai tiles), clothing, a highscore board or a registered wired box, by its
-    /// classname or furnidata category. Each step sees what the step before it chose.
+    /// scoreboards, Banzai tiles), clothing, a highscore board, a stock furni whose logic has another
+    /// name (a pet product, a wired chest or contract, a badge display, an Ancient box:
+    /// <see cref="StockFurnitureLogics"/>) or a registered wired box, by its classname or furnidata
+    /// category. Each step sees what the step before it chose.
     /// </summary>
     public static string Resolve(
         string logicType,
@@ -98,6 +101,17 @@ public static class RoomObjectLogics
             && HighscoreBoards.TryParse(definition.Name, out _, out _)
         )
             logicType = HighscoreBoards.LOGIC_NAME;
+
+        // So are Habbo's stock furni whose logic has another name: the pet products, the wired
+        // chests and contracts, the badge displays and the Ancient boxes. Their migrations mapped
+        // only the definitions a hotel had when they ran, so one imported after them (every one,
+        // on a new hotel) was plain furniture: a chest that never held anything.
+        if (
+            Replaceable(logicType, isRegistered)
+            && StockFurnitureLogics.LogicOf(definition.Name) is { } stock
+            && isRegistered(stock)
+        )
+            logicType = stock;
 
         // A wired box's logic is its classname. A definition whose logic column names something
         // else (left at the default, or a name never registered) would make the box plain

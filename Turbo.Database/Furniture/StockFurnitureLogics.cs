@@ -1,0 +1,126 @@
+using System;
+using System.Collections.Frozen;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Turbo.Database.Furniture;
+
+/// <summary>
+/// The logics Habbo's stock furni are known by from their classnames, where the name is not the
+/// logic's own: the pet products (<c>MapPetFurnitureLogic</c>, <c>AddPetHasBred</c>), the wired
+/// chests and contracts (<c>AddWiredChests</c>) and the badge displays
+/// (<c>MapBadgeDisplayLogic</c>), each by the SQL <c>LIKE</c> patterns its migration matched
+/// (<c>%</c> any run, <c>_</c> any one character, <c>\_</c> an underscore), and the Ancient boxes,
+/// LTD copies of a wired box, by the box's. Those migrations gave the logic to the definitions a
+/// hotel had when they ran, which on a new hotel is none: its furniture is imported from Habbo
+/// after. So the import gives a definition it makes its logic from here
+/// (<c>FurnitureBehaviourApplier</c> in Turbo.Gamedata), and a room gives it to a definition still
+/// on the default logic (<c>RoomObjectLogics.Resolve</c> in Turbo.Rooms), so one imported before
+/// has it too. A colour variant (<c>petfood1*2</c>) is matched by its name, then by the name before
+/// its <c>*</c>.
+/// </summary>
+public static class StockFurnitureLogics
+{
+    /// <summary>Logics by name, the first that matches given: a name matching one of <c>Like</c> and none of <c>NotLike</c>.</summary>
+    private static readonly (string Logic, string[] Like, string[] NotLike)[] NAMED =
+    [
+        ("pet_food", ["petfood%", "goodie%", "pet_food_corn", "horse_hay"], []),
+        ("pet_drink", ["waterbowl%", "pet_waterbottle", "horse_trough"], []),
+        ("pet_toy", ["toy1%", "toy2", "pet_toy_%", "pet_puppy_toy", "pet_ufo_toy"], []),
+        (
+            "pet_nest",
+            ["nest", "nest_%", "pet_basket_%", "pet_blanket_%", "horse_hayfloor"],
+            ["nest_with_%"]
+        ),
+        ("pet_breeding_nest", ["pet_breeding_%"], []),
+        ("pet_saddle", ["horse_saddle%"], []),
+        ("pet_dye", ["horse_dye_%"], []),
+        ("pet_custom_part", ["horse_hairdye_%", "horse_hairstyle_%"], []),
+        ("monsterplant_seed", ["mnstr_seed%"], []),
+        ("pet_revive", ["mnstr_revival%"], []),
+        ("pet_fertilizer", ["mnstr_fert%"], []),
+        ("pet_package", ["petbox%"], []),
+        ("pet_rebreed", ["mnstr\\_rebreed%"], []),
+        ("wired_chest_furni", ["wf_storage_furni%"], []),
+        ("wired_chest_coins", ["wf_storage_coins%"], []),
+        ("wired_contract_payment", ["wf_contract_payment"], []),
+        ("wired_contract_trade", ["wf_contract_trade"], []),
+        ("wired_contract_reward", ["wf_contract_reward"], []),
+        ("badge_display", ["badge_display%"], []),
+        ("wf_trg_at_given_time", ["wf_proto_trg_at_given_time"], []),
+        ("wf_cnd_trggrer_on_frn", ["wf_proto_cnd_trggrer_on_frn"], []),
+        ("wf_act_toggle_state", ["wf_ltdproto_act_toggle_state"], []),
+    ];
+
+    /// <summary>
+    /// The extra data a definition starts with when it has none, by name: the rare seed and the
+    /// rebreed products reach only some rarities (<c>MapPetFurnitureLogic</c>, <c>AddPetHasBred</c>).
+    /// </summary>
+    private static readonly (string Name, string ExtraData)[] EXTRA_DATA =
+    [
+        ("mnstr_seed_rare", """{"monsterplant_seed":{"MinRarityLevel":1}}"""),
+        ("mnstr_rebreed", """{"pet_rebreed":{"MaxRarityLevel":5}}"""),
+        ("mnstr_rebreed_2", """{"pet_rebreed":{"MinRarityLevel":6,"MaxRarityLevel":8}}"""),
+        ("mnstr_rebreed_3", """{"pet_rebreed":{"MinRarityLevel":9}}"""),
+    ];
+
+    private static readonly (string Logic, Regex[] Like, Regex[] NotLike)[] PATTERNS =
+    [
+        .. NAMED.Select(x =>
+            (x.Logic, x.Like.Select(LikeOf).ToArray(), x.NotLike.Select(LikeOf).ToArray())
+        ),
+    ];
+
+    private static readonly FrozenDictionary<string, string> EXTRA_DATA_BY_NAME =
+        EXTRA_DATA.ToFrozenDictionary(
+            x => x.Name,
+            x => x.ExtraData,
+            StringComparer.OrdinalIgnoreCase
+        );
+
+    /// <summary>The logic a classname stands for here, or null for one it names none.</summary>
+    public static string? LogicOf(string className) =>
+        Match(className) ?? Match(FurnitureBehaviours.BaseName(className));
+
+    /// <summary>The extra data a definition of this classname starts with when it has none, or null.</summary>
+    public static string? ExtraDataOf(string className) =>
+        EXTRA_DATA_BY_NAME.GetValueOrDefault(className);
+
+    private static string? Match(string name)
+    {
+        foreach (var (logic, like, notLike) in PATTERNS)
+        {
+            if (like.Any(x => x.IsMatch(name)) && !notLike.Any(x => x.IsMatch(name)))
+                return logic;
+        }
+
+        return null;
+    }
+
+    /// <summary>A SQL <c>LIKE</c> pattern as a whole-name match, case aside as MySQL's collation compares.</summary>
+    private static Regex LikeOf(string pattern)
+    {
+        var text = new StringBuilder("^");
+
+        for (var i = 0; i < pattern.Length; i++)
+        {
+            var c = pattern[i];
+
+            if (c == '\\' && i + 1 < pattern.Length)
+                text.Append(Regex.Escape(pattern[++i].ToString()));
+            else if (c == '%')
+                text.Append(".*");
+            else if (c == '_')
+                text.Append('.');
+            else
+                text.Append(Regex.Escape(c.ToString()));
+        }
+
+        return new Regex(
+            text.Append('$').ToString(),
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline
+        );
+    }
+}

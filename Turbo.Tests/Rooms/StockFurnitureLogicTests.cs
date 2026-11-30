@@ -1,0 +1,63 @@
+using FluentAssertions;
+using Turbo.Rooms.Object.Furniture.Floor;
+using Turbo.Rooms.Object.Logic.Furniture.Floor;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Pets;
+using Turbo.Tests.Support;
+using Xunit;
+
+namespace Turbo.Tests.Rooms;
+
+/// <summary>
+/// Habbo's pet products and badge displays have logics of other names, given only by their
+/// migrations to the definitions a hotel had when they ran. A new hotel imports its furniture
+/// after them, so its food bowls, nests, seeds and badge displays were plain furniture: a pet
+/// never ate, a badge display showed no badge. A room gives a definition still on the default
+/// logic the one its classname stands for, matched as the migrations matched it, and keeps a
+/// logic staff chose.
+/// </summary>
+public sealed class StockFurnitureLogicTests
+{
+    [Theory]
+    [InlineData("petfood1", typeof(FurniturePetFoodLogic))]
+    [InlineData("nest", typeof(FurniturePetNestLogic))]
+    [InlineData("pet_basket_blue", typeof(FurniturePetNestLogic))]
+    [InlineData("toy2*1", typeof(FurniturePetToyLogic))]
+    [InlineData("mnstr_seed_rare", typeof(FurnitureMonsterplantSeedLogic))]
+    [InlineData("mnstr_rebreed_2", typeof(FurniturePetRebreedLogic))]
+    [InlineData("badge_display_large", typeof(FurnitureBadgeDisplayLogic))]
+    public void A_stock_furni_on_the_default_logic_gets_the_logic_its_classname_stands_for(
+        string classname,
+        Type expected
+    ) => LogicOf(classname, "default_floor").Should().BeOfType(expected);
+
+    /// <summary>
+    /// What the migrations left out stays plain: a nest with something in it
+    /// (<c>NOT LIKE 'nest_with_%'</c>), a name the rebreed products' escaped underscore does not
+    /// match (<c>mnstr\_rebreed%</c>), and a chair.
+    /// </summary>
+    [Theory]
+    [InlineData("nest_with_sofa")]
+    [InlineData("mnstrXrebreed")]
+    [InlineData("chair_norja")]
+    public void A_name_the_migrations_did_not_match_stays_plain_furniture(string classname) =>
+        LogicOf(classname, "default_floor").Should().BeOfType<FurnitureFloorLogic>();
+
+    [Fact]
+    public void A_logic_staff_gave_a_stock_furni_is_kept() =>
+        LogicOf("petfood1", "pet_toy").Should().BeOfType<FurniturePetToyLogic>();
+
+    private static object LogicOf(string classname, string definitionLogic)
+    {
+        var room = new WiredRoom();
+        var item = room.AddFloorItem(40, 1, 1, classname);
+
+        item.GetType()
+            .GetProperty(nameof(item.Definition))!
+            .SetValue(item, item.Definition with { LogicName = definitionLogic });
+
+        return room.Harness.LogicProvider.CreateLogicInstance(
+            definitionLogic,
+            new RoomFloorItemContext(room.Harness.Room, item)
+        );
+    }
+}

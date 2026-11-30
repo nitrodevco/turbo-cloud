@@ -543,6 +543,61 @@ public sealed partial class GamedataImportTests : IDisposable
         made["chair_norja"].ExtraData.Should().BeNull();
     }
 
+    // The pet products, wired chests and contracts and badge displays were given their logic only
+    // by their migrations, to the definitions a hotel had then: a new hotel imports its furniture
+    // after them, and every food bowl, chest and badge display it made was plain furniture. The
+    // import gives a new definition the logic its name stands for, and the rare seed and the
+    // rebreed products the rarities they reach.
+    [Fact]
+    public async Task a_new_item_gets_the_logic_its_stock_name_stands_for()
+    {
+        var release = Release(
+            1,
+            Item(Chair(xdim: 1), 40, "petfood1"),
+            Item(Chair(xdim: 1), 41, "nest_with_view"),
+            Item(Chair(xdim: 1), 42, "wf_storage_furni1"),
+            Item(Chair(xdim: 1), 43, "badge_display_large"),
+            Item(Chair(xdim: 1), 44, "mnstr_seed_rare"),
+            Item(Chair(xdim: 1), 45, "mnstr_rebreed_2"),
+            Chair(xdim: 1)
+        );
+
+        var preview = await _furniture.PreviewImportAsync(release, Ct);
+
+        preview!
+            .Items.ToDictionary(x => x.ClassName, x => x.Logic)
+            .Should()
+            .BeEquivalentTo(
+                new Dictionary<string, string?>
+                {
+                    ["petfood1"] = "pet_food",
+                    ["nest_with_view"] = "default_floor",
+                    ["wf_storage_furni1"] = "wired_chest_furni",
+                    ["badge_display_large"] = "badge_display",
+                    ["mnstr_seed_rare"] = "monsterplant_seed",
+                    ["mnstr_rebreed_2"] = "pet_rebreed",
+                    ["chair_norja"] = "default_floor",
+                }
+            );
+
+        await _furniture.ImportAsync(release, STAFF, Ct);
+
+        var made = (await DefinitionsAsync()).ToDictionary(x => x.Name);
+
+        made["petfood1"].Logic.Should().Be("pet_food");
+        made["nest_with_view"].Logic.Should().Be("default_floor");
+        made["wf_storage_furni1"].Logic.Should().Be("wired_chest_furni");
+        made["badge_display_large"].Logic.Should().Be("badge_display");
+        made["mnstr_seed_rare"]
+            .ExtraData.Should()
+            .Be("""{"monsterplant_seed":{"MinRarityLevel":1}}""");
+        made["mnstr_rebreed_2"].Logic.Should().Be("pet_rebreed");
+        made["mnstr_rebreed_2"]
+            .ExtraData.Should()
+            .Be("""{"pet_rebreed":{"MinRarityLevel":6,"MaxRarityLevel":8}}""");
+        made["chair_norja"].Logic.Should().Be("default_floor");
+    }
+
     [Theory]
     [InlineData("fridge", new[] { 3, 4, 5, 6 }, true, FurnitureUsageType.Everybody)]
     [InlineData("rare_icecream*2", new[] { 4 }, true, FurnitureUsageType.Everybody)]

@@ -45,7 +45,9 @@ server keeps what each item is, how a room paper changes a room, and what a hote
 - A badge display offer needs nothing extra; it sits on a `badge_display` layout page, which
   makes the client ask for a badge before it can be bought.
 - The migration `MapBadgeDisplayLogic` points `badge_display*` definitions (including
-  `badge_display_case`) that still use `default_floor` at the `badge_display` logic. Room papers
+  `badge_display_case`) that still use `default_floor` at the `badge_display` logic; one the
+  furnidata import makes after it ran gets it from `StockFurnitureLogics`, and a room gives it
+  to one still on `default_floor` too. Room papers
   and posters need no logic of their own: the client and the server both go by category.
 
 ## Not here
