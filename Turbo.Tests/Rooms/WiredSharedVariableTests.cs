@@ -156,6 +156,9 @@ public sealed class WiredSharedVariableTests
         )
             .Should()
             .BeTrue();
+        // A Web API call reads what the room has not read; this one keeps no pets or bots.
+        _other.Harness.State.IsPetsLoaded = true;
+        _other.Harness.State.IsBotsLoaded = true;
 
         (
             await _other.Harness.Room.HandleWiredWebApiAsync(

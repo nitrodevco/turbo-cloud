@@ -96,6 +96,8 @@ public sealed partial class RoomWiredSystem
         CancellationToken ct
     )
     {
+        await EnsureWebApiRoomReadAsync(ct);
+
         var addon = FurniModule
             .Items.Where(item => item.Logic is WiredAddonVariablesWebApi)
             .OrderBy(item => item.ObjectId.Value)
@@ -116,6 +118,24 @@ public sealed partial class RoomWiredSystem
             return (addon, writeRefusal);
 
         return (addon, null);
+    }
+
+    /// <summary>
+    /// What a call from outside the hotel reads, read for it: a room nobody is in is up with
+    /// nothing read, whether the call woke it or it was up for another room's sake (only an entry
+    /// reads a room, <c>RoomGrain.EnsureRoomActiveAsync</c>). Its furni hold the add-on, the
+    /// variable boxes and what a permanent variable keeps; its pets and bots are the users a user
+    /// variable may name besides players. A box read meanwhile is a variable from the next wired
+    /// tick, so it is made one now. Habbo answers for a room nobody is in; ours looked among furni
+    /// it had not read and answered <c>wired.variables.api_disabled</c>.
+    /// </summary>
+    private async Task EnsureWebApiRoomReadAsync(CancellationToken ct)
+    {
+        await MapModule.EnsureMapBuiltAsync(ct);
+        await FurniModule.EnsureFurniLoadedAsync(ct);
+        await PetModule.EnsurePetsLoadedAsync(ct);
+        await BotModule.EnsureBotsLoadedAsync(ct);
+        await ProcessVariableBoxesAsync(NowMs(), ct);
     }
 
     private static string? KeyRefusal(string? sent, string key)

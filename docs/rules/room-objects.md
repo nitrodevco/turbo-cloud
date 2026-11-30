@@ -391,6 +391,14 @@ plugin authors.
 
 ## Room runtime
 
+- **A room grain that is up is not a room that is read.** `OnActivateAsync` hydrates the room's
+  row and lists it in the directory; only an entry (`EnsureRoomActiveAsync`) reads its map, furni,
+  pets and bots. A call from outside the room (another room, a service, the Web API) reads what
+  it touches first, as `InvokeFurniLogicAsync`, `SharedVariableBoxesAsync` and the Web API's
+  `EnsureWebApiRoomReadAsync` do; and a variable box read that way is a variable only from the
+  next wired tick, so a call that asks for variables registers the boxes itself
+  (`ProcessVariableBoxesAsync`). The Web API looked for its add-on among furni the room had not
+  read and answered `wired.variables.api_disabled` for every room nobody was in.
 - **Automatic human chat look-at keeps the body fixed and uses only its forward direction
   or either adjacent octant.** Ignore speakers outside that range and on the same tile.
   AS3's avatar renderer accepts the server's head direction; apply this rule in the chat

@@ -24,8 +24,9 @@ public partial interface IRoomGrain
 
     /// <summary>
     /// Why a Web API call carrying these keys would be refused (a <see cref="WiredWebApiErrors"/>
-    /// code), null when its keys open this room. Asked of a room that is already loaded before the
-    /// call is counted against the room's limits.
+    /// code), null when its keys open this room. Asked of a room the directory lists before the
+    /// call is counted against the room's limits; a room nobody is in reads its furni for it, as
+    /// it does for <see cref="HandleWiredWebApiAsync"/>.
     /// </summary>
     public Task<string?> CheckWiredWebApiKeysAsync(
         WiredWebApiOperation operation,

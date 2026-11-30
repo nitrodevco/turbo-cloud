@@ -17,10 +17,12 @@ using Turbo.Database.Entities.Room;
 using Turbo.Players.Accounts;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Authentication;
+using Turbo.Primitives.Bots.Snapshots;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Moderation;
 using Turbo.Primitives.Navigator.Enums;
+using Turbo.Primitives.Pets.Snapshots;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Accounts;
 using Turbo.Primitives.Players.Enums;
@@ -28,11 +30,14 @@ using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Grains;
+using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Wired;
 using Turbo.Primitives.Rooms.Wired.WebApi;
+using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables;
+using Turbo.Rooms.Providers;
 using Turbo.Tests.Support;
 using Turbo.Web.Accounts;
 using Turbo.Web.Configuration;
@@ -89,6 +94,7 @@ public sealed class WiredWebApiTests : IAsyncDisposable
             PublicApi = publicApi ?? new PublicApiConfig(),
         };
         _room.Harness.Fakes.Instances[(typeof(IRoomGrain), (long)ROOM)] = _room.Harness.Room;
+        NothingToReadButFurni(_room);
         // The room under test is loaded; any other room is asleep until a call wakes it.
         _room.Harness.Fakes.Handlers["GetActiveRoomIdsAsync"] = _ =>
             Task.FromResult(ImmutableArray.Create(new RoomId(ROOM)));
@@ -724,6 +730,99 @@ public sealed class WiredWebApiTests : IAsyncDisposable
             .Be(typeof(IRoomGrain));
     }
 
+    /// <summary>
+    /// A room nobody is in answers with its variables, whether the call wakes it or the directory
+    /// lists it with its furni not read yet (up for another room's sake): it reads its add-on,
+    /// its variable boxes and what a permanent one keeps, and its bots, for the call. Bug: it
+    /// looked for the add-on among the furni it had not read and answered
+    /// <c>wired.variables.api_disabled</c>.
+    /// </summary>
+    [Fact]
+    public async Task A_room_nobody_is_in_answers_with_what_its_variables_keep()
+    {
+        const int EMPTY = 2;
+        const int BOT = 30;
+        var loads = new RoomLoads();
+        var listed = new HashSet<RoomId> { new(ROOM) };
+
+        loads.AddFloorItem(ADDON, 0, 0, "wf_xtra_var_web_api");
+        loads.AddFloorItem(FURNI_VAR, 5, 5, "wf_var_furni");
+        loads.AddFloorItem(CHAIR, 2, 2, "default_floor");
+        _db.Insert(NewRoom(EMPTY, "Empty"));
+        _db.Insert(AddonDefinition());
+        _room.Harness.Fakes.Handlers["GetActiveRoomIdsAsync"] = _ =>
+            Task.FromResult(ImmutableArray.CreateRange(listed));
+
+        var loaded = NothingToReadButFurni(await loads.LoadAsync(Ct));
+        var keys = await SaveKeysAsync(loaded);
+
+        (
+            await loaded.SaveAsync<UpdateVariableMessage>(
+                FURNI_VAR,
+                intParams: [1, (int)WiredAvailabilityType.Persistent],
+                stringParam: "hp"
+            )
+        )
+            .Should()
+            .BeTrue();
+        await loaded
+            .Harness.Module<RoomWiredSystem>()
+            .ProcessWiredAsync(_nowMs += 10_000, dormant: false, Ct);
+        _db.Insert(StoredAddon(50, EMPTY, keys.Read + "\t" + keys.Write));
+        await _server.StartAsync(Ct);
+
+        var value = $"/api/public/rooms/{EMPTY}/variables/furni/hp/furni/{CHAIR}";
+
+        listed.Add(new RoomId(EMPTY));
+        _room.Harness.Fakes.Instances[(typeof(IRoomGrain), (long)EMPTY)] = loaded.Harness.Room;
+        (await JsonAsync(HttpMethod.Put, value, write: keys.Write, body: """{"value":"42"}"""))
+            .Should()
+            .NotBeNull();
+
+        // Everyone has left: the room unloads, and a call wakes it.
+        await loads.UnloadAsync(Ct);
+        listed.Remove(new RoomId(EMPTY));
+        _room.Harness.Fakes.Instances[(typeof(IRoomGrain), (long)EMPTY)] = NothingToReadButFurni(
+            loads.Activate()
+        ).Harness.Room;
+
+        var list = await JsonAsync(
+            HttpMethod.Get,
+            $"/api/public/rooms/{EMPTY}/variables",
+            read: keys.Read
+        );
+
+        list!["furni"]!.AsArray().Select(x => (string)x!).Should().Equal("hp");
+        (await JsonAsync(HttpMethod.Get, value, read: keys.Read))!["value"]!
+            .GetValue<string>()
+            .Should()
+            .Be("42");
+
+        // Up again for another room's sake, the directory lists it before anything is read; a
+        // bot left standing in it is read with the furni.
+        await loads.UnloadAsync(Ct);
+        listed.Add(new RoomId(EMPTY));
+        _room.Harness.Fakes.Instances[(typeof(IRoomGrain), (long)EMPTY)] = KeepingABot(
+            loads.Activate(),
+            BOT
+        ).Harness.Room;
+
+        (await JsonAsync(HttpMethod.Get, value, read: keys.Read))!["value"]!
+            .GetValue<string>()
+            .Should()
+            .Be("42");
+        (
+            await JsonAsync(
+                HttpMethod.Get,
+                $"/api/public/rooms/{EMPTY}/variables_profile/user/bots/{BOT}",
+                read: keys.Read
+            )
+        )!["bot"]!["name"]!
+            .GetValue<string>()
+            .Should()
+            .Be("Doorman");
+    }
+
     [Fact]
     public async Task With_two_add_ons_the_one_with_the_lowest_id_holds_the_keys()
     {
@@ -1111,11 +1210,72 @@ public sealed class WiredWebApiTests : IAsyncDisposable
         );
 
         _room.AddBox<WiredAddonVariablesWebApi>(ADDON, 0, 0, "wf_xtra_var_web_api");
-        var read = await IssueAsync(true);
-        var write = await IssueAsync(false);
+        var keys = await SaveKeysAsync(_room, allowBulkDelete);
+
+        await _server.StartAsync(Ct);
+
+        return keys;
+    }
+
+    /// <summary>
+    /// A room that keeps no pets or bots: a call reads its furni, and finds nothing else to read
+    /// (the fake loader has no list to give).
+    /// </summary>
+    private static WiredRoom NothingToReadButFurni(WiredRoom room)
+    {
+        room.Harness.State.IsPetsLoaded = true;
+        room.Harness.State.IsBotsLoaded = true;
+
+        return room;
+    }
+
+    /// <summary>A room that keeps a bot where it was left, and no pets: a call reads it with the furni.</summary>
+    private static WiredRoom KeepingABot(WiredRoom room, int botId)
+    {
+        room.Harness.Room.UseAvatarProvider(
+            new RoomAvatarProvider(Options.Create(new BotConfig()))
+        );
+        room.Harness.Fakes.Handlers["LoadPetsByRoomIdAsync"] = _ =>
+            Task.FromResult<IReadOnlyList<PetSnapshot>>([]);
+        room.Harness.Fakes.Handlers["LoadBotsByRoomIdAsync"] = _ =>
+            Task.FromResult<IReadOnlyList<BotSnapshot>>([
+                new BotSnapshot
+                {
+                    Id = botId,
+                    OwnerId = new PlayerId(1),
+                    OwnerName = "alice",
+                    RoomId = new RoomId(2),
+                    Name = "Doorman",
+                    Motto = "",
+                    Figure = "hd-180-1",
+                    Gender = AvatarGenderType.Male,
+                    X = 3,
+                    Y = 3,
+                    Z = new Altitude(0),
+                    Rotation = Rotation.South,
+                    FreeRoam = false,
+                    ChatText = "",
+                    AutoChat = false,
+                    ChatDelaySeconds = 30,
+                    MixSentences = false,
+                    DanceType = AvatarDanceType.None,
+                },
+            ]);
+
+        return room;
+    }
+
+    /// <summary>The add-on of <paramref name="room"/> saved with a read and a write key it issued.</summary>
+    private static async Task<(string Read, string Write)> SaveKeysAsync(
+        WiredRoom room,
+        bool allowBulkDelete = true
+    )
+    {
+        var read = await IssueAsync(room, true);
+        var write = await IssueAsync(room, false);
 
         (
-            await _room.SaveAsync<UpdateAddonMessage>(
+            await room.SaveAsync<UpdateAddonMessage>(
                 ADDON,
                 intParams: [allowBulkDelete ? 1 : 0],
                 stringParam: read + "\t" + write
@@ -1124,14 +1284,14 @@ public sealed class WiredWebApiTests : IAsyncDisposable
             .Should()
             .BeTrue();
 
-        await _server.StartAsync(Ct);
-
         return (read, write);
     }
 
-    private async Task<string> IssueAsync(bool isReadKey) =>
+    private Task<string> IssueAsync(bool isReadKey) => IssueAsync(_room, isReadKey);
+
+    private static async Task<string> IssueAsync(WiredRoom room, bool isReadKey) =>
         (
-            await _room.Harness.Room.GenerateWiredWebApiKeyAsync(
+            await room.Harness.Room.GenerateWiredWebApiKeyAsync(
                 ActionContext.CreateForSystem(ROOM),
                 ADDON,
                 isReadKey,
