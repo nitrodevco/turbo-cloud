@@ -58,7 +58,8 @@ internal sealed class PluginGamedataSeeds(
     /// <summary>
     /// Its window patches (nitro-next <c>docs/template-patches.md</c>), in its <c>wwwroot/</c>: listed
     /// for clients in <see cref="ExternalVariablesFile.TEMPLATE_PATCHES"/> under the plugin's key
-    /// while it is loaded, without the plugin naming it anywhere.
+    /// while it is loaded, without the plugin naming it anywhere, at
+    /// <c>/gamedata/plugins/&lt;key&gt;/patches/&lt;hash&gt;</c> (<see cref="ClientModuleRegistry.PatchesAddressOf"/>).
     /// </summary>
     public const string TEMPLATE_PATCHES_FILE = "template-patches.json";
 
@@ -85,8 +86,7 @@ internal sealed class PluginGamedataSeeds(
         // plugins' entries never meet; one it names itself in its variables comes first.
         if (
             !parts.ContainsKey(ExternalVariablesFile.TEMPLATE_PATCHES)
-            && modules.AddressOf(pluginKey, Path.Combine(folder, WWWROOT), TEMPLATE_PATCHES_FILE)
-                is { } patches
+            && modules.PatchesAddressOf(pluginKey, Path.Combine(folder, WWWROOT)) is { } patches
         )
             parts[ExternalVariablesFile.TEMPLATE_PATCHES] = new JsonObject
             {

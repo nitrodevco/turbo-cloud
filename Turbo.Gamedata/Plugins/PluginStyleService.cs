@@ -545,16 +545,12 @@ internal sealed partial class PluginStyleService(
 
     /// <summary>
     /// A value naming one of the theme's own served files by its address
-    /// (<c>/gamedata/plugins/&lt;key&gt;/styles/a.png?v=...</c>, as an upload answers) as its path in
-    /// its wwwroot (<c>styles/a.png</c>), as its files name it wherever it is installed; any other as it is.
+    /// (<c>/gamedata/plugins/&lt;key&gt;/assets/styles/a.png?v=...</c>, as an upload answers) as its
+    /// path in its wwwroot (<c>styles/a.png</c>), as its files name it wherever it is installed; any
+    /// other as it is.
     /// </summary>
-    private static string OwnPath(string pluginKey, string value)
-    {
-        var prefix = $"/gamedata/plugins/{pluginKey}/";
-        var at = value.IndexOf(prefix, StringComparison.Ordinal);
-
-        return at < 0 ? value : Uri.UnescapeDataString(value[(at + prefix.Length)..].Split('?')[0]);
-    }
+    private static string OwnPath(string pluginKey, string value) =>
+        PluginFileAddresses.PathOf(pluginKey, value) ?? value;
 
     /// <summary>Whether <paramref name="path"/> is a file of the plugin's wwwroot in <paramref name="folder"/>.</summary>
     private static bool IsOwnFile(string folder, string path)

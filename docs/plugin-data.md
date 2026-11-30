@@ -308,8 +308,9 @@ a theme, its edits are written into its own files and the theme is loaded again:
   change is this hotel's value, as above;
 - a window patch: the theme's `patches.json` (names, on/off) and the `wwwroot/template-patches.json`
   clients load - `GET`/`POST /plugins/{key}/patches`, `DELETE /plugins/{key}/patches/{id}` (the
-  hotel's own are `key` `hotel`). A theme whose patches were written by hand lists those of its file,
-  each named by its window, until the first save;
+  hotel's own are `key` `hotel`; the list's `base` is where clients load the plugin's files, which
+  the panel's preview reads a draft's relative pictures against). A theme whose patches were
+  written by hand lists those of its file, each named by its window, until the first save;
 - images and fonts: its `wwwroot/styles/`; a font's family and a skin set's bitmaps
   (`PUT /plugins/{key}/overlays`) its `gamedata/external_variables.json` `text.fonts` and
   `asset.overlays`, each by its own path (a bitmap an image style stands in for: that style's default);
@@ -339,9 +340,10 @@ install.
 
 What staff make is kept as a plugin too: the folder `plugins/hotel/` (key `hotel`), made the
 first time something is saved. `patches.json` holds staff's patches with their names and whether
-they are on; `wwwroot/template-patches.json` is what clients load (the enabled ones);
-`wwwroot/styles/` holds uploaded images and fonts. It is listed on the Plugins page like any other, and
-turning it off takes every staff patch away at once.
+they are on; `wwwroot/template-patches.json` is what clients load (the enabled ones), served at
+`/gamedata/plugins/hotel/patches/<hash>` as every plugin's is; `wwwroot/styles/` holds uploaded
+images and fonts. It is listed on the Plugins page like any other, and turning it off takes every
+staff patch away at once.
 
 ## Who gets which theme
 

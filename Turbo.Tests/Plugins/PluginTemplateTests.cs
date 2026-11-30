@@ -72,7 +72,7 @@ public sealed class PluginTemplateTests : IDisposable
         host.Modules.Modules.Should()
             .ContainSingle()
             .Which.Url.Should()
-            .StartWith($"/gamedata/plugins/{key}/{key}.js?v=");
+            .StartWith($"/gamedata/plugins/{key}/assets/{key}.js?v=");
         host.Modules.FindFile(key, $"{key}.png").Should().NotBeNull("the module's toolbar icon");
         _fakes
             .Log.Of(nameof(IPluginSettingSections.Add))

@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
@@ -15,7 +17,9 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
+using Turbo.Gamedata.ClientModules;
 using Turbo.Gamedata.Configuration;
+using Turbo.Gamedata.Plugins;
 using Turbo.Primitives.Authentication;
 using Turbo.Primitives.Camera;
 using Turbo.Primitives.ClientModules;
@@ -61,13 +65,19 @@ namespace Turbo.Gamedata.Api;
 /// the gamedata on passes it too. Its owner can take it again at any time, so the browser asks
 /// again each time it shows it (<c>no-cache</c>, answered 304 while it is the same), the 404 of a
 /// room without one included.</item>
-/// <item><c>/gamedata/plugins/&lt;key&gt;/&lt;path&gt;</c> is a file of a plugin's client module
-/// (<see cref="IClientModuleDirectory"/>), from the plugin folder's <c>wwwroot/</c>: GET only, and
-/// never a hidden file or one outside the folder. Asked for with <c>?v=</c> its own hash's start, as
-/// the module's address is, it is cached for good; otherwise the browser asks again each time
+/// <item><c>/gamedata/plugins/&lt;key&gt;/assets/&lt;path&gt;</c> is a file of a plugin
+/// (<see cref="IClientModuleDirectory"/>, <see cref="PluginFileAddresses"/>): its built client
+/// module, or a file of its folder's <c>wwwroot/</c>. GET only, and never a hidden file or one
+/// outside the folder. Asked for with <c>?v=</c> its own hash's start, as every address the hotel
+/// gives clients is, it is cached for good; otherwise the browser asks again each time
 /// (<c>no-cache</c>, answered 304 while it is the same), so a module's own imports always load the
 /// files beside it. Under <c>/gamedata/</c>, so the reverse proxy that passes the gamedata on
 /// passes it too.</item>
+/// <item><c>/gamedata/plugins/&lt;key&gt;/patches/&lt;hash&gt;</c> is a plugin's window patches, its
+/// <c>wwwroot/template-patches.json</c> (<see cref="PluginPatchesAsync"/>), by the start of its own
+/// hash as <c>templates.patches</c> names it: cached for good while the hash is its own. Its
+/// <c>base</c> is <c>../assets/</c>, so the pictures its ops name by a relative path load from the
+/// plugin's files.</item>
 /// </list>
 /// Anyone may load them, from any site: they are what every player's client downloads. Its own
 /// small web host beside the silo, off unless <see cref="GamedataConfig.Enabled"/>.
@@ -106,9 +116,13 @@ internal sealed class GamedataServer(
     /// <summary>Where a room's thumbnail is served, before <c>&lt;room id&gt;.png</c>.</summary>
     public const string ROOM_THUMBNAIL_ROUTE = "/gamedata/navigator-thumbnail/";
 
-    /// <summary>Where a client module's files are served, before <c>&lt;plugin key&gt;/&lt;path&gt;</c>.</summary>
-    public const string PLUGIN_FILES_ROUTE = "/gamedata/plugins/";
     private const string PLUGIN_FILE_CACHE = "public, no-cache";
+
+    private static readonly JsonDocumentOptions PATCH_FILE_READ = new()
+    {
+        AllowTrailingCommas = true,
+        CommentHandling = JsonCommentHandling.Skip,
+    };
 
     /// <summary>
     /// Where a client asks, before it connects, which theme its player draws: a <c>POST</c> of
@@ -206,10 +220,17 @@ internal sealed class GamedataServer(
                 RoomThumbnail(http, thumbnails, roomId)
             );
         if (modules is not null)
+        {
             app.MapGet(
-                PLUGIN_FILES_ROUTE + "{key}/{**path}",
+                PluginFileAddresses.ROUTE + "{key}/" + PluginFileAddresses.ASSETS + "/{**path}",
                 (HttpContext http, string key, string path) => PluginFile(http, modules, key, path)
             );
+            app.MapGet(
+                PluginFileAddresses.ROUTE + "{key}/" + PluginFileAddresses.PATCHES + "/{hash}",
+                (HttpContext http, string key, string hash) =>
+                    PluginPatchesAsync(http, modules, key, hash)
+            );
+        }
         if (themes is not null && tickets is not null)
             app.MapPost(THEME_ROUTE, (HttpContext http, CancellationToken ct) =>
                 ThemeAsync(http, themes, tickets, ct)
@@ -459,6 +480,80 @@ internal sealed class GamedataServer(
         );
     }
 
+    /// <summary>
+    /// A plugin's window patches (<see cref="PluginFileAddresses.PATCHES"/>), as its patch file is with a
+    /// <c>base</c> (<see cref="PatchFileForClients"/>); 404 when it has none, or for a last segment
+    /// that is no hash. Cached for good when asked for by its own hash; an older hash, from variables
+    /// a client loaded before the file changed, is answered the file as it is now and asked for again
+    /// each time, as a stale <c>?v=</c> is.
+    /// </summary>
+    internal static async Task<IResult> PluginPatchesAsync(
+        HttpContext http,
+        IClientModuleDirectory modules,
+        string key,
+        string hash
+    )
+    {
+        var file = IsHex(hash, ClientModuleRegistry.VERSION_LENGTH)
+            ? modules.FindFile(key, PluginGamedataSeeds.TEMPLATE_PATCHES_FILE)
+            : null;
+
+        if (file is null)
+            return Results.NotFound();
+
+        var own = modules.HashOf(file);
+        var headers = http.Response.Headers;
+        var tag = $"\"{own}\"";
+
+        headers.CacheControl = own.StartsWith(hash, StringComparison.Ordinal)
+            ? IMMUTABLE
+            : PLUGIN_FILE_CACHE;
+        headers.ETag = tag;
+
+        if (http.Request.Headers.IfNoneMatch.Contains(tag))
+            return Results.StatusCode(StatusCodes.Status304NotModified);
+
+        return Results.Bytes(
+            PatchFileForClients(
+                await File.ReadAllBytesAsync(file, http.RequestAborted).ConfigureAwait(false)
+            ),
+            JSON
+        );
+    }
+
+    /// <summary>
+    /// A patch file as a client reads it: with <c>"base": "../assets/"</c>
+    /// (<see cref="PluginFileAddresses.PATCH_FILE_BASE"/>) when it names none, so a relative asset is
+    /// read from the plugin's files rather than from beside it in <c>patches/</c>, and without the
+    /// comments, trailing commas and byte order mark its
+    /// author's editor may write. One that isn't a JSON object goes as it is, for the client to
+    /// refuse and report.
+    /// </summary>
+    private static byte[] PatchFileForClients(byte[] content)
+    {
+        var json = content.AsSpan();
+        JsonNode? root;
+
+        if (json.StartsWith(Encoding.UTF8.Preamble))
+            json = json[Encoding.UTF8.Preamble.Length..];
+
+        try
+        {
+            root = JsonNode.Parse(json, documentOptions: PATCH_FILE_READ);
+        }
+        catch (JsonException)
+        {
+            return content;
+        }
+
+        if (root is not JsonObject file)
+            return content;
+
+        file.TryAdd("base", PluginFileAddresses.PATCH_FILE_BASE);
+
+        return JsonSerializer.SerializeToUtf8Bytes(file);
+    }
+
     public async Task StopAsync(CancellationToken ct)
     {
         if (_app is { } app)
@@ -538,7 +633,7 @@ internal sealed class GamedataServer(
             );
         }
 
-        if (!IsHash(version))
+        if (!IsHex(version, HASH_LENGTH))
             return Results.NotFound();
 
         var content = await files.GetAsync(file, version, ct).ConfigureAwait(false);
@@ -576,8 +671,9 @@ internal sealed class GamedataServer(
         );
     }
 
-    private static bool IsHash(string value) =>
-        value.Length == HASH_LENGTH
+    /// <summary>Whether <paramref name="value"/> is <paramref name="length"/> lowercase hex digits: a hash, or the start of one an address carries.</summary>
+    private static bool IsHex(string value, int length) =>
+        value.Length == length
         && value.All(c => char.IsAsciiHexDigitLower(c) || char.IsAsciiDigit(c));
 
     /// <summary>

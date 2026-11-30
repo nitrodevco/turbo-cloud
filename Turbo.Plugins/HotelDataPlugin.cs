@@ -202,7 +202,7 @@ internal sealed partial class HotelDataPlugin(PluginManager manager, IServicePro
         }
 
         return host.GetService<IClientModuleDirectory>()?.AddressOf(IHotelDataPlugin.KEY, relative)
-            ?? $"/gamedata/plugins/{IHotelDataPlugin.KEY}/{relative}";
+            ?? $"{PluginFileAddresses.FilesOf(IHotelDataPlugin.KEY)}{relative}";
     }
 
     public Task<ImmutableArray<PluginImage>?> ImagesAsync(string pluginKey, CancellationToken ct)
@@ -764,7 +764,6 @@ internal sealed partial class HotelDataPlugin(PluginManager manager, IServicePro
                     CommentHandling = JsonCommentHandling.Skip,
                 }
             )!;
-        var hotelPrefix = $"/gamedata/plugins/{IHotelDataPlugin.KEY}/";
 
         root["styles"] ??= new JsonObject();
 
@@ -775,8 +774,7 @@ internal sealed partial class HotelDataPlugin(PluginManager manager, IServicePro
 
             if (style.Property.Type == ThemeStyleType.Image)
             {
-                var at = value.IndexOf(hotelPrefix, StringComparison.Ordinal);
-                var path = at < 0 ? null : value[(at + hotelPrefix.Length)..].Split('?')[0];
+                var path = PluginFileAddresses.PathOf(IHotelDataPlugin.KEY, value);
 
                 if (path is not null && ClientModuleFile(path) is { } file && File.Exists(file))
                 {

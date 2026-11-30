@@ -6,7 +6,7 @@ namespace Turbo.Primitives.ClientModules;
 /// Where a plugin declares the client module it brings: a JavaScript ES module a client that
 /// accepted <c>client.modules</c> loads and runs beside its own code. The server builds it from the
 /// plugin's TypeScript sources under <c>client/src/</c> (no prebuilt JavaScript is taken) and the
-/// gamedata host serves it under <c>/gamedata/plugins/&lt;key&gt;/&lt;key&gt;.js</c>, beside the
+/// gamedata host serves it under <c>/gamedata/plugins/&lt;key&gt;/assets/&lt;key&gt;.js</c>, beside the
 /// files of the plugin folder's <c>wwwroot/</c>; the server works out its address and SHA-256 and
 /// sends the list to every client that asked, again whenever it changes. A plugin with
 /// <c>client/src/index.tsx</c> (or <c>index.ts</c>) has its module without registering it. See

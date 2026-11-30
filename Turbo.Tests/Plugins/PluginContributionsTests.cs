@@ -130,7 +130,7 @@ public sealed class PluginContributionsTests : IDisposable
                     w.Int(2)
                         .String("inspect")
                         .String(ClientExtensionReportKinds.MODULE_REFUSED)
-                        .String("http://localhost:18441/gamedata/plugins/inspect/inspect.js")
+                        .String("http://localhost:18441/gamedata/plugins/inspect/assets/inspect.js")
                         .String(ClientExtensionReportKinds.HOST_NOT_ALLOWED)
                         .String("http://localhost:18441 is not in client.modules.hosts.")
                         .String("inspect")
@@ -152,7 +152,7 @@ public sealed class PluginContributionsTests : IDisposable
             .BeEquivalentTo([
                 (
                     ClientExtensionReportKinds.MODULE_REFUSED,
-                    "http://localhost:18441/gamedata/plugins/inspect/inspect.js",
+                    "http://localhost:18441/gamedata/plugins/inspect/assets/inspect.js",
                     ClientExtensionReportKinds.HOST_NOT_ALLOWED,
                     2
                 ),

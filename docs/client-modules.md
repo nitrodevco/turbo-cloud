@@ -242,8 +242,8 @@ The hosts a plugin uses are off by default. One block for the server's
 - **`key`** is the plugin's key. **`version`** is its manifest's version, for people to read.
 - **`url`** is the entry file's address, ending in `?v=` and the first 16 characters of its hash, so
   every version has its own address. It is absolute when the hotel set `Turbo:Gamedata:PublicUrl`
-  (`https://gamedata.example.com/gamedata/plugins/hello/hello.js?v=...`), and site-relative
-  (`/gamedata/plugins/hello/hello.js?v=...`) when the gamedata host is reached on the client's own
+  (`https://gamedata.example.com/gamedata/plugins/hello/assets/hello.js?v=...`), and site-relative
+  (`/gamedata/plugins/hello/assets/hello.js?v=...`) when the gamedata host is reached on the client's own
   site.
 - **`sha256`** is the lowercase hex SHA-256 of the entry file as it is served. A client checks the
   file against it before running it; empty means unchecked (the server always fills it in).
@@ -274,10 +274,12 @@ variables), or serve plugin files from the client's own origin.
 ## 3. How the files are served
 
 The gamedata host (`Turbo:Gamedata`, `docs/gamedata.md`) serves every loaded plugin's `wwwroot/`
-under `/gamedata/plugins/<key>/`, whether or not it registers a module: a theme or data-only plugin
-whose variables name its files (`asset.bundles.templates.overrides` pointing at its template
-libraries) needs no module, and clients are sent none for it. Under `/gamedata/`, so the reverse
-proxy that already passes the gamedata on passes the modules too.
+under `/gamedata/plugins/<key>/assets/`, its module beside them, whether or not it registers a
+module: a theme or data-only plugin whose variables name its files
+(`asset.bundles.templates.overrides` pointing at its template libraries) needs no module, and
+clients are sent none for it. Its window patches are at `/gamedata/plugins/<key>/patches/<hash>`
+(`docs/extensions.md` §4.5). Under `/gamedata/`, so the reverse proxy that already passes the
+gamedata on passes the modules too.
 
 - GET only. A path outside `wwwroot/`, a hidden file or folder, a JavaScript file (`.js`, `.mjs`,
   `.cjs`: the module the server built, at `<key>.js`, is the only code served), an unknown key or a

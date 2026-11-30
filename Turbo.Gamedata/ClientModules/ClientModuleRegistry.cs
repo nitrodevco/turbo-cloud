@@ -7,8 +7,8 @@ using System.Security.Cryptography;
 using System.Threading;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Turbo.Gamedata.Api;
 using Turbo.Gamedata.Configuration;
+using Turbo.Gamedata.Plugins;
 using Turbo.Primitives.ClientModules;
 
 namespace Turbo.Gamedata.ClientModules;
@@ -16,7 +16,7 @@ namespace Turbo.Gamedata.ClientModules;
 /// <summary>
 /// The client modules the hotel's plugins brought (<see cref="IClientModuleDirectory"/>). Each is
 /// the file the server built from the plugin's sources, served beside its plugin's <c>wwwroot/</c>
-/// by the gamedata host, under <see cref="GamedataServer.PLUGIN_FILES_ROUTE"/>; its address names
+/// by the gamedata host, under <see cref="PluginFileAddresses.FilesOf"/>; its address names
 /// the module's SHA-256 (<c>?v=</c>), so a browser keeps a version for good and loads the next one
 /// when it changes. No JavaScript is served from a <c>wwwroot/</c>: the only code a client is
 /// given is a module the server built. The
@@ -233,13 +233,29 @@ internal sealed class ClientModuleRegistry(
     public string? AddressOf(string key, string path) =>
         FindFile(key, path) is { } file ? Address(key, path, HashOf(file)) : null;
 
+    /// <summary>
+    /// The address clients load a plugin's window patches at, its <c>wwwroot/template-patches.json</c>
+    /// under <paramref name="root"/>, by its hash (<see cref="PluginFileAddresses.PATCHES"/>);
+    /// null when it has none.
+    /// </summary>
+    public string? PatchesAddressOf(string key, string root) =>
+        Resolve(root, PluginGamedataSeeds.TEMPLATE_PATCHES_FILE) is { } file
+            ? $"{Host}{PluginFileAddresses.RootOf(key)}{PluginFileAddresses.PATCHES}/{HashOf(file)[..VERSION_LENGTH]}"
+            : null;
+
+    public string FilesAddressOf(string key) => $"{Host}{PluginFileAddresses.FilesOf(key)}";
+
+    /// <summary><see cref="GamedataConfig.PublicUrl"/> without its last <c>/</c>; empty when the hotel set none.</summary>
+    private string Host =>
+        string.IsNullOrWhiteSpace(config.CurrentValue.PublicUrl)
+            ? string.Empty
+            : config.CurrentValue.PublicUrl.TrimEnd('/');
+
     private string Address(string key, string path, string hash)
     {
-        var publicUrl = config.CurrentValue.PublicUrl;
-        var host = string.IsNullOrWhiteSpace(publicUrl) ? string.Empty : publicUrl.TrimEnd('/');
         var escaped = string.Join('/', Normalize(path).Split('/').Select(Uri.EscapeDataString));
 
-        return $"{host}{GamedataServer.PLUGIN_FILES_ROUTE}{Uri.EscapeDataString(key)}/{escaped}?v={hash[..VERSION_LENGTH]}";
+        return $"{FilesAddressOf(key)}{escaped}?v={hash[..VERSION_LENGTH]}";
     }
 
     private static string? Built(ClientModuleSource source) =>

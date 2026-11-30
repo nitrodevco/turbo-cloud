@@ -45,4 +45,10 @@ public interface IClientModuleDirectory
     /// null when there is no such file.
     /// </summary>
     string? AddressOf(string key, string path);
+
+    /// <summary>
+    /// Where clients load the files the plugin <paramref name="key"/> serves, ending in <c>/</c>: what a
+    /// path in its <c>wwwroot/</c> is read against (<c>styles/logo.png</c>), served or not yet.
+    /// </summary>
+    string FilesAddressOf(string key);
 }

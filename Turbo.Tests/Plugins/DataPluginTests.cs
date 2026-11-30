@@ -96,7 +96,7 @@ public sealed class DataPluginTests : IDisposable
             .GetProperty("mytheme")
             .GetString()
             .Should()
-            .StartWith("/gamedata/plugins/mytheme/template-patches.json?v=");
+            .MatchRegex("^/gamedata/plugins/mytheme/patches/[0-9a-f]{16}$");
 
         var styles = Part(hotel, ExternalVariablesFile.TEMPLATE_STYLES);
 
@@ -107,7 +107,7 @@ public sealed class DataPluginTests : IDisposable
             .GetProperty("mytheme:frame.art")
             .GetString()
             .Should()
-            .StartWith("/gamedata/plugins/mytheme/frame.png?v=");
+            .StartWith("/gamedata/plugins/mytheme/assets/frame.png?v=");
         Part(hotel, ExternalVariablesFile.ASSET_OVERLAYS)
             .GetProperty("habbo-window-manager-com/theme-habbo-frame-frame-default")
             .GetString()
@@ -147,7 +147,7 @@ public sealed class DataPluginTests : IDisposable
             "mytheme",
             folder,
             "frame.art",
-            "/gamedata/plugins/hotel/styles/a.png",
+            "/gamedata/plugins/hotel/assets/styles/a.png",
             STAFF,
             Ct
         );
@@ -298,7 +298,7 @@ public sealed class DataPluginTests : IDisposable
             .GetProperty(IHotelDataPlugin.KEY)
             .GetString()
             .Should()
-            .Contain("template-patches.json?v=");
+            .MatchRegex("^/gamedata/plugins/hotel/patches/[0-9a-f]{16}$");
 
         var served = JsonDocument.Parse(
             await File.ReadAllTextAsync(
@@ -397,7 +397,7 @@ public sealed class DataPluginTests : IDisposable
             .GetProperty(IHotelDataPlugin.KEY)
             .GetString()
             .Should()
-            .Contain("template-patches.json?v=");
+            .MatchRegex("^/gamedata/plugins/hotel/patches/[0-9a-f]{16}$");
         PluginHelpers.ReadManifest(own).ApiVersion.Should().Be(PluginApi.VERSION);
     }
 
@@ -653,7 +653,7 @@ public sealed class DataPluginTests : IDisposable
             Ct
         );
 
-        upload.Should().StartWith("/gamedata/plugins/hotel/styles/mytheme/frame-art.png?v=");
+        upload.Should().StartWith("/gamedata/plugins/hotel/assets/styles/mytheme/frame-art.png?v=");
         await hotel.Styles.SetAsync(
             "mytheme",
             Path.Combine(_folder, "mytheme"),
@@ -929,7 +929,7 @@ public sealed class DataPluginTests : IDisposable
         );
 
         saved.Path.Should().Be("styles/catalog-frame.png");
-        saved.Url.Should().StartWith("/gamedata/plugins/hotel/styles/catalog-frame.png?v=");
+        saved.Url.Should().StartWith("/gamedata/plugins/hotel/assets/styles/catalog-frame.png?v=");
         (await hotel.HotelPlugin.ImagesAsync(IHotelDataPlugin.KEY, Ct))!
             .Value.Should()
             .ContainSingle()
@@ -981,8 +981,8 @@ public sealed class DataPluginTests : IDisposable
             folder,
             new Dictionary<string, string?>
             {
-                [FRAME] = "/gamedata/plugins/hotel/styles/frame.png?v=1",
-                [BUTTON] = "/gamedata/plugins/hotel/styles/button.png?v=2",
+                [FRAME] = "/gamedata/plugins/hotel/assets/styles/frame.png?v=1",
+                [BUTTON] = "/gamedata/plugins/hotel/assets/styles/button.png?v=2",
             },
             STAFF,
             Ct
@@ -991,13 +991,13 @@ public sealed class DataPluginTests : IDisposable
         (await HotelValueAsync(hotel, ExternalVariablesFile.ASSET_OVERLAYS))
             .Should()
             .Be(
-                $$"""{"{{BUTTON}}":"/gamedata/plugins/hotel/styles/button.png?v=2","{{FRAME}}":"/gamedata/plugins/hotel/styles/frame.png?v=1"}"""
+                $$"""{"{{BUTTON}}":"/gamedata/plugins/hotel/assets/styles/button.png?v=2","{{FRAME}}":"/gamedata/plugins/hotel/assets/styles/frame.png?v=1"}"""
             );
         (await hotel.Styles.ListAsync(IHotelDataPlugin.KEY, folder, Ct))
             .Single(x => x.Property.Name == "window.frame")
             .Should()
             .Match<PluginStyle>(x =>
-                x.Changed && x.Value == "/gamedata/plugins/hotel/styles/frame.png?v=1"
+                x.Changed && x.Value == "/gamedata/plugins/hotel/assets/styles/frame.png?v=1"
             );
 
         var wrong = () =>
@@ -1052,7 +1052,7 @@ public sealed class DataPluginTests : IDisposable
 
         font.Path.Should().Be("styles/volter-pixel.woff2");
         font.Family.Should().Be("volter-pixel");
-        font.Url.Should().StartWith("/gamedata/plugins/hotel/styles/volter-pixel.woff2?v=");
+        font.Url.Should().StartWith("/gamedata/plugins/hotel/assets/styles/volter-pixel.woff2?v=");
         (await hotel.HotelPlugin.FontsAsync(IHotelDataPlugin.KEY, Ct))!
             .Value.Should()
             .ContainSingle()
@@ -1342,7 +1342,7 @@ public sealed class DataPluginTests : IDisposable
             folder,
             new Dictionary<string, string?>
             {
-                ["habbo-catalog-com/tab0"] = $"/gamedata/plugins/nightly/{tab.Path}?v=1",
+                ["habbo-catalog-com/tab0"] = $"/gamedata/plugins/nightly/assets/{tab.Path}?v=1",
             },
             STAFF,
             Ct
@@ -1384,7 +1384,7 @@ public sealed class DataPluginTests : IDisposable
             .GetProperty("habbo-catalog-com/tab0")
             .GetString()
             .Should()
-            .StartWith("/gamedata/plugins/nightly/styles/tab0.png?v=");
+            .StartWith("/gamedata/plugins/nightly/assets/styles/tab0.png?v=");
 
         var zip = await hotel.HotelPlugin.ExportAsync(
             "nightly",

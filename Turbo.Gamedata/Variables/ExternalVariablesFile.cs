@@ -52,7 +52,8 @@ internal static class ExternalVariablesFile
     /// <summary>
     /// The window patch files clients load (nitro-next <c>docs/template-patches.md</c>): a url per
     /// plugin key. A plugin's <c>wwwroot/template-patches.json</c> is its entry without it naming
-    /// it; the hotel takes one away with an empty url.
+    /// it, at <c>/gamedata/plugins/&lt;key&gt;/patches/&lt;hash&gt;</c>; the hotel takes one away with
+    /// an empty url.
     /// </summary>
     public const string TEMPLATE_PATCHES = "templates.patches";
 

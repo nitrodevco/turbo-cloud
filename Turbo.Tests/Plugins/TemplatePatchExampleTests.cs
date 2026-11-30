@@ -79,7 +79,7 @@ public sealed class TemplatePatchExampleTests : IDisposable
             .RootElement.GetProperty("pursetheme")
             .GetString()
             .Should()
-            .StartWith("/gamedata/plugins/pursetheme/template-patches.json?v=");
+            .MatchRegex("^/gamedata/plugins/pursetheme/patches/[0-9a-f]{16}$");
         JsonDocument
             .Parse(
                 await File.ReadAllTextAsync(
@@ -166,7 +166,7 @@ public sealed class TemplatePatchExampleTests : IDisposable
             .RootElement.GetProperty("habbo-window-manager-com/theme-habbo-frame-frame-default")
             .GetString()
             .Should()
-            .StartWith("/gamedata/plugins/infostandskin/frame.png?v=");
+            .StartWith("/gamedata/plugins/infostandskin/assets/frame.png?v=");
 
         await manager.UnloadAllAsync(Ct);
 

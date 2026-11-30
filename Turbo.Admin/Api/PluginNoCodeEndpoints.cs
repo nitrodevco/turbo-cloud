@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Routing;
 using Orleans;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Commands;
+using Turbo.Primitives.ClientModules;
 using Turbo.Primitives.Commands;
 using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Plugins;
@@ -36,7 +37,8 @@ internal sealed class PluginNoCodeEndpoints(
     IPluginStyles? stylesService = null,
     IHotelDataPlugin? hotelService = null,
     IPluginAdministration? plugins = null,
-    IThemeAuthoring? authoring = null
+    IThemeAuthoring? authoring = null,
+    IClientModuleDirectory? modules = null
 )
 {
     private const string NO_ACCESS = "You can't see the server's plugins.";
@@ -316,7 +318,8 @@ internal sealed class PluginNoCodeEndpoints(
                     ct
                 )
                 .ConfigureAwait(false);
-            var url = image.Url ?? $"/gamedata/plugins/{IHotelDataPlugin.KEY}/{image.Path}";
+            var url = image.Url
+                ?? $"{PluginFileAddresses.FilesOf(IHotelDataPlugin.KEY)}{image.Path}";
 
             return Results.Ok(
                 PluginStyleView.From(
@@ -428,7 +431,7 @@ internal sealed class PluginNoCodeEndpoints(
                     Hotel.EditableFolderOf(key),
                     font.Family,
                     key == IHotelDataPlugin.KEY
-                        ? font.Url ?? $"/gamedata/plugins/{key}/{font.Path}"
+                        ? font.Url ?? $"{PluginFileAddresses.FilesOf(key)}{font.Path}"
                         : font.Path,
                     player,
                     ct
@@ -612,7 +615,8 @@ internal sealed class PluginNoCodeEndpoints(
                     key,
                     await Hotel.PatchesAsync(key, ct).ConfigureAwait(false),
                     await HoldsAsync(http, PermissionNodes.Admin.PLUGINS_MANAGE, ct)
-                        .ConfigureAwait(false)
+                        .ConfigureAwait(false),
+                    modules?.FilesAddressOf(key)
                 )
             );
         }
@@ -863,9 +867,14 @@ internal sealed record ThemeTextsInput(Dictionary<string, string?>? Texts);
 /// <summary>The theme's texts after a change.</summary>
 internal sealed record ThemeTextsResponse(ImmutableDictionary<string, string> Texts);
 
-/// <summary>The patches staff made in a plugin (the hotel's own, or a theme they work on), and its key.</summary>
+/// <summary>
+/// The patches staff made in a plugin (the hotel's own, or a theme they work on), and its key;
+/// <c>base</c>: where clients load the plugin's files, which a relative asset its patches bind is read
+/// against (a draft drawn in the panel's preview reads it there too), null on a host serving none.
+/// </summary>
 internal sealed record HotelPatchesResponse(
     string Key,
     ImmutableArray<HotelPatch> Patches,
-    bool CanManage
+    bool CanManage,
+    string? Base
 );

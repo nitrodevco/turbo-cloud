@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
@@ -9,11 +10,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Turbo.Gamedata.ClientModules;
+using Turbo.Gamedata.Configuration;
 using Turbo.Plugins;
 using Turbo.Plugins.Configuration;
 using Turbo.Plugins.Data;
 using Turbo.Plugins.Sources;
 using Turbo.Primitives.Admin.Snapshots;
+using Turbo.Primitives.ClientModules;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Plugins;
@@ -825,6 +829,56 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
         request.Headers.Authorization = new("Bearer", "a-session");
 
         return await _client.SendAsync(request, Ct);
+    }
+
+    [Fact]
+    public async Task A_plugins_patches_say_where_clients_load_its_files()
+    {
+        // The panel's preview reads a draft's relative pictures there: the file clients load is under patches/.
+        var port = TestPorts.Free();
+        var registry = new ClientModuleRegistry(
+            new TestOptionsMonitor<GamedataConfig>(
+                new GamedataConfig { PublicUrl = "https://gamedata.example.com/" }
+            ),
+            NullLogger<ClientModuleRegistry>.Instance
+        );
+
+        _fakes.Handlers["PatchesAsync"] = _ => Task.FromResult(ImmutableArray<HotelPatch>.Empty);
+
+        var (server, _, _) = AdminApiServerTests.Build(
+            $"http://127.0.0.1:{port}",
+            _fakes,
+            NullLoggerFactory.Instance,
+            configure: services =>
+                services
+                    .AddSingleton(_fakes.Create<IHotelDataPlugin>())
+                    .AddSingleton<IClientModuleDirectory>(registry)
+        );
+
+        await server.StartAsync(Ct);
+
+        try
+        {
+            using var request = new HttpRequestMessage(
+                HttpMethod.Get,
+                $"http://127.0.0.1:{port}/api/plugins/night/patches"
+            );
+
+            request.Headers.Authorization = new("Bearer", "a-session");
+
+            using var response = await _client.SendAsync(request, Ct);
+
+            response.StatusCode.Should().Be(HttpStatusCode.OK);
+            (await JsonAsync(response))
+                .GetProperty("base")
+                .GetString()
+                .Should()
+                .Be("https://gamedata.example.com/gamedata/plugins/night/assets/");
+        }
+        finally
+        {
+            await server.StopAsync(CancellationToken.None);
+        }
     }
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path)
