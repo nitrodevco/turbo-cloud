@@ -181,13 +181,10 @@ on its own with **Check the client** under the **Habbo's HTML client** row of Ha
 last built from it; opened, each environment, counts of the release's libraries, the releases kept
 and the bundles built, and folded under those the releases kept and their libraries, each bundle
 built from the release followed (marked when an upload stands in its place and is left alone),
-what the last build left out and the templates' problems. The **Habbo's AIR client** row shows the
-newest AIR release named, the one kept (when Habbo built it, as its zip dates `HabboAir.swf`, and
-when it was downloaded, kept in `.habbo-client/air/<version>/air.json`) and how many images and
-layouts the last build took from it. **Build now** builds every one again as an asset job,
-whether its library changed or not. A release the hotel follows is built from as soon as it is
-downloaded, once no other asset job runs (`Turbo:Gamedata:ClientBuildAfterDownload`, on by
-default; off, it is built at the next asset sync).
+what the last build left out and the templates' problems. **Build now** builds every one again
+as an asset job, whether its library changed or not. A release the hotel follows is built from as
+soon as it is downloaded, once no other asset job runs (`Turbo:Gamedata:ClientBuildAfterDownload`,
+on by default; off, it is built at the next asset sync).
 
 What the hotel takes from the followed release:
 
@@ -228,23 +225,11 @@ What the hotel takes from the followed release:
   are listed in the sync's log as template problems. The bundles are stamped with the release's
   libraries and built again together when one changes; the bundle of a library the release no
   longer has is taken away, and an uploaded one is left alone.
-  Habbo puts some bitmaps in its AIR client only (`cursed_dragon_adoption_icon`, which the window
-  manager's class embeds since build 1745), so the newest AIR client the environments' clienturls
-  name (`flash-windows-version`, `flash-windows`: a `HabboWin.zip`) is downloaded when the
-  templates are built and its `HabboAir.swf` kept in `.habbo-client/air/<version>/`, the newest
-  only. Each image a library's class (the one its manifest names, `HabboWindowManagerCom`) embeds
-  there - a static field its static initializer sets to an image's class - that the library lacks
-  goes into its bundle under the field's name, never over one the library has, and the build's
-  notes list them ("taken from Habbo's AIR client"). The bundles are built again when the AIR
-  release changes. `Turbo:Gamedata:ClientAirImages` (on by default) turns it off.
-  Some layouts the HTML client has lack what the client looks for, where the AIR client's have it:
-  the Progression menu (`habbo-toolbar-com/prog_menu_view_xml`) adds a reward track's item only
-  into the list named `menu_items` (build 1745's `ProgMenuController.as:185`), which the HTML
-  client 95 leaves unnamed. The layouts `Turbo:Gamedata:ClientAirLayouts` names
-  (`<library>/<asset>`, that one by default) are taken from the AIR client in place of the
-  library's own - the static field its class embeds the layout in, found as an image is - and the
-  build's notes list them ("layouts taken from Habbo's AIR client"); one the AIR client lacks keeps
-  the HTML client's. Changing the list builds the bundles again.
+  The templates come from the HTML client alone. Habbo's AIR client, which the same clienturls
+  still name (`flash-windows-version`, `flash-windows`), is never downloaded: what it once had that
+  the HTML client lacked - the window manager's `cursed_dragon_adoption_*` bitmaps, and the
+  Progression menu's list named `menu_items` (`habbo-toolbar-com/prog_menu_view_xml`) - is in the
+  HTML client's own libraries by release 116.
 - **The UI theme** (`Habbo/Client/Theme/`, nitro-studio's `clientTheme` / `themeVariants` /
   `skinArt`): built from the window manager library's element description, window layouts and
   skins, and put into `habbo-window-manager-com.nitro` beside its templates as Studio's `withTheme`

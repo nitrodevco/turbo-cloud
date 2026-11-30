@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -13,15 +12,12 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using Turbo.Assets;
 using Turbo.Assets.Conversion;
 using Turbo.Assets.Hab;
 using Turbo.Assets.Nitro;
-using Turbo.Assets.Swf;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Assets;
-using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Figures;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
@@ -45,8 +41,7 @@ namespace Turbo.Gamedata.Habbo.Client;
 /// <item><c>habbo-localization-com</c>: the client's embedded texts, a
 /// <c>DefaultLocalizations_&lt;lang&gt;.json</c> per language;</item>
 /// <item>a window template bundle for each library with a layout, the UI theme in the window
-/// manager's (<see cref="ClientTemplates"/>, <see cref="Theme.ClientTheme"/>), with the bitmaps
-/// Habbo embeds in its AIR client only (<see cref="ClientAirImages"/>).</item>
+/// manager's (<see cref="ClientTemplates"/>, <see cref="Theme.ClientTheme"/>).</item>
 /// </list>
 /// A bundle is stamped with the library's hash, so a release that leaves a library as it was builds
 /// nothing again; one the hotel uploaded itself is left alone. Then the chat styles follow the
@@ -58,7 +53,6 @@ internal sealed partial class ClientBundleBuilder(
     IAssetBundleStore store,
     HabboClientService client,
     IChatStyleService chatStyles,
-    IOptions<GamedataConfig> config,
     TimeProvider time,
     ILogger<ClientBundleBuilder> logger
 ) : IHabboClientBuilds
@@ -297,9 +291,6 @@ internal sealed partial class ClientBundleBuilder(
             BuiltAt = last?.BuiltAt,
             Problems = [.. last?.Problems ?? []],
             Notes = [.. last?.Notes ?? []],
-            AirVersion = last?.AirVersion,
-            AirImages = last?.AirImages ?? 0,
-            AirLayouts = last?.AirLayouts ?? 0,
         };
     }
 
@@ -344,11 +335,6 @@ internal sealed partial class ClientBundleBuilder(
     )
     {
         var before = templates is null ? await ReadBuildAsync(ct).ConfigureAwait(false) : null;
-        var air = templates is null
-            ? before?.AirVersion is { } kept
-                ? new AirTaken(kept, before.AirImages, before.AirLayouts)
-                : null
-            : templates.Air;
         var file = new BuildFile
         {
             Version = version,
@@ -356,9 +342,6 @@ internal sealed partial class ClientBundleBuilder(
             Templates = templates?.Libraries ?? before?.Templates ?? [],
             Problems = templates?.Problems ?? before?.Problems ?? [],
             Notes = notes,
-            AirVersion = air?.Version,
-            AirImages = air?.Images ?? 0,
-            AirLayouts = air?.Layouts ?? 0,
         };
         var temp = $"{BuildPath}.{Guid.NewGuid():N}.part";
 
@@ -375,31 +358,16 @@ internal sealed partial class ClientBundleBuilder(
         public List<string> Templates { get; init; } = [];
         public List<string> Problems { get; init; } = [];
         public List<string> Notes { get; init; } = [];
-        public string? AirVersion { get; init; }
-        public int AirImages { get; init; }
-        public int AirLayouts { get; init; }
     }
 
-    /// <summary>
-    /// The templates packed: how many bundles were written, every library packed, the problems, and
-    /// what was taken from Habbo's AIR client; null when nothing was.
-    /// </summary>
-    private sealed record TemplatesBuilt(
-        int Built,
-        List<string> Libraries,
-        List<string> Problems,
-        AirTaken? Air = null
-    );
-
-    /// <summary>The AIR client the templates took from, and how many images and layouts they took.</summary>
-    private sealed record AirTaken(string Version, int Images, int Layouts);
+    /// <summary>The templates packed: how many bundles were written, every library packed, and the problems.</summary>
+    private sealed record TemplatesBuilt(int Built, List<string> Libraries, List<string> Problems);
 
     /// <summary>
     /// The window template bundles (<see cref="ClientTemplates"/>): one for each library of the
     /// release with a <c>&lt;layout&gt;</c>, and the window manager's, which every one draws from. All
-    /// are stamped with the release's libraries and the AIR client their images were taken from, so
-    /// they are built again, together, when one changes; a bundle of a library the release no longer
-    /// has is taken away, and an uploaded one left alone.
+    /// are stamped with the release's libraries, so they are built again, together, when one changes;
+    /// a bundle of a library the release no longer has is taken away, and an uploaded one left alone.
     /// </summary>
     private async Task<TemplatesBuilt?> TemplatesAsync(
         TurboDbContext dbCtx,
@@ -414,29 +382,15 @@ internal sealed partial class ClientBundleBuilder(
             .FileHashes.Where(x => x.Key.EndsWith(".hab", StringComparison.Ordinal))
             .OrderBy(x => x.Key, StringComparer.Ordinal)
             .ToList();
-        var airLayouts = config.Value.ClientAirLayouts;
-        var air =
-            config.Value.ClientAirImages || airLayouts.Length > 0
-                ? await client.NewestAirAsync(ct).ConfigureAwait(false)
-                : null;
-
-        string Revision(string? airVersion) =>
+        var revision =
             $"{TEMPLATES_PREFIX}{TEMPLATES_BUILD}:"
             + Convert.ToHexStringLower(
                 SHA256.HashData(
                     Encoding.UTF8.GetBytes(
                         string.Join("\n", habs.Select(x => $"{x.Key}={x.Value}"))
-                            + (airVersion is null ? "" : $"\nair={airVersion}")
-                            + (
-                                airVersion is null || airLayouts.Length == 0
-                                    ? ""
-                                    : $"\nairlayouts={string.Join(",", airLayouts)}"
-                            )
                     )
                 )
             )[..32];
-
-        var revision = Revision(air?.Version);
         var rows = await dbCtx
             .AssetBundles.Where(x => x.Kind == AssetBundleKind.Template)
             .ToDictionaryAsync(x => x.Name, ct)
@@ -490,18 +444,7 @@ internal sealed partial class ClientBundleBuilder(
             return new TemplatesBuilt(0, [], []);
         }
 
-        var fromAir = await AirAsync(air, libraries, note, ct).ConfigureAwait(false);
-
-        // Stamped without the AIR client when it could not be read, so the next build tries again.
-        revision = Revision(fromAir is null ? null : air?.Version);
-
-        var packed = ClientTemplates.Pack(
-            release.Version,
-            libraries,
-            windowManager,
-            fromAir?.Images,
-            fromAir?.Layouts
-        );
+        var packed = ClientTemplates.Pack(release.Version, libraries, windowManager);
         var built = 0;
 
         if (
@@ -547,110 +490,8 @@ internal sealed partial class ClientBundleBuilder(
         return new TemplatesBuilt(
             built,
             [.. packed.Bundles.Keys.Order(StringComparer.Ordinal)],
-            packed.Problems,
-            fromAir is null || air is not { } read
-                ? null
-                : new AirTaken(
-                    read.Version,
-                    fromAir.Images.Sum(x => x.Value.Count),
-                    fromAir.Layouts.Sum(x => x.Value.Count)
-                )
+            packed.Problems
         );
-    }
-
-    /// <summary>What the templates take from Habbo's AIR client: bitmaps, and layouts in place of the libraries' own.</summary>
-    private sealed record FromAir(
-        Dictionary<string, Dictionary<string, byte[]>> Images,
-        Dictionary<string, Dictionary<string, string>> Layouts
-    );
-
-    /// <summary>
-    /// The bitmaps the libraries' classes embed in Habbo's newest AIR client that the libraries lack
-    /// (<see cref="ClientAirImages"/>) and the layouts taken from it (<see cref="ClientAirLayouts"/>),
-    /// each library's named in the build's notes; null when there is no AIR client to take them
-    /// from, or it could not be read.
-    /// </summary>
-    private async Task<FromAir?> AirAsync(
-        (string Version, string Url)? air,
-        IReadOnlyList<(string Name, HabLibrary Hab)> libraries,
-        Action<string> note,
-        CancellationToken ct
-    )
-    {
-        var airLayouts = config.Value.ClientAirLayouts;
-
-        if (!config.Value.ClientAirImages && airLayouts.Length == 0)
-            return null;
-
-        if (air is not { } newest)
-        {
-            note(
-                "No environment named Habbo's AIR client when last checked: the images and layouts it alone has are left out."
-            );
-
-            return null;
-        }
-
-        ClientAirImages.Taken taken;
-        ClientAirLayouts.Taken layouts;
-
-        try
-        {
-            var swf = SwfLibrary.Read(
-                await client.ReadAirAsync(newest.Version, newest.Url, ct).ConfigureAwait(false)
-            );
-
-            taken = config.Value.ClientAirImages
-                ? ClientAirImages.Missing(swf, libraries)
-                : new ClientAirImages.Taken([], []);
-            layouts = ClientAirLayouts.Take(swf, libraries, airLayouts);
-        }
-        catch (Exception ex)
-            when (ex
-                    is HttpRequestException
-                        or InvalidDataException
-                        or IOException
-                        or AssetFormatException
-                        or TaskCanceledException
-                && !ct.IsCancellationRequested
-            )
-        {
-            logger.LogWarning(
-                ex,
-                "Habbo's AIR client {Version} could not be read for its images and layouts",
-                newest.Version
-            );
-            note(
-                $"Habbo's AIR client {newest.Version} could not be read: the images and layouts it alone has are left out ({ex.Message})."
-            );
-
-            return null;
-        }
-
-        foreach (var (library, images) in taken.Images.OrderBy(x => x.Key, StringComparer.Ordinal))
-            note(
-                $"{library}: {images.Count} images taken from Habbo's AIR client {newest.Version}: {string.Join(", ", images.Keys)}"
-            );
-
-        foreach (var problem in taken.Problems)
-            note($"An image of Habbo's AIR client {newest.Version} could not be read: {problem}");
-
-        if (config.Value.ClientAirImages && taken.Images.Count == 0)
-            note($"Habbo's AIR client {newest.Version} has no image the libraries lack.");
-
-        foreach (
-            var (library, assets) in layouts.Layouts.OrderBy(x => x.Key, StringComparer.Ordinal)
-        )
-            note(
-                $"{library}: layouts taken from Habbo's AIR client {newest.Version}: {string.Join(", ", assets.Keys.Order(StringComparer.Ordinal))}"
-            );
-
-        foreach (var problem in layouts.Problems)
-            note(
-                $"A layout of Habbo's AIR client {newest.Version} was not taken, the HTML client's is kept: {problem}"
-            );
-
-        return new FromAir(taken.Images, layouts.Layouts);
     }
 
     /// <summary>

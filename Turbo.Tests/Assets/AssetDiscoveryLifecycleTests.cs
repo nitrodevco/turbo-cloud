@@ -453,7 +453,6 @@ public sealed class AssetDiscoveryLifecycleTests : IAsyncDisposable
                 _folder.Store,
                 _client,
                 _fakes.Create<IChatStyleService>(),
-                Options.Create(new GamedataConfig()),
                 TimeProvider.System,
                 NullLogger<ClientBundleBuilder>.Instance
             ),

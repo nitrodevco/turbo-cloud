@@ -893,15 +893,12 @@ public sealed class AssetSyncTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_bitmap_habbo_embeds_only_in_its_air_client_goes_into_the_libraries_bundle_under_its_name()
+    public async Task Habbos_air_client_is_never_downloaded_the_templates_are_the_html_clients_own()
     {
         const string AIR = "https://images.habbo.com/habbo-clients/air/win/prod/34_x/HabboWin.zip";
 
-        static (string, string, byte[]) Png(string name, int width) =>
-            (name, "image/png", new RgbaImage(width, 2, new byte[width * 2 * 4]).EncodePng());
-
-        // The HTML client's window manager names the icon in a layout but lacks it (build 1745's
-        // cursed dragon notice); its frame_close it has.
+        // Build 116's own window manager has the icon and the Progression menu names its list
+        // (menu_items), so nothing is taken from the AIR client the clienturls still name.
         var windowManager = NitroConverterTests.Hab(
             (
                 "notice_xml",
@@ -910,25 +907,10 @@ public sealed class AssetSyncTests : IAsyncDisposable
                     """<layout name="notice" width="20" height="20"><window><bitmap name="icon"><variables><var key="asset_uri" value="cursed_dragon_adoption_icon"/></variables></bitmap></window></layout>"""
                 )
             ),
-            Png("frame_close_png", 3)
-        );
-        var iconPixels = new byte[13 * 18 * 4];
-
-        for (var i = 0; i < iconPixels.Length; i += 4)
-            (iconPixels[i], iconPixels[i + 3]) = ((byte)200, (byte)255);
-
-        var air = TestAirClient.Swf(
             (
-                "HabboWindowManagerCom",
-                [
-                    TestAirClient.Png(
-                        "cursed_dragon_adoption_icon",
-                        "icon_png$547e62df365e1b8848caef35dc754d4d-1656250586",
-                        new RgbaImage(13, 18, iconPixels).EncodePng()
-                    ),
-                    // One the HTML client has too: its own stays.
-                    TestAirClient.Argb("frame_close", "close_png$1-2", 2, 2, new byte[16]),
-                ]
+                "cursed_dragon_adoption_icon_png",
+                "image/png",
+                new RgbaImage(13, 18, new byte[13 * 18 * 4]).EncodePng()
             )
         );
 
@@ -948,189 +930,28 @@ public sealed class AssetSyncTests : IAsyncDisposable
                 }
             )
         );
-        var airBuilt = new DateTimeOffset(2026, 9, 30, 10, 0, 0, TimeSpan.Zero);
-
-        _habbo.Serve(AIR, TestAirClient.Zip(air, airBuilt));
+        _habbo.Serve(AIR, "a HabboWin.zip");
         await Client().CheckAsync(wait: true, Ct);
 
         var job = await RunAsync();
 
         job.Status.Should().Be(AssetJobStatus.Done, job.Error);
-
-        // The Sources tab says which AIR client is kept, when Habbo built it, and what it gave.
-        (await Client().GetStatusAsync(Ct))
-            .Air.Should()
-            .Match<HabboAirClientSnapshot>(x =>
-                x.Version == "34"
-                && x.Kept == "34"
-                && x.BuiltAt == airBuilt.UtcDateTime
-                && x.DownloadedAt != null
-                && x.Size == air.Length
-            );
-        (await Builder().GetAsync(Ct))
-            .Should()
-            .Match<HabboClientBuildSnapshot>(x =>
-                x.AirVersion == "34" && x.AirImages == 1 && x.AirLayouts == 0
-            );
-
-        var files = NitroBundle
-            .Read(
-                await File.ReadAllBytesAsync(
-                    _folder.Store.FullPathOf(
-                        AssetBundleKind.Template,
-                        ClientTemplates.WINDOW_MANAGER
-                    ),
-                    Ct
-                )
+        File.Exists(
+                _folder.Store.FullPathOf(AssetBundleKind.Template, ClientTemplates.WINDOW_MANAGER)
             )
-            .Files;
-        var icon = RgbaImage.Decode(
-            files["habbo-window-manager-com-cursed_dragon_adoption_icon.png"]
-        );
-
-        icon.Width.Should().Be(13);
-        icon.Height.Should().Be(18);
-        icon.Pixels.Should().Equal(iconPixels);
-        RgbaImage.Decode(files["habbo-window-manager-com-frame_close.png"]).Width.Should().Be(3);
-        JsonNode.Parse(files["habbo-window-manager-com.json"])!["assets"]!
-            .AsArray()
-            .Select(x => x!["name"]!.GetValue<string>())
             .Should()
-            .Contain("habbo-window-manager-com-cursed_dragon_adoption_icon");
-        JsonNode.Parse(files["templates.json"])!["templates"]![
-            "habbo-window-manager-com/notice_xml"
-        ]!["elements"]![0]!["vars"]!["asset_uri"]!
-            .GetValue<string>()
-            .Should()
-            .Be("habbo-window-manager-com-cursed_dragon_adoption_icon");
+            .BeTrue();
 
-        const string NOTE =
-            "habbo-window-manager-com: 1 images taken from Habbo's AIR client 34: cursed_dragon_adoption_icon";
-
-        job.Log.Should().Contain(NOTE).And.NotContain(x => x.StartsWith("Template problem:"));
-        (await Builder().GetAsync(Ct)).Notes.Should().Contain(NOTE);
-
-        // Built again, the AIR client kept is read, not downloaded again.
+        // Built again too: the AIR client is never asked for, kept, or named in the build.
         await Builder().BuildAsync(null, PlayerId.Parse(1), force: true, _ => { }, Ct);
 
-        _habbo.Requests.Count(x => x == AIR).Should().Be(1);
-    }
-
-    [Fact]
-    public async Task The_progression_menu_layout_is_taken_from_habbos_air_client_which_names_its_list()
-    {
-        const string AIR = "https://images.habbo.com/habbo-clients/air/win/prod/34_x/HabboWin.zip";
-
-        static string Menu(string boxsizerName) =>
-            $"""<layout name="prog_menu_view" width="362" height="53"><window><border x="0" y="0" width="362" height="53" name="buttons"><children><boxsizer x="3" y="3" width="359" height="50"{boxsizerName}><children><region x="12" y="2" width="60" height="48" name="introduction"/></children></boxsizer></children></border></window></layout>""";
-
-        static (string, string, byte[]) Xml(string name, string xml) =>
-            (name, "text/xml", Encoding.UTF8.GetBytes(xml));
-
-        // Habbo's HTML client 95 leaves the Progression menu's list unnamed; build 1745's AIR client
-        // names it menu_items, where ProgMenuController adds each reward track's item. A layout not
-        // asked for keeps the HTML client's, even where the AIR client's differs.
-        var toolbar = NitroConverterTests.Hab(
-            Xml("prog_menu_view_xml", Menu("")),
-            Xml(
-                "me_menu_view_xml",
-                """<layout name="me_menu_view" width="10" height="10"><window><container x="0" y="0" width="10" height="10" name="html"/></window></layout>"""
-            )
-        );
-        var air = TestAirClient.Swf(
-            (
-                "HabboToolbarCom",
-                [
-                    TestAirClient.Binary(
-                        "prog_menu_view_xml",
-                        "HabboToolbarCom_prog_menu_view_xml",
-                        Menu(" name=\"menu_items\"")
-                    ),
-                    TestAirClient.Binary(
-                        "me_menu_view_xml",
-                        "HabboToolbarCom_me_menu_view_xml",
-                        """<layout name="me_menu_view" width="10" height="10"><window><container x="0" y="0" width="10" height="10" name="air"/></window></layout>"""
-                    ),
-                ]
-            )
-        );
-
-        TestClientRelease.Serve(
-            _habbo.Serve,
-            (
-                "generated/habbo-window-manager-com.hab",
-                NitroConverterTests.Hab(
-                    (
-                        "frame_close_png",
-                        "image/png",
-                        new RgbaImage(3, 2, new byte[3 * 2 * 4]).EncodePng()
-                    )
-                )
-            ),
-            ("generated/habbo-toolbar-com.hab", toolbar)
-        );
-        _habbo.Serve(
-            "https://sandbox.habbo.com/gamedata/clienturls",
-            System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
-                new Dictionary<string, string>
-                {
-                    ["html-windows-version"] = TestClientRelease.VERSION,
-                    ["html-windows"] = TestClientRelease.LISTING,
-                    ["flash-windows-version"] = "34",
-                    ["flash-windows"] = AIR,
-                }
-            )
-        );
-        _habbo.Serve(AIR, TestAirClient.Zip(air));
-        await Client().CheckAsync(wait: true, Ct);
-
-        var job = await RunAsync();
-
-        job.Status.Should().Be(AssetJobStatus.Done, job.Error);
-
-        var templates = JsonNode.Parse(
-            NitroBundle
-                .Read(
-                    await File.ReadAllBytesAsync(
-                        _folder.Store.FullPathOf(AssetBundleKind.Template, "habbo-toolbar-com"),
-                        Ct
-                    )
-                )
-                .Files["templates.json"]
-        )!["templates"]!;
-
-        static IEnumerable<string> Names(JsonNode? node) =>
-            node switch
-            {
-                JsonObject o => (
-                    o["name"]?.GetValue<string>() is { } name ? [name] : Array.Empty<string>()
-                )
-                    .Concat(Names(o["elements"]))
-                    .Concat(Names(o["children"])),
-                JsonArray a => a.SelectMany(Names),
-                _ => [],
-            };
-
-        Names(templates["habbo-toolbar-com/prog_menu_view_xml"])
+        _habbo.Requests.Should().NotContain(AIR);
+        Directory
+            .Exists(Path.Combine(_folder.Store.Root, ".habbo-client", "air"))
             .Should()
-            .Contain("menu_items")
-            .And.Contain("introduction");
-        Names(templates["habbo-toolbar-com/me_menu_view_xml"])
-            .Should()
-            .Contain("html")
-            .And.NotContain("air");
-
-        const string NOTE =
-            "habbo-toolbar-com: layouts taken from Habbo's AIR client 34: prog_menu_view_xml";
-
-        (await Builder().GetAsync(Ct))
-            .Should()
-            .Match<HabboClientBuildSnapshot>(x =>
-                x.AirVersion == "34" && x.AirImages == 0 && x.AirLayouts == 1
-            );
-
-        job.Log.Should().Contain(NOTE).And.NotContain(x => x.StartsWith("Template problem:"));
-        (await Builder().GetAsync(Ct)).Notes.Should().Contain(NOTE);
+            .BeFalse();
+        (await Builder().GetAsync(Ct)).Notes.Should().NotContain(x => x.Contains("AIR"));
+        job.Log.Should().NotContain(x => x.Contains("AIR"));
     }
 
     [Fact]
@@ -1534,7 +1355,6 @@ public sealed class AssetSyncTests : IAsyncDisposable
             _folder.Store,
             Client(),
             _fakes.Create<IChatStyleService>(),
-            Options.Create(new GamedataConfig()),
             TimeProvider.System,
             NullLogger<ClientBundleBuilder>.Instance
         );
