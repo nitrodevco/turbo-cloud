@@ -1149,7 +1149,7 @@ public sealed class DataPluginTests : IDisposable
     }
 
     /// <summary>
-    /// The panel's Template patches and Outdated patches read what a plugin's
+    /// The panel's template patches and outdated notice on Themes read what a plugin's
     /// <c>wwwroot/template-patches.json</c> gives clients, ops and order with each template.
     /// </summary>
     [Fact]

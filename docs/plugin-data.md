@@ -163,9 +163,11 @@ own by default.
   or its plugin's state when it is not loaded), who gets it in a few words, and how many style
   properties it has (and declares itself) and staff changed. **Edit** opens it in the Theme studio;
   its **More** has the rest: **Work on it** (the theme the editors save into, tinted in the list),
-  **Who gets it** (below), Preview as this theme, its images and patches, **Duplicate**, **Make a
-  plugin** (a zip of it for another hotel, below), and turning its plugin off or on. Admin API:
-  `GET /plugins/themes`. **New theme** makes one (below).
+  **Who gets it** (below), Preview as this theme, its images, its template patches (brought into
+  sight under the themes), **Duplicate**, **Make a plugin** (a zip of it for another hotel, below),
+  and turning its plugin off or on. Admin API: `GET /plugins/themes`. **New theme** makes one
+  (below). Under the themes are every template patch players' clients are given (below), and the
+  **Working on** picker is in the page's header.
 - **Theme studio > Theme settings** (the theme is picked at the top right of the studio's header,
   the same tree): an area picker (the
   `theme.json` groups; the base theme's say what each restyles) over each style property as a
@@ -195,7 +197,8 @@ own by default.
   `DELETE /plugins/{key}/fonts?path=styles/pixel.woff2` (the family goes with it). A theme plugin
   names its own fonts in its `gamedata/external_variables.json` `text.fonts`, each a path in its
   `wwwroot/src/`, as its overlays are.
-- **Appearance > Template patches**: the patches by who made them - this hotel, then each plugin
+- **Appearance > Themes**, under the themes: the template patches by who made them - the theme
+  worked on (this hotel's own by default), then each plugin
   (its `wwwroot/template-patches.json`, read through `GET /plugins/{key}/template-patches`; turn the
   plugin off or on there) - each with how many players' clients report it applied / unmatched /
   ineffective (a clash beside them; a report is put beside the patch whose op names the element it
@@ -221,7 +224,7 @@ own by default.
   "An arrangement as data").
   **Test**, under the ops, shows the window's element tree with them applied before saving: what each
   op changes, and each one naming an element the window lacks (clients would report it unmatched).
-- **Outdated**, on Template patches: when a patch names a window or an element gone from the
+- **Outdated**, at the top of Themes: when a patch names a window or an element gone from the
   client's `template-index.json` (a client update renamed or removed it), the page says how many
   before any player's client reports them unmatched, each with why, and **Show only them**
   (`?show=outdated`) lists just those: the working-on theme's patches that are on, and those of
@@ -229,6 +232,18 @@ own by default.
 - **Appearance > Texts**: the texts windows show, by window (pick one; every text key it shows with
   the text players see, edited in place) or by what they say (type "Earnings" to find
   `earnings.title`, with the windows showing it).
+- **Theme studio**, a bitmap picked (on the canvas or in Layers): **Look > Picture** shows the
+  picture the window draws of its own - its `asset_uri`, a bitmap of the client's template bundles
+  named `<library>-<asset>` (`habbo-toolbar-com-purse_icon`) - greyed and marked *own* while the
+  theme changes none. Picking one opens on every bitmap of the bundle the window's template is in
+  (its library's; the window manager's for a theme's own window), read where the client loads it
+  (`asset.bundles.templates`), with the theme's uploaded images and an upload beside them. A
+  bundle's bitmap is written as the template names one, `{ "element": "<key>", "set": { "vars": {
+  "asset_uri": "habbo-toolbar-com-purse_icon" } } }`: the client keeps a name there as it stands,
+  where a `bind`'s relative `asset` is read beside the theme's files. A theme's own image is bound
+  over the window's code, `{ "element": "<key>", "bind": { "asset": "styles/coin.png" }, "override":
+  true }`. A window whose code sets the picture itself draws its own over an `asset_uri`: give that
+  one an image of the theme's.
 - **Theme studio > Skins** (a section on the left, under Windows; the theme worked on picked at the
   top right): the skins by part, grouped (windows, buttons, boxes, scrollbars...), each part opening
   to its styles. A part picked draws its styles on the studio's canvas, on the same dotted board as a
@@ -254,8 +269,8 @@ own by default.
   "<url>" | null } }` (`admin.plugins.manage`, one command log line), every entry checked before any
   is written; a sprite the base theme declares as an image style (the window frames, the purse) is
   set through that style, so a theme's reset gives it back.
-- **Appearance > Themes > a theme's More > Make a plugin** (Template patches has it too, for the
-  theme worked on): a zip of it under a new key, name and version, ready
+- **Appearance > Themes > a theme's More > Make a plugin** (the theme worked on's template patches,
+  under the themes, have it too): a zip of it under a new key, name and version, ready
   to install on another hotel. A theme's package carries this hotel's style values as its defaults
   (and the images uploaded for them); the hotel's own plugin's carries its enabled patches, its
   images, and a `theme.json` that extends `habbo` with the base theme's values staff changed.
@@ -295,7 +310,7 @@ folder replaced by an outside writer so rollback leaves that replacement alone. 
 coordinate operations on one host; external filesystem writers, multiple server processes sharing
 the folder, and crash recovery are not covered by a filesystem transaction.
 
-The panel's **Working on** picker (at the top right of the Theme studio's and Template patches'
+The panel's **Working on** picker (at the top right of the Theme studio's and the Themes page's
 headers, with the folder it writes) is where staff edits land, XenForo's
 development mode: one choice for every editor, kept in the browser, `hotel` by default. The Theme
 studio keeps a theme's unsaved changes in the browser too, as they are made: another theme picked, a
