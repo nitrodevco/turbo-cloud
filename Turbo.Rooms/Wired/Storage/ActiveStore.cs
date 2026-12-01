@@ -10,7 +10,12 @@ namespace Turbo.Rooms.Wired.Storage;
 /// </summary>
 public abstract class ActiveStore
 {
-    public abstract bool TryGetStore(WiredVariableKey key, out KeyValueStore? store);
+    /// <summary>
+    /// The store the key's holder keeps its values in. A holder that has none yet gets one only
+    /// when <paramref name="create"/> asks for it (a give): a read finds nothing there either, and
+    /// one made for every read gave each furni a selector or a furni fx walked past an empty store.
+    /// </summary>
+    public abstract bool TryGetStore(WiredVariableKey key, bool create, out KeyValueStore? store);
 
     /// <summary>Drops every value of one variable from every store here (its box was picked up).</summary>
     public abstract void RemoveVariable(WiredVariableId variableId);

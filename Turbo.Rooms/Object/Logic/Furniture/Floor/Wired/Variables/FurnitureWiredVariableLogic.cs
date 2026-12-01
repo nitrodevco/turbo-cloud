@@ -208,7 +208,7 @@ public abstract class FurnitureWiredVariableLogic
         if (
             !snapshot.Flags.Has(WiredVariableFlags.CanCreateAndDelete)
             || !CanBind(key)
-            || !TryGetStore(key, out var store, out var storedKey)
+            || !TryGetStore(key, out var store, out var storedKey, create: true)
             || store is null
             || (store.ContainsKey(storedKey) && !replace)
         )
@@ -327,11 +327,10 @@ public abstract class FurnitureWiredVariableLogic
         if (_storage is null)
             yield break;
 
-        foreach (var (storageKey, value) in _storage.Store)
+        foreach (var (storedKey, value) in _storage.Store)
         {
             if (
-                !WiredVariableKey.TryFromStorageKey(storageKey, out var storedKey)
-                || storedKey.TargetType != WiredVariableTargetType.User
+                storedKey.TargetType != WiredVariableTargetType.User
                 || storedKey.VariableId != _variableId
             )
                 continue;
@@ -455,13 +454,12 @@ public abstract class FurnitureWiredVariableLogic
         var removed = 0;
 
         // Copied first: each removal changes the store being walked.
-        string[] storageKeys = [.. _storage.Store.Keys];
+        WiredVariableKey[] storedKeys = [.. _storage.Store.Keys];
 
-        foreach (var storageKey in storageKeys)
+        foreach (var storedKey in storedKeys)
         {
             if (
-                !WiredVariableKey.TryFromStorageKey(storageKey, out var storedKey)
-                || !CanBind(storedKey)
+                !CanBind(storedKey)
                 || !_storage.TryGetValue(storedKey, out var previous)
                 || !_storage.RemoveValue(storedKey)
             )
@@ -616,12 +614,9 @@ public abstract class FurnitureWiredVariableLogic
 
         var values = ImmutableDictionary.CreateBuilder<int, long>();
 
-        foreach (var (storageKey, value) in _storage.Store)
+        foreach (var (storedKey, value) in _storage.Store)
         {
-            if (
-                WiredVariableKey.TryFromStorageKey(storageKey, out var storedKey)
-                && CanBind(storedKey)
-            )
+            if (CanBind(storedKey))
                 values[storedKey.TargetId] = value.Value;
         }
 
@@ -925,12 +920,15 @@ public abstract class FurnitureWiredVariableLogic
     /// a permanent value keeps what it held and one held while in the room is not given (official
     /// client capture 2026-10-24, WIN63-202610201032, action.39.B2 2/2). The one exception is
     /// the user whose leaving is running its stacks: those read and change what it held
-    /// (<c>RoomWiredSystem.TryGetAvatarOrLeaver</c>).
+    /// (<c>RoomWiredSystem.TryGetAvatarOrLeaver</c>). A room-active holder that was never given
+    /// anything has no store until a give asks to <paramref name="create"/> one; until then it
+    /// holds nothing, which is what an empty store answered.
     /// </summary>
     private bool TryGetStore(
         WiredVariableKey key,
         out KeyValueStore? store,
-        out WiredVariableKey storedKey
+        out WiredVariableKey storedKey,
+        bool create = false
     )
     {
         storedKey = key;
@@ -959,7 +957,7 @@ public abstract class FurnitureWiredVariableLogic
             return true;
         }
 
-        return WiredSystem.TryGetStoreForKey(key, out store);
+        return WiredSystem.TryGetStoreForKey(key, create, out store);
     }
 
     /// <summary>

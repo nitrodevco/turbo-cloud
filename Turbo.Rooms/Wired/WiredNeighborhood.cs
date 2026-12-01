@@ -18,24 +18,34 @@ public static class WiredNeighborhood
     /// <summary>The ints the drawing packs into: a bit per tile, 32 to an int (<c>SpiralUtils.boolMaskToIntParams</c>).</summary>
     public const int MASK_INTS = (((RADIUS * 2) + 1) * ((RADIUS * 2) + 1) + 31) / 32;
 
-    /// <summary>The room tile ids the mask covers around a start tile, offset by the root tile.</summary>
+    // The drawing's tiles in spiral order. The radius never changes, so neither does the walk;
+    // it was walked again for every furni and user a selector started from, on every firing.
+    private static readonly SpiralEntry[] Spiral = [.. WalkSpiral(RADIUS)];
+
+    /// <summary>
+    /// The drawing a box's mask ints describe, a flag per tile in spiral order. Decoded once per
+    /// selection and handed to <see cref="Tiles"/> for every start tile.
+    /// </summary>
+    public static bool[] DecodeMask(IReadOnlyList<int> masks) =>
+        IntParamsToBoolMask(masks, Spiral.Length);
+
+    /// <summary>
+    /// The room tile ids the drawing (<see cref="DecodeMask"/>) covers around a start tile,
+    /// offset by the root tile.
+    /// </summary>
     public static IEnumerable<int> Tiles(
         RoomGrain roomGrain,
         int startX,
         int startY,
         int rootX,
         int rootY,
-        IReadOnlyList<int> masks
+        bool[] mask
     )
     {
-        var radius = RADIUS;
         var width = roomGrain.MapModule.Width;
         var height = roomGrain.MapModule.Height;
-        var size = radius * 2 + 1;
-        var totalBits = size * size;
-        var mask = IntParamsToBoolMask(masks, totalBits);
 
-        foreach (var entry in WalkSpiral(radius))
+        foreach (var entry in Spiral)
         {
             if (!mask[entry.Rank])
                 continue;

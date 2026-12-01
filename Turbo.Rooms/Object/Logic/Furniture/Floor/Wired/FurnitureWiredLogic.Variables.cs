@@ -151,18 +151,9 @@ public abstract partial class FurnitureWiredLogic
     /// the operand variable read on the very furni or user being acted on, so "increase @altitude
     /// with @height" on a group of furni gives each its own height (Wired Faculty, 12/10/2026).
     /// False when that holder does not hold it. The editor only offers it when the reference
-    /// targets the same kind as the subject, so the subject's target type is used.
-    /// </summary>
-    protected bool TryReadOperandOnHolder(
-        int operandVariableIndex,
-        WiredVariableTargetType targetType,
-        int targetId,
-        out long value
-    ) => TryReadOperandOnHolder(GetVariable(operandVariableIndex), targetType, targetId, out value);
-
-    /// <summary>
-    /// The same for a box that asks every holder in a loop: it finds the operand variable once
-    /// (<see cref="GetVariable"/> parses the id and looks it up) and passes it here.
+    /// targets the same kind as the subject, so the subject's target type is used. Every caller
+    /// asks it per holder in a loop, so it takes the operand variable found once before the loop
+    /// (<see cref="GetVariable"/> parses the id and looks it up), never the index to find it by.
     /// </summary>
     protected static bool TryReadOperandOnHolder(
         IWiredVariable? operand,

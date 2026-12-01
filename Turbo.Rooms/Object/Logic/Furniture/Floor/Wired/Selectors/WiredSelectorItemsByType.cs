@@ -48,17 +48,26 @@ public class WiredSelectorItemsByType(
         var input = ctx.GetSelection(this);
         var matchState = GetIntParamOrDefault(0, false);
         var kinds = new HashSet<(int Definition, int State)>();
+        var definitions = new HashSet<int>();
         var output = new WiredSelectionSet();
 
         foreach (var id in input.SelectedFurniIds)
         {
-            if (FurniModule.TryGetItem(id, out var item))
-                kinds.Add(KindOf(item, matchState));
+            if (!FurniModule.TryGetItem(id, out var item))
+                continue;
+
+            kinds.Add(KindOf(item, matchState));
+            definitions.Add(item.Definition.Id);
         }
 
+        // The definition is asked first: a state is read from the furni's data, and reading it
+        // for every furni in the room only to compare it with a kind of another definition was
+        // most of what a firing of this box cost.
         foreach (var item in FurniModule.Items)
         {
-            if (kinds.Contains(KindOf(item, matchState)))
+            if (
+                definitions.Contains(item.Definition.Id) && kinds.Contains(KindOf(item, matchState))
+            )
                 output.SelectedFurniIds.Add((int)item.ObjectId);
         }
 

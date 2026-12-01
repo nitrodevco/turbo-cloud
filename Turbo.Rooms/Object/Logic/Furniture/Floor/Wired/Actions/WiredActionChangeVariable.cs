@@ -94,19 +94,20 @@ public class WiredActionChangeVariable(
         var targetType = GetTargetType(variable, 0);
         var changed = false;
         var batch = (ctx as WiredExecutionContext)?.VariableChanges;
+        var variableId = variable.GetVarSnapshot().VariableId;
+        var holderOperand = sameHolder ? GetVariable(1) : null;
 
         foreach (var targetId in GetTargetIds(targetType, selection))
         {
-            var key = new WiredVariableKey(
-                variable.GetVarSnapshot().VariableId,
-                targetType,
-                targetId
-            );
+            var key = new WiredVariableKey(variableId, targetType, targetId);
 
             if (!variable.TryGetValue(key, out var current))
                 continue;
 
-            if (sameHolder && !TryReadOperandOnHolder(1, targetType, targetId, out operand))
+            if (
+                sameHolder
+                && !TryReadOperandOnHolder(holderOperand, targetType, targetId, out operand)
+            )
                 continue;
 
             if (batch is not null)

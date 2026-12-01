@@ -84,20 +84,19 @@ public abstract class FurnitureWiredConditionLogic(
     /// Folds per-target outcomes with the box quantifier: zero requires every target to
     /// match, anything else is satisfied by one. Over an empty set "all of them match" holds and
     /// "any of them matches" does not (official client capture, Has Variable and Variable Value).
+    /// The outcomes are read lazily and only until they decide: the first miss settles "all", the
+    /// first match settles "any" (which used to ask every remaining target, each a tile walk or a
+    /// variable read), so a caller passes them as a lazy <c>Select</c> that reads nothing else.
     /// </summary>
     protected bool Quantify(IEnumerable<bool> results, bool requireAll)
     {
-        var any = false;
-
         foreach (var result in results)
         {
-            if (requireAll && !result)
-                return false;
-
-            any |= result;
+            if (result != requireAll)
+                return result;
         }
 
-        return requireAll || any;
+        return requireAll;
     }
 
     /// <summary>The client "require all" radio, stored as int param 0 on most conditions.</summary>

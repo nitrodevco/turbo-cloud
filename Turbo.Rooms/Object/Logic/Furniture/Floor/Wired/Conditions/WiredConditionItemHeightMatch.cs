@@ -39,18 +39,24 @@ public class WiredConditionItemHeightMatch(
     {
         var altitude = GetIntParamOrDefault(0, 0);
         var comparison = GetIntParamOrDefault(1, 0);
-        var results = new List<bool>();
 
-        // A picked wall item stays picked but has no altitude: it never matches (official client
-        // capture 2026-10-24T17-49-51, wired matrix condition.36.B11, 0/3 with "all" and "any").
-        foreach (var itemId in ctx.GetSelection(this).SelectedFurniIds)
+        return Quantify(
+            Results(ctx.GetSelection(this).SelectedFurniIds, altitude, comparison),
+            QuantifierRequiresAll
+        );
+    }
+
+    // A picked wall item stays picked but has no altitude: it never matches (official client
+    // capture 2026-10-24T17-49-51, wired matrix condition.36.B11, 0/3 with "all" and "any"). A
+    // pick no longer in the room counts neither way. Lazy, so the quantifier stops at the answer.
+    private IEnumerable<bool> Results(IEnumerable<int> itemIds, int altitude, int comparison)
+    {
+        foreach (var itemId in itemIds)
         {
             if (TryGetFloorItem(itemId, out var item))
-                results.Add(WiredComparison.CompareThreeWay(comparison, item.Z.ToInt(), altitude));
+                yield return WiredComparison.CompareThreeWay(comparison, item.Z.ToInt(), altitude);
             else if (FurniModule.TryGetItem(itemId, out var other) && other is IRoomWallItem)
-                results.Add(false);
+                yield return false;
         }
-
-        return Quantify(results, QuantifierRequiresAll);
     }
 }

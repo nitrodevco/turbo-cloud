@@ -90,10 +90,11 @@ public abstract class FurnitureWiredNeighborhoodSelectorLogic(
         var tiles = new HashSet<int>();
         var rootX = GetIntParamOrDefault(1, 0);
         var rootY = GetIntParamOrDefault(2, 0);
-        var mask =
+        var mask = WiredNeighborhood.DecodeMask(
             _wiredData.IntParams.Count > MASK_START_INDEX
                 ? _wiredData.IntParams[MASK_START_INDEX..]
-                : [];
+                : []
+        );
 
         foreach (var item in GetFloorItems(input))
             tiles.UnionWith(

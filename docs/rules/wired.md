@@ -97,6 +97,22 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   (`GetIntParamOrDefault`), the operand variable (`GetVariable` parses an id and looks it up;
   `TryReadOperandOnHolder` takes the variable). A param is never read raw
   (`_wiredData.GetIntParam`) nor inside a `try` that catches whatever the loop body throws.
+- **What the stacks decide is listed when the stacks are rebuilt, not worked out per read.**
+  `ProcessWiredStacksAsync` lists the event index, the timed triggers, the Global Placeholder
+  add-ons (`GlobalPlaceholders`, which every formatted text reads) and the Says Keyword triggers
+  (`ChatTriggers`, which every chat line asks); each of the last two sorted the stacks or walked
+  the room's furni on every read. While stacks wait to be rebuilt, a box placed a moment ago is in
+  none, so a list a non-wired path needs then falls back to the room's furni.
+- **A variable store is keyed by `WiredVariableKey`, and a read neither formats nor creates.**
+  `KeyValueStore` used to build the key's text two to four times per read; the text
+  (`ToStorageKey`) is only what a permanent store is saved under
+  (`StorageKeyDictionaryConverter`, which keeps the saved JSON as it was). A furni or avatar gets
+  a room-active store when something is given to it (`TryGetStore(..., create: true)`), not when
+  it is read: a "furni with variable" selector or a furni fx gave every furni in the room an
+  empty one, and removing a temporary furni's values made its store again right after it went.
+- **A per-target check stops once it has its answer.** `FurnitureWiredConditionLogic.Quantify`
+  returns at the first miss for "all" and the first match for "any", so a condition passes it a
+  lazy `Select` (or an iterator) that reads nothing else, never a list it filled first.
 - **The trigger is asked before anything is spent.** A stack runs its selectors and add-ons,
   then asks `CanTriggerAsync`, then spends its Execution Limit, plans its moves and asks its
   conditions. The trigger used to be asked last, so an event it turned down (Enter Room for

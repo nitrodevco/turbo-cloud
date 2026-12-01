@@ -59,12 +59,40 @@ public abstract class WiredContext(RoomGrain roomGrain)
         return Task.FromResult(true);
     }
 
+    // A box's selection already resolved in this context, kept for that box's next read of it.
+    private IWiredBox? _keptFor;
+    private IWiredSelectionSet? _kept;
+
+    /// <summary>
+    /// <see cref="GetSelection"/> for a caller that only counts it before the box runs (what an
+    /// action costs): the box's next <see cref="GetSelection"/> in this context is handed this
+    /// same set rather than resolving every slot again, the whole room's furni included for a box
+    /// reading them all. The set is then the box's alone, as every selection is.
+    /// </summary>
+    internal IWiredSelectionSet GetSelectionAndKeep(IWiredBox wired)
+    {
+        var selection = GetSelection(wired);
+
+        _keptFor = wired;
+        _kept = selection;
+
+        return selection;
+    }
+
     /// <summary>
     /// Resolves every input slot of a box against this firing: the triggering furni and users,
     /// the box's own picks, the selector pool, the forwarded signal payload or the whole room.
     /// </summary>
     public IWiredSelectionSet GetSelection(IWiredBox wired)
     {
+        if (_kept is { } kept && ReferenceEquals(_keptFor, wired))
+        {
+            _keptFor = null;
+            _kept = null;
+
+            return kept;
+        }
+
         var set = new WiredSelectionSet();
 
         foreach (var source in wired.GetFurniSources())

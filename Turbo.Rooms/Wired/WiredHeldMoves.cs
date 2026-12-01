@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Snapshots.Wired;
 
@@ -28,17 +29,23 @@ namespace Turbo.Rooms.Wired;
 /// </summary>
 internal sealed class WiredHeldMoves(bool inOrder, bool instant = false)
 {
-    private readonly List<WiredFloorItemMovementSnapshot> _floorMoves = [];
-    private readonly List<WiredWallItemMovementSnapshot> _wallMoves = [];
-    private readonly List<WiredUserMovementSnapshot> _userMoves = [];
-    private readonly List<WiredUserDirectionSnapshot> _userDirections = [];
+    private readonly ByObject<WiredFloorItemMovementSnapshot> _floorMoves = new(static x =>
+        x.ObjectId
+    );
+    private readonly ByObject<WiredWallItemMovementSnapshot> _wallMoves = new(static x =>
+        x.ObjectId
+    );
+    private readonly ByObject<WiredUserMovementSnapshot> _userMoves = new(static x => x.ObjectId);
+    private readonly ByObject<WiredUserDirectionSnapshot> _userDirections = new(static x =>
+        x.ObjectId
+    );
 
     /// <summary>The furni moves to send, one per furni, in the order the furni first moved.</summary>
     public IEnumerable<WiredFloorItemMovementSnapshot> FloorMoves
     {
         get
         {
-            foreach (var move in _floorMoves)
+            foreach (var move in _floorMoves.Items)
             {
                 if (!IsPlainUpdate(move))
                     yield return move;
@@ -46,11 +53,11 @@ internal sealed class WiredHeldMoves(bool inOrder, bool instant = false)
         }
     }
 
-    public IReadOnlyList<WiredWallItemMovementSnapshot> WallMoves => _wallMoves;
+    public IEnumerable<WiredWallItemMovementSnapshot> WallMoves => _wallMoves.Items;
 
-    public IReadOnlyList<WiredUserMovementSnapshot> UserMoves => _userMoves;
+    public IEnumerable<WiredUserMovementSnapshot> UserMoves => _userMoves.Items;
 
-    public IReadOnlyList<WiredUserDirectionSnapshot> UserDirections => _userDirections;
+    public IEnumerable<WiredUserDirectionSnapshot> UserDirections => _userDirections.Items;
 
     /// <summary>
     /// The furni told with a plain update instead: the ones the moves left on their own tile, only
@@ -60,7 +67,7 @@ internal sealed class WiredHeldMoves(bool inOrder, bool instant = false)
     {
         get
         {
-            foreach (var move in _floorMoves)
+            foreach (var move in _floorMoves.Items)
             {
                 if (IsPlainUpdate(move))
                     yield return move.ObjectId;
@@ -86,7 +93,6 @@ internal sealed class WiredHeldMoves(bool inOrder, bool instant = false)
             Hold(
                 _floorMoves,
                 move,
-                static x => x.ObjectId,
                 static (move, held) =>
                     move with
                     {
@@ -102,7 +108,6 @@ internal sealed class WiredHeldMoves(bool inOrder, bool instant = false)
             Hold(
                 _wallMoves,
                 move,
-                static x => x.ObjectId,
                 static (move, held) =>
                     move with
                     {
@@ -122,7 +127,6 @@ internal sealed class WiredHeldMoves(bool inOrder, bool instant = false)
             Hold(
                 _userMoves,
                 move,
-                static x => x.ObjectId,
                 static (move, held) =>
                     move with
                     {
@@ -135,14 +139,7 @@ internal sealed class WiredHeldMoves(bool inOrder, bool instant = false)
             );
 
         foreach (var direction in userDirections)
-        {
-            var index = _userDirections.FindIndex(x => x.ObjectId == direction.ObjectId);
-
-            if (index >= 0)
-                _userDirections[index] = direction;
-            else
-                _userDirections.Add(direction);
-        }
+            _userDirections.Set(direction);
 
         floorMoves.Clear();
         wallMoves.Clear();
@@ -163,33 +160,24 @@ internal sealed class WiredHeldMoves(bool inOrder, bool instant = false)
     /// leaves it (<paramref name="fromHeld"/>); in order, a step that only turns it
     /// (<paramref name="isTurnOnly"/>) and the step after one take the earlier move's place.
     /// </summary>
-    private void Hold<T>(
-        List<T> held,
-        T move,
-        Func<T, RoomObjectId> objectIdOf,
-        Func<T, T, T> fromHeld,
-        Func<T, bool> isTurnOnly
-    )
+    private void Hold<T>(ByObject<T> held, T move, Func<T, T, T> fromHeld, Func<T, bool> isTurnOnly)
+        where T : class
     {
-        var objectId = objectIdOf(move);
-        var index = held.FindIndex(x => objectIdOf(x) == objectId);
-
-        if (inOrder && index >= 0 && (isTurnOnly(move) || isTurnOnly(held[index])))
+        if (!held.TryGet(move, out var earlier))
         {
-            held.RemoveAt(index);
-            held.Add(move);
+            held.Set(move);
 
             return;
         }
 
-        if (index < 0)
+        if (inOrder && (isTurnOnly(move) || isTurnOnly(earlier)))
         {
-            held.Add(move);
+            held.MoveToEnd(move);
 
             return;
         }
 
-        held[index] = fromHeld(move, held[index]);
+        held.Set(fromHeld(move, earlier));
     }
 
     private bool IsPlainUpdate(WiredFloorItemMovementSnapshot move) =>
@@ -197,4 +185,73 @@ internal sealed class WiredHeldMoves(bool inOrder, bool instant = false)
         || move.SourceX == move.TargetX
             && move.SourceY == move.TargetY
             && move.SourceZ == move.TargetZ;
+
+    /// <summary>
+    /// One held entry per object, in the order the objects were first held, found by object id
+    /// at once: each move of an effect on many furni used to look its furni up with a walk of
+    /// the list, so an effect moving a few hundred furni compared tens of thousands of entries.
+    /// An entry that goes to the end leaves a gap behind it, skipped when the entries are read.
+    /// </summary>
+    private sealed class ByObject<T>(Func<T, RoomObjectId> objectIdOf)
+        where T : class
+    {
+        private readonly List<T?> _entries = [];
+        private readonly Dictionary<RoomObjectId, int> _indexById = [];
+
+        public int Count => _indexById.Count;
+
+        public IEnumerable<T> Items
+        {
+            get
+            {
+                foreach (var entry in _entries)
+                {
+                    if (entry is not null)
+                        yield return entry;
+                }
+            }
+        }
+
+        /// <summary>The entry held for the object <paramref name="move"/> is of, if any.</summary>
+        public bool TryGet(T move, [NotNullWhen(true)] out T? held)
+        {
+            held = _indexById.TryGetValue(objectIdOf(move), out var index) ? _entries[index] : null;
+
+            return held is not null;
+        }
+
+        /// <summary>Holds <paramref name="entry"/> in its object's place, or last for a new object.</summary>
+        public void Set(T entry)
+        {
+            var objectId = objectIdOf(entry);
+
+            if (_indexById.TryGetValue(objectId, out var index))
+            {
+                _entries[index] = entry;
+
+                return;
+            }
+
+            _indexById[objectId] = _entries.Count;
+            _entries.Add(entry);
+        }
+
+        /// <summary>Holds <paramref name="entry"/> last, in place of what its object held before.</summary>
+        public void MoveToEnd(T entry)
+        {
+            var objectId = objectIdOf(entry);
+
+            if (_indexById.TryGetValue(objectId, out var index))
+                _entries[index] = null;
+
+            _indexById[objectId] = _entries.Count;
+            _entries.Add(entry);
+        }
+
+        public void Clear()
+        {
+            _entries.Clear();
+            _indexById.Clear();
+        }
+    }
 }

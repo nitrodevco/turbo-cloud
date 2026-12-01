@@ -23,7 +23,7 @@ public sealed class PlayerActiveStore(TimeProvider clock) : ActiveStore
             store.RemoveVariable(variableId);
     }
 
-    public override bool TryGetStore(WiredVariableKey key, out KeyValueStore? store)
+    public override bool TryGetStore(WiredVariableKey key, bool create, out KeyValueStore? store)
     {
         store = null;
 
@@ -34,6 +34,9 @@ public sealed class PlayerActiveStore(TimeProvider clock) : ActiveStore
 
         if (!_byObjectId.TryGetValue(objectId, out var found))
         {
+            if (!create)
+                return false;
+
             found = new KeyValueStore { Clock = clock };
 
             _byObjectId[objectId] = found;

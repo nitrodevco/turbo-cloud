@@ -19,7 +19,7 @@ public sealed class FurnitureActiveStore(TimeProvider clock) : ActiveStore
             store.RemoveVariable(variableId);
     }
 
-    public override bool TryGetStore(WiredVariableKey key, out KeyValueStore? store)
+    public override bool TryGetStore(WiredVariableKey key, bool create, out KeyValueStore? store)
     {
         store = null;
 
@@ -30,6 +30,9 @@ public sealed class FurnitureActiveStore(TimeProvider clock) : ActiveStore
 
         if (!_byItemId.TryGetValue(targetId, out var found))
         {
+            if (!create)
+                return false;
+
             found = new KeyValueStore { Clock = clock };
 
             _byItemId[targetId] = found;

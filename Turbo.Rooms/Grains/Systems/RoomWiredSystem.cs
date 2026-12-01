@@ -1527,7 +1527,8 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
 
     /// <summary>
     /// What an action adds to the room's usage: its own cost and one for each furni or user it
-    /// works on.
+    /// works on. The selection counted is the one the action then reads
+    /// (<see cref="WiredContext.GetSelectionAndKeep"/>): it was resolved twice, once to count.
     /// </summary>
     private double ActionCost(IWiredAction action, WiredExecutionContext ctx)
     {
@@ -1540,7 +1541,7 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
             && action is not (WiredActionSendSignal or WiredActionCallStacks)
         )
         {
-            var targets = ctx.GetSelection(action);
+            var targets = ctx.GetSelectionAndKeep(action);
 
             cost +=
                 config.ExecutionCostPerTarget
@@ -1694,6 +1695,9 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
                 }
             }
         }
+
+        ListGlobalPlaceholders();
+        ListChatTriggers();
 
         await RefreshClickUserEnvironmentAsync(ct);
     }

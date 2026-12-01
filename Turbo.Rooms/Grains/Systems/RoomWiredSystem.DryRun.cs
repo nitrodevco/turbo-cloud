@@ -1,7 +1,10 @@
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Rooms.Events;
 using Turbo.Primitives.Rooms.Wired;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 using Turbo.Rooms.Wired;
 
 namespace Turbo.Rooms.Grains.Systems;
@@ -12,6 +15,27 @@ namespace Turbo.Rooms.Grains.Systems;
 /// </summary>
 public sealed partial class RoomWiredSystem
 {
+    // The Says Keyword triggers of the built stacks, listed when the stacks are rebuilt.
+    private List<WiredTriggerHabboSaysKeyword> _chatTriggers = [];
+
+    /// <summary>
+    /// The Says Keyword boxes a chat line can reach: those of the built stacks or, while stacks
+    /// wait to be rebuilt (a box placed or saved a moment ago is in none yet), every one in the
+    /// room. The chat path walked the room's furni for them on every line, in a room without
+    /// one too.
+    /// </summary>
+    public IEnumerable<WiredTriggerHabboSaysKeyword> ChatTriggers =>
+        _dirtyStackIds.Count > 0
+            ? FurniModule.Items.Select(x => x.Logic).OfType<WiredTriggerHabboSaysKeyword>()
+            : _chatTriggers;
+
+    private void ListChatTriggers() =>
+        _chatTriggers = [
+            .. _stacksById
+                .Values.SelectMany(x => x.Triggers)
+                .OfType<WiredTriggerHabboSaysKeyword>(),
+        ];
+
     /// <summary>
     /// Whether <paramref name="trigger"/> would fire its stack's effects for
     /// <paramref name="evt"/> now: wired is on, the trigger takes the event and the stack's

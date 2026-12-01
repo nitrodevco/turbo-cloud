@@ -108,6 +108,7 @@ public class WiredActionGiveVariable(
             return false;
 
         var id = variable.GetVarSnapshot().VariableId;
+        var holderOperand = sameHolder ? GetVariable(1) : null;
 
         // A user variable is keyed by the avatar, not by the player; a context variable has
         // one holder, the wired execution running this box.
@@ -120,7 +121,10 @@ public class WiredActionGiveVariable(
         {
             var value = initial;
 
-            if (sameHolder && !TryReadOperandOnHolder(1, targetType, targetId, out value))
+            if (
+                sameHolder
+                && !TryReadOperandOnHolder(holderOperand, targetType, targetId, out value)
+            )
                 continue;
 
             given |= await variable.GiveValueAsync(

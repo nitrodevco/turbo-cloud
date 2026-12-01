@@ -11,7 +11,7 @@ public sealed class RoomActiveStore(TimeProvider clock) : ActiveStore
     public override void RemoveVariable(WiredVariableId variableId) =>
         _vars.RemoveVariable(variableId);
 
-    public override bool TryGetStore(WiredVariableKey key, out KeyValueStore? store)
+    public override bool TryGetStore(WiredVariableKey key, bool create, out KeyValueStore? store)
     {
         store = _vars;
 

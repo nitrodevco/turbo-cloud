@@ -24,6 +24,7 @@ using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Snapshots.Wired.VariableFx;
 using Turbo.Primitives.Rooms.Wired.Variable;
 using Turbo.Rooms.Grains;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons.VariableFx;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables;
 
@@ -89,8 +90,13 @@ public sealed class RoomVariableFxSystem(RoomGrain roomGrain)
                 break;
             case RoomItemDetachedEvent detached:
                 _furniReadyAtMs.Remove(detached.ObjectId);
-                // The item may have been a fx box, or the variable box one stood on.
-                _configsDirty = true;
+                // The item may have been a fx box, or the variable box one stood on; any other
+                // furni leaving changes no config. It is still in the room while it detaches.
+                // Every pickup, and every temporary furni a wired effect took away, used to have
+                // the room's furni walked and every fx config built again.
+                _configsDirty |=
+                    !FurniModule.TryGetItem(detached.ObjectId, out var item)
+                    || item.Logic is FurnitureWiredLogic;
                 break;
             case RoomItemPlacedEvent placed:
                 _furniReadyAtMs[placed.ObjectId] = ReadyAt();

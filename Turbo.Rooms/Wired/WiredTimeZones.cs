@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using Microsoft.Extensions.Logging;
@@ -43,6 +44,17 @@ public static class WiredTimeZones
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    /// The zone each legacy name means on this host, found the first time it is asked for. A host
+    /// without the links threw and caught a <see cref="TimeZoneNotFoundException"/>, after a probe
+    /// of its zone files, every time a time or date condition naming one was asked: .NET keeps
+    /// the zones it finds, not the names it does not. Keyed like <see cref="LegacyLinks"/>, so it
+    /// holds at most one zone per legacy name.
+    /// </summary>
+    private static readonly ConcurrentDictionary<string, TimeZoneInfo> LegacyZones = new(
+        StringComparer.OrdinalIgnoreCase
+    );
+
+    /// <summary>
     /// The zone a wired timezone name means: the system zone of that id, else the zone a legacy
     /// link of that name points to. Throws <see cref="TimeZoneNotFoundException"/> when neither exists.
     /// </summary>
@@ -50,13 +62,21 @@ public static class WiredTimeZones
     {
         var id = timezoneId.Trim();
 
+        return LegacyLinks.ContainsKey(id)
+            ? LegacyZones.GetOrAdd(id, FindLegacy)
+            : TimeZoneInfo.FindSystemTimeZoneById(id);
+    }
+
+    // A lookup that throws is not kept: the next one asks the host again.
+    private static TimeZoneInfo FindLegacy(string id)
+    {
         try
         {
             return TimeZoneInfo.FindSystemTimeZoneById(id);
         }
-        catch (TimeZoneNotFoundException) when (LegacyLinks.TryGetValue(id, out var target))
+        catch (TimeZoneNotFoundException)
         {
-            return TimeZoneInfo.FindSystemTimeZoneById(target);
+            return TimeZoneInfo.FindSystemTimeZoneById(LegacyLinks[id]);
         }
     }
 

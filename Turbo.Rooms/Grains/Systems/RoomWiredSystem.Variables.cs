@@ -104,15 +104,23 @@ public sealed partial class RoomWiredSystem
             ? values.CreateChild()
             : new KeyValueStore { Clock = _roomGrain._time };
 
-    public bool TryGetStoreForKey(WiredVariableKey key, out KeyValueStore? store)
+    /// <summary>
+    /// The room-active store the key's holder keeps its values in; one is made for a holder that
+    /// has none only when <paramref name="create"/> asks (<see cref="ActiveStore.TryGetStore"/>).
+    /// </summary>
+    public bool TryGetStoreForKey(WiredVariableKey key, bool create, out KeyValueStore? store)
     {
         store = null;
 
         return key.TargetType switch
         {
-            WiredVariableTargetType.Furni => _furnitureActiveStore.TryGetStore(key, out store),
-            WiredVariableTargetType.User => _playerActiveStore.TryGetStore(key, out store),
-            WiredVariableTargetType.Global => _roomActiveStore.TryGetStore(key, out store),
+            WiredVariableTargetType.Furni => _furnitureActiveStore.TryGetStore(
+                key,
+                create,
+                out store
+            ),
+            WiredVariableTargetType.User => _playerActiveStore.TryGetStore(key, create, out store),
+            WiredVariableTargetType.Global => _roomActiveStore.TryGetStore(key, create, out store),
             WiredVariableTargetType.Context => (store = _contextValues) is not null,
             _ => false,
         };

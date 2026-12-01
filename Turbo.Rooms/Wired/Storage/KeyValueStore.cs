@@ -1,17 +1,27 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using Turbo.Primitives.Rooms.Wired;
 using Turbo.Primitives.Rooms.Wired.Variable;
 
 namespace Turbo.Rooms.Wired.Storage;
 
+/// <summary>
+/// Variable values by key, with when each was created and last written. Keyed by the
+/// <see cref="WiredVariableKey"/> itself: every read of a holder used to format the key's text
+/// two to four times (a selector over the room's furni did that for each furni). The text is what
+/// a permanent store is saved under, and only saving and loading build it
+/// (<see cref="StorageKeyDictionaryConverter{TValue}"/>).
+/// </summary>
 public sealed class KeyValueStore : IWiredVariableStore
 {
-    public Dictionary<string, WiredVariableValue> Store { get; set; } = [];
+    [JsonConverter(typeof(StorageKeyDictionaryConverter<WiredVariableValue>))]
+    public Dictionary<WiredVariableKey, WiredVariableValue> Store { get; set; } = [];
 
     /// <summary>Creation and last write times per key, for the variable age wired.</summary>
-    public Dictionary<string, WiredVariableTimestamps> Timestamps { get; set; } = [];
+    [JsonConverter(typeof(StorageKeyDictionaryConverter<WiredVariableTimestamps>))]
+    public Dictionary<WiredVariableKey, WiredVariableTimestamps> Timestamps { get; set; } = [];
 
     private Action? _onChanged;
 
@@ -24,39 +34,44 @@ public sealed class KeyValueStore : IWiredVariableStore
     /// is this store's own and hides the sender's (Wired Faculty variables-info #18, "Context
     /// Variables - Lifetime": they work "just like variables in coding, with scopes").
     /// </summary>
-    [System.Text.Json.Serialization.JsonIgnore]
+    [JsonIgnore]
     public KeyValueStore? Parent { get; init; }
 
     /// <summary>
     /// The clock a value's creation and write times are read from: the room's, set by the room
     /// when it creates or loads the store, and shared by every scope started from it.
     /// </summary>
-    [System.Text.Json.Serialization.JsonIgnore]
+    [JsonIgnore]
     public TimeProvider Clock { get; set; } = TimeProvider.System;
 
     /// <summary>A scope inside this one, for a stack this execution starts.</summary>
     public KeyValueStore CreateChild() => new() { Parent = this, Clock = Clock };
 
     /// <summary>The store in this scope chain that holds the variable, nearest first.</summary>
-    private KeyValueStore? Owner(string storageKey)
+    private KeyValueStore? Owner(in WiredVariableKey key)
     {
         for (var store = this; store is not null; store = store.Parent)
         {
-            if (store.Store.ContainsKey(storageKey))
+            if (store.Store.ContainsKey(key))
                 return store;
         }
 
         return null;
     }
 
-    public bool ContainsKey(WiredVariableKey key) => Owner(key.ToStorageKey()) is not null;
+    public bool ContainsKey(WiredVariableKey key) => Owner(key) is not null;
 
     public bool TryGetValue(in WiredVariableKey key, out WiredVariableValue value)
     {
+        for (var store = this; store is not null; store = store.Parent)
+        {
+            if (store.Store.TryGetValue(key, out value))
+                return true;
+        }
+
         value = default;
 
-        return Owner(key.ToStorageKey()) is { } owner
-            && owner.Store.TryGetValue(key.ToStorageKey(), out value);
+        return false;
     }
 
     public Task<bool> GiveValueAsync(
@@ -65,15 +80,15 @@ public sealed class KeyValueStore : IWiredVariableStore
         bool replace = false
     )
     {
-        var existed = Owner(key.ToStorageKey()) is not null;
+        var existed = Owner(key) is not null;
 
         if (existed && !replace)
             return Task.FromResult(false);
 
-        Store[key.ToStorageKey()] = value;
+        Store[key] = value;
         // A give creates the variable on its holder, an overwriting one too: official wired restarts
         // its creation time, which is what "Time Utilities" reads as the moment it was given.
-        Stamp(key.ToStorageKey(), true);
+        Stamp(key, true);
 
         MarkDirty();
 
@@ -86,11 +101,11 @@ public sealed class KeyValueStore : IWiredVariableStore
         WiredVariableValue value
     )
     {
-        if (Owner(key.ToStorageKey()) is not { } owner)
+        if (Owner(key) is not { } owner)
             return Task.FromResult(false);
 
-        owner.Store[key.ToStorageKey()] = value;
-        owner.Stamp(key.ToStorageKey(), false);
+        owner.Store[key] = value;
+        owner.Stamp(key, false);
 
         owner.MarkDirty();
 
@@ -106,10 +121,10 @@ public sealed class KeyValueStore : IWiredVariableStore
         createdAtMs = 0;
         updatedAtMs = 0;
 
-        if (Owner(key.ToStorageKey()) is not { } owner)
+        if (Owner(key) is not { } owner)
             return false;
 
-        if (!owner.Timestamps.TryGetValue(key.ToStorageKey(), out var stamps))
+        if (!owner.Timestamps.TryGetValue(key, out var stamps))
             return true;
 
         createdAtMs = stamps.CreatedAtMs;
@@ -120,10 +135,10 @@ public sealed class KeyValueStore : IWiredVariableStore
 
     public bool RemoveValue(WiredVariableKey key)
     {
-        if (Owner(key.ToStorageKey()) is not { } owner || !owner.Store.Remove(key.ToStorageKey()))
+        if (Owner(key) is not { } owner || !owner.Store.Remove(key))
             return false;
 
-        owner.Timestamps.Remove(key.ToStorageKey());
+        owner.Timestamps.Remove(key);
 
         owner.MarkDirty();
 
@@ -136,16 +151,15 @@ public sealed class KeyValueStore : IWiredVariableStore
     /// </summary>
     public int RemoveVariable(WiredVariableId variableId)
     {
-        var prefix = $"{variableId}|";
         var removed = 0;
 
-        foreach (var storageKey in Store.Keys)
+        foreach (var key in Store.Keys)
         {
-            if (!storageKey.StartsWith(prefix, StringComparison.Ordinal))
+            if (key.VariableId != variableId)
                 continue;
 
-            Store.Remove(storageKey);
-            Timestamps.Remove(storageKey);
+            Store.Remove(key);
+            Timestamps.Remove(key);
             removed++;
         }
 
@@ -155,14 +169,14 @@ public sealed class KeyValueStore : IWiredVariableStore
         return removed;
     }
 
-    private void Stamp(string storageKey, bool created)
+    private void Stamp(in WiredVariableKey key, bool created)
     {
         var now = Clock.GetUtcNow().ToUnixTimeMilliseconds();
 
-        if (created || !Timestamps.TryGetValue(storageKey, out var stamps))
-            Timestamps[storageKey] = new WiredVariableTimestamps(now, now);
+        if (created || !Timestamps.TryGetValue(key, out var stamps))
+            Timestamps[key] = new WiredVariableTimestamps(now, now);
         else
-            Timestamps[storageKey] = stamps with { UpdatedAtMs = now };
+            Timestamps[key] = stamps with { UpdatedAtMs = now };
     }
 
     private void MarkDirty()

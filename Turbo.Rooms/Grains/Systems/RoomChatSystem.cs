@@ -24,7 +24,6 @@ using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Snapshots.Chat;
 using Turbo.Primitives.Texts;
-using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 
 namespace Turbo.Rooms.Grains.Systems;
 
@@ -228,10 +227,7 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
     /// </summary>
     private async Task<bool> WiredMayReadWhisperAsync(IRoomPlayer speaker, CancellationToken ct)
     {
-        if (
-            !WiredConfig.ReadWhispers
-            || !State.ItemsById.Values.Any(x => x.Logic is WiredTriggerHabboSaysKeyword)
-        )
+        if (!WiredConfig.ReadWhispers || !WiredSystem.ChatTriggers.Any())
             return false;
 
         try
@@ -257,12 +253,9 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
 
     private async Task<bool> IsReadByWiredAsync(PlayerChatEvent evt, CancellationToken ct)
     {
-        foreach (var item in State.ItemsById.Values)
+        foreach (var trigger in WiredSystem.ChatTriggers)
         {
-            if (
-                item.Logic is WiredTriggerHabboSaysKeyword trigger
-                && await trigger.FiresForAsync(evt, ct)
-            )
+            if (await trigger.FiresForAsync(evt, ct))
                 return true;
         }
 
@@ -406,11 +399,10 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
 
     private async Task<bool> IsHiddenByWiredAsync(PlayerChatEvent evt, CancellationToken ct)
     {
-        foreach (var item in State.ItemsById.Values)
+        foreach (var trigger in WiredSystem.ChatTriggers)
         {
             if (
-                item.Logic is WiredTriggerHabboSaysKeyword trigger
-                && await trigger.HidesAsync(evt, ct)
+                await trigger.HidesAsync(evt, ct)
                 && await WiredSystem.WouldPassAsync(trigger, evt, ct)
             )
                 return true;
