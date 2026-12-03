@@ -830,24 +830,39 @@ public sealed class MarketplaceService(
         ];
     }
 
-    public async Task<ImmutableArray<int>> CancelAllOffersAsync(
+    public Task<ImmutableArray<int>> CancelAllOffersAsync(PlayerId player, CancellationToken ct) =>
+        RecallAllAsync(player, privateOffers: false, ct);
+
+    public Task<ImmutableArray<int>> CancelAllPrivateOffersAsync(
         PlayerId player,
+        CancellationToken ct
+    ) => RecallAllAsync(player, privateOffers: true, ct);
+
+    /// <summary>
+    /// Takes back every unsold own offer, the public ones (open or expired) or the private ones
+    /// (which never expire), each as <see cref="CancelOfferAsync"/> takes one back. An offer
+    /// bought in between is not taken back and not named.
+    /// </summary>
+    private async Task<ImmutableArray<int>> RecallAllAsync(
+        PlayerId player,
+        bool privateOffers,
         CancellationToken ct
     )
     {
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        var offerIds = await dbCtx
+        var unsold = dbCtx
             .MarketplaceOffers.AsNoTracking()
             .Where(x =>
-                x.PlayerEntityId == player.Value
-                && x.State == MarketplaceOfferEntity.STATE_OPEN
-                && x.RecipientPlayerEntityId == null
-            )
-            .Select(x => x.Id)
-            .ToListAsync(ct)
-            .ConfigureAwait(false);
+                x.PlayerEntityId == player.Value && x.State == MarketplaceOfferEntity.STATE_OPEN
+            );
+
+        unsold = privateOffers
+            ? unsold.Where(x => x.RecipientPlayerEntityId != null)
+            : unsold.Where(x => x.RecipientPlayerEntityId == null);
+
+        var offerIds = await unsold.Select(x => x.Id).ToListAsync(ct).ConfigureAwait(false);
 
         var taken = ImmutableArray.CreateBuilder<int>(offerIds.Count);
 

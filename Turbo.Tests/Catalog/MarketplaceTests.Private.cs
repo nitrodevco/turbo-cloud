@@ -10,7 +10,8 @@ namespace Turbo.Tests.Catalog;
 /// <summary>
 /// Client build 116's marketplace: a private offer is made to one friend, who alone may buy it;
 /// it is in no public search, list or price, never expires, and its seller takes it back like any
-/// other. The search's "Type" filter tells the limited editions from the rest.
+/// other, or with all their others (build 128's "Recall all"). The search's "Type" filter tells
+/// the limited editions from the rest.
 /// </summary>
 public sealed partial class MarketplaceTests
 {
@@ -210,6 +211,62 @@ public sealed partial class MarketplaceTests
         (await _marketplace.BuyPrivateOfferAsync(BUYER, offerId, Ct))
             .Should()
             .Be(MarketplaceBuyResultCode.SoldOut);
+    }
+
+    [Fact]
+    public async Task Recall_all_takes_back_every_open_private_offer_and_leaves_the_rest()
+    {
+        Friends(SELLER, BUYER);
+        await _marketplace.MakePrivateOfferAsync(SELLER, 10, [-Give(SELLER, CHAIR)], BUYER, Ct);
+        await _marketplace.MakePrivateOfferAsync(SELLER, 20, [-Give(SELLER, LAMP)], BUYER, Ct);
+        await _marketplace.MakePrivateOfferAsync(SELLER, 30, [-Give(SELLER, LAMP)], BUYER, Ct);
+        await _marketplace.MakeOfferAsync(SELLER, 40, [-Give(SELLER, CHAIR)], Ct);
+        var sent = await _marketplace.GetPrivateOffersAsync(
+            SELLER,
+            MarketplacePrivateOfferDirectionType.Sent,
+            Ct
+        );
+        var sold = sent.Single(x => x.Offer.Price == 10).Offer.OfferId;
+        await _marketplace.BuyPrivateOfferAsync(BUYER, sold, Ct);
+        _time.Advance(TimeSpan.FromDays(60));
+
+        (await _marketplace.CancelAllPrivateOffersAsync(BUYER, Ct))
+            .Should()
+            .BeEmpty("an offer made to them is not theirs to take back");
+
+        var taken = await _marketplace.CancelAllPrivateOffersAsync(SELLER, Ct);
+
+        taken.Should().BeEquivalentTo(sent.Select(x => x.Offer.OfferId).Where(x => x != sold));
+        _inventories[SELLER]
+            .Values.Select(x => x.Definition)
+            .Should()
+            .BeEquivalentTo([LAMP, LAMP], "the sold chair is the buyer's, the public one listed");
+        (
+            await _marketplace.GetPrivateOffersAsync(
+                BUYER,
+                MarketplacePrivateOfferDirectionType.Received,
+                Ct
+            )
+        )
+            .Should()
+            .BeEmpty();
+        (
+            await _marketplace.GetPrivateOffersAsync(
+                SELLER,
+                MarketplacePrivateOfferDirectionType.Sent,
+                Ct
+            )
+        )
+            .Should()
+            .ContainSingle()
+            .Which.Offer.Status.Should()
+            .Be(MarketplaceOfferStatus.Sold);
+        (await _marketplace.GetOwnOffersAsync(SELLER, 3, Ct))
+            .Offers.Should()
+            .ContainSingle("the public offer, expired, stays for the public recall");
+        (await _marketplace.CancelAllPrivateOffersAsync(SELLER, Ct))
+            .Should()
+            .BeEmpty("nothing is left to take back");
     }
 
     [Fact]
