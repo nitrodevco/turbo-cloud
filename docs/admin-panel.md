@@ -106,8 +106,8 @@ and show as tabs along its header:
 |  | **Overview** | the dashboard, Performance |
 | Community | **Players**, **Moderation**, **Rooms** | Moderation: Reports, Word filter |
 | Shop | **Catalog** | Editor, Audit (furni not sold, furni sold twice), Generate, Backups, Vouchers, Songs |
-| World | **Hotel view**, **Campaigns** (gift calendars: [campaign-calendar.md](campaign-calendar.md)), **Content**, **Gamedata** | their own |
-| World | **Assets** | Overview, Bundles (furniture, clothing, effects, pets), Publish: see [asset-bundles.md](asset-bundles.md) |
+| World | **Hotel view**, **Campaigns** (gift calendars: [campaign-calendar.md](campaign-calendar.md)), **Content** | their own |
+| Gamedata | **Sync & publish**, **Library**, **Media library**, **Texts & variables** | Sync & publish: From Habbo, Publish, Client files, Checks, Broken assets, Sources, History: see [asset-bundles.md](asset-bundles.md) |
 | Appearance | **Themes** (all of a theme in one place: [plugin-data.md](plugin-data.md), "In the panel"), **Chat bubbles** | Themes: Theme studio, Themes (with the template patches), Images, Texts; Texts: By window, By shown text |
 | Staff | **Access** | Groups, Players, Who has a node, Log, Nodes, Staff passkeys |
 | Staff | **Logs** | Command log, Chat log, Messages, Currency, Room visits, Sanctions, Permission log |
@@ -115,6 +115,14 @@ and show as tabs along its header:
 
 You only see the places and tabs you may open. The hotel's state (open, maintenance, shutting
 down) and who is online sit at the top of the sidebar; click it for the hotel controls.
+
+**Sync & publish** is everything between Habbo and players, in two steps shown over every one of
+its tabs. Taking something in from Habbo (or uploading a bundle or a picture) puts it on this
+server only; players' clients load bundles and pictures from a publish target, so they get it once
+it is **published**. Each step says what waits, and with one target **Publish** starts from there.
+While a target lacks files, their number (the most any target lacks) shows by Sync & publish in the
+menu, in amber, on every page. The old Publish page's addresses (`/gamedata/publish/...`) go to
+its tabs.
 
 On a phone or a tablet a bar along the bottom holds the most used places and **More**, a sheet
 with the search, the hotel's state (tap it for the hotel controls), every place as a tile, and
@@ -1565,15 +1573,23 @@ the bubble. The normal bubble (0) stays everyone's, and a style someone owns can
 Every change builds `habbo-free-flow-chat-com` again (`ChatStyleService`), the drawable styles in
 the hotel's order with the library's own bitmaps, as a **template** bundle in
 `bundled/templates/` (source `built`), which the publish targets send with the rest and the client
-loads from `asset.bundles.templates`. The looks come in from **Habbo's client** - the chat library
+loads from `asset.bundles.templates`. The looks come in from Habbo's client - the chat library
 (`generated/habbo-free-flow-chat-com.hab`) of the release of Habbo's HTML client the hotel builds
 from: `chatstyles_xml`, each style's `style_<assetId>_regpoints` and bitmaps, and the library's own
-bitmaps (its tray and scrollbar) - or from **A bundle file**. Each style taken in is given its look,
-and one the hotel lacks is added, but who may speak with a style the hotel has stays as the hotel set
-it. A style taken from the client and changed here since is marked *changed* (and has its own
-filter): a new release leaves it as it is (`Turbo:Gamedata:ClientChatStyles` = `follow`), and
-**Habbo's client** asks whether to replace it with the client's look again. A release with a new
-chat library is taken at the end of each asset sync on its own (see `docs/asset-bundles.md`).
+bitmaps (its tray and scrollbar) - or from a bundle file, and both are taken in on **Sync &
+publish**, under **From Habbo** > **Chat styles**, not on Chat bubbles. That category counts what
+taking in the client's styles would do (`GET /api/content/chat-styles/import-client`, which writes
+nothing): the styles the hotel lacks, those whose look differs, and those changed here that Habbo
+has drawn anew since, each listed with what of its look differs; **Take in** takes them, and **Take
+in a bundle file** takes another hotel's (or one built elsewhere). Each style taken in is given its
+look, and one the hotel lacks is added, but who may speak with a style the hotel has stays as the
+hotel set it. A style taken from the client and changed here since is marked *changed* (and has its
+own filter): a new release leaves it as it is (`Turbo:Gamedata:ClientChatStyles` = `follow`), and
+the category's **Replace the styles changed here too** gives it the client's look again. When
+Habbo's client has changes the hotel hasn't taken in, a line over the styles on Chat bubbles says
+how many and leads there. Seeing the category needs `admin.content.view` (and Sync & publish
+itself, `admin.gamedata.view`); taking in needs `content.manage`. A release with a new chat library
+is taken at the end of each asset sync on its own (see `docs/asset-bundles.md`).
 
 The preview pieces (`src/preview`: text, bubbles, avatars, images, the stage) are the panel's own,
 for other previews to draw with too.

@@ -20,12 +20,14 @@ library's asset data (`<name>.json`), its packed images (`<name>.png`) and their
 (`<name>_spritesheet.json`). The hotel takes them from Habbo: a **sync** downloads each library
 Habbo has that the hotel lacks, or has an older revision of, and converts it (`Turbo.Assets`,
 `NitroConverter`). The bundles are kept on this server, and **published** to where the client loads
-them: a folder on this server, or an FTP, FTPS or SFTP server. The admin panel's **Gamedata &
-assets** page does all of this beside the gamedata, and checks the bundles against the hotel's
-furniture, clothing, effects and pets: its **Updates** tab shows what a sync would download, each
-kind's tab (Furniture, Clothing, Effects, Pets) lists its bundles with its data, **Badges** lists
-the badges' pictures the same way (a page at a time, found by code), and **Publish** holds the
-targets.
+them: a folder on this server, or an FTP, FTPS or SFTP server. Players can't load a bundle,
+however it came, until it is published. The admin panel's **Sync & publish** page holds both
+steps, with what each has waiting over all its tabs: **From Habbo** shows what a sync would
+download (and the gamedata and chat styles Habbo has that the hotel hasn't taken in), **Publish** holds the targets and how many files each lacks (the most any lacks is also
+counted by the page's name in the menu), and **Checks** checks the bundles against the hotel's
+furniture, clothing, effects and pets. The **Library** lists each kind's bundles with its data
+(Furniture, Clothing, Effects, Pets), and the badges' pictures the same way (a page at a time,
+found by code).
 
 ## Uploading
 
@@ -176,8 +178,8 @@ renderers' extras, the room content. The hotel takes it as nitro-studio does
    (`production`, `sandbox`, or `auto`, the first of them with a release).
 
 It is asked on the release watcher's schedule (`ReleaseCheckMinutes`) and with **Check now**, and
-on its own with **Check the client** under the **Habbo's HTML client** row of Habbo updates'
-**Sources** table. The row shows the release built from, when Habbo built it and when the hotel
+on its own with **Check the client** under the **Habbo's HTML client** row of the **Sources**
+table on Sync & publish. The row shows the release built from, when Habbo built it and when the hotel
 last built from it; opened, each environment, counts of the release's libraries, the releases kept
 and the bundles built, and folded under those the releases kept and their libraries, each bundle
 built from the release followed (marked when an upload stands in its place and is left alone),
@@ -195,8 +197,9 @@ What the hotel takes from the followed release:
   changed here since is known - marked *changed* on the chat styles tab. A release with a new chat
   library is taken at the end of the sync as `Turbo:Gamedata:ClientChatStyles` says: `follow`
   (the default) adds its new styles and updates every one not changed here, `replace` replaces the
-  changed ones too, `off` takes nothing. **From Habbo's client** on the chat styles tab takes them
-  at any time, and asks whether to replace the ones changed here.
+  changed ones too, `off` takes nothing. **Sync & publish** > **From Habbo** > **Chat styles** lists
+  what taking them in would add, update and keep, and takes them at any time, replacing the ones
+  changed here only when ticked to.
 - **Texts.** `habbo-localization-com`: the client's embedded texts, `default_localizations` with
   each language's `default_localizations_<lang>` over it, as `DefaultLocalizations_<lang>.json`
   (13 languages in a current release).
@@ -242,7 +245,7 @@ What the hotel takes from the followed release:
 
 ## Publishing
 
-A publish target is kept in `asset_publish_targets`, edited on the Publish tab:
+A publish target is kept in `asset_publish_targets`, edited on the **Publish** tab of Sync & publish:
 
 | Field | |
 | --- | --- |
@@ -328,7 +331,7 @@ fails is logged, and the history keeps how many addresses were purged and why on
 
 ## Broken assets
 
-The Publish page's **Broken assets** tab lists everything players can't load, from four sources, each
+The **Broken assets** tab of Sync & publish lists everything players can't load, from four sources, each
 with the fixes that apply (`habbo`: take it from Habbo with a sync, or the catalog pictures by name;
 `upload`; `publish`):
 

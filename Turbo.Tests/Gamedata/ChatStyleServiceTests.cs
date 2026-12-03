@@ -405,47 +405,6 @@ public sealed class ChatStyleServiceTests : IDisposable
     [Fact]
     public async Task The_styles_follow_a_new_release_and_keep_what_was_changed_here_unless_told_to_replace_it()
     {
-        // The chat library of a release: normal and bats, and with `newer` a pointer drawn otherwise and a new style.
-        byte[] ChatLibrary(bool newer)
-        {
-            var regPoints = Encoding.UTF8.GetBytes(
-                "9sliceXY = 29,17\r\n9sliceWH = 1,1\r\ntextFieldMargins = 28,4,12,7\r\nfontSize = 12"
-            );
-            var styles =
-                """<style id="0" assetId="normal"/><style id="24" assetId="bats"/>"""
-                + (newer ? """<style id="40" assetId="fresh"/>""" : "");
-            var files = new List<(string, string, byte[])>
-            {
-                (
-                    "chatstyles_xml",
-                    "text/xml",
-                    Encoding.UTF8.GetBytes($"<chatstyles>{styles}</chatstyles>")
-                ),
-            };
-
-            foreach (var style in newer ? new[] { "normal", "bats", "fresh" } : ["normal", "bats"])
-            {
-                files.Add(($"style_{style}_regpoints", "text/plain", regPoints));
-                files.Add(($"style_{style}_chat_bubble_base", "image/png", Png(40, 30, 5)));
-                files.Add(
-                    ($"style_{style}_chat_bubble_pointer", "image/png", Png(9, 6, newer ? 1 : 0))
-                );
-                files.Add(($"style_{style}_selector_preview", "image/png", Png(30, 20, 0)));
-            }
-
-            return NitroConverterTests.Hab([.. files]);
-        }
-
-        async Task ReleaseAsync(bool newer)
-        {
-            await Client().ForgetAsync(TestClientRelease.VERSION, Ct);
-            TestClientRelease.Serve(
-                (url, data) => _host.Files[url] = data,
-                (ChatStyleService.CLIENT_LIBRARY, ChatLibrary(newer))
-            );
-            await Client().CheckAsync(wait: true, Ct);
-        }
-
         async Task<byte[]> PointerAsync(string assetId) =>
             (
                 await _styles.GetBitmapAsync(
@@ -504,6 +463,138 @@ public sealed class ChatStyleServiceTests : IDisposable
 
         list.ChangedHere.Should().BeFalse();
         JsonNode.Parse(list.RegPoints!)!["fontSize"]!.GetValue<int>().Should().Be(12);
+    }
+
+    [Fact]
+    public async Task A_preview_says_what_taking_in_the_clients_styles_would_add_update_and_keep_and_writes_nothing()
+    {
+        var none = () => _styles.PreviewClientAsync(Ct);
+
+        (await none.Should().ThrowAsync<InvalidOperationException>())
+            .Which.Message.Should()
+            .Contain("No release");
+
+        await ReleaseAsync(newer: false);
+
+        // Never taken: normal (0) gets its look, bats_old (24) its look and the client's asset id.
+        var first = await _styles.PreviewClientAsync(Ct);
+
+        first.Version.Should().Be(TestClientRelease.VERSION);
+        first.TakenVersion.Should().BeNull();
+        first.TakenAt.Should().BeNull();
+        (first.Styles, first.Added, first.Updated, first.Kept, first.Unchanged, first.ChangedHere)
+            .Should()
+            .Be((2, 0, 2, 0, 0, 0));
+        first
+            .Items.Select(x => (x.ClientStyleId, x.Action))
+            .Should()
+            .Equal((0, FurnitureImportAction.Update), (24, FurnitureImportAction.Update));
+        first.Items[1].AssetId.Should().Be("bats");
+        first
+            .Items[1]
+            .Changes.Should()
+            .Equal(
+                "assetId",
+                "regPoints",
+                "chat_bubble_base",
+                "chat_bubble_pointer",
+                "selector_preview"
+            );
+        first.Items[0].Changes.Should().NotContain("assetId");
+
+        // A preview writes nothing.
+        (await _styles.ListAsync(Ct)).Styles.Select(x => x.AssetId).Should().Contain("bats_old");
+
+        await _styles.ImportFromClientAsync(STAFF, false, Ct);
+
+        var taken = await _styles.PreviewClientAsync(Ct);
+
+        taken.TakenVersion.Should().Be(TestClientRelease.VERSION);
+        taken.TakenAt.Should().NotBeNull();
+        (taken.Added, taken.Updated, taken.Kept, taken.Unchanged).Should().Be((0, 0, 0, 2));
+        taken.Items.Should().BeEmpty();
+
+        // normal changed here, as Habbo still draws it: nothing waits, and replacing would replace it.
+        var normal = (await _styles.ListAsync(Ct)).Styles.Single(x => x.AssetId == "normal");
+        var points = JsonNode.Parse(normal.RegPoints!)!.AsObject();
+
+        points["fontSize"] = 20;
+        await _styles.SaveAsync(
+            normal.Id,
+            new ChatStyleEdit { RegPoints = points.ToJsonString() },
+            STAFF,
+            Ct
+        );
+
+        var changed = await _styles.PreviewClientAsync(Ct);
+
+        (changed.Updated, changed.Kept, changed.Unchanged, changed.ChangedHere)
+            .Should()
+            .Be((0, 0, 2, 1));
+        changed.Items.Should().BeEmpty();
+
+        // Habbo draws the pointers anew and adds fresh: bats is updated, normal keeps the hotel's look.
+        await ReleaseAsync(newer: true);
+
+        var newer = await _styles.PreviewClientAsync(Ct);
+
+        (newer.Styles, newer.Added, newer.Updated, newer.Kept, newer.ChangedHere)
+            .Should()
+            .Be((3, 1, 1, 1, 1));
+        newer
+            .Items.Select(x => (x.AssetId, x.Action, string.Join(",", x.Changes)))
+            .Should()
+            .Equal(
+                ("normal", FurnitureImportAction.Keep, "regPoints,chat_bubble_pointer"),
+                ("bats", FurnitureImportAction.Update, "chat_bubble_pointer"),
+                ("fresh", FurnitureImportAction.Add, "")
+            );
+
+        // And taking them in does what it said.
+        var result = await _styles.ImportFromClientAsync(STAFF, false, Ct);
+
+        (result.Added, result.Updated, result.Kept).Should().Be((1, 1, 1));
+    }
+
+    /// <summary>The chat library of a release: normal and bats, and with `newer` a pointer drawn otherwise and a new style.</summary>
+    private static byte[] ChatLibrary(bool newer)
+    {
+        var regPoints = Encoding.UTF8.GetBytes(
+            "9sliceXY = 29,17\r\n9sliceWH = 1,1\r\ntextFieldMargins = 28,4,12,7\r\nfontSize = 12"
+        );
+        var styles =
+            """<style id="0" assetId="normal"/><style id="24" assetId="bats"/>"""
+            + (newer ? """<style id="40" assetId="fresh"/>""" : "");
+        var files = new List<(string, string, byte[])>
+        {
+            (
+                "chatstyles_xml",
+                "text/xml",
+                Encoding.UTF8.GetBytes($"<chatstyles>{styles}</chatstyles>")
+            ),
+        };
+
+        foreach (var style in newer ? new[] { "normal", "bats", "fresh" } : ["normal", "bats"])
+        {
+            files.Add(($"style_{style}_regpoints", "text/plain", regPoints));
+            files.Add(($"style_{style}_chat_bubble_base", "image/png", Png(40, 30, 5)));
+            files.Add(
+                ($"style_{style}_chat_bubble_pointer", "image/png", Png(9, 6, newer ? 1 : 0))
+            );
+            files.Add(($"style_{style}_selector_preview", "image/png", Png(30, 20, 0)));
+        }
+
+        return NitroConverterTests.Hab([.. files]);
+    }
+
+    private async Task ReleaseAsync(bool newer)
+    {
+        await Client().ForgetAsync(TestClientRelease.VERSION, Ct);
+        TestClientRelease.Serve(
+            (url, data) => _host.Files[url] = data,
+            (ChatStyleService.CLIENT_LIBRARY, ChatLibrary(newer))
+        );
+        await Client().CheckAsync(wait: true, Ct);
     }
 
     private HabboClientService Client() =>
