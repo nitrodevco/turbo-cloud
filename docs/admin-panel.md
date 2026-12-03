@@ -1573,15 +1573,23 @@ the bubble. The normal bubble (0) stays everyone's, and a style someone owns can
 Every change builds `habbo-free-flow-chat-com` again (`ChatStyleService`), the drawable styles in
 the hotel's order with the library's own bitmaps, as a **template** bundle in
 `bundled/templates/` (source `built`), which the publish targets send with the rest and the client
-loads from `asset.bundles.templates`. The looks come in from **Habbo's client** - the chat library
+loads from `asset.bundles.templates`. The looks come in from Habbo's client - the chat library
 (`generated/habbo-free-flow-chat-com.hab`) of the release of Habbo's HTML client the hotel builds
 from: `chatstyles_xml`, each style's `style_<assetId>_regpoints` and bitmaps, and the library's own
-bitmaps (its tray and scrollbar) - or from **A bundle file**. Each style taken in is given its look,
-and one the hotel lacks is added, but who may speak with a style the hotel has stays as the hotel set
-it. A style taken from the client and changed here since is marked *changed* (and has its own
-filter): a new release leaves it as it is (`Turbo:Gamedata:ClientChatStyles` = `follow`), and
-**Habbo's client** asks whether to replace it with the client's look again. A release with a new
-chat library is taken at the end of each asset sync on its own (see `docs/asset-bundles.md`).
+bitmaps (its tray and scrollbar) - or from a bundle file, and both are taken in on **Sync &
+publish**, under **From Habbo** > **Chat styles**, not on Chat bubbles. That category counts what
+taking in the client's styles would do (`GET /api/content/chat-styles/import-client`, which writes
+nothing): the styles the hotel lacks, those whose look differs, and those changed here that Habbo
+has drawn anew since, each listed with what of its look differs; **Take in** takes them, and **Take
+in a bundle file** takes another hotel's (or one built elsewhere). Each style taken in is given its
+look, and one the hotel lacks is added, but who may speak with a style the hotel has stays as the
+hotel set it. A style taken from the client and changed here since is marked *changed* (and has its
+own filter): a new release leaves it as it is (`Turbo:Gamedata:ClientChatStyles` = `follow`), and
+the category's **Replace the styles changed here too** gives it the client's look again. When
+Habbo's client has changes the hotel hasn't taken in, a line over the styles on Chat bubbles says
+how many and leads there. Seeing the category needs `admin.content.view` (and Sync & publish
+itself, `admin.gamedata.view`); taking in needs `content.manage`. A release with a new chat library
+is taken at the end of each asset sync on its own (see `docs/asset-bundles.md`).
 
 The preview pieces (`src/preview`: text, bubbles, avatars, images, the stage) are the panel's own,
 for other previews to draw with too.

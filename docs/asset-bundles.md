@@ -23,7 +23,7 @@ Habbo has that the hotel lacks, or has an older revision of, and converts it (`T
 them: a folder on this server, or an FTP, FTPS or SFTP server. Players can't load a bundle,
 however it came, until it is published. The admin panel's **Sync & publish** page holds both
 steps, with what each has waiting over all its tabs: **From Habbo** shows what a sync would
-download, **Publish** holds the targets and how many files each lacks (the most any lacks is also
+download (and the gamedata and chat styles Habbo has that the hotel hasn't taken in), **Publish** holds the targets and how many files each lacks (the most any lacks is also
 counted by the page's name in the menu), and **Checks** checks the bundles against the hotel's
 furniture, clothing, effects and pets. The **Library** lists each kind's bundles with its data
 (Furniture, Clothing, Effects, Pets), and the badges' pictures the same way (a page at a time,
@@ -197,8 +197,9 @@ What the hotel takes from the followed release:
   changed here since is known - marked *changed* on the chat styles tab. A release with a new chat
   library is taken at the end of the sync as `Turbo:Gamedata:ClientChatStyles` says: `follow`
   (the default) adds its new styles and updates every one not changed here, `replace` replaces the
-  changed ones too, `off` takes nothing. **From Habbo's client** on the chat styles tab takes them
-  at any time, and asks whether to replace the ones changed here.
+  changed ones too, `off` takes nothing. **Sync & publish** > **From Habbo** > **Chat styles** lists
+  what taking them in would add, update and keep, and takes them at any time, replacing the ones
+  changed here only when ticked to.
 - **Texts.** `habbo-localization-com`: the client's embedded texts, `default_localizations` with
   each language's `default_localizations_<lang>` over it, as `DefaultLocalizations_<lang>.json`
   (13 languages in a current release).

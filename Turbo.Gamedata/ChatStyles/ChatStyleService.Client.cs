@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -14,6 +15,7 @@ using Turbo.Assets.Hab;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Players;
 using Turbo.Gamedata.Habbo.Client;
+using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
 using Turbo.Primitives.Players;
 
@@ -48,14 +50,170 @@ internal sealed partial class ChatStyleService
         PlayerId player,
         bool replaceChanged,
         CancellationToken ct
-    )
-    {
-        var release = await client.OpenFollowedAsync(ct).ConfigureAwait(false)
-            ?? throw new InvalidOperationException(
-                "No release of Habbo's HTML client is downloaded: check the client on the Updates tab first."
-            );
+    ) =>
+        await ImportFromAsync(
+                await OpenReleaseAsync(ct).ConfigureAwait(false),
+                replaceChanged,
+                player,
+                ct
+            )
+            .ConfigureAwait(false);
 
-        return await ImportFromAsync(release, replaceChanged, player, ct).ConfigureAwait(false);
+    public async Task<ChatStyleClientPreview> PreviewClientAsync(CancellationToken ct)
+    {
+        var release = await OpenReleaseAsync(ct).ConfigureAwait(false);
+        var read = ReadClientLibrary(release);
+        var taken = await ReadClientLooksAsync(ct).ConfigureAwait(false);
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        var rows = (
+            await dbCtx
+                .PlayerChatStyles.AsNoTracking()
+                .Include(x => x.Bitmaps)
+                .ToListAsync(ct)
+                .ConfigureAwait(false)
+        ).ToDictionary(x => x.ClientStyleId);
+        var items = ImmutableArray.CreateBuilder<ChatStyleClientChange>();
+        var unchanged = 0;
+        var changedHere = 0;
+
+        foreach (var style in read.Styles)
+        {
+            if (!rows.TryGetValue(style.Id, out var row))
+            {
+                items.Add(ChangeOf(style, null, FurnitureImportAction.Add));
+
+                continue;
+            }
+
+            var current = LookOf(row);
+            var incoming = LookOf(style);
+
+            if (current == incoming)
+            {
+                unchanged++;
+
+                continue;
+            }
+
+            // Changed here since it was last taken from the client: taking in keeps it, as ApplyImportAsync does.
+            if (taken.Looks.TryGetValue(style.Id, out var last) && last != current)
+            {
+                changedHere++;
+
+                // Habbo still draws it as it was taken: only the hotel's own change differs.
+                if (incoming == last)
+                {
+                    unchanged++;
+
+                    continue;
+                }
+
+                items.Add(ChangeOf(style, row, FurnitureImportAction.Keep));
+
+                continue;
+            }
+
+            items.Add(ChangeOf(style, row, FurnitureImportAction.Update));
+        }
+
+        return new ChatStyleClientPreview
+        {
+            Version = release.Version,
+            TakenVersion = taken.Version,
+            // Only a take writes the looks file, so when it was written is when they were taken.
+            TakenAt = taken.Version is null ? null : File.GetLastWriteTimeUtc(ClientLooksPath),
+            Styles = read.Styles.Count,
+            Added = items.Count(x => x.Action == FurnitureImportAction.Add),
+            Updated = items.Count(x => x.Action == FurnitureImportAction.Update),
+            Kept = items.Count(x => x.Action == FurnitureImportAction.Keep),
+            Unchanged = unchanged,
+            ChangedHere = changedHere,
+            Items = items.ToImmutable(),
+        };
+    }
+
+    /// <summary>The release of Habbo's HTML client the hotel builds from, opened; throws when none is downloaded.</summary>
+    private async Task<HabboClientRelease> OpenReleaseAsync(CancellationToken ct) =>
+        await client.OpenFollowedAsync(ct).ConfigureAwait(false)
+        ?? throw new InvalidOperationException(
+            "No release of Habbo's HTML client is downloaded: check the client under Sources on Sync & publish first."
+        );
+
+    /// <summary>The styles of a release's chat library and its other bitmaps; throws when it has none.</summary>
+    private static ReadBundleResult ReadClientLibrary(HabboClientRelease release) =>
+        ReadClient(
+            HabLibrary.Read(
+                release.Read(CLIENT_LIBRARY)
+                    ?? throw new InvalidOperationException(
+                        $"Habbo's HTML client {release.Version} has no {CLIENT_LIBRARY}."
+                    ),
+                LIBRARY
+            )
+        );
+
+    /// <summary>A style of the client's as a preview lists it, with what of its look differs from the hotel's row.</summary>
+    private static ChatStyleClientChange ChangeOf(
+        ImportedStyle style,
+        PlayerChatStyleEntity? row,
+        FurnitureImportAction action
+    ) =>
+        new()
+        {
+            ClientStyleId = style.Id,
+            AssetId = style.AssetId,
+            Action = action,
+            Changes = row is null ? [] : ChangesOf(row, style),
+        };
+
+    /// <summary>
+    /// What of a style's look - each part <see cref="LookOf(PlayerChatStyleEntity)"/> weighs - the
+    /// client's differs in from the hotel's: its asset id, flags, reg points, then each bitmap file
+    /// (the client's order, then any other) that one side lacks or holds otherwise.
+    /// </summary>
+    private static ImmutableArray<string> ChangesOf(PlayerChatStyleEntity row, ImportedStyle style)
+    {
+        var changes = ImmutableArray.CreateBuilder<string>();
+        var bitmaps = (row.Bitmaps ?? []).ToDictionary(
+            x => x.File,
+            x => x.Data,
+            StringComparer.Ordinal
+        );
+
+        if (row.Name != style.AssetId)
+            changes.Add("assetId");
+
+        if (row.StaffOverrideable != style.Flag("staffOverrideable"))
+            changes.Add("staffOverrideable");
+
+        if (row.AllowHtml != style.Flag("allowHTML"))
+            changes.Add("allowHTML");
+
+        if (row.Notification != style.Flag("notification"))
+            changes.Add("notification");
+
+        if (row.RegPoints != style.RegPoints)
+            changes.Add("regPoints");
+
+        var files = REQUIRED_BITMAPS
+            .Concat(OPTIONAL_BITMAPS)
+            .Concat(bitmaps.Keys.Concat(style.Bitmaps.Keys).Order(StringComparer.Ordinal))
+            .Distinct(StringComparer.Ordinal);
+
+        foreach (var file in files)
+        {
+            var mine = bitmaps.GetValueOrDefault(file);
+            var theirs = style.Bitmaps.GetValueOrDefault(file);
+
+            if (
+                mine is null != theirs is null
+                || (mine is not null && !mine.AsSpan().SequenceEqual(theirs))
+            )
+                changes.Add(file);
+        }
+
+        return changes.ToImmutable();
     }
 
     public async Task<ChatStyleImportResult?> FollowClientAsync(
@@ -90,14 +248,11 @@ internal sealed partial class ChatStyleService
         CancellationToken ct
     )
     {
-        var data = release.Read(CLIENT_LIBRARY)
-            ?? throw new InvalidOperationException(
-                $"Habbo's HTML client {release.Version} has no {CLIENT_LIBRARY}."
-            );
+        var read = ReadClientLibrary(release);
         var taken = await ReadClientLooksAsync(ct).ConfigureAwait(false);
         var looks = new Dictionary<int, string>(taken.Looks);
         var result = await ApplyImportAsync(
-                ReadClient(HabLibrary.Read(data, LIBRARY)),
+                read,
                 $"Habbo's HTML client {release.Version}",
                 looks,
                 replaceChanged,
