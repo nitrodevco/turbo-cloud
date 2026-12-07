@@ -278,6 +278,8 @@ internal static class VariableFxStyles
             ("upgrading", "#6bdc34", false),
             ("star_power", "#ffd900", true),
             ("droplet", "#4aabf5", false),
+            ("xmas26.tree", "#368349", false),
+            ("xmas26.snowball", "#acdafa", false),
         ];
 
         for (var styleId = 0; styleId < statusBars.Length; styleId++)
@@ -321,6 +323,17 @@ internal static class VariableFxStyles
             [100],
             (ALL_AND_RED_TO_GREEN_COLORS, COLOR_RED),
             (L_TO_XXL_WIDTHS, WIDTH_EXTRA_LARGE)
+        );
+        Add(
+            VariableFxCategoryType.BossBar,
+            2,
+            [100],
+            (NO_COLORS, COLOR_NOT_APPLICABLE),
+            (L_TO_XXL_WIDTHS, WIDTH_EXTRA_LARGE),
+            (EXTRA_ICON, "xmas26.snowman"),
+            (EXTRA_ICON_ALIGNMENT, "double"),
+            (EXTRA_COLOR, "#3C5B92"),
+            (EXTRA_METALLIC, "true")
         );
 
         // A number renderer throws without a design it knows.

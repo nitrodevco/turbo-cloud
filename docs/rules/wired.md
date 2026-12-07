@@ -431,7 +431,8 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   given value). It also keeps nothing across rooms: configs and statuses go out again on every
   entry, configs first.
 - What the client does not check, the server must get right, because the failure is an
-  exception in the client, not a missing bar. All of it was read from the AS3 and is kept in
+  exception in the client, not a missing bar. All of it was read from the AS3 (the Christmas 2026
+  styles and icons from client build 116) and is kept in
   `VariableFxStyles` / `VariableFxIcons`, the team colours of the "delegated colour" included
   (`VariableFxStyles.GetTeamColor`); the system and the boxes hold no client table of their own:
   - a (category, style) pair outside the style table loses the whole config message;

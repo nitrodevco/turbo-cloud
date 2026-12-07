@@ -84,7 +84,7 @@ public abstract class FurnitureWiredVariableFxLogic(
     private const int SHOW_DURATION_MIN_MS = 1500;
     private const int SHOW_DURATION_MAX_MS = 20000;
     private const int SHOW_DURATION_DEFAULT_MS = 3000;
-    private const int STYLE_MAX = 21;
+    private const int STYLE_MAX = 23;
     private const int COLOR_NOT_APPLICABLE = -1;
     private const int COLOR_MAX = 1002;
     private const int WIDTH_NOT_APPLICABLE = -1;
