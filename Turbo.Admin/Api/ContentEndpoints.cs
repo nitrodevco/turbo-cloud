@@ -304,6 +304,24 @@ internal sealed partial class ContentEndpoints(
                     }
                 })
         );
+        // Every style the client has put back to the client's own, the hotel's changes replaced.
+        group.MapPost("/chat-styles/reset-client", (HttpContext http, CancellationToken ct) =>
+            ContentAccess.ChangeAsync(async () =>
+            {
+                try
+                {
+                    return Results.Ok(
+                        await chatStyles
+                            .ResetToClientAsync(AdminIdentity.Of(http).PlayerId, ct)
+                            .ConfigureAwait(false)
+                    );
+                }
+                catch (InvalidOperationException ex)
+                {
+                    return AdminResults.Error(StatusCodes.Status409Conflict, ex.Message);
+                }
+            })
+        );
         group.MapGet("/navigator", async (CancellationToken ct) =>
             Results.Ok(await navigator.GetAsync(ct).ConfigureAwait(false))
         );

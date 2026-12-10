@@ -518,6 +518,52 @@ public sealed class ChatStyleServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task a_reset_puts_every_style_of_the_clients_back_to_the_clients_own_and_leaves_the_hotels()
+    {
+        await ReleaseAsync(newer: false);
+        await _styles.ImportFromClientAsync(STAFF, false, Ct);
+
+        // bats changed here: how it is drawn, and who may speak with it.
+        var bats = (await _styles.ListAsync(Ct)).Styles.Single(x => x.AssetId == "bats");
+        var points = JsonNode.Parse(bats.RegPoints!)!.AsObject();
+
+        points["fontSize"] = 20;
+        await _styles.SaveAsync(
+            bats.Id,
+            new ChatStyleEdit { RegPoints = points.ToJsonString(), ClubOnly = true },
+            STAFF,
+            Ct
+        );
+        // And a style of the hotel's own, which the client has not.
+        await _styles.SaveAsync(
+            0,
+            new ChatStyleEdit
+            {
+                ClientStyleId = 60,
+                AssetId = "mine",
+                RegPoints = bats.RegPoints,
+                CopyFrom = bats.Id,
+            },
+            STAFF,
+            Ct
+        );
+
+        var reset = await _styles.ResetToClientAsync(STAFF, Ct);
+
+        reset.Kept.Should().Be(0);
+
+        var styles = (await _styles.ListAsync(Ct)).Styles;
+
+        bats = styles.Single(x => x.AssetId == "bats");
+        bats.ChangedHere.Should().BeFalse();
+        bats.ClubOnly.Should().BeFalse();
+        JsonNode.Parse(bats.RegPoints!)!["fontSize"]!.GetValue<int>().Should().Be(12);
+        _provider.GetChatStyle(24)!.ClubOnly.Should().BeFalse();
+        styles.Select(x => x.AssetId).Should().Contain("mine");
+        Ids(BuiltBundle()).Should().Contain(60);
+    }
+
+    [Fact]
     public async Task A_preview_says_what_taking_in_the_clients_styles_would_add_update_and_keep_and_writes_nothing()
     {
         var none = () => _styles.PreviewClientAsync(Ct);
