@@ -22,6 +22,8 @@ internal sealed class PluginMessageDirectory : IPluginMessageDirectory
     private readonly Dictionary<string, Entry> _live = [with(StringComparer.Ordinal)];
     private ImmutableArray<PluginMessageSnapshot> _messages = [];
     private bool _registering;
+    private int _held;
+    private bool _owed;
 
     public PluginMessageDirectory(IExtensionPacketRegistry extensions)
     {
@@ -34,6 +36,28 @@ internal sealed class PluginMessageDirectory : IPluginMessageDirectory
     public ImmutableArray<PluginMessageSnapshot> Messages => _messages;
 
     public event Action? Changed;
+
+    public IDisposable Hold()
+    {
+        lock (_gate)
+            _held++;
+
+        return new ActionDisposable(() =>
+        {
+            bool tell;
+
+            lock (_gate)
+            {
+                tell = --_held == 0 && _owed;
+
+                if (tell)
+                    _owed = false;
+            }
+
+            if (tell)
+                Changed?.Invoke();
+        });
+    }
 
     public bool TryGetHeader(string name, out int header)
     {
@@ -110,7 +134,7 @@ internal sealed class PluginMessageDirectory : IPluginMessageDirectory
         }
 
         if (added.Count > 0)
-            Changed?.Invoke();
+            Tell();
 
         return new ActionDisposable(() =>
         {
@@ -137,7 +161,7 @@ internal sealed class PluginMessageDirectory : IPluginMessageDirectory
             }
 
             if (added.Count > 0)
-                Changed?.Invoke();
+                Tell();
         });
     }
 
@@ -151,6 +175,22 @@ internal sealed class PluginMessageDirectory : IPluginMessageDirectory
                 return;
 
             Rebuild();
+        }
+
+        Tell();
+    }
+
+    // Raises Changed, or notes that it is owed while a load or an unload holds it back.
+    private void Tell()
+    {
+        lock (_gate)
+        {
+            if (_held > 0)
+            {
+                _owed = true;
+
+                return;
+            }
         }
 
         Changed?.Invoke();

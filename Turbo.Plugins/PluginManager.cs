@@ -32,6 +32,7 @@ using Turbo.Plugins.Exports;
 using Turbo.Primitives.ClientModules;
 using Turbo.Primitives.Players.Providers;
 using Turbo.Primitives.Plugins;
+using Turbo.Primitives.Plugins.Messages;
 using Turbo.Primitives.Policies;
 using Turbo.Primitives.Settings;
 using Turbo.Runtime;
@@ -597,6 +598,9 @@ public sealed class PluginManager(
     /// </summary>
     private async Task LoadAndProcessAsync(PluginManifest m, string folder, CancellationToken ct)
     {
+        // Clients are told its messages and packets once, not once for each it registers.
+        using var told = host.GetService<IPluginMessageDirectory>()?.Hold();
+
         var (asm, next, replaced) = await LoadPluginAsync(m, folder, ct).ConfigureAwait(false);
 
         try
@@ -749,6 +753,9 @@ public sealed class PluginManager(
 
             if (_live.TryRemove(key, out var env))
             {
+                // Clients are told once what it took away, as they were when it loaded.
+                using var told = host.GetService<IPluginMessageDirectory>()?.Hold();
+
                 // Its web routes stop answering, and its tools are unlisted, before it stops.
                 WebRoutes?.Off(key);
                 Mcp?.Off(key);

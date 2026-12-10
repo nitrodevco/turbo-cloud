@@ -410,6 +410,85 @@ public sealed class PluginMessageTests : IDisposable
     }
 
     [Fact]
+    public async Task Clients_are_told_once_for_a_load_and_once_for_an_unload_however_many_packets_the_plugin_registers()
+    {
+        var broadcast = new PluginMessageBroadcast(
+            _directory,
+            _fakes.Create<Orleans.IGrainFactory>(),
+            _fakes.Create<ISessionGateway>(),
+            NullLogger<PluginMessageBroadcast>.Instance
+        );
+        await broadcast.StartAsync(Ct);
+
+        var hotel = await LoadSkillsAsync(
+            SKILLS
+                .Replace(
+                    "public Task StartAsync(IServiceProvider services, CancellationToken ct) => Task.CompletedTask;",
+                    """
+                    private readonly System.Collections.Generic.List<IDisposable> _own = new();
+
+                    public Task StartAsync(IServiceProvider services, CancellationToken ct)
+                    {
+                        var packets = services
+                            .GetRequiredService<Turbo.Contracts.Plugins.IHostServices>()
+                            .GetRequiredService<Turbo.Primitives.Networking.Extensions.IExtensionPacketRegistry>();
+
+                        _own.Add(packets.RegisterParser("skills.ownFirst", new OwnParser()));
+                        _own.Add(packets.RegisterParser("skills.ownSecond", new OwnParser()));
+
+                        return Task.CompletedTask;
+                    }
+                    """
+                )
+                .Replace(
+                    "public Task StopAsync(CancellationToken ct) => Task.CompletedTask;",
+                    """
+                    public Task StopAsync(CancellationToken ct)
+                    {
+                        _own.ForEach(x => x.Dispose());
+                        _own.Clear();
+
+                        return Task.CompletedTask;
+                    }
+                    """
+                )
+                + """
+
+                public sealed record OwnMessage : Turbo.Primitives.Networking.IMessageEvent;
+
+                public sealed class OwnParser : Turbo.Primitives.Packets.IParser
+                {
+                    public Turbo.Primitives.Networking.IMessageEvent Parse(
+                        Turbo.Primitives.Packets.IClientPacket packet
+                    ) => new OwnMessage();
+                }
+                """
+        );
+
+        _fakes
+            .SentToPlayer<TurboPluginMessagesMessage>(PLAYER)
+            .Should()
+            .ContainSingle()
+            .Which.Messages.Select(x => x.Name)
+            .Should()
+            .Equal(
+                "skills.levelUp",
+                "skills.ownFirst",
+                "skills.ownSecond",
+                "skills.secret",
+                "skills.state"
+            );
+
+        await hotel.DisposeAsync();
+
+        var sent = _fakes.SentToPlayer<TurboPluginMessagesMessage>(PLAYER).ToList();
+        sent.Should().HaveCount(2);
+        sent[1].Messages.Should().BeEmpty();
+
+        await broadcast.StopAsync(Ct);
+    }
+
+    [Fact]
     public async Task A_plugin_declaring_a_message_outside_its_key_fails_to_load_and_keeps_nothing()
     {
         PluginBuilder.Write(
@@ -706,9 +785,9 @@ public sealed class PluginMessageTests : IDisposable
             _log
         );
 
-    private async Task<LoadedHotel> LoadSkillsAsync()
+    private async Task<LoadedHotel> LoadSkillsAsync(string source = SKILLS)
     {
-        PluginBuilder.Write(_folder, "skills", SKILLS);
+        PluginBuilder.Write(_folder, "skills", source);
 
         var registry = new MessageRegistry(HostServices(), NullLogger<MessageRegistry>.Instance);
         var manager = Manager(registry);
@@ -719,7 +798,7 @@ public sealed class PluginMessageTests : IDisposable
         status.State.Should().Be(PluginStateType.Loaded, status.Error);
 
         // The schemas of the loaded plugin's own types, to read its replies with.
-        foreach (var entry in _directory.Messages)
+        foreach (var entry in _directory.Messages.Where(x => x.Schema.Length > 0))
         {
             _extensions.TryGetParser(entry.Header, out var parser).Should().BeTrue();
             _loadedTypes[entry.Name] = parser

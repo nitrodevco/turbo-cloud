@@ -150,6 +150,10 @@ first. A packet a plugin registered there itself (`docs/plugin-packets.md`) is i
 client is sent, with an empty schema, and shares the names: a plugin's own parser cannot take a
 message's name (`InvalidOperationException`).
 
+The plugin manager holds the list back while a plugin loads or unloads
+(`IPluginMessageDirectory.Hold`), so everyone online is sent it once for the load and once for the
+unload, however many messages and packets the plugin registers.
+
 A name keeps its header for the life of the process: a plugin that reloads gets its old headers back
 while nothing else took them, and a header another name once had is given last. Clients never rely
 on a header; they are sent the map.

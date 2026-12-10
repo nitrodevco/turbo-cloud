@@ -19,8 +19,17 @@ public interface IPluginMessageDirectory
     /// </summary>
     ImmutableArray<PluginMessageSnapshot> Messages { get; }
 
-    /// <summary>Raised after messages or plugin packets are added or taken away.</summary>
+    /// <summary>
+    /// Raised after messages or plugin packets are added or taken away; once, as the last handle
+    /// is disposed, for everything that changed while <see cref="Hold"/> was held.
+    /// </summary>
     event System.Action? Changed;
+
+    /// <summary>
+    /// Keeps <see cref="Changed"/> back until the handle is disposed, so a plugin's load or unload
+    /// tells clients once however many messages and packets it adds or takes away.
+    /// </summary>
+    IDisposable Hold();
 
     /// <summary>The header of the message named <paramref name="name"/>, while it is registered.</summary>
     bool TryGetHeader(string name, out int header);
