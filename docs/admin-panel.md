@@ -48,6 +48,7 @@
 - [Hotel view](#hotel-view)
 - [Plugins](#plugins)
 - [Server settings](#server-settings)
+- [Packet ids](#packet-ids)
 - [Database backups](#database-backups)
 - [Commands](#commands)
 - [Configuration](#configuration)
@@ -1406,9 +1407,9 @@ passkey; they add more while signed in instead.
 | `admin.permissions.view` | The Permissions page: seeing groups, any player's permissions, who has a node, and the permission log. |
 | `permissions.manage` | Changing permissions on that page, within the rule in [Permission editor](#permission-editor). The in-game `:group` command needs it too, and follows the same rule. |
 | `permissions.superuser` | With `permissions.manage`: lifts the weight and held-node limits of the permission editor (see [Permission editor](#permission-editor)). No wildcard grants it. |
-| `admin.settings.view` | The Settings page: every server setting, where its value comes from and what waits on a restart. Secrets are never shown. |
+| `admin.settings.view` | The Settings page: every server setting, where its value comes from and what waits on a restart. Secrets are never shown. Also the Packet ids page. |
 | `admin.database.backup` | The Database page: building a backup of the tables chosen, downloading it as SQL and deleting it from the server. A backup holds everything in its tables, so no wildcard grants it. |
-| `settings.manage` | Changing settings on that page: overriding appsettings.json, replacing a secret, putting a setting back (see `docs/settings.md`). |
+| `settings.manage` | Changing settings on that page: overriding appsettings.json, replacing a secret, putting a setting back (see `docs/settings.md`). Also rotating the packet ids, calling the deploy address and bringing a client build into use (`docs/packet-ids.md`). |
 | `admin.content.view` | The Content page: achievements, badges, the navigator's categories, room models, groups, pets and bots. |
 | `content.manage` | Changing the content on that page: publishing achievements, pinning badges' rarity, giving or taking them (with `command.givebadge` or `command.takebadge` as well, as `:givebadge` and `:takebadge` need, each in the command log), and the rest of its tabs. |
 | `navigator.public.manage` | With `content.manage`: changing the navigator's Public tab (its categories and the rooms in them) on the Content page. |
@@ -1766,6 +1767,14 @@ waiting on it. Staff with `settings.manage` override a value there. It applies a
 environment always wins over the panel; secrets can be replaced but are never shown; what the panel
 stands on (its own address, the database) is changed only in the files and the environment.
 `docs/settings.md` has the details.
+
+## Packet ids
+
+The **Packet ids** page (Server → Packet ids) shows the revision the hotel speaks and gives every
+packet a new random id: **Rotate**, have the client built with the new ids (**Deploy** calls the
+hotel's deploy address), and the server switches to them once that build reports it is published,
+after warning everyone online. `admin.settings.view` to see it, `settings.manage` to change
+anything. `docs/packet-ids.md` has the steps, the settings and the routes.
 
 ## Database backups
 

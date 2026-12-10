@@ -82,4 +82,59 @@ internal sealed class PacketManifestStore(IDbContextFactory<TurboDbContext> dbCt
 
         await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
     }
+
+    public async Task<bool> DeleteAsync(PacketManifestSlot slot, CancellationToken ct)
+    {
+        var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        var row = await dbCtx
+            .PacketManifests.FirstOrDefaultAsync(x => x.Slot == slot, ct)
+            .ConfigureAwait(false);
+
+        if (row is null)
+            return false;
+
+        dbCtx.PacketManifests.Remove(row);
+        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
+
+        return true;
+    }
+
+    public async Task<bool> PromotePendingAsync(CancellationToken ct)
+    {
+        var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        var rows = await dbCtx.PacketManifests.ToListAsync(ct).ConfigureAwait(false);
+        var pending = rows.FirstOrDefault(x => x.Slot == PacketManifestSlot.Pending);
+
+        if (pending is null)
+            return false;
+
+        var current = rows.FirstOrDefault(x => x.Slot == PacketManifestSlot.Current);
+
+        // Tracked, and saved once: the hotel never has the new ids in both slots or in neither.
+        if (current is null)
+        {
+            dbCtx.PacketManifests.Add(
+                new PacketManifestEntity
+                {
+                    Slot = PacketManifestSlot.Current,
+                    Revision = pending.Revision,
+                    Manifest = pending.Manifest,
+                }
+            );
+        }
+        else
+        {
+            current.Revision = pending.Revision;
+            current.Manifest = pending.Manifest;
+        }
+
+        dbCtx.PacketManifests.Remove(pending);
+        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
+
+        return true;
+    }
 }

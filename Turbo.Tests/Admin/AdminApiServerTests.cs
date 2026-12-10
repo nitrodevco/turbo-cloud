@@ -337,6 +337,14 @@ public sealed class AdminApiServerTests : IDisposable
         services.AddSingleton<AdminLiveFeed>();
         services.AddSingleton<Turbo.Admin.Commands.AdminActionLog>();
         services.AddSingleton(pluginRoutes ?? new Turbo.Plugins.PluginAdminRoutes());
+        services.AddSingleton(PacketHarness.NewProtocol(new MemoryPacketManifestStore()));
+        services.AddSingleton<IOptionsMonitor<Turbo.Admin.Configuration.ClientUpdateConfig>>(
+            new TestOptionsMonitor<Turbo.Admin.Configuration.ClientUpdateConfig>(new())
+        );
+        services.AddSingleton<IOptions<Turbo.Admin.Configuration.ClientUpdateConfig>>(
+            Options.Create(new Turbo.Admin.Configuration.ClientUpdateConfig())
+        );
+        services.AddSingleton<Turbo.Admin.ClientUpdates.ClientUpdateService>();
         configure?.Invoke(services);
 
         // Internal to Turbo.Admin, as the host knows it.

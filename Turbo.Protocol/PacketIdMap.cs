@@ -103,6 +103,45 @@ internal sealed class PacketIdMap
             )
         );
 
+    /// <summary>
+    /// A map with a new random header for every packet the server knows but the pinned ones,
+    /// which keep the default manifest's.
+    /// </summary>
+    public static PacketIdMap Rotated() =>
+        new(
+            Rotated(
+                PacketNames.Incoming,
+                PacketNames.PINNED_INCOMING,
+                ServerNames(DEFAULT_MANIFEST.Outgoing, PacketNames.FromClientOutgoing)
+            ),
+            Rotated(
+                PacketNames.Outgoing,
+                PacketNames.PINNED_OUTGOING,
+                ServerNames(DEFAULT_MANIFEST.Incoming, PacketNames.FromClientIncoming)
+            )
+        );
+
+    private static Dictionary<string, int> Rotated(
+        FrozenSet<string> known,
+        string pinned,
+        Dictionary<string, int> defaults
+    )
+    {
+        var ids = new Dictionary<string, int>(StringComparer.Ordinal);
+        var used = new HashSet<int>();
+
+        if (defaults.TryGetValue(pinned, out var pinnedId))
+        {
+            ids[pinned] = pinnedId;
+            used.Add(pinnedId);
+        }
+
+        foreach (var name in known.Where(x => x != pinned))
+            ids[name] = Draw(used);
+
+        return ids;
+    }
+
     private static Dictionary<string, int> Reconcile(
         FrozenSet<string> known,
         string pinned,

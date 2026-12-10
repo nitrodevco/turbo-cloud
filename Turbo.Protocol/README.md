@@ -17,6 +17,9 @@ A packet is registered by **name**; its header comes from the hotel's packet man
   server starts (`PacketProtocol.ReloadAsync`). `PacketIdMap.Reconcile` keeps the stored header
   of every packet the server still knows, drops the others, and gives a packet the manifest lacks
   a header nothing in its direction has. The result is stored before it is spoken.
+- Rotated ids (`PacketProtocol.RotateAsync`) wait in the `Pending` row and are spoken only after
+  `ActivatePendingAsync`, which moves them to `Current` in one save and swaps the tables for every
+  session. The panel drives both (`docs/packet-ids.md`).
 - `default-manifest.json` is the manifest a stock client is built with (the client ships the same
   file): the client's names, from the client's side (`incoming` is what it receives). A hotel
   with no stored manifest starts from it. While a hotel's ids are still the default ones a new

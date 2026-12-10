@@ -65,6 +65,20 @@ internal sealed class AdminApiServer(
                     }
                 )
             );
+            // A client build holds a token, but the two routes it calls are open to guessing.
+            limiter.AddPolicy(AdminResults.CLIENT_BUILD_POLICY, http =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    http.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = services
+                            .GetRequiredService<IOptions<ClientUpdateConfig>>()
+                            .Value.BuildRequestsPerMinute,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                    }
+                )
+            );
         });
         // The web host logs through the hotel's own loggers, not a second set.
         builder.Services.AddSingleton(loggerFactory);
@@ -138,6 +152,7 @@ internal sealed class AdminApiServer(
         ActivatorUtilities.CreateInstance<RewardTrackEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<CampaignCalendarEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<SettingsEndpoints>(services).Map(secured);
+        ActivatorUtilities.CreateInstance<ClientUpdateEndpoints>(services).Map(secured, app);
         ActivatorUtilities.CreateInstance<SongEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<ClientAssetEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<ClientWindowEndpoints>(services).Map(secured);

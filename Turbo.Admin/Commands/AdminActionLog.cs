@@ -64,7 +64,16 @@ public sealed class AdminActionLog(
     /// <summary>A request approved or denied in the Approvals inbox: <c>approval approve|deny &lt;id&gt; &lt;kind&gt;</c>.</summary>
     public const string APPROVAL = "approval";
 
+    /// <summary>
+    /// The hotel's packet ids: <c>client rotate</c>, <c>client deploy</c>, <c>client activate</c>,
+    /// <c>client discard</c>, or <c>client build finished</c> from a client build.
+    /// </summary>
+    public const string CLIENT = "client";
+
     public const string SOURCE = "panel";
+
+    /// <summary>The source of a client build's report, logged as no player (0).</summary>
+    public const string CLIENT_BUILD_SOURCE = "client-build";
 
     /// <summary>The source of a change a plugin made through the hotel API, logged as no player (0).</summary>
     public const string PLUGIN_SOURCE = "plugin";

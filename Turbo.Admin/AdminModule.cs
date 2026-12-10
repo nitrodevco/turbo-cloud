@@ -6,6 +6,7 @@ using Turbo.Admin.Api;
 using Turbo.Admin.Assets;
 using Turbo.Admin.Backups;
 using Turbo.Admin.Catalog;
+using Turbo.Admin.ClientUpdates;
 using Turbo.Admin.Commands;
 using Turbo.Admin.Configuration;
 using Turbo.Admin.Content;
@@ -84,6 +85,11 @@ public sealed class AdminModule : IHostPluginModule
             http.Timeout = TimeSpan.FromSeconds(30)
         );
         services.AddSingleton<ClientWindows>();
+        services.Configure<ClientUpdateConfig>(
+            builder.Configuration.GetSection(ClientUpdateConfig.SECTION_NAME)
+        );
+        services.AddHttpClient(ClientUpdateService.HTTP_CLIENT);
+        services.AddSingleton<ClientUpdateService>();
         services.AddSingleton<AdminBrokenAssets>();
         services.AddSingleton<BrokenAssetReportQueue>();
         services.AddHostedService(sp => sp.GetRequiredService<BrokenAssetReportQueue>());

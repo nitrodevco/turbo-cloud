@@ -24,4 +24,17 @@ internal sealed class MemoryPacketManifestStore : IPacketManifestStore
 
         return Task.CompletedTask;
     }
+
+    public Task<bool> DeleteAsync(PacketManifestSlot slot, CancellationToken ct) =>
+        Task.FromResult(Slots.Remove(slot));
+
+    public Task<bool> PromotePendingAsync(CancellationToken ct)
+    {
+        if (!Slots.Remove(PacketManifestSlot.Pending, out var pending))
+            return Task.FromResult(false);
+
+        Slots[PacketManifestSlot.Current] = pending;
+
+        return Task.FromResult(true);
+    }
 }

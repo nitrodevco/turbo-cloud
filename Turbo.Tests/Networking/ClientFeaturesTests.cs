@@ -351,6 +351,20 @@ public class ClientFeaturesTests
 
         public Task ReloadAsync(CancellationToken ct) => Task.CompletedTask;
 
+        public PacketManifest Manifest => throw new NotSupportedException();
+
+        public Task<PacketManifest?> ReadPendingAsync(CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<PacketManifest> RotateAsync(CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<bool> DiscardPendingAsync(CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<bool> ActivatePendingAsync(CancellationToken ct) =>
+            throw new NotSupportedException();
+
         public IDictionary<int, IParser> Parsers { get; } = new Dictionary<int, IParser>();
 
         public IDictionary<Type, ISerializer> Serializers { get; } =

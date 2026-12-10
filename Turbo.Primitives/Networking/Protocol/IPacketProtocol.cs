@@ -33,6 +33,32 @@ public interface IPacketProtocol
         IReadOnlyDictionary<Type, ISerializer>
     > FeatureSerializers { get; }
 
+    /// <summary>The ids the server speaks now, as a client reads them.</summary>
+    public PacketManifest Manifest { get; }
+
+    /// <summary>
+    /// The rotated ids waiting for a client built with them (<see cref="RotateAsync"/>), for the
+    /// packets the server knows now; null when none wait.
+    /// </summary>
+    public Task<PacketManifest?> ReadPendingAsync(CancellationToken ct);
+
+    /// <summary>
+    /// Draws every packet but the pinned ones a new random header and stores the result as the
+    /// pending manifest, in place of one already waiting. The server goes on speaking its
+    /// current ids until <see cref="ActivatePendingAsync"/>.
+    /// </summary>
+    public Task<PacketManifest> RotateAsync(CancellationToken ct);
+
+    /// <summary>Forgets the pending manifest. False when none waited.</summary>
+    public Task<bool> DiscardPendingAsync(CancellationToken ct);
+
+    /// <summary>
+    /// Makes the pending manifest the hotel's own and speaks it from then on, for every session:
+    /// a client built with the ids before it no longer understands the server, so the caller
+    /// closes those sessions. False when none waited.
+    /// </summary>
+    public Task<bool> ActivatePendingAsync(CancellationToken ct);
+
     /// <summary>
     /// Reads the hotel's stored manifest and speaks its headers, giving one to each packet the
     /// manifest lacks and storing the result when it differs.
