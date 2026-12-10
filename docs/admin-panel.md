@@ -116,6 +116,11 @@ and show as tabs along its header:
 You only see the places and tabs you may open. The hotel's state (open, maintenance, shutting
 down) and who is online sit at the top of the sidebar; click it for the hotel controls.
 
+When a place or a tab of the panel moves or is removed, its old address gets no redirect: the
+route is simply taken out of the panel (`src/App.tsx`), and the sidebar and the command palette
+lead to where it is now. A tab's address that no longer exists opens its page's first tab; any
+other falls to the overview. Do not add a `Navigate` route for a link that moved.
+
 **Sync & publish** is everything between Habbo and players, in two steps shown over every one of
 its tabs. Taking something in from Habbo (or uploading a bundle or a picture) puts it on this
 server only; players' clients load bundles and pictures from a publish target, so they get it once
@@ -1578,7 +1583,7 @@ It needs `admin.content.view` to look and `content.manage` to change anything.
 
 ### Chat styles
 
-Appearance > Chat bubbles (`/appearance/chat-bubbles`; the old `/content/chat-styles` address goes there). Each chat bubble is a row in `player_chat_styles`: the id the client draws it by, its asset id, who
+Appearance > Chat bubbles (`/appearance/chat-bubbles`). Each chat bubble is a row in `player_chat_styles`: the id the client draws it by, its asset id, who
 may speak with it (club members, owners of a bought or NFT style, ambassadors, staff, or no player
 for a system style; the server checks each line, and says one in a bubble its speaker may not use
 in the normal one), how it behaves (staff may pick it anyway, formatted text, notification), and
