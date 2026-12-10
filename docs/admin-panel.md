@@ -1585,7 +1585,10 @@ publish**, under **From Habbo** > **Chat styles**, not on Chat bubbles. That cat
 taking in the client's styles would do (`GET /api/content/chat-styles/import-client`, which writes
 nothing): the styles the hotel lacks, those whose look differs, and those changed here that Habbo
 has drawn anew since, each listed with what of its look differs; **Take in** takes them, and **Take
-in a bundle file** takes another hotel's (or one built elsewhere). Each style taken in is given its
+in a bundle file** takes another hotel's (or one built elsewhere), and **Reset to Habbo's**
+(`POST /api/content/chat-styles/reset-client`) puts every style the client has back to the
+client's own - its look, the hotel's changes replaced, and who may speak with it - leaving the
+styles the hotel added itself. Each style taken in is given its
 look, and one the hotel lacks is added, but who may speak with a style the hotel has stays as the
 hotel set it. A style taken from the client and changed here since is marked *changed* (and has its
 own filter): a new release leaves it as it is (`Turbo:Gamedata:ClientChatStyles` = `follow`), and

@@ -58,6 +58,15 @@ public interface IChatStyleService
     );
 
     /// <summary>
+    /// Puts every style Habbo's HTML client has back to the client's own: its look, replacing the
+    /// hotel's changes, and who may speak with it (the club's, ambassadors', staff's, bought,
+    /// system) as the client's chat library says, which a take-in leaves as the hotel set it. A
+    /// style the client lacks is the hotel's own and is left; one the hotel lacks is added. Throws
+    /// <see cref="System.InvalidOperationException"/> when no release is downloaded.
+    /// </summary>
+    Task<ChatStyleImportResult> ResetToClientAsync(PlayerId player, CancellationToken ct);
+
+    /// <summary>
     /// What <see cref="ImportFromClientAsync"/> would do now, without writing anything: each style of
     /// the client's chat library the hotel lacks, each whose look differs from the hotel's, and each
     /// the hotel changed that Habbo has drawn anew since it was taken. Throws
