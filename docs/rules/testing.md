@@ -29,7 +29,8 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
   `.Received(key)`, `.WasClosed(key)`. `SessionAsserts.PresenceObserver(...)` finds the observer the
   presence routes to.
 - `PacketHarness`: client bytes -> protocol parser -> handler -> serializer; `Incoming(name)` /
-  `Outgoing(name)` header ids, `Payload(w => ...)`, `await SendAsync(header, payload)` returns the
+  `Outgoing(name)` default header ids (`.Protocol` speaks the default manifest; `NewProtocol(store)`
+  with a `MemoryPacketManifestStore` is one that reads a manifest a test stored), `Payload(w => ...)`, `await SendAsync(header, payload)` returns the
   replies as readable packets.
 - `SettingsHarness(db, appSettingsJson, (services, config) => services.Configure<T>(...))`: the real
   server settings (an appsettings.json, the panel's overrides, the environment under `.EnvironmentPrefix`);

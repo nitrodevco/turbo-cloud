@@ -10,6 +10,7 @@ using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Moderation;
 using Turbo.Primitives.Navigator;
 using Turbo.Primitives.Networking;
+using Turbo.Primitives.Networking.Protocol;
 using Turbo.Primitives.Pets.Providers;
 using Turbo.Primitives.Players.Providers;
 using Turbo.Primitives.Quests.RewardTracks;
@@ -31,7 +32,8 @@ public class TurboEmulator(
     IPetBreedProvider petBreedProvider,
     IPetSpeechProvider petSpeechProvider,
     IWordFilter wordFilter,
-    INetworkManager networkManager
+    INetworkManager networkManager,
+    IPacketProtocol protocol
 ) : IHostedService
 {
     private readonly ILogger<TurboEmulator> _logger = logger;
@@ -66,6 +68,8 @@ public class TurboEmulator(
             // currency against them.
             await achievements.ReloadAsync(ct).ConfigureAwait(false);
             await rewardTracks.ReloadAsync(ct).ConfigureAwait(false);
+            // Before the first connection: a client must be read with the ids it was built with.
+            await protocol.ReloadAsync(ct).ConfigureAwait(false);
             await _networkManager.StartAsync(ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException)

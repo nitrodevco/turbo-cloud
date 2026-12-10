@@ -8,7 +8,17 @@
     <PackageReference Include="Microsoft.Orleans.Persistence.Memory" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Turbo.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource
+      Include="default-manifest.json"
+      LogicalName="Turbo.Protocol.default-manifest.json"
+    />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Turbo.Contracts\Turbo.Contracts.csproj" />
+    <ProjectReference Include="..\Turbo.Database\Turbo.Database.csproj" />
     <ProjectReference Include="..\Turbo.Furniture\Turbo.Furniture.csproj" />
     <ProjectReference Include="..\Turbo.Logging\Turbo.Logging.csproj" />
     <ProjectReference Include="..\Turbo.Messages\Turbo.Messages.csproj" />

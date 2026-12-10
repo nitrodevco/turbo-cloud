@@ -5,6 +5,7 @@ using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Threading;
 using Microsoft.Extensions.Logging;
 using SuperSocket.ProtoBase;
 using Turbo.Primitives.Networking;
@@ -30,9 +31,9 @@ public sealed class PackageEncoder(
     private readonly IPluginMessageDirectory? _pluginMessages = pluginMessages;
 
     // The protocol's feature serializers by composer type: a send to a session with a feature
-    // costs one lookup, and a session with none does not ask.
-    private readonly FrozenDictionary<Type, FeatureSerializer[]> _featureSerializers =
-        IndexFeatureSerializers(protocol);
+    // costs one lookup, and a session with none does not ask. Indexed again when the protocol
+    // has replaced its serializers (a reload).
+    private FeatureIndex _featureIndex = new(protocol.FeatureSerializers);
 
     public int Encode(IBufferWriter<byte> writer, OutgoingPackage pack) =>
         Encode(writer, pack.Session, pack.Composer);
@@ -143,7 +144,10 @@ public sealed class PackageEncoder(
     {
         var features = session.ClientFeatures;
 
-        if (features.Count > 0 && _featureSerializers.TryGetValue(composerType, out var candidates))
+        if (
+            features.Count > 0
+            && CurrentFeatureIndex().ByType.TryGetValue(composerType, out var candidates)
+        )
         {
             foreach (var candidate in candidates)
             {
@@ -161,11 +165,35 @@ public sealed class PackageEncoder(
         return false;
     }
 
-    private static FrozenDictionary<Type, FeatureSerializer[]> IndexFeatureSerializers(
-        IPacketProtocol protocol
+    private FeatureIndex CurrentFeatureIndex()
+    {
+        var index = Volatile.Read(ref _featureIndex);
+        var source = _protocol.FeatureSerializers;
+
+        if (ReferenceEquals(index.Source, source))
+            return index;
+
+        index = new FeatureIndex(source);
+        Volatile.Write(ref _featureIndex, index);
+
+        return index;
+    }
+
+    private sealed class FeatureIndex(
+        IReadOnlyDictionary<string, IReadOnlyDictionary<Type, ISerializer>> source
+    )
+    {
+        public IReadOnlyDictionary<string, IReadOnlyDictionary<Type, ISerializer>> Source { get; } =
+            source;
+
+        public FrozenDictionary<Type, FeatureSerializer[]> ByType { get; } = Index(source);
+    }
+
+    private static FrozenDictionary<Type, FeatureSerializer[]> Index(
+        IReadOnlyDictionary<string, IReadOnlyDictionary<Type, ISerializer>> source
     ) =>
-        protocol
-            .FeatureSerializers.SelectMany(feature =>
+        source
+            .SelectMany(feature =>
                 feature.Value.Select(x =>
                     (Type: x.Key, Entry: new FeatureSerializer(feature.Key, x.Value))
                 )

@@ -22,6 +22,7 @@ using Turbo.Database.Entities.Permissions;
 using Turbo.Database.Entities.Pets;
 using Turbo.Database.Entities.Players;
 using Turbo.Database.Entities.Polls;
+using Turbo.Database.Entities.Protocol;
 using Turbo.Database.Entities.Quests;
 using Turbo.Database.Entities.Room;
 using Turbo.Database.Entities.Scheduling;
@@ -226,6 +227,7 @@ public class TurboDbContext(DbContextOptions<TurboDbContext> options)
     public DbSet<PlayerDiscordLinkEntity> PlayerDiscordLinks { get; init; }
     public DbSet<WebSessionEntity> WebSessions { get; init; }
     public DbSet<HotelSettingEntity> HotelSettings { get; init; }
+    public DbSet<PacketManifestEntity> PacketManifests { get; init; }
 
     public DbSet<PromoArticleEntity> PromoArticles { get; init; }
 

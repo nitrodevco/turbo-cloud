@@ -1,1284 +1,2316 @@
 namespace Turbo.Protocol;
 
+/// <summary>
+/// Every packet the server reads, by name. A name has no header of its own: the hotel's packet
+/// manifest gives it one (<see cref="PacketIdMap"/>).
+/// </summary>
 internal static class MessageEvent
 {
     #region Incoming
-    public const int AcceptFriendMessageEvent = 2830;
-    public const int AcceptQuestMessageEvent = 189;
-    public const int AcceptTradingMessageEvent = 1979;
-    public const int ActivateQuestMessageEvent = 151;
-    public const int AddAdminRightsToMemberMessageEvent = 469;
-    public const int AddFavouriteRoomMessageEvent = 337;
-    public const int AddItemsToTradeMessageEvent = 3076;
-    public const int AddItemToTradeMessageEvent = 567;
-    public const int AddJukeboxDiskMessageEvent = 2963;
-    public const int AddNftToTradeMessageEvent = 542;
-    public const int AddSpamWallPostItMessageEvent = 322;
-    public const int AddToCustomFilterMessageEvent = 60;
-    public const int AmbassadorAlertMessageEvent = 1971;
-    public const int AppealCfhMessageEvent = 1174;
-    public const int ApplySnapshotMessageEvent = 3898;
-    public const int ApproveAllMembershipRequestsMessageEvent = 1738;
-    public const int ApproveMembershipRequestMessageEvent = 3821;
-    public const int ApproveNameMessageEvent = 2620;
-    public const int AssignRightsMessageEvent = 2926;
-    public const int AvatarEffectActivatedMessageEvent = 2036;
-    public const int AvatarEffectSelectedMessageEvent = 2995;
-    public const int AvatarExpressionMessageEvent = 1415;
-    public const int BanUserWithDurationMessageEvent = 2689;
-    public const int BlockListInitMessageEvent = 898;
-    public const int BlockUserMessageEvent = 2093;
-    public const int BreedPetsMessageEvent = 1505;
-    public const int BuildersClubPlaceRoomItemMessageEvent = 2649;
-    public const int BuildersClubPlaceWallItemMessageEvent = 444;
-    public const int BuildersClubQueryFurniCountMessageEvent = 1001;
-    public const int BuyHabbiconCollectionMessageEvent = 1353;
-    public const int BuyHabbiconMessageEvent = 63;
-    public const int BuyMarketplaceOfferMessageEvent = 416;
-    public const int BuyMarketplaceTokensMessageEvent = 3195;
-    public const int BuyPrivateMarketplaceOfferMessageEvent = 7743;
-    public const int CallForHelpMessageEvent = 2005;
-    public const int CallForHelpFromForumMessageMessageEvent = 1272;
-    public const int CallForHelpFromForumThreadMessageEvent = 1327;
-    public const int CallForHelpFromIMMessageEvent = 2498;
-    public const int CallForHelpFromPhotoMessageEvent = 2359;
-    public const int CallForHelpFromSelfieMessageEvent = 2769;
-    public const int CancelAllMarketplaceOffersMessageEvent = 2578;
-    public const int CancelAllPrivateMarketplaceOffersMessageEvent = 7745;
-    public const int CancelEventMessageEvent = 1428;
-    public const int CancelMarketplaceOfferMessageEvent = 1884;
-    public const int CancelPetBreedingMessageEvent = 1409;
-    public const int CancelPrivateMarketplaceOfferMessageEvent = 7744;
-    public const int CancelQuestMessageEvent = 3306;
-    public const int CancelTypingMessageEvent = 3844;
-    public const int CanCreateRoomMessageEvent = 2540;
-    public const int ChangeEmailMessageEvent = 1556;
-    public const int ChangeMottoMessageEvent = 856;
-    public const int ChangePostureMessageEvent = 201;
-    public const int ChangeQueueMessageEvent = 2435;
-    public const int ChangeUserNameMessageEvent = 3447;
-    public const int ChangeUserNameInRoomMessageEvent = 2274;
-    public const int ChatMessageEvent = 2004;
-    public const int ChatReviewGuideDecidesOnOfferMessageEvent = 3114;
-    public const int ChatReviewGuideDetachedMessageEvent = 1113;
-    public const int ChatReviewGuideVoteMessageEvent = 2081;
-    public const int ChatReviewSessionCreateMessageEvent = 253;
-    public const int CheckUserNameMessageEvent = 1309;
-    public const int ClaimDailyTaskMessageEvent = 4101;
-    public const int ClaimHabbiconMessageEvent = 1212;
-    public const int ClaimNftClaimsMessageEvent = 3188;
-    public const int ClaimProductMessageEvent = 294;
-    public const int ClaimRewardTrackPrizeMessageEvent = 2885;
-    public const int ClearMarketplaceOwnHistoryMessageEvent = 870;
-    public const int ClickCharacterMessageEvent = 338;
-    public const int ClickFurniMessageEvent = 762;
-    public const int ClientHelloMessageEvent = 4000;
-    public const int CloseChestMessageEvent = 543;
-    public const int CloseIssueDefaultActionMessageEvent = 406;
-    public const int CloseIssuesMessageEvent = 2097;
-    public const int CloseTradingMessageEvent = 1760;
-    public const int CommandBotMessageEvent = 2924;
-    public const int CommunityGoalVoteMessageEvent = 2349;
-    public const int CompetitionRoomsSearchMessageEvent = 3241;
-    public const int CompleteDiffieHandshakeMessageEvent = 2239;
-    public const int CompostPlantMessageEvent = 365;
-    public const int ConfirmAcceptTradingMessageEvent = 246;
-    public const int ConfirmDeclineTradingMessageEvent = 1709;
-    public const int ConfirmPetBreedingMessageEvent = 3592;
-    public const int ControlYoutubeDisplayPlaybackMessageEvent = 2441;
-    public const int ConvertGlobalRoomIdMessageEvent = 473;
-    public const int CraftMessageEvent = 2209;
-    public const int CraftSecretMessageEvent = 3997;
-    public const int CreateFlatMessageEvent = 2470;
-    public const int CreateGuildMessageEvent = 3145;
-    public const int CreditFurniRedeemMessageEvent = 527;
-    public const int CreditVaultStatusMessageEvent = 332;
-    public const int CustomizeAvatarWithFurniMessageEvent = 3777;
-    public const int CustomizePetWithFurniMessageEvent = 1200;
-    public const int DanceMessageEvent = 3043;
-    public const int DeactivateGuildMessageEvent = 1587;
-    public const int DeclineFriendMessageEvent = 808;
-    public const int DefaultSanctionMessageEvent = 3229;
-    public const int DeleteFavouriteRoomMessageEvent = 3917;
-    public const int DeletePendingCallsForHelpMessageEvent = 556;
-    public const int DeleteRoomMessageEvent = 339;
-    public const int DeselectFavouriteHabboGroupMessageEvent = 2261;
-    public const int DiceOffMessageEvent = 1746;
-    public const int DisconnectMessageEvent = 1504;
-    public const int DropCarryItemMessageEvent = 2971;
-    public const int EditEventMessageEvent = 3371;
-    public const int EnterOneWayDoorMessageEvent = 1103;
-    public const int EventLogMessageEvent = 742;
-    public const int ExtendRentOrBuyoutFurniMessageEvent = 1477;
-    public const int ExtendRentOrBuyoutStripItemMessageEvent = 1862;
-    public const int FavoriteHabbiconMessageEvent = 1045;
-    public const int FindNewFriendsMessageEvent = 1227;
-    public const int FollowFriendMessageEvent = 1779;
-    public const int ForwardToACompetitionRoomMessageEvent = 2405;
-    public const int ForwardToARandomPromotedRoomMessageEvent = 2060;
-    public const int ForwardToASubmittableRoomMessageEvent = 1101;
-    public const int ForwardToRandomCompetitionRoomMessageEvent = 1232;
-    public const int ForwardToSomeRoomMessageEvent = 1938;
-    public const int FriendFurniConfirmLockMessageEvent = 1451;
-    public const int FriendListUpdateMessageEvent = 2461;
-    public const int FriendRequestQuestCompleteMessageEvent = 3533;
-    public const int Game2CheckGameDirectoryStatusMessageEvent = 1088;
-    public const int Game2ExitGameMessageEvent = 1347;
-    public const int Game2GameChatMessageEvent = 3856;
-    public const int Game2GetAccountGameStatusMessageEvent = 1717;
-    public const int Game2GetFriendsLeaderboardMessageEvent = 1472;
-    public const int Game2GetTotalGroupLeaderboardMessageEvent = 2603;
-    public const int Game2GetTotalLeaderboardMessageEvent = 3759;
-    public const int Game2GetWeeklyFriendsLeaderboardMessageEvent = 2445;
-    public const int Game2GetWeeklyGroupLeaderboardMessageEvent = 3278;
-    public const int Game2GetWeeklyLeaderboardMessageEvent = 2993;
-    public const int Game2LeaveGameMessageEvent = 2531;
-    public const int Game2LoadStageReadyMessageEvent = 482;
-    public const int Game2MakeSnowballMessageEvent = 3859;
-    public const int Game2PlayAgainMessageEvent = 2860;
-    public const int Game2QuickJoinGameMessageEvent = 2278;
-    public const int Game2RequestFullStatusUpdateMessageEvent = 1789;
-    public const int Game2SetUserMoveTargetMessageEvent = 1835;
-    public const int Game2StartSnowWarMessageEvent = 3103;
-    public const int Game2ThrowSnowballAtHumanMessageEvent = 3223;
-    public const int Game2ThrowSnowballAtPositionMessageEvent = 7;
-    public const int GetAchievementsMessageEvent = 3179;
-    public const int GetBadgeInfoMessageEvent = 1008;
-    public const int GetBadgeLeaderboardMessageEvent = 2599;
-    public const int GetBadgePointLimitsMessageEvent = 301;
-    public const int GetBadgesMessageEvent = 708;
-    public const int GetBannedUsersFromRoomMessageEvent = 2762;
-    public const int GetBonusRareInfoMessageEvent = 1652;
-    public const int GetBotCommandConfigurationDataMessageEvent = 1903;
-    public const int GetBotInventoryMessageEvent = 3441;
-    public const int GetBundleDiscountRulesetMessageEvent = 1475;
-    public const int GetCatalogIndexMessageEvent = 2144;
-    public const int GetCatalogPageMessageEvent = 3726;
-    public const int GetCatalogPageWithEarliestExpiryMessageEvent = 3440;
-    public const int GetCfhChatlogMessageEvent = 163;
-    public const int GetCfhMyReportStatusMessageEvent = 1182;
-    public const int GetClubGiftMessageEvent = 3615;
-    public const int GetClubOffersMessageEvent = 123;
-    public const int GetCollectibleMintableItemTypesMessageEvent = 1396;
-    public const int GetCollectibleMintingEnabledMessageEvent = 1878;
-    public const int GetCollectibleMintTokensMessageEvent = 917;
-    public const int GetCollectibleWalletAddressesMessageEvent = 3386;
-    public const int GetCollectorScoreMessageEvent = 92;
-    public const int GetCommunityGoalHallOfFameMessageEvent = 3743;
-    public const int GetCommunityGoalProgressMessageEvent = 1670;
-    public const int GetConcurrentUsersGoalProgressMessageEvent = 1942;
-    public const int GetConcurrentUsersRewardMessageEvent = 1732;
-    public const int GetCraftableProductsMessageEvent = 1596;
-    public const int GetCraftingRecipeMessageEvent = 455;
-    public const int GetCraftingRecipesAvailableMessageEvent = 3407;
-    public const int GetCreditsInfoMessageEvent = 2942;
-    public const int GetCurrentTimingCodeMessageEvent = 2563;
-    public const int GetCustomFilterMessageEvent = 516;
-    public const int GetCustomRoomFilterMessageEvent = 3611;
-    public const int GetDailyQuestMessageEvent = 1981;
-    public const int GetDailyTasksMessageEvent = 4100;
-    public const int GetDiscordPreferencesMessageEvent = 73;
-    public const int GetEmailStatusMessageEvent = 2617;
-    public const int GetExtendedProfileByNameMessageEvent = 2888;
-    public const int GetExtendedProfileMessageEvent = 3953;
-    public const int GetFlatControllersMessageEvent = 3798;
-    public const int GetForumsListMessageEvent = 3391;
-    public const int GetForumStatsMessageEvent = 2070;
-    public const int GetFriendRequestsMessageEvent = 214;
-    public const int GetFriendsWeeklyCompetitiveLeaderboardMessageEvent = 3470;
-    public const int GetFurnitureAliasesMessageEvent = 3459;
-    public const int GetGiftWrappingConfigurationMessageEvent = 1201;
-    public const int GetGuestRoomMessageEvent = 1954;
-    public const int GetGuideReportingStatusMessageEvent = 3396;
-    public const int GetGuildCreationInfoMessageEvent = 773;
-    public const int GetGuildEditInfoMessageEvent = 2155;
-    public const int GetGuildEditorDataMessageEvent = 3361;
-    public const int GetGuildFurniContextMenuInfoMessageEvent = 1533;
-    public const int GetGuildMembersMessageEvent = 1933;
-    public const int GetGuildMembershipsMessageEvent = 961;
-    public const int GetHabbiconInfoMessageEvent = 1886;
-    public const int GetHabbiconShopDataMessageEvent = 3539;
-    public const int GetHabboClubExtendOfferMessageEvent = 2864;
-    public const int GetHabboGroupBadgesMessageEvent = 982;
-    public const int GetHabboGroupDetailsMessageEvent = 340;
-    public const int GetHotLooksMessageEvent = 2770;
-    public const int GetIgnoredUsersMessageEvent = 2145;
-    public const int GetInterstitialMessageEvent = 2949;
-    public const int GetIsBadgeRequestFulfilledMessageEvent = 356;
-    public const int GetIsOfferGiftableMessageEvent = 2681;
-    public const int GetIsUserPartOfCompetitionMessageEvent = 3153;
-    public const int GetItemDataMessageEvent = 1372;
-    public const int GetJukeboxPlayListMessageEvent = 2939;
-    public const int GetLimitedOfferAppearingNextMessageEvent = 1204;
-    public const int GetMarketplaceCanMakeOfferMessageEvent = 10;
-    public const int GetMarketplaceConfigurationMessageEvent = 2796;
-    public const int GetMarketplaceItemStatsMessageEvent = 3897;
-    public const int GetMarketplaceOffersMessageEvent = 1957;
-    public const int GetMarketplaceOwnOffersMessageEvent = 2596;
-    public const int GetMemberGuildItemCountMessageEvent = 109;
-    public const int GetMessagesMessageEvent = 2937;
-    public const int GetMessengerHistoryMessageEvent = 2798;
-    public const int GetMintTokenOffersMessageEvent = 2337;
-    public const int GetModeratorRoomInfoMessageEvent = 3586;
-    public const int GetModeratorUserInfoMessageEvent = 619;
-    public const int GetMOTDMessageEvent = 569;
-    public const int GetMySanctionStatusMessageEvent = 1690;
-    public const int GetNextTargetedOfferMessageEvent = 2014;
-    public const int GetNftClaimsMessageEvent = 792;
-    public const int GetNftCollectionsMessageEvent = 530;
-    public const int GetNftCreditsMessageEvent = 636;
-    public const int GetNftStoreOffersMessageEvent = 3191;
-    public const int GetNftTradeInventoryMessageEvent = 970;
-    public const int GetNftTransferFeeMessageEvent = 2465;
-    public const int GetNowPlayingMessageEvent = 1824;
-    public const int GetOccupiedTilesMessageEvent = 2597;
-    public const int GetOfficialRoomsMessageEvent = 2843;
-    public const int GetOfficialSongIdMessageEvent = 1199;
-    public const int GetPendingCallsForHelpMessageEvent = 2259;
-    public const int GetPetCommandsMessageEvent = 2778;
-    public const int GetPetInfoMessageEvent = 781;
-    public const int GetPetInventoryMessageEvent = 3281;
-    public const int GetPetRetirementPriceMessageEvent = 7700;
-    public const int GetPopularRoomTagsMessageEvent = 3538;
-    public const int GetPrivateMarketplaceOffersReceivedMessageEvent = 7741;
-    public const int GetPrivateMarketplaceOffersSentMessageEvent = 7742;
-    public const int GetProductOfferMessageEvent = 2108;
-    public const int GetPromoArticlesMessageEvent = 2990;
-    public const int GetQuestsMessageEvent = 1093;
-    public const int GetQuizQuestionsMessageEvent = 3421;
-    public const int GetRaidProtectionSettingsMessageEvent = 206;
-    public const int GetRecyclerPrizesMessageEvent = 3066;
-    public const int GetRecyclerStatusMessageEvent = 850;
-    public const int GetRelationshipStatusInfoMessageEvent = 1872;
-    public const int GetRentOrBuyoutOfferMessageEvent = 3660;
-    public const int GetResolutionAchievementsMessageEvent = 3000;
-    public const int GetRoomAdPurchaseInfoMessageEvent = 1459;
-    public const int GetRoomChatlogMessageEvent = 2696;
-    public const int GetRoomEntryTileMessageEvent = 2735;
-    public const int GetRoomSettingsMessageEvent = 3860;
-    public const int GetRoomVisitsMessageEvent = 519;
-    public const int GetSeasonalCalendarDailyMessageEvent = 400;
-    public const int GetSeasonalQuestsOnlyMessageEvent = 3958;
-    public const int GetSecondsUntilMessageEvent = 1329;
-    public const int GetSelectedBadgesMessageEvent = 135;
-    public const int GetSelectedNftWardrobeOutfitMessageEvent = 1799;
-    public const int GetSellablePetPalettesMessageEvent = 3793;
-    public const int GetSilverMessageEvent = 341;
-    public const int GetSnowWarGameTokensOfferMessageEvent = 798;
-    public const int GetSongInfoMessageEvent = 1143;
-    public const int GetSoundMachinePlayListMessageEvent = 881;
-    public const int GetSoundSettingsMessageEvent = 2497;
-    public const int GetTalentTrackMessageEvent = 1914;
-    public const int GetTalentTrackLevelMessageEvent = 2241;
-    public const int GetThreadMessageEvent = 3008;
-    public const int GetThreadsMessageEvent = 1406;
-    public const int GetUnreadForumsCountMessageEvent = 2494;
-    public const int GetUserChatlogMessageEvent = 1520;
-    public const int GetUserEventCatsMessageEvent = 894;
-    public const int GetUserFlatCatsMessageEvent = 2426;
-    public const int GetUserGameAchievementsMessageEvent = 1334;
-    public const int GetUserNftChatStylesMessageEvent = 319;
-    public const int GetUserNftWardrobeMessageEvent = 276;
-    public const int GetUserSongDisksMessageEvent = 3342;
-    public const int GetWardrobeMessageEvent = 43;
-    public const int GetWeeklyCompetitiveLeaderboardMessageEvent = 1307;
-    public const int GetWeeklyGameRewardMessageEvent = 1097;
-    public const int GetWeeklyGameRewardWinnersMessageEvent = 323;
-    public const int GetYoutubeDisplayStatusMessageEvent = 2997;
-    public const int GiveSupplementToPetMessageEvent = 2904;
-    public const int GuideAdvertisementReadMessageEvent = 3626;
-    public const int GuideSessionCreateMessageEvent = 3323;
-    public const int GuideSessionFeedbackMessageEvent = 3600;
-    public const int GuideSessionGetRequesterRoomMessageEvent = 794;
-    public const int GuideSessionGuideDecidesMessageEvent = 836;
-    public const int GuideSessionInviteRequesterMessageEvent = 1599;
-    public const int GuideSessionIsTypingMessageEvent = 1145;
-    public const int GuideSessionMessageMessageEvent = 3959;
-    public const int GuideSessionOnDutyUpdateMessageEvent = 930;
-    public const int GuideSessionReportMessageEvent = 2487;
-    public const int GuideSessionRequesterCancelsMessageEvent = 439;
-    public const int GuideSessionResolvedMessageEvent = 2256;
-    public const int GuildBaseSearchMessageEvent = 2893;
-    public const int HabboSearchMessageEvent = 2792;
-    public const int HarvestPetMessageEvent = 3316;
-    public const int HasClaimedProductMessageEvent = 2907;
-    public const int IgnoreUserMessageEvent = 506;
-    public const int IncomeRewardClaimMessageEvent = 2295;
-    public const int IncomeRewardStatusMessageEvent = 767;
-    public const int InfoRetrieveMessageEvent = 2989;
-    public const int InitDiffieHandshakeMessageEvent = 2739;
-    public const int InterstitialShownMessageEvent = 3805;
-    public const int JoinHabboGroupMessageEvent = 2413;
-    public const int KickMemberMessageEvent = 576;
-    public const int KickUserMessageEvent = 1085;
-    public const int LagWarningReportMessageEvent = 174;
-    public const int LatencyPingReportMessageEvent = 2446;
-    public const int LatencyPingRequestMessageEvent = 2015;
-    public const int LetUserInMessageEvent = 1247;
-    public const int LockAllChestsMessageEvent = 2850;
-    public const int LookToMessageEvent = 2020;
-    public const int MakeOfferMessageEvent = 2742;
-    public const int MakePrivateMarketplaceOfferMessageEvent = 7740;
-    public const int MarkCatalogNewAdditionsPageOpenedMessageEvent = 266;
-    public const int MessengerInitMessageEvent = 595;
-    public const int MintItemMessageEvent = 2112;
-    public const int ModAlertMessageEvent = 932;
-    public const int ModBanMessageEvent = 221;
-    public const int ModerateMessageMessageEvent = 823;
-    public const int ModerateRoomMessageEvent = 787;
-    public const int ModerateThreadMessageEvent = 2314;
-    public const int ModeratorActionMessageEvent = 592;
-    public const int ModKickMessageEvent = 3873;
-    public const int ModMessageMessageEvent = 3358;
-    public const int ModMuteMessageEvent = 3067;
-    public const int ModToolPreferencesMessageEvent = 187;
-    public const int ModToolSanctionMessageEvent = 3792;
-    public const int ModTradingLockMessageEvent = 3450;
-    public const int MountPetMessageEvent = 2434;
-    public const int MoveAvatarMessageEvent = 384;
-    public const int MoveEntityInFlatMessageEvent = 273;
-    public const int MoveObjectMessageEvent = 1936;
-    public const int MovePetMessageEvent = 1079;
-    public const int MoveWallItemMessageEvent = 1404;
-    public const int MuteAllInRoomMessageEvent = 1014;
-    public const int MuteUserMessageEvent = 1207;
-    public const int MyFavouriteRoomsSearchMessageEvent = 2001;
-    public const int MyFrequentRoomHistorySearchMessageEvent = 1048;
-    public const int MyFriendsRoomsSearchMessageEvent = 3655;
-    public const int MyGuildBasesSearchMessageEvent = 750;
-    public const int MyRecommendedRoomsMessageEvent = 1108;
-    public const int MyRoomHistorySearchMessageEvent = 209;
-    public const int MyRoomRightsSearchMessageEvent = 2878;
-    public const int MyRoomsSearchMessageEvent = 1240;
-    public const int MysteryBoxWaitingCanceledMessageEvent = 1762;
-    public const int NavigatorAddCollapsedCategoryMessageEvent = 1165;
-    public const int NavigatorAddSavedSearchMessageEvent = 2914;
-    public const int NavigatorDeleteSavedSearchMessageEvent = 2490;
-    public const int NavigatorRemoveCollapsedCategoryMessageEvent = 448;
-    public const int NavigatorSetSearchCodeViewModeMessageEvent = 2566;
-    public const int NewNavigatorInitMessageEvent = 1793;
-    public const int NewNavigatorSearchMessageEvent = 2121;
-    public const int NewUserExperienceGetGiftsMessageEvent = 1147;
-    public const int NewUserExperienceScriptProceedMessageEvent = 2246;
-    public const int NftCollectiblesClaimBonusItemMessageEvent = 3918;
-    public const int NftCollectiblesClaimRewardItemMessageEvent = 3249;
-    public const int NftStorePurchaseMessageEvent = 2041;
-    public const int NftTransferAssetsMessageEvent = 3340;
-    public const int OpenCampaignCalendarDoorAsStaffMessageEvent = 1224;
-    public const int OpenCampaignCalendarDoorMessageEvent = 3973;
-    public const int OpenChestAndGetContentsMessageEvent = 167;
-    public const int OpenMessageEvent = 2019;
-    public const int OpenFlatConnectionMessageEvent = 3031;
-    public const int OpenMysteryTrophyMessageEvent = 815;
-    public const int OpenPetPackageMessageEvent = 3487;
-    public const int OpenQuestTrackerMessageEvent = 2414;
-    public const int OpenTradingMessageEvent = 3851;
-    public const int PassCarryItemMessageEvent = 1742;
-    public const int PassCarryItemToPetMessageEvent = 3465;
-    public const int PeerUsersClassificationMessageEvent = 695;
-    public const int PerformanceLogMessageEvent = 3843;
-    public const int PetSelectedMessageEvent = 1497;
-    public const int PhotoCompetitionMessageEvent = 3216;
-    public const int PickIssuesMessageEvent = 3087;
-    public const int PickUpAllItemsFromRoomMessageEvent = 7721;
-    public const int PickupObjectMessageEvent = 913;
-    public const int PlaceBotMessageEvent = 853;
-    public const int PlaceObjectMessageEvent = 575;
-    public const int PlacePetMessageEvent = 3689;
-    public const int PlacePostItMessageEvent = 971;
-    public const int PollAnswerMessageEvent = 2753;
-    public const int PollRejectMessageEvent = 1339;
-    public const int PollStartMessageEvent = 3286;
-    public const int PongMessageEvent = 2858;
-    public const int PopularRoomsSearchMessageEvent = 3946;
-    public const int PostMessageMessageEvent = 3212;
-    public const int PostQuizAnswersMessageEvent = 562;
-    public const int PresentOpenMessageEvent = 3102;
-    public const int ProgressTreasureHuntMessageEvent = 19;
-    public const int PublishPhotoMessageEvent = 1585;
-    public const int PurchaseBasicMembershipExtensionMessageEvent = 931;
-    public const int PurchaseFromCatalogAsGiftMessageEvent = 3684;
-    public const int PurchaseFromCatalogMessageEvent = 900;
-    public const int PurchaseMintTokenMessageEvent = 2130;
-    public const int PurchaseNameChangeMessageEvent = 7732;
-    public const int PurchasePhotoMessageEvent = 904;
-    public const int PurchaseRewardTrackPremiumMessageEvent = 2717;
-    public const int PurchaseRoomAdMessageEvent = 1676;
-    public const int PurchaseSnowWarGameTokensOfferMessageEvent = 1858;
-    public const int PurchaseTargetedOfferMessageEvent = 3679;
-    public const int PurchaseVipMembershipExtensionMessageEvent = 628;
-    public const int QuitMessageEvent = 3929;
-    public const int RateFlatMessageEvent = 1617;
-    public const int RecolorFurnitureMessageEvent = 7200;
-    public const int RecycleItemsMessageEvent = 2026;
-    public const int RedeemMarketplaceOfferCreditsMessageEvent = 1296;
-    public const int RedeemVoucherMessageEvent = 547;
-    public const int RejectMembershipRequestMessageEvent = 3446;
-    public const int RejectQuestMessageEvent = 3787;
-    public const int ReleaseIssuesMessageEvent = 78;
-    public const int ReleaseReservedNameMessageEvent = 7731;
-    public const int RelinkTeleportMessageEvent = 7710;
-    public const int RemoveAdminRightsFromMemberMessageEvent = 2208;
-    public const int RemoveAllRightsMessageEvent = 1713;
-    public const int RemoveBotFromFlatMessageEvent = 1734;
-    public const int RemoveFriendMessageEvent = 153;
-    public const int RemoveFromCustomFilterMessageEvent = 2310;
-    public const int RemoveItemMessageEvent = 399;
-    public const int RemoveItemFromTradeMessageEvent = 3784;
-    public const int RemoveJukeboxDiskMessageEvent = 2737;
-    public const int RemoveNftFromTradeMessageEvent = 1691;
-    public const int RemoveOwnRoomRightsRoomMessageEvent = 3443;
-    public const int RemovePetFromFlatMessageEvent = 670;
-    public const int RemoveRightsMessageEvent = 1998;
-    public const int RemoveSaddleFromPetMessageEvent = 2732;
-    public const int RenamePetMessageEvent = 7702;
-    public const int RenderRoomMessageEvent = 754;
-    public const int RenderRoomThumbnailMessageEvent = 540;
-    public const int RentableSpaceCancelRentMessageEvent = 3437;
-    public const int RentableSpaceRentMessageEvent = 3791;
-    public const int RentableSpaceStatusMessageEvent = 1718;
-    public const int ReplenishRespectMessageEvent = 2840;
-    public const int RequestABadgeMessageEvent = 918;
-    public const int RequestCameraConfigurationMessageEvent = 3483;
-    public const int RequestFriendMessageEvent = 3498;
-    public const int RequestFurniByRoomMessageEvent = 7720;
-    public const int RequestFurniInventoryMessageEvent = 281;
-    public const int RequestFurniInventoryWhenNotInRoomMessageEvent = 3943;
-    public const int RequestRoomPropertySetMessageEvent = 3645;
-    public const int ResetPhoneNumberStateMessageEvent = 2983;
-    public const int ResetUnseenItemIdsMessageEvent = 2444;
-    public const int ResetUnseenItemsMessageEvent = 2723;
-    public const int RespectPetMessageEvent = 3757;
-    public const int RespectUserMessageEvent = 117;
-    public const int RetirePetMessageEvent = 7701;
-    public const int RoomAdEventTabAdClickedMessageEvent = 2463;
-    public const int RoomAdEventTabViewedMessageEvent = 33;
-    public const int RoomAdPurchaseInitiatedMessageEvent = 1571;
-    public const int RoomAdSearchMessageEvent = 3059;
-    public const int RoomCompetitionInitMessageEvent = 3922;
-    public const int RoomDimmerChangeStateMessageEvent = 3940;
-    public const int RoomDimmerGetPresetsMessageEvent = 2381;
-    public const int RoomDimmerSavePresetMessageEvent = 1338;
-    public const int RoomNetworkOpenConnectionMessageEvent = 2279;
-    public const int RoomsWhereMyFriendsAreSearchMessageEvent = 1069;
-    public const int RoomsWithHighestScoreSearchMessageEvent = 1715;
-    public const int RoomTextSearchMessageEvent = 3812;
-    public const int RoomUsersClassificationMessageEvent = 2084;
-    public const int SaveRaidProtectionSettingsMessageEvent = 2687;
-    public const int SaveRoomSettingsMessageEvent = 3752;
-    public const int SaveUserNftWardrobeMessageEvent = 3634;
-    public const int SaveWardrobeOutfitMessageEvent = 2944;
-    public const int ScrGetKickbackInfoMessageEvent = 1568;
-    public const int ScrGetUserInfoMessageEvent = 1545;
-    public const int SelectClubGiftMessageEvent = 3952;
-    public const int SelectFavouriteHabboGroupMessageEvent = 2801;
-    public const int SelectInitialRoomMessageEvent = 3478;
-    public const int SelfDonateItemMessageEvent = 3579;
-    public const int SendHabbiconMessageEvent = 300;
-    public const int SendMsgMessageEvent = 2203;
-    public const int SendRoomInviteMessageEvent = 806;
-    public const int SetActivatedBadgesMessageEvent = 2838;
-    public const int SetAdjacentCustomStackingHeightMessageEvent = 1643;
-    public const int SetAreaHideDataMessageEvent = 1749;
-    public const int SetChatPreferencesMessageEvent = 2009;
-    public const int SetChatStylePreferenceMessageEvent = 1634;
-    public const int SetChestNotificationPreferencesMessageEvent = 1524;
-    public const int SetChestOptionsMessageEvent = 1997;
-    public const int SetChestPreferencesMessageEvent = 3017;
-    public const int SetClothingChangeDataMessageEvent = 2006;
-    public const int SetCustomStackingHeightMessageEvent = 2882;
-    public const int SetFurnitureLabelDataMessageEvent = 7502;
-    public const int SetFurnitureLabelSettingsMessageEvent = 7503;
-    public const int SynchronizeSharedAddonsMessageEvent = 7620;
-    public const int SetDiscordPreferencesMessageEvent = 452;
-    public const int SetIgnoreRoomInvitesMessageEvent = 1322;
-    public const int SetItemDataMessageEvent = 3432;
-    public const int SetMannequinFigureMessageEvent = 1420;
-    public const int SetMannequinNameMessageEvent = 2117;
-    public const int SetNewNavigatorWindowPreferencesMessageEvent = 1259;
-    public const int SetObjectDataMessageEvent = 1262;
-    public const int SetOnlineIndicatorPreferenceMessageEvent = 2929;
-    public const int SetPhoneNumberVerificationStatusMessageEvent = 3651;
-    public const int SetRandomStateMessageEvent = 1355;
-    public const int SetRelationshipStatusMessageEvent = 1739;
-    public const int SetRoomBackgroundColorDataMessageEvent = 1412;
-    public const int SetRoomCameraPreferencesMessageEvent = 805;
-    public const int SetRoomSessionTagsMessageEvent = 94;
-    public const int SetSoundSettingsMessageEvent = 3594;
-    public const int SetTargetedOfferStateMessageEvent = 1027;
-    public const int SetUIFlagsMessageEvent = 2320;
-    public const int SetYoutubeDisplayPlaylistMessageEvent = 1761;
-    public const int ShopTargetedOfferViewedMessageEvent = 3865;
-    public const int ShoutMessageEvent = 3841;
-    public const int SignMessageEvent = 1770;
-    public const int SilverFeeMessageEvent = 488;
-    public const int SpinWheelOfFortuneMessageEvent = 2626;
-    public const int SSOTicketMessageEvent = 2154;
-    public const int StartAddingToChestMessageEvent = 1411;
-    public const int StartCampaignMessageEvent = 1423;
-    public const int StartTypingMessageEvent = 1070;
-    public const int SubmitRoomToCompetitionMessageEvent = 2870;
-    public const int ThrowDiceMessageEvent = 1935;
-    public const int TogglePetBreedingPermissionMessageEvent = 375;
-    public const int TogglePetRidingPermissionMessageEvent = 3341;
-    public const int ToggleStaffPickMessageEvent = 1675;
-    public const int TriggerHabbiconMessageEvent = 1358;
-    public const int TryPhoneNumberMessageEvent = 3079;
-    public const int TurnToMessageEvent = 7750;
-    public const int UnacceptTradingMessageEvent = 1324;
-    public const int UnbanUserFromRoomMessageEvent = 3989;
-    public const int UnblockGroupMemberMessageEvent = 2564;
-    public const int UnblockUserMessageEvent = 1509;
-    public const int UnfavoriteHabbiconMessageEvent = 3406;
-    public const int UnignoreUserMessageEvent = 237;
-    public const int UniqueIDMessageEvent = 285;
-    public const int UnknownOutgoing_129MessageEvent = 255;
-    public const int UnknownOutgoing_41HMessageEvent = 3624;
-    public const int UnknownOutgoing_423MessageEvent = 451;
-    public const int UnknownOutgoing_4mMessageEvent = 308;
-    public const int UnknownOutgoing_51LMessageEvent = 2730;
-    public const int UnknownOutgoing_92yMessageEvent = 3415;
-    public const int UnknownOutgoing_cFMessageEvent = 3662;
-    public const int UnknownOutgoing_cLMessageEvent = 761;
-    public const int UnknownOutgoing_HMMessageEvent = 1193;
-    public const int UnknownOutgoing_I1OMessageEvent = 3310;
-    public const int UnknownOutgoing_K2HMessageEvent = 466;
-    public const int UnknownOutgoing_KdMessageEvent = 3291;
-    public const int UnknownOutgoing_S1aMessageEvent = 2562;
-    public const int UnknownOutgoing_S8MessageEvent = 2609;
-    public const int UnknownOutgoing_v1TMessageEvent = 3988;
-    public const int UnknownOutgoing_vmMessageEvent = 346;
-    public const int UnknownOutgoing_wEMessageEvent = 3947;
-    public const int UnknownOutgoing_Y1EMessageEvent = 2063;
-    public const int UnmuteUserMessageEvent = 3297;
-    public const int UpdateActionMessageEvent = 959;
-    public const int UpdateAddonMessageEvent = 821;
-    public const int UpdateConditionMessageEvent = 2469;
-    public const int UpdateFigureDataMessageEvent = 2325;
-    public const int UpdateFloorPropertiesMessageEvent = 234;
-    public const int UpdateForumReadMarkerMessageEvent = 623;
-    public const int UpdateForumSettingsMessageEvent = 3280;
-    public const int UpdateGuildBadgeMessageEvent = 1597;
-    public const int UpdateGuildColorsMessageEvent = 583;
-    public const int UpdateGuildIdentityMessageEvent = 3631;
-    public const int UpdateGuildSettingsMessageEvent = 2300;
-    public const int UpdateHomeRoomMessageEvent = 2148;
-    public const int UpdateRoomCategoryAndTradeSettingsMessageEvent = 1703;
-    public const int UpdateRoomFilterMessageEvent = 2784;
-    public const int UpdateSelectorMessageEvent = 125;
-    public const int UpdateThreadMessageEvent = 1748;
-    public const int UpdateTriggerMessageEvent = 2424;
-    public const int UpdateVariableMessageEvent = 3753;
-    public const int UpgradeChestMessageEvent = 3325;
-    public const int UseFurnitureMessageEvent = 687;
-    public const int UseWallItemMessageEvent = 1255;
-    public const int VerifyCodeMessageEvent = 104;
-    public const int VersionCheckMessageEvent = 2637;
-    public const int VisitUserMessageEvent = 3284;
-    public const int VariableLeaderboardReplaceSubscriptionMessageEvent = 7550;
-    public const int VoteForRoomMessageEvent = 2329;
-    public const int WhisperMessageEvent = 4;
-    public const int WiredClearErrorLogsMessageEvent = 3760;
-    public const int WiredClickUserMessageEvent = 1649;
-    public const int WiredDeleteAllVariableHoldersMessageEvent = 1797;
-    public const int WiredGenerateWebApiKeyMessageEvent = 2819;
-    public const int WiredGetAllVariableHoldersMessageEvent = 1614;
-    public const int WiredGetAllVariablesDiffsMessageEvent = 2623;
-    public const int WiredGetAllVariablesHashMessageEvent = 1013;
-    public const int WiredGetErrorLogsMessageEvent = 712;
-    public const int WiredGetRoomLogsMessageEvent = 1178;
-    public const int WiredGetRoomSettingsMessageEvent = 1357;
-    public const int WiredGetRoomStatsMessageEvent = 3141;
-    public const int WiredGetUserPermanentVariablesMessageEvent = 2669;
-    public const int WiredGetVariableOwnersPageMessageEvent = 2818;
-    public const int WiredGetVariablesForObjectMessageEvent = 3737;
-    public const int WiredLinkCreateNetworkMessageEvent = 3220;
-    public const int WiredLinkDeleteNetworkMessageEvent = 2355;
-    public const int WiredLinkGetConfigurationMessageEvent = 1176;
-    public const int WiredLinkGetConnectionsMessageEvent = 2950;
-    public const int WiredLinkRenameNetworkMessageEvent = 1669;
-    public const int WiredLinkSaveConfigurationMessageEvent = 9;
-    public const int WiredOpenContractMessageEvent = 3514;
-    public const int WiredSetObjectVariableValueMessageEvent = 611;
-    public const int WiredSetPreferencesMessageEvent = 2856;
-    public const int WiredSetRoomSettingsMessageEvent = 582;
-    public const int WiredSetUserPermanentVariableMessageEvent = 12;
-    public const int WiredTradeAddDeleteItemsMessageEvent = 1870;
-    public const int WiredTradeCancelMessageEvent = 2386;
-    public const int WiredTradeConfirmMessageEvent = 2945;
-    public const int WiredTransactionGetChestLogsMessageEvent = 1899;
-    public const int WiredTransactionGetLogDetailsMessageEvent = 2804;
-    public const int WiredTransactionGetRoomLogsMessageEvent = 1389;
-    public const int WiredUpdateContractMessageEvent = 3313;
-    public const int WiredUpdateRoomMessageEvent = 2030;
-    public const int WithdrawAllFromChestMessageEvent = 3058;
-    public const int WithdrawCoinsFromChestMessageEvent = 335;
-    public const int WithdrawCreditVaultMessageEvent = 2526;
-    public const int WithdrawItemsFromChestMessageEvent = 369;
+    public const string AcceptFriendMessageEvent = nameof(AcceptFriendMessageEvent);
+    public const string AcceptQuestMessageEvent = nameof(AcceptQuestMessageEvent);
+    public const string AcceptTradingMessageEvent = nameof(AcceptTradingMessageEvent);
+    public const string ActivateQuestMessageEvent = nameof(ActivateQuestMessageEvent);
+    public const string AddAdminRightsToMemberMessageEvent = nameof(
+        AddAdminRightsToMemberMessageEvent
+    );
+    public const string AddFavouriteRoomMessageEvent = nameof(AddFavouriteRoomMessageEvent);
+    public const string AddItemsToTradeMessageEvent = nameof(AddItemsToTradeMessageEvent);
+    public const string AddItemToTradeMessageEvent = nameof(AddItemToTradeMessageEvent);
+    public const string AddJukeboxDiskMessageEvent = nameof(AddJukeboxDiskMessageEvent);
+    public const string AddNftToTradeMessageEvent = nameof(AddNftToTradeMessageEvent);
+    public const string AddSpamWallPostItMessageEvent = nameof(AddSpamWallPostItMessageEvent);
+    public const string AddToCustomFilterMessageEvent = nameof(AddToCustomFilterMessageEvent);
+    public const string AmbassadorAlertMessageEvent = nameof(AmbassadorAlertMessageEvent);
+    public const string AppealCfhMessageEvent = nameof(AppealCfhMessageEvent);
+    public const string ApplySnapshotMessageEvent = nameof(ApplySnapshotMessageEvent);
+    public const string ApproveAllMembershipRequestsMessageEvent = nameof(
+        ApproveAllMembershipRequestsMessageEvent
+    );
+    public const string ApproveMembershipRequestMessageEvent = nameof(
+        ApproveMembershipRequestMessageEvent
+    );
+    public const string ApproveNameMessageEvent = nameof(ApproveNameMessageEvent);
+    public const string AssignRightsMessageEvent = nameof(AssignRightsMessageEvent);
+    public const string AvatarEffectActivatedMessageEvent = nameof(
+        AvatarEffectActivatedMessageEvent
+    );
+    public const string AvatarEffectSelectedMessageEvent = nameof(AvatarEffectSelectedMessageEvent);
+    public const string AvatarExpressionMessageEvent = nameof(AvatarExpressionMessageEvent);
+    public const string BanUserWithDurationMessageEvent = nameof(BanUserWithDurationMessageEvent);
+    public const string BlockListInitMessageEvent = nameof(BlockListInitMessageEvent);
+    public const string BlockUserMessageEvent = nameof(BlockUserMessageEvent);
+    public const string BreedPetsMessageEvent = nameof(BreedPetsMessageEvent);
+    public const string BuildersClubPlaceRoomItemMessageEvent = nameof(
+        BuildersClubPlaceRoomItemMessageEvent
+    );
+    public const string BuildersClubPlaceWallItemMessageEvent = nameof(
+        BuildersClubPlaceWallItemMessageEvent
+    );
+    public const string BuildersClubQueryFurniCountMessageEvent = nameof(
+        BuildersClubQueryFurniCountMessageEvent
+    );
+    public const string BuyHabbiconCollectionMessageEvent = nameof(
+        BuyHabbiconCollectionMessageEvent
+    );
+    public const string BuyHabbiconMessageEvent = nameof(BuyHabbiconMessageEvent);
+    public const string BuyMarketplaceOfferMessageEvent = nameof(BuyMarketplaceOfferMessageEvent);
+    public const string BuyMarketplaceTokensMessageEvent = nameof(BuyMarketplaceTokensMessageEvent);
+    public const string BuyPrivateMarketplaceOfferMessageEvent = nameof(
+        BuyPrivateMarketplaceOfferMessageEvent
+    );
+    public const string CallForHelpMessageEvent = nameof(CallForHelpMessageEvent);
+    public const string CallForHelpFromForumMessageMessageEvent = nameof(
+        CallForHelpFromForumMessageMessageEvent
+    );
+    public const string CallForHelpFromForumThreadMessageEvent = nameof(
+        CallForHelpFromForumThreadMessageEvent
+    );
+    public const string CallForHelpFromIMMessageEvent = nameof(CallForHelpFromIMMessageEvent);
+    public const string CallForHelpFromPhotoMessageEvent = nameof(CallForHelpFromPhotoMessageEvent);
+    public const string CallForHelpFromSelfieMessageEvent = nameof(
+        CallForHelpFromSelfieMessageEvent
+    );
+    public const string CancelAllMarketplaceOffersMessageEvent = nameof(
+        CancelAllMarketplaceOffersMessageEvent
+    );
+    public const string CancelAllPrivateMarketplaceOffersMessageEvent = nameof(
+        CancelAllPrivateMarketplaceOffersMessageEvent
+    );
+    public const string CancelEventMessageEvent = nameof(CancelEventMessageEvent);
+    public const string CancelMarketplaceOfferMessageEvent = nameof(
+        CancelMarketplaceOfferMessageEvent
+    );
+    public const string CancelPetBreedingMessageEvent = nameof(CancelPetBreedingMessageEvent);
+    public const string CancelPrivateMarketplaceOfferMessageEvent = nameof(
+        CancelPrivateMarketplaceOfferMessageEvent
+    );
+    public const string CancelQuestMessageEvent = nameof(CancelQuestMessageEvent);
+    public const string CancelTypingMessageEvent = nameof(CancelTypingMessageEvent);
+    public const string CanCreateRoomMessageEvent = nameof(CanCreateRoomMessageEvent);
+    public const string ChangeEmailMessageEvent = nameof(ChangeEmailMessageEvent);
+    public const string ChangeMottoMessageEvent = nameof(ChangeMottoMessageEvent);
+    public const string ChangePostureMessageEvent = nameof(ChangePostureMessageEvent);
+    public const string ChangeQueueMessageEvent = nameof(ChangeQueueMessageEvent);
+    public const string ChangeUserNameMessageEvent = nameof(ChangeUserNameMessageEvent);
+    public const string ChangeUserNameInRoomMessageEvent = nameof(ChangeUserNameInRoomMessageEvent);
+    public const string ChatMessageEvent = nameof(ChatMessageEvent);
+    public const string ChatReviewGuideDecidesOnOfferMessageEvent = nameof(
+        ChatReviewGuideDecidesOnOfferMessageEvent
+    );
+    public const string ChatReviewGuideDetachedMessageEvent = nameof(
+        ChatReviewGuideDetachedMessageEvent
+    );
+    public const string ChatReviewGuideVoteMessageEvent = nameof(ChatReviewGuideVoteMessageEvent);
+    public const string ChatReviewSessionCreateMessageEvent = nameof(
+        ChatReviewSessionCreateMessageEvent
+    );
+    public const string CheckUserNameMessageEvent = nameof(CheckUserNameMessageEvent);
+    public const string ClaimDailyTaskMessageEvent = nameof(ClaimDailyTaskMessageEvent);
+    public const string ClaimHabbiconMessageEvent = nameof(ClaimHabbiconMessageEvent);
+    public const string ClaimNftClaimsMessageEvent = nameof(ClaimNftClaimsMessageEvent);
+    public const string ClaimProductMessageEvent = nameof(ClaimProductMessageEvent);
+    public const string ClaimRewardTrackPrizeMessageEvent = nameof(
+        ClaimRewardTrackPrizeMessageEvent
+    );
+    public const string ClearMarketplaceOwnHistoryMessageEvent = nameof(
+        ClearMarketplaceOwnHistoryMessageEvent
+    );
+    public const string ClickCharacterMessageEvent = nameof(ClickCharacterMessageEvent);
+    public const string ClickFurniMessageEvent = nameof(ClickFurniMessageEvent);
+    public const string ClientHelloMessageEvent = nameof(ClientHelloMessageEvent);
+    public const string CloseChestMessageEvent = nameof(CloseChestMessageEvent);
+    public const string CloseIssueDefaultActionMessageEvent = nameof(
+        CloseIssueDefaultActionMessageEvent
+    );
+    public const string CloseIssuesMessageEvent = nameof(CloseIssuesMessageEvent);
+    public const string CloseTradingMessageEvent = nameof(CloseTradingMessageEvent);
+    public const string CommandBotMessageEvent = nameof(CommandBotMessageEvent);
+    public const string CommunityGoalVoteMessageEvent = nameof(CommunityGoalVoteMessageEvent);
+    public const string CompetitionRoomsSearchMessageEvent = nameof(
+        CompetitionRoomsSearchMessageEvent
+    );
+    public const string CompleteDiffieHandshakeMessageEvent = nameof(
+        CompleteDiffieHandshakeMessageEvent
+    );
+    public const string CompostPlantMessageEvent = nameof(CompostPlantMessageEvent);
+    public const string ConfirmAcceptTradingMessageEvent = nameof(ConfirmAcceptTradingMessageEvent);
+    public const string ConfirmDeclineTradingMessageEvent = nameof(
+        ConfirmDeclineTradingMessageEvent
+    );
+    public const string ConfirmPetBreedingMessageEvent = nameof(ConfirmPetBreedingMessageEvent);
+    public const string ControlYoutubeDisplayPlaybackMessageEvent = nameof(
+        ControlYoutubeDisplayPlaybackMessageEvent
+    );
+    public const string ConvertGlobalRoomIdMessageEvent = nameof(ConvertGlobalRoomIdMessageEvent);
+    public const string CraftMessageEvent = nameof(CraftMessageEvent);
+    public const string CraftSecretMessageEvent = nameof(CraftSecretMessageEvent);
+    public const string CreateFlatMessageEvent = nameof(CreateFlatMessageEvent);
+    public const string CreateGuildMessageEvent = nameof(CreateGuildMessageEvent);
+    public const string CreditFurniRedeemMessageEvent = nameof(CreditFurniRedeemMessageEvent);
+    public const string CreditVaultStatusMessageEvent = nameof(CreditVaultStatusMessageEvent);
+    public const string CustomizeAvatarWithFurniMessageEvent = nameof(
+        CustomizeAvatarWithFurniMessageEvent
+    );
+    public const string CustomizePetWithFurniMessageEvent = nameof(
+        CustomizePetWithFurniMessageEvent
+    );
+    public const string DanceMessageEvent = nameof(DanceMessageEvent);
+    public const string DeactivateGuildMessageEvent = nameof(DeactivateGuildMessageEvent);
+    public const string DeclineFriendMessageEvent = nameof(DeclineFriendMessageEvent);
+    public const string DefaultSanctionMessageEvent = nameof(DefaultSanctionMessageEvent);
+    public const string DeleteFavouriteRoomMessageEvent = nameof(DeleteFavouriteRoomMessageEvent);
+    public const string DeletePendingCallsForHelpMessageEvent = nameof(
+        DeletePendingCallsForHelpMessageEvent
+    );
+    public const string DeleteRoomMessageEvent = nameof(DeleteRoomMessageEvent);
+    public const string DeselectFavouriteHabboGroupMessageEvent = nameof(
+        DeselectFavouriteHabboGroupMessageEvent
+    );
+    public const string DiceOffMessageEvent = nameof(DiceOffMessageEvent);
+    public const string DisconnectMessageEvent = nameof(DisconnectMessageEvent);
+    public const string DropCarryItemMessageEvent = nameof(DropCarryItemMessageEvent);
+    public const string EditEventMessageEvent = nameof(EditEventMessageEvent);
+    public const string EnterOneWayDoorMessageEvent = nameof(EnterOneWayDoorMessageEvent);
+    public const string EventLogMessageEvent = nameof(EventLogMessageEvent);
+    public const string ExtendRentOrBuyoutFurniMessageEvent = nameof(
+        ExtendRentOrBuyoutFurniMessageEvent
+    );
+    public const string ExtendRentOrBuyoutStripItemMessageEvent = nameof(
+        ExtendRentOrBuyoutStripItemMessageEvent
+    );
+    public const string FavoriteHabbiconMessageEvent = nameof(FavoriteHabbiconMessageEvent);
+    public const string FindNewFriendsMessageEvent = nameof(FindNewFriendsMessageEvent);
+    public const string FollowFriendMessageEvent = nameof(FollowFriendMessageEvent);
+    public const string ForwardToACompetitionRoomMessageEvent = nameof(
+        ForwardToACompetitionRoomMessageEvent
+    );
+    public const string ForwardToARandomPromotedRoomMessageEvent = nameof(
+        ForwardToARandomPromotedRoomMessageEvent
+    );
+    public const string ForwardToASubmittableRoomMessageEvent = nameof(
+        ForwardToASubmittableRoomMessageEvent
+    );
+    public const string ForwardToRandomCompetitionRoomMessageEvent = nameof(
+        ForwardToRandomCompetitionRoomMessageEvent
+    );
+    public const string ForwardToSomeRoomMessageEvent = nameof(ForwardToSomeRoomMessageEvent);
+    public const string FriendFurniConfirmLockMessageEvent = nameof(
+        FriendFurniConfirmLockMessageEvent
+    );
+    public const string FriendListUpdateMessageEvent = nameof(FriendListUpdateMessageEvent);
+    public const string FriendRequestQuestCompleteMessageEvent = nameof(
+        FriendRequestQuestCompleteMessageEvent
+    );
+    public const string Game2CheckGameDirectoryStatusMessageEvent = nameof(
+        Game2CheckGameDirectoryStatusMessageEvent
+    );
+    public const string Game2ExitGameMessageEvent = nameof(Game2ExitGameMessageEvent);
+    public const string Game2GameChatMessageEvent = nameof(Game2GameChatMessageEvent);
+    public const string Game2GetAccountGameStatusMessageEvent = nameof(
+        Game2GetAccountGameStatusMessageEvent
+    );
+    public const string Game2GetFriendsLeaderboardMessageEvent = nameof(
+        Game2GetFriendsLeaderboardMessageEvent
+    );
+    public const string Game2GetTotalGroupLeaderboardMessageEvent = nameof(
+        Game2GetTotalGroupLeaderboardMessageEvent
+    );
+    public const string Game2GetTotalLeaderboardMessageEvent = nameof(
+        Game2GetTotalLeaderboardMessageEvent
+    );
+    public const string Game2GetWeeklyFriendsLeaderboardMessageEvent = nameof(
+        Game2GetWeeklyFriendsLeaderboardMessageEvent
+    );
+    public const string Game2GetWeeklyGroupLeaderboardMessageEvent = nameof(
+        Game2GetWeeklyGroupLeaderboardMessageEvent
+    );
+    public const string Game2GetWeeklyLeaderboardMessageEvent = nameof(
+        Game2GetWeeklyLeaderboardMessageEvent
+    );
+    public const string Game2LeaveGameMessageEvent = nameof(Game2LeaveGameMessageEvent);
+    public const string Game2LoadStageReadyMessageEvent = nameof(Game2LoadStageReadyMessageEvent);
+    public const string Game2MakeSnowballMessageEvent = nameof(Game2MakeSnowballMessageEvent);
+    public const string Game2PlayAgainMessageEvent = nameof(Game2PlayAgainMessageEvent);
+    public const string Game2QuickJoinGameMessageEvent = nameof(Game2QuickJoinGameMessageEvent);
+    public const string Game2RequestFullStatusUpdateMessageEvent = nameof(
+        Game2RequestFullStatusUpdateMessageEvent
+    );
+    public const string Game2SetUserMoveTargetMessageEvent = nameof(
+        Game2SetUserMoveTargetMessageEvent
+    );
+    public const string Game2StartSnowWarMessageEvent = nameof(Game2StartSnowWarMessageEvent);
+    public const string Game2ThrowSnowballAtHumanMessageEvent = nameof(
+        Game2ThrowSnowballAtHumanMessageEvent
+    );
+    public const string Game2ThrowSnowballAtPositionMessageEvent = nameof(
+        Game2ThrowSnowballAtPositionMessageEvent
+    );
+    public const string GetAchievementsMessageEvent = nameof(GetAchievementsMessageEvent);
+    public const string GetBadgeInfoMessageEvent = nameof(GetBadgeInfoMessageEvent);
+    public const string GetBadgeLeaderboardMessageEvent = nameof(GetBadgeLeaderboardMessageEvent);
+    public const string GetBadgePointLimitsMessageEvent = nameof(GetBadgePointLimitsMessageEvent);
+    public const string GetBadgesMessageEvent = nameof(GetBadgesMessageEvent);
+    public const string GetBannedUsersFromRoomMessageEvent = nameof(
+        GetBannedUsersFromRoomMessageEvent
+    );
+    public const string GetBonusRareInfoMessageEvent = nameof(GetBonusRareInfoMessageEvent);
+    public const string GetBotCommandConfigurationDataMessageEvent = nameof(
+        GetBotCommandConfigurationDataMessageEvent
+    );
+    public const string GetBotInventoryMessageEvent = nameof(GetBotInventoryMessageEvent);
+    public const string GetBundleDiscountRulesetMessageEvent = nameof(
+        GetBundleDiscountRulesetMessageEvent
+    );
+    public const string GetCatalogIndexMessageEvent = nameof(GetCatalogIndexMessageEvent);
+    public const string GetCatalogPageMessageEvent = nameof(GetCatalogPageMessageEvent);
+    public const string GetCatalogPageWithEarliestExpiryMessageEvent = nameof(
+        GetCatalogPageWithEarliestExpiryMessageEvent
+    );
+    public const string GetCfhChatlogMessageEvent = nameof(GetCfhChatlogMessageEvent);
+    public const string GetCfhMyReportStatusMessageEvent = nameof(GetCfhMyReportStatusMessageEvent);
+    public const string GetClubGiftMessageEvent = nameof(GetClubGiftMessageEvent);
+    public const string GetClubOffersMessageEvent = nameof(GetClubOffersMessageEvent);
+    public const string GetCollectibleMintableItemTypesMessageEvent = nameof(
+        GetCollectibleMintableItemTypesMessageEvent
+    );
+    public const string GetCollectibleMintingEnabledMessageEvent = nameof(
+        GetCollectibleMintingEnabledMessageEvent
+    );
+    public const string GetCollectibleMintTokensMessageEvent = nameof(
+        GetCollectibleMintTokensMessageEvent
+    );
+    public const string GetCollectibleWalletAddressesMessageEvent = nameof(
+        GetCollectibleWalletAddressesMessageEvent
+    );
+    public const string GetCollectorScoreMessageEvent = nameof(GetCollectorScoreMessageEvent);
+    public const string GetCommunityGoalHallOfFameMessageEvent = nameof(
+        GetCommunityGoalHallOfFameMessageEvent
+    );
+    public const string GetCommunityGoalProgressMessageEvent = nameof(
+        GetCommunityGoalProgressMessageEvent
+    );
+    public const string GetConcurrentUsersGoalProgressMessageEvent = nameof(
+        GetConcurrentUsersGoalProgressMessageEvent
+    );
+    public const string GetConcurrentUsersRewardMessageEvent = nameof(
+        GetConcurrentUsersRewardMessageEvent
+    );
+    public const string GetCraftableProductsMessageEvent = nameof(GetCraftableProductsMessageEvent);
+    public const string GetCraftingRecipeMessageEvent = nameof(GetCraftingRecipeMessageEvent);
+    public const string GetCraftingRecipesAvailableMessageEvent = nameof(
+        GetCraftingRecipesAvailableMessageEvent
+    );
+    public const string GetCreditsInfoMessageEvent = nameof(GetCreditsInfoMessageEvent);
+    public const string GetCurrentTimingCodeMessageEvent = nameof(GetCurrentTimingCodeMessageEvent);
+    public const string GetCustomFilterMessageEvent = nameof(GetCustomFilterMessageEvent);
+    public const string GetCustomRoomFilterMessageEvent = nameof(GetCustomRoomFilterMessageEvent);
+    public const string GetDailyQuestMessageEvent = nameof(GetDailyQuestMessageEvent);
+    public const string GetDailyTasksMessageEvent = nameof(GetDailyTasksMessageEvent);
+    public const string GetDiscordPreferencesMessageEvent = nameof(
+        GetDiscordPreferencesMessageEvent
+    );
+    public const string GetEmailStatusMessageEvent = nameof(GetEmailStatusMessageEvent);
+    public const string GetExtendedProfileByNameMessageEvent = nameof(
+        GetExtendedProfileByNameMessageEvent
+    );
+    public const string GetExtendedProfileMessageEvent = nameof(GetExtendedProfileMessageEvent);
+    public const string GetFlatControllersMessageEvent = nameof(GetFlatControllersMessageEvent);
+    public const string GetForumsListMessageEvent = nameof(GetForumsListMessageEvent);
+    public const string GetForumStatsMessageEvent = nameof(GetForumStatsMessageEvent);
+    public const string GetFriendRequestsMessageEvent = nameof(GetFriendRequestsMessageEvent);
+    public const string GetFriendsWeeklyCompetitiveLeaderboardMessageEvent = nameof(
+        GetFriendsWeeklyCompetitiveLeaderboardMessageEvent
+    );
+    public const string GetFurnitureAliasesMessageEvent = nameof(GetFurnitureAliasesMessageEvent);
+    public const string GetGiftWrappingConfigurationMessageEvent = nameof(
+        GetGiftWrappingConfigurationMessageEvent
+    );
+    public const string GetGuestRoomMessageEvent = nameof(GetGuestRoomMessageEvent);
+    public const string GetGuideReportingStatusMessageEvent = nameof(
+        GetGuideReportingStatusMessageEvent
+    );
+    public const string GetGuildCreationInfoMessageEvent = nameof(GetGuildCreationInfoMessageEvent);
+    public const string GetGuildEditInfoMessageEvent = nameof(GetGuildEditInfoMessageEvent);
+    public const string GetGuildEditorDataMessageEvent = nameof(GetGuildEditorDataMessageEvent);
+    public const string GetGuildFurniContextMenuInfoMessageEvent = nameof(
+        GetGuildFurniContextMenuInfoMessageEvent
+    );
+    public const string GetGuildMembersMessageEvent = nameof(GetGuildMembersMessageEvent);
+    public const string GetGuildMembershipsMessageEvent = nameof(GetGuildMembershipsMessageEvent);
+    public const string GetHabbiconInfoMessageEvent = nameof(GetHabbiconInfoMessageEvent);
+    public const string GetHabbiconShopDataMessageEvent = nameof(GetHabbiconShopDataMessageEvent);
+    public const string GetHabboClubExtendOfferMessageEvent = nameof(
+        GetHabboClubExtendOfferMessageEvent
+    );
+    public const string GetHabboGroupBadgesMessageEvent = nameof(GetHabboGroupBadgesMessageEvent);
+    public const string GetHabboGroupDetailsMessageEvent = nameof(GetHabboGroupDetailsMessageEvent);
+    public const string GetHotLooksMessageEvent = nameof(GetHotLooksMessageEvent);
+    public const string GetIgnoredUsersMessageEvent = nameof(GetIgnoredUsersMessageEvent);
+    public const string GetInterstitialMessageEvent = nameof(GetInterstitialMessageEvent);
+    public const string GetIsBadgeRequestFulfilledMessageEvent = nameof(
+        GetIsBadgeRequestFulfilledMessageEvent
+    );
+    public const string GetIsOfferGiftableMessageEvent = nameof(GetIsOfferGiftableMessageEvent);
+    public const string GetIsUserPartOfCompetitionMessageEvent = nameof(
+        GetIsUserPartOfCompetitionMessageEvent
+    );
+    public const string GetItemDataMessageEvent = nameof(GetItemDataMessageEvent);
+    public const string GetJukeboxPlayListMessageEvent = nameof(GetJukeboxPlayListMessageEvent);
+    public const string GetLimitedOfferAppearingNextMessageEvent = nameof(
+        GetLimitedOfferAppearingNextMessageEvent
+    );
+    public const string GetMarketplaceCanMakeOfferMessageEvent = nameof(
+        GetMarketplaceCanMakeOfferMessageEvent
+    );
+    public const string GetMarketplaceConfigurationMessageEvent = nameof(
+        GetMarketplaceConfigurationMessageEvent
+    );
+    public const string GetMarketplaceItemStatsMessageEvent = nameof(
+        GetMarketplaceItemStatsMessageEvent
+    );
+    public const string GetMarketplaceOffersMessageEvent = nameof(GetMarketplaceOffersMessageEvent);
+    public const string GetMarketplaceOwnOffersMessageEvent = nameof(
+        GetMarketplaceOwnOffersMessageEvent
+    );
+    public const string GetMemberGuildItemCountMessageEvent = nameof(
+        GetMemberGuildItemCountMessageEvent
+    );
+    public const string GetMessagesMessageEvent = nameof(GetMessagesMessageEvent);
+    public const string GetMessengerHistoryMessageEvent = nameof(GetMessengerHistoryMessageEvent);
+    public const string GetMintTokenOffersMessageEvent = nameof(GetMintTokenOffersMessageEvent);
+    public const string GetModeratorRoomInfoMessageEvent = nameof(GetModeratorRoomInfoMessageEvent);
+    public const string GetModeratorUserInfoMessageEvent = nameof(GetModeratorUserInfoMessageEvent);
+    public const string GetMOTDMessageEvent = nameof(GetMOTDMessageEvent);
+    public const string GetMySanctionStatusMessageEvent = nameof(GetMySanctionStatusMessageEvent);
+    public const string GetNextTargetedOfferMessageEvent = nameof(GetNextTargetedOfferMessageEvent);
+    public const string GetNftClaimsMessageEvent = nameof(GetNftClaimsMessageEvent);
+    public const string GetNftCollectionsMessageEvent = nameof(GetNftCollectionsMessageEvent);
+    public const string GetNftCreditsMessageEvent = nameof(GetNftCreditsMessageEvent);
+    public const string GetNftStoreOffersMessageEvent = nameof(GetNftStoreOffersMessageEvent);
+    public const string GetNftTradeInventoryMessageEvent = nameof(GetNftTradeInventoryMessageEvent);
+    public const string GetNftTransferFeeMessageEvent = nameof(GetNftTransferFeeMessageEvent);
+    public const string GetNowPlayingMessageEvent = nameof(GetNowPlayingMessageEvent);
+    public const string GetOccupiedTilesMessageEvent = nameof(GetOccupiedTilesMessageEvent);
+    public const string GetOfficialRoomsMessageEvent = nameof(GetOfficialRoomsMessageEvent);
+    public const string GetOfficialSongIdMessageEvent = nameof(GetOfficialSongIdMessageEvent);
+    public const string GetPendingCallsForHelpMessageEvent = nameof(
+        GetPendingCallsForHelpMessageEvent
+    );
+    public const string GetPetCommandsMessageEvent = nameof(GetPetCommandsMessageEvent);
+    public const string GetPetInfoMessageEvent = nameof(GetPetInfoMessageEvent);
+    public const string GetPetInventoryMessageEvent = nameof(GetPetInventoryMessageEvent);
+    public const string GetPetRetirementPriceMessageEvent = nameof(
+        GetPetRetirementPriceMessageEvent
+    );
+    public const string GetPopularRoomTagsMessageEvent = nameof(GetPopularRoomTagsMessageEvent);
+    public const string GetPrivateMarketplaceOffersReceivedMessageEvent = nameof(
+        GetPrivateMarketplaceOffersReceivedMessageEvent
+    );
+    public const string GetPrivateMarketplaceOffersSentMessageEvent = nameof(
+        GetPrivateMarketplaceOffersSentMessageEvent
+    );
+    public const string GetProductOfferMessageEvent = nameof(GetProductOfferMessageEvent);
+    public const string GetPromoArticlesMessageEvent = nameof(GetPromoArticlesMessageEvent);
+    public const string GetQuestsMessageEvent = nameof(GetQuestsMessageEvent);
+    public const string GetQuizQuestionsMessageEvent = nameof(GetQuizQuestionsMessageEvent);
+    public const string GetRaidProtectionSettingsMessageEvent = nameof(
+        GetRaidProtectionSettingsMessageEvent
+    );
+    public const string GetRecyclerPrizesMessageEvent = nameof(GetRecyclerPrizesMessageEvent);
+    public const string GetRecyclerStatusMessageEvent = nameof(GetRecyclerStatusMessageEvent);
+    public const string GetRelationshipStatusInfoMessageEvent = nameof(
+        GetRelationshipStatusInfoMessageEvent
+    );
+    public const string GetRentOrBuyoutOfferMessageEvent = nameof(GetRentOrBuyoutOfferMessageEvent);
+    public const string GetResolutionAchievementsMessageEvent = nameof(
+        GetResolutionAchievementsMessageEvent
+    );
+    public const string GetRoomAdPurchaseInfoMessageEvent = nameof(
+        GetRoomAdPurchaseInfoMessageEvent
+    );
+    public const string GetRoomChatlogMessageEvent = nameof(GetRoomChatlogMessageEvent);
+    public const string GetRoomEntryTileMessageEvent = nameof(GetRoomEntryTileMessageEvent);
+    public const string GetRoomSettingsMessageEvent = nameof(GetRoomSettingsMessageEvent);
+    public const string GetRoomVisitsMessageEvent = nameof(GetRoomVisitsMessageEvent);
+    public const string GetSeasonalCalendarDailyMessageEvent = nameof(
+        GetSeasonalCalendarDailyMessageEvent
+    );
+    public const string GetSeasonalQuestsOnlyMessageEvent = nameof(
+        GetSeasonalQuestsOnlyMessageEvent
+    );
+    public const string GetSecondsUntilMessageEvent = nameof(GetSecondsUntilMessageEvent);
+    public const string GetSelectedBadgesMessageEvent = nameof(GetSelectedBadgesMessageEvent);
+    public const string GetSelectedNftWardrobeOutfitMessageEvent = nameof(
+        GetSelectedNftWardrobeOutfitMessageEvent
+    );
+    public const string GetSellablePetPalettesMessageEvent = nameof(
+        GetSellablePetPalettesMessageEvent
+    );
+    public const string GetSilverMessageEvent = nameof(GetSilverMessageEvent);
+    public const string GetSnowWarGameTokensOfferMessageEvent = nameof(
+        GetSnowWarGameTokensOfferMessageEvent
+    );
+    public const string GetSongInfoMessageEvent = nameof(GetSongInfoMessageEvent);
+    public const string GetSoundMachinePlayListMessageEvent = nameof(
+        GetSoundMachinePlayListMessageEvent
+    );
+    public const string GetSoundSettingsMessageEvent = nameof(GetSoundSettingsMessageEvent);
+    public const string GetTalentTrackMessageEvent = nameof(GetTalentTrackMessageEvent);
+    public const string GetTalentTrackLevelMessageEvent = nameof(GetTalentTrackLevelMessageEvent);
+    public const string GetThreadMessageEvent = nameof(GetThreadMessageEvent);
+    public const string GetThreadsMessageEvent = nameof(GetThreadsMessageEvent);
+    public const string GetUnreadForumsCountMessageEvent = nameof(GetUnreadForumsCountMessageEvent);
+    public const string GetUserChatlogMessageEvent = nameof(GetUserChatlogMessageEvent);
+    public const string GetUserEventCatsMessageEvent = nameof(GetUserEventCatsMessageEvent);
+    public const string GetUserFlatCatsMessageEvent = nameof(GetUserFlatCatsMessageEvent);
+    public const string GetUserGameAchievementsMessageEvent = nameof(
+        GetUserGameAchievementsMessageEvent
+    );
+    public const string GetUserNftChatStylesMessageEvent = nameof(GetUserNftChatStylesMessageEvent);
+    public const string GetUserNftWardrobeMessageEvent = nameof(GetUserNftWardrobeMessageEvent);
+    public const string GetUserSongDisksMessageEvent = nameof(GetUserSongDisksMessageEvent);
+    public const string GetWardrobeMessageEvent = nameof(GetWardrobeMessageEvent);
+    public const string GetWeeklyCompetitiveLeaderboardMessageEvent = nameof(
+        GetWeeklyCompetitiveLeaderboardMessageEvent
+    );
+    public const string GetWeeklyGameRewardMessageEvent = nameof(GetWeeklyGameRewardMessageEvent);
+    public const string GetWeeklyGameRewardWinnersMessageEvent = nameof(
+        GetWeeklyGameRewardWinnersMessageEvent
+    );
+    public const string GetYoutubeDisplayStatusMessageEvent = nameof(
+        GetYoutubeDisplayStatusMessageEvent
+    );
+    public const string GiveSupplementToPetMessageEvent = nameof(GiveSupplementToPetMessageEvent);
+    public const string GuideAdvertisementReadMessageEvent = nameof(
+        GuideAdvertisementReadMessageEvent
+    );
+    public const string GuideSessionCreateMessageEvent = nameof(GuideSessionCreateMessageEvent);
+    public const string GuideSessionFeedbackMessageEvent = nameof(GuideSessionFeedbackMessageEvent);
+    public const string GuideSessionGetRequesterRoomMessageEvent = nameof(
+        GuideSessionGetRequesterRoomMessageEvent
+    );
+    public const string GuideSessionGuideDecidesMessageEvent = nameof(
+        GuideSessionGuideDecidesMessageEvent
+    );
+    public const string GuideSessionInviteRequesterMessageEvent = nameof(
+        GuideSessionInviteRequesterMessageEvent
+    );
+    public const string GuideSessionIsTypingMessageEvent = nameof(GuideSessionIsTypingMessageEvent);
+    public const string GuideSessionMessageMessageEvent = nameof(GuideSessionMessageMessageEvent);
+    public const string GuideSessionOnDutyUpdateMessageEvent = nameof(
+        GuideSessionOnDutyUpdateMessageEvent
+    );
+    public const string GuideSessionReportMessageEvent = nameof(GuideSessionReportMessageEvent);
+    public const string GuideSessionRequesterCancelsMessageEvent = nameof(
+        GuideSessionRequesterCancelsMessageEvent
+    );
+    public const string GuideSessionResolvedMessageEvent = nameof(GuideSessionResolvedMessageEvent);
+    public const string GuildBaseSearchMessageEvent = nameof(GuildBaseSearchMessageEvent);
+    public const string HabboSearchMessageEvent = nameof(HabboSearchMessageEvent);
+    public const string HarvestPetMessageEvent = nameof(HarvestPetMessageEvent);
+    public const string HasClaimedProductMessageEvent = nameof(HasClaimedProductMessageEvent);
+    public const string IgnoreUserMessageEvent = nameof(IgnoreUserMessageEvent);
+    public const string IncomeRewardClaimMessageEvent = nameof(IncomeRewardClaimMessageEvent);
+    public const string IncomeRewardStatusMessageEvent = nameof(IncomeRewardStatusMessageEvent);
+    public const string InfoRetrieveMessageEvent = nameof(InfoRetrieveMessageEvent);
+    public const string InitDiffieHandshakeMessageEvent = nameof(InitDiffieHandshakeMessageEvent);
+    public const string InterstitialShownMessageEvent = nameof(InterstitialShownMessageEvent);
+    public const string JoinHabboGroupMessageEvent = nameof(JoinHabboGroupMessageEvent);
+    public const string KickMemberMessageEvent = nameof(KickMemberMessageEvent);
+    public const string KickUserMessageEvent = nameof(KickUserMessageEvent);
+    public const string LagWarningReportMessageEvent = nameof(LagWarningReportMessageEvent);
+    public const string LatencyPingReportMessageEvent = nameof(LatencyPingReportMessageEvent);
+    public const string LatencyPingRequestMessageEvent = nameof(LatencyPingRequestMessageEvent);
+    public const string LetUserInMessageEvent = nameof(LetUserInMessageEvent);
+    public const string LockAllChestsMessageEvent = nameof(LockAllChestsMessageEvent);
+    public const string LookToMessageEvent = nameof(LookToMessageEvent);
+    public const string MakeOfferMessageEvent = nameof(MakeOfferMessageEvent);
+    public const string MakePrivateMarketplaceOfferMessageEvent = nameof(
+        MakePrivateMarketplaceOfferMessageEvent
+    );
+    public const string MarkCatalogNewAdditionsPageOpenedMessageEvent = nameof(
+        MarkCatalogNewAdditionsPageOpenedMessageEvent
+    );
+    public const string MessengerInitMessageEvent = nameof(MessengerInitMessageEvent);
+    public const string MintItemMessageEvent = nameof(MintItemMessageEvent);
+    public const string ModAlertMessageEvent = nameof(ModAlertMessageEvent);
+    public const string ModBanMessageEvent = nameof(ModBanMessageEvent);
+    public const string ModerateMessageMessageEvent = nameof(ModerateMessageMessageEvent);
+    public const string ModerateRoomMessageEvent = nameof(ModerateRoomMessageEvent);
+    public const string ModerateThreadMessageEvent = nameof(ModerateThreadMessageEvent);
+    public const string ModeratorActionMessageEvent = nameof(ModeratorActionMessageEvent);
+    public const string ModKickMessageEvent = nameof(ModKickMessageEvent);
+    public const string ModMessageMessageEvent = nameof(ModMessageMessageEvent);
+    public const string ModMuteMessageEvent = nameof(ModMuteMessageEvent);
+    public const string ModToolPreferencesMessageEvent = nameof(ModToolPreferencesMessageEvent);
+    public const string ModToolSanctionMessageEvent = nameof(ModToolSanctionMessageEvent);
+    public const string ModTradingLockMessageEvent = nameof(ModTradingLockMessageEvent);
+    public const string MountPetMessageEvent = nameof(MountPetMessageEvent);
+    public const string MoveAvatarMessageEvent = nameof(MoveAvatarMessageEvent);
+    public const string MoveEntityInFlatMessageEvent = nameof(MoveEntityInFlatMessageEvent);
+    public const string MoveObjectMessageEvent = nameof(MoveObjectMessageEvent);
+    public const string MovePetMessageEvent = nameof(MovePetMessageEvent);
+    public const string MoveWallItemMessageEvent = nameof(MoveWallItemMessageEvent);
+    public const string MuteAllInRoomMessageEvent = nameof(MuteAllInRoomMessageEvent);
+    public const string MuteUserMessageEvent = nameof(MuteUserMessageEvent);
+    public const string MyFavouriteRoomsSearchMessageEvent = nameof(
+        MyFavouriteRoomsSearchMessageEvent
+    );
+    public const string MyFrequentRoomHistorySearchMessageEvent = nameof(
+        MyFrequentRoomHistorySearchMessageEvent
+    );
+    public const string MyFriendsRoomsSearchMessageEvent = nameof(MyFriendsRoomsSearchMessageEvent);
+    public const string MyGuildBasesSearchMessageEvent = nameof(MyGuildBasesSearchMessageEvent);
+    public const string MyRecommendedRoomsMessageEvent = nameof(MyRecommendedRoomsMessageEvent);
+    public const string MyRoomHistorySearchMessageEvent = nameof(MyRoomHistorySearchMessageEvent);
+    public const string MyRoomRightsSearchMessageEvent = nameof(MyRoomRightsSearchMessageEvent);
+    public const string MyRoomsSearchMessageEvent = nameof(MyRoomsSearchMessageEvent);
+    public const string MysteryBoxWaitingCanceledMessageEvent = nameof(
+        MysteryBoxWaitingCanceledMessageEvent
+    );
+    public const string NavigatorAddCollapsedCategoryMessageEvent = nameof(
+        NavigatorAddCollapsedCategoryMessageEvent
+    );
+    public const string NavigatorAddSavedSearchMessageEvent = nameof(
+        NavigatorAddSavedSearchMessageEvent
+    );
+    public const string NavigatorDeleteSavedSearchMessageEvent = nameof(
+        NavigatorDeleteSavedSearchMessageEvent
+    );
+    public const string NavigatorRemoveCollapsedCategoryMessageEvent = nameof(
+        NavigatorRemoveCollapsedCategoryMessageEvent
+    );
+    public const string NavigatorSetSearchCodeViewModeMessageEvent = nameof(
+        NavigatorSetSearchCodeViewModeMessageEvent
+    );
+    public const string NewNavigatorInitMessageEvent = nameof(NewNavigatorInitMessageEvent);
+    public const string NewNavigatorSearchMessageEvent = nameof(NewNavigatorSearchMessageEvent);
+    public const string NewUserExperienceGetGiftsMessageEvent = nameof(
+        NewUserExperienceGetGiftsMessageEvent
+    );
+    public const string NewUserExperienceScriptProceedMessageEvent = nameof(
+        NewUserExperienceScriptProceedMessageEvent
+    );
+    public const string NftCollectiblesClaimBonusItemMessageEvent = nameof(
+        NftCollectiblesClaimBonusItemMessageEvent
+    );
+    public const string NftCollectiblesClaimRewardItemMessageEvent = nameof(
+        NftCollectiblesClaimRewardItemMessageEvent
+    );
+    public const string NftStorePurchaseMessageEvent = nameof(NftStorePurchaseMessageEvent);
+    public const string NftTransferAssetsMessageEvent = nameof(NftTransferAssetsMessageEvent);
+    public const string OpenCampaignCalendarDoorAsStaffMessageEvent = nameof(
+        OpenCampaignCalendarDoorAsStaffMessageEvent
+    );
+    public const string OpenCampaignCalendarDoorMessageEvent = nameof(
+        OpenCampaignCalendarDoorMessageEvent
+    );
+    public const string OpenChestAndGetContentsMessageEvent = nameof(
+        OpenChestAndGetContentsMessageEvent
+    );
+    public const string OpenMessageEvent = nameof(OpenMessageEvent);
+    public const string OpenFlatConnectionMessageEvent = nameof(OpenFlatConnectionMessageEvent);
+    public const string OpenMysteryTrophyMessageEvent = nameof(OpenMysteryTrophyMessageEvent);
+    public const string OpenPetPackageMessageEvent = nameof(OpenPetPackageMessageEvent);
+    public const string OpenQuestTrackerMessageEvent = nameof(OpenQuestTrackerMessageEvent);
+    public const string OpenTradingMessageEvent = nameof(OpenTradingMessageEvent);
+    public const string PassCarryItemMessageEvent = nameof(PassCarryItemMessageEvent);
+    public const string PassCarryItemToPetMessageEvent = nameof(PassCarryItemToPetMessageEvent);
+    public const string PeerUsersClassificationMessageEvent = nameof(
+        PeerUsersClassificationMessageEvent
+    );
+    public const string PerformanceLogMessageEvent = nameof(PerformanceLogMessageEvent);
+    public const string PetSelectedMessageEvent = nameof(PetSelectedMessageEvent);
+    public const string PhotoCompetitionMessageEvent = nameof(PhotoCompetitionMessageEvent);
+    public const string PickIssuesMessageEvent = nameof(PickIssuesMessageEvent);
+    public const string PickUpAllItemsFromRoomMessageEvent = nameof(
+        PickUpAllItemsFromRoomMessageEvent
+    );
+    public const string PickupObjectMessageEvent = nameof(PickupObjectMessageEvent);
+    public const string PlaceBotMessageEvent = nameof(PlaceBotMessageEvent);
+    public const string PlaceObjectMessageEvent = nameof(PlaceObjectMessageEvent);
+    public const string PlacePetMessageEvent = nameof(PlacePetMessageEvent);
+    public const string PlacePostItMessageEvent = nameof(PlacePostItMessageEvent);
+    public const string PollAnswerMessageEvent = nameof(PollAnswerMessageEvent);
+    public const string PollRejectMessageEvent = nameof(PollRejectMessageEvent);
+    public const string PollStartMessageEvent = nameof(PollStartMessageEvent);
+    public const string PongMessageEvent = nameof(PongMessageEvent);
+    public const string PopularRoomsSearchMessageEvent = nameof(PopularRoomsSearchMessageEvent);
+    public const string PostMessageMessageEvent = nameof(PostMessageMessageEvent);
+    public const string PostQuizAnswersMessageEvent = nameof(PostQuizAnswersMessageEvent);
+    public const string PresentOpenMessageEvent = nameof(PresentOpenMessageEvent);
+    public const string ProgressTreasureHuntMessageEvent = nameof(ProgressTreasureHuntMessageEvent);
+    public const string PublishPhotoMessageEvent = nameof(PublishPhotoMessageEvent);
+    public const string PurchaseBasicMembershipExtensionMessageEvent = nameof(
+        PurchaseBasicMembershipExtensionMessageEvent
+    );
+    public const string PurchaseFromCatalogAsGiftMessageEvent = nameof(
+        PurchaseFromCatalogAsGiftMessageEvent
+    );
+    public const string PurchaseFromCatalogMessageEvent = nameof(PurchaseFromCatalogMessageEvent);
+    public const string PurchaseMintTokenMessageEvent = nameof(PurchaseMintTokenMessageEvent);
+    public const string PurchaseNameChangeMessageEvent = nameof(PurchaseNameChangeMessageEvent);
+    public const string PurchasePhotoMessageEvent = nameof(PurchasePhotoMessageEvent);
+    public const string PurchaseRewardTrackPremiumMessageEvent = nameof(
+        PurchaseRewardTrackPremiumMessageEvent
+    );
+    public const string PurchaseRoomAdMessageEvent = nameof(PurchaseRoomAdMessageEvent);
+    public const string PurchaseSnowWarGameTokensOfferMessageEvent = nameof(
+        PurchaseSnowWarGameTokensOfferMessageEvent
+    );
+    public const string PurchaseTargetedOfferMessageEvent = nameof(
+        PurchaseTargetedOfferMessageEvent
+    );
+    public const string PurchaseVipMembershipExtensionMessageEvent = nameof(
+        PurchaseVipMembershipExtensionMessageEvent
+    );
+    public const string QuitMessageEvent = nameof(QuitMessageEvent);
+    public const string RateFlatMessageEvent = nameof(RateFlatMessageEvent);
+    public const string RecolorFurnitureMessageEvent = nameof(RecolorFurnitureMessageEvent);
+    public const string RecycleItemsMessageEvent = nameof(RecycleItemsMessageEvent);
+    public const string RedeemMarketplaceOfferCreditsMessageEvent = nameof(
+        RedeemMarketplaceOfferCreditsMessageEvent
+    );
+    public const string RedeemVoucherMessageEvent = nameof(RedeemVoucherMessageEvent);
+    public const string RejectMembershipRequestMessageEvent = nameof(
+        RejectMembershipRequestMessageEvent
+    );
+    public const string RejectQuestMessageEvent = nameof(RejectQuestMessageEvent);
+    public const string ReleaseIssuesMessageEvent = nameof(ReleaseIssuesMessageEvent);
+    public const string ReleaseReservedNameMessageEvent = nameof(ReleaseReservedNameMessageEvent);
+    public const string RelinkTeleportMessageEvent = nameof(RelinkTeleportMessageEvent);
+    public const string RemoveAdminRightsFromMemberMessageEvent = nameof(
+        RemoveAdminRightsFromMemberMessageEvent
+    );
+    public const string RemoveAllRightsMessageEvent = nameof(RemoveAllRightsMessageEvent);
+    public const string RemoveBotFromFlatMessageEvent = nameof(RemoveBotFromFlatMessageEvent);
+    public const string RemoveFriendMessageEvent = nameof(RemoveFriendMessageEvent);
+    public const string RemoveFromCustomFilterMessageEvent = nameof(
+        RemoveFromCustomFilterMessageEvent
+    );
+    public const string RemoveItemMessageEvent = nameof(RemoveItemMessageEvent);
+    public const string RemoveItemFromTradeMessageEvent = nameof(RemoveItemFromTradeMessageEvent);
+    public const string RemoveJukeboxDiskMessageEvent = nameof(RemoveJukeboxDiskMessageEvent);
+    public const string RemoveNftFromTradeMessageEvent = nameof(RemoveNftFromTradeMessageEvent);
+    public const string RemoveOwnRoomRightsRoomMessageEvent = nameof(
+        RemoveOwnRoomRightsRoomMessageEvent
+    );
+    public const string RemovePetFromFlatMessageEvent = nameof(RemovePetFromFlatMessageEvent);
+    public const string RemoveRightsMessageEvent = nameof(RemoveRightsMessageEvent);
+    public const string RemoveSaddleFromPetMessageEvent = nameof(RemoveSaddleFromPetMessageEvent);
+    public const string RenamePetMessageEvent = nameof(RenamePetMessageEvent);
+    public const string RenderRoomMessageEvent = nameof(RenderRoomMessageEvent);
+    public const string RenderRoomThumbnailMessageEvent = nameof(RenderRoomThumbnailMessageEvent);
+    public const string RentableSpaceCancelRentMessageEvent = nameof(
+        RentableSpaceCancelRentMessageEvent
+    );
+    public const string RentableSpaceRentMessageEvent = nameof(RentableSpaceRentMessageEvent);
+    public const string RentableSpaceStatusMessageEvent = nameof(RentableSpaceStatusMessageEvent);
+    public const string ReplenishRespectMessageEvent = nameof(ReplenishRespectMessageEvent);
+    public const string RequestABadgeMessageEvent = nameof(RequestABadgeMessageEvent);
+    public const string RequestCameraConfigurationMessageEvent = nameof(
+        RequestCameraConfigurationMessageEvent
+    );
+    public const string RequestFriendMessageEvent = nameof(RequestFriendMessageEvent);
+    public const string RequestFurniByRoomMessageEvent = nameof(RequestFurniByRoomMessageEvent);
+    public const string RequestFurniInventoryMessageEvent = nameof(
+        RequestFurniInventoryMessageEvent
+    );
+    public const string RequestFurniInventoryWhenNotInRoomMessageEvent = nameof(
+        RequestFurniInventoryWhenNotInRoomMessageEvent
+    );
+    public const string RequestRoomPropertySetMessageEvent = nameof(
+        RequestRoomPropertySetMessageEvent
+    );
+    public const string ResetPhoneNumberStateMessageEvent = nameof(
+        ResetPhoneNumberStateMessageEvent
+    );
+    public const string ResetUnseenItemIdsMessageEvent = nameof(ResetUnseenItemIdsMessageEvent);
+    public const string ResetUnseenItemsMessageEvent = nameof(ResetUnseenItemsMessageEvent);
+    public const string RespectPetMessageEvent = nameof(RespectPetMessageEvent);
+    public const string RespectUserMessageEvent = nameof(RespectUserMessageEvent);
+    public const string RetirePetMessageEvent = nameof(RetirePetMessageEvent);
+    public const string RoomAdEventTabAdClickedMessageEvent = nameof(
+        RoomAdEventTabAdClickedMessageEvent
+    );
+    public const string RoomAdEventTabViewedMessageEvent = nameof(RoomAdEventTabViewedMessageEvent);
+    public const string RoomAdPurchaseInitiatedMessageEvent = nameof(
+        RoomAdPurchaseInitiatedMessageEvent
+    );
+    public const string RoomAdSearchMessageEvent = nameof(RoomAdSearchMessageEvent);
+    public const string RoomCompetitionInitMessageEvent = nameof(RoomCompetitionInitMessageEvent);
+    public const string RoomDimmerChangeStateMessageEvent = nameof(
+        RoomDimmerChangeStateMessageEvent
+    );
+    public const string RoomDimmerGetPresetsMessageEvent = nameof(RoomDimmerGetPresetsMessageEvent);
+    public const string RoomDimmerSavePresetMessageEvent = nameof(RoomDimmerSavePresetMessageEvent);
+    public const string RoomNetworkOpenConnectionMessageEvent = nameof(
+        RoomNetworkOpenConnectionMessageEvent
+    );
+    public const string RoomsWhereMyFriendsAreSearchMessageEvent = nameof(
+        RoomsWhereMyFriendsAreSearchMessageEvent
+    );
+    public const string RoomsWithHighestScoreSearchMessageEvent = nameof(
+        RoomsWithHighestScoreSearchMessageEvent
+    );
+    public const string RoomTextSearchMessageEvent = nameof(RoomTextSearchMessageEvent);
+    public const string RoomUsersClassificationMessageEvent = nameof(
+        RoomUsersClassificationMessageEvent
+    );
+    public const string SaveRaidProtectionSettingsMessageEvent = nameof(
+        SaveRaidProtectionSettingsMessageEvent
+    );
+    public const string SaveRoomSettingsMessageEvent = nameof(SaveRoomSettingsMessageEvent);
+    public const string SaveUserNftWardrobeMessageEvent = nameof(SaveUserNftWardrobeMessageEvent);
+    public const string SaveWardrobeOutfitMessageEvent = nameof(SaveWardrobeOutfitMessageEvent);
+    public const string ScrGetKickbackInfoMessageEvent = nameof(ScrGetKickbackInfoMessageEvent);
+    public const string ScrGetUserInfoMessageEvent = nameof(ScrGetUserInfoMessageEvent);
+    public const string SelectClubGiftMessageEvent = nameof(SelectClubGiftMessageEvent);
+    public const string SelectFavouriteHabboGroupMessageEvent = nameof(
+        SelectFavouriteHabboGroupMessageEvent
+    );
+    public const string SelectInitialRoomMessageEvent = nameof(SelectInitialRoomMessageEvent);
+    public const string SelfDonateItemMessageEvent = nameof(SelfDonateItemMessageEvent);
+    public const string SendHabbiconMessageEvent = nameof(SendHabbiconMessageEvent);
+    public const string SendMsgMessageEvent = nameof(SendMsgMessageEvent);
+    public const string SendRoomInviteMessageEvent = nameof(SendRoomInviteMessageEvent);
+    public const string SetActivatedBadgesMessageEvent = nameof(SetActivatedBadgesMessageEvent);
+    public const string SetAdjacentCustomStackingHeightMessageEvent = nameof(
+        SetAdjacentCustomStackingHeightMessageEvent
+    );
+    public const string SetAreaHideDataMessageEvent = nameof(SetAreaHideDataMessageEvent);
+    public const string SetChatPreferencesMessageEvent = nameof(SetChatPreferencesMessageEvent);
+    public const string SetChatStylePreferenceMessageEvent = nameof(
+        SetChatStylePreferenceMessageEvent
+    );
+    public const string SetChestNotificationPreferencesMessageEvent = nameof(
+        SetChestNotificationPreferencesMessageEvent
+    );
+    public const string SetChestOptionsMessageEvent = nameof(SetChestOptionsMessageEvent);
+    public const string SetChestPreferencesMessageEvent = nameof(SetChestPreferencesMessageEvent);
+    public const string SetClothingChangeDataMessageEvent = nameof(
+        SetClothingChangeDataMessageEvent
+    );
+    public const string SetCustomStackingHeightMessageEvent = nameof(
+        SetCustomStackingHeightMessageEvent
+    );
+    public const string SetFurnitureLabelDataMessageEvent = nameof(
+        SetFurnitureLabelDataMessageEvent
+    );
+    public const string SetFurnitureLabelSettingsMessageEvent = nameof(
+        SetFurnitureLabelSettingsMessageEvent
+    );
+    public const string SynchronizeSharedAddonsMessageEvent = nameof(
+        SynchronizeSharedAddonsMessageEvent
+    );
+    public const string SetDiscordPreferencesMessageEvent = nameof(
+        SetDiscordPreferencesMessageEvent
+    );
+    public const string SetIgnoreRoomInvitesMessageEvent = nameof(SetIgnoreRoomInvitesMessageEvent);
+    public const string SetItemDataMessageEvent = nameof(SetItemDataMessageEvent);
+    public const string SetMannequinFigureMessageEvent = nameof(SetMannequinFigureMessageEvent);
+    public const string SetMannequinNameMessageEvent = nameof(SetMannequinNameMessageEvent);
+    public const string SetNewNavigatorWindowPreferencesMessageEvent = nameof(
+        SetNewNavigatorWindowPreferencesMessageEvent
+    );
+    public const string SetObjectDataMessageEvent = nameof(SetObjectDataMessageEvent);
+    public const string SetOnlineIndicatorPreferenceMessageEvent = nameof(
+        SetOnlineIndicatorPreferenceMessageEvent
+    );
+    public const string SetPhoneNumberVerificationStatusMessageEvent = nameof(
+        SetPhoneNumberVerificationStatusMessageEvent
+    );
+    public const string SetRandomStateMessageEvent = nameof(SetRandomStateMessageEvent);
+    public const string SetRelationshipStatusMessageEvent = nameof(
+        SetRelationshipStatusMessageEvent
+    );
+    public const string SetRoomBackgroundColorDataMessageEvent = nameof(
+        SetRoomBackgroundColorDataMessageEvent
+    );
+    public const string SetRoomCameraPreferencesMessageEvent = nameof(
+        SetRoomCameraPreferencesMessageEvent
+    );
+    public const string SetRoomSessionTagsMessageEvent = nameof(SetRoomSessionTagsMessageEvent);
+    public const string SetSoundSettingsMessageEvent = nameof(SetSoundSettingsMessageEvent);
+    public const string SetTargetedOfferStateMessageEvent = nameof(
+        SetTargetedOfferStateMessageEvent
+    );
+    public const string SetUIFlagsMessageEvent = nameof(SetUIFlagsMessageEvent);
+    public const string SetYoutubeDisplayPlaylistMessageEvent = nameof(
+        SetYoutubeDisplayPlaylistMessageEvent
+    );
+    public const string ShopTargetedOfferViewedMessageEvent = nameof(
+        ShopTargetedOfferViewedMessageEvent
+    );
+    public const string ShoutMessageEvent = nameof(ShoutMessageEvent);
+    public const string SignMessageEvent = nameof(SignMessageEvent);
+    public const string SilverFeeMessageEvent = nameof(SilverFeeMessageEvent);
+    public const string SpinWheelOfFortuneMessageEvent = nameof(SpinWheelOfFortuneMessageEvent);
+    public const string SSOTicketMessageEvent = nameof(SSOTicketMessageEvent);
+    public const string StartAddingToChestMessageEvent = nameof(StartAddingToChestMessageEvent);
+    public const string StartCampaignMessageEvent = nameof(StartCampaignMessageEvent);
+    public const string StartTypingMessageEvent = nameof(StartTypingMessageEvent);
+    public const string SubmitRoomToCompetitionMessageEvent = nameof(
+        SubmitRoomToCompetitionMessageEvent
+    );
+    public const string ThrowDiceMessageEvent = nameof(ThrowDiceMessageEvent);
+    public const string TogglePetBreedingPermissionMessageEvent = nameof(
+        TogglePetBreedingPermissionMessageEvent
+    );
+    public const string TogglePetRidingPermissionMessageEvent = nameof(
+        TogglePetRidingPermissionMessageEvent
+    );
+    public const string ToggleStaffPickMessageEvent = nameof(ToggleStaffPickMessageEvent);
+    public const string TriggerHabbiconMessageEvent = nameof(TriggerHabbiconMessageEvent);
+    public const string TryPhoneNumberMessageEvent = nameof(TryPhoneNumberMessageEvent);
+    public const string TurnToMessageEvent = nameof(TurnToMessageEvent);
+    public const string UnacceptTradingMessageEvent = nameof(UnacceptTradingMessageEvent);
+    public const string UnbanUserFromRoomMessageEvent = nameof(UnbanUserFromRoomMessageEvent);
+    public const string UnblockGroupMemberMessageEvent = nameof(UnblockGroupMemberMessageEvent);
+    public const string UnblockUserMessageEvent = nameof(UnblockUserMessageEvent);
+    public const string UnfavoriteHabbiconMessageEvent = nameof(UnfavoriteHabbiconMessageEvent);
+    public const string UnignoreUserMessageEvent = nameof(UnignoreUserMessageEvent);
+    public const string UniqueIDMessageEvent = nameof(UniqueIDMessageEvent);
+    public const string UnknownOutgoing_129MessageEvent = nameof(UnknownOutgoing_129MessageEvent);
+    public const string UnknownOutgoing_41HMessageEvent = nameof(UnknownOutgoing_41HMessageEvent);
+    public const string UnknownOutgoing_423MessageEvent = nameof(UnknownOutgoing_423MessageEvent);
+    public const string UnknownOutgoing_4mMessageEvent = nameof(UnknownOutgoing_4mMessageEvent);
+    public const string UnknownOutgoing_51LMessageEvent = nameof(UnknownOutgoing_51LMessageEvent);
+    public const string UnknownOutgoing_92yMessageEvent = nameof(UnknownOutgoing_92yMessageEvent);
+    public const string UnknownOutgoing_cFMessageEvent = nameof(UnknownOutgoing_cFMessageEvent);
+    public const string UnknownOutgoing_cLMessageEvent = nameof(UnknownOutgoing_cLMessageEvent);
+    public const string UnknownOutgoing_HMMessageEvent = nameof(UnknownOutgoing_HMMessageEvent);
+    public const string UnknownOutgoing_I1OMessageEvent = nameof(UnknownOutgoing_I1OMessageEvent);
+    public const string UnknownOutgoing_K2HMessageEvent = nameof(UnknownOutgoing_K2HMessageEvent);
+    public const string UnknownOutgoing_KdMessageEvent = nameof(UnknownOutgoing_KdMessageEvent);
+    public const string UnknownOutgoing_S1aMessageEvent = nameof(UnknownOutgoing_S1aMessageEvent);
+    public const string UnknownOutgoing_S8MessageEvent = nameof(UnknownOutgoing_S8MessageEvent);
+    public const string UnknownOutgoing_v1TMessageEvent = nameof(UnknownOutgoing_v1TMessageEvent);
+    public const string UnknownOutgoing_vmMessageEvent = nameof(UnknownOutgoing_vmMessageEvent);
+    public const string UnknownOutgoing_wEMessageEvent = nameof(UnknownOutgoing_wEMessageEvent);
+    public const string UnknownOutgoing_Y1EMessageEvent = nameof(UnknownOutgoing_Y1EMessageEvent);
+    public const string UnmuteUserMessageEvent = nameof(UnmuteUserMessageEvent);
+    public const string UpdateActionMessageEvent = nameof(UpdateActionMessageEvent);
+    public const string UpdateAddonMessageEvent = nameof(UpdateAddonMessageEvent);
+    public const string UpdateConditionMessageEvent = nameof(UpdateConditionMessageEvent);
+    public const string UpdateFigureDataMessageEvent = nameof(UpdateFigureDataMessageEvent);
+    public const string UpdateFloorPropertiesMessageEvent = nameof(
+        UpdateFloorPropertiesMessageEvent
+    );
+    public const string UpdateForumReadMarkerMessageEvent = nameof(
+        UpdateForumReadMarkerMessageEvent
+    );
+    public const string UpdateForumSettingsMessageEvent = nameof(UpdateForumSettingsMessageEvent);
+    public const string UpdateGuildBadgeMessageEvent = nameof(UpdateGuildBadgeMessageEvent);
+    public const string UpdateGuildColorsMessageEvent = nameof(UpdateGuildColorsMessageEvent);
+    public const string UpdateGuildIdentityMessageEvent = nameof(UpdateGuildIdentityMessageEvent);
+    public const string UpdateGuildSettingsMessageEvent = nameof(UpdateGuildSettingsMessageEvent);
+    public const string UpdateHomeRoomMessageEvent = nameof(UpdateHomeRoomMessageEvent);
+    public const string UpdateRoomCategoryAndTradeSettingsMessageEvent = nameof(
+        UpdateRoomCategoryAndTradeSettingsMessageEvent
+    );
+    public const string UpdateRoomFilterMessageEvent = nameof(UpdateRoomFilterMessageEvent);
+    public const string UpdateSelectorMessageEvent = nameof(UpdateSelectorMessageEvent);
+    public const string UpdateThreadMessageEvent = nameof(UpdateThreadMessageEvent);
+    public const string UpdateTriggerMessageEvent = nameof(UpdateTriggerMessageEvent);
+    public const string UpdateVariableMessageEvent = nameof(UpdateVariableMessageEvent);
+    public const string UpgradeChestMessageEvent = nameof(UpgradeChestMessageEvent);
+    public const string UseFurnitureMessageEvent = nameof(UseFurnitureMessageEvent);
+    public const string UseWallItemMessageEvent = nameof(UseWallItemMessageEvent);
+    public const string VerifyCodeMessageEvent = nameof(VerifyCodeMessageEvent);
+    public const string VersionCheckMessageEvent = nameof(VersionCheckMessageEvent);
+    public const string VisitUserMessageEvent = nameof(VisitUserMessageEvent);
+    public const string VariableLeaderboardReplaceSubscriptionMessageEvent = nameof(
+        VariableLeaderboardReplaceSubscriptionMessageEvent
+    );
+    public const string VoteForRoomMessageEvent = nameof(VoteForRoomMessageEvent);
+    public const string WhisperMessageEvent = nameof(WhisperMessageEvent);
+    public const string WiredClearErrorLogsMessageEvent = nameof(WiredClearErrorLogsMessageEvent);
+    public const string WiredClickUserMessageEvent = nameof(WiredClickUserMessageEvent);
+    public const string WiredDeleteAllVariableHoldersMessageEvent = nameof(
+        WiredDeleteAllVariableHoldersMessageEvent
+    );
+    public const string WiredGenerateWebApiKeyMessageEvent = nameof(
+        WiredGenerateWebApiKeyMessageEvent
+    );
+    public const string WiredGetAllVariableHoldersMessageEvent = nameof(
+        WiredGetAllVariableHoldersMessageEvent
+    );
+    public const string WiredGetAllVariablesDiffsMessageEvent = nameof(
+        WiredGetAllVariablesDiffsMessageEvent
+    );
+    public const string WiredGetAllVariablesHashMessageEvent = nameof(
+        WiredGetAllVariablesHashMessageEvent
+    );
+    public const string WiredGetErrorLogsMessageEvent = nameof(WiredGetErrorLogsMessageEvent);
+    public const string WiredGetRoomLogsMessageEvent = nameof(WiredGetRoomLogsMessageEvent);
+    public const string WiredGetRoomSettingsMessageEvent = nameof(WiredGetRoomSettingsMessageEvent);
+    public const string WiredGetRoomStatsMessageEvent = nameof(WiredGetRoomStatsMessageEvent);
+    public const string WiredGetUserPermanentVariablesMessageEvent = nameof(
+        WiredGetUserPermanentVariablesMessageEvent
+    );
+    public const string WiredGetVariableOwnersPageMessageEvent = nameof(
+        WiredGetVariableOwnersPageMessageEvent
+    );
+    public const string WiredGetVariablesForObjectMessageEvent = nameof(
+        WiredGetVariablesForObjectMessageEvent
+    );
+    public const string WiredLinkCreateNetworkMessageEvent = nameof(
+        WiredLinkCreateNetworkMessageEvent
+    );
+    public const string WiredLinkDeleteNetworkMessageEvent = nameof(
+        WiredLinkDeleteNetworkMessageEvent
+    );
+    public const string WiredLinkGetConfigurationMessageEvent = nameof(
+        WiredLinkGetConfigurationMessageEvent
+    );
+    public const string WiredLinkGetConnectionsMessageEvent = nameof(
+        WiredLinkGetConnectionsMessageEvent
+    );
+    public const string WiredLinkRenameNetworkMessageEvent = nameof(
+        WiredLinkRenameNetworkMessageEvent
+    );
+    public const string WiredLinkSaveConfigurationMessageEvent = nameof(
+        WiredLinkSaveConfigurationMessageEvent
+    );
+    public const string WiredOpenContractMessageEvent = nameof(WiredOpenContractMessageEvent);
+    public const string WiredSetObjectVariableValueMessageEvent = nameof(
+        WiredSetObjectVariableValueMessageEvent
+    );
+    public const string WiredSetPreferencesMessageEvent = nameof(WiredSetPreferencesMessageEvent);
+    public const string WiredSetRoomSettingsMessageEvent = nameof(WiredSetRoomSettingsMessageEvent);
+    public const string WiredSetUserPermanentVariableMessageEvent = nameof(
+        WiredSetUserPermanentVariableMessageEvent
+    );
+    public const string WiredTradeAddDeleteItemsMessageEvent = nameof(
+        WiredTradeAddDeleteItemsMessageEvent
+    );
+    public const string WiredTradeCancelMessageEvent = nameof(WiredTradeCancelMessageEvent);
+    public const string WiredTradeConfirmMessageEvent = nameof(WiredTradeConfirmMessageEvent);
+    public const string WiredTransactionGetChestLogsMessageEvent = nameof(
+        WiredTransactionGetChestLogsMessageEvent
+    );
+    public const string WiredTransactionGetLogDetailsMessageEvent = nameof(
+        WiredTransactionGetLogDetailsMessageEvent
+    );
+    public const string WiredTransactionGetRoomLogsMessageEvent = nameof(
+        WiredTransactionGetRoomLogsMessageEvent
+    );
+    public const string WiredUpdateContractMessageEvent = nameof(WiredUpdateContractMessageEvent);
+    public const string WiredUpdateRoomMessageEvent = nameof(WiredUpdateRoomMessageEvent);
+    public const string WithdrawAllFromChestMessageEvent = nameof(WithdrawAllFromChestMessageEvent);
+    public const string WithdrawCoinsFromChestMessageEvent = nameof(
+        WithdrawCoinsFromChestMessageEvent
+    );
+    public const string WithdrawCreditVaultMessageEvent = nameof(WithdrawCreditVaultMessageEvent);
+    public const string WithdrawItemsFromChestMessageEvent = nameof(
+        WithdrawItemsFromChestMessageEvent
+    );
     #endregion
 
-    // Turbo's own extensions, not Habbo's: headers from 30000, clear of every id Habbo uses
-    // (4101 at most in this revision). Only a client that asks sends or receives them; see
+    // Turbo's own extensions, not Habbo's. Only a client that asks sends or receives them; see
     // docs/client-capabilities.md.
     #region Turbo
-    public const int TurboClientCapabilitiesMessageEvent = 30000;
-    public const int TurboCommandSuggestMessageEvent = 30003;
-    public const int TurboStarterRoomPictureMessageEvent = 30006;
-    public const int TurboWebSessionRequestMessageEvent = 30011;
-    public const int TurboClientExtensionReportMessageEvent = 30012;
+    public const string TurboClientCapabilitiesMessageEvent = nameof(
+        TurboClientCapabilitiesMessageEvent
+    );
+    public const string TurboCommandSuggestMessageEvent = nameof(TurboCommandSuggestMessageEvent);
+    public const string TurboStarterRoomPictureMessageEvent = nameof(
+        TurboStarterRoomPictureMessageEvent
+    );
+    public const string TurboWebSessionRequestMessageEvent = nameof(
+        TurboWebSessionRequestMessageEvent
+    );
+    public const string TurboClientExtensionReportMessageEvent = nameof(
+        TurboClientExtensionReportMessageEvent
+    );
     #endregion
 }
 
+/// <summary>Every packet the server writes, by name; see <see cref="MessageEvent"/>.</summary>
 internal static class MessageComposer
 {
     #region Outgoing
-    public const int AcceptFriendResultMessageComposer = 1374;
-    public const int AccountPreferencesMessageComposer = 1428;
-    public const int AccountSafetyLockStatusChangeMessageComposer = 3133;
-    public const int AchievementMessageComposer = 2388;
-    public const int AchievementResolutionCompletedMessageComposer = 2365;
-    public const int AchievementResolutionProgressMessageComposer = 2813;
-    public const int AchievementResolutionsMessageComposer = 2114;
-    public const int AchievementsMessageComposer = 1570;
-    public const int AchievementsScoreMessageComposer = 3184;
-    public const int ActivityPointsMessageComposer = 1090;
-    public const int ApproveNameMessageComposer = 1666;
-    public const int AreaHideMessageComposer = 2598;
-    public const int AuthenticationOKMessageComposer = 731;
-    public const int AvailabilityStatusMessageComposer = 1025;
-    public const int AvatarEffectActivatedMessageComposer = 2071;
-    public const int AvatarEffectAddedMessageComposer = 3908;
-    public const int AvatarEffectExpiredMessageComposer = 3701;
-    public const int AvatarEffectMessageComposer = 2282;
-    public const int AvatarEffectSelectedMessageComposer = 2159;
-    public const int AvatarEffectsMessageComposer = 1694;
-    public const int BadgeInfoMessageComposer = 2426;
-    public const int BadgeLeaderboardResultMessageComposer = 499;
-    public const int BadgePointLimitsMessageComposer = 2344;
-    public const int BadgeReceivedMessageComposer = 3159;
-    public const int BadgesMessageComposer = 1319;
-    public const int BanInfoMessageComposer = 1571;
-    public const int BannedUsersFromRoomMessageComposer = 283;
-    public const int BlockListMessageComposer = 3636;
-    public const int BlockUserUpdateMessageComposer = 1467;
-    public const int BonusRareInfoMessageComposer = 515;
-    public const int BotAddedToInventoryMessageComposer = 2613;
-    public const int BotCommandConfigurationMessageComposer = 2599;
-    public const int BotErrorMessageComposer = 2192;
-    public const int BotForceOpenContextMenuMessageComposer = 625;
-    public const int BotInventoryMessageComposer = 810;
-    public const int BotRemovedFromInventoryMessageComposer = 1198;
-    public const int BotSkillListUpdateMessageComposer = 256;
-    public const int BuildersClubFurniCountMessageComposer = 1615;
-    public const int BuildersClubPlacementWarningMessageComposer = 3425;
-    public const int BuildersClubSubscriptionStatusMessageComposer = 2943;
-    public const int BundleDiscountRulesetMessageComposer = 3044;
-    public const int CallForHelpDisabledNotifyMessageComposer = 886;
-    public const int CallForHelpPendingCallsDeletedMessageComposer = 2133;
-    public const int CallForHelpPendingCallsMessageComposer = 1043;
-    public const int CallForHelpReplyMessageComposer = 1757;
-    public const int CallForHelpResultMessageComposer = 3699;
-    public const int CameraPublishStatusMessageComposer = 184;
-    public const int CameraPurchaseOKMessageComposer = 3491;
-    public const int CameraStorageUrlMessageComposer = 2629;
-    public const int CampaignCalendarDataMessageComposer = 2442;
-    public const int CampaignCalendarDoorOpenedMessageComposer = 3339;
-    public const int CancelMysteryBoxWaitMessageComposer = 3997;
-    public const int CanCreateRoomEventMessageComposer = 719;
-    public const int CanCreateRoomMessageComposer = 3021;
-    public const int CantConnectMessageComposer = 2519;
-    public const int CarryObjectMessageComposer = 2753;
-    public const int CatalogIndexMessageComposer = 3407;
-    public const int CatalogPageMessageComposer = 815;
-    public const int CatalogPageWithEarliestExpiryMessageComposer = 3983;
-    public const int CatalogPublishedMessageComposer = 1755;
-    public const int CategoriesWithVisitorCountMessageComposer = 3798;
-    public const int CfhChatlogMessageComposer = 1323;
-    public const int CfhSanctionMessageComposer = 700;
-    public const int CfhTopicsInitMessageComposer = 1021;
-    public const int ChangeEmailResultMessageComposer = 163;
-    public const int ChangeUserNameResultMessageComposer = 642;
-    public const int ChatMessageComposer = 3812;
-    public const int ChatReviewSessionDetachedMessageComposer = 2860;
-    public const int ChatReviewSessionOfferedToGuideMessageComposer = 704;
-    public const int ChatReviewSessionResultsMessageComposer = 3242;
-    public const int ChatReviewSessionStartedMessageComposer = 720;
-    public const int ChatReviewSessionVotingStatusMessageComposer = 3046;
-    public const int CheckUserNameResultMessageComposer = 2702;
-    public const int ChestPreferencesUpdateSuccessMessageComposer = 3806;
-    public const int CitizenshipVipOfferPromoEnabledMessageComposer = 952;
-    public const int ClaimProductResultMessageComposer = 963;
-    public const int CloseConnectionMessageComposer = 3568;
-    public const int ClubGiftInfoMessageComposer = 2016;
-    public const int ClubGiftNotificationMessageComposer = 2004;
-    public const int ClubGiftSelectedMessageComposer = 2530;
-    public const int CoinsChestContentsMessageComposer = 2420;
-    public const int CollectableMintableItemTypesMessageComposer = 2786;
-    public const int CollectibleMintableItemResultMessageComposer = 504;
-    public const int CollectibleMintingEnabledMessageComposer = 1101;
-    public const int CollectibleMintTokenCountMessageComposer = 3686;
-    public const int CollectibleMintTokenOffersMessageComposer = 3922;
-    public const int CollectibleWalletAddressesMessageComposer = 1285;
-    public const int CommunityGoalHallOfFameMessageComposer = 2184;
-    public const int CommunityGoalProgressMessageComposer = 3181;
-    public const int CommunityVoteReceivedMessageComposer = 3193;
-    public const int CompetitionEntrySubmitResultMessageComposer = 150;
-    public const int CompetitionRoomsDataMessageComposer = 1646;
-    public const int CompetitionStatusMessageComposer = 3956;
-    public const int CompetitionVotingInfoMessageComposer = 3213;
-    public const int CompleteDiffieHandshakeMessageComposer = 2662;
-    public const int ConcurrentUsersGoalProgressMessageComposer = 880;
-    public const int ConfigurationItemStatesMessageComposer = 3226;
-    public const int ConfirmBreedingRequestMessageComposer = 583;
-    public const int ConfirmBreedingResultMessageComposer = 1349;
-    public const int ConsoleMessageHistoryMessageComposer = 3854;
-    public const int ConvertedRoomIdMessageComposer = 2250;
-    public const int CraftableProductsMessageComposer = 1475;
-    public const int CraftingRecipeMessageComposer = 2739;
-    public const int CraftingRecipesAvailableMessageComposer = 2174;
-    public const int CraftingResultMessageComposer = 1108;
-    public const int CreditBalanceMessageComposer = 367;
-    public const int CreditVaultStatusMessageComposer = 1227;
-    public const int CurrentTimingCodeMessageComposer = 1877;
-    public const int CustomUserNotificationMessageComposer = 1258;
-    public const int DailyTasksActiveListMessageComposer = 1220;
-    public const int DailyTasksTasksAddedMessageComposer = 1060;
-    public const int DailyTasksTaskUpdateMessageComposer = 550;
-    public const int DanceMessageComposer = 3424;
-    public const int DiceValueMessageComposer = 1563;
-    public const int DisconnectReasonMessageComposer = 4000;
-    public const int DiscordPreferencesMessageComposer = 2512;
-    public const int DoorbellMessageComposer = 3277;
-    public const int ElementPointerMessageComposer = 2965;
-    public const int EmailStatusResultMessageComposer = 2633;
-    public const int EmeraldBalanceMessageComposer = 1024;
-    public const int EpicPopupMessageComposer = 2096;
-    public const int ErrorReportMessageComposer = 330;
-    public const int ExpressionMessageComposer = 1142;
-    public const int ExtendedProfileChangedMessageComposer = 1795;
-    public const int ExtendedProfileMessageComposer = 2699;
-    public const int FavoriteMembershipUpdateMessageComposer = 683;
-    public const int FavouriteChangedMessageComposer = 3113;
-    public const int FavouritesMessageComposer = 3708;
-    public const int FigureSetIdsMessageComposer = 3146;
-    public const int FigureUpdateMessageComposer = 3673;
-    public const int FindFriendsProcessResultMessageComposer = 1502;
-    public const int FlatAccessDeniedMessageComposer = 2382;
-    public const int FlatAccessibleMessageComposer = 2714;
-    public const int FlatControllerAddedMessageComposer = 265;
-    public const int FlatControllerRemovedMessageComposer = 857;
-    public const int FlatControllersMessageComposer = 2543;
-    public const int FlatCreatedMessageComposer = 101;
-    public const int FloodControlMessageComposer = 1707;
-    public const int FloorHeightMapMessageComposer = 1589;
-    public const int FollowFriendFailedMessageComposer = 1157;
-    public const int ForumDataMessageComposer = 1920;
-    public const int ForumsListMessageComposer = 501;
-    public const int ForumThreadsMessageComposer = 564;
-    public const int FriendFurniCancelLockMessageComposer = 2164;
-    public const int FriendFurniOtherLockConfirmedMessageComposer = 679;
-    public const int FriendFurniStartConfirmationMessageComposer = 1446;
-    public const int FriendListFragmentMessageComposer = 1222;
-    public const int FriendListUpdateMessageComposer = 2663;
-    public const int FriendNotificationMessageComposer = 2242;
-    public const int FriendRequestsMessageComposer = 310;
-    public const int FurniByRoomInventoryMessageComposer = 7720;
-    public const int FurniListAddOrUpdateMessageComposer = 128;
-    public const int FurniListInvalidateMessageComposer = 1640;
-    public const int FurniListMessageComposer = 1049;
-    public const int FurniListRemoveMessageComposer = 2422;
-    public const int FurniListRemoveMultipleMessageComposer = 3270;
-    public const int FurniRecolorUpdateMessageComposer = 7201;
-    public const int FurniRentOrBuyoutOfferMessageComposer = 1921;
-    public const int FurnitureAliasesMessageComposer = 2576;
-    public const int FurnitureLabelsAndRegionsMessageComposer = 7500;
-    public const int FurnitureLabelsAndRegionsUpdateMessageComposer = 7501;
-    public const int Game2AccountGameStatusMessageComposer = 1173;
-    public const int Game2ArenaEnteredMessageComposer = 3954;
-    public const int Game2EnterArenaFailedMessageComposer = 3762;
-    public const int Game2EnterArenaMessageComposer = 2913;
-    public const int Game2FriendsLeaderboardMessageComposer = 2858;
-    public const int Game2FullGameStatusMessageComposer = 2818;
-    public const int Game2GameCancelledMessageComposer = 3596;
-    public const int Game2GameChatFromPlayerMessageComposer = 577;
-    public const int Game2GameCreatedMessageComposer = 2657;
-    public const int Game2GameDirectoryStatusMessageComposer = 2793;
-    public const int Game2GameEndingMessageComposer = 2405;
-    public const int Game2GameLongDataMessageComposer = 1822;
-    public const int Game2GameNotFoundMessageComposer = 65;
-    public const int Game2GameRejoinMessageComposer = 3934;
-    public const int Game2GameStartedMessageComposer = 1966;
-    public const int Game2GameStatusMessageComposer = 3926;
-    public const int Game2InArenaQueueMessageComposer = 2333;
-    public const int Game2JoiningGameFailedMessageComposer = 1178;
-    public const int Game2PlayerExitedGameArenaMessageComposer = 3188;
-    public const int Game2PlayerRematchesMessageComposer = 3201;
-    public const int Game2StageEndingMessageComposer = 1271;
-    public const int Game2StageLoadMessageComposer = 425;
-    public const int Game2StageRunningMessageComposer = 2602;
-    public const int Game2StageStartingMessageComposer = 465;
-    public const int Game2StageStillLoadingMessageComposer = 299;
-    public const int Game2StartCounterMessageComposer = 1033;
-    public const int Game2StartingGameFailedMessageComposer = 736;
-    public const int Game2StopCounterMessageComposer = 1291;
-    public const int Game2TotalGroupLeaderboardMessageComposer = 2150;
-    public const int Game2TotalLeaderboardMessageComposer = 1441;
-    public const int Game2UserBlockedMessageComposer = 2345;
-    public const int Game2UserJoinedGameMessageComposer = 2899;
-    public const int Game2UserLeftGameMessageComposer = 3064;
-    public const int Game2WeeklyFriendsLeaderboardMessageComposer = 2874;
-    public const int Game2WeeklyGroupLeaderboardMessageComposer = 2869;
-    public const int Game2WeeklyLeaderboardMessageComposer = 3778;
-    public const int GamePlayerValueMessageComposer = 2373;
-    public const int GenericErrorMessageComposer = 1797;
-    public const int GetCustomFilterResultMessageComposer = 1617;
-    public const int GetGuestRoomResultMessageComposer = 611;
-    public const int GiftReceiverNotFoundMessageComposer = 1936;
-    public const int GiftWrappingConfigurationMessageComposer = 1171;
-    public const int GotMysteryBoxPrizeMessageComposer = 931;
-    public const int GoToBreedingNestFailureMessageComposer = 2323;
-    public const int GroupDetailsChangedMessageComposer = 390;
-    public const int GroupMembershipRequestedMessageComposer = 1637;
-    public const int GuestRoomSearchResultMessageComposer = 122;
-    public const int GuideOnDutyStatusMessageComposer = 2115;
-    public const int GuideReportingStatusMessageComposer = 2779;
-    public const int GuideSessionAttachedMessageComposer = 3288;
-    public const int GuideSessionDetachedMessageComposer = 976;
-    public const int GuideSessionEndedMessageComposer = 1001;
-    public const int GuideSessionErrorMessageComposer = 2482;
-    public const int GuideSessionInvitedToGuideRoomMessageComposer = 3627;
-    public const int GuideSessionMessageComposer = 3153;
-    public const int GuideSessionPartnerIsTypingMessageComposer = 1399;
-    public const int GuideSessionRequesterRoomMessageComposer = 2300;
-    public const int GuideSessionStartedMessageComposer = 922;
-    public const int GuideTicketCreationResultMessageComposer = 3286;
-    public const int GuideTicketResolutionMessageComposer = 292;
-    public const int GuildCreatedMessageComposer = 281;
-    public const int GuildCreationInfoMessageComposer = 1499;
-    public const int GuildEditFailedMessageComposer = 20;
-    public const int GuildEditInfoMessageComposer = 1302;
-    public const int GuildEditorDataMessageComposer = 3490;
-    public const int GuildFurniContextMenuInfoMessageComposer = 2045;
-    public const int GuildMemberFurniCountInHQMessageComposer = 2454;
-    public const int GuildMemberMgmtFailedMessageComposer = 3748;
-    public const int GuildMembershipRejectedMessageComposer = 2168;
-    public const int GuildMembershipsMessageComposer = 716;
-    public const int GuildMembershipUpdatedMessageComposer = 3218;
-    public const int GuildMembersMessageComposer = 305;
-    public const int HabbiconInfoMessageComposer = 1736;
-    public const int HabbiconShopDataMessageComposer = 1836;
-    public const int HabboAchievementNotificationMessageComposer = 3002;
-    public const int HabboActivityPointNotificationMessageComposer = 401;
-    public const int HabboBroadcastMessageComposer = 2371;
-    public const int HabboClubExtendOfferMessageComposer = 417;
-    public const int HabboClubOffersMessageComposer = 756;
-    public const int HabboGroupBadgesMessageComposer = 2882;
-    public const int HabboGroupDeactivatedMessageComposer = 201;
-    public const int HabboGroupDetailsMessageComposer = 2015;
-    public const int HabboGroupJoinFailedMessageComposer = 2121;
-    public const int HabboSearchResultMessageComposer = 3097;
-    public const int HabboUserBadgesMessageComposer = 335;
-    public const int HandItemReceivedMessageComposer = 1923;
-    public const int HasClaimedProductResponseMessageComposer = 2876;
-    public const int HeightMapMessageComposer = 3869;
-    public const int HeightMapUpdateMessageComposer = 1105;
-    public const int HotLooksMessageComposer = 3112;
-    public const int IdentityAccountsMessageComposer = 269;
-    public const int IgnoredUsersMessageComposer = 1256;
-    public const int IgnoreResultMessageComposer = 331;
-    public const int InClientLinkMessageComposer = 1596;
-    public const int IncomeRewardClaimResponseMessageComposer = 1296;
-    public const int IncomeRewardNotificationMessageComposer = 1628;
-    public const int IncomeRewardStatusMessageComposer = 2847;
-    public const int InfoFeedEnableMessageComposer = 2726;
-    public const int InfoHotelClosedMessageComposer = 3578;
-    public const int InfoHotelClosingMessageComposer = 196;
-    public const int InitCameraMessageComposer = 1151;
-    public const int InitDiffieHandshakeMessageComposer = 3127;
-    public const int InstantMessageErrorMessageComposer = 2655;
-    public const int InterstitialMessageComposer = 2103;
-    public const int IsBadgeRequestFulfilledMessageComposer = 3984;
-    public const int IsFirstLoginOfDayMessageComposer = 2990;
-    public const int IsOfferGiftableMessageComposer = 3918;
-    public const int IssueCloseNotificationMessageComposer = 1983;
-    public const int IssueDeletedMessageComposer = 2666;
-    public const int IssueInfoMessageComposer = 2141;
-    public const int IssuePickFailedMessageComposer = 1667;
-    public const int IsUserPartOfCompetitionMessageComposer = 1449;
-    public const int ItemAddMessageComposer = 2100;
-    public const int ItemDataUpdateMessageComposer = 1017;
-    public const int ItemRemoveMessageComposer = 3588;
-    public const int ItemRemoveMultipleMessageComposer = 555;
-    public const int ItemsChestContentsChunkMessageComposer = 268;
-    public const int ItemsChestContentsUpdatedMessageComposer = 2341;
-    public const int ItemsMessageComposer = 126;
-    public const int ItemsStateUpdateMessageComposer = 3480;
-    public const int ItemStateUpdateMessageComposer = 222;
-    public const int ItemUpdateMessageComposer = 1799;
-    public const int JukeboxPlayListFullMessageComposer = 2229;
-    public const int JukeboxSongDisksMessageComposer = 3492;
-    public const int LatencyPingResponseMessageComposer = 970;
-    public const int LimitedEditionSoldOutMessageComposer = 3175;
-    public const int LimitedOfferAppearingNextMessageComposer = 2667;
-    public const int LoginFailedHotelClosedMessageComposer = 3080;
-    public const int LtdRaffleEnteredMessageComposer = 570;
-    public const int LtdRaffleResultMessageComposer = 2700;
-    public const int MaintenanceStatusMessageComposer = 1114;
-    public const int MarketplaceBuyOfferResultMessageComposer = 1107;
-    public const int MarketplaceCancelAllOffersResultMessageComposer = 2398;
-    public const int MarketplaceCancelOfferResultMessageComposer = 3886;
-    public const int MarketplaceCanMakeOfferResultMessageComposer = 14;
-    public const int MarketplaceClearOwnHistoryResultMessageComposer = 578;
-    public const int MarketplaceConfigurationMessageComposer = 3840;
-    public const int MarketplaceItemStatsMessageComposer = 3318;
-    public const int MarketplaceMakeOfferResultMessageComposer = 1297;
-    public const int MarketPlaceOffersMessageComposer = 626;
-    public const int MarketPlaceOwnOffersMessageComposer = 3546;
-    public const int MessengerErrorMessageComposer = 2326;
-    public const int MessengerInitMessageComposer = 2476;
-    public const int MiniMailNewMessageComposer = 325;
-    public const int MiniMailUnreadCountMessageComposer = 3656;
-    public const int ModeratorActionResultMessageComposer = 3136;
-    public const int ModeratorCautionMessageComposer = 3720;
-    public const int ModeratorInitMessageComposer = 235;
-    public const int ModeratorMessageComposer = 1634;
-    public const int ModeratorRoomInfoMessageComposer = 344;
-    public const int ModeratorToolPreferencesMessageComposer = 1868;
-    public const int ModeratorUserInfoMessageComposer = 2198;
-    public const int ModifyCustomFilterResultMessageComposer = 3602;
-    public const int MOTDNotificationMessageComposer = 717;
-    public const int MuteAllInRoomMessageComposer = 30;
-    public const int MyCfhReportStatusMessageComposer = 3371;
-    public const int MysteryBoxKeysMessageComposer = 2328;
-    public const int NavigatorCollapsedCategoriesMessageComposer = 2113;
-    public const int NavigatorLiftedRoomsMessageComposer = 3566;
-    public const int NavigatorMetaDataMessageComposer = 3428;
-    public const int NavigatorSavedSearchesMessageComposer = 2861;
-    public const int NavigatorSearchResultBlocksMessageComposer = 3224;
-    public const int NavigatorSettingsMessageComposer = 3790;
-    public const int NestBreedingSuccessMessageComposer = 1817;
-    public const int NewConsoleMessageComposer = 604;
-    public const int NewFriendRequestMessageComposer = 667;
-    public const int NewNavigatorPreferencesMessageComposer = 3448;
-    public const int NewUserExperienceGiftOfferMessageComposer = 1731;
-    public const int NewUserExperienceNotCompleteMessageComposer = 3760;
-    public const int NftBonusItemClaimResultMessageComposer = 1599;
-    public const int NftClaimResultMessageComposer = 1020;
-    public const int NftClaimsMessageComposer = 2025;
-    public const int NftCollectionsMessageComposer = 3573;
-    public const int NftCollectionsScoreMessageComposer = 2953;
-    public const int NftEmeraldConvertResultMessageComposer = 743;
-    public const int NftRewardItemClaimResultMessageComposer = 241;
-    public const int NftStoreOffersMessageComposer = 522;
-    public const int NftStorePurchaseMessageComposer = 2129;
-    public const int NftTransferAssetsResultMessageComposer = 339;
-    public const int NftTransferFeeMessageComposer = 2117;
-    public const int NoobnessLevelMessageComposer = 1019;
-    public const int NoOwnedRoomsAlertMessageComposer = 2625;
-    public const int NoSuchFlatMessageComposer = 1453;
-    public const int NotEnoughBalanceMessageComposer = 362;
-    public const int NotificationDialogMessageComposer = 954;
-    public const int NowPlayingMessageComposer = 238;
-    public const int ObjectAddMessageComposer = 699;
-    public const int ObjectDataUpdateMessageComposer = 1752;
-    public const int ObjectRemoveConfirmMessageComposer = 3111;
-    public const int ObjectRemoveMessageComposer = 2902;
-    public const int ObjectRemoveMultipleMessageComposer = 2738;
-    public const int ObjectsDataUpdateMessageComposer = 3638;
-    public const int ObjectsMessageComposer = 1333;
-    public const int ObjectUpdateMessageComposer = 2116;
-    public const int OfferRewardDeliveredMessageComposer = 514;
-    public const int OfficialRoomsMessageComposer = 2378;
-    public const int OfficialSongIdMessageComposer = 2127;
-    public const int OneWayDoorStatusMessageComposer = 2518;
-    public const int OpenChestMessageComposer = 1325;
-    public const int OpenConnectionMessageComposer = 1532;
-    public const int OpenMessageComposer = 1426;
-    public const int OpenPetPackageRequestedMessageComposer = 247;
-    public const int OpenPetPackageResultMessageComposer = 1511;
-    public const int PaidNameChangeOfferMessageComposer = 7730;
-    public const int PaidNameChangeResultMessageComposer = 7732;
-    public const int PerkAllowancesMessageComposer = 3939;
-    public const int PetAddedToInventoryMessageComposer = 1738;
-    public const int PetBreedingMessageComposer = 2621;
-    public const int PetBreedingResultMessageComposer = 131;
-    public const int PetCommandsMessageComposer = 1607;
-    public const int PetExperienceMessageComposer = 3712;
-    public const int PetFigureUpdateMessageComposer = 1352;
-    public const int PetInfoMessageComposer = 3930;
-    public const int PetInventoryMessageComposer = 1711;
-    public const int PetLevelNotificationMessageComposer = 3866;
-    public const int PetLevelUpdateMessageComposer = 358;
-    public const int PetPlacingErrorMessageComposer = 2172;
-    public const int PetReceivedMessageComposer = 355;
-    public const int PetRemovedFromInventoryMessageComposer = 919;
-    public const int PetRenameResultMessageComposer = 7702;
-    public const int PetRespectFailedMessageComposer = 3157;
-    public const int PetRespectNotificationMessageComposer = 2316;
-    public const int PetRetirementPriceMessageComposer = 7700;
-    public const int PetRetirementResultMessageComposer = 7701;
-    public const int PetStatusUpdateMessageComposer = 609;
-    public const int PetSupplementedNotificationMessageComposer = 2201;
-    public const int PhoneCollectionStateMessageComposer = 2151;
-    public const int PickUpAllItemsFromRoomResultMessageComposer = 7721;
-    public const int PingMessageComposer = 2503;
-    public const int PlayListMessageComposer = 1743;
-    public const int PlayListSongAddedMessageComposer = 2292;
-    public const int PollContentsMessageComposer = 447;
-    public const int PollErrorMessageComposer = 212;
-    public const int PollOfferMessageComposer = 3447;
-    public const int PopularRoomTagsResultMessageComposer = 3768;
-    public const int PostItPlacedMessageComposer = 3382;
-    public const int PostMessageComposer = 1935;
-    public const int PostThreadMessageComposer = 324;
-    public const int PresentOpenedMessageComposer = 1300;
-    public const int PrivateMarketplaceBuyResultMessageComposer = 7743;
-    public const int PrivateMarketplaceCancelResultMessageComposer = 7744;
-    public const int PrivateMarketplaceMakeOfferResultMessageComposer = 7740;
-    public const int PrivateMarketplaceOffersReceivedMessageComposer = 7741;
-    public const int PrivateMarketplaceOffersSentMessageComposer = 7742;
-    public const int ProductOfferMessageComposer = 953;
-    public const int PromoArticlesMessageComposer = 147;
-    public const int PurchaseErrorMessageComposer = 1854;
-    public const int PurchaseNotAllowedMessageComposer = 582;
-    public const int PurchaseOKMessageComposer = 3311;
-    public const int QuestCancelledMessageComposer = 1772;
-    public const int QuestCompletedMessageComposer = 3822;
-    public const int QuestDailyMessageComposer = 2393;
-    public const int QuestionAnsweredMessageComposer = 1211;
-    public const int QuestionFinishedMessageComposer = 3844;
-    public const int QuestionMessageComposer = 643;
-    public const int QuestMessageComposer = 1767;
-    public const int QuestsMessageComposer = 563;
-    public const int QuizDataMessageComposer = 182;
-    public const int QuizResultsMessageComposer = 2622;
-    public const int RaidProtectionCapabilityMessageComposer = 734;
-    public const int RaidProtectionSettingsMessageComposer = 3553;
-    public const int RaidProtectionSettingsResultMessageComposer = 3620;
-    public const int RecyclerFinishedMessageComposer = 1126;
-    public const int RecyclerPrizesMessageComposer = 1785;
-    public const int RecyclerStatusMessageComposer = 639;
-    public const int RedeemNftLootBoxResultMessageComposer = 3684;
-    public const int RedeemNftLootBoxStateMessageComposer = 2431;
-    public const int RelationshipStatusInfoMessageComposer = 3639;
-    public const int RemainingMutePeriodMessageComposer = 3861;
-    public const int RentableSpaceRentFailedMessageComposer = 1292;
-    public const int RentableSpaceRentOkMessageComposer = 3942;
-    public const int RentableSpaceStatusMessageComposer = 27;
-    public const int RequestSpamWallPostItMessageComposer = 2031;
-    public const int ReservedNamesMessageComposer = 7731;
-    public const int RespectNotificationMessageComposer = 3401;
-    public const int RestoreClientMessageComposer = 2008;
-    public const int RewardTrackClaimResultMessageComposer = 3381;
-    public const int RewardTrackPremiumPurchaseResultMessageComposer = 917;
-    public const int RewardTrackProgressMessageComposer = 844;
-    public const int RewardTracksMessageComposer = 2614;
-    public const int RoomAdErrorMessageComposer = 1846;
-    public const int RoomAdPurchaseInfoMessageComposer = 3287;
-    public const int RoomChatlogMessageComposer = 161;
-    public const int RoomChatSettingsMessageComposer = 2119;
-    public const int RoomDimmerPresetsMessageComposer = 1074;
-    public const int RoomEntryInfoMessageComposer = 789;
-    public const int RoomEntryTileMessageComposer = 2959;
-    public const int RoomEventCancelMessageComposer = 2402;
-    public const int RoomEventMessageComposer = 1845;
-    public const int RoomFilterSettingsMessageComposer = 342;
-    public const int RoomForwardMessageComposer = 2271;
-    public const int RoomInfoUpdatedMessageComposer = 3358;
-    public const int RoomInviteErrorMessageComposer = 3040;
-    public const int RoomInviteMessageComposer = 2531;
-    public const int RoomMessageNotificationMessageComposer = 2593;
-    public const int RoomOccupiedTilesMessageComposer = 2757;
-    public const int RoomPropertyMessageComposer = 790;
-    public const int RoomQueueStatusMessageComposer = 1621;
-    public const int RoomRatingMessageComposer = 546;
-    public const int RoomReadyMessageComposer = 1425;
-    public const int RoomSettingsDataMessageComposer = 1489;
-    public const int RoomSettingsErrorMessageComposer = 2367;
-    public const int RoomSettingsSavedMessageComposer = 1693;
-    public const int RoomSettingsSaveErrorMessageComposer = 3564;
-    public const int RoomUseHabbiconMessageComposer = 186;
-    public const int RoomVisitsMessageComposer = 3134;
-    public const int RoomVisualizationSettingsMessageComposer = 1392;
-    public const int SanctionStatusMessageComposer = 1160;
-    public const int ScrSendKickbackInfoMessageComposer = 1492;
-    public const int ScrSendUserInfoMessageComposer = 746;
-    public const int SeasonalCalendarDailyOfferMessageComposer = 1378;
-    public const int SeasonalQuestsMessageComposer = 3892;
-    public const int SecondsUntilMessageComposer = 416;
-    public const int SelectInitialRoomMessageComposer = 3592;
-    public const int SelfDonationResultMessageComposer = 2685;
-    public const int SellablePetPalettesMessageComposer = 2381;
-    public const int ShoutMessageComposer = 33;
-    public const int ShowEnforceRoomCategoryDialogMessageComposer = 3511;
-    public const int ShowMysteryBoxWaitMessageComposer = 3017;
-    public const int SilverBalanceMessageComposer = 1684;
-    public const int SleepMessageComposer = 1273;
-    public const int SlideObjectBundleMessageComposer = 2318;
-    public const int SnowWarGameTokensMessageComposer = 2384;
-    public const int SpecialRoomEffectMessageComposer = 2566;
-    public const int SpecialSystemChatMessageComposer = 1577;
-    public const int TalentLevelUpMessageComposer = 1460;
-    public const int TalentTrackLevelMessageComposer = 1649;
-    public const int TalentTrackMessageComposer = 599;
-    public const int TargetedOfferMessageComposer = 697;
-    public const int TargetedOfferNotFoundMessageComposer = 3978;
-    public const int TeleportRelinkResultMessageComposer = 7710;
-    public const int ThreadMessagesMessageComposer = 2555;
-    public const int ThumbnailStatusMessageComposer = 2261;
-    public const int TradeNftAssetInventoryMessageComposer = 2522;
-    public const int TradeNftAssetsMessageComposer = 106;
-    public const int TradeOpenFailedMessageComposer = 2028;
-    public const int TradeSilverFeeMessageComposer = 1613;
-    public const int TradeSilverSetMessageComposer = 1071;
-    public const int TradingAcceptMessageComposer = 1359;
-    public const int TradingCloseMessageComposer = 3827;
-    public const int TradingCompletedMessageComposer = 2042;
-    public const int TradingConfirmationMessageComposer = 725;
-    public const int TradingItemListMessageComposer = 722;
-    public const int TradingNotOpenMessageComposer = 971;
-    public const int TradingOpenMessageComposer = 396;
-    public const int TradingOtherNotAllowedMessageComposer = 303;
-    public const int TradingYouAreNotAllowedMessageComposer = 2695;
-    public const int TraxSongInfoMessageComposer = 2870;
-    public const int TreasureHuntFailMessageComposer = 1842;
-    public const int TreasureHuntFirstWinnerMessageComposer = 795;
-    public const int TreasureHuntUpdateMessageComposer = 1509;
-    public const int TryPhoneNumberResultMessageComposer = 108;
-    public const int TryVerificationCodeResultMessageComposer = 2956;
-    public const int UniqueMachineIDMessageComposer = 3003;
-    public const int UnknownIncoming_42SMessageComposer = 997;
-    public const int UnknownIncoming_42YMessageComposer = 3557;
-    public const int UnknownIncoming_6IMessageComposer = 571;
-    public const int UnknownIncoming_78MessageComposer = 974;
-    public const int UnknownIncoming_91VMessageComposer = 1388;
-    public const int UnknownIncoming_A1MessageComposer = 1356;
-    public const int UnknownIncoming_C18MessageComposer = 816;
-    public const int UnknownIncoming_C2xMessageComposer = 988;
-    public const int UnknownIncoming_e2CMessageComposer = 1279;
-    public const int UnknownIncoming_E2QMessageComposer = 3156;
-    public const int UnknownIncoming_PZMessageComposer = 864;
-    public const int UnknownIncoming_Q1BMessageComposer = 3110;
-    public const int UnknownIncoming_roMessageComposer = 3372;
-    public const int UnknownIncoming_U1dMessageComposer = 3600;
-    public const int UnknownIncoming_W1AMessageComposer = 132;
-    public const int UnknownIncoming_Z1vMessageComposer = 3248;
-    public const int UnreadForumsCountMessageComposer = 1041;
-    public const int UnseenItemsMessageComposer = 987;
-    public const int UpdateMessageComposer = 220;
-    public const int UpdateThreadMessageComposer = 63;
-    public const int UpgradeChestResultMessageComposer = 2338;
-    public const int UseObjectMessageComposer = 2080;
-    public const int UserBannedMessageComposer = 3259;
-    public const int UserChangeMessageComposer = 2240;
-    public const int UserChatlogMessageComposer = 1466;
-    public const int UserClassificationMessageComposer = 1773;
-    public const int UserEventCatsMessageComposer = 1520;
-    public const int UserFlatCatsMessageComposer = 2752;
-    public const int UserGameAchievementsMessageComposer = 3029;
-    public const int UserHabbiconsMessageComposer = 2936;
-    public const int UserHabbiconStatusChangedMessageComposer = 3310;
-    public const int UserNameChangedMessageComposer = 711;
-    public const int UserNftChatStylesMessageComposer = 3681;
-    public const int UserNftWardrobeMessageComposer = 3305;
-    public const int UserNftWardrobeSelectionMessageComposer = 2092;
-    public const int UserObjectMessageComposer = 3884;
-    public const int UserPurchasableChatStyleChangedMessageComposer = 1686;
-    public const int UserPurchasableChatStylesMessageComposer = 1648;
-    public const int UserRemoveMessageComposer = 1879;
-    public const int UserRightsMessageComposer = 121;
-    public const int UsersMessageComposer = 3615;
-    public const int UserSongDisksInventoryMessageComposer = 1386;
-    public const int UserTypingMessageComposer = 1463;
-    public const int UserUnbannedFromRoomMessageComposer = 2283;
-    public const int UserUpdateMessageComposer = 552;
-    public const int VariableFxConfigsMessageComposer = 267;
-    public const int VariableFxConfigsRemovedMessageComposer = 1200;
-    public const int VariableFxStatusMessageComposer = 3889;
-    public const int VariableFxStatusRemovedMessageComposer = 3388;
-    public const int VariableLeaderboardChunkUpdateMessageComposer = 7552;
-    public const int VariableLeaderboardSnapshotMessageComposer = 7551;
-    public const int VoucherRedeemErrorMessageComposer = 3035;
-    public const int VoucherRedeemOkMessageComposer = 1888;
-    public const int WardrobeMessageComposer = 3152;
-    public const int WeeklyCompetitiveFriendsLeaderboardMessageComposer = 441;
-    public const int WeeklyCompetitiveLeaderboardMessageComposer = 1121;
-    public const int WeeklyGameRewardMessageComposer = 2130;
-    public const int WeeklyGameRewardWinnersMessageComposer = 2154;
-    public const int WhisperMessageComposer = 670;
-    public const int WiredAllVariableHoldersMessageComposer = 3394;
-    public const int WiredAllVariablesDiffsMessageComposer = 781;
-    public const int WiredAllVariablesHashMessageComposer = 1111;
-    public const int WiredClickSettingsMessageComposer = 808;
-    public const int WiredClickUserResponseMessageComposer = 1355;
-    public const int WiredContractContentsMessageComposer = 2157;
-    public const int WiredContractUpdateResultMessageComposer = 1331;
-    public const int WiredEnvironmentMessageComposer = 378;
-    public const int WiredErrorLogsMessageComposer = 3308;
-    public const int WiredFurniActionMessageComposer = 2642;
-    public const int WiredFurniAddonMessageComposer = 2823;
-    public const int WiredFurniConditionMessageComposer = 3980;
-    public const int WiredFurniHighlightMessageComposer = 7600;
-    public const int WiredFurniSelectorMessageComposer = 215;
-    public const int WiredFurniTransparencyMessageComposer = 7610;
-    public const int WiredFurniTriggerMessageComposer = 354;
-    public const int WiredFurniVariableMessageComposer = 3437;
-    public const int WiredFurniVisualizationStateMessageComposer = 7602;
-    public const int WiredLinkConfigurationInvalidatedMessageComposer = 7630;
-    public const int WiredLinkConfigurationMessageComposer = 1714;
-    public const int WiredLinkConnectionsMessageComposer = 3320;
-    public const int WiredLinkOpenMessageComposer = 3648;
-    public const int WiredLinkOperationResultMessageComposer = 3261;
-    public const int WiredMenuErrorMessageComposer = 913;
-    public const int WiredMovementsMessageComposer = 1959;
-    public const int WiredOpenContractMessageComposer = 1267;
-    public const int WiredPermissionsMessageComposer = 1363;
-    public const int WiredRewardResultMessageComposer = 3349;
-    public const int WiredRoomLogsMessageComposer = 661;
-    public const int WiredRoomSettingsMessageComposer = 1860;
-    public const int WiredRoomStatsMessageComposer = 2058;
-    public const int WiredSaveSuccessMessageComposer = 2581;
-    public const int WiredSetUserPermanentVariableResultMessageComposer = 1764;
-    public const int WiredTradeCancelledMessageComposer = 2851;
-    public const int WiredTradeCompletedMessageComposer = 1343;
-    public const int WiredTradeInitiateMessageComposer = 2440;
-    public const int WiredTradeItemsUpdateMessageComposer = 1125;
-    public const int WiredTradeTransactionNotificationMessageComposer = 899;
-    public const int WiredTransactionFailMessageComposer = 689;
-    public const int WiredTransactionLogDetailsMessageComposer = 114;
-    public const int WiredTransactionLogListMessageComposer = 3909;
-    public const int WiredTransactionSuccessMessageComposer = 70;
-    public const int WiredUserHighlightMessageComposer = 7601;
-    public const int WiredUserPermanentVariablesMessageComposer = 2342;
-    public const int WiredUserTransparencyMessageComposer = 7611;
-    public const int WiredUserVariablesListMessageComposer = 2797;
-    public const int WiredUserVisualizationStateMessageComposer = 7603;
-    public const int WiredValidationErrorMessageComposer = 940;
-    public const int WiredVariablesForObjectMessageComposer = 2945;
-    public const int WiredWebApiKeyResultMessageComposer = 59;
-    public const int YouAreControllerMessageComposer = 3384;
-    public const int YouAreNotControllerMessageComposer = 2006;
-    public const int YouAreNotSpectatorMessageComposer = 2553;
-    public const int YouAreOwnerMessageComposer = 1685;
-    public const int YouArePlayingGameMessageComposer = 3950;
-    public const int YouAreSpectatorMessageComposer = 57;
-    public const int YoutubeControlVideoMessageComposer = 3068;
-    public const int YoutubeDisplayPlaylistsMessageComposer = 3562;
-    public const int YoutubeDisplayVideoMessageComposer = 2090;
+    public const string AcceptFriendResultMessageComposer = nameof(
+        AcceptFriendResultMessageComposer
+    );
+    public const string AccountPreferencesMessageComposer = nameof(
+        AccountPreferencesMessageComposer
+    );
+    public const string AccountSafetyLockStatusChangeMessageComposer = nameof(
+        AccountSafetyLockStatusChangeMessageComposer
+    );
+    public const string AchievementMessageComposer = nameof(AchievementMessageComposer);
+    public const string AchievementResolutionCompletedMessageComposer = nameof(
+        AchievementResolutionCompletedMessageComposer
+    );
+    public const string AchievementResolutionProgressMessageComposer = nameof(
+        AchievementResolutionProgressMessageComposer
+    );
+    public const string AchievementResolutionsMessageComposer = nameof(
+        AchievementResolutionsMessageComposer
+    );
+    public const string AchievementsMessageComposer = nameof(AchievementsMessageComposer);
+    public const string AchievementsScoreMessageComposer = nameof(AchievementsScoreMessageComposer);
+    public const string ActivityPointsMessageComposer = nameof(ActivityPointsMessageComposer);
+    public const string ApproveNameMessageComposer = nameof(ApproveNameMessageComposer);
+    public const string AreaHideMessageComposer = nameof(AreaHideMessageComposer);
+    public const string AuthenticationOKMessageComposer = nameof(AuthenticationOKMessageComposer);
+    public const string AvailabilityStatusMessageComposer = nameof(
+        AvailabilityStatusMessageComposer
+    );
+    public const string AvatarEffectActivatedMessageComposer = nameof(
+        AvatarEffectActivatedMessageComposer
+    );
+    public const string AvatarEffectAddedMessageComposer = nameof(AvatarEffectAddedMessageComposer);
+    public const string AvatarEffectExpiredMessageComposer = nameof(
+        AvatarEffectExpiredMessageComposer
+    );
+    public const string AvatarEffectMessageComposer = nameof(AvatarEffectMessageComposer);
+    public const string AvatarEffectSelectedMessageComposer = nameof(
+        AvatarEffectSelectedMessageComposer
+    );
+    public const string AvatarEffectsMessageComposer = nameof(AvatarEffectsMessageComposer);
+    public const string BadgeInfoMessageComposer = nameof(BadgeInfoMessageComposer);
+    public const string BadgeLeaderboardResultMessageComposer = nameof(
+        BadgeLeaderboardResultMessageComposer
+    );
+    public const string BadgePointLimitsMessageComposer = nameof(BadgePointLimitsMessageComposer);
+    public const string BadgeReceivedMessageComposer = nameof(BadgeReceivedMessageComposer);
+    public const string BadgesMessageComposer = nameof(BadgesMessageComposer);
+    public const string BanInfoMessageComposer = nameof(BanInfoMessageComposer);
+    public const string BannedUsersFromRoomMessageComposer = nameof(
+        BannedUsersFromRoomMessageComposer
+    );
+    public const string BlockListMessageComposer = nameof(BlockListMessageComposer);
+    public const string BlockUserUpdateMessageComposer = nameof(BlockUserUpdateMessageComposer);
+    public const string BonusRareInfoMessageComposer = nameof(BonusRareInfoMessageComposer);
+    public const string BotAddedToInventoryMessageComposer = nameof(
+        BotAddedToInventoryMessageComposer
+    );
+    public const string BotCommandConfigurationMessageComposer = nameof(
+        BotCommandConfigurationMessageComposer
+    );
+    public const string BotErrorMessageComposer = nameof(BotErrorMessageComposer);
+    public const string BotForceOpenContextMenuMessageComposer = nameof(
+        BotForceOpenContextMenuMessageComposer
+    );
+    public const string BotInventoryMessageComposer = nameof(BotInventoryMessageComposer);
+    public const string BotRemovedFromInventoryMessageComposer = nameof(
+        BotRemovedFromInventoryMessageComposer
+    );
+    public const string BotSkillListUpdateMessageComposer = nameof(
+        BotSkillListUpdateMessageComposer
+    );
+    public const string BuildersClubFurniCountMessageComposer = nameof(
+        BuildersClubFurniCountMessageComposer
+    );
+    public const string BuildersClubPlacementWarningMessageComposer = nameof(
+        BuildersClubPlacementWarningMessageComposer
+    );
+    public const string BuildersClubSubscriptionStatusMessageComposer = nameof(
+        BuildersClubSubscriptionStatusMessageComposer
+    );
+    public const string BundleDiscountRulesetMessageComposer = nameof(
+        BundleDiscountRulesetMessageComposer
+    );
+    public const string CallForHelpDisabledNotifyMessageComposer = nameof(
+        CallForHelpDisabledNotifyMessageComposer
+    );
+    public const string CallForHelpPendingCallsDeletedMessageComposer = nameof(
+        CallForHelpPendingCallsDeletedMessageComposer
+    );
+    public const string CallForHelpPendingCallsMessageComposer = nameof(
+        CallForHelpPendingCallsMessageComposer
+    );
+    public const string CallForHelpReplyMessageComposer = nameof(CallForHelpReplyMessageComposer);
+    public const string CallForHelpResultMessageComposer = nameof(CallForHelpResultMessageComposer);
+    public const string CameraPublishStatusMessageComposer = nameof(
+        CameraPublishStatusMessageComposer
+    );
+    public const string CameraPurchaseOKMessageComposer = nameof(CameraPurchaseOKMessageComposer);
+    public const string CameraStorageUrlMessageComposer = nameof(CameraStorageUrlMessageComposer);
+    public const string CampaignCalendarDataMessageComposer = nameof(
+        CampaignCalendarDataMessageComposer
+    );
+    public const string CampaignCalendarDoorOpenedMessageComposer = nameof(
+        CampaignCalendarDoorOpenedMessageComposer
+    );
+    public const string CancelMysteryBoxWaitMessageComposer = nameof(
+        CancelMysteryBoxWaitMessageComposer
+    );
+    public const string CanCreateRoomEventMessageComposer = nameof(
+        CanCreateRoomEventMessageComposer
+    );
+    public const string CanCreateRoomMessageComposer = nameof(CanCreateRoomMessageComposer);
+    public const string CantConnectMessageComposer = nameof(CantConnectMessageComposer);
+    public const string CarryObjectMessageComposer = nameof(CarryObjectMessageComposer);
+    public const string CatalogIndexMessageComposer = nameof(CatalogIndexMessageComposer);
+    public const string CatalogPageMessageComposer = nameof(CatalogPageMessageComposer);
+    public const string CatalogPageWithEarliestExpiryMessageComposer = nameof(
+        CatalogPageWithEarliestExpiryMessageComposer
+    );
+    public const string CatalogPublishedMessageComposer = nameof(CatalogPublishedMessageComposer);
+    public const string CategoriesWithVisitorCountMessageComposer = nameof(
+        CategoriesWithVisitorCountMessageComposer
+    );
+    public const string CfhChatlogMessageComposer = nameof(CfhChatlogMessageComposer);
+    public const string CfhSanctionMessageComposer = nameof(CfhSanctionMessageComposer);
+    public const string CfhTopicsInitMessageComposer = nameof(CfhTopicsInitMessageComposer);
+    public const string ChangeEmailResultMessageComposer = nameof(ChangeEmailResultMessageComposer);
+    public const string ChangeUserNameResultMessageComposer = nameof(
+        ChangeUserNameResultMessageComposer
+    );
+    public const string ChatMessageComposer = nameof(ChatMessageComposer);
+    public const string ChatReviewSessionDetachedMessageComposer = nameof(
+        ChatReviewSessionDetachedMessageComposer
+    );
+    public const string ChatReviewSessionOfferedToGuideMessageComposer = nameof(
+        ChatReviewSessionOfferedToGuideMessageComposer
+    );
+    public const string ChatReviewSessionResultsMessageComposer = nameof(
+        ChatReviewSessionResultsMessageComposer
+    );
+    public const string ChatReviewSessionStartedMessageComposer = nameof(
+        ChatReviewSessionStartedMessageComposer
+    );
+    public const string ChatReviewSessionVotingStatusMessageComposer = nameof(
+        ChatReviewSessionVotingStatusMessageComposer
+    );
+    public const string CheckUserNameResultMessageComposer = nameof(
+        CheckUserNameResultMessageComposer
+    );
+    public const string ChestPreferencesUpdateSuccessMessageComposer = nameof(
+        ChestPreferencesUpdateSuccessMessageComposer
+    );
+    public const string CitizenshipVipOfferPromoEnabledMessageComposer = nameof(
+        CitizenshipVipOfferPromoEnabledMessageComposer
+    );
+    public const string ClaimProductResultMessageComposer = nameof(
+        ClaimProductResultMessageComposer
+    );
+    public const string CloseConnectionMessageComposer = nameof(CloseConnectionMessageComposer);
+    public const string ClubGiftInfoMessageComposer = nameof(ClubGiftInfoMessageComposer);
+    public const string ClubGiftNotificationMessageComposer = nameof(
+        ClubGiftNotificationMessageComposer
+    );
+    public const string ClubGiftSelectedMessageComposer = nameof(ClubGiftSelectedMessageComposer);
+    public const string CoinsChestContentsMessageComposer = nameof(
+        CoinsChestContentsMessageComposer
+    );
+    public const string CollectableMintableItemTypesMessageComposer = nameof(
+        CollectableMintableItemTypesMessageComposer
+    );
+    public const string CollectibleMintableItemResultMessageComposer = nameof(
+        CollectibleMintableItemResultMessageComposer
+    );
+    public const string CollectibleMintingEnabledMessageComposer = nameof(
+        CollectibleMintingEnabledMessageComposer
+    );
+    public const string CollectibleMintTokenCountMessageComposer = nameof(
+        CollectibleMintTokenCountMessageComposer
+    );
+    public const string CollectibleMintTokenOffersMessageComposer = nameof(
+        CollectibleMintTokenOffersMessageComposer
+    );
+    public const string CollectibleWalletAddressesMessageComposer = nameof(
+        CollectibleWalletAddressesMessageComposer
+    );
+    public const string CommunityGoalHallOfFameMessageComposer = nameof(
+        CommunityGoalHallOfFameMessageComposer
+    );
+    public const string CommunityGoalProgressMessageComposer = nameof(
+        CommunityGoalProgressMessageComposer
+    );
+    public const string CommunityVoteReceivedMessageComposer = nameof(
+        CommunityVoteReceivedMessageComposer
+    );
+    public const string CompetitionEntrySubmitResultMessageComposer = nameof(
+        CompetitionEntrySubmitResultMessageComposer
+    );
+    public const string CompetitionRoomsDataMessageComposer = nameof(
+        CompetitionRoomsDataMessageComposer
+    );
+    public const string CompetitionStatusMessageComposer = nameof(CompetitionStatusMessageComposer);
+    public const string CompetitionVotingInfoMessageComposer = nameof(
+        CompetitionVotingInfoMessageComposer
+    );
+    public const string CompleteDiffieHandshakeMessageComposer = nameof(
+        CompleteDiffieHandshakeMessageComposer
+    );
+    public const string ConcurrentUsersGoalProgressMessageComposer = nameof(
+        ConcurrentUsersGoalProgressMessageComposer
+    );
+    public const string ConfigurationItemStatesMessageComposer = nameof(
+        ConfigurationItemStatesMessageComposer
+    );
+    public const string ConfirmBreedingRequestMessageComposer = nameof(
+        ConfirmBreedingRequestMessageComposer
+    );
+    public const string ConfirmBreedingResultMessageComposer = nameof(
+        ConfirmBreedingResultMessageComposer
+    );
+    public const string ConsoleMessageHistoryMessageComposer = nameof(
+        ConsoleMessageHistoryMessageComposer
+    );
+    public const string ConvertedRoomIdMessageComposer = nameof(ConvertedRoomIdMessageComposer);
+    public const string CraftableProductsMessageComposer = nameof(CraftableProductsMessageComposer);
+    public const string CraftingRecipeMessageComposer = nameof(CraftingRecipeMessageComposer);
+    public const string CraftingRecipesAvailableMessageComposer = nameof(
+        CraftingRecipesAvailableMessageComposer
+    );
+    public const string CraftingResultMessageComposer = nameof(CraftingResultMessageComposer);
+    public const string CreditBalanceMessageComposer = nameof(CreditBalanceMessageComposer);
+    public const string CreditVaultStatusMessageComposer = nameof(CreditVaultStatusMessageComposer);
+    public const string CurrentTimingCodeMessageComposer = nameof(CurrentTimingCodeMessageComposer);
+    public const string CustomUserNotificationMessageComposer = nameof(
+        CustomUserNotificationMessageComposer
+    );
+    public const string DailyTasksActiveListMessageComposer = nameof(
+        DailyTasksActiveListMessageComposer
+    );
+    public const string DailyTasksTasksAddedMessageComposer = nameof(
+        DailyTasksTasksAddedMessageComposer
+    );
+    public const string DailyTasksTaskUpdateMessageComposer = nameof(
+        DailyTasksTaskUpdateMessageComposer
+    );
+    public const string DanceMessageComposer = nameof(DanceMessageComposer);
+    public const string DiceValueMessageComposer = nameof(DiceValueMessageComposer);
+    public const string DisconnectReasonMessageComposer = nameof(DisconnectReasonMessageComposer);
+    public const string DiscordPreferencesMessageComposer = nameof(
+        DiscordPreferencesMessageComposer
+    );
+    public const string DoorbellMessageComposer = nameof(DoorbellMessageComposer);
+    public const string ElementPointerMessageComposer = nameof(ElementPointerMessageComposer);
+    public const string EmailStatusResultMessageComposer = nameof(EmailStatusResultMessageComposer);
+    public const string EmeraldBalanceMessageComposer = nameof(EmeraldBalanceMessageComposer);
+    public const string EpicPopupMessageComposer = nameof(EpicPopupMessageComposer);
+    public const string ErrorReportMessageComposer = nameof(ErrorReportMessageComposer);
+    public const string ExpressionMessageComposer = nameof(ExpressionMessageComposer);
+    public const string ExtendedProfileChangedMessageComposer = nameof(
+        ExtendedProfileChangedMessageComposer
+    );
+    public const string ExtendedProfileMessageComposer = nameof(ExtendedProfileMessageComposer);
+    public const string FavoriteMembershipUpdateMessageComposer = nameof(
+        FavoriteMembershipUpdateMessageComposer
+    );
+    public const string FavouriteChangedMessageComposer = nameof(FavouriteChangedMessageComposer);
+    public const string FavouritesMessageComposer = nameof(FavouritesMessageComposer);
+    public const string FigureSetIdsMessageComposer = nameof(FigureSetIdsMessageComposer);
+    public const string FigureUpdateMessageComposer = nameof(FigureUpdateMessageComposer);
+    public const string FindFriendsProcessResultMessageComposer = nameof(
+        FindFriendsProcessResultMessageComposer
+    );
+    public const string FlatAccessDeniedMessageComposer = nameof(FlatAccessDeniedMessageComposer);
+    public const string FlatAccessibleMessageComposer = nameof(FlatAccessibleMessageComposer);
+    public const string FlatControllerAddedMessageComposer = nameof(
+        FlatControllerAddedMessageComposer
+    );
+    public const string FlatControllerRemovedMessageComposer = nameof(
+        FlatControllerRemovedMessageComposer
+    );
+    public const string FlatControllersMessageComposer = nameof(FlatControllersMessageComposer);
+    public const string FlatCreatedMessageComposer = nameof(FlatCreatedMessageComposer);
+    public const string FloodControlMessageComposer = nameof(FloodControlMessageComposer);
+    public const string FloorHeightMapMessageComposer = nameof(FloorHeightMapMessageComposer);
+    public const string FollowFriendFailedMessageComposer = nameof(
+        FollowFriendFailedMessageComposer
+    );
+    public const string ForumDataMessageComposer = nameof(ForumDataMessageComposer);
+    public const string ForumsListMessageComposer = nameof(ForumsListMessageComposer);
+    public const string ForumThreadsMessageComposer = nameof(ForumThreadsMessageComposer);
+    public const string FriendFurniCancelLockMessageComposer = nameof(
+        FriendFurniCancelLockMessageComposer
+    );
+    public const string FriendFurniOtherLockConfirmedMessageComposer = nameof(
+        FriendFurniOtherLockConfirmedMessageComposer
+    );
+    public const string FriendFurniStartConfirmationMessageComposer = nameof(
+        FriendFurniStartConfirmationMessageComposer
+    );
+    public const string FriendListFragmentMessageComposer = nameof(
+        FriendListFragmentMessageComposer
+    );
+    public const string FriendListUpdateMessageComposer = nameof(FriendListUpdateMessageComposer);
+    public const string FriendNotificationMessageComposer = nameof(
+        FriendNotificationMessageComposer
+    );
+    public const string FriendRequestsMessageComposer = nameof(FriendRequestsMessageComposer);
+    public const string FurniByRoomInventoryMessageComposer = nameof(
+        FurniByRoomInventoryMessageComposer
+    );
+    public const string FurniListAddOrUpdateMessageComposer = nameof(
+        FurniListAddOrUpdateMessageComposer
+    );
+    public const string FurniListInvalidateMessageComposer = nameof(
+        FurniListInvalidateMessageComposer
+    );
+    public const string FurniListMessageComposer = nameof(FurniListMessageComposer);
+    public const string FurniListRemoveMessageComposer = nameof(FurniListRemoveMessageComposer);
+    public const string FurniListRemoveMultipleMessageComposer = nameof(
+        FurniListRemoveMultipleMessageComposer
+    );
+    public const string FurniRecolorUpdateMessageComposer = nameof(
+        FurniRecolorUpdateMessageComposer
+    );
+    public const string FurniRentOrBuyoutOfferMessageComposer = nameof(
+        FurniRentOrBuyoutOfferMessageComposer
+    );
+    public const string FurnitureAliasesMessageComposer = nameof(FurnitureAliasesMessageComposer);
+    public const string FurnitureLabelsAndRegionsMessageComposer = nameof(
+        FurnitureLabelsAndRegionsMessageComposer
+    );
+    public const string FurnitureLabelsAndRegionsUpdateMessageComposer = nameof(
+        FurnitureLabelsAndRegionsUpdateMessageComposer
+    );
+    public const string Game2AccountGameStatusMessageComposer = nameof(
+        Game2AccountGameStatusMessageComposer
+    );
+    public const string Game2ArenaEnteredMessageComposer = nameof(Game2ArenaEnteredMessageComposer);
+    public const string Game2EnterArenaFailedMessageComposer = nameof(
+        Game2EnterArenaFailedMessageComposer
+    );
+    public const string Game2EnterArenaMessageComposer = nameof(Game2EnterArenaMessageComposer);
+    public const string Game2FriendsLeaderboardMessageComposer = nameof(
+        Game2FriendsLeaderboardMessageComposer
+    );
+    public const string Game2FullGameStatusMessageComposer = nameof(
+        Game2FullGameStatusMessageComposer
+    );
+    public const string Game2GameCancelledMessageComposer = nameof(
+        Game2GameCancelledMessageComposer
+    );
+    public const string Game2GameChatFromPlayerMessageComposer = nameof(
+        Game2GameChatFromPlayerMessageComposer
+    );
+    public const string Game2GameCreatedMessageComposer = nameof(Game2GameCreatedMessageComposer);
+    public const string Game2GameDirectoryStatusMessageComposer = nameof(
+        Game2GameDirectoryStatusMessageComposer
+    );
+    public const string Game2GameEndingMessageComposer = nameof(Game2GameEndingMessageComposer);
+    public const string Game2GameLongDataMessageComposer = nameof(Game2GameLongDataMessageComposer);
+    public const string Game2GameNotFoundMessageComposer = nameof(Game2GameNotFoundMessageComposer);
+    public const string Game2GameRejoinMessageComposer = nameof(Game2GameRejoinMessageComposer);
+    public const string Game2GameStartedMessageComposer = nameof(Game2GameStartedMessageComposer);
+    public const string Game2GameStatusMessageComposer = nameof(Game2GameStatusMessageComposer);
+    public const string Game2InArenaQueueMessageComposer = nameof(Game2InArenaQueueMessageComposer);
+    public const string Game2JoiningGameFailedMessageComposer = nameof(
+        Game2JoiningGameFailedMessageComposer
+    );
+    public const string Game2PlayerExitedGameArenaMessageComposer = nameof(
+        Game2PlayerExitedGameArenaMessageComposer
+    );
+    public const string Game2PlayerRematchesMessageComposer = nameof(
+        Game2PlayerRematchesMessageComposer
+    );
+    public const string Game2StageEndingMessageComposer = nameof(Game2StageEndingMessageComposer);
+    public const string Game2StageLoadMessageComposer = nameof(Game2StageLoadMessageComposer);
+    public const string Game2StageRunningMessageComposer = nameof(Game2StageRunningMessageComposer);
+    public const string Game2StageStartingMessageComposer = nameof(
+        Game2StageStartingMessageComposer
+    );
+    public const string Game2StageStillLoadingMessageComposer = nameof(
+        Game2StageStillLoadingMessageComposer
+    );
+    public const string Game2StartCounterMessageComposer = nameof(Game2StartCounterMessageComposer);
+    public const string Game2StartingGameFailedMessageComposer = nameof(
+        Game2StartingGameFailedMessageComposer
+    );
+    public const string Game2StopCounterMessageComposer = nameof(Game2StopCounterMessageComposer);
+    public const string Game2TotalGroupLeaderboardMessageComposer = nameof(
+        Game2TotalGroupLeaderboardMessageComposer
+    );
+    public const string Game2TotalLeaderboardMessageComposer = nameof(
+        Game2TotalLeaderboardMessageComposer
+    );
+    public const string Game2UserBlockedMessageComposer = nameof(Game2UserBlockedMessageComposer);
+    public const string Game2UserJoinedGameMessageComposer = nameof(
+        Game2UserJoinedGameMessageComposer
+    );
+    public const string Game2UserLeftGameMessageComposer = nameof(Game2UserLeftGameMessageComposer);
+    public const string Game2WeeklyFriendsLeaderboardMessageComposer = nameof(
+        Game2WeeklyFriendsLeaderboardMessageComposer
+    );
+    public const string Game2WeeklyGroupLeaderboardMessageComposer = nameof(
+        Game2WeeklyGroupLeaderboardMessageComposer
+    );
+    public const string Game2WeeklyLeaderboardMessageComposer = nameof(
+        Game2WeeklyLeaderboardMessageComposer
+    );
+    public const string GamePlayerValueMessageComposer = nameof(GamePlayerValueMessageComposer);
+    public const string GenericErrorMessageComposer = nameof(GenericErrorMessageComposer);
+    public const string GetCustomFilterResultMessageComposer = nameof(
+        GetCustomFilterResultMessageComposer
+    );
+    public const string GetGuestRoomResultMessageComposer = nameof(
+        GetGuestRoomResultMessageComposer
+    );
+    public const string GiftReceiverNotFoundMessageComposer = nameof(
+        GiftReceiverNotFoundMessageComposer
+    );
+    public const string GiftWrappingConfigurationMessageComposer = nameof(
+        GiftWrappingConfigurationMessageComposer
+    );
+    public const string GotMysteryBoxPrizeMessageComposer = nameof(
+        GotMysteryBoxPrizeMessageComposer
+    );
+    public const string GoToBreedingNestFailureMessageComposer = nameof(
+        GoToBreedingNestFailureMessageComposer
+    );
+    public const string GroupDetailsChangedMessageComposer = nameof(
+        GroupDetailsChangedMessageComposer
+    );
+    public const string GroupMembershipRequestedMessageComposer = nameof(
+        GroupMembershipRequestedMessageComposer
+    );
+    public const string GuestRoomSearchResultMessageComposer = nameof(
+        GuestRoomSearchResultMessageComposer
+    );
+    public const string GuideOnDutyStatusMessageComposer = nameof(GuideOnDutyStatusMessageComposer);
+    public const string GuideReportingStatusMessageComposer = nameof(
+        GuideReportingStatusMessageComposer
+    );
+    public const string GuideSessionAttachedMessageComposer = nameof(
+        GuideSessionAttachedMessageComposer
+    );
+    public const string GuideSessionDetachedMessageComposer = nameof(
+        GuideSessionDetachedMessageComposer
+    );
+    public const string GuideSessionEndedMessageComposer = nameof(GuideSessionEndedMessageComposer);
+    public const string GuideSessionErrorMessageComposer = nameof(GuideSessionErrorMessageComposer);
+    public const string GuideSessionInvitedToGuideRoomMessageComposer = nameof(
+        GuideSessionInvitedToGuideRoomMessageComposer
+    );
+    public const string GuideSessionMessageComposer = nameof(GuideSessionMessageComposer);
+    public const string GuideSessionPartnerIsTypingMessageComposer = nameof(
+        GuideSessionPartnerIsTypingMessageComposer
+    );
+    public const string GuideSessionRequesterRoomMessageComposer = nameof(
+        GuideSessionRequesterRoomMessageComposer
+    );
+    public const string GuideSessionStartedMessageComposer = nameof(
+        GuideSessionStartedMessageComposer
+    );
+    public const string GuideTicketCreationResultMessageComposer = nameof(
+        GuideTicketCreationResultMessageComposer
+    );
+    public const string GuideTicketResolutionMessageComposer = nameof(
+        GuideTicketResolutionMessageComposer
+    );
+    public const string GuildCreatedMessageComposer = nameof(GuildCreatedMessageComposer);
+    public const string GuildCreationInfoMessageComposer = nameof(GuildCreationInfoMessageComposer);
+    public const string GuildEditFailedMessageComposer = nameof(GuildEditFailedMessageComposer);
+    public const string GuildEditInfoMessageComposer = nameof(GuildEditInfoMessageComposer);
+    public const string GuildEditorDataMessageComposer = nameof(GuildEditorDataMessageComposer);
+    public const string GuildFurniContextMenuInfoMessageComposer = nameof(
+        GuildFurniContextMenuInfoMessageComposer
+    );
+    public const string GuildMemberFurniCountInHQMessageComposer = nameof(
+        GuildMemberFurniCountInHQMessageComposer
+    );
+    public const string GuildMemberMgmtFailedMessageComposer = nameof(
+        GuildMemberMgmtFailedMessageComposer
+    );
+    public const string GuildMembershipRejectedMessageComposer = nameof(
+        GuildMembershipRejectedMessageComposer
+    );
+    public const string GuildMembershipsMessageComposer = nameof(GuildMembershipsMessageComposer);
+    public const string GuildMembershipUpdatedMessageComposer = nameof(
+        GuildMembershipUpdatedMessageComposer
+    );
+    public const string GuildMembersMessageComposer = nameof(GuildMembersMessageComposer);
+    public const string HabbiconInfoMessageComposer = nameof(HabbiconInfoMessageComposer);
+    public const string HabbiconShopDataMessageComposer = nameof(HabbiconShopDataMessageComposer);
+    public const string HabboAchievementNotificationMessageComposer = nameof(
+        HabboAchievementNotificationMessageComposer
+    );
+    public const string HabboActivityPointNotificationMessageComposer = nameof(
+        HabboActivityPointNotificationMessageComposer
+    );
+    public const string HabboBroadcastMessageComposer = nameof(HabboBroadcastMessageComposer);
+    public const string HabboClubExtendOfferMessageComposer = nameof(
+        HabboClubExtendOfferMessageComposer
+    );
+    public const string HabboClubOffersMessageComposer = nameof(HabboClubOffersMessageComposer);
+    public const string HabboGroupBadgesMessageComposer = nameof(HabboGroupBadgesMessageComposer);
+    public const string HabboGroupDeactivatedMessageComposer = nameof(
+        HabboGroupDeactivatedMessageComposer
+    );
+    public const string HabboGroupDetailsMessageComposer = nameof(HabboGroupDetailsMessageComposer);
+    public const string HabboGroupJoinFailedMessageComposer = nameof(
+        HabboGroupJoinFailedMessageComposer
+    );
+    public const string HabboSearchResultMessageComposer = nameof(HabboSearchResultMessageComposer);
+    public const string HabboUserBadgesMessageComposer = nameof(HabboUserBadgesMessageComposer);
+    public const string HandItemReceivedMessageComposer = nameof(HandItemReceivedMessageComposer);
+    public const string HasClaimedProductResponseMessageComposer = nameof(
+        HasClaimedProductResponseMessageComposer
+    );
+    public const string HeightMapMessageComposer = nameof(HeightMapMessageComposer);
+    public const string HeightMapUpdateMessageComposer = nameof(HeightMapUpdateMessageComposer);
+    public const string HotLooksMessageComposer = nameof(HotLooksMessageComposer);
+    public const string IdentityAccountsMessageComposer = nameof(IdentityAccountsMessageComposer);
+    public const string IgnoredUsersMessageComposer = nameof(IgnoredUsersMessageComposer);
+    public const string IgnoreResultMessageComposer = nameof(IgnoreResultMessageComposer);
+    public const string InClientLinkMessageComposer = nameof(InClientLinkMessageComposer);
+    public const string IncomeRewardClaimResponseMessageComposer = nameof(
+        IncomeRewardClaimResponseMessageComposer
+    );
+    public const string IncomeRewardNotificationMessageComposer = nameof(
+        IncomeRewardNotificationMessageComposer
+    );
+    public const string IncomeRewardStatusMessageComposer = nameof(
+        IncomeRewardStatusMessageComposer
+    );
+    public const string InfoFeedEnableMessageComposer = nameof(InfoFeedEnableMessageComposer);
+    public const string InfoHotelClosedMessageComposer = nameof(InfoHotelClosedMessageComposer);
+    public const string InfoHotelClosingMessageComposer = nameof(InfoHotelClosingMessageComposer);
+    public const string InitCameraMessageComposer = nameof(InitCameraMessageComposer);
+    public const string InitDiffieHandshakeMessageComposer = nameof(
+        InitDiffieHandshakeMessageComposer
+    );
+    public const string InstantMessageErrorMessageComposer = nameof(
+        InstantMessageErrorMessageComposer
+    );
+    public const string InterstitialMessageComposer = nameof(InterstitialMessageComposer);
+    public const string IsBadgeRequestFulfilledMessageComposer = nameof(
+        IsBadgeRequestFulfilledMessageComposer
+    );
+    public const string IsFirstLoginOfDayMessageComposer = nameof(IsFirstLoginOfDayMessageComposer);
+    public const string IsOfferGiftableMessageComposer = nameof(IsOfferGiftableMessageComposer);
+    public const string IssueCloseNotificationMessageComposer = nameof(
+        IssueCloseNotificationMessageComposer
+    );
+    public const string IssueDeletedMessageComposer = nameof(IssueDeletedMessageComposer);
+    public const string IssueInfoMessageComposer = nameof(IssueInfoMessageComposer);
+    public const string IssuePickFailedMessageComposer = nameof(IssuePickFailedMessageComposer);
+    public const string IsUserPartOfCompetitionMessageComposer = nameof(
+        IsUserPartOfCompetitionMessageComposer
+    );
+    public const string ItemAddMessageComposer = nameof(ItemAddMessageComposer);
+    public const string ItemDataUpdateMessageComposer = nameof(ItemDataUpdateMessageComposer);
+    public const string ItemRemoveMessageComposer = nameof(ItemRemoveMessageComposer);
+    public const string ItemRemoveMultipleMessageComposer = nameof(
+        ItemRemoveMultipleMessageComposer
+    );
+    public const string ItemsChestContentsChunkMessageComposer = nameof(
+        ItemsChestContentsChunkMessageComposer
+    );
+    public const string ItemsChestContentsUpdatedMessageComposer = nameof(
+        ItemsChestContentsUpdatedMessageComposer
+    );
+    public const string ItemsMessageComposer = nameof(ItemsMessageComposer);
+    public const string ItemsStateUpdateMessageComposer = nameof(ItemsStateUpdateMessageComposer);
+    public const string ItemStateUpdateMessageComposer = nameof(ItemStateUpdateMessageComposer);
+    public const string ItemUpdateMessageComposer = nameof(ItemUpdateMessageComposer);
+    public const string JukeboxPlayListFullMessageComposer = nameof(
+        JukeboxPlayListFullMessageComposer
+    );
+    public const string JukeboxSongDisksMessageComposer = nameof(JukeboxSongDisksMessageComposer);
+    public const string LatencyPingResponseMessageComposer = nameof(
+        LatencyPingResponseMessageComposer
+    );
+    public const string LimitedEditionSoldOutMessageComposer = nameof(
+        LimitedEditionSoldOutMessageComposer
+    );
+    public const string LimitedOfferAppearingNextMessageComposer = nameof(
+        LimitedOfferAppearingNextMessageComposer
+    );
+    public const string LoginFailedHotelClosedMessageComposer = nameof(
+        LoginFailedHotelClosedMessageComposer
+    );
+    public const string LtdRaffleEnteredMessageComposer = nameof(LtdRaffleEnteredMessageComposer);
+    public const string LtdRaffleResultMessageComposer = nameof(LtdRaffleResultMessageComposer);
+    public const string MaintenanceStatusMessageComposer = nameof(MaintenanceStatusMessageComposer);
+    public const string MarketplaceBuyOfferResultMessageComposer = nameof(
+        MarketplaceBuyOfferResultMessageComposer
+    );
+    public const string MarketplaceCancelAllOffersResultMessageComposer = nameof(
+        MarketplaceCancelAllOffersResultMessageComposer
+    );
+    public const string MarketplaceCancelOfferResultMessageComposer = nameof(
+        MarketplaceCancelOfferResultMessageComposer
+    );
+    public const string MarketplaceCanMakeOfferResultMessageComposer = nameof(
+        MarketplaceCanMakeOfferResultMessageComposer
+    );
+    public const string MarketplaceClearOwnHistoryResultMessageComposer = nameof(
+        MarketplaceClearOwnHistoryResultMessageComposer
+    );
+    public const string MarketplaceConfigurationMessageComposer = nameof(
+        MarketplaceConfigurationMessageComposer
+    );
+    public const string MarketplaceItemStatsMessageComposer = nameof(
+        MarketplaceItemStatsMessageComposer
+    );
+    public const string MarketplaceMakeOfferResultMessageComposer = nameof(
+        MarketplaceMakeOfferResultMessageComposer
+    );
+    public const string MarketPlaceOffersMessageComposer = nameof(MarketPlaceOffersMessageComposer);
+    public const string MarketPlaceOwnOffersMessageComposer = nameof(
+        MarketPlaceOwnOffersMessageComposer
+    );
+    public const string MessengerErrorMessageComposer = nameof(MessengerErrorMessageComposer);
+    public const string MessengerInitMessageComposer = nameof(MessengerInitMessageComposer);
+    public const string MiniMailNewMessageComposer = nameof(MiniMailNewMessageComposer);
+    public const string MiniMailUnreadCountMessageComposer = nameof(
+        MiniMailUnreadCountMessageComposer
+    );
+    public const string ModeratorActionResultMessageComposer = nameof(
+        ModeratorActionResultMessageComposer
+    );
+    public const string ModeratorCautionMessageComposer = nameof(ModeratorCautionMessageComposer);
+    public const string ModeratorInitMessageComposer = nameof(ModeratorInitMessageComposer);
+    public const string ModeratorMessageComposer = nameof(ModeratorMessageComposer);
+    public const string ModeratorRoomInfoMessageComposer = nameof(ModeratorRoomInfoMessageComposer);
+    public const string ModeratorToolPreferencesMessageComposer = nameof(
+        ModeratorToolPreferencesMessageComposer
+    );
+    public const string ModeratorUserInfoMessageComposer = nameof(ModeratorUserInfoMessageComposer);
+    public const string ModifyCustomFilterResultMessageComposer = nameof(
+        ModifyCustomFilterResultMessageComposer
+    );
+    public const string MOTDNotificationMessageComposer = nameof(MOTDNotificationMessageComposer);
+    public const string MuteAllInRoomMessageComposer = nameof(MuteAllInRoomMessageComposer);
+    public const string MyCfhReportStatusMessageComposer = nameof(MyCfhReportStatusMessageComposer);
+    public const string MysteryBoxKeysMessageComposer = nameof(MysteryBoxKeysMessageComposer);
+    public const string NavigatorCollapsedCategoriesMessageComposer = nameof(
+        NavigatorCollapsedCategoriesMessageComposer
+    );
+    public const string NavigatorLiftedRoomsMessageComposer = nameof(
+        NavigatorLiftedRoomsMessageComposer
+    );
+    public const string NavigatorMetaDataMessageComposer = nameof(NavigatorMetaDataMessageComposer);
+    public const string NavigatorSavedSearchesMessageComposer = nameof(
+        NavigatorSavedSearchesMessageComposer
+    );
+    public const string NavigatorSearchResultBlocksMessageComposer = nameof(
+        NavigatorSearchResultBlocksMessageComposer
+    );
+    public const string NavigatorSettingsMessageComposer = nameof(NavigatorSettingsMessageComposer);
+    public const string NestBreedingSuccessMessageComposer = nameof(
+        NestBreedingSuccessMessageComposer
+    );
+    public const string NewConsoleMessageComposer = nameof(NewConsoleMessageComposer);
+    public const string NewFriendRequestMessageComposer = nameof(NewFriendRequestMessageComposer);
+    public const string NewNavigatorPreferencesMessageComposer = nameof(
+        NewNavigatorPreferencesMessageComposer
+    );
+    public const string NewUserExperienceGiftOfferMessageComposer = nameof(
+        NewUserExperienceGiftOfferMessageComposer
+    );
+    public const string NewUserExperienceNotCompleteMessageComposer = nameof(
+        NewUserExperienceNotCompleteMessageComposer
+    );
+    public const string NftBonusItemClaimResultMessageComposer = nameof(
+        NftBonusItemClaimResultMessageComposer
+    );
+    public const string NftClaimResultMessageComposer = nameof(NftClaimResultMessageComposer);
+    public const string NftClaimsMessageComposer = nameof(NftClaimsMessageComposer);
+    public const string NftCollectionsMessageComposer = nameof(NftCollectionsMessageComposer);
+    public const string NftCollectionsScoreMessageComposer = nameof(
+        NftCollectionsScoreMessageComposer
+    );
+    public const string NftEmeraldConvertResultMessageComposer = nameof(
+        NftEmeraldConvertResultMessageComposer
+    );
+    public const string NftRewardItemClaimResultMessageComposer = nameof(
+        NftRewardItemClaimResultMessageComposer
+    );
+    public const string NftStoreOffersMessageComposer = nameof(NftStoreOffersMessageComposer);
+    public const string NftStorePurchaseMessageComposer = nameof(NftStorePurchaseMessageComposer);
+    public const string NftTransferAssetsResultMessageComposer = nameof(
+        NftTransferAssetsResultMessageComposer
+    );
+    public const string NftTransferFeeMessageComposer = nameof(NftTransferFeeMessageComposer);
+    public const string NoobnessLevelMessageComposer = nameof(NoobnessLevelMessageComposer);
+    public const string NoOwnedRoomsAlertMessageComposer = nameof(NoOwnedRoomsAlertMessageComposer);
+    public const string NoSuchFlatMessageComposer = nameof(NoSuchFlatMessageComposer);
+    public const string NotEnoughBalanceMessageComposer = nameof(NotEnoughBalanceMessageComposer);
+    public const string NotificationDialogMessageComposer = nameof(
+        NotificationDialogMessageComposer
+    );
+    public const string NowPlayingMessageComposer = nameof(NowPlayingMessageComposer);
+    public const string ObjectAddMessageComposer = nameof(ObjectAddMessageComposer);
+    public const string ObjectDataUpdateMessageComposer = nameof(ObjectDataUpdateMessageComposer);
+    public const string ObjectRemoveConfirmMessageComposer = nameof(
+        ObjectRemoveConfirmMessageComposer
+    );
+    public const string ObjectRemoveMessageComposer = nameof(ObjectRemoveMessageComposer);
+    public const string ObjectRemoveMultipleMessageComposer = nameof(
+        ObjectRemoveMultipleMessageComposer
+    );
+    public const string ObjectsDataUpdateMessageComposer = nameof(ObjectsDataUpdateMessageComposer);
+    public const string ObjectsMessageComposer = nameof(ObjectsMessageComposer);
+    public const string ObjectUpdateMessageComposer = nameof(ObjectUpdateMessageComposer);
+    public const string OfferRewardDeliveredMessageComposer = nameof(
+        OfferRewardDeliveredMessageComposer
+    );
+    public const string OfficialRoomsMessageComposer = nameof(OfficialRoomsMessageComposer);
+    public const string OfficialSongIdMessageComposer = nameof(OfficialSongIdMessageComposer);
+    public const string OneWayDoorStatusMessageComposer = nameof(OneWayDoorStatusMessageComposer);
+    public const string OpenChestMessageComposer = nameof(OpenChestMessageComposer);
+    public const string OpenConnectionMessageComposer = nameof(OpenConnectionMessageComposer);
+    public const string OpenMessageComposer = nameof(OpenMessageComposer);
+    public const string OpenPetPackageRequestedMessageComposer = nameof(
+        OpenPetPackageRequestedMessageComposer
+    );
+    public const string OpenPetPackageResultMessageComposer = nameof(
+        OpenPetPackageResultMessageComposer
+    );
+    public const string PaidNameChangeOfferMessageComposer = nameof(
+        PaidNameChangeOfferMessageComposer
+    );
+    public const string PaidNameChangeResultMessageComposer = nameof(
+        PaidNameChangeResultMessageComposer
+    );
+    public const string PerkAllowancesMessageComposer = nameof(PerkAllowancesMessageComposer);
+    public const string PetAddedToInventoryMessageComposer = nameof(
+        PetAddedToInventoryMessageComposer
+    );
+    public const string PetBreedingMessageComposer = nameof(PetBreedingMessageComposer);
+    public const string PetBreedingResultMessageComposer = nameof(PetBreedingResultMessageComposer);
+    public const string PetCommandsMessageComposer = nameof(PetCommandsMessageComposer);
+    public const string PetExperienceMessageComposer = nameof(PetExperienceMessageComposer);
+    public const string PetFigureUpdateMessageComposer = nameof(PetFigureUpdateMessageComposer);
+    public const string PetInfoMessageComposer = nameof(PetInfoMessageComposer);
+    public const string PetInventoryMessageComposer = nameof(PetInventoryMessageComposer);
+    public const string PetLevelNotificationMessageComposer = nameof(
+        PetLevelNotificationMessageComposer
+    );
+    public const string PetLevelUpdateMessageComposer = nameof(PetLevelUpdateMessageComposer);
+    public const string PetPlacingErrorMessageComposer = nameof(PetPlacingErrorMessageComposer);
+    public const string PetReceivedMessageComposer = nameof(PetReceivedMessageComposer);
+    public const string PetRemovedFromInventoryMessageComposer = nameof(
+        PetRemovedFromInventoryMessageComposer
+    );
+    public const string PetRenameResultMessageComposer = nameof(PetRenameResultMessageComposer);
+    public const string PetRespectFailedMessageComposer = nameof(PetRespectFailedMessageComposer);
+    public const string PetRespectNotificationMessageComposer = nameof(
+        PetRespectNotificationMessageComposer
+    );
+    public const string PetRetirementPriceMessageComposer = nameof(
+        PetRetirementPriceMessageComposer
+    );
+    public const string PetRetirementResultMessageComposer = nameof(
+        PetRetirementResultMessageComposer
+    );
+    public const string PetStatusUpdateMessageComposer = nameof(PetStatusUpdateMessageComposer);
+    public const string PetSupplementedNotificationMessageComposer = nameof(
+        PetSupplementedNotificationMessageComposer
+    );
+    public const string PhoneCollectionStateMessageComposer = nameof(
+        PhoneCollectionStateMessageComposer
+    );
+    public const string PickUpAllItemsFromRoomResultMessageComposer = nameof(
+        PickUpAllItemsFromRoomResultMessageComposer
+    );
+    public const string PingMessageComposer = nameof(PingMessageComposer);
+    public const string PlayListMessageComposer = nameof(PlayListMessageComposer);
+    public const string PlayListSongAddedMessageComposer = nameof(PlayListSongAddedMessageComposer);
+    public const string PollContentsMessageComposer = nameof(PollContentsMessageComposer);
+    public const string PollErrorMessageComposer = nameof(PollErrorMessageComposer);
+    public const string PollOfferMessageComposer = nameof(PollOfferMessageComposer);
+    public const string PopularRoomTagsResultMessageComposer = nameof(
+        PopularRoomTagsResultMessageComposer
+    );
+    public const string PostItPlacedMessageComposer = nameof(PostItPlacedMessageComposer);
+    public const string PostMessageComposer = nameof(PostMessageComposer);
+    public const string PostThreadMessageComposer = nameof(PostThreadMessageComposer);
+    public const string PresentOpenedMessageComposer = nameof(PresentOpenedMessageComposer);
+    public const string PrivateMarketplaceBuyResultMessageComposer = nameof(
+        PrivateMarketplaceBuyResultMessageComposer
+    );
+    public const string PrivateMarketplaceCancelResultMessageComposer = nameof(
+        PrivateMarketplaceCancelResultMessageComposer
+    );
+    public const string PrivateMarketplaceMakeOfferResultMessageComposer = nameof(
+        PrivateMarketplaceMakeOfferResultMessageComposer
+    );
+    public const string PrivateMarketplaceOffersReceivedMessageComposer = nameof(
+        PrivateMarketplaceOffersReceivedMessageComposer
+    );
+    public const string PrivateMarketplaceOffersSentMessageComposer = nameof(
+        PrivateMarketplaceOffersSentMessageComposer
+    );
+    public const string ProductOfferMessageComposer = nameof(ProductOfferMessageComposer);
+    public const string PromoArticlesMessageComposer = nameof(PromoArticlesMessageComposer);
+    public const string PurchaseErrorMessageComposer = nameof(PurchaseErrorMessageComposer);
+    public const string PurchaseNotAllowedMessageComposer = nameof(
+        PurchaseNotAllowedMessageComposer
+    );
+    public const string PurchaseOKMessageComposer = nameof(PurchaseOKMessageComposer);
+    public const string QuestCancelledMessageComposer = nameof(QuestCancelledMessageComposer);
+    public const string QuestCompletedMessageComposer = nameof(QuestCompletedMessageComposer);
+    public const string QuestDailyMessageComposer = nameof(QuestDailyMessageComposer);
+    public const string QuestionAnsweredMessageComposer = nameof(QuestionAnsweredMessageComposer);
+    public const string QuestionFinishedMessageComposer = nameof(QuestionFinishedMessageComposer);
+    public const string QuestionMessageComposer = nameof(QuestionMessageComposer);
+    public const string QuestMessageComposer = nameof(QuestMessageComposer);
+    public const string QuestsMessageComposer = nameof(QuestsMessageComposer);
+    public const string QuizDataMessageComposer = nameof(QuizDataMessageComposer);
+    public const string QuizResultsMessageComposer = nameof(QuizResultsMessageComposer);
+    public const string RaidProtectionCapabilityMessageComposer = nameof(
+        RaidProtectionCapabilityMessageComposer
+    );
+    public const string RaidProtectionSettingsMessageComposer = nameof(
+        RaidProtectionSettingsMessageComposer
+    );
+    public const string RaidProtectionSettingsResultMessageComposer = nameof(
+        RaidProtectionSettingsResultMessageComposer
+    );
+    public const string RecyclerFinishedMessageComposer = nameof(RecyclerFinishedMessageComposer);
+    public const string RecyclerPrizesMessageComposer = nameof(RecyclerPrizesMessageComposer);
+    public const string RecyclerStatusMessageComposer = nameof(RecyclerStatusMessageComposer);
+    public const string RedeemNftLootBoxResultMessageComposer = nameof(
+        RedeemNftLootBoxResultMessageComposer
+    );
+    public const string RedeemNftLootBoxStateMessageComposer = nameof(
+        RedeemNftLootBoxStateMessageComposer
+    );
+    public const string RelationshipStatusInfoMessageComposer = nameof(
+        RelationshipStatusInfoMessageComposer
+    );
+    public const string RemainingMutePeriodMessageComposer = nameof(
+        RemainingMutePeriodMessageComposer
+    );
+    public const string RentableSpaceRentFailedMessageComposer = nameof(
+        RentableSpaceRentFailedMessageComposer
+    );
+    public const string RentableSpaceRentOkMessageComposer = nameof(
+        RentableSpaceRentOkMessageComposer
+    );
+    public const string RentableSpaceStatusMessageComposer = nameof(
+        RentableSpaceStatusMessageComposer
+    );
+    public const string RequestSpamWallPostItMessageComposer = nameof(
+        RequestSpamWallPostItMessageComposer
+    );
+    public const string ReservedNamesMessageComposer = nameof(ReservedNamesMessageComposer);
+    public const string RespectNotificationMessageComposer = nameof(
+        RespectNotificationMessageComposer
+    );
+    public const string RestoreClientMessageComposer = nameof(RestoreClientMessageComposer);
+    public const string RewardTrackClaimResultMessageComposer = nameof(
+        RewardTrackClaimResultMessageComposer
+    );
+    public const string RewardTrackPremiumPurchaseResultMessageComposer = nameof(
+        RewardTrackPremiumPurchaseResultMessageComposer
+    );
+    public const string RewardTrackProgressMessageComposer = nameof(
+        RewardTrackProgressMessageComposer
+    );
+    public const string RewardTracksMessageComposer = nameof(RewardTracksMessageComposer);
+    public const string RoomAdErrorMessageComposer = nameof(RoomAdErrorMessageComposer);
+    public const string RoomAdPurchaseInfoMessageComposer = nameof(
+        RoomAdPurchaseInfoMessageComposer
+    );
+    public const string RoomChatlogMessageComposer = nameof(RoomChatlogMessageComposer);
+    public const string RoomChatSettingsMessageComposer = nameof(RoomChatSettingsMessageComposer);
+    public const string RoomDimmerPresetsMessageComposer = nameof(RoomDimmerPresetsMessageComposer);
+    public const string RoomEntryInfoMessageComposer = nameof(RoomEntryInfoMessageComposer);
+    public const string RoomEntryTileMessageComposer = nameof(RoomEntryTileMessageComposer);
+    public const string RoomEventCancelMessageComposer = nameof(RoomEventCancelMessageComposer);
+    public const string RoomEventMessageComposer = nameof(RoomEventMessageComposer);
+    public const string RoomFilterSettingsMessageComposer = nameof(
+        RoomFilterSettingsMessageComposer
+    );
+    public const string RoomForwardMessageComposer = nameof(RoomForwardMessageComposer);
+    public const string RoomInfoUpdatedMessageComposer = nameof(RoomInfoUpdatedMessageComposer);
+    public const string RoomInviteErrorMessageComposer = nameof(RoomInviteErrorMessageComposer);
+    public const string RoomInviteMessageComposer = nameof(RoomInviteMessageComposer);
+    public const string RoomMessageNotificationMessageComposer = nameof(
+        RoomMessageNotificationMessageComposer
+    );
+    public const string RoomOccupiedTilesMessageComposer = nameof(RoomOccupiedTilesMessageComposer);
+    public const string RoomPropertyMessageComposer = nameof(RoomPropertyMessageComposer);
+    public const string RoomQueueStatusMessageComposer = nameof(RoomQueueStatusMessageComposer);
+    public const string RoomRatingMessageComposer = nameof(RoomRatingMessageComposer);
+    public const string RoomReadyMessageComposer = nameof(RoomReadyMessageComposer);
+    public const string RoomSettingsDataMessageComposer = nameof(RoomSettingsDataMessageComposer);
+    public const string RoomSettingsErrorMessageComposer = nameof(RoomSettingsErrorMessageComposer);
+    public const string RoomSettingsSavedMessageComposer = nameof(RoomSettingsSavedMessageComposer);
+    public const string RoomSettingsSaveErrorMessageComposer = nameof(
+        RoomSettingsSaveErrorMessageComposer
+    );
+    public const string RoomUseHabbiconMessageComposer = nameof(RoomUseHabbiconMessageComposer);
+    public const string RoomVisitsMessageComposer = nameof(RoomVisitsMessageComposer);
+    public const string RoomVisualizationSettingsMessageComposer = nameof(
+        RoomVisualizationSettingsMessageComposer
+    );
+    public const string SanctionStatusMessageComposer = nameof(SanctionStatusMessageComposer);
+    public const string ScrSendKickbackInfoMessageComposer = nameof(
+        ScrSendKickbackInfoMessageComposer
+    );
+    public const string ScrSendUserInfoMessageComposer = nameof(ScrSendUserInfoMessageComposer);
+    public const string SeasonalCalendarDailyOfferMessageComposer = nameof(
+        SeasonalCalendarDailyOfferMessageComposer
+    );
+    public const string SeasonalQuestsMessageComposer = nameof(SeasonalQuestsMessageComposer);
+    public const string SecondsUntilMessageComposer = nameof(SecondsUntilMessageComposer);
+    public const string SelectInitialRoomMessageComposer = nameof(SelectInitialRoomMessageComposer);
+    public const string SelfDonationResultMessageComposer = nameof(
+        SelfDonationResultMessageComposer
+    );
+    public const string SellablePetPalettesMessageComposer = nameof(
+        SellablePetPalettesMessageComposer
+    );
+    public const string ShoutMessageComposer = nameof(ShoutMessageComposer);
+    public const string ShowEnforceRoomCategoryDialogMessageComposer = nameof(
+        ShowEnforceRoomCategoryDialogMessageComposer
+    );
+    public const string ShowMysteryBoxWaitMessageComposer = nameof(
+        ShowMysteryBoxWaitMessageComposer
+    );
+    public const string SilverBalanceMessageComposer = nameof(SilverBalanceMessageComposer);
+    public const string SleepMessageComposer = nameof(SleepMessageComposer);
+    public const string SlideObjectBundleMessageComposer = nameof(SlideObjectBundleMessageComposer);
+    public const string SnowWarGameTokensMessageComposer = nameof(SnowWarGameTokensMessageComposer);
+    public const string SpecialRoomEffectMessageComposer = nameof(SpecialRoomEffectMessageComposer);
+    public const string SpecialSystemChatMessageComposer = nameof(SpecialSystemChatMessageComposer);
+    public const string TalentLevelUpMessageComposer = nameof(TalentLevelUpMessageComposer);
+    public const string TalentTrackLevelMessageComposer = nameof(TalentTrackLevelMessageComposer);
+    public const string TalentTrackMessageComposer = nameof(TalentTrackMessageComposer);
+    public const string TargetedOfferMessageComposer = nameof(TargetedOfferMessageComposer);
+    public const string TargetedOfferNotFoundMessageComposer = nameof(
+        TargetedOfferNotFoundMessageComposer
+    );
+    public const string TeleportRelinkResultMessageComposer = nameof(
+        TeleportRelinkResultMessageComposer
+    );
+    public const string ThreadMessagesMessageComposer = nameof(ThreadMessagesMessageComposer);
+    public const string ThumbnailStatusMessageComposer = nameof(ThumbnailStatusMessageComposer);
+    public const string TradeNftAssetInventoryMessageComposer = nameof(
+        TradeNftAssetInventoryMessageComposer
+    );
+    public const string TradeNftAssetsMessageComposer = nameof(TradeNftAssetsMessageComposer);
+    public const string TradeOpenFailedMessageComposer = nameof(TradeOpenFailedMessageComposer);
+    public const string TradeSilverFeeMessageComposer = nameof(TradeSilverFeeMessageComposer);
+    public const string TradeSilverSetMessageComposer = nameof(TradeSilverSetMessageComposer);
+    public const string TradingAcceptMessageComposer = nameof(TradingAcceptMessageComposer);
+    public const string TradingCloseMessageComposer = nameof(TradingCloseMessageComposer);
+    public const string TradingCompletedMessageComposer = nameof(TradingCompletedMessageComposer);
+    public const string TradingConfirmationMessageComposer = nameof(
+        TradingConfirmationMessageComposer
+    );
+    public const string TradingItemListMessageComposer = nameof(TradingItemListMessageComposer);
+    public const string TradingNotOpenMessageComposer = nameof(TradingNotOpenMessageComposer);
+    public const string TradingOpenMessageComposer = nameof(TradingOpenMessageComposer);
+    public const string TradingOtherNotAllowedMessageComposer = nameof(
+        TradingOtherNotAllowedMessageComposer
+    );
+    public const string TradingYouAreNotAllowedMessageComposer = nameof(
+        TradingYouAreNotAllowedMessageComposer
+    );
+    public const string TraxSongInfoMessageComposer = nameof(TraxSongInfoMessageComposer);
+    public const string TreasureHuntFailMessageComposer = nameof(TreasureHuntFailMessageComposer);
+    public const string TreasureHuntFirstWinnerMessageComposer = nameof(
+        TreasureHuntFirstWinnerMessageComposer
+    );
+    public const string TreasureHuntUpdateMessageComposer = nameof(
+        TreasureHuntUpdateMessageComposer
+    );
+    public const string TryPhoneNumberResultMessageComposer = nameof(
+        TryPhoneNumberResultMessageComposer
+    );
+    public const string TryVerificationCodeResultMessageComposer = nameof(
+        TryVerificationCodeResultMessageComposer
+    );
+    public const string UniqueMachineIDMessageComposer = nameof(UniqueMachineIDMessageComposer);
+    public const string UnknownIncoming_42SMessageComposer = nameof(
+        UnknownIncoming_42SMessageComposer
+    );
+    public const string UnknownIncoming_42YMessageComposer = nameof(
+        UnknownIncoming_42YMessageComposer
+    );
+    public const string UnknownIncoming_6IMessageComposer = nameof(
+        UnknownIncoming_6IMessageComposer
+    );
+    public const string UnknownIncoming_78MessageComposer = nameof(
+        UnknownIncoming_78MessageComposer
+    );
+    public const string UnknownIncoming_91VMessageComposer = nameof(
+        UnknownIncoming_91VMessageComposer
+    );
+    public const string UnknownIncoming_A1MessageComposer = nameof(
+        UnknownIncoming_A1MessageComposer
+    );
+    public const string UnknownIncoming_C18MessageComposer = nameof(
+        UnknownIncoming_C18MessageComposer
+    );
+    public const string UnknownIncoming_C2xMessageComposer = nameof(
+        UnknownIncoming_C2xMessageComposer
+    );
+    public const string UnknownIncoming_e2CMessageComposer = nameof(
+        UnknownIncoming_e2CMessageComposer
+    );
+    public const string UnknownIncoming_E2QMessageComposer = nameof(
+        UnknownIncoming_E2QMessageComposer
+    );
+    public const string UnknownIncoming_PZMessageComposer = nameof(
+        UnknownIncoming_PZMessageComposer
+    );
+    public const string UnknownIncoming_Q1BMessageComposer = nameof(
+        UnknownIncoming_Q1BMessageComposer
+    );
+    public const string UnknownIncoming_roMessageComposer = nameof(
+        UnknownIncoming_roMessageComposer
+    );
+    public const string UnknownIncoming_U1dMessageComposer = nameof(
+        UnknownIncoming_U1dMessageComposer
+    );
+    public const string UnknownIncoming_W1AMessageComposer = nameof(
+        UnknownIncoming_W1AMessageComposer
+    );
+    public const string UnknownIncoming_Z1vMessageComposer = nameof(
+        UnknownIncoming_Z1vMessageComposer
+    );
+    public const string UnreadForumsCountMessageComposer = nameof(UnreadForumsCountMessageComposer);
+    public const string UnseenItemsMessageComposer = nameof(UnseenItemsMessageComposer);
+    public const string UpdateMessageComposer = nameof(UpdateMessageComposer);
+    public const string UpdateThreadMessageComposer = nameof(UpdateThreadMessageComposer);
+    public const string UpgradeChestResultMessageComposer = nameof(
+        UpgradeChestResultMessageComposer
+    );
+    public const string UseObjectMessageComposer = nameof(UseObjectMessageComposer);
+    public const string UserBannedMessageComposer = nameof(UserBannedMessageComposer);
+    public const string UserChangeMessageComposer = nameof(UserChangeMessageComposer);
+    public const string UserChatlogMessageComposer = nameof(UserChatlogMessageComposer);
+    public const string UserClassificationMessageComposer = nameof(
+        UserClassificationMessageComposer
+    );
+    public const string UserEventCatsMessageComposer = nameof(UserEventCatsMessageComposer);
+    public const string UserFlatCatsMessageComposer = nameof(UserFlatCatsMessageComposer);
+    public const string UserGameAchievementsMessageComposer = nameof(
+        UserGameAchievementsMessageComposer
+    );
+    public const string UserHabbiconsMessageComposer = nameof(UserHabbiconsMessageComposer);
+    public const string UserHabbiconStatusChangedMessageComposer = nameof(
+        UserHabbiconStatusChangedMessageComposer
+    );
+    public const string UserNameChangedMessageComposer = nameof(UserNameChangedMessageComposer);
+    public const string UserNftChatStylesMessageComposer = nameof(UserNftChatStylesMessageComposer);
+    public const string UserNftWardrobeMessageComposer = nameof(UserNftWardrobeMessageComposer);
+    public const string UserNftWardrobeSelectionMessageComposer = nameof(
+        UserNftWardrobeSelectionMessageComposer
+    );
+    public const string UserObjectMessageComposer = nameof(UserObjectMessageComposer);
+    public const string UserPurchasableChatStyleChangedMessageComposer = nameof(
+        UserPurchasableChatStyleChangedMessageComposer
+    );
+    public const string UserPurchasableChatStylesMessageComposer = nameof(
+        UserPurchasableChatStylesMessageComposer
+    );
+    public const string UserRemoveMessageComposer = nameof(UserRemoveMessageComposer);
+    public const string UserRightsMessageComposer = nameof(UserRightsMessageComposer);
+    public const string UsersMessageComposer = nameof(UsersMessageComposer);
+    public const string UserSongDisksInventoryMessageComposer = nameof(
+        UserSongDisksInventoryMessageComposer
+    );
+    public const string UserTypingMessageComposer = nameof(UserTypingMessageComposer);
+    public const string UserUnbannedFromRoomMessageComposer = nameof(
+        UserUnbannedFromRoomMessageComposer
+    );
+    public const string UserUpdateMessageComposer = nameof(UserUpdateMessageComposer);
+    public const string VariableFxConfigsMessageComposer = nameof(VariableFxConfigsMessageComposer);
+    public const string VariableFxConfigsRemovedMessageComposer = nameof(
+        VariableFxConfigsRemovedMessageComposer
+    );
+    public const string VariableFxStatusMessageComposer = nameof(VariableFxStatusMessageComposer);
+    public const string VariableFxStatusRemovedMessageComposer = nameof(
+        VariableFxStatusRemovedMessageComposer
+    );
+    public const string VariableLeaderboardChunkUpdateMessageComposer = nameof(
+        VariableLeaderboardChunkUpdateMessageComposer
+    );
+    public const string VariableLeaderboardSnapshotMessageComposer = nameof(
+        VariableLeaderboardSnapshotMessageComposer
+    );
+    public const string VoucherRedeemErrorMessageComposer = nameof(
+        VoucherRedeemErrorMessageComposer
+    );
+    public const string VoucherRedeemOkMessageComposer = nameof(VoucherRedeemOkMessageComposer);
+    public const string WardrobeMessageComposer = nameof(WardrobeMessageComposer);
+    public const string WeeklyCompetitiveFriendsLeaderboardMessageComposer = nameof(
+        WeeklyCompetitiveFriendsLeaderboardMessageComposer
+    );
+    public const string WeeklyCompetitiveLeaderboardMessageComposer = nameof(
+        WeeklyCompetitiveLeaderboardMessageComposer
+    );
+    public const string WeeklyGameRewardMessageComposer = nameof(WeeklyGameRewardMessageComposer);
+    public const string WeeklyGameRewardWinnersMessageComposer = nameof(
+        WeeklyGameRewardWinnersMessageComposer
+    );
+    public const string WhisperMessageComposer = nameof(WhisperMessageComposer);
+    public const string WiredAllVariableHoldersMessageComposer = nameof(
+        WiredAllVariableHoldersMessageComposer
+    );
+    public const string WiredAllVariablesDiffsMessageComposer = nameof(
+        WiredAllVariablesDiffsMessageComposer
+    );
+    public const string WiredAllVariablesHashMessageComposer = nameof(
+        WiredAllVariablesHashMessageComposer
+    );
+    public const string WiredClickSettingsMessageComposer = nameof(
+        WiredClickSettingsMessageComposer
+    );
+    public const string WiredClickUserResponseMessageComposer = nameof(
+        WiredClickUserResponseMessageComposer
+    );
+    public const string WiredContractContentsMessageComposer = nameof(
+        WiredContractContentsMessageComposer
+    );
+    public const string WiredContractUpdateResultMessageComposer = nameof(
+        WiredContractUpdateResultMessageComposer
+    );
+    public const string WiredEnvironmentMessageComposer = nameof(WiredEnvironmentMessageComposer);
+    public const string WiredErrorLogsMessageComposer = nameof(WiredErrorLogsMessageComposer);
+    public const string WiredFurniActionMessageComposer = nameof(WiredFurniActionMessageComposer);
+    public const string WiredFurniAddonMessageComposer = nameof(WiredFurniAddonMessageComposer);
+    public const string WiredFurniConditionMessageComposer = nameof(
+        WiredFurniConditionMessageComposer
+    );
+    public const string WiredFurniHighlightMessageComposer = nameof(
+        WiredFurniHighlightMessageComposer
+    );
+    public const string WiredFurniSelectorMessageComposer = nameof(
+        WiredFurniSelectorMessageComposer
+    );
+    public const string WiredFurniTransparencyMessageComposer = nameof(
+        WiredFurniTransparencyMessageComposer
+    );
+    public const string WiredFurniTriggerMessageComposer = nameof(WiredFurniTriggerMessageComposer);
+    public const string WiredFurniVariableMessageComposer = nameof(
+        WiredFurniVariableMessageComposer
+    );
+    public const string WiredFurniVisualizationStateMessageComposer = nameof(
+        WiredFurniVisualizationStateMessageComposer
+    );
+    public const string WiredLinkConfigurationInvalidatedMessageComposer = nameof(
+        WiredLinkConfigurationInvalidatedMessageComposer
+    );
+    public const string WiredLinkConfigurationMessageComposer = nameof(
+        WiredLinkConfigurationMessageComposer
+    );
+    public const string WiredLinkConnectionsMessageComposer = nameof(
+        WiredLinkConnectionsMessageComposer
+    );
+    public const string WiredLinkOpenMessageComposer = nameof(WiredLinkOpenMessageComposer);
+    public const string WiredLinkOperationResultMessageComposer = nameof(
+        WiredLinkOperationResultMessageComposer
+    );
+    public const string WiredMenuErrorMessageComposer = nameof(WiredMenuErrorMessageComposer);
+    public const string WiredMovementsMessageComposer = nameof(WiredMovementsMessageComposer);
+    public const string WiredOpenContractMessageComposer = nameof(WiredOpenContractMessageComposer);
+    public const string WiredPermissionsMessageComposer = nameof(WiredPermissionsMessageComposer);
+    public const string WiredRewardResultMessageComposer = nameof(WiredRewardResultMessageComposer);
+    public const string WiredRoomLogsMessageComposer = nameof(WiredRoomLogsMessageComposer);
+    public const string WiredRoomSettingsMessageComposer = nameof(WiredRoomSettingsMessageComposer);
+    public const string WiredRoomStatsMessageComposer = nameof(WiredRoomStatsMessageComposer);
+    public const string WiredSaveSuccessMessageComposer = nameof(WiredSaveSuccessMessageComposer);
+    public const string WiredSetUserPermanentVariableResultMessageComposer = nameof(
+        WiredSetUserPermanentVariableResultMessageComposer
+    );
+    public const string WiredTradeCancelledMessageComposer = nameof(
+        WiredTradeCancelledMessageComposer
+    );
+    public const string WiredTradeCompletedMessageComposer = nameof(
+        WiredTradeCompletedMessageComposer
+    );
+    public const string WiredTradeInitiateMessageComposer = nameof(
+        WiredTradeInitiateMessageComposer
+    );
+    public const string WiredTradeItemsUpdateMessageComposer = nameof(
+        WiredTradeItemsUpdateMessageComposer
+    );
+    public const string WiredTradeTransactionNotificationMessageComposer = nameof(
+        WiredTradeTransactionNotificationMessageComposer
+    );
+    public const string WiredTransactionFailMessageComposer = nameof(
+        WiredTransactionFailMessageComposer
+    );
+    public const string WiredTransactionLogDetailsMessageComposer = nameof(
+        WiredTransactionLogDetailsMessageComposer
+    );
+    public const string WiredTransactionLogListMessageComposer = nameof(
+        WiredTransactionLogListMessageComposer
+    );
+    public const string WiredTransactionSuccessMessageComposer = nameof(
+        WiredTransactionSuccessMessageComposer
+    );
+    public const string WiredUserHighlightMessageComposer = nameof(
+        WiredUserHighlightMessageComposer
+    );
+    public const string WiredUserPermanentVariablesMessageComposer = nameof(
+        WiredUserPermanentVariablesMessageComposer
+    );
+    public const string WiredUserTransparencyMessageComposer = nameof(
+        WiredUserTransparencyMessageComposer
+    );
+    public const string WiredUserVariablesListMessageComposer = nameof(
+        WiredUserVariablesListMessageComposer
+    );
+    public const string WiredUserVisualizationStateMessageComposer = nameof(
+        WiredUserVisualizationStateMessageComposer
+    );
+    public const string WiredValidationErrorMessageComposer = nameof(
+        WiredValidationErrorMessageComposer
+    );
+    public const string WiredVariablesForObjectMessageComposer = nameof(
+        WiredVariablesForObjectMessageComposer
+    );
+    public const string WiredWebApiKeyResultMessageComposer = nameof(
+        WiredWebApiKeyResultMessageComposer
+    );
+    public const string YouAreControllerMessageComposer = nameof(YouAreControllerMessageComposer);
+    public const string YouAreNotControllerMessageComposer = nameof(
+        YouAreNotControllerMessageComposer
+    );
+    public const string YouAreNotSpectatorMessageComposer = nameof(
+        YouAreNotSpectatorMessageComposer
+    );
+    public const string YouAreOwnerMessageComposer = nameof(YouAreOwnerMessageComposer);
+    public const string YouArePlayingGameMessageComposer = nameof(YouArePlayingGameMessageComposer);
+    public const string YouAreSpectatorMessageComposer = nameof(YouAreSpectatorMessageComposer);
+    public const string YoutubeControlVideoMessageComposer = nameof(
+        YoutubeControlVideoMessageComposer
+    );
+    public const string YoutubeDisplayPlaylistsMessageComposer = nameof(
+        YoutubeDisplayPlaylistsMessageComposer
+    );
+    public const string YoutubeDisplayVideoMessageComposer = nameof(
+        YoutubeDisplayVideoMessageComposer
+    );
 
     #endregion
 
     // Turbo's own extensions; see the note on MessageEvent.
     #region Turbo
-    public const int TurboServerCapabilitiesMessageComposer = 30000;
-    public const int TurboPermissionNodesMessageComposer = 30001;
-    public const int TurboCommandTreeMessageComposer = 30002;
-    public const int TurboCommandSuggestionsMessageComposer = 30004;
-    public const int TurboStarterRoomCameraMessageComposer = 30005;
-    public const int TurboStarterRoomPictureResultMessageComposer = 30007;
-    public const int TurboNoticeMessageComposer = 30008;
-    public const int TurboClientModulesMessageComposer = 30009;
-    public const int TurboPluginMessagesMessageComposer = 30010;
-    public const int TurboWebSessionMessageComposer = 30012;
+    public const string TurboServerCapabilitiesMessageComposer = nameof(
+        TurboServerCapabilitiesMessageComposer
+    );
+    public const string TurboPermissionNodesMessageComposer = nameof(
+        TurboPermissionNodesMessageComposer
+    );
+    public const string TurboCommandTreeMessageComposer = nameof(TurboCommandTreeMessageComposer);
+    public const string TurboCommandSuggestionsMessageComposer = nameof(
+        TurboCommandSuggestionsMessageComposer
+    );
+    public const string TurboStarterRoomCameraMessageComposer = nameof(
+        TurboStarterRoomCameraMessageComposer
+    );
+    public const string TurboStarterRoomPictureResultMessageComposer = nameof(
+        TurboStarterRoomPictureResultMessageComposer
+    );
+    public const string TurboNoticeMessageComposer = nameof(TurboNoticeMessageComposer);
+    public const string TurboClientModulesMessageComposer = nameof(
+        TurboClientModulesMessageComposer
+    );
+    public const string TurboPluginMessagesMessageComposer = nameof(
+        TurboPluginMessagesMessageComposer
+    );
+    public const string TurboWebSessionMessageComposer = nameof(TurboWebSessionMessageComposer);
     #endregion
 }

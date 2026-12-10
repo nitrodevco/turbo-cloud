@@ -36,8 +36,9 @@ client ◀─ serializer ◀─────────────────�
 
 A client connects to the game's TCP listener (the Flash client) or its WebSocket listener
 (nitro-next). The first thing it sends is its **revision**, the client build it is. The server
-speaks one protocol, `Turbo.Protocol/`: the header numbers (`Headers.cs`), a **parser** for each
-packet the client sends and a **serializer** for each one the server sends. A client that names
+speaks one protocol, `Turbo.Protocol/`: the packets by name (`Headers.cs`), a **parser** for each
+packet the client sends and a **serializer** for each one the server sends. A packet's header
+number comes from the hotel's packet manifest (`Turbo.Protocol/README.md`). A client that names
 another revision is told its version is incompatible and disconnected. Everything after this step
 works on messages and composers: no handler, grain or plugin ever sees a header number.
 
@@ -183,8 +184,8 @@ The client's "create room" window asks whether the player may create a room:
 
 | Step | Where |
 | --- | --- |
-| The client sends header `2540` | `Turbo.Protocol/Headers.cs:54` |
-| Its parser makes a `CanCreateRoomMessage` | `PacketProtocol.cs:972`, `Parsers/Navigator/CanCreateRoomMessageParser.cs` |
+| The client sends `CanCreateRoomMessageEvent` (header `2540` by default) | `Turbo.Protocol/Headers.cs`, `default-manifest.json` |
+| Its parser makes a `CanCreateRoomMessage` | `PacketTables.cs`, `Parsers/Navigator/CanCreateRoomMessageParser.cs` |
 | The handler asks the navigator service | `Turbo.PacketHandlers/Navigator/CanCreateRoomMessageHandler.cs` |
 | The service counts the player's rooms and reads their limit | `Turbo.Navigator/NavigatorService.cs:411` |
 | The handler answers with a `CanCreateRoomMessageComposer` | `Turbo.Primitives/Messages/Outgoing/Navigator/CanCreateRoomMessageComposer.cs` |

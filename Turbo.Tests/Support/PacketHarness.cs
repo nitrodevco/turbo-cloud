@@ -20,7 +20,11 @@ namespace Turbo.Tests.Support;
 /// </summary>
 public sealed class PacketHarness
 {
-    public static readonly PacketProtocol Protocol = new();
+    /// <summary>
+    /// The protocol with the default ids (<c>default-manifest.json</c>): what a hotel that has
+    /// never rotated its ids speaks.
+    /// </summary>
+    public static readonly IPacketProtocol Protocol = NewProtocol(new MemoryPacketManifestStore());
 
     public Fakes Fakes { get; } = new();
     public Resolver Resolver { get; }
@@ -50,7 +54,7 @@ public sealed class PacketHarness
         Fakes.Handlers["GetOwnedNftChatStyleIdsAsync"] = _ => Task.FromResult(new List<int>());
     }
 
-    /// <summary>An incoming header id by its constant name in the protocol's Headers.cs.</summary>
+    /// <summary>The default header of a packet the server reads, by its name in the protocol's Headers.cs.</summary>
     /// <summary>
     /// Every room id names a room: a room entry asks the navigator's room cache first, which is
     /// not built here.
@@ -63,17 +67,17 @@ public sealed class PacketHarness
         return this;
     }
 
-    public static int Incoming(string name) => Header("MessageEvent", name);
+    public static int Incoming(string name) => PacketIdMap.Default.Incoming(name);
 
-    /// <summary>An outgoing header id by its constant name in the protocol's Headers.cs.</summary>
-    public static int Outgoing(string name) => Header("MessageComposer", name);
+    /// <summary>The default header of a packet the server writes, by its name in the protocol's Headers.cs.</summary>
+    public static int Outgoing(string name) => PacketIdMap.Default.Outgoing(name);
 
-    private static int Header(string cls, string name) =>
-        (int)
-            typeof(PacketProtocol)
-                .Assembly.GetType($"Turbo.Protocol.{cls}")!
-                .GetField(name)!
-                .GetRawConstantValue()!;
+    /// <summary>
+    /// A protocol over <paramref name="store"/>, speaking the default ids until its
+    /// <c>ReloadAsync</c> has read what the store keeps.
+    /// </summary>
+    internal static IPacketProtocol NewProtocol(IPacketManifestStore store) =>
+        new PacketProtocol(store, NullLogger<IPacketProtocol>.Instance);
 
     public static byte[] Payload(Action<PayloadWriter> write)
     {

@@ -37,7 +37,10 @@
   external filesystem writers.
 - The protocol's parsers and serializers live in one project, and the server speaks that one
   protocol (`IPacketProtocol`); there is no per-session revision:
-  - `Turbo.Protocol/**` (`Headers.cs`, `PacketProtocol.cs`, `Parsers/<Domain>/`, `Serializers/<Domain>/`)
+  - `Turbo.Protocol/**` (`Headers.cs`, `PacketTables.cs`, `Parsers/<Domain>/`, `Serializers/<Domain>/`)
+  - A packet is registered by name and its header comes from the hotel's stored manifest
+    (`packet_manifests`, read by `PacketProtocol.ReloadAsync` as the server starts). Nothing
+    outside `Turbo.Protocol` gives a core packet a header or names one by number.
   - Follow the packet addition checklist in `Turbo.Protocol/README.md`; do not add them anywhere else.
 - Extended profile flow boundary:
   - `Turbo.PacketHandlers/Users/*ExtendedProfile*Handler.cs` orchestrates lookup + response mapping only.

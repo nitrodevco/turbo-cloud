@@ -1,0 +1,85 @@
+using System;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
+using Turbo.Database.Context;
+using Turbo.Database.Entities.Protocol;
+using Turbo.Primitives.Networking.Enums;
+using Turbo.Primitives.Networking.Protocol;
+
+namespace Turbo.Protocol;
+
+/// <summary>The hotel's packet manifests in its database (<c>packet_manifests</c>), as JSON.</summary>
+internal sealed class PacketManifestStore(IDbContextFactory<TurboDbContext> dbCtxFactory)
+    : IPacketManifestStore
+{
+    private readonly IDbContextFactory<TurboDbContext> _dbCtxFactory = dbCtxFactory;
+
+    public async Task<PacketManifest?> ReadAsync(PacketManifestSlot slot, CancellationToken ct)
+    {
+        var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        var json = await dbCtx
+            .PacketManifests.AsNoTracking()
+            .Where(x => x.Slot == slot)
+            .Select(x => x.Manifest)
+            .FirstOrDefaultAsync(ct)
+            .ConfigureAwait(false);
+
+        if (json is null)
+            return null;
+
+        // An unreadable row is not "no row": drawing new ids over a hotel's own would cut off
+        // every client built with them. Starting stops here until someone has looked at it.
+        try
+        {
+            return JsonSerializer.Deserialize<PacketManifest>(json, PacketIdMap.JSON)
+                ?? throw new JsonException("The manifest is null.");
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidOperationException(
+                $"The {slot} row of packet_manifests does not read as a packet manifest. "
+                    + "Restore it from a backup, or delete the row to go back to the default ids.",
+                ex
+            );
+        }
+    }
+
+    public async Task WriteAsync(
+        PacketManifestSlot slot,
+        PacketManifest manifest,
+        CancellationToken ct
+    )
+    {
+        var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        var json = JsonSerializer.Serialize(manifest, PacketIdMap.JSON);
+        var row = await dbCtx
+            .PacketManifests.FirstOrDefaultAsync(x => x.Slot == slot, ct)
+            .ConfigureAwait(false);
+
+        if (row is null)
+        {
+            dbCtx.PacketManifests.Add(
+                new PacketManifestEntity
+                {
+                    Slot = slot,
+                    Revision = manifest.Revision,
+                    Manifest = json,
+                }
+            );
+        }
+        else
+        {
+            row.Revision = manifest.Revision;
+            row.Manifest = json;
+        }
+
+        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+}

@@ -81,7 +81,7 @@ The short form of `docs/rules/types-and-constants.md`:
 - Avoid dead code, unused allocations, and broad catch blocks that hide errors (see *Grains*).
 - For protocol compatibility work, prefer restoring/adding missing incoming message contracts in `Turbo.Primitives/Messages/Incoming/**` before mutating serializer/composer payload behavior.
 - Do not alter serializer/composer behavior by replacing real payload writes with placeholder constants (for example, unconditional `WriteInteger(0)`) unless explicitly requested.
-- Packet parsers, serializers and header ids are in `Turbo.Protocol/**`; the server speaks that one protocol.
+- Packet parsers, serializers and packet names are in `Turbo.Protocol/**`; the server speaks that one protocol.
 
 ## Grains
 The short form of `docs/rules/grains.md`. The runtime patterns (parallel grain calls, batched

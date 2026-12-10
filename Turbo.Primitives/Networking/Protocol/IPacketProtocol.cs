@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using Turbo.Primitives.Packets;
 
 namespace Turbo.Primitives.Networking.Protocol;
@@ -7,7 +9,9 @@ namespace Turbo.Primitives.Networking.Protocol;
 /// <summary>
 /// The one protocol the server speaks: which header is which message, and how each is read and
 /// written. Every session is served by it; a client whose hello names another
-/// <see cref="Revision"/> is disconnected.
+/// <see cref="Revision"/> is disconnected. The headers are the hotel's own
+/// (<see cref="PacketManifest"/>), so read these members for each packet and keep none of them:
+/// <see cref="ReloadAsync"/> replaces them all.
 /// </summary>
 public interface IPacketProtocol
 {
@@ -28,4 +32,10 @@ public interface IPacketProtocol
         string,
         IReadOnlyDictionary<Type, ISerializer>
     > FeatureSerializers { get; }
+
+    /// <summary>
+    /// Reads the hotel's stored manifest and speaks its headers, giving one to each packet the
+    /// manifest lacks and storing the result when it differs.
+    /// </summary>
+    public Task ReloadAsync(CancellationToken ct);
 }

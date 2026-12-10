@@ -349,6 +349,8 @@ public class ClientFeaturesTests
     {
         public string Revision => "two-claims";
 
+        public Task ReloadAsync(CancellationToken ct) => Task.CompletedTask;
+
         public IDictionary<int, IParser> Parsers { get; } = new Dictionary<int, IParser>();
 
         public IDictionary<Type, ISerializer> Serializers { get; } =

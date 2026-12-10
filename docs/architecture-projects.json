@@ -176,6 +176,7 @@
   "Turbo.Primitives": [],
   "Turbo.Protocol": [
     "Turbo.Contracts",
+    "Turbo.Database",
     "Turbo.Furniture",
     "Turbo.Logging",
     "Turbo.Messages",

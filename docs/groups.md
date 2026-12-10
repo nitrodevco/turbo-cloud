@@ -175,7 +175,7 @@ still in it.
 
 | Layer | State |
 | --- | --- |
-| `Turbo.Protocol/Headers.cs` | All 30 group and forum ids present, both directions. |
+| `Turbo.Protocol/Headers.cs` | All 30 group and forum packets present, both directions. |
 | `Parsers/Users/*Guild*`, `Parsers/Groupforums/*` | 18 + 12 files, each returning a fieldless record. |
 | `Serializers/Users/*Guild*`, `Serializers/Groupforums/*` | 17 + 9 files with empty `Serialize` bodies. |
 | `Messages/Incoming/Users`, `Messages/Incoming/Groupforums` | Records with no properties. |
