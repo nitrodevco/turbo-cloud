@@ -30,6 +30,7 @@ public sealed class HabboClientServiceTests : IDisposable
     private readonly SqliteDb _db = new();
     private readonly AssetFolder _folder;
     private readonly Host _habbo = new();
+    private readonly TestOptionsMonitor<GamedataConfig> _config = new(new GamedataConfig());
 
     public HabboClientServiceTests() => _folder = new AssetFolder(_db);
 
@@ -96,6 +97,62 @@ public sealed class HabboClientServiceTests : IDisposable
         _habbo.Requests.Clear();
         await client.CheckAsync(wait: true, Ct);
         _habbo.Requests.Should().NotContain(ASAR);
+    }
+
+    [Fact]
+    public async Task The_environment_built_from_is_the_setting_as_it_reads_now()
+    {
+        const string OLDER = "94_classic-js-x";
+        const string OLDER_FOLDER =
+            "https://images.habbo.com/habbo-clients/classic-electron/win/prod/94_x/";
+
+        byte[] Release(string version, byte[] hab) =>
+            TestClientRelease.Asar(
+                (
+                    "release-manifest.json",
+                    TestClientRelease.Manifest(version, ("generated/habbo-chat.hab", hab))
+                ),
+                ("generated/habbo-chat.hab", hab)
+            );
+
+        var production = Release(OLDER, "HAB\0 production"u8.ToArray());
+        var sandbox = Release(TestClientRelease.VERSION, "HAB\0 sandbox"u8.ToArray());
+
+        _habbo.Serve(
+            "https://www.habbo.com/gamedata/clienturls",
+            $$"""{"html-windows-version":"{{OLDER}}","html-windows":"{{OLDER_FOLDER}}native-release.json"}"""
+        );
+        _habbo.Serve(
+            OLDER_FOLDER + "native-release.json",
+            TestClientRelease.Listing(production, releaseId: OLDER)
+        );
+        _habbo.Serve(OLDER_FOLDER + "app.asar", production);
+        _habbo.Serve(
+            "https://sandbox.habbo.com/gamedata/clienturls",
+            $$"""{"html-windows-version":"{{TestClientRelease.VERSION}}","html-windows":"{{LISTING}}"}"""
+        );
+        _habbo.Serve(LISTING, TestClientRelease.Listing(sandbox));
+        _habbo.Serve(ASAR, sandbox);
+
+        // One service, as the hotel has one: it never restarts between these.
+        var client = Client();
+
+        // auto: production first, as both have a release.
+        (await client.CheckAsync(wait: true, Ct)).Follow.Should().Be("production");
+        (await client.OpenFollowedAsync(Ct))!.Version.Should().Be(OLDER);
+
+        _config.Set(new GamedataConfig { ClientEnvironment = "sandbox" });
+
+        (await client.GetStatusAsync(Ct)).Follow.Should().Be("sandbox");
+
+        var followed = await client.OpenFollowedAsync(Ct);
+
+        followed!.Version.Should().Be(TestClientRelease.VERSION);
+        followed.Environment.Should().Be("sandbox");
+
+        _config.Set(new GamedataConfig { ClientEnvironment = "production" });
+
+        (await client.OpenFollowedAsync(Ct))!.Version.Should().Be(OLDER);
     }
 
     [Fact]
@@ -174,7 +231,7 @@ public sealed class HabboClientServiceTests : IDisposable
         new(
             _habbo,
             _folder.Store,
-            Options.Create(new GamedataConfig()),
+            _config,
             TimeProvider.System,
             NullLogger<HabboClientService>.Instance
         );

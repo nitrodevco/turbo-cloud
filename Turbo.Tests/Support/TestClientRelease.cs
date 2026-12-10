@@ -41,11 +41,16 @@ public static class TestClientRelease
         serve(ASAR, asar);
     }
 
-    public static byte[] Listing(byte[] asar, long? size = null, string? sha256 = null) =>
+    public static byte[] Listing(
+        byte[] asar,
+        long? size = null,
+        string? sha256 = null,
+        string releaseId = VERSION
+    ) =>
         JsonSerializer.SerializeToUtf8Bytes(
             new
             {
-                releaseId = VERSION,
+                releaseId,
                 clientAsar = new
                 {
                     archive = "app.asar",

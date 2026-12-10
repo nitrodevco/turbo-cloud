@@ -48,7 +48,7 @@ public sealed class AssetDiscoveryLifecycleTests : IAsyncDisposable
         _client = new HabboClientService(
             _fakes.Create<IHttpClientFactory>(),
             _folder.Store,
-            Options.Create(new GamedataConfig()),
+            new TestOptionsMonitor<GamedataConfig>(new GamedataConfig()),
             TimeProvider.System,
             NullLogger<HabboClientService>.Instance
         );

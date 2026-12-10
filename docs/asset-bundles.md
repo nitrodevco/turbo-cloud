@@ -175,7 +175,10 @@ renderers' extras, the room content. The hotel takes it as nitro-studio does
    `release.json`); the environments' state is `.habbo-client/environments.json`. The newest
    `Turbo:Gamedata:ClientKeepReleases` are kept, and any an environment is on.
 3. The release built from is the followed environment's: `Turbo:Gamedata:ClientEnvironment`
-   (`production`, `sandbox`, or `auto`, the first of them with a release).
+   (`production`, `sandbox`, or `auto`, the first of them with a release). It is a live setting,
+   read as each build starts: **Build from** on the client's row changes it (with
+   `settings.manage`), and the next build reads the other environment's release. Switching builds
+   nothing by itself, and the templates of the release now followed wait like any other's.
 
 It is asked on the release watcher's schedule (`ReleaseCheckMinutes`) and with **Check now**, and
 on its own with **Check the client** under the **Habbo's HTML client** row of the **Sources**
@@ -184,7 +187,9 @@ last built from it; opened, each environment, counts of the release's libraries,
 and the bundles built, and folded under those the releases kept and their libraries, each bundle
 built from the release followed (marked when an upload stands in its place and is left alone),
 what the last build left out and the templates' problems. **Build now** builds every one again
-as an asset job, whether its library changed or not. A release the hotel follows is built from as
+as an asset job, whether its library changed or not, and the chat styles' bundle
+(`habbo-free-flow-chat-com`) from the styles as the hotel has them; it takes nothing new of
+Habbo's window templates (below). A release the hotel follows is built from as
 soon as it is downloaded, once no other asset job runs (`Turbo:Gamedata:ClientBuildAfterDownload`,
 on by default; off, it is built at the next asset sync).
 
@@ -226,8 +231,19 @@ What the hotel takes from the followed release:
   every bitmap the library has as `<library>-<asset>.png` (a layout's bitmap is found in its own
   library, else the window manager's). A layout the client would refuse and a bitmap no library has
   are listed in the sync's log as template problems. The bundles are stamped with the release's
-  libraries and built again together when one changes; the bundle of a library the release no
-  longer has is taken away, and an uploaded one is left alone.
+  libraries and built together; the bundle of a library the release no longer has is taken away,
+  and an uploaded one is left alone.
+  **Only the first build takes the templates by itself.** Once the hotel has them, a release that
+  would change them (a library with a bundle whose hash changed, a library with a layout and no
+  bundle yet, a bundle whose library is gone) is not built from: the sync, the build after a
+  download and Build now all leave the templates as they are and say so, because a published
+  template is what players and the theme studio see. **Sync & publish** > **From Habbo** >
+  **Window templates** lists those libraries (`GET /api/gamedata/habbo/client/templates`), and
+  **Take them in** builds them as an asset job (`POST` the same address); they then go out with
+  the next publish. The libraries the templates were built from are kept with their hashes in
+  `.habbo-client/build.json`; a hotel whose build predates that sees every library with a bundle
+  listed as changed once, at the first release after the upgrade. A change to how templates are
+  packed, or to a library with no template, builds them again without asking.
   The templates come from the HTML client alone. Habbo's AIR client, which the same clienturls
   still name (`flash-windows-version`, `flash-windows`), is never downloaded: what it once had that
   the HTML client lacked - the window manager's `cursed_dragon_adoption_*` bitmaps, and the

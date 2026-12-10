@@ -61,10 +61,12 @@ internal sealed class AssetSyncService(
             (progress, ct) => RunAsync(player, progress, ct)
         );
 
-    public AssetJobSnapshot StartClientBuild(PlayerId player, bool force) =>
+    public AssetJobSnapshot StartClientBuild(PlayerId player, bool force, bool takeTemplates) =>
         jobs.Start(
             AssetJobKind.ClientBuild,
-            "Build from Habbo's HTML client",
+            takeTemplates
+                ? "Take in the window templates of Habbo's HTML client"
+                : "Build from Habbo's HTML client",
             player,
             async (progress, ct) =>
             {
@@ -91,7 +93,7 @@ internal sealed class AssetSyncService(
                     : await AvatarActionsAsync(domain, revision, progress.Log, ct)
                         .ConfigureAwait(false);
                 var built = await builder
-                    .BuildAsync(actions, player, force, progress.Log, ct)
+                    .BuildAsync(actions, player, force, takeTemplates, progress.Log, ct)
                     .ConfigureAwait(false);
 
                 return $"{built} bundles built";
@@ -201,6 +203,7 @@ internal sealed class AssetSyncService(
                     .ConfigureAwait(false),
                 player,
                 force: false,
+                takeTemplates: false,
                 progress.Log,
                 ct
             )

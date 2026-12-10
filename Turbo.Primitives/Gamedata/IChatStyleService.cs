@@ -72,4 +72,11 @@ public interface IChatStyleService
     /// was taken.
     /// </summary>
     Task<ChatStyleImportResult?> FollowClientAsync(PlayerId player, CancellationToken ct);
+
+    /// <summary>
+    /// The chat bundle the client draws the styles from, built again from the styles as the hotel
+    /// has them now; false when no style can be drawn, so there is nothing to build. A change to a
+    /// style builds it by itself: this is for a build asked for (Build now).
+    /// </summary>
+    Task<bool> RebuildAsync(CancellationToken ct);
 }

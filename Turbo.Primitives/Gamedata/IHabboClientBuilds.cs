@@ -12,4 +12,10 @@ namespace Turbo.Primitives.Gamedata;
 public interface IHabboClientBuilds
 {
     public Task<HabboClientBuildSnapshot> GetAsync(CancellationToken ct);
+
+    /// <summary>
+    /// The window templates of the release followed that wait to be taken in, without building
+    /// anything. Throws <see cref="System.InvalidOperationException"/> when no release is downloaded.
+    /// </summary>
+    public Task<HabboClientTemplatesPreview> PreviewTemplatesAsync(CancellationToken ct);
 }

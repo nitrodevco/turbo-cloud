@@ -87,7 +87,11 @@ internal sealed class ClientBuildAfterDownload(
             {
                 try
                 {
-                    var job = assets.StartClientBuild(PlayerId.Parse(0), force: false);
+                    var job = assets.StartClientBuild(
+                        PlayerId.Parse(0),
+                        force: false,
+                        takeTemplates: false
+                    );
 
                     logger.LogInformation(
                         "Started client build {JobId} after Habbo client release {Version} was downloaded",

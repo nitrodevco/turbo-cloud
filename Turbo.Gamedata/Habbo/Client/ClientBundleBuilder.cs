@@ -44,9 +44,12 @@ namespace Turbo.Gamedata.Habbo.Client;
 /// manager's (<see cref="ClientTemplates"/>, <see cref="Theme.ClientTheme"/>).</item>
 /// </list>
 /// A bundle is stamped with the library's hash, so a release that leaves a library as it was builds
-/// nothing again; one the hotel uploaded itself is left alone. Then the chat styles follow the
-/// release (<see cref="IChatStyleService.FollowClientAsync"/>). What the last build read, left out
-/// and could not pack is kept beside the releases (<c>.habbo-client/build.json</c>).
+/// nothing again; one the hotel uploaded itself is left alone. The window templates are the
+/// exception: once the hotel has them, a release that changed them only lists what it changed
+/// (<see cref="PreviewTemplatesAsync"/>), and they are built from it when staff take them in. Then
+/// the chat styles follow the release (<see cref="IChatStyleService.FollowClientAsync"/>). What the
+/// last build read, left out and could not pack is kept beside the releases
+/// (<c>.habbo-client/build.json</c>).
 /// </summary>
 internal sealed partial class ClientBundleBuilder(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
@@ -104,8 +107,10 @@ internal sealed partial class ClientBundleBuilder(
 
     /// <summary>
     /// Builds every bundle whose library changed in the followed release - with
-    /// <paramref name="force"/>, every one - then lets the chat styles follow it; how many bundles
-    /// were built. <paramref name="avatarActions"/> is Habbo's <c>HabboAvatarActions.xml</c>, which
+    /// <paramref name="force"/>, every one, and the chat styles' bundle - then lets the chat styles
+    /// follow it; how many bundles were built. Window templates Habbo changed since the hotel's
+    /// were built are built only with <paramref name="takeTemplates"/>: without it they stay as
+    /// they are, forced or not, and wait to be taken in. <paramref name="avatarActions"/> is Habbo's <c>HabboAvatarActions.xml</c>, which
     /// the avatar render library's bundle carries as <c>actions.json</c>; without it (Habbo could not
     /// be asked) a bundle built with it before is kept, as the avatars would only stand without one.
     /// </summary>
@@ -113,6 +118,7 @@ internal sealed partial class ClientBundleBuilder(
         byte[]? avatarActions,
         PlayerId player,
         bool force,
+        bool takeTemplates,
         Action<string> log,
         CancellationToken ct
     )
@@ -227,21 +233,46 @@ internal sealed partial class ClientBundleBuilder(
             log($"Built {library} from Habbo's HTML client {release.Version}.");
         }
 
-        var templates = await TemplatesAsync(dbCtx, release, force, log, Note, ct)
+        var templates = await TemplatesAsync(dbCtx, release, force, takeTemplates, log, Note, ct)
             .ConfigureAwait(false);
 
         built += templates?.Built ?? 0;
 
+        var chatBuilt = false;
+
         try
         {
             if (await chatStyles.FollowClientAsync(player, ct).ConfigureAwait(false) is { } taken)
+            {
+                // Taking a style in builds the chat bundle by itself.
+                chatBuilt = taken.Added + taken.Updated > 0;
                 log(
                     $"Chat styles taken from Habbo's HTML client {release.Version}: {taken.Added} added, {taken.Updated} updated, {taken.Kept} kept as the hotel changed them."
                 );
+            }
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
         {
             Note($"The chat styles could not be taken from the client: {ex.Message}");
+        }
+
+        if (force && !chatBuilt)
+        {
+            try
+            {
+                if (await chatStyles.RebuildAsync(ct).ConfigureAwait(false))
+                {
+                    built++;
+                    log(
+                        $"Built {ChatStyles.ChatStyleService.LIBRARY} from the hotel's chat styles."
+                    );
+                }
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or FormatException)
+            {
+                logger.LogWarning(ex, "The chat styles' bundle could not be built");
+                Note($"{ChatStyles.ChatStyleService.LIBRARY} could not be built: {ex.Message}");
+            }
         }
 
         if (built > 0 || force)
@@ -334,7 +365,7 @@ internal sealed partial class ClientBundleBuilder(
         CancellationToken ct
     )
     {
-        var before = templates is null ? await ReadBuildAsync(ct).ConfigureAwait(false) : null;
+        var before = await ReadBuildAsync(ct).ConfigureAwait(false);
         var file = new BuildFile
         {
             Version = version,
@@ -342,6 +373,8 @@ internal sealed partial class ClientBundleBuilder(
             Templates = templates?.Libraries ?? before?.Templates ?? [],
             Problems = templates?.Problems ?? before?.Problems ?? [],
             Notes = notes,
+            TemplatesVersion = templates?.Hashes is null ? before?.TemplatesVersion : version,
+            TemplateHashes = templates?.Hashes ?? before?.TemplateHashes ?? [],
         };
         var temp = $"{BuildPath}.{Guid.NewGuid():N}.part";
 
@@ -358,52 +391,200 @@ internal sealed partial class ClientBundleBuilder(
         public List<string> Templates { get; init; } = [];
         public List<string> Problems { get; init; } = [];
         public List<string> Notes { get; init; } = [];
+
+        /// <summary>The release the template bundles were built from.</summary>
+        public string? TemplatesVersion { get; init; }
+
+        /// <summary>Each library of that release the templates could come from, by its path, and its hash.</summary>
+        public Dictionary<string, string> TemplateHashes { get; init; } = [];
     }
 
-    /// <summary>The templates packed: how many bundles were written, every library packed, and the problems.</summary>
-    private sealed record TemplatesBuilt(int Built, List<string> Libraries, List<string> Problems);
+    /// <summary>
+    /// The templates packed: how many bundles were written, every library packed, the problems, and
+    /// the libraries they were packed from with their hashes - null when nothing was packed.
+    /// </summary>
+    private sealed record TemplatesBuilt(
+        int Built,
+        List<string> Libraries,
+        List<string> Problems,
+        Dictionary<string, string>? Hashes
+    );
+
+    /// <summary>The libraries of a release, by path, in order.</summary>
+    private static List<KeyValuePair<string, string>> Habs(HabboClientRelease release) =>
+        [
+            .. release
+                .FileHashes.Where(x => x.Key.EndsWith(".hab", StringComparison.Ordinal))
+                .OrderBy(x => x.Key, StringComparer.Ordinal),
+        ];
+
+    /// <summary>The hash of a release's libraries a template bundle's revision ends with.</summary>
+    private static string TemplatesHash(List<KeyValuePair<string, string>> habs) =>
+        Convert.ToHexStringLower(
+            SHA256.HashData(
+                Encoding.UTF8.GetBytes(string.Join("\n", habs.Select(x => $"{x.Key}={x.Value}")))
+            )
+        )[..32];
+
+    /// <summary>The hotel's template bundles built from the client, of every template row.</summary>
+    private static List<AssetBundleEntity> BuiltTemplates(IEnumerable<AssetBundleEntity> rows) =>
+        [
+            .. rows.Where(x =>
+                x.Source == AssetBundleSource.Built
+                && x.Revision?.StartsWith(TEMPLATES_PREFIX, StringComparison.Ordinal) == true
+            ),
+        ];
+
+    /// <summary>
+    /// What building the templates from <paramref name="release"/> would change of the hotel's:
+    /// each library whose hash is not the one the templates were built from
+    /// (<paramref name="taken"/>; none known makes every one changed) that has a bundle, or has a
+    /// layout and no bundle yet, and each bundle whose library the release lacks. The hotel's own
+    /// uploads and the libraries with a bundle of their own are nobody's change.
+    /// </summary>
+    private static List<HabboClientTemplateUpdate> TemplateChanges(
+        HabboClientRelease release,
+        List<KeyValuePair<string, string>> habs,
+        IReadOnlyDictionary<string, AssetBundleEntity> rows,
+        IReadOnlyDictionary<string, string> taken
+    )
+    {
+        var changes = new List<HabboClientTemplateUpdate>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var (path, sha256) in habs)
+        {
+            var name = LibraryNamePattern().Replace(path, "");
+
+            seen.Add(name);
+
+            if (OWN_BUILDS.Contains(name) || taken.GetValueOrDefault(path) == sha256)
+                continue;
+
+            var row = rows.GetValueOrDefault(name);
+
+            if (row?.Source == AssetBundleSource.Upload)
+                continue;
+
+            if (row is not null)
+            {
+                changes.Add(new() { Library = name, Change = HabboClientTemplateChange.Update });
+
+                continue;
+            }
+
+            if (release.Read(path) is not { } data)
+                continue;
+
+            try
+            {
+                if (
+                    name == ClientTemplates.WINDOW_MANAGER
+                    || ClientTemplates.HasLayouts(HabLibrary.Read(data, name))
+                )
+                    changes.Add(new() { Library = name, Change = HabboClientTemplateChange.Add });
+            }
+            catch (AssetFormatException)
+            {
+                // Unreadable: a build says so, and packs nothing from it.
+            }
+        }
+
+        changes.AddRange(
+            BuiltTemplates(rows.Values)
+                .Where(x => !seen.Contains(x.Name))
+                .Select(x => new HabboClientTemplateUpdate
+                {
+                    Library = x.Name,
+                    Change = HabboClientTemplateChange.Remove,
+                })
+        );
+
+        return [.. changes.OrderBy(x => x.Library, StringComparer.Ordinal)];
+    }
+
+    public async Task<HabboClientTemplatesPreview> PreviewTemplatesAsync(CancellationToken ct)
+    {
+        var release = await client.OpenFollowedAsync(ct).ConfigureAwait(false)
+            ?? throw new InvalidOperationException(
+                "No release of Habbo's HTML client is downloaded."
+            );
+        var last = await ReadBuildAsync(ct).ConfigureAwait(false);
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+        var rows = await dbCtx
+            .AssetBundles.AsNoTracking()
+            .Where(x => x.Kind == AssetBundleKind.Template)
+            .ToDictionaryAsync(x => x.Name, ct)
+            .ConfigureAwait(false);
+        var habs = Habs(release);
+        var ours = BuiltTemplates(rows.Values);
+        var suffix = ":" + TemplatesHash(habs);
+
+        return new HabboClientTemplatesPreview
+        {
+            Version = release.Version,
+            Environment = release.Environment,
+            TakenVersion = last?.TemplatesVersion,
+            // Before the first build nothing waits: that build takes them by itself.
+            Items =
+                ours.Count == 0
+                || ours.All(x => x.Revision!.EndsWith(suffix, StringComparison.Ordinal))
+                    ? []
+                    : [.. TemplateChanges(release, habs, rows, last?.TemplateHashes ?? [])],
+        };
+    }
 
     /// <summary>
     /// The window template bundles (<see cref="ClientTemplates"/>): one for each library of the
     /// release with a <c>&lt;layout&gt;</c>, and the window manager's, which every one draws from. All
-    /// are stamped with the release's libraries, so they are built again, together, when one changes;
-    /// a bundle of a library the release no longer has is taken away, and an uploaded one left alone.
+    /// are stamped with the release's libraries and built together; a bundle of a library the release
+    /// no longer has is taken away, and an uploaded one left alone. The first build takes them by
+    /// itself. After it, a release whose libraries would change them (<see cref="TemplateChanges"/>)
+    /// is built from only with <paramref name="take"/>: without it the templates stay as they are,
+    /// and null is returned, as when they are up to date.
     /// </summary>
     private async Task<TemplatesBuilt?> TemplatesAsync(
         TurboDbContext dbCtx,
         HabboClientRelease release,
         bool force,
+        bool take,
         Action<string> log,
         Action<string> note,
         CancellationToken ct
     )
     {
-        var habs = release
-            .FileHashes.Where(x => x.Key.EndsWith(".hab", StringComparison.Ordinal))
-            .OrderBy(x => x.Key, StringComparer.Ordinal)
-            .ToList();
-        var revision =
-            $"{TEMPLATES_PREFIX}{TEMPLATES_BUILD}:"
-            + Convert.ToHexStringLower(
-                SHA256.HashData(
-                    Encoding.UTF8.GetBytes(
-                        string.Join("\n", habs.Select(x => $"{x.Key}={x.Value}"))
-                    )
-                )
-            )[..32];
+        var habs = Habs(release);
+        var hash = TemplatesHash(habs);
+        var revision = $"{TEMPLATES_PREFIX}{TEMPLATES_BUILD}:{hash}";
         var rows = await dbCtx
             .AssetBundles.Where(x => x.Kind == AssetBundleKind.Template)
             .ToDictionaryAsync(x => x.Name, ct)
             .ConfigureAwait(false);
-        var ours = rows
-            .Values.Where(x =>
-                x.Source == AssetBundleSource.Built
-                && x.Revision?.StartsWith(TEMPLATES_PREFIX, StringComparison.Ordinal) == true
-            )
-            .ToList();
+        var ours = BuiltTemplates(rows.Values);
 
         if (!force && ours.Count > 0 && ours.All(x => x.Revision == revision && x.Error is null))
             return null;
+
+        // Built from other libraries than this release's: what Habbo changed waits to be taken in.
+        if (
+            !take
+            && ours.Any(x => !x.Revision!.EndsWith(":" + hash, StringComparison.Ordinal))
+            && TemplateChanges(
+                release,
+                habs,
+                rows,
+                (await ReadBuildAsync(ct).ConfigureAwait(false))?.TemplateHashes ?? []
+            )
+                is { Count: > 0 } waiting
+        )
+        {
+            note(
+                $"{waiting.Count} libraries of Habbo's HTML client {release.Version} would change the window templates: they are left as they are until taken in under Sync & publish, From Habbo."
+            );
+
+            return null;
+        }
 
         var libraries = new List<(string Name, HabLibrary Hab)>();
         HabLibrary? windowManager = null;
@@ -441,7 +622,7 @@ internal sealed partial class ClientBundleBuilder(
                 $"Habbo's HTML client {release.Version} has no window manager library: the templates are not built."
             );
 
-            return new TemplatesBuilt(0, [], []);
+            return new TemplatesBuilt(0, [], [], null);
         }
 
         var packed = ClientTemplates.Pack(release.Version, libraries, windowManager);
@@ -490,7 +671,9 @@ internal sealed partial class ClientBundleBuilder(
         return new TemplatesBuilt(
             built,
             [.. packed.Bundles.Keys.Order(StringComparer.Ordinal)],
-            packed.Problems
+            packed.Problems,
+            habs.Where(x => !OWN_BUILDS.Contains(LibraryNamePattern().Replace(x.Key, "")))
+                .ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal)
         );
     }
 

@@ -873,14 +873,15 @@ public sealed class AssetSyncTests : IAsyncDisposable
                 )
             );
 
-        // A release without the library takes its bundle away.
+        // A release without the library takes its bundle away, once it is taken in.
         await Client().ForgetAsync(TestClientRelease.VERSION, Ct);
         TestClientRelease.Serve(
             _habbo.Serve,
             ("generated/habbo-window-manager-com.hab", windowManager)
         );
         await Client().CheckAsync(wait: true, Ct);
-        (await RunAsync()).Status.Should().Be(AssetJobStatus.Done);
+        _sync.StartClientBuild(PlayerId.Parse(1), force: false, takeTemplates: true);
+        (await WaitAsync()).Status.Should().Be(AssetJobStatus.Done);
 
         (await RowsAsync())
             .Keys.Where(x => x.Item1 == AssetBundleKind.Template)
@@ -943,7 +944,8 @@ public sealed class AssetSyncTests : IAsyncDisposable
             .BeTrue();
 
         // Built again too: the AIR client is never asked for, kept, or named in the build.
-        await Builder().BuildAsync(null, PlayerId.Parse(1), force: true, _ => { }, Ct);
+        await Builder()
+            .BuildAsync(null, PlayerId.Parse(1), force: true, takeTemplates: false, _ => { }, Ct);
 
         _habbo.Requests.Should().NotContain(AIR);
         Directory
@@ -999,6 +1001,103 @@ public sealed class AssetSyncTests : IAsyncDisposable
             .Should()
             .OnlyContain(x => frames.ContainsKey(x));
         JsonNode.Parse(files["theme-variants.json"])!["variants"].Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task Window_templates_a_release_changed_wait_until_they_are_taken_in()
+    {
+        static (string Path, byte[] Data) Windows(string library, string layout, int width) =>
+            (
+                $"generated/{library}.hab",
+                NitroConverterTests.Hab(
+                    (
+                        $"{layout}_xml",
+                        "text/xml",
+                        Encoding.UTF8.GetBytes(
+                            $"""<layout name="{layout}" width="{width}" height="20"><window></window></layout>"""
+                        )
+                    )
+                )
+            );
+
+        string PathOf(string library) =>
+            _folder.Store.FullPathOf(AssetBundleKind.Template, library);
+
+        var windowManager = (
+            "generated/habbo-window-manager-com.hab",
+            Gamedata.ClientThemeTests.WindowManagerHab()
+        );
+
+        TestClientRelease.Serve(
+            _habbo.Serve,
+            windowManager,
+            Windows("habbo-navigator-com", "navigator", 20),
+            Windows("habbo-old-com", "old", 20)
+        );
+        await Client().CheckAsync(wait: true, Ct);
+
+        // The first build takes the templates by itself: there is nothing to keep as it was.
+        (await RunAsync()).Status.Should().Be(AssetJobStatus.Done);
+        File.Exists(PathOf("habbo-old-com")).Should().BeTrue();
+        (await Builder().PreviewTemplatesAsync(Ct)).Items.Should().BeEmpty();
+
+        var navigator = await File.ReadAllBytesAsync(PathOf("habbo-navigator-com"), Ct);
+
+        // Habbo's next release: a window changed, a library gone, a library new.
+        await Client().ForgetAsync(TestClientRelease.VERSION, Ct);
+        TestClientRelease.Serve(
+            _habbo.Serve,
+            windowManager,
+            Windows("habbo-navigator-com", "navigator", 30),
+            Windows("habbo-new-com", "new", 20)
+        );
+        await Client().CheckAsync(wait: true, Ct);
+
+        void NothingTaken()
+        {
+            File.ReadAllBytes(PathOf("habbo-navigator-com")).Should().Equal(navigator);
+            File.Exists(PathOf("habbo-new-com")).Should().BeFalse();
+            File.Exists(PathOf("habbo-old-com")).Should().BeTrue();
+        }
+
+        // A sync builds what changed, and leaves the templates: they wait.
+        var synced = await RunAsync();
+
+        synced.Status.Should().Be(AssetJobStatus.Done, synced.Error);
+        synced.Log.Should().Contain(x => x.Contains("left as they are until taken in"));
+        NothingTaken();
+
+        var preview = await Builder().PreviewTemplatesAsync(Ct);
+
+        preview.Version.Should().Be(TestClientRelease.VERSION);
+        preview.Environment.Should().Be("sandbox");
+        preview
+            .Items.Select(x => (x.Library, x.Change))
+            .Should()
+            .Equal(
+                ("habbo-navigator-com", HabboClientTemplateChange.Update),
+                ("habbo-new-com", HabboClientTemplateChange.Add),
+                ("habbo-old-com", HabboClientTemplateChange.Remove)
+            );
+
+        // Build now builds what the hotel has again: it takes nothing new of Habbo's either.
+        _sync.StartClientBuild(PlayerId.Parse(1), force: true, takeTemplates: false);
+        (await WaitAsync()).Status.Should().Be(AssetJobStatus.Done);
+        NothingTaken();
+
+        // Taken in, they are built from the release.
+        _sync.StartClientBuild(PlayerId.Parse(1), force: false, takeTemplates: true);
+
+        var taken = await WaitAsync();
+
+        taken.Status.Should().Be(AssetJobStatus.Done, taken.Error);
+        File.ReadAllBytes(PathOf("habbo-navigator-com")).Should().NotEqual(navigator);
+        File.Exists(PathOf("habbo-new-com")).Should().BeTrue();
+        File.Exists(PathOf("habbo-old-com")).Should().BeFalse();
+
+        preview = await Builder().PreviewTemplatesAsync(Ct);
+        preview.Items.Should().BeEmpty();
+        preview.TakenVersion.Should().Be(TestClientRelease.VERSION);
     }
 
     [Fact]
@@ -1061,7 +1160,7 @@ public sealed class AssetSyncTests : IAsyncDisposable
         (await RunAsync())
             .Log.Should()
             .NotContain(x => x.StartsWith("Built habbo-localization-com"));
-        _sync.StartClientBuild(PlayerId.Parse(1), force: true);
+        _sync.StartClientBuild(PlayerId.Parse(1), force: true, takeTemplates: false);
 
         var job = await WaitAsync();
 
@@ -1363,7 +1462,7 @@ public sealed class AssetSyncTests : IAsyncDisposable
         new(
             _fakes.Create<IHttpClientFactory>(),
             _folder.Store,
-            Options.Create(new GamedataConfig()),
+            new TestOptionsMonitor<GamedataConfig>(new GamedataConfig()),
             TimeProvider.System,
             NullLogger<HabboClientService>.Instance
         );

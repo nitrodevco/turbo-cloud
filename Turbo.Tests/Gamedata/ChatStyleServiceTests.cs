@@ -51,7 +51,7 @@ public sealed class ChatStyleServiceTests : IDisposable
             new HabboClientService(
                 _host,
                 _folder.Store,
-                Options.Create(new GamedataConfig()),
+                new TestOptionsMonitor<GamedataConfig>(new GamedataConfig()),
                 TimeProvider.System,
                 NullLogger<HabboClientService>.Instance
             ),
@@ -639,6 +639,42 @@ public sealed class ChatStyleServiceTests : IDisposable
         return NitroConverterTests.Hab([.. files]);
     }
 
+    [Fact]
+    public async Task build_now_builds_the_chat_bundle_again_and_a_build_of_what_changed_does_not()
+    {
+        await _styles.ImportBundleAsync(Bundle(), STAFF, Ct);
+
+        var path = _folder.Store.FullPathOf(AssetBundleKind.Template, ChatStyleService.LIBRARY);
+
+        // Lost, or built by an older server: only a build can bring it back as the styles are now.
+        File.Delete(path);
+        // A release without a chat library: nothing of the client's is taken, so nothing else builds it.
+        TestClientRelease.Serve(
+            (url, data) => _host.Files[url] = data,
+            ("generated/habbo-window-manager-com.hab", ClientThemeTests.WindowManagerHab())
+        );
+        await Client().CheckAsync(wait: true, Ct);
+
+        var builder = new ClientBundleBuilder(
+            _db,
+            _folder.Store,
+            Client(),
+            _styles,
+            TimeProvider.System,
+            NullLogger<ClientBundleBuilder>.Instance
+        );
+        var log = new List<string>();
+
+        await builder.BuildAsync(null, STAFF, force: false, takeTemplates: false, log.Add, Ct);
+
+        File.Exists(path).Should().BeFalse();
+
+        await builder.BuildAsync(null, STAFF, force: true, takeTemplates: false, log.Add, Ct);
+
+        Ids(BuiltBundle()).Should().Equal(24, 0, 37);
+        log.Should().Contain(x => x.StartsWith($"Built {ChatStyleService.LIBRARY}"));
+    }
+
     private async Task ReleaseAsync(bool newer)
     {
         await Client().ForgetAsync(TestClientRelease.VERSION, Ct);
@@ -653,7 +689,7 @@ public sealed class ChatStyleServiceTests : IDisposable
         new(
             _host,
             _folder.Store,
-            Options.Create(new GamedataConfig()),
+            new TestOptionsMonitor<GamedataConfig>(new GamedataConfig()),
             TimeProvider.System,
             NullLogger<HabboClientService>.Instance
         );

@@ -77,8 +77,10 @@ public sealed class GamedataConfig
     /// <summary>
     /// Which of Habbo's environments' HTML client the hotel's client libraries are built from:
     /// <c>production</c>, <c>sandbox</c>, or <c>auto</c> - the first of those with a release
-    /// downloaded. The sandbox gets releases first.
+    /// downloaded. The sandbox gets releases first. Read as each build starts, so a change applies
+    /// to the next one.
     /// </summary>
+    [LiveSetting]
     public string ClientEnvironment { get; init; } = "auto";
 
     /// <summary>Releases of Habbo's HTML client kept, newest first, besides any an environment is on.</summary>

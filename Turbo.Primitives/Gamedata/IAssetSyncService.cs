@@ -27,10 +27,12 @@ public interface IAssetSyncService
 
     /// <summary>
     /// Starts building the client's libraries from the release of Habbo's HTML client followed -
-    /// with <paramref name="force"/> every one again, else those whose library changed - and returns
-    /// its job at once. Throws <see cref="System.InvalidOperationException"/> while another asset job runs.
+    /// with <paramref name="force"/> every one again, and the chat styles' bundle, else those whose
+    /// library changed - and returns its job at once. Window templates Habbo changed since the
+    /// hotel's were built are taken in only with <paramref name="takeTemplates"/>; without it they
+    /// wait. Throws <see cref="System.InvalidOperationException"/> while another asset job runs.
     /// </summary>
-    AssetJobSnapshot StartClientBuild(PlayerId player, bool force);
+    AssetJobSnapshot StartClientBuild(PlayerId player, bool force, bool takeTemplates);
 
     /// <summary>
     /// Starts taking in Habbo's catalog pictures (headers and teasers) by name, those of

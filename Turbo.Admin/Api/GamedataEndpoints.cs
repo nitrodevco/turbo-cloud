@@ -78,25 +78,27 @@ internal sealed class GamedataEndpoints(
         group.MapGet("/habbo/client/build", async (CancellationToken ct) =>
             Results.Ok(await clientBuilds.GetAsync(ct).ConfigureAwait(false))
         );
-        group.MapPost("/habbo/client/build", (HttpContext http, CancellationToken ct) =>
+        group.MapPost("/habbo/client/build", (HttpContext http) =>
+            ClientBuild(http, force: true, takeTemplates: false)
+        );
+        // What the release followed would change of the window templates: the Sync & publish
+        // page's From Habbo tab. A build leaves them as they are until they are taken in here.
+        group.MapGet("/habbo/client/templates", async (CancellationToken ct) =>
         {
             try
             {
-                return Task.FromResult(
-                    Results.Ok(
-                        AssetJobResponse.From(
-                            assetSync.StartClientBuild(AdminIdentity.Of(http).PlayerId, force: true)
-                        )
-                    )
+                return Results.Ok(
+                    await clientBuilds.PreviewTemplatesAsync(ct).ConfigureAwait(false)
                 );
             }
             catch (InvalidOperationException ex)
             {
-                return Task.FromResult(
-                    AdminResults.Error(StatusCodes.Status409Conflict, ex.Message)
-                );
+                return AdminResults.Error(StatusCodes.Status409Conflict, ex.Message);
             }
         });
+        group.MapPost("/habbo/client/templates", (HttpContext http) =>
+            ClientBuild(http, force: false, takeTemplates: true)
+        );
         // Streamed from its file, which the result closes when it is sent.
         group.MapGet("/habbo/client/releases/{version}/file", (string version) =>
             client.OpenRelease(version) is { } asar
@@ -238,6 +240,27 @@ internal sealed class GamedataEndpoints(
         );
         group.MapGet("/history/{id:int}", ChangesAsync);
         group.MapPost("/history/{id:int}/rollback", RollbackAsync);
+    }
+
+    /// <summary>Starts a build from Habbo's HTML client; 409 while another asset job runs.</summary>
+    private IResult ClientBuild(HttpContext http, bool force, bool takeTemplates)
+    {
+        try
+        {
+            return Results.Ok(
+                AssetJobResponse.From(
+                    assetSync.StartClientBuild(
+                        AdminIdentity.Of(http).PlayerId,
+                        force,
+                        takeTemplates
+                    )
+                )
+            );
+        }
+        catch (InvalidOperationException ex)
+        {
+            return AdminResults.Error(StatusCodes.Status409Conflict, ex.Message);
+        }
     }
 
     private async Task<IResult> StatusAsync(HttpContext http, CancellationToken ct)

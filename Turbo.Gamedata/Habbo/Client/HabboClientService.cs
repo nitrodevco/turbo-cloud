@@ -36,7 +36,7 @@ namespace Turbo.Gamedata.Habbo.Client;
 internal sealed partial class HabboClientService(
     IHttpClientFactory httpClients,
     IAssetBundleStore store,
-    IOptions<GamedataConfig> config,
+    IOptionsMonitor<GamedataConfig> config,
     TimeProvider time,
     ILogger<HabboClientService> logger
 ) : IHabboClientService
@@ -250,7 +250,7 @@ internal sealed partial class HabboClientService(
     /// </summary>
     private string? Follow(IReadOnlyDictionary<string, EnvironmentState> environments)
     {
-        var wanted = config.Value.ClientEnvironment.Trim().ToLowerInvariant();
+        var wanted = config.CurrentValue.ClientEnvironment.Trim().ToLowerInvariant();
 
         if (ENVIRONMENTS.Any(x => x.Name == wanted))
             return environments.GetValueOrDefault(wanted)?.Version is null ? null : wanted;
@@ -667,7 +667,9 @@ internal sealed partial class HabboClientService(
             .OfType<string>()
             .ToHashSet(StringComparer.Ordinal);
 
-        foreach (var release in ReadReleases().Skip(Math.Max(1, config.Value.ClientKeepReleases)))
+        foreach (
+            var release in ReadReleases().Skip(Math.Max(1, config.CurrentValue.ClientKeepReleases))
+        )
         {
             if (
                 used.Contains(release.File.Version)

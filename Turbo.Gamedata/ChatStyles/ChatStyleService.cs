@@ -558,6 +558,23 @@ internal sealed partial class ChatStyleService(
         }
     }
 
+    public async Task<bool> RebuildAsync(CancellationToken ct)
+    {
+        await _writes.WaitAsync(ct).ConfigureAwait(false);
+
+        try
+        {
+            var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+            await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+            return await BuildAsync(dbCtx, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _writes.Release();
+        }
+    }
+
     /// <summary>What a chat changes: who may speak with a style at once, and the bundle the client draws them from.</summary>
     private async Task AfterChangeAsync(TurboDbContext dbCtx, CancellationToken ct)
     {
@@ -567,9 +584,10 @@ internal sealed partial class ChatStyleService(
 
     /// <summary>
     /// The habbo-free-flow-chat-com bundle, built from every style the client can draw and the
-    /// library's other bitmaps, and kept in the bundle store; nothing when no style can be drawn.
+    /// library's other bitmaps, and kept in the bundle store; false, and nothing built, when no
+    /// style can be drawn.
     /// </summary>
-    private async Task BuildAsync(TurboDbContext dbCtx, CancellationToken ct)
+    private async Task<bool> BuildAsync(TurboDbContext dbCtx, CancellationToken ct)
     {
         var rows = await dbCtx
             .PlayerChatStyles.AsNoTracking()
@@ -586,7 +604,7 @@ internal sealed partial class ChatStyleService(
             .ToList();
 
         if (drawn.Count == 0)
-            return;
+            return false;
 
         var images = new ImageBundle();
 
@@ -666,6 +684,8 @@ internal sealed partial class ChatStyleService(
             data.LongLength,
             hash
         );
+
+        return true;
     }
 
     /// <summary>A style's entry of chat-style-definitions.json: only the flags that are on, as the client's file has them.</summary>

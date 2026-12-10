@@ -35,6 +35,13 @@ configuration, asset discovery and jobs, themes, and AI continuations.
   queued callers as well as active reads before disposing the catalog's resources.
 - Asset jobs admit and retain their task under the same lock as shutdown. Stop rejects new jobs,
   cancels the active job and awaits its final metadata flush while its dependencies remain alive.
+- A build from Habbo's HTML client takes the window templates by itself only the first time.
+  After that, every automatic path (the sync, the build after a download) and Build now leave
+  them when the release would change them, and only `takeTemplates` builds from it: the next
+  publish sends whatever is built, so an automatic rebuild put Habbo's new windows in front of
+  players without anyone choosing to. A new caller of `ClientBundleBuilder.BuildAsync` passes
+  `takeTemplates: false` unless staff asked for exactly that. The environment built from
+  (`ClientEnvironment`) is a live setting: read it through the monitor, never keep it.
 
 ## Shared host pieces
 
