@@ -1773,7 +1773,8 @@ stands on (its own address, the database) is changed only in the files and the e
 The **Packet ids** page (Server → Packet ids) shows the revision the hotel speaks and gives every
 packet a new random id: **Rotate**, have the client built with the new ids (**Deploy** calls the
 hotel's deploy address), and the server switches to them once that build reports it is published,
-after warning everyone online. `admin.settings.view` to see it, `settings.manage` to change
+after warning everyone online. **Generate a build token** makes the token a client build reads
+the ids with, saves it and shows it once. `admin.settings.view` to see it, `settings.manage` to change
 anything. `docs/packet-ids.md` has the steps, the settings and the routes.
 
 ## Database backups

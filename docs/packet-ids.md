@@ -55,9 +55,10 @@ has to be set up for a hotel that never rotates.
 
 ### The hotel
 
-1. **Make a build token**: a long random value, for example `openssl rand -hex 32`. Save it on the
-   panel under **Server → Packet ids → Build token** (or as `Turbo:ClientUpdate:BuildToken`). It
-   is never shown again; keep a copy for the client's host.
+1. **Make a build token**: on the panel, **Server → Packet ids → Generate a build token**. The
+   hotel makes a random token, saves it (`Turbo:ClientUpdate:BuildToken`) and shows it **once**:
+   copy it for the client's host then, as it is never shown again. Generating another replaces
+   it, and builds that still have the old one are refused until they are given the new one.
 2. **Make sure the client's build can reach the admin API**: the two build routes are on the same
    host and port as the panel's API (`/api/client-build/...`). If that is behind a firewall, let
    the build host through to those two paths; they accept nothing but the build token.
@@ -193,6 +194,7 @@ The build token opens the two `/api/client-build` routes and nothing else. Keep 
 | `POST /api/client-update/deploy` | `settings.manage` | Calls the deploy address. 409 without one, 502 when it refuses or cannot be reached. |
 | `POST /api/client-update/activate` | `settings.manage` | Starts the warning and the switch. 409 when nothing is pending. |
 | `DELETE /api/client-update/pending` | `settings.manage` | Forgets the pending ids and calls a countdown off. |
+| `POST /api/client-update/build-token` | `settings.manage` | Makes a new build token, saves it and answers with it, this once. 409 when the environment sets the token. |
 | `GET /api/client-build/manifest` | the build token | The manifest to build with. |
 | `POST /api/client-build/finished` | the build token | `{ "revision": "..." }`: the build is published. |
 

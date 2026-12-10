@@ -1,4 +1,6 @@
 using System;
+using System.Security.Cryptography;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
@@ -15,6 +17,7 @@ using Turbo.Primitives.Commands;
 using Turbo.Primitives.Networking.Protocol;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Permissions;
+using Turbo.Primitives.Settings;
 
 namespace Turbo.Admin.Api;
 
@@ -29,6 +32,7 @@ internal sealed class ClientUpdateEndpoints(
     ClientUpdateService updates,
     IPacketProtocol protocol,
     IOptionsMonitor<ClientUpdateConfig> config,
+    IServerSettings settings,
     IGrainFactory grainFactory,
     AdminActionLog audit
 )
@@ -52,6 +56,14 @@ internal sealed class ClientUpdateEndpoints(
     private const string ACTIVATE = "activate";
     private const string DISCARD = "discard";
     private const string BUILD_FINISHED = "build finished";
+    private const string BUILD_TOKEN = "build token";
+
+    /// <summary>The setting a made token is saved as.</summary>
+    private const string BUILD_TOKEN_PATH =
+        $"{ClientUpdateConfig.SECTION_NAME}:{nameof(ClientUpdateConfig.BuildToken)}";
+
+    /// <summary>How many random bytes a made token holds; it is shown as twice as many hex digits.</summary>
+    private const int BUILD_TOKEN_BYTES = 32;
 
     /// <summary>Whom a build's report is logged as: no player.</summary>
     private static readonly PlayerId NOBODY = new(0);
@@ -68,6 +80,7 @@ internal sealed class ClientUpdateEndpoints(
         group.MapPost("/deploy", DeployAsync);
         group.MapPost("/activate", ActivateAsync);
         group.MapDelete("/pending", DiscardAsync);
+        group.MapPost("/build-token", MakeBuildTokenAsync);
 
         // Not behind a staff session: the build token is the whole of what these two ask for.
         var build = open.MapGroup("/api/client-build")
@@ -132,6 +145,38 @@ internal sealed class ClientUpdateEndpoints(
         var result = await updates.DiscardAsync(ct).ConfigureAwait(false);
 
         return await AnswerAsync(http, DISCARD, result, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Makes a new build token, saves it as the hotel's, and answers with it once. The token
+    /// before it stops opening the build routes as soon as the setting is saved.
+    /// </summary>
+    private async Task<IResult> MakeBuildTokenAsync(HttpContext http, CancellationToken ct)
+    {
+        var player = AdminIdentity.Of(http).PlayerId;
+        var token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(BUILD_TOKEN_BYTES));
+
+        try
+        {
+            await settings
+                .SaveAsync(BUILD_TOKEN_PATH, JsonSerializer.Serialize(token), player, ct)
+                .ConfigureAwait(false);
+        }
+        catch (ArgumentException ex)
+        {
+            // The environment sets the token, so the panel cannot replace it.
+            await audit
+                .WriteAsync(AdminActionLog.CLIENT, player, BUILD_TOKEN, CommandOutcome.Failed, ct)
+                .ConfigureAwait(false);
+
+            return AdminResults.Error(StatusCodes.Status409Conflict, ex.Message);
+        }
+
+        await audit
+            .WriteAsync(AdminActionLog.CLIENT, player, BUILD_TOKEN, CommandOutcome.Completed, ct)
+            .ConfigureAwait(false);
+
+        return Results.Ok(new ClientBuildTokenResponse(token));
     }
 
     private async Task<IResult> ManifestAsync(HttpContext http, CancellationToken ct)

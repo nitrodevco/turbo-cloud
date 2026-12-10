@@ -16,6 +16,8 @@ using Turbo.Primitives.Networking.Enums;
 using Turbo.Primitives.Networking.Protocol;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Permissions;
+using Turbo.Primitives.Settings;
+using Turbo.Primitives.Settings.Snapshots;
 using Turbo.Protocol;
 using Turbo.Tests.Support;
 using Xunit;
@@ -93,6 +95,61 @@ public sealed class ClientUpdateEndpointsTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_made_build_token_is_shown_once_saved_and_replaces_the_one_before()
+    {
+        // The settings layer, as far as this needs it: a saved override is what the option reads.
+        var saved = new List<(string Path, string Value)>();
+        _fakes.Handlers["SaveAsync"] = call =>
+        {
+            saved.Add(((string)call.Args[0]!, (string)call.Args[1]!));
+            _config.Set(
+                new ClientUpdateConfig
+                {
+                    BuildToken = JsonSerializer.Deserialize<string>((string)call.Args[1]!)!,
+                }
+            );
+
+            return Task.FromResult<ServerSettingSnapshot>(null!);
+        };
+        await _server.StartAsync(Ct);
+
+        var made = await JsonAsync(
+            await SendAsync(HttpMethod.Post, "/api/client-update/build-token")
+        );
+        var token = made.GetProperty("token").GetString()!;
+
+        token.Should().MatchRegex("^[0-9a-f]{64}$");
+        saved.Should().Equal(("Turbo:ClientUpdate:BuildToken", JsonSerializer.Serialize(token)));
+        (await BuildAsync(HttpMethod.Get, "/api/client-build/manifest", token))
+            .StatusCode.Should()
+            .Be(HttpStatusCode.OK);
+        (await BuildAsync(HttpMethod.Get, "/api/client-build/manifest", TOKEN))
+            .StatusCode.Should()
+            .Be(HttpStatusCode.Unauthorized);
+
+        // It is never read out again: the status only says one is set.
+        var status = await SendAsync(HttpMethod.Get, "/api/client-update");
+        var body = await status.Content.ReadAsStringAsync(Ct);
+
+        body.Should().NotContain(token);
+        JsonDocument
+            .Parse(body)
+            .RootElement.GetProperty("buildTokenConfigured")
+            .GetBoolean()
+            .Should()
+            .BeTrue();
+
+        var again = await JsonAsync(
+            await SendAsync(HttpMethod.Post, "/api/client-update/build-token")
+        );
+
+        again.GetProperty("token").GetString().Should().NotBe(token);
+        Log()
+            .Should()
+            .Equal(("build token", "completed", "panel"), ("build token", "completed", "panel"));
+    }
+
+    [Fact]
     public async Task Rotating_stores_ids_the_server_does_not_speak_yet()
     {
         await _protocol.ReloadAsync(Ct);
@@ -160,6 +217,7 @@ public sealed class ClientUpdateEndpointsTests : IAsyncDisposable
                 (HttpMethod.Post, "/api/client-update/deploy"),
                 (HttpMethod.Post, "/api/client-update/activate"),
                 (HttpMethod.Delete, "/api/client-update/pending"),
+                (HttpMethod.Post, "/api/client-update/build-token"),
             }
         )
             (await SendAsync(method, path)).StatusCode.Should().Be(HttpStatusCode.Forbidden, path);
