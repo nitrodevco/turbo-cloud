@@ -1515,7 +1515,14 @@ The **Content** page is the game's content, each change made at once and on reco
   editor, which moves what stands on it; here it can be deleted once no room is on it. Routes:
   `GET` (`q`, `kind` `stock`, `own` or `all`, `page`, `sort` `name` or `id`), `GET /{id}`, `POST`,
   `PUT /{id}`, `DELETE /{id}`. Every change, refused ones too, is in the command log as
-  `room model add|save|delete <id> <name>`.
+  `room model add|save|delete <id> <name>`. **Export** downloads the hotel's models as one JSON
+  file (`GET /export`: `models`, each a `name`, `model`, `doorX`, `doorY`, `doorRotation` and
+  `enabled`; the rooms' own are not in it), and **Import** takes such a file in (`POST /import`:
+  `models`, `overwrite`), matched by name: a new name is added, and a model the hotel has is left
+  as it is unless the panel's "replace the ones this hotel has" is ticked. Each model is checked
+  as a save is; the ones refused are listed with why and the rest are saved. A file holds
+  `RoomModelsImportMax` models at most. An import is in the command log as `room model import`
+  with how many it added, changed, kept and refused.
 - **Groups**: found by name, owner, group or room id. Staff rename a group (as typed, not
   word-filtered), put its badge back to the default, take any member, admin, request or block out,
   or delete it, whatever its size or `Turbo:Guilds:DeletionEnabled`. Each goes through the group's
@@ -1819,6 +1826,7 @@ them.
 | `MaxCommandLength` | `1000` | | The longest command line the console accepts. |
 | `RoomSearchPageSize` | `25` | | Rooms per page on the Rooms page. |
 | `RoomModelsPageSize` | `50` | | Room models per page on the Content page. |
+| `RoomModelsImportMax` | `500` | | The most room models one imported file may hold. |
 | `RoomSearchMaxLength` | `64` | | The longest room search text; longer text is cut. |
 | `PlayerSearchPageSize` | `25` | | Players per page on the Players page. |
 | `CommandLogPageSize` | `50` | | Entries per page on the Command log page. |

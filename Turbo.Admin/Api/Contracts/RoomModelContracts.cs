@@ -44,3 +44,26 @@ public sealed record RoomModelRequest(
     int? DoorRotation,
     bool? Enabled
 );
+
+/// <summary>The hotel's room models as a file keeps them, each as it is added or changed.</summary>
+public sealed record RoomModelExportResponse(IReadOnlyList<RoomModelRequest> Models);
+
+/// <summary>
+/// The models of an exported file to take in, matched by name. <see cref="Overwrite"/> changes
+/// the ones the hotel has already; without it they are left as they are.
+/// </summary>
+public sealed record RoomModelImportRequest(
+    IReadOnlyList<RoomModelRequest>? Models,
+    bool? Overwrite
+);
+
+/// <summary>A model of an imported file that was left out, and why.</summary>
+public sealed record RoomModelImportRefusal(string Name, string Reason);
+
+/// <summary>What an import did: how many it added, changed and left as they were, and which it refused.</summary>
+public sealed record RoomModelImportResponse(
+    int Added,
+    int Updated,
+    int Skipped,
+    IReadOnlyList<RoomModelImportRefusal> Refused
+);

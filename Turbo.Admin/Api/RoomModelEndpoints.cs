@@ -34,6 +34,8 @@ internal sealed class RoomModelEndpoints(
         var group = ContentAccess.Require(secured.MapGroup("/content/room-models"));
 
         group.MapGet("", ListAsync);
+        group.MapGet("/export", ExportAsync);
+        group.MapPost("/import", ImportAsync);
         group.MapGet("/{id:int}", GetAsync);
         group.MapPost("", (RoomModelRequest request, HttpContext http, CancellationToken ct) =>
             SaveAsync(0, request, http, ct)
@@ -78,6 +80,24 @@ internal sealed class RoomModelEndpoints(
                 && await editor.GetAsync(savedId, ct).ConfigureAwait(false) is { } model
                     ? Results.Ok(model)
                     : GONE
+        );
+
+    private async Task<IResult> ExportAsync(CancellationToken ct) =>
+        Results.Ok(await editor.ExportAsync(ct).ConfigureAwait(false));
+
+    private Task<IResult> ImportAsync(
+        RoomModelImportRequest request,
+        HttpContext http,
+        CancellationToken ct
+    ) =>
+        ChangeAsync(
+            http,
+            done =>
+                done is null
+                    ? $"import {request.Models?.Count ?? 0}"
+                    : $"import {done.Added} added {done.Updated} changed {done.Skipped} kept {done.Refused.Count} refused",
+            () => editor.ImportAsync(request, ct),
+            done => Task.FromResult(Results.Ok(done))
         );
 
     private Task<IResult> DeleteAsync(int id, HttpContext http, CancellationToken ct) =>

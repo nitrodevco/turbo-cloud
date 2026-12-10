@@ -57,6 +57,9 @@ public sealed class AdminConfig
     /// <summary>Room models per page on the panel's Content page.</summary>
     public int RoomModelsPageSize { get; init; } = 50;
 
+    /// <summary>The most room models one imported file may hold.</summary>
+    public int RoomModelsImportMax { get; init; } = 500;
+
     /// <summary>The longest text the room search accepts.</summary>
     public int RoomSearchMaxLength { get; init; } = 64;
 

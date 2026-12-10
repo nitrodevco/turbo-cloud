@@ -97,6 +97,10 @@ public sealed class RoomModelEndpointsTests : IAsyncDisposable
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
 
+        (await SendAsync(HttpMethod.Post, $"{PATH}/import", new { models = new[] { model } }))
+            .StatusCode.Should()
+            .Be(HttpStatusCode.Forbidden);
+
         _holds = _ => true;
 
         var created = await JsonAsync(await SendAsync(HttpMethod.Post, PATH, model));
@@ -128,10 +132,39 @@ public sealed class RoomModelEndpointsTests : IAsyncDisposable
             .StatusCode.Should()
             .Be(HttpStatusCode.NotFound);
 
+        var file = await JsonAsync(await SendAsync(HttpMethod.Get, $"{PATH}/export"));
+
+        file.GetProperty("models").GetArrayLength().Should().Be(0);
+
+        var imported = await JsonAsync(
+            await SendAsync(
+                HttpMethod.Post,
+                $"{PATH}/import",
+                new { models = new object[] { model, new { name = "bad", model = "?" } } }
+            )
+        );
+
+        imported.GetProperty("added").GetInt32().Should().Be(1);
+        imported
+            .GetProperty("refused")
+            .EnumerateArray()
+            .Select(x => x.GetProperty("name").GetString())
+            .Should()
+            .Equal("bad");
+        (await JsonAsync(await SendAsync(HttpMethod.Get, $"{PATH}/export")))
+            .GetProperty("models")[0]
+            .GetProperty("doorY")
+            .GetInt32()
+            .Should()
+            .Be(1);
+        (await SendAsync(HttpMethod.Post, $"{PATH}/import", new { models = Array.Empty<object>() }))
+            .StatusCode.Should()
+            .Be(HttpStatusCode.BadRequest);
+
         var list = await JsonAsync(await SendAsync(HttpMethod.Get, PATH));
 
         list.GetProperty("canManage").GetBoolean().Should().BeTrue();
-        list.GetProperty("total").GetInt32().Should().Be(0);
+        list.GetProperty("total").GetInt32().Should().Be(1);
 
         await using var db = await _db.CreateDbContextAsync(Ct);
         db.CommandLogs.OrderBy(x => x.Id)
@@ -162,6 +195,18 @@ public sealed class RoomModelEndpointsTests : IAsyncDisposable
                         Command = "room",
                         Arguments = $"model delete {id}",
                         Outcome = "completed",
+                    },
+                    new
+                    {
+                        Command = "room",
+                        Arguments = "model import 1 added 0 changed 0 kept 1 refused",
+                        Outcome = "completed",
+                    },
+                    new
+                    {
+                        Command = "room",
+                        Arguments = "model import 0",
+                        Outcome = "refused",
                     },
                 ],
                 options => options.WithStrictOrdering()

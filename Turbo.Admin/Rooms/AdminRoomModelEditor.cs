@@ -143,34 +143,7 @@ public sealed class AdminRoomModelEditor(
     /// </summary>
     public async Task<int?> SaveAsync(int id, RoomModelRequest request, CancellationToken ct)
     {
-        var name = (request.Name ?? string.Empty).Trim();
-
-        if (name.Length is 0 or > NAME_MAX_LENGTH || name.Any(char.IsWhiteSpace))
-            throw new ArgumentException(
-                $"A model needs a name without spaces, {NAME_MAX_LENGTH} characters at most."
-            );
-
-        if (RoomModelNames.IsOwnedByARoom(name))
-            throw new ArgumentException(
-                $"{name} is what that room's own floor plan is saved as. Pick another name."
-            );
-
-        var heightmap = string.Join(STORED_ROW_END, Rows(request.Model ?? string.Empty));
-
-        if (!models.TryCompile(heightmap, out var compiled, out var reason))
-            throw new ArgumentException($"The model does not read: {reason}.");
-
-        var doorX = request.DoorX ?? 0;
-        var doorY = request.DoorY ?? 0;
-        var doorRotation = (Rotation)(request.DoorRotation ?? (int)Rotation.North);
-
-        if (doorRotation == Rotation.None || !Enum.IsDefined(doorRotation))
-            throw new ArgumentException("The door faces one of the eight directions, 0 to 7.");
-
-        if (!IsOpen(compiled, doorX, doorY))
-            throw new ArgumentException(
-                $"The door is at ({doorX}, {doorY}), which is no open tile of the model."
-            );
+        var (name, heightmap, doorX, doorY, doorRotation) = Check(request);
 
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
@@ -264,6 +237,171 @@ public sealed class AdminRoomModelEditor(
         models.ForgetModel(id);
 
         return true;
+    }
+
+    /// <summary>The hotel's models as a file keeps them, by name; the rooms' own are not part of it.</summary>
+    public async Task<RoomModelExportResponse> ExportAsync(CancellationToken ct)
+    {
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        var rows = await dbCtx
+            .RoomModels.AsNoTracking()
+            .Where(x => !x.Custom)
+            .OrderBy(x => x.Name)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        return new RoomModelExportResponse([
+            .. rows.Select(x => new RoomModelRequest(
+                x.Name,
+                string.Join(SHOWN_ROW_END, Rows(x.Model)),
+                x.DoorX,
+                x.DoorY,
+                (int)x.DoorRotation,
+                x.Enabled
+            )),
+        ]);
+    }
+
+    /// <summary>
+    /// Takes in the models of an exported file, matched by name: a new name is added, and one the
+    /// hotel has is changed when <see cref="RoomModelImportRequest.Overwrite"/> says so, else
+    /// left as it is. Each is checked as a save is; one that is refused is left out with why and
+    /// the rest are saved together. More than <see cref="AdminConfig.RoomModelsImportMax"/> at
+    /// once throws <see cref="ArgumentException"/>.
+    /// </summary>
+    public async Task<RoomModelImportResponse> ImportAsync(
+        RoomModelImportRequest request,
+        CancellationToken ct
+    )
+    {
+        var incoming = request.Models ?? [];
+        var most = Math.Max(1, config.Value.RoomModelsImportMax);
+
+        if (incoming.Count == 0)
+            throw new ArgumentException("The file holds no room models.");
+
+        if (incoming.Count > most)
+            throw new ArgumentException(
+                $"The file holds {incoming.Count} models; {most} at most are taken in at once."
+            );
+
+        var overwrite = request.Overwrite ?? false;
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        var names = incoming.Select(x => (x.Name ?? string.Empty).Trim()).Distinct().ToList();
+        var existing = new Dictionary<string, RoomModelEntity>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (
+            var found in await dbCtx
+                .RoomModels.Where(x => names.Contains(x.Name))
+                .ToListAsync(ct)
+                .ConfigureAwait(false)
+        )
+            existing.TryAdd(found.Name, found);
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var refused = new List<RoomModelImportRefusal>();
+        var (added, updated, skipped) = (0, 0, 0);
+
+        foreach (var model in incoming)
+        {
+            try
+            {
+                var (name, heightmap, doorX, doorY, doorRotation) = Check(model);
+
+                if (!seen.Add(name))
+                    throw new ArgumentException("The file has this name more than once.");
+
+                if (!existing.TryGetValue(name, out var row))
+                {
+                    dbCtx.RoomModels.Add(
+                        new RoomModelEntity
+                        {
+                            Name = name,
+                            Model = heightmap,
+                            DoorX = doorX,
+                            DoorY = doorY,
+                            DoorRotation = doorRotation,
+                            Enabled = model.Enabled ?? true,
+                            Custom = false,
+                        }
+                    );
+                    added++;
+                }
+                else if (row.Custom)
+                {
+                    throw new ArgumentException("A room's own floor plan has this name.");
+                }
+                else if (!overwrite)
+                {
+                    skipped++;
+                }
+                else
+                {
+                    row.Model = heightmap;
+                    row.DoorX = doorX;
+                    row.DoorY = doorY;
+                    row.DoorRotation = doorRotation;
+                    row.Enabled = model.Enabled ?? row.Enabled;
+                    updated++;
+                }
+            }
+            catch (ArgumentException ex)
+            {
+                refused.Add(new RoomModelImportRefusal(model.Name ?? string.Empty, ex.Message));
+            }
+        }
+
+        if (added + updated > 0)
+        {
+            await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
+            await models.ReloadAsync(ct).ConfigureAwait(false);
+        }
+
+        return new RoomModelImportResponse(added, updated, skipped, refused);
+    }
+
+    /// <summary>
+    /// A model as it would be stored, checked the way a room reads one; a refusal throws
+    /// <see cref="ArgumentException"/> with why.
+    /// </summary>
+    private (string Name, string Heightmap, int DoorX, int DoorY, Rotation DoorRotation) Check(
+        RoomModelRequest request
+    )
+    {
+        var name = (request.Name ?? string.Empty).Trim();
+
+        if (name.Length is 0 or > NAME_MAX_LENGTH || name.Any(char.IsWhiteSpace))
+            throw new ArgumentException(
+                $"A model needs a name without spaces, {NAME_MAX_LENGTH} characters at most."
+            );
+
+        if (RoomModelNames.IsOwnedByARoom(name))
+            throw new ArgumentException(
+                $"{name} is what that room's own floor plan is saved as. Pick another name."
+            );
+
+        var heightmap = string.Join(STORED_ROW_END, Rows(request.Model ?? string.Empty));
+
+        if (!models.TryCompile(heightmap, out var compiled, out var reason))
+            throw new ArgumentException($"The model does not read: {reason}.");
+
+        var doorX = request.DoorX ?? 0;
+        var doorY = request.DoorY ?? 0;
+        var doorRotation = (Rotation)(request.DoorRotation ?? (int)Rotation.North);
+
+        if (doorRotation == Rotation.None || !Enum.IsDefined(doorRotation))
+            throw new ArgumentException("The door faces one of the eight directions, 0 to 7.");
+
+        if (!IsOpen(compiled, doorX, doorY))
+            throw new ArgumentException(
+                $"The door is at ({doorX}, {doorY}), which is no open tile of the model."
+            );
+
+        return (name, heightmap, doorX, doorY, doorRotation);
     }
 
     private RoomModelItem Item(RoomModelEntity row, int rooms)

@@ -175,6 +175,76 @@ public sealed class AdminRoomModelEditorTests : IDisposable
         _models.Invoking(x => x.GetModelById(OWN)).Should().Throw<RoomModelNotFoundException>();
     }
 
+    [Fact]
+    public async Task An_exported_file_is_taken_in_by_name_and_only_overwrites_when_told_to()
+    {
+        await _models.ReloadAsync(Ct);
+
+        var file = await _editor.ExportAsync(Ct);
+
+        file.Models.Select(x => (x.Name, x.Model))
+            .Should()
+            .Equal(("model_a", "xxx\nx00\nx00"), ("the_den", "0?\n00"));
+
+        RoomModelRequest[] incoming =
+        [
+            new("model_a", "0000", 3, 0, 4, false),
+            new("model_new", "00\n00", 0, 1, 2, null),
+            new("model_new", "00\n00", 0, 1, 2, null),
+            new("the_den", "0?\n00", 0, 0, 0, null),
+            new($"room_{ROOM}", "00", 0, 0, 0, null),
+        ];
+
+        var kept = await _editor.ImportAsync(new RoomModelImportRequest(incoming, null), Ct);
+
+        (kept.Added, kept.Updated, kept.Skipped).Should().Be((1, 0, 1));
+        kept.Refused.Select(x => x.Name).Should().Equal("model_new", "the_den", $"room_{ROOM}");
+        _models.GetModelById(STOCK).Width.Should().Be(3, "a model the hotel has is left alone");
+
+        await using var db = await _db.CreateDbContextAsync(Ct);
+        var added = db.RoomModels.Single(x => x.Name == "model_new");
+
+        (added.Model, added.DoorY, added.Enabled, added.Custom)
+            .Should()
+            .Be(("00\r00", 1, true, false));
+        _models.GetModelById(added.Id).Height.Should().Be(2, "rooms can be built on it at once");
+
+        var written = await _editor.ImportAsync(new RoomModelImportRequest(incoming, true), Ct);
+
+        (written.Added, written.Updated, written.Skipped).Should().Be((0, 2, 0));
+
+        var changed = _models.GetModelById(STOCK);
+
+        (changed.Width, changed.DoorX, changed.DoorRotation).Should().Be((4, 3, Rotation.South));
+    }
+
+    [Fact]
+    public async Task A_file_with_nothing_or_too_much_in_it_is_refused_whole()
+    {
+        var editor = new AdminRoomModelEditor(
+            _db,
+            _models,
+            Options.Create(new AdminConfig { RoomModelsImportMax = 1 })
+        );
+        RoomModelRequest model = new("model_x", "00", 0, 0, 0, null);
+
+        var nothing = () => editor.ImportAsync(new RoomModelImportRequest(null, null), Ct);
+        var tooMany = () =>
+            editor.ImportAsync(
+                new RoomModelImportRequest([model, model with { Name = "model_y" }], null),
+                Ct
+            );
+
+        await nothing.Should().ThrowAsync<ArgumentException>();
+        (await tooMany.Should().ThrowAsync<ArgumentException>())
+            .Which.Message.Should()
+            .Contain("1 at most");
+
+        await using var db = await _db.CreateDbContextAsync(Ct);
+
+        db.RoomModels.Count().Should().Be(3);
+    }
+
     private static RoomModelEntity Model(int id, string name, string model, bool custom) =>
         new()
         {
