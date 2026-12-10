@@ -59,6 +59,19 @@ internal sealed partial class ChatStyleService
             )
             .ConfigureAwait(false);
 
+    public async Task<ChatStyleImportResult> ResetToClientAsync(
+        PlayerId player,
+        CancellationToken ct
+    ) =>
+        await ImportFromAsync(
+                await OpenReleaseAsync(ct).ConfigureAwait(false),
+                replaceChanged: true,
+                player,
+                ct,
+                resetAccess: true
+            )
+            .ConfigureAwait(false);
+
     public async Task<ChatStyleClientPreview> PreviewClientAsync(CancellationToken ct)
     {
         var release = await OpenReleaseAsync(ct).ConfigureAwait(false);
@@ -244,7 +257,8 @@ internal sealed partial class ChatStyleService
         HabboClientRelease release,
         bool replaceChanged,
         PlayerId player,
-        CancellationToken ct
+        CancellationToken ct,
+        bool resetAccess = false
     )
     {
         var read = ReadClientLibrary(release);
@@ -256,7 +270,8 @@ internal sealed partial class ChatStyleService
                 looks,
                 replaceChanged,
                 player,
-                ct
+                ct,
+                resetAccess
             )
             .ConfigureAwait(false);
 

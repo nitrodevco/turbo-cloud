@@ -427,7 +427,8 @@ internal sealed partial class ChatStyleService(
         Dictionary<int, string>? looks,
         bool replaceChanged,
         PlayerId player,
-        CancellationToken ct
+        CancellationToken ct,
+        bool resetAccess = false
     )
     {
         await _writes.WaitAsync(ct).ConfigureAwait(false);
@@ -478,23 +479,20 @@ internal sealed partial class ChatStyleService(
                 if (!rows.TryGetValue(style.Id, out var row))
                 {
                     // A style the hotel hasn't had: who may speak with it is what the client says.
-                    row = new PlayerChatStyleEntity
-                    {
-                        ClientStyleId = style.Id,
-                        ClubOnly = style.Flag("hcOnly"),
-                        AmbassadorOnly = style.Flag("ambassadorOnly"),
-                        Purchasable =
-                            style.Flag("purchasable") || style.Id is >= STATIC_ID_LIMIT and < 10000,
-                        System = style.Flag("systemStyle"),
-                        StaffOnly = style.AssetId == "staff",
-                        Bitmaps = [],
-                    };
+                    row = new PlayerChatStyleEntity { ClientStyleId = style.Id, Bitmaps = [] };
+                    ClientAccess(row, style);
                     dbCtx.PlayerChatStyles.Add(row);
                     rows[style.Id] = row;
                     added++;
                 }
                 else
+                {
+                    // A reset puts who may speak with it back too; a take-in keeps the hotel's.
+                    if (resetAccess)
+                        ClientAccess(row, style);
+
                     updated++;
+                }
 
                 // Another row with this asset id gives it up: the bundle's is the look it names.
                 foreach (var other in rows.Values.Where(x => x != row && x.Name == style.AssetId))
@@ -556,6 +554,16 @@ internal sealed partial class ChatStyleService(
         {
             _writes.Release();
         }
+    }
+
+    /// <summary>Who may speak with a style, as the client's chat library says.</summary>
+    private static void ClientAccess(PlayerChatStyleEntity row, ImportedStyle style)
+    {
+        row.ClubOnly = style.Flag("hcOnly");
+        row.AmbassadorOnly = style.Flag("ambassadorOnly");
+        row.Purchasable = style.Flag("purchasable") || style.Id is >= STATIC_ID_LIMIT and < 10000;
+        row.System = style.Flag("systemStyle");
+        row.StaffOnly = style.AssetId == "staff";
     }
 
     public async Task<bool> RebuildAsync(CancellationToken ct)

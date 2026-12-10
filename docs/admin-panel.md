@@ -117,6 +117,11 @@ and show as tabs along its header:
 You only see the places and tabs you may open. The hotel's state (open, maintenance, shutting
 down) and who is online sit at the top of the sidebar; click it for the hotel controls.
 
+When a place or a tab of the panel moves or is removed, its old address gets no redirect: the
+route is simply taken out of the panel (`src/App.tsx`), and the sidebar and the command palette
+lead to where it is now. A tab's address that no longer exists opens its page's first tab; any
+other falls to the overview. Do not add a `Navigate` route for a link that moved.
+
 **Sync & publish** is everything between Habbo and players, in two steps shown over every one of
 its tabs. Taking something in from Habbo (or uploading a bundle or a picture) puts it on this
 server only; players' clients load bundles and pictures from a publish target, so they get it once
@@ -1410,7 +1415,7 @@ passkey; they add more while signed in instead.
 | `admin.settings.view` | The Settings page: every server setting, where its value comes from and what waits on a restart. Secrets are never shown. Also the Packet ids page. |
 | `admin.database.backup` | The Database page: building a backup of the tables chosen, downloading it as SQL and deleting it from the server. A backup holds everything in its tables, so no wildcard grants it. |
 | `settings.manage` | Changing settings on that page: overriding appsettings.json, replacing a secret, putting a setting back (see `docs/settings.md`). Also rotating the packet ids, calling the deploy address and bringing a client build into use (`docs/packet-ids.md`). |
-| `admin.content.view` | The Content page: achievements, badges, the navigator's categories, room models, groups, pets and bots. |
+| `admin.content.view` | The Content page: achievements, badges, the navigator's categories, room models, groups and bots; and a pet type's palettes and lines in the Library's Pets tab. |
 | `content.manage` | Changing the content on that page: publishing achievements, pinning badges' rarity, giving or taking them (with `command.givebadge` or `command.takebadge` as well, as `:givebadge` and `:takebadge` need, each in the command log), and the rest of its tabs. |
 | `navigator.public.manage` | With `content.manage`: changing the navigator's Public tab (its categories and the rooms in them) on the Content page. |
 | `admin.plugins.view` | The Plugins page: each plugin's manifest, whether it loaded and why not, and the capabilities, packet headers and migrations it added. |
@@ -1540,15 +1545,20 @@ The **Content** page is the game's content, each change made at once and on reco
   staff remove an abusive group whatever a hotel has set for its players. Below, the badge parts and colours group badges are built from: added under the next id of
   their kind (ids are written into badge codes, so they are never reused), their files or hex
   changed, and read again by the group directory at once.
-- **Pets**: each pet type's palettes (the body the info stand names, the rarity breeding weighs,
-  whether the catalogue sells it) and the lines each type says, or every type without lines of its
-  own. A change reloads the pet providers, so pets in rooms use it at once.
+- **Pets** are not a tab here: they are edited in **Gamedata > Library > Pets**, where a pet type
+  opens from the list of pet bundles as a furniture does. Its popup has the type's palettes (the
+  body the info stand names, the rarity breeding weighs, whether the catalogue sells it), the
+  lines it says (and the ones every type without lines of its own says), and its bundle. A type
+  with palettes or lines and no bundle is listed over the bundles. The routes are still
+  `/api/content/pets`, so seeing them takes `admin.content.view` and changing them
+  `content.manage`; staff with the library alone see the bundle only. A change reloads the pet
+  providers, so pets in rooms use it at once.
 - **Bots**: found by name, owner, bot or room id. A bot standing in a room is set as its owner's
   skills could (name, motto, look, lines, roaming, dance; held to `Turbo:Bots`' lengths, not
   word-filtered) through its room grain (`StaffUpdateBotAsync`), so the room sees it, or taken back
   to its owner's inventory. A bot in an inventory can only be deleted.
-- **Chat styles**: a link to **Appearance > Chat bubbles**, where the chat bubbles are edited (see
-  [Chat styles](#chat-styles)).
+- **Chat styles** are not a tab here: the chat bubbles are edited in **Appearance > Chat bubbles**
+  (see [Chat styles](#chat-styles)).
 - **Daily tasks**: the tasks a player is given a few of each day at random (`Turbo:DailyTasks`),
   and the bonus ones once those are done. Each is an explore task (rooms other players own, each
   counted once) or a find task (using one of the furni named), rewarding points or a badge. A task
@@ -1574,7 +1584,7 @@ It needs `admin.content.view` to look and `content.manage` to change anything.
 
 ### Chat styles
 
-Appearance > Chat bubbles (`/appearance/chat-bubbles`; Content > Chat styles links there). Each chat bubble is a row in `player_chat_styles`: the id the client draws it by, its asset id, who
+Appearance > Chat bubbles (`/appearance/chat-bubbles`). Each chat bubble is a row in `player_chat_styles`: the id the client draws it by, its asset id, who
 may speak with it (club members, owners of a bought or NFT style, ambassadors, staff, or no player
 for a system style; the server checks each line, and says one in a bubble its speaker may not use
 in the normal one), how it behaves (staff may pick it anyway, formatted text, notification), and
@@ -1609,7 +1619,10 @@ publish**, under **From Habbo** > **Chat styles**, not on Chat bubbles. That cat
 taking in the client's styles would do (`GET /api/content/chat-styles/import-client`, which writes
 nothing): the styles the hotel lacks, those whose look differs, and those changed here that Habbo
 has drawn anew since, each listed with what of its look differs; **Take in** takes them, and **Take
-in a bundle file** takes another hotel's (or one built elsewhere). Each style taken in is given its
+in a bundle file** takes another hotel's (or one built elsewhere), and **Reset to Habbo's**
+(`POST /api/content/chat-styles/reset-client`) puts every style the client has back to the
+client's own - its look, the hotel's changes replaced, and who may speak with it - leaving the
+styles the hotel added itself. Each style taken in is given its
 look, and one the hotel lacks is added, but who may speak with a style the hotel has stays as the
 hotel set it. A style taken from the client and changed here since is marked *changed* (and has its
 own filter): a new release leaves it as it is (`Turbo:Gamedata:ClientChatStyles` = `follow`), and
