@@ -11,6 +11,7 @@ using Turbo.Networking.Extensions;
 using Turbo.Networking.Package;
 using Turbo.Primitives.Messages.Outgoing.Turbo;
 using Turbo.Primitives.Networking;
+using Turbo.Primitives.Networking.Extensions;
 using Turbo.Primitives.Packets;
 using Turbo.Protocol;
 using Turbo.Tests.Support;
@@ -41,18 +42,27 @@ public class ExtensionPacketHotPathTests
     [Fact]
     public void Encode_ARegisteredPluginComposer_IsFramedWithItsHeader()
     {
-        using var reg = _registry.RegisterSerializer(typeof(Composer), new Serializer());
+        using var reg = _registry.RegisterSerializer(
+            "test.state",
+            typeof(Composer),
+            header => new Serializer(header)
+        );
 
         var bytes = Encode(new Composer(7));
 
-        BinaryPrimitives.ReadInt16BigEndian(bytes.AsSpan(4, 2)).Should().Be(20010);
+        BinaryPrimitives
+            .ReadInt16BigEndian(bytes.AsSpan(4, 2))
+            .Should()
+            .Be((short)_registry.Headers["test.state"]);
         BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(6, 4)).Should().Be(7);
     }
 
     [Fact]
     public void Encode_AfterTheRegistrationIsDisposed_WritesNothingAgain()
     {
-        _registry.RegisterSerializer(typeof(Composer), new Serializer()).Dispose();
+        _registry
+            .RegisterSerializer("test.state", typeof(Composer), header => new Serializer(header))
+            .Dispose();
 
         Encode(new Composer(7)).Should().BeEmpty();
     }
@@ -71,13 +81,14 @@ public class ExtensionPacketHotPathTests
     public async Task Handle_ARegisteredPluginHeader_IsParsed_NotLoggedAsUnknown()
     {
         var parser = new CountingParser();
-        using var reg = _registry.RegisterParser(20010, parser);
+        using var reg = _registry.RegisterParser("test.ask", parser);
+        var header = _registry.Headers["test.ask"];
         var logger = new CapturingLogger<PackageHandler>();
 
         await Handler(logger)
             .Handle(
                 (IAppSession)_session,
-                new ClientPacket(20010, new byte[] { 0, 0, 0, 5 }),
+                new ClientPacket(header, new byte[] { 0, 0, 0, 5 }),
                 CancellationToken.None
             );
 
@@ -93,7 +104,7 @@ public class ExtensionPacketHotPathTests
         await Handler(logger)
             .Handle(
                 (IAppSession)_session,
-                new ClientPacket(20010, new byte[] { 0, 0, 0, 5 }),
+                new ClientPacket(ExtensionPackets.LAST_PLUGIN_HEADER, new byte[] { 0, 0, 0, 5 }),
                 CancellationToken.None
             );
 
@@ -134,7 +145,7 @@ public class ExtensionPacketHotPathTests
 
     private sealed record Message(int Value) : IMessageEvent;
 
-    private sealed class Serializer() : AbstractSerializer<Composer>(20010)
+    private sealed class Serializer(int header) : AbstractSerializer<Composer>(header)
     {
         protected override void Serialize(IServerPacket packet, Composer message) =>
             packet.WriteInteger(message.Value);

@@ -37,8 +37,9 @@ public sealed class PluginComposerRoomSendTests
     {
         var registry = new ExtensionPacketRegistry();
         using var registration = registry.RegisterSerializer(
+            "test.hud",
             typeof(HudState),
-            new HudStateSerializer()
+            header => new HudStateSerializer(header)
         );
         var room = RoomWith(registry);
 
@@ -162,7 +163,7 @@ public sealed class PluginComposerRoomSendTests
         public string Capability => CAPABILITY;
     }
 
-    private sealed class HudStateSerializer() : AbstractSerializer<HudState>(20006)
+    private sealed class HudStateSerializer(int header) : AbstractSerializer<HudState>(header)
     {
         protected override void Serialize(IServerPacket packet, HudState message) =>
             packet.WriteInteger(message.Value);

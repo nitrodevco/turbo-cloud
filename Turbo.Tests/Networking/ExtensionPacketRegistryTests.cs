@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using FluentAssertions;
 using Turbo.Networking.Extensions;
 using Turbo.Primitives.Networking;
@@ -12,100 +13,182 @@ public class ExtensionPacketRegistryTests
 {
     private readonly ExtensionPacketRegistry _registry = new();
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(4101)] // Habbo's own space
-    [InlineData(ExtensionPackets.LAST_RESERVED_CORE_HEADER)]
-    [InlineData(ExtensionPackets.FIRST_TURBO_HEADER)]
-    [InlineData(ExtensionPackets.LAST_TURBO_HEADER)]
-    [InlineData(32768)] // does not fit the signed 16-bit wire header
-    [InlineData(-1)]
-    public void RegisterParser_OutsideThePluginRange_IsRefused(int header)
+    [Fact]
+    public void A_name_is_given_a_header_of_the_plugin_space_that_its_parser_reads()
     {
-        var act = () => _registry.RegisterParser(header, new TestParser());
+        var parser = new TestParser();
 
-        act.Should().Throw<ArgumentOutOfRangeException>();
-        _registry.TryGetParser(header, out _).Should().BeFalse();
-    }
+        using var reg = _registry.RegisterParser("test.ask", parser);
 
-    [Theory]
-    [InlineData(ExtensionPackets.FIRST_PLUGIN_HEADER)]
-    [InlineData(ExtensionPackets.FIRST_TURBO_HEADER - 1)]
-    [InlineData(ExtensionPackets.LAST_TURBO_HEADER + 1)]
-    [InlineData(ExtensionPackets.LAST_PLUGIN_HEADER)]
-    public void RegisterParser_AtTheEdgesOfThePluginSpace_Works(int header)
-    {
-        using var reg = _registry.RegisterParser(header, new TestParser());
-
-        _registry.TryGetParser(header, out _).Should().BeTrue();
+        _registry.TryGetHeader("test.ask", out var header).Should().BeTrue();
+        ExtensionPackets.IsPluginHeader(header).Should().BeTrue();
+        _registry.TryGetParser(header, out var found).Should().BeTrue();
+        found.Should().BeSameAs(parser);
+        _registry.Headers.Should().Equal(new Dictionary<string, int> { ["test.ask"] = header });
     }
 
     [Fact]
-    public void RegisterSerializer_OutsideThePluginRange_IsRefused()
+    public void Two_names_never_share_a_header()
     {
-        var act = () => _registry.RegisterSerializer(typeof(TestComposer), new TestSerializer(100));
+        using var first = _registry.RegisterParser("test.first", new TestParser());
+        using var second = _registry.RegisterSerializer(
+            "test.second",
+            typeof(TestComposer),
+            header => new TestSerializer(header)
+        );
 
-        act.Should().Throw<ArgumentOutOfRangeException>();
+        _registry.Headers["test.first"].Should().NotBe(_registry.Headers["test.second"]);
+    }
+
+    [Fact]
+    public void A_serializer_is_built_for_the_header_its_names_parser_reads()
+    {
+        using var parser = _registry.RegisterParser("test.state", new TestParser());
+        using var serializer = _registry.RegisterSerializer(
+            "test.state",
+            typeof(TestComposer),
+            header => new TestSerializer(header)
+        );
+
+        _registry.TryGetSerializer(typeof(TestComposer), out var found).Should().BeTrue();
+        found.Header.Should().Be(_registry.Headers["test.state"]);
+        _registry.Headers.Should().ContainSingle();
+    }
+
+    [Fact]
+    public void A_serializer_that_writes_a_header_of_its_own_is_refused_and_its_name_not_kept()
+    {
+        var act = () =>
+            _registry.RegisterSerializer(
+                "test.state",
+                typeof(TestComposer),
+                _ => new TestSerializer(20006)
+            );
+
+        act.Should().Throw<ArgumentException>().WithMessage("*\"test.state\"*20006*");
         _registry.TryGetSerializer(typeof(TestComposer), out _).Should().BeFalse();
+        _registry.TryGetHeader("test.state", out _).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(null)]
+    public void A_packet_without_a_name_is_refused(string? name)
+    {
+        var parser = () => _registry.RegisterParser(name!, new TestParser());
+        var serializer = () =>
+            _registry.RegisterSerializer(name!, typeof(TestComposer), header => new TestSerializer(
+                header
+            ));
+
+        parser.Should().Throw<ArgumentException>();
+        serializer.Should().Throw<ArgumentException>();
     }
 
     [Fact]
-    public void RegisterParser_ForATakenHeader_IsRefused_AndTheFirstStays()
+    public void RegisterParser_ForATakenName_IsRefused_AndTheFirstStays()
     {
         var first = new TestParser();
-        using var reg = _registry.RegisterParser(20010, first);
+        using var reg = _registry.RegisterParser("test.ask", first);
 
-        var act = () => _registry.RegisterParser(20010, new TestParser());
+        var act = () => _registry.RegisterParser("test.ask", new TestParser());
 
         act.Should().Throw<InvalidOperationException>();
-        _registry.TryGetParser(20010, out var kept).Should().BeTrue();
+        _registry.TryGetParser(_registry.Headers["test.ask"], out var kept).Should().BeTrue();
         kept.Should().BeSameAs(first);
     }
 
     [Fact]
-    public void RegisterSerializer_ForATakenType_IsRefused()
+    public void RegisterSerializer_ForATakenType_IsRefused_AndItsNameNotKept()
     {
         using var reg = _registry.RegisterSerializer(
+            "test.state",
             typeof(TestComposer),
-            new TestSerializer(20010)
+            header => new TestSerializer(header)
         );
 
         var act = () =>
-            _registry.RegisterSerializer(typeof(TestComposer), new TestSerializer(20011));
+            _registry.RegisterSerializer(
+                "test.other",
+                typeof(TestComposer),
+                header => new TestSerializer(header)
+            );
 
         act.Should().Throw<InvalidOperationException>();
+        _registry.Headers.Keys.Should().Equal("test.state");
     }
 
     [Fact]
-    public void Disposing_RemovesTheRegistration_AndFreesIt()
+    public void Disposing_RemovesTheRegistration_AndTheNameWithItsLastHalf()
     {
-        var parser = _registry.RegisterParser(20010, new TestParser());
+        var parser = _registry.RegisterParser("test.state", new TestParser());
         var serializer = _registry.RegisterSerializer(
+            "test.state",
             typeof(TestComposer),
-            new TestSerializer(20010)
+            header => new TestSerializer(header)
         );
         var capability = _registry.RegisterCapability("test.extension");
+        var header = _registry.Headers["test.state"];
 
         parser.Dispose();
+
+        _registry.TryGetParser(header, out _).Should().BeFalse();
+        _registry.TryGetHeader("test.state", out _).Should().BeTrue("its serializer still writes");
+
         serializer.Dispose();
         capability.Dispose();
 
-        _registry.TryGetParser(20010, out _).Should().BeFalse();
         _registry.TryGetSerializer(typeof(TestComposer), out _).Should().BeFalse();
+        _registry.TryGetHeader("test.state", out _).Should().BeFalse();
         _registry.HasCapability("test.extension").Should().BeFalse();
-        using var again = _registry.RegisterParser(20010, new TestParser());
+    }
+
+    [Fact]
+    public void A_name_gets_its_header_back_and_no_other_name_is_given_it_first()
+    {
+        var first = _registry.RegisterParser("test.ask", new TestParser());
+        var before = _registry.Headers["test.ask"];
+        first.Dispose();
+
+        using var other = _registry.RegisterParser("test.other", new TestParser());
+        using var again = _registry.RegisterParser("test.ask", new TestParser());
+
+        _registry.Headers["test.ask"].Should().Be(before);
+        _registry.Headers["test.other"].Should().NotBe(before);
     }
 
     [Fact]
     public void ADisposedHandle_DoesNotRemoveALaterRegistration()
     {
-        var stale = _registry.RegisterParser(20010, new TestParser());
+        var stale = _registry.RegisterParser("test.ask", new TestParser());
         stale.Dispose();
-        using var current = _registry.RegisterParser(20010, new TestParser());
+        using var current = _registry.RegisterParser("test.ask", new TestParser());
 
         stale.Dispose();
 
-        _registry.TryGetParser(20010, out _).Should().BeTrue();
+        _registry.TryGetParser(_registry.Headers["test.ask"], out _).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Changed_is_raised_when_a_name_comes_and_when_it_goes_not_for_its_second_half()
+    {
+        var raised = 0;
+        _registry.Changed += () => raised++;
+
+        var parser = _registry.RegisterParser("test.state", new TestParser());
+        var serializer = _registry.RegisterSerializer(
+            "test.state",
+            typeof(TestComposer),
+            header => new TestSerializer(header)
+        );
+
+        raised.Should().Be(1);
+
+        parser.Dispose();
+        raised.Should().Be(1);
+
+        serializer.Dispose();
+        raised.Should().Be(2);
     }
 
     [Theory]

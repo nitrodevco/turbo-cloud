@@ -46,8 +46,8 @@ its fields, and tells clients the name, the header and the fields, so the client
 writes it by name. Nobody numbers a header, writes a serializer or a parser, or copies a constant
 into JavaScript.
 
-Hand-numbered extension packets (`docs/plugin-packets.md`) keep working beside them; named messages
-are the way to add new ones.
+A plugin that writes its own parser or serializer registers it by name too
+(`docs/plugin-packets.md`); named messages are the way to add new packets.
 
 ## 1. Declaring a message
 
@@ -143,19 +143,19 @@ fills the field for you, one of the room's packets at a time; see `docs/plugin-r
 
 ## 4. Headers
 
-Headers are the host's business. Each message gets one header, the same both ways, from the plugin
-space (`20000`-`32767` outside Turbo's `30000`-`30099`), **from the top down**, past every header a
-hand-numbered plugin packet already uses (`IExtensionPacketRegistry.HasHeader`). Hand-numbered
-plugins conventionally start at 20000, so the two meet only when the space is full. A header a
-message reads is registered in the extension registry, so a hand-numbered plugin that loads later
-and asks for it is refused (`InvalidOperationException`).
+Headers are the host's business. Each message gets one header, the same both ways, from
+`IExtensionPacketRegistry`, which gives every plugin packet's name its header: from the plugin
+space (`20000`-`32767` outside `30000`-`30099`, where no core packet has one), the highest free
+first. A packet a plugin registered there itself (`docs/plugin-packets.md`) is in the same list a
+client is sent, with an empty schema, and shares the names: a plugin's own parser cannot take a
+message's name (`InvalidOperationException`).
 
 A name keeps its header for the life of the process: a plugin that reloads gets its old headers back
 while nothing else took them, and a header another name once had is given last. Clients never rely
 on a header; they are sent the map.
 
 Turbo's own modules declare named messages the same way, for features no Habbo message carries,
-instead of a hand-numbered header: their names start `turbo.` (the owner `turbo`), any other name
+instead of a core packet: their names start `turbo.` (the owner `turbo`), any other name
 outside a plugin is refused. Today: `turbo.theme.choose` / `turbo.theme.chosen`, a player's choice of
 theme (`docs/plugin-data.md`, "Who gets which theme"), and `turbo.theme.changed { theme, revision, url }`,
 the player's look changed (`docs/plugin-data.md`, "Live reload").
@@ -216,7 +216,7 @@ sent the set without them.
   `IPluginMessageDirectory`, `PluginMessageSnapshot`, `PluginMessageRoomExtensions`;
   `SendPluginMessageToPlayerAsync` / `ToPlayersAsync` beside `SendComposerToPlayerAsync`;
   `TurboPluginMessagesMessage`; `ClientCapabilities.CLIENT_MESSAGES`;
-  `IExtensionPacketRegistry.HasHeader`.
+  `IExtensionPacketRegistry.TryGetHeader`.
 - `Turbo.Messages`: `PluginMessageDirectory` (headers, parsers, the list), `PluginMessageFeatureProcessor`
   (the assembly scan), `PluginMessageBroadcast` (the list to everyone online on a change), and
   `MessageGates`, the sign-in and permission gates both kinds of handler share. The permission gate

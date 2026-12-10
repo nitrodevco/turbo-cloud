@@ -7,7 +7,8 @@
  *   named `skills:skills` in the template, so no other plugin's patch can reach it by name.
  * - `api.templates.bind`: the button's click, as the purse's own code binds its buttons.
  * - `api.windows.register`: the Skills window, which asks the plugin's server half for the player's
- *   level (header 20100), shows the answer (20101) and trains (20102).
+ *   level (`skills.get`), shows the answer (`skills.state`) and trains (`skills.train`): the names
+ *   the server half registered its packets under. The server gives each a header and tells the client.
  * - `api.http.get`: the window's "best" line, from the plugin's web route `GET top`
  *   (`/api/plugins/skills/top`, which the hotel's site can show too). The client signs the call in
  *   as the player; the module never sees a token.
@@ -16,9 +17,9 @@
  * without either shipping a copy of its library or knowing of the other.
  */
 const PURSE = 'habbo-toolbar-com/purse_xml';
-const GET_SKILL = 20100;
-const SKILL = 20101;
-const TRAIN = 20102;
+const GET_SKILL = 'skills.get';
+const SKILL = 'skills.state';
+const TRAIN = 'skills.train';
 
 let api;
 let skill = { level: 1, experience: 0, needed: 100 };

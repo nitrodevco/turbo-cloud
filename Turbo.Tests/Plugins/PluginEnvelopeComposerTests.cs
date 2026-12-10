@@ -85,8 +85,12 @@ public sealed class PluginEnvelopeComposerTests : IDisposable
     [Fact]
     public void The_carried_packet_is_written_once_for_every_session_and_envelope()
     {
-        var serializer = new CountingSerializer();
-        using var registration = _extensions.RegisterSerializer(typeof(Counted), serializer);
+        CountingSerializer serializer = null!;
+        using var registration = _extensions.RegisterSerializer(
+            "test.counted",
+            typeof(Counted),
+            header => serializer = new CountingSerializer(header)
+        );
         var inner = new Counted(7);
 
         var forRoom3 = Encode(PluginEnvelopeComposer.For(new Portal(3), inner));
@@ -233,7 +237,7 @@ public sealed class PluginEnvelopeComposerTests : IDisposable
 
     private sealed record Counted(int Value) : IComposer;
 
-    private sealed class CountingSerializer() : AbstractSerializer<Counted>(20007)
+    private sealed class CountingSerializer(int header) : AbstractSerializer<Counted>(header)
     {
         public int Calls { get; private set; }
 

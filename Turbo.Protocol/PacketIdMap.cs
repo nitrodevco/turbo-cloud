@@ -163,8 +163,10 @@ internal sealed class PacketIdMap
         }
     }
 
-    // A header is a signed 16-bit value on the wire.
-    private static bool IsHeader(int id) => id is >= 0 and <= short.MaxValue;
+    // A core header: on the wire's signed 16 bits and outside the space plugin packets are given
+    // theirs from, whatever a stored manifest says.
+    private static bool IsHeader(int id) =>
+        id is >= 0 and <= short.MaxValue && !ExtensionPackets.IsPluginHeader(id);
 
     private static Dictionary<string, int> ServerNames(
         IReadOnlyDictionary<string, int> ids,

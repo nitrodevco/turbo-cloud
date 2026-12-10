@@ -12,18 +12,22 @@ namespace Turbo.Primitives.Plugins.Messages;
 /// </summary>
 public interface IPluginMessageDirectory
 {
-    /// <summary>Every message now, by name; what a client that accepted <c>client.messages</c> is sent.</summary>
+    /// <summary>
+    /// Every message now and every packet a plugin registered itself
+    /// (<c>IExtensionPacketRegistry</c>, listed without a schema), by name; what a client that
+    /// accepted <c>client.messages</c> is sent.
+    /// </summary>
     ImmutableArray<PluginMessageSnapshot> Messages { get; }
 
-    /// <summary>Raised after messages are added or taken away.</summary>
+    /// <summary>Raised after messages or plugin packets are added or taken away.</summary>
     event System.Action? Changed;
 
     /// <summary>The header of the message named <paramref name="name"/>, while it is registered.</summary>
     bool TryGetHeader(string name, out int header);
 
     /// <summary>
-    /// Registers the messages of the plugin <paramref name="owner"/>, each given a header from the
-    /// plugin space that no packet uses; disposing the handle takes them away. A name that does not
+    /// Registers the messages of the plugin <paramref name="owner"/>, each given its name's
+    /// header by <c>IExtensionPacketRegistry</c>; disposing the handle takes them away. A name that does not
     /// start with <c>owner.</c>, a type without <see cref="PluginMessageAttribute"/>, a field of a
     /// type the codec cannot carry, or a name already registered refuses all of them.
     /// </summary>

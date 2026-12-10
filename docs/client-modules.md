@@ -343,7 +343,7 @@ short (`api.version` 1):
   (`windows.register/open/close/toggle`, drawn with the theme's own frames, `onTop` to stay above
   the others), `toolbar.add`, `meMenu.add/toggle`, `links.handle(prefix, fn)` and `links.open`
   (Habbo's own links too, `toolbar/memenu` among them), the plugin's packets
-  (`packets.registerParser/registerComposer/send`, headers 20000-32767 outside Turbo's 30000-30099),
+  (`packets.registerParser/registerComposer/send`, by the name the server half registered them under),
   the plugin's named messages by name (`messages.on(name, handler)`, `messages.send(name, object)`,
   read and written from the schema `client.messages` sends: `docs/plugin-messages.md`),
   `config.get` (external variables), `texts.get` (external texts), `sounds.play`,

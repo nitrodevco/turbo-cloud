@@ -21,7 +21,9 @@ A packet is registered by **name**; its header comes from the hotel's packet man
   file): the client's names, from the client's side (`incoming` is what it receives). A hotel
   with no stored manifest starts from it. While a hotel's ids are still the default ones a new
   packet takes its default id; once they differ, or when the file lacks the packet, the id is
-  drawn at random below the plugin space.
+  drawn at random below the plugin space. A stored id inside the plugin space
+  (`ExtensionPackets.IsPluginHeader`) is not kept either: the host gives plugins' packets their
+  headers from there (`docs/plugin-packets.md`), so the two never meet.
 - The revision follows from the ids: the default manifest's own for exactly its ids, and
   `TURBO-<hash of the ids>` for any other. Adding or removing a packet therefore changes it,
   unless the default manifest changes with it.

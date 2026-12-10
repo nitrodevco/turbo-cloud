@@ -20,20 +20,20 @@ namespace PurseSkills;
 /// <summary>
 /// An add-on with both halves: the client module (<c>client/src/index.ts</c>) adds a Skills button to
 /// the purse and a window of its own; this server half keeps each player's experience and answers
-/// the window over its packets, and serves the hotel's best players over HTTP for the window and
+/// the window over its packets (named here, given their headers by the host), and serves the hotel's best players over HTTP for the window and
 /// for the site (<see cref="TopRoute"/>, <see cref="MeRoute"/>, <c>docs/plugin-web-routes.md</c>). The experience is kept in memory to keep the example small: a real plugin keeps it in
 /// its own table (<c>docs/database.md</c>).
 /// </summary>
 public sealed class PurseSkillsPlugin : ITurboPlugin
 {
     /// <summary>Client to server: the window wants the player's skill.</summary>
-    public const int GET_SKILL = 20100;
+    public const string GET_SKILL = "skills.get";
 
     /// <summary>Server to client: level, experience in the level, experience the level needs.</summary>
-    public const int SKILL = 20101;
+    public const string SKILL = "skills.state";
 
     /// <summary>Client to server: the window's Train button.</summary>
-    public const int TRAIN = 20102;
+    public const string TRAIN = "skills.train";
 
     private readonly List<IDisposable> _registrations = [];
 
@@ -53,7 +53,11 @@ public sealed class PurseSkillsPlugin : ITurboPlugin
             packets.RegisterParser(GET_SKILL, new Parser(() => new GetSkillMessage()))
         );
         _registrations.Add(packets.RegisterParser(TRAIN, new Parser(() => new TrainMessage())));
-        _registrations.Add(packets.RegisterSerializer(typeof(SkillMessage), new SkillSerializer()));
+        _registrations.Add(
+            packets.RegisterSerializer(SKILL, typeof(SkillMessage), header => new SkillSerializer(
+                header
+            ))
+        );
         _registrations.Add(
             host.GetRequiredService<IClientModuleRegistry>().Register(Key, "client/src/index.ts")
         );
@@ -92,7 +96,7 @@ public sealed record SkillMessage(int Level, int Experience, int Needed) : ICapa
     public string Capability => ClientCapabilities.CLIENT_MODULES;
 }
 
-internal sealed class SkillSerializer() : AbstractSerializer<SkillMessage>(PurseSkillsPlugin.SKILL)
+internal sealed class SkillSerializer(int header) : AbstractSerializer<SkillMessage>(header)
 {
     protected override void Serialize(IServerPacket packet, SkillMessage message) =>
         packet

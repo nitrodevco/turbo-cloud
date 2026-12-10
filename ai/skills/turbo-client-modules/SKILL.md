@@ -73,7 +73,7 @@ export default defineModule({
 | `channels.publish/subscribe`, `defineChannel<T>(key)` | share data between modules |
 | `room.avatarOverlay(render)`, `room.onUnhandledPointer(fn)`, `room.createSecondary(...)` | draw over avatars; clicks the room did not use; another room |
 | `hotelView.addLayer/addWidget`, `notifications.add`, `sounds.play` | reception, notification bubbles, sounds |
-| `packets.*`, `capabilities.*` | hand-numbered extension packets (prefer named messages) |
+| `packets.*`, `capabilities.*` | the plugin's own extension packets, by name (prefer named messages) |
 
 ## Changing a core window: template patches
 

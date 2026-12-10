@@ -10,19 +10,26 @@ using Turbo.Runtime;
 namespace Turbo.Messages.PluginMessages;
 
 /// <summary>
-/// The plugins' named messages: their headers, given from the top of the plugin header space down
-/// (hand-numbered plugin packets start at its bottom) past every header a packet already uses, and
-/// the parser each one's header reads with. A name keeps its header for the life of the process,
-/// so a reloaded plugin's messages come back where they were while nothing took the header since.
+/// The plugins' named messages and the parser each one's header reads with. The header is the
+/// one <see cref="IExtensionPacketRegistry"/> gives the name, as for a packet a plugin reads and
+/// writes itself; those are listed beside the messages, without a schema, so a client learns
+/// every plugin packet's header from the one list.
 /// </summary>
-internal sealed class PluginMessageDirectory(IExtensionPacketRegistry extensions)
-    : IPluginMessageDirectory
+internal sealed class PluginMessageDirectory : IPluginMessageDirectory
 {
-    private readonly IExtensionPacketRegistry _extensions = extensions;
+    private readonly IExtensionPacketRegistry _extensions;
     private readonly object _gate = new();
     private readonly Dictionary<string, Entry> _live = [with(StringComparer.Ordinal)];
-    private readonly Dictionary<string, int> _given = [with(StringComparer.Ordinal)];
     private ImmutableArray<PluginMessageSnapshot> _messages = [];
+    private bool _registering;
+
+    public PluginMessageDirectory(IExtensionPacketRegistry extensions)
+    {
+        _extensions = extensions;
+        _extensions.Changed += OnPacketsChanged;
+
+        Rebuild();
+    }
 
     public ImmutableArray<PluginMessageSnapshot> Messages => _messages;
 
@@ -59,6 +66,8 @@ internal sealed class PluginMessageDirectory(IExtensionPacketRegistry extensions
 
         lock (_gate)
         {
+            _registering = true;
+
             try
             {
                 foreach (var schema in schemas)
@@ -68,16 +77,18 @@ internal sealed class PluginMessageDirectory(IExtensionPacketRegistry extensions
                             $"Plugin message \"{schema.Name}\" is already registered by {other.Owner}."
                         );
 
-                    var header = NextHeader(schema.Name);
-
                     parsers.Add(
-                        _extensions.RegisterParser(header, new PluginMessageParser(schema))
+                        _extensions.RegisterParser(schema.Name, new PluginMessageParser(schema))
                     );
+
+                    if (!_extensions.TryGetHeader(schema.Name, out var header))
+                        throw new InvalidOperationException(
+                            $"Plugin message \"{schema.Name}\" was given no header."
+                        );
 
                     var entry = new Entry(owner, schema, header);
 
                     _live[schema.Name] = entry;
-                    _given[schema.Name] = header;
                     added.Add(entry);
                 }
             }
@@ -89,6 +100,10 @@ internal sealed class PluginMessageDirectory(IExtensionPacketRegistry extensions
                 parsers.Dispose();
 
                 throw;
+            }
+            finally
+            {
+                _registering = false;
             }
 
             Rebuild();
@@ -107,7 +122,17 @@ internal sealed class PluginMessageDirectory(IExtensionPacketRegistry extensions
                         _live.Remove(entry.Schema.Name);
                 }
 
-                parsers.Dispose();
+                _registering = true;
+
+                try
+                {
+                    parsers.Dispose();
+                }
+                finally
+                {
+                    _registering = false;
+                }
+
                 Rebuild();
             }
 
@@ -116,50 +141,41 @@ internal sealed class PluginMessageDirectory(IExtensionPacketRegistry extensions
         });
     }
 
-    // The header the name had before when it is still free, else the highest free one that no
-    // other name had (so an unloaded plugin's names find theirs again), else the highest free one.
-    private int NextHeader(string name)
+    // A plugin's own packet came or went. This directory's own parsers raise it too, inside
+    // Register and its handle, which rebuild and tell once for all of them.
+    private void OnPacketsChanged()
     {
-        if (_given.TryGetValue(name, out var before) && IsFree(before))
-            return before;
-
-        var givenBefore = _given.Values.ToHashSet();
-
-        return FirstFree(x => !givenBefore.Contains(x))
-            ?? FirstFree(_ => true)
-            ?? throw new InvalidOperationException(
-                "No plugin header is free for another plugin message."
-            );
-    }
-
-    private int? FirstFree(Func<int, bool> allowed)
-    {
-        for (
-            var header = ExtensionPackets.LAST_PLUGIN_HEADER;
-            header >= ExtensionPackets.FIRST_PLUGIN_HEADER;
-            header--
-        )
+        lock (_gate)
         {
-            if (ExtensionPackets.IsPluginHeader(header) && allowed(header) && IsFree(header))
-                return header;
+            if (_registering)
+                return;
+
+            Rebuild();
         }
 
-        return null;
+        Changed?.Invoke();
     }
-
-    private bool IsFree(int header) =>
-        !_extensions.HasHeader(header) && _live.Values.All(x => x.Header != header);
 
     private void Rebuild() =>
         _messages = [
             .. _live
-                .Values.OrderBy(x => x.Schema.Name, StringComparer.Ordinal)
-                .Select(x => new PluginMessageSnapshot
+                .Values.Select(x => new PluginMessageSnapshot
                 {
                     Name = x.Schema.Name,
                     Header = x.Header,
                     Schema = x.Schema.Json,
-                }),
+                })
+                .Concat(
+                    _extensions
+                        .Headers.Where(x => !_live.ContainsKey(x.Key))
+                        .Select(x => new PluginMessageSnapshot
+                        {
+                            Name = x.Key,
+                            Header = x.Value,
+                            Schema = string.Empty,
+                        })
+                )
+                .OrderBy(x => x.Name, StringComparer.Ordinal),
         ];
 
     private sealed record Entry(string Owner, PluginMessageSchema Schema, int Header);

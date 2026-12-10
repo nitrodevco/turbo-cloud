@@ -29,19 +29,24 @@ public sealed class PluginExtensionsTests
             extensions
         );
         var fakes = new Fakes();
-        fakes.Handlers["get_Header"] = _ => 20002;
+        var written = 0;
+        fakes.Handlers["get_Header"] = _ => written;
 
         var registry = services.GetRequiredService<IExtensionPacketRegistry>();
         var capability = registry.RegisterCapability("sample");
-        var parser = registry.RegisterParser(20001, (IParser)fakes.Create(typeof(IParser)));
-        var serializer = registry.RegisterSerializer(
-            typeof(string),
-            (ISerializer)fakes.Create(typeof(ISerializer))
-        );
+        var parser = registry.RegisterParser("plugin.ask", (IParser)fakes.Create(typeof(IParser)));
+        var serializer = registry.RegisterSerializer("plugin.state", typeof(string), header =>
+        {
+            written = header;
+
+            return (ISerializer)fakes.Create(typeof(ISerializer));
+        });
+        var ask = host.Headers["plugin.ask"];
+        var state = host.Headers["plugin.state"];
 
         extensions.Capabilities.Should().Equal("sample");
-        extensions.IncomingHeaders.Should().Equal(20001);
-        extensions.OutgoingHeaders.Should().Equal(20002);
+        extensions.IncomingHeaders.Should().Equal(ask);
+        extensions.OutgoingHeaders.Should().Equal(state);
         host.HasCapability("sample").Should().BeTrue();
 
         capability.Dispose();
@@ -52,6 +57,33 @@ public sealed class PluginExtensionsTests
         extensions.IncomingHeaders.Should().BeEmpty();
         extensions.OutgoingHeaders.Should().BeEmpty();
         host.HasCapability("sample").Should().BeFalse();
-        host.TryGetParser(20001, out _).Should().BeFalse();
+        host.TryGetParser(ask, out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_packet_name_that_is_not_the_plugins_own_is_refused()
+    {
+        var host = new ExtensionPacketRegistry();
+        var extensions = new PluginExtensions();
+        var registry = new HostServices(
+            new ServiceCollection()
+                .AddSingleton<IExtensionPacketRegistry>(host)
+                .BuildServiceProvider(),
+            "plugin",
+            extensions
+        ).GetRequiredService<IExtensionPacketRegistry>();
+        var fakes = new Fakes();
+
+        var parser = () =>
+            registry.RegisterParser("other.ask", (IParser)fakes.Create(typeof(IParser)));
+        var serializer = () =>
+            registry.RegisterSerializer("state", typeof(string), _ =>
+                (ISerializer)fakes.Create(typeof(ISerializer))
+            );
+
+        parser.Should().Throw<ArgumentException>().WithMessage("*\"other.ask\"*\"plugin.\"*");
+        serializer.Should().Throw<ArgumentException>();
+        host.Headers.Should().BeEmpty();
+        extensions.IncomingHeaders.Should().BeEmpty();
     }
 }

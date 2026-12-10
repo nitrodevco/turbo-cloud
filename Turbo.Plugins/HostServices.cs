@@ -41,7 +41,7 @@ internal sealed class HostServices(
         return
             service is IExtensionPacketRegistry registry
             && serviceType == typeof(IExtensionPacketRegistry)
-            ? extensions.Wrap(registry)
+            ? extensions.Wrap(registry, owner)
             : service;
     }
 

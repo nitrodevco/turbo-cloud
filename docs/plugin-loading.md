@@ -195,7 +195,7 @@ server runs, and with it the plugin's whole assembly. Register such a service in
 there, so an optional constructor parameter of it gets its default.
 
 Two host services are handed out per plugin: `IExtensionPacketRegistry` (it notes the plugin's
-headers for the admin panel) and `IClientModuleRegistry` (it serves the plugin's own folder). A
+headers for the admin panel, and refuses a packet name that does not start with the plugin's key) and `IClientModuleRegistry` (it serves the plugin's own folder). A
 class the plugin registers itself gets the plugin's ones by constructor, as `IHostServices` gives
 them; a class the scan builds reaches them through `IHostServices`. The plugin's `StartAsync` and
 `BindExportsAsync` get its own container only; reach a host service there with

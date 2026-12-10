@@ -115,6 +115,20 @@ public class PacketManifestTests
     }
 
     [Fact]
+    public async Task A_stored_id_from_the_space_plugin_packets_are_given_theirs_from_is_not_spoken()
+    {
+        Store(PacketIdMap.Default.ToManifest(), incoming: x => x[PING] = 20500);
+        var protocol = PacketHarness.NewProtocol(_store);
+
+        await protocol.ReloadAsync(Ct);
+
+        var given = _store.Slots[PacketManifestSlot.Current].Incoming[PING];
+
+        ExtensionPackets.IsPluginHeader(given).Should().BeFalse();
+        Header<PingMessage>(protocol).Should().Be(given);
+    }
+
+    [Fact]
     public async Task A_packet_the_rotated_manifest_lacks_is_drawn_a_free_id_and_keeps_it()
     {
         var stock = PacketIdMap.Default.ToManifest();

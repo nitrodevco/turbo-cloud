@@ -11,17 +11,32 @@ A plugin can add packets of its own to Turbo's protocol without touching `Turbo.
 `docs/client-capabilities.md`: a client that never asks for a plugin's capability never receives
 its packets.
 
+A plugin **names** its packet; it never numbers one. The host gives each name a header as it is
+registered and tells every client the name and its header (`TurboPluginMessagesMessage`, to a
+client that accepted `client.messages`), so the client module speaks the packet by the same name
+and a plugin can be installed while the hotel runs. The hotel's own packets get their headers the
+same way, from its manifest (`Turbo.Protocol/README.md`); nothing in a plugin or a client module
+holds a header.
+
 For a new plugin, prefer **named messages** (`docs/plugin-messages.md`): a record and a name, with
-the header, the codec and the client's map handled by the host. The registry below stays for
-plugins that number their own packets; named messages take their headers from the top of the
-plugin space and skip every header registered here.
+the codec handled by the host as well. The registry below is for a plugin that writes its own
+parser or serializer, for a wire layout a message's schema cannot describe.
 
 ## Rules
 
-- Headers are `20000`-`32767` except Turbo's `30000`-`30099` (`ExtensionPackets.IsPluginHeader`).
-  A header outside that space is refused with `ArgumentOutOfRangeException`.
-- One parser per header and one serializer per composer type, across all plugins; a second claim
-  is refused with `InvalidOperationException`. Name headers and capabilities after your plugin.
+- A name starts with the plugin's key and a dot (`myplugin.hudState` for the plugin `myplugin`),
+  as a named message's does; another prefix is refused with `ArgumentException`.
+- A name has one header, the same both ways: its parser reads it and its serializer writes it.
+  One parser and one serializer per name, and one serializer per composer type, across all
+  plugins; a second claim is refused with `InvalidOperationException`. A named message and a
+  packet registered here share the names, so neither can take the other's.
+- The header comes from the plugin space, `20000`-`32767` outside `30000`-`30099`
+  (`ExtensionPackets.IsPluginHeader`). A core packet never has a header there, whatever the
+  hotel's manifest says, so the two cannot meet. A name keeps its header for the life of the
+  process: a reloaded plugin's packets come back where they were. It may be another after a
+  restart, so do not write it down.
+- A serializer is built by the function you register, from the header the host hands it. One that
+  writes another header is refused with `ArgumentException`.
 - A capability name is not empty and not a core name (`permission.nodes`, `chat.commands.v2`,
   `client.modules`, ...: every name in `ClientCapabilities.SUPPORTED`).
 - Core is looked up first, then the registry, so a plugin cannot replace a core packet. A header
@@ -42,8 +57,14 @@ public Task StartAsync(IServiceProvider services, CancellationToken ct)
         .GetRequiredService<IExtensionPacketRegistry>();
 
     _registrations.Add(registry.RegisterCapability("myplugin.hud"));
-    _registrations.Add(registry.RegisterParser(20005, new RequestHudParser()));
-    _registrations.Add(registry.RegisterSerializer(typeof(HudStateMessage), new HudStateSerializer()));
+    _registrations.Add(registry.RegisterParser("myplugin.requestHud", new RequestHudParser()));
+    _registrations.Add(
+        registry.RegisterSerializer(
+            "myplugin.hudState",
+            typeof(HudStateMessage),
+            header => new HudStateSerializer(header)
+        )
+    );
 
     return Task.CompletedTask;
 }
@@ -63,12 +84,15 @@ public sealed record HudStateMessage(int Value) : IComposer, ICapabilityComposer
     public string Capability => "myplugin.hud";
 }
 
-internal sealed class HudStateSerializer() : AbstractSerializer<HudStateMessage>(20006)
+internal sealed class HudStateSerializer(int header) : AbstractSerializer<HudStateMessage>(header)
 {
     protected override void Serialize(IServerPacket packet, HudStateMessage message) =>
         packet.WriteInteger(message.Value);
 }
 ```
+
+The client module uses the same names: `api.packets.registerParser('myplugin.hudState', ...)` and
+`api.packets.send('myplugin.requestHud')` (`docs/client-modules.md`).
 
 A composer that implements `ICapabilityComposer` goes only to sessions that accepted its
 capability. Send it as any other: to a player with `grainFactory.SendComposerToPlayerAsync`, to a

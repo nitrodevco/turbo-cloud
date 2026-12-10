@@ -249,30 +249,60 @@ public sealed class PluginMessageTests : IDisposable
     }
 
     [Fact]
-    public void Headers_come_from_the_top_of_the_plugin_space_past_every_header_a_packet_uses()
+    public void A_message_is_given_a_header_no_packet_a_plugin_registered_itself_has()
     {
-        using var parser = _extensions.RegisterParser(32767, new NothingParser());
+        using var parser = _extensions.RegisterParser("test.ownParser", new NothingParser());
         using var serializer = _extensions.RegisterSerializer(
-            typeof(HandNumbered),
-            new HandNumberedSerializer(32766)
+            "test.ownSerializer",
+            typeof(OwnPacket),
+            header => new OwnPacketSerializer(header)
         );
 
         using var registration = _directory.Register("test", [typeof(Small), typeof(Everything)]);
 
-        _directory
-            .Messages.Select(x => (x.Name, x.Header))
+        _extensions.Headers.Values.Should().OnlyHaveUniqueItems().And.HaveCount(4);
+        _extensions
+            .TryGetParser(_extensions.Headers["test.small"], out var reads)
             .Should()
-            .Equal(("test.everything", 32764), ("test.small", 32765));
-        _extensions.HasHeader(32765).Should().BeTrue("the header reads the message now");
+            .BeTrue("the header reads the message now");
+        reads.Should().NotBeOfType<NothingParser>();
     }
 
     [Fact]
-    public void A_hand_numbered_plugin_cannot_take_a_header_a_message_reads()
+    public void A_packet_a_plugin_registered_itself_is_listed_beside_the_messages_without_a_schema()
+    {
+        var told = 0;
+        _directory.Changed += () => told++;
+        using var registration = _directory.Register("test", [typeof(Small)]);
+        told.Should().Be(1, "its messages are told once, not once for each parser");
+
+        var own = _extensions.RegisterSerializer(
+            "test.ownSerializer",
+            typeof(OwnPacket),
+            header => new OwnPacketSerializer(header)
+        );
+
+        told.Should().Be(2);
+        _directory
+            .Messages.Select(x => (x.Name, x.Header, HasSchema: x.Schema.Length > 0))
+            .Should()
+            .Equal(
+                ("test.ownSerializer", _extensions.Headers["test.ownSerializer"], false),
+                ("test.small", _extensions.Headers["test.small"], true)
+            );
+
+        own.Dispose();
+
+        told.Should().Be(3);
+        _directory.Messages.Select(x => x.Name).Should().Equal("test.small");
+    }
+
+    [Fact]
+    public void A_plugins_own_parser_cannot_take_a_name_a_message_reads()
     {
         using var registration = _directory.Register("test", [typeof(Small)]);
-        _directory.TryGetHeader("test.small", out var header).Should().BeTrue();
 
-        var act = () => _extensions.RegisterParser(header, new NothingParser());
+        var act = () => _extensions.RegisterParser("test.small", new NothingParser());
 
         act.Should().Throw<InvalidOperationException>();
     }
@@ -368,7 +398,6 @@ public sealed class PluginMessageTests : IDisposable
         _directory.Messages.Should().BeEmpty();
         _directory.TryGetHeader("skills.levelUp", out _).Should().BeFalse();
         _extensions.TryGetParser(levelUp, out _).Should().BeFalse();
-        _extensions.HasHeader(levelUp).Should().BeFalse();
 
         var sent = _fakes.SentToPlayer<TurboPluginMessagesMessage>(PLAYER).ToList();
         sent.Should().HaveCount(2);
@@ -398,7 +427,7 @@ public sealed class PluginMessageTests : IDisposable
         status.State.Should().Be(PluginStateType.Failed);
         status.Error.Should().Contain("\"other.secret\"").And.Contain("\"skills.\"");
         _directory.Messages.Should().BeEmpty();
-        _extensions.HasHeader(32767).Should().BeFalse("no header was kept for the refused load");
+        _extensions.Headers.Should().BeEmpty("no header was kept for the refused load");
 
         await manager.UnloadAllAsync(Ct);
 
@@ -759,12 +788,11 @@ public sealed class PluginMessageTests : IDisposable
         public IMessageEvent Parse(IClientPacket packet) => throw new NotSupportedException();
     }
 
-    private sealed record HandNumbered : IComposer;
+    private sealed record OwnPacket : IComposer;
 
-    private sealed class HandNumberedSerializer(int header)
-        : AbstractSerializer<HandNumbered>(header)
+    private sealed class OwnPacketSerializer(int header) : AbstractSerializer<OwnPacket>(header)
     {
-        protected override void Serialize(IServerPacket packet, HandNumbered message) { }
+        protected override void Serialize(IServerPacket packet, OwnPacket message) { }
     }
 
     public enum Mood

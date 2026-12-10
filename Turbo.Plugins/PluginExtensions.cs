@@ -25,9 +25,12 @@ internal sealed class PluginExtensions
 
     public ImmutableArray<int> OutgoingHeaders => [.. _outgoing.Keys.Order()];
 
-    /// <summary>The registry as this plugin sees it: the host's, noting what it adds.</summary>
-    public IExtensionPacketRegistry Wrap(IExtensionPacketRegistry inner) =>
-        new RecordingRegistry(inner, this);
+    /// <summary>
+    /// The registry as the plugin <paramref name="owner"/> sees it: the host's, noting what it
+    /// adds and refusing a packet name that is not the plugin's own.
+    /// </summary>
+    public IExtensionPacketRegistry Wrap(IExtensionPacketRegistry inner, string owner) =>
+        new RecordingRegistry(inner, this, owner);
 
     private static IDisposable Track<TKey>(
         ConcurrentDictionary<TKey, byte> set,
@@ -50,21 +53,44 @@ internal sealed class PluginExtensions
         }
     }
 
-    private sealed class RecordingRegistry(IExtensionPacketRegistry inner, PluginExtensions owner)
-        : IExtensionPacketRegistry
+    private sealed class RecordingRegistry(
+        IExtensionPacketRegistry inner,
+        PluginExtensions extensions,
+        string owner
+    ) : IExtensionPacketRegistry
     {
-        public IDisposable RegisterParser(int header, IParser parser) =>
-            Track(owner._incoming, header, inner.RegisterParser(header, parser));
+        public ImmutableDictionary<string, int> Headers => inner.Headers;
 
-        public IDisposable RegisterSerializer(Type composerType, ISerializer serializer) =>
-            Track(
-                owner._outgoing,
-                serializer.Header,
-                inner.RegisterSerializer(composerType, serializer)
-            );
+        public event Action? Changed
+        {
+            add => inner.Changed += value;
+            remove => inner.Changed -= value;
+        }
+
+        public IDisposable RegisterParser(string name, IParser parser)
+        {
+            RequireOwnName(name);
+
+            var registration = inner.RegisterParser(name, parser);
+
+            return Track(extensions._incoming, HeaderOf(name), registration);
+        }
+
+        public IDisposable RegisterSerializer(
+            string name,
+            Type composerType,
+            Func<int, ISerializer> serializer
+        )
+        {
+            RequireOwnName(name);
+
+            var registration = inner.RegisterSerializer(name, composerType, serializer);
+
+            return Track(extensions._outgoing, HeaderOf(name), registration);
+        }
 
         public IDisposable RegisterCapability(string name) =>
-            Track(owner._capabilities, name, inner.RegisterCapability(name));
+            Track(extensions._capabilities, name, inner.RegisterCapability(name));
 
         public bool TryGetParser(int header, out IParser parser) =>
             inner.TryGetParser(header, out parser);
@@ -74,6 +100,22 @@ internal sealed class PluginExtensions
 
         public bool HasCapability(string name) => inner.HasCapability(name);
 
-        public bool HasHeader(int header) => inner.HasHeader(header);
+        public bool TryGetHeader(string name, out int header) =>
+            inner.TryGetHeader(name, out header);
+
+        // The rule a plugin's named messages follow (IPluginMessageDirectory.Register): one
+        // plugin cannot take a name another would use.
+        private void RequireOwnName(string name)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(name);
+
+            if (!name.StartsWith(owner + ".", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException(
+                    $"Packet \"{name}\" must start with the plugin's key and a dot: \"{owner}.\".",
+                    nameof(name)
+                );
+        }
+
+        private int HeaderOf(string name) => inner.TryGetHeader(name, out var header) ? header : 0;
     }
 }
