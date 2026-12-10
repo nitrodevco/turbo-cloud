@@ -137,7 +137,7 @@ public sealed class AvatarCollectiblesPacketTests
     public void A_user_change_carries_what_the_user_wears_for_every_client()
     {
         PacketHarness
-            .Revision.FeatureSerializers[ClientFeatures.AVATAR_COLLECTIBLES]
+            .Protocol.FeatureSerializers[ClientFeatures.AVATAR_COLLECTIBLES]
             .Should()
             .NotContainKey(typeof(UserChangeMessageComposer), "its layout is the same for all");
 
@@ -167,7 +167,7 @@ public sealed class AvatarCollectiblesPacketTests
     [Fact]
     public void The_feature_replaces_only_the_two_packets_whose_layout_differs()
     {
-        var replaced = PacketHarness.Revision.FeatureSerializers[
+        var replaced = PacketHarness.Protocol.FeatureSerializers[
             ClientFeatures.AVATAR_COLLECTIBLES
         ];
 
@@ -176,7 +176,7 @@ public sealed class AvatarCollectiblesPacketTests
             .BeEquivalentTo([typeof(UsersMessageComposer), typeof(UserUpdateMessageComposer)]);
 
         foreach (var (type, serializer) in replaced)
-            serializer.Header.Should().Be(PacketHarness.Revision.Serializers[type].Header);
+            serializer.Header.Should().Be(PacketHarness.Protocol.Serializers[type].Header);
     }
 
     private static void ReadUserUpToTheModeratorFlag(ClientPacket packet)
@@ -307,10 +307,10 @@ public sealed class AvatarCollectiblesPacketTests
             PetPosture = string.Empty,
         };
 
-    private static ISerializer Plain<T>() => PacketHarness.Revision.Serializers[typeof(T)];
+    private static ISerializer Plain<T>() => PacketHarness.Protocol.Serializers[typeof(T)];
 
     private static ISerializer Feature<T>() =>
-        PacketHarness.Revision.FeatureSerializers[ClientFeatures.AVATAR_COLLECTIBLES][typeof(T)];
+        PacketHarness.Protocol.FeatureSerializers[ClientFeatures.AVATAR_COLLECTIBLES][typeof(T)];
 
     /// <summary>The payload a serializer writes, without its frame (length and header).</summary>
     private static ReadOnlyMemory<byte> Write(ISerializer serializer, IComposer composer)

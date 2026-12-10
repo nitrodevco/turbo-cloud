@@ -10,12 +10,10 @@ using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Moderation;
 using Turbo.Primitives.Navigator;
 using Turbo.Primitives.Networking;
-using Turbo.Primitives.Networking.Revisions;
 using Turbo.Primitives.Pets.Providers;
 using Turbo.Primitives.Players.Providers;
 using Turbo.Primitives.Quests.RewardTracks;
 using Turbo.Primitives.Rooms.Providers;
-using Turbo.Revisions.Revision20260909;
 
 namespace Turbo.Main;
 
@@ -33,8 +31,7 @@ public class TurboEmulator(
     IPetBreedProvider petBreedProvider,
     IPetSpeechProvider petSpeechProvider,
     IWordFilter wordFilter,
-    INetworkManager networkManager,
-    IRevisionManager revisionManager
+    INetworkManager networkManager
 ) : IHostedService
 {
     private readonly ILogger<TurboEmulator> _logger = logger;
@@ -50,13 +47,11 @@ public class TurboEmulator(
     private readonly IPetSpeechProvider _petSpeechProvider = petSpeechProvider;
     private readonly IWordFilter _wordFilter = wordFilter;
     private readonly INetworkManager _networkManager = networkManager;
-    private readonly IRevisionManager _revisionManager = revisionManager;
 
     public async Task StartAsync(CancellationToken ct)
     {
         try
         {
-            _revisionManager.RegisterRevision(new Revision20260909());
             await _furnitureProvider.ReloadAsync(ct).ConfigureAwait(false);
             await _catalogProvider.ReloadAsync(ct).ConfigureAwait(false);
             await _buildersClubCatalogProvider.ReloadAsync(ct).ConfigureAwait(false);

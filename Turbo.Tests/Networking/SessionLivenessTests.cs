@@ -16,7 +16,7 @@ using Turbo.Networking.Package;
 using Turbo.Networking.Session;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Networking.Extensions;
-using Turbo.Primitives.Networking.Revisions;
+using Turbo.Primitives.Networking.Protocol;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -60,10 +60,9 @@ public sealed class SessionLivenessTests : IAsyncDisposable
             (_, services) =>
             {
                 services.AddSingleton<ISessionGateway>(_hotel.Gateway);
-                services.AddSingleton(fakes.Create<IRevisionManager>());
                 services.AddSingleton(
                     new PackageEncoder(
-                        fakes.Create<IRevisionManager>(),
+                        PacketHarness.Protocol,
                         fakes.Create<IExtensionPacketRegistry>(),
                         new ComposerPayloadCache(),
                         NullLogger<PackageEncoder>.Instance

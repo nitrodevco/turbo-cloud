@@ -43,8 +43,6 @@ public sealed class MessageContext(ISessionContext session, PlayerId playerId, R
     public async Task SendComposerAsync(IComposer composer, CancellationToken ct) =>
         await _session.SendComposerAsync(composer, ct).ConfigureAwait(false);
 
-    public void SetRevisionId(string production) => _session.SetRevisionId(production);
-
     /// <summary>
     /// The protocol features this session's client named in its hello
     /// (<see cref="ISessionContext.ClientFeatures"/>).

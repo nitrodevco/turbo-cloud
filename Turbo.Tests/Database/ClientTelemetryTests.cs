@@ -277,7 +277,7 @@ public sealed class ClientTelemetryTests : IDisposable
         await harness.SendAsync(
             PacketHarness.Incoming("ClientHelloMessageEvent"),
             PacketHarness.Payload(w =>
-                w.String("WIN63-202610201032").String("FLASH").Int(0).Int(0)
+                w.String(PacketHarness.Protocol.Revision).String("FLASH").Int(0).Int(0)
             ),
             -1
         );

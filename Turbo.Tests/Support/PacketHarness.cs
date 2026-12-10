@@ -6,20 +6,21 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Turbo.Messages.Registry;
 using Turbo.Primitives.Networking;
+using Turbo.Primitives.Networking.Protocol;
 using Turbo.Primitives.Packets;
-using Turbo.Revisions.Revision20260909;
+using Turbo.Protocol;
 
 namespace Turbo.Tests.Support;
 
 /// <summary>
-/// Drives a packet the way the server would: client bytes, the revision's parser, the handler
-/// registered for the parsed message, the composers it sends, and the revision's serializers.
+/// Drives a packet the way the server would: client bytes, the protocol's parser, the handler
+/// registered for the parsed message, the composers it sends, and the protocol's serializers.
 /// A test states only wire bytes in and wire bytes out, so it does not depend on the names an
 /// implementation gives its message fields, composer properties or helpers.
 /// </summary>
 public sealed class PacketHarness
 {
-    public static readonly Revision20260909 Revision = new();
+    public static readonly PacketProtocol Protocol = new();
 
     public Fakes Fakes { get; } = new();
     public Resolver Resolver { get; }
@@ -28,6 +29,8 @@ public sealed class PacketHarness
     public PacketHarness()
     {
         Resolver = new Resolver(Fakes);
+        // A handler that asks what the server speaks (the hello) is told the real protocol.
+        Resolver.Overrides[typeof(IPacketProtocol)] = Protocol;
         Fakes.Handlers["SendComposerAsync"] = call =>
         {
             foreach (var a in call.Args)
@@ -47,7 +50,7 @@ public sealed class PacketHarness
         Fakes.Handlers["GetOwnedNftChatStyleIdsAsync"] = _ => Task.FromResult(new List<int>());
     }
 
-    /// <summary>An incoming header id by its constant name in the revision's Headers.cs.</summary>
+    /// <summary>An incoming header id by its constant name in the protocol's Headers.cs.</summary>
     /// <summary>
     /// Every room id names a room: a room entry asks the navigator's room cache first, which is
     /// not built here.
@@ -62,13 +65,13 @@ public sealed class PacketHarness
 
     public static int Incoming(string name) => Header("MessageEvent", name);
 
-    /// <summary>An outgoing header id by its constant name in the revision's Headers.cs.</summary>
+    /// <summary>An outgoing header id by its constant name in the protocol's Headers.cs.</summary>
     public static int Outgoing(string name) => Header("MessageComposer", name);
 
     private static int Header(string cls, string name) =>
         (int)
-            typeof(Revision20260909)
-                .Assembly.GetType($"Turbo.Revisions.Revision20260909.{cls}")!
+            typeof(PacketProtocol)
+                .Assembly.GetType($"Turbo.Protocol.{cls}")!
                 .GetField(name)!
                 .GetRawConstantValue()!;
 
@@ -82,7 +85,7 @@ public sealed class PacketHarness
     /// <summary>Parses the payload with the parser registered for <paramref name="header"/>.</summary>
     public static IMessageEvent Parse(int header, byte[] payload)
     {
-        var parser = Revision.Parsers[header];
+        var parser = Protocol.Parsers[header];
         return parser.Parse(new ClientPacket(header, payload));
     }
 
@@ -122,7 +125,7 @@ public sealed class PacketHarness
 
     public static ClientPacket Encode(IComposer composer)
     {
-        var serializer = Revision.Serializers[composer.GetType()];
+        var serializer = Protocol.Serializers[composer.GetType()];
         var packet = serializer.Serialize(composer);
         try
         {

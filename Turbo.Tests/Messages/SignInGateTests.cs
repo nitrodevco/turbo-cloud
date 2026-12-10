@@ -9,14 +9,13 @@ using Turbo.Messages.Extensions;
 using Turbo.Messages.Registry;
 using Turbo.Networking.Extensions;
 using Turbo.Networking.Package;
-using Turbo.Networking.Revisions;
 using Turbo.PacketHandlers.Marketplace;
 using Turbo.Primitives.Catalog.Marketplace;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Networking.Extensions;
 using Turbo.Primitives.Packets;
 using Turbo.Primitives.Players;
-using Turbo.Revisions.Revision20260909;
+using Turbo.Protocol;
 using Turbo.Runtime.AssemblyProcessing;
 using Turbo.Tests.Support;
 using Xunit;
@@ -36,7 +35,6 @@ public sealed class SignInGateTests : IAsyncLifetime
     private readonly Fakes _fakes = new();
     private readonly ConcurrentQueue<IComposer> _sent = new();
     private readonly CapturingLogger<SignInGateTests> _log = new();
-    private readonly RevisionManager _revisions = new(NullLogger<RevisionManager>.Instance);
     private readonly ISessionContext _session;
     private ServiceProvider _container = null!;
     private IDisposable _registrations = null!;
@@ -47,8 +45,6 @@ public sealed class SignInGateTests : IAsyncLifetime
 
     public SignInGateTests()
     {
-        _revisions.RegisterRevision(new Revision20260909());
-        _fakes.Handlers["get_RevisionId"] = _ => _revisions.DefaultRevisionId;
         _fakes.Handlers["get_SessionKey"] = _ => (SessionKey)"session-1";
         // A session that has not logged in has not exchanged keys either.
         _fakes.Handlers["get_CryptoIn"] = _ => null;
@@ -88,7 +84,7 @@ public sealed class SignInGateTests : IAsyncLifetime
         );
 
         _packages = new PackageHandler(
-            _revisions,
+            PacketHarness.Protocol,
             new ExtensionPacketRegistry(),
             _container.GetRequiredService<MessageSystem>(),
             _container.GetRequiredService<ILogger<PackageHandler>>()

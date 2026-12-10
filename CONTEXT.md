@@ -35,9 +35,10 @@
   anything is copied. Failure cleanup verifies the operation marker and preserves the original
   error if cleanup also fails. This is a host-level guarantee, not a transaction with arbitrary
   external filesystem writers.
-- Protocol revision parser/serializer trees live in this repository:
-  - `Turbo.Revisions/Revision<id>/**` (headers, `Parsers/<Domain>/`, `Serializers/<Domain>/`)
-  - Follow the packet addition checklist in `Turbo.Revisions/README.md`; do not add them anywhere else.
+- The protocol's parsers and serializers live in one project, and the server speaks that one
+  protocol (`IPacketProtocol`); there is no per-session revision:
+  - `Turbo.Protocol/**` (`Headers.cs`, `PacketProtocol.cs`, `Parsers/<Domain>/`, `Serializers/<Domain>/`)
+  - Follow the packet addition checklist in `Turbo.Protocol/README.md`; do not add them anywhere else.
 - Extended profile flow boundary:
   - `Turbo.PacketHandlers/Users/*ExtendedProfile*Handler.cs` orchestrates lookup + response mapping only.
   - `Turbo.Players/Grains/PlayerDirectoryGrain.cs` owns username/id lookup semantics and cache coherence.

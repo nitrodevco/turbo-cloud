@@ -13,7 +13,6 @@ using Turbo.Messages.PluginMessages;
 using Turbo.Messages.Registry;
 using Turbo.Networking.Extensions;
 using Turbo.Networking.Package;
-using Turbo.Networking.Revisions;
 using Turbo.PacketHandlers.Turbo;
 using Turbo.Plugins;
 using Turbo.Plugins.Configuration;
@@ -31,7 +30,7 @@ using Turbo.Primitives.Players;
 using Turbo.Primitives.Plugins;
 using Turbo.Primitives.Plugins.Messages;
 using Turbo.Primitives.Rooms.Snapshots;
-using Turbo.Revisions.Revision20260909;
+using Turbo.Protocol;
 using Turbo.Runtime.AssemblyProcessing;
 using Turbo.Tests.Support;
 using Xunit;
@@ -611,13 +610,8 @@ public sealed class PluginMessageTests : IDisposable
 
     private PackageEncoder Encoder()
     {
-        var revisions = new RevisionManager(NullLogger<RevisionManager>.Instance);
-
-        revisions.RegisterRevision(new Revision20260909());
-        _fakes.Handlers["get_RevisionId"] = _ => revisions.DefaultRevisionId;
-
         return new PackageEncoder(
-            revisions,
+            PacketHarness.Protocol,
             _extensions,
             new ComposerPayloadCache(),
             NullLogger<PackageEncoder>.Instance,
@@ -726,7 +720,7 @@ public sealed class PluginMessageTests : IDisposable
     ) : IAsyncDisposable
     {
         private readonly PackageHandler _handler = new(
-            Revisions(test._fakes),
+            PacketHarness.Protocol,
             test._extensions,
             new MessageSystem(registry),
             NullLogger<PackageHandler>.Instance
@@ -757,16 +751,6 @@ public sealed class PluginMessageTests : IDisposable
             test._loadedTypes.Clear();
 
             await manager.UnloadAllAsync(Ct);
-        }
-
-        private static RevisionManager Revisions(Fakes fakes)
-        {
-            var revisions = new RevisionManager(NullLogger<RevisionManager>.Instance);
-
-            revisions.RegisterRevision(new Revision20260909());
-            fakes.Handlers["get_RevisionId"] = _ => revisions.DefaultRevisionId;
-
-            return revisions;
         }
     }
 

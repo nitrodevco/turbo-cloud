@@ -223,7 +223,7 @@ sent the set without them.
   now asks the host's grain factory: a plugin's container has none, so a plugin packet handler with
   `[RequiresPermission]` used to fail instead of being checked.
 - `Turbo.Networking`: `PackageEncoder` frames a `PluginMessageComposer` with its name's header.
-- `Turbo.Revisions`: header 30010 in `Revision20260909`.
+- `Turbo.Protocol`: header 30010 in `Headers.cs`.
 
 Tests: `Turbo.Tests/Plugins/PluginMessageTests.cs` (codec round trip of every type, the wire
 encoding, the schema, refusals, header assignment, a compiled plugin's handler reached from client

@@ -19,7 +19,7 @@ public sealed class MiniMailPacketTests
         var packet = PacketHarness.Encode(new MiniMailNewMessageComposer());
 
         PacketHarness
-            .Revision.Serializers[typeof(MiniMailNewMessageComposer)]
+            .Protocol.Serializers[typeof(MiniMailNewMessageComposer)]
             .Header.Should()
             .Be(PacketHarness.Outgoing("MiniMailNewMessageComposer"));
         packet.PopString().Should().Be("0");
@@ -34,7 +34,7 @@ public sealed class MiniMailPacketTests
         );
 
         PacketHarness
-            .Revision.Serializers[typeof(MiniMailUnreadCountMessageComposer)]
+            .Protocol.Serializers[typeof(MiniMailUnreadCountMessageComposer)]
             .Header.Should()
             .Be(PacketHarness.Outgoing("MiniMailUnreadCountMessageComposer"));
         packet.PopInt().Should().Be(3);

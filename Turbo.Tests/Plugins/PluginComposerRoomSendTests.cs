@@ -8,13 +8,12 @@ using Orleans.Serialization;
 using Orleans.Streams;
 using Turbo.Networking.Extensions;
 using Turbo.Networking.Package;
-using Turbo.Networking.Revisions;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Networking.Capabilities;
 using Turbo.Primitives.Networking.Extensions;
 using Turbo.Primitives.Packets;
 using Turbo.Primitives.Rooms.Snapshots;
-using Turbo.Revisions.Revision20260909;
+using Turbo.Protocol;
 using Turbo.Rooms.Grains;
 using Turbo.Tests.Support;
 using Xunit;
@@ -144,16 +143,12 @@ public sealed class PluginComposerRoomSendTests
     private static byte[] Encode(IExtensionPacketRegistry registry, IComposer composer)
     {
         var fakes = new Fakes();
-        var revisions = new RevisionManager(NullLogger<RevisionManager>.Instance);
-
-        revisions.RegisterRevision(new Revision20260909());
-        fakes.Handlers["get_RevisionId"] = _ => revisions.DefaultRevisionId;
         fakes.Handlers["get_CryptoOut"] = _ => null;
 
         var writer = new ArrayBufferWriter<byte>();
 
         new PackageEncoder(
-            revisions,
+            PacketHarness.Protocol,
             registry,
             new ComposerPayloadCache(),
             NullLogger<PackageEncoder>.Instance

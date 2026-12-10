@@ -7,13 +7,12 @@ using Turbo.Messages.Registry;
 using Turbo.Networking.Configuration;
 using Turbo.Networking.Extensions;
 using Turbo.Networking.Package;
-using Turbo.Networking.Revisions;
 using Turbo.Networking.Session;
 using Turbo.Primitives.Messages.Outgoing.Handshake;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Packets;
 using Turbo.Primitives.Players;
-using Turbo.Revisions.Revision20260909;
+using Turbo.Protocol;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -92,13 +91,10 @@ public sealed class IdleDisconnectTests
 
     private async Task HandleAsync(int header, byte[] body)
     {
-        var revisions = new RevisionManager(NullLogger<RevisionManager>.Instance);
-        revisions.RegisterRevision(new Revision20260909());
-        _fakes.Handlers["get_RevisionId"] = _ => revisions.DefaultRevisionId;
         var session = _fakes.Create<ISessionContext>("session");
 
         var handler = new PackageHandler(
-            revisions,
+            PacketHarness.Protocol,
             new ExtensionPacketRegistry(),
             new MessageSystem(
                 new MessageRegistry(

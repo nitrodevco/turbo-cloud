@@ -7,13 +7,12 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Turbo.Messages.PluginMessages;
 using Turbo.Networking.Extensions;
 using Turbo.Networking.Package;
-using Turbo.Networking.Revisions;
 using Turbo.Primitives.Messages.Outgoing.Turbo;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Networking.Extensions;
 using Turbo.Primitives.Packets;
 using Turbo.Primitives.Plugins.Messages;
-using Turbo.Revisions.Revision20260909;
+using Turbo.Protocol;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -38,13 +37,9 @@ public sealed class PluginEnvelopeComposerTests : IDisposable
         _directory = new PluginMessageDirectory(_extensions);
         _registration = _directory.Register("test", [typeof(Portal), typeof(Ping)]);
 
-        var revisions = new RevisionManager(NullLogger<RevisionManager>.Instance);
-
-        revisions.RegisterRevision(new Revision20260909());
-        _fakes.Handlers["get_RevisionId"] = _ => revisions.DefaultRevisionId;
         _fakes.Handlers["get_CryptoOut"] = _ => null;
         _encoder = new PackageEncoder(
-            revisions,
+            PacketHarness.Protocol,
             _extensions,
             new ComposerPayloadCache(),
             NullLogger<PackageEncoder>.Instance,

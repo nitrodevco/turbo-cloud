@@ -107,7 +107,7 @@
     "Turbo.Players",
     "Turbo.Plugins",
     "Turbo.Primitives",
-    "Turbo.Revisions",
+    "Turbo.Protocol",
     "Turbo.Rooms",
     "Turbo.Runtime",
     "Turbo.Testing",
@@ -174,7 +174,7 @@
   ],
   "Turbo.Plugins.Policy": [],
   "Turbo.Primitives": [],
-  "Turbo.Revisions": [
+  "Turbo.Protocol": [
     "Turbo.Contracts",
     "Turbo.Furniture",
     "Turbo.Logging",

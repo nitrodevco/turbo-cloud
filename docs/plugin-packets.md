@@ -6,7 +6,7 @@
 
 ## Introduction
 
-A plugin can add packets of its own to Turbo's protocol without touching a revision, through
+A plugin can add packets of its own to Turbo's protocol without touching `Turbo.Protocol`, through
 `IExtensionPacketRegistry` (`Turbo.Primitives`). It is the extension side of
 `docs/client-capabilities.md`: a client that never asks for a plugin's capability never receives
 its packets.
@@ -26,7 +26,7 @@ plugin space and skip every header registered here.
   `client.modules`, ...: every name in `ClientCapabilities.SUPPORTED`).
 - Core is looked up first, then the registry, so a plugin cannot replace a core packet. A header
   nobody knows is logged as unknown, as before.
-- Extension packets are shared by every revision, so write serializers against the wire layout.
+- Write serializers against the wire layout.
 
 ## Usage
 

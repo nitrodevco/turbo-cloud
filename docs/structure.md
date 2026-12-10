@@ -190,7 +190,7 @@ For core work, the `turbo-cloud` repository is one .NET solution, `Turbo.Cloud.s
 | --- | --- |
 | `Turbo.Main/` | The host: startup, configuration, the console, the hotel API's implementation |
 | `Turbo.Networking/` | Sockets, framing and sessions |
-| `Turbo.Revisions/` | Each client revision's headers, parsers and serializers (`Revision20260909/`) |
+| `Turbo.Protocol/` | The protocol the server speaks: headers, parsers and serializers |
 | `Turbo.PacketHandlers/` | One handler per client packet, orchestration only |
 | `Turbo.Rooms/`, `Turbo.Players/`, `Turbo.Catalog/`, `Turbo.Inventory/`, ... | The domain modules and their grains |
 | `Turbo.Primitives/` | Shared contracts: messages, composers, grain interfaces, events, policies |

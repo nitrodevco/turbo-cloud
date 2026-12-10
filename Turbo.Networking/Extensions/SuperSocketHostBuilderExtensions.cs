@@ -11,7 +11,6 @@ using SuperSocket.WebSocket;
 using Turbo.Networking.Connection;
 using Turbo.Networking.Package;
 using Turbo.Primitives.Networking;
-using Turbo.Primitives.Networking.Revisions;
 
 namespace Turbo.Networking.Extensions;
 
@@ -27,7 +26,6 @@ public static class SuperSocketHostBuilderExtensions
                 services.AddSingleton(sp =>
                 {
                     var gateway = sp.GetRequiredService<ISessionGateway>();
-                    var revisionManager = sp.GetRequiredService<IRevisionManager>();
                     var logger = sp.GetService<ILoggerFactory>()
                         ?.CreateLogger("Turbo.Networking.Session")
                         ?? NullLogger.Instance;
@@ -38,8 +36,6 @@ public static class SuperSocketHostBuilderExtensions
                         {
                             if (session is ISessionContext ctx)
                             {
-                                ctx.SetRevisionId(revisionManager.DefaultRevisionId);
-
                                 await gateway
                                     .AddSessionAsync(ctx.SessionKey, ctx)
                                     .ConfigureAwait(false);

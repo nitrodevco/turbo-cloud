@@ -2,11 +2,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Turbo.Networking.Configuration;
 using Turbo.Networking.Package;
-using Turbo.Networking.Revisions;
 using Turbo.Networking.Session;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Networking.Extensions;
-using Turbo.Primitives.Networking.Revisions;
 
 namespace Turbo.Networking.Extensions;
 
@@ -32,7 +30,6 @@ public static class ServiceCollectionExtensions
             .ValidateOnStart();
 
         services.AddSingleton<INetworkManager, NetworkManager>();
-        services.AddSingleton<IRevisionManager, RevisionManager>();
         services.AddSingleton<ISessionGateway, SessionGateway>();
         services.AddSingleton<IExtensionPacketRegistry, ExtensionPacketRegistry>();
 

@@ -172,7 +172,7 @@ public sealed class PetInventoryLocationsPacketTests
     public void The_feature_changes_the_three_packets_whose_pet_has_its_room_and_no_other()
     {
         PacketHarness
-            .Revision.FeatureSerializers[ClientFeatures.PET_INVENTORY_LOCATIONS]
+            .Protocol.FeatureSerializers[ClientFeatures.PET_INVENTORY_LOCATIONS]
             .Keys.Should()
             .BeEquivalentTo([
                 typeof(PetInventoryEventMessageComposer),
@@ -181,11 +181,11 @@ public sealed class PetInventoryLocationsPacketTests
             ]);
 
         foreach (
-            var (type, serializer) in PacketHarness.Revision.FeatureSerializers[
+            var (type, serializer) in PacketHarness.Protocol.FeatureSerializers[
                 ClientFeatures.PET_INVENTORY_LOCATIONS
             ]
         )
-            serializer.Header.Should().Be(PacketHarness.Revision.Serializers[type].Header);
+            serializer.Header.Should().Be(PacketHarness.Protocol.Serializers[type].Header);
     }
 
     [Theory]
@@ -346,15 +346,15 @@ public sealed class PetInventoryLocationsPacketTests
     private static ISerializer Serializer<T>(bool feature) =>
         feature
         && PacketHarness
-            .Revision.FeatureSerializers[ClientFeatures.PET_INVENTORY_LOCATIONS]
+            .Protocol.FeatureSerializers[ClientFeatures.PET_INVENTORY_LOCATIONS]
             .TryGetValue(typeof(T), out var layout)
             ? layout
             : Plain<T>();
 
-    private static ISerializer Plain<T>() => PacketHarness.Revision.Serializers[typeof(T)];
+    private static ISerializer Plain<T>() => PacketHarness.Protocol.Serializers[typeof(T)];
 
     private static ISerializer Feature<T>() =>
-        PacketHarness.Revision.FeatureSerializers[ClientFeatures.PET_INVENTORY_LOCATIONS][
+        PacketHarness.Protocol.FeatureSerializers[ClientFeatures.PET_INVENTORY_LOCATIONS][
             typeof(T)
         ];
 

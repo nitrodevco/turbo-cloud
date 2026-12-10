@@ -4,8 +4,8 @@ using Turbo.Primitives.Packets;
 namespace Turbo.Primitives.Networking.Extensions;
 
 /// <summary>
-/// Where plugins add parsers, serializers and capabilities to Turbo's protocol, beside every
-/// revision's own. Core is always consulted first, so a plugin cannot replace a core packet.
+/// Where plugins add parsers, serializers and capabilities to Turbo's protocol, beside the
+/// protocol's own. Core is always consulted first, so a plugin cannot replace a core packet.
 /// Each <c>Register*</c> returns a handle that removes the registration; a plugin registers in
 /// <c>StartAsync</c> and disposes the handles in <c>StopAsync</c>. See
 /// <c>docs/plugin-packets.md</c>.

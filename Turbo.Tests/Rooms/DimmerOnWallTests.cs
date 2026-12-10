@@ -321,10 +321,10 @@ public sealed class DimmerOnWallTests
             ],
         };
         var serializer = feature
-            ? PacketHarness.Revision.FeatureSerializers[ClientFeatures.ROOM_DIMMER_LIGHTS][
+            ? PacketHarness.Protocol.FeatureSerializers[ClientFeatures.ROOM_DIMMER_LIGHTS][
                 typeof(RoomDimmerPresetsMessageComposer)
             ]
-            : PacketHarness.Revision.Serializers[typeof(RoomDimmerPresetsMessageComposer)];
+            : PacketHarness.Protocol.Serializers[typeof(RoomDimmerPresetsMessageComposer)];
 
         using var written = serializer.Serialize(composer);
         var packet = new ClientPacket(serializer.Header, written.ToArray().AsMemory(6));

@@ -1,0 +1,10 @@
+using Turbo.Primitives.Messages.Incoming.Inventory.Furni;
+using Turbo.Primitives.Networking;
+using Turbo.Primitives.Packets;
+
+namespace Turbo.Protocol.Parsers.Inventory.Furni;
+
+internal class RequestFurniInventoryMessageParser : IParser
+{
+    public IMessageEvent Parse(IClientPacket packet) => new RequestFurniInventoryMessage();
+}

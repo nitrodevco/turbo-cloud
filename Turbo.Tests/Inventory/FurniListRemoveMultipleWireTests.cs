@@ -26,7 +26,7 @@ public sealed class FurniListRemoveMultipleWireTests
         );
 
         PacketHarness
-            .Revision.Serializers[typeof(FurniListRemoveMultipleEventMessageComposer)]
+            .Protocol.Serializers[typeof(FurniListRemoveMultipleEventMessageComposer)]
             .Header.Should()
             .Be(PacketHarness.Outgoing("FurniListRemoveMultipleMessageComposer"));
         packet.PopInt().Should().Be(3);
@@ -44,7 +44,7 @@ public sealed class FurniListRemoveMultipleWireTests
         );
 
         PacketHarness
-            .Revision.Serializers[typeof(PostItPlacedEventMessageComposer)]
+            .Protocol.Serializers[typeof(PostItPlacedEventMessageComposer)]
             .Header.Should()
             .Be(PacketHarness.Outgoing("PostItPlacedMessageComposer"));
         packet.PopInt().Should().Be(77);

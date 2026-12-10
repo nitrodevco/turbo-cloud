@@ -13,7 +13,6 @@ public interface ISessionContext : IAppSession
 {
     public SessionKey SessionKey { get; }
     public bool PolicyDone { get; set; }
-    public string RevisionId { get; }
 
     /// <summary>
     /// The features of Habbo's protocol this client named in its hello, of those the server
@@ -70,8 +69,6 @@ public interface ISessionContext : IAppSession
 
     /// <summary>Why the server closed this connection, or null if it has not.</summary>
     public string? ServerCloseReason { get; }
-
-    public void SetRevisionId(string revisionId);
 
     /// <summary>
     /// Replaces <see cref="ClientFeatures"/> with the names in <paramref name="advertised"/>

@@ -120,7 +120,7 @@ finishing a change, check it against this list; each line is a mistake that was 
   the object by reflection, so a missing key is not an error — ten of `PlayerConfig`'s twenty-three
   `required` options had no key at all and nothing noticed.
 - **A rule has one home.** `CONTEXT.md` and `.github/copilot-instructions.md` still sent
-  revision work to the plugin repo after it moved to `Turbo.Revisions/`, because they kept
+  revision work to the plugin repo after it moved into this repository (`Turbo.Protocol/` today), because they kept
   copies of rules `AGENTS.md` had changed. The tool files (`CLAUDE.md`,
   `.github/copilot-instructions.md`) now only point at `AGENTS.md` and `CONTEXT.md`. A rule is
   written in one of those two or in the page under `docs/rules/` for its area, never in two of

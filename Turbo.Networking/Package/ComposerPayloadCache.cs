@@ -7,7 +7,7 @@ namespace Turbo.Networking.Package;
 
 /// <summary>
 /// The framed, unencrypted bytes of recently serialized composers, keyed by the composer
-/// instance and the serializer that wrote them, so one revision's bytes never answer for
+/// instance and the serializer that wrote them, so one layout's bytes never answer for
 /// another's.
 ///
 /// A room broadcast reaches every recipient's session as the same composer instance: the room

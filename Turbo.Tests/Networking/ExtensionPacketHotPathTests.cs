@@ -9,11 +9,10 @@ using Turbo.Messages;
 using Turbo.Messages.Registry;
 using Turbo.Networking.Extensions;
 using Turbo.Networking.Package;
-using Turbo.Networking.Revisions;
 using Turbo.Primitives.Messages.Outgoing.Turbo;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Packets;
-using Turbo.Revisions.Revision20260909;
+using Turbo.Protocol;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -22,16 +21,13 @@ namespace Turbo.Tests.Networking;
 public class ExtensionPacketHotPathTests
 {
     private readonly Fakes _fakes = new();
-    private readonly RevisionManager _revisions = new(NullLogger<RevisionManager>.Instance);
     private readonly ExtensionPacketRegistry _registry;
     private readonly ISessionContext _session;
     private readonly CapturingLogger<PackageEncoder> _encoderLog = new();
 
     public ExtensionPacketHotPathTests()
     {
-        _revisions.RegisterRevision(new Revision20260909());
         _registry = new ExtensionPacketRegistry();
-        _fakes.Handlers["get_RevisionId"] = _ => _revisions.DefaultRevisionId;
         _fakes.Handlers["get_CryptoOut"] = _ => null;
         _session = _fakes.Create<ISessionContext>("session");
     }
@@ -108,7 +104,7 @@ public class ExtensionPacketHotPathTests
 
     private PackageHandler Handler(ILogger<PackageHandler> logger) =>
         new(
-            _revisions,
+            PacketHarness.Protocol,
             _registry,
             new MessageSystem(
                 new MessageRegistry(
@@ -122,7 +118,7 @@ public class ExtensionPacketHotPathTests
     private byte[] Encode(IComposer composer)
     {
         var encoder = new PackageEncoder(
-            _revisions,
+            PacketHarness.Protocol,
             _registry,
             new ComposerPayloadCache(),
             _encoderLog

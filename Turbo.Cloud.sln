@@ -43,7 +43,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Turbo.Navigator", "Turbo.Na
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Turbo.Rooms", "Turbo.Rooms\Turbo.Rooms.csproj", "{B69616B3-7155-4FEC-978F-6345CA885231}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Turbo.Revisions", "Turbo.Revisions\Turbo.Revisions.csproj", "{0FAB3E5A-C695-4E8A-9438-9410C13FF382}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Turbo.Protocol", "Turbo.Protocol\Turbo.Protocol.csproj", "{0FAB3E5A-C695-4E8A-9438-9410C13FF382}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Turbo.Guilds", "Turbo.Guilds\Turbo.Guilds.csproj", "{8EDAA49F-03D0-4065-9B9B-CC6E07A20467}"
 EndProject

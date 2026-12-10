@@ -28,7 +28,7 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
 - `SessionHarness`: the real session gateway with the real presence grain; `.NewSession(n)`,
   `.Received(key)`, `.WasClosed(key)`. `SessionAsserts.PresenceObserver(...)` finds the observer the
   presence routes to.
-- `PacketHarness`: client bytes -> revision parser -> handler -> serializer; `Incoming(name)` /
+- `PacketHarness`: client bytes -> protocol parser -> handler -> serializer; `Incoming(name)` /
   `Outgoing(name)` header ids, `Payload(w => ...)`, `await SendAsync(header, payload)` returns the
   replies as readable packets.
 - `SettingsHarness(db, appSettingsJson, (services, config) => services.Configure<T>(...))`: the real

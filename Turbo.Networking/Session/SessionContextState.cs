@@ -44,9 +44,8 @@ internal sealed class SessionContextState(ILogger<ISessionContext> logger)
     private bool _writerCompleted;
 
     public bool PolicyDone { get; set; } = true;
-    public string RevisionId { get; set; } = "Default";
 
-    // Written by the receive loop with the hello, as RevisionId is, and read by every send. The
+    // Written by the receive loop with the hello and read by every send. The
     // set is immutable and replaced whole, so a send sees the old one or the new one.
     public FrozenSet<string> ClientFeatures { get; private set; } = FrozenSet<string>.Empty;
     public IRc4Engine? CryptoIn { get; private set; }

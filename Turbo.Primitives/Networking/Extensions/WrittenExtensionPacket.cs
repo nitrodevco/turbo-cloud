@@ -7,8 +7,7 @@ namespace Turbo.Primitives.Networking.Extensions;
 /// <summary>
 /// A plugin's composer as its serializer wrote it (<see cref="IExtensionPacketRegistry"/>), framed
 /// and ready for the wire: what a room's stream carries in its place, since the host's serializer
-/// knows no plugin's types. Extension packets are the same on every revision, so the bytes are
-/// what every session is sent; it still goes only to a session that accepted its
+/// knows no plugin's types. The bytes are what every session is sent; it still goes only to a session that accepted its
 /// <see cref="Capability"/>, or to every session when the plugin's composer names none.
 /// </summary>
 [GenerateSerializer, Immutable]

@@ -15,8 +15,8 @@
 
 From build 116 (protocol `FLASH34`) Habbo's client ends its hello with a list of **features**: the
 newer layouts of Habbo's own packets it reads. A server that sees a name writes those packets the
-new way for that connection; a client that sends no list reads the layouts it always did. One
-revision therefore serves both.
+new way for that connection; a client that sends no list reads the layouts it always did. The
+one protocol therefore serves both.
 
 | Feature | Constant | Server |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ The names are in `Turbo.Primitives/Networking/Features/ClientFeatures.cs`.
 
 | Field | Type | |
 | --- | --- | --- |
-| production | `string` | selects the revision |
+| production | `string` | must be the revision the server serves (`IPacketProtocol.Revision`), or the client is disconnected |
 | platform | `string` | `FLASH34` in build 116 |
 | client platform | `int` | |
 | device category | `int` | an older client's hello ends here |
@@ -51,14 +51,14 @@ count with fewer names behind it than it says fails like any other short packet.
 `ClientHelloMessageHandler` hands the names to the session (`MessageContext.SetClientFeatures`),
 which keeps only those in `ClientFeatures.KNOWN` and ignores the rest. They are read from
 `ISessionContext.ClientFeatures` (a `FrozenSet<string>`, empty until the hello and for an older
-client). The set belongs to the connection, like its revision: nothing in a grain holds it.
+client). The set belongs to the connection: nothing in a grain holds it.
 
 ## Feature serializers
 
 A serializer takes a composer and nothing else, and its bytes are cached and shared by every
 session a broadcast reaches (`ComposerPayloadCache`), so a serializer cannot ask who it writes
 for. A feature's layout is a second serializer for the same composer type instead, registered in
-the revision's `FeatureSerializers` (feature name, then composer type), beside the plain one that
+the protocol's `FeatureSerializers` (feature name, then composer type), beside the plain one that
 stays in `Serializers`:
 
 ```csharp
@@ -85,7 +85,7 @@ public IReadOnlyDictionary<
 ```
 
 `PackageEncoder` writes a composer with the feature serializer when the session has the feature
-and the revision has one for the composer's type, and with the plain serializer otherwise. The
+and the protocol has one for the composer's type, and with the plain serializer otherwise. The
 cache keys bytes by serializer as well as composer, so the two layouts of one broadcast are held
 apart. When two features a session has both register the same composer type, the feature whose
 name sorts first (ordinal) writes it; none do today, and a packet two features change needs one
@@ -250,7 +250,7 @@ a change. A session without it is sent neither.
 
 ## Build 116 without a feature
 
-What build 116 added that no feature name gates. The packets are in the revision's block for
+What build 116 added that no feature name gates. The packets are in the protocol's block for
 newer-client packets:
 
 | Header | Direction | Message | Fields |

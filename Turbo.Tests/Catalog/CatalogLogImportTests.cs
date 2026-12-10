@@ -174,7 +174,7 @@ public sealed class CatalogLogImportTests : IDisposable
     /// <summary>A packet as a packet logger logs it: its name, then its bytes, a byte below 32, 127 and the brackets and braces as <c>[n]</c>.</summary>
     private static void Logged(StringBuilder log, string name, IComposer composer)
     {
-        var serializer = PacketHarness.Revision.Serializers[composer.GetType()];
+        var serializer = PacketHarness.Protocol.Serializers[composer.GetType()];
         var packet = serializer.Serialize(composer);
         byte[] framed;
 

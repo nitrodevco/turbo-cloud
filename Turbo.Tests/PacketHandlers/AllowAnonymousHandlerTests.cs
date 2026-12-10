@@ -19,7 +19,7 @@ public class AllowAnonymousHandlerTests
 {
     private static readonly Type[] ANONYMOUS =
     [
-        // The connection's first packet: names the client's production, so the revision is set.
+        // The connection's first packet: names the client's production, which must be the served one.
         typeof(ClientHelloMessageHandler),
         // Flash starts the key exchange as the socket opens, long before the ticket.
         typeof(InitDiffieHandshakeMessageHandler),

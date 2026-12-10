@@ -437,7 +437,7 @@ plugin is turned off).
   load and builds its module from `client/src/` before it starts (`PluginClientBuilder`, with the
   esbuild and SDK `ClientBuild/ClientBuild.targets` puts beside the server); the seeding before a
   plugin starts, and the handle that sends its own while it is loaded.
-- `Turbo.Revisions`: header 30009 in `Revision20260909`.
+- `Turbo.Protocol`: header 30009 in `Headers.cs`.
 
 ## 7. Tests
 

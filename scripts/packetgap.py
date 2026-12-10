@@ -61,7 +61,7 @@ for p in walk(os.path.join(SERVER, 'Turbo.Primitives', 'Messages', 'Outgoing'), 
     composers[os.path.basename(p)[:-3]] = p
 server_src = []
 for proj in os.listdir(SERVER):
-    if proj.startswith('Turbo.') and proj not in ('Turbo.Revisions', 'Turbo.Primitives'):
+    if proj.startswith('Turbo.') and proj not in ('Turbo.Protocol', 'Turbo.Primitives'):
         for p in walk(os.path.join(SERVER, proj), ('.cs',)):
             server_src.append(read(p))
 server_blob = '\n'.join(server_src)

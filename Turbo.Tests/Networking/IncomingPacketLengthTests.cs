@@ -21,7 +21,7 @@ using Turbo.Networking.Session;
 using Turbo.Networking.Tcp;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Networking.Extensions;
-using Turbo.Primitives.Networking.Revisions;
+using Turbo.Primitives.Networking.Protocol;
 using Turbo.Primitives.Packets;
 using Turbo.Tests.Support;
 using Xunit;
@@ -254,7 +254,7 @@ public sealed class IncomingPacketLengthTests : IAsyncDisposable
             (_, services) =>
                 services.AddSingleton(
                     new PackageEncoder(
-                        new Fakes().Create<IRevisionManager>(),
+                        PacketHarness.Protocol,
                         new Fakes().Create<IExtensionPacketRegistry>(),
                         new ComposerPayloadCache(),
                         NullLogger<PackageEncoder>.Instance

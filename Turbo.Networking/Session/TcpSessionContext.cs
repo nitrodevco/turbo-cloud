@@ -27,7 +27,6 @@ public class TcpSessionContext(
         get => _state.PolicyDone;
         set => _state.PolicyDone = value;
     }
-    public string RevisionId => _state.RevisionId;
     public FrozenSet<string> ClientFeatures => _state.ClientFeatures;
     public IRc4Engine? CryptoIn => _state.CryptoIn;
     public IRc4Engine? CryptoOut => _state.CryptoOut;
@@ -56,8 +55,6 @@ public class TcpSessionContext(
         _state.CloseAsync(this, reason, CloseAsync, () =>
             Connection.CloseAsync(SuperSocket.Connection.CloseReason.LocalClosing)
         );
-
-    public void SetRevisionId(string revisionId) => _state.RevisionId = revisionId;
 
     public void SetClientFeatures(IEnumerable<string> advertised) =>
         _state.SetClientFeatures(advertised);

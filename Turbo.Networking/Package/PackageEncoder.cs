@@ -5,37 +5,34 @@ using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Logging;
 using SuperSocket.ProtoBase;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Networking.Extensions;
-using Turbo.Primitives.Networking.Revisions;
+using Turbo.Primitives.Networking.Protocol;
 using Turbo.Primitives.Packets;
 using Turbo.Primitives.Plugins.Messages;
 
 namespace Turbo.Networking.Package;
 
 public sealed class PackageEncoder(
-    IRevisionManager revisionManager,
+    IPacketProtocol protocol,
     IExtensionPacketRegistry extensions,
     ComposerPayloadCache payloadCache,
     ILogger<PackageEncoder> logger,
     IPluginMessageDirectory? pluginMessages = null
 ) : IPackageEncoder<OutgoingPackage>
 {
-    private readonly IRevisionManager _revisionManager = revisionManager;
+    private readonly IPacketProtocol _protocol = protocol;
     private readonly IExtensionPacketRegistry _extensions = extensions;
     private readonly ComposerPayloadCache _payloadCache = payloadCache;
     private readonly ILogger<PackageEncoder> _logger = logger;
     private readonly IPluginMessageDirectory? _pluginMessages = pluginMessages;
 
-    // Each revision's feature serializers by composer type, built the first time a session with
-    // a feature is written to: a send then costs one lookup, and only for such a session.
-    private readonly ConditionalWeakTable<
-        IRevision,
-        FrozenDictionary<Type, FeatureSerializer[]>
-    > _featureSerializers = [];
+    // The protocol's feature serializers by composer type: a send to a session with a feature
+    // costs one lookup, and a session with none does not ask.
+    private readonly FrozenDictionary<Type, FeatureSerializer[]> _featureSerializers =
+        IndexFeatureSerializers(protocol);
 
     public int Encode(IBufferWriter<byte> writer, OutgoingPackage pack) =>
         Encode(writer, pack.Session, pack.Composer);
@@ -52,15 +49,10 @@ public sealed class PackageEncoder(
             if (session.Connection?.IsClosed ?? true)
                 return 0;
 
-            var revision = _revisionManager.GetRevision(session.RevisionId);
-
-            if (revision is null)
-                return 0;
-
             if (composer is PluginEnvelopeComposer envelope)
-                return EncodeEnvelope(writer, session, revision, envelope);
+                return EncodeEnvelope(writer, session, envelope);
 
-            var framed = Frame(session, revision, composer);
+            var framed = Frame(session, composer);
 
             if (framed.IsEmpty)
                 return 0;
@@ -91,11 +83,7 @@ public sealed class PackageEncoder(
     /// The composer framed (length, header, body) and not encrypted, or empty when it cannot be
     /// written (logged). The bytes may be shared: never write to them.
     /// </summary>
-    private ReadOnlyMemory<byte> Frame(
-        ISessionContext session,
-        IRevision revision,
-        IComposer composer
-    )
+    private ReadOnlyMemory<byte> Frame(ISessionContext session, IComposer composer)
     {
         // A plugin's packet a room sent is already written.
         if (composer is WrittenExtensionPacket written)
@@ -117,10 +105,10 @@ public sealed class PackageEncoder(
         var composerType = composer.GetType();
 
         // A layout for a feature this session's client named in its hello comes first, then
-        // core; the plugin overlay is only asked about a type the revision lacks.
+        // core; the plugin overlay is only asked about a type the protocol lacks.
         if (
-            !TryGetFeatureSerializer(session, revision, composerType, out var serializer)
-            && !revision.Serializers.TryGetValue(composerType, out serializer)
+            !TryGetFeatureSerializer(session, composerType, out var serializer)
+            && !_protocol.Serializers.TryGetValue(composerType, out serializer)
             && !_extensions.TryGetSerializer(composerType, out serializer!)
         )
         {
@@ -144,24 +132,18 @@ public sealed class PackageEncoder(
 
     /// <summary>
     /// The serializer of a protocol feature <paramref name="session"/>'s client named, when the
-    /// revision has one for <paramref name="composerType"/>. Of two features claiming one type,
+    /// protocol has one for <paramref name="composerType"/>. Of two features claiming one type,
     /// the name that sorts first (ordinal) writes it.
     /// </summary>
     private bool TryGetFeatureSerializer(
         ISessionContext session,
-        IRevision revision,
         Type composerType,
         [MaybeNullWhen(false)] out ISerializer serializer
     )
     {
         var features = session.ClientFeatures;
 
-        if (
-            features.Count > 0
-            && _featureSerializers
-                .GetValue(revision, static x => IndexFeatureSerializers(x))
-                .TryGetValue(composerType, out var candidates)
-        )
+        if (features.Count > 0 && _featureSerializers.TryGetValue(composerType, out var candidates))
         {
             foreach (var candidate in candidates)
             {
@@ -180,9 +162,9 @@ public sealed class PackageEncoder(
     }
 
     private static FrozenDictionary<Type, FeatureSerializer[]> IndexFeatureSerializers(
-        IRevision revision
+        IPacketProtocol protocol
     ) =>
-        revision
+        protocol
             .FeatureSerializers.SelectMany(feature =>
                 feature.Value.Select(x =>
                     (Type: x.Key, Entry: new FeatureSerializer(feature.Key, x.Value))
@@ -227,14 +209,13 @@ public sealed class PackageEncoder(
     private int EncodeEnvelope(
         IBufferWriter<byte> writer,
         ISessionContext session,
-        IRevision revision,
         PluginEnvelopeComposer envelope
     )
     {
         if (!TryGetHeader(session, envelope.Outer.Name, out var header))
             return 0;
 
-        var inner = Frame(session, revision, envelope.Inner);
+        var inner = Frame(session, envelope.Inner);
 
         if (inner.IsEmpty)
             return 0;

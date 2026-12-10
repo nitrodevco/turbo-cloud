@@ -37,6 +37,7 @@ using Turbo.PacketHandlers;
 using Turbo.Players;
 using Turbo.Plugins.Extensions;
 using Turbo.Primitives.Availability;
+using Turbo.Protocol.Extensions;
 using Turbo.Rooms;
 using Turbo.Runtime.AssemblyProcessing;
 using Turbo.Web;
@@ -137,6 +138,7 @@ internal class Program
 
         builder.Services.AddTurboLogging(builder);
         builder.Services.AddTurboNetworking(builder);
+        builder.Services.AddTurboProtocol();
         builder.Services.AddTurboPlugins(builder);
         builder.Services.AddTurboDatabaseContext(builder);
         builder.Services.AddTurboMovements(builder);

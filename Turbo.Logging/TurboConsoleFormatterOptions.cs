@@ -17,7 +17,7 @@ internal class TurboConsoleFormatterOptions : ConsoleFormatterOptions
 
     /// <summary>
     /// Trim category (namespace) to the last N segments.
-    /// e.g., 1 => "RevisionManager", 2 => "Revisions.RevisionManager". 0 disables trimming.
+    /// e.g., 1 => "NetworkManager", 2 => "Networking.NetworkManager". 0 disables trimming.
     /// </summary>
     public int TrimCategoryDepth { get; set; } = 1;
 

@@ -19,7 +19,7 @@ using Turbo.Networking.Session;
 using Turbo.Networking.Tcp;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Networking.Extensions;
-using Turbo.Primitives.Networking.Revisions;
+using Turbo.Primitives.Networking.Protocol;
 using Turbo.Primitives.Packets;
 using Turbo.Primitives.Plugins.Messages;
 
@@ -28,7 +28,7 @@ namespace Turbo.Networking;
 public sealed class NetworkManager(
     IOptions<NetworkingConfig> config,
     ISessionGateway sessionGateway,
-    IRevisionManager revisionManager,
+    IPacketProtocol protocol,
     IExtensionPacketRegistry extensions,
     MessageSystem messageSystem,
     ILoggerFactory loggerFactory,
@@ -38,7 +38,6 @@ public sealed class NetworkManager(
 {
     private readonly NetworkingConfig _config = config.Value;
     private readonly ISessionGateway _sessionGateway = sessionGateway;
-    private readonly IRevisionManager _revisionManager = revisionManager;
     private readonly MessageSystem _messageSystem = messageSystem;
     private readonly ILoggerFactory _loggerFactory = loggerFactory;
     private readonly IGrainFactory _grainFactory = grainFactory;
@@ -52,13 +51,13 @@ public sealed class NetworkManager(
         loggerFactory.CreateLogger<ClientPacketDecoder>()
     );
     private readonly PackageHandler _packageHandler = new(
-        revisionManager,
+        protocol,
         extensions,
         messageSystem,
         loggerFactory.CreateLogger<PackageHandler>()
     );
     private readonly PackageEncoder _packageEncoder = new(
-        revisionManager,
+        protocol,
         extensions,
         new ComposerPayloadCache(),
         loggerFactory.CreateLogger<PackageEncoder>(),
@@ -190,7 +189,6 @@ public sealed class NetworkManager(
     private void ConfigureCommonServices(IServiceCollection services)
     {
         services.AddSingleton(_sessionGateway);
-        services.AddSingleton(_revisionManager);
         services.AddSingleton(_messageSystem);
         services.AddSingleton(_loggerFactory);
         services.AddSingleton(_grainFactory);

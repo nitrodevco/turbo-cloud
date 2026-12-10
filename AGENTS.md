@@ -33,7 +33,7 @@ Before editing, read the page for what you touch:
 | Logic two or more packet handlers share | `docs/rules/handlers.md` |
 | Hand items, vending, asset discovery or jobs, themes, AI continuations, a panel job, sealed secret or GitHub download | `docs/rules/host-features.md` |
 | A test (`Turbo.Tests/**`) | `docs/rules/testing.md` |
-| Revision parsers and serializers (`Turbo.Revisions/**`) | the packet addition checklist in `Turbo.Revisions/README.md` |
+| Packet parsers and serializers (`Turbo.Protocol/**`) | the packet addition checklist in `Turbo.Protocol/README.md` |
 | A feature with a page of its own (groups, permissions, Builders Club, settings...) | that page, listed in `docs/documentation.md` |
 
 Read only the pages for what you touch, once per session. Before finishing any change, go through
@@ -79,9 +79,9 @@ The short form of `docs/rules/types-and-constants.md`:
 - Preserve cancellation and async flow where it already exists.
 - Handle failure paths explicitly; do not ship happy-path-only changes.
 - Avoid dead code, unused allocations, and broad catch blocks that hide errors (see *Grains*).
-- For revision compatibility work, prefer restoring/adding missing incoming message contracts in `Turbo.Primitives/Messages/Incoming/**` before mutating serializer/composer payload behavior.
+- For protocol compatibility work, prefer restoring/adding missing incoming message contracts in `Turbo.Primitives/Messages/Incoming/**` before mutating serializer/composer payload behavior.
 - Do not alter serializer/composer behavior by replacing real payload writes with placeholder constants (for example, unconditional `WriteInteger(0)`) unless explicitly requested.
-- If work references `Revision<id>` parsers/serializers, edit `Turbo.Revisions/Revision<id>/**` in `turbo-cloud`.
+- Packet parsers, serializers and header ids are in `Turbo.Protocol/**`; the server speaks that one protocol.
 
 ## Grains
 The short form of `docs/rules/grains.md`. The runtime patterns (parallel grain calls, batched
