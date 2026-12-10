@@ -2,6 +2,10 @@
 
 - [Introduction](#introduction)
 - [The manifest](#the-manifest)
+- [Setting it up](#setting-it-up)
+    - [The hotel](#the-hotel)
+    - [The client](#the-client)
+    - [Trying it](#trying-it)
 - [Rotating the ids](#rotating-the-ids)
     - [1. Rotate](#1-rotate)
     - [2. Build the client](#2-build-the-client)
@@ -9,6 +13,7 @@
 - [Settings](#settings)
 - [The routes](#the-routes)
 - [Things to know](#things-to-know)
+- [Updating a hotel to this](#updating-a-hotel-to-this)
 
 ## Introduction
 
@@ -42,6 +47,69 @@ can send anything else.
   `Pending` row until a client built with them is live.
 - Plugins' packets are not in it. The host gives each a header from a space no core packet uses
   and tells clients at runtime (`docs/plugin-packets.md`), so a rotation never touches a plugin.
+
+## Setting it up
+
+Done once. Until it is, the hotel speaks the default ids and any stock client connects; nothing
+has to be set up for a hotel that never rotates.
+
+### The hotel
+
+1. **Make a build token**: a long random value, for example `openssl rand -hex 32`. Save it on the
+   panel under **Server → Packet ids → Build token** (or as `Turbo:ClientUpdate:BuildToken`). It
+   is never shown again; keep a copy for the client's host.
+2. **Make sure the client's build can reach the admin API**: the two build routes are on the same
+   host and port as the panel's API (`/api/client-build/...`). If that is behind a firewall, let
+   the build host through to those two paths; they accept nothing but the build token.
+3. **Optional, the deploy address**: if the client's host has a deploy hook (an address that
+   builds and publishes the site when called), save it under **Deploy address**
+   (`Turbo:ClientUpdate:DeployUrl`). Set `Turbo:ClientUpdate:DeployMethod` to `POST` on the
+   Settings page if the hook wants that. Without it you start the client's build yourself.
+4. **Optional, the warning**: `Turbo:ClientUpdate:ReloadNoticeSeconds` (30) and the hotel text
+   `hotel.client_update.notice`.
+
+### The client
+
+In the environment of wherever the client (nitro-next) is built, or the `.env` at its repository
+root:
+
+```ini
+TURBO_MANIFEST_URL=https://admin.example.com/api/client-build/manifest
+TURBO_BUILD_TOKEN=<the build token>
+```
+
+Then pick how the hotel learns that the build is live:
+
+| How the client is published | What to set |
+| --- | --- |
+| The build's output is served the moment the build ends (the web root is `packages/nitro-react/dist`, or the host swaps it in within a few seconds) | Nothing more: the build reports back itself |
+| The output is copied, uploaded or released some time after the build (a release folder swapped in later, a CDN upload, a container image) | `TURBO_BUILD_REPORT=off`, and `yarn packets:activate` as the **last** step of the deploy script, after the new files are being served |
+| The client is built somewhere that cannot reach the hotel | Leave both keys out, copy the manifest into `packages/nitro-packets/packet-manifest.json` by hand before building (the `curl` under [2. Build the client](#2-build-the-client)), and press **Activate** on the panel once it is published |
+
+Neither key may be given a `VITE_` name: Vite puts those in the files a browser downloads. With the
+names above, only the ids and the revision are in the output.
+
+The page the client is served from must not be cached past a reload (`index.html` with
+`Cache-Control: no-cache`; the hashed files under `assets/` may be cached for ever). A player's
+client reloads when the ids change, and a cached page would bring the old build back.
+
+If players reach the client with an `sso` ticket in the address, a reload sends the same ticket
+again. Either issue tickets that survive a reload, or serve the client from a page that writes a
+fresh ticket each time it is loaded.
+
+### Trying it
+
+1. Build and publish the client once with the two keys set. Nothing is pending, so it is given the
+   current ids and the hotel answers its report with "nothing to do". The log line
+   `Packet ids of revision ..., from the hotel` shows the fetch worked.
+2. On the panel, **Rotate ids**. The page shows the waiting revision.
+3. **Start the client build** (or start it yourself). When it reports back, the page shows the
+   countdown; everyone online gets the alert, is disconnected, and comes back on the new build.
+4. The command log has each step as `client ...`.
+
+If the build fails with `the hotel answered 401`, the token in the client's environment is not the
+one saved on the panel. If it fails with `has no id for ... packet(s) this client has`, the server
+and the client are of different versions: update whichever is behind.
 
 ## Rotating the ids
 
@@ -139,3 +207,26 @@ The build token opens the two `/api/client-build` routes and nothing else. Keep 
   hotel that has rotated, it is drawn at random.
 - To go back to the default ids, delete both rows of `packet_manifests` while the server is
   stopped and publish a client built with its own default manifest.
+
+## Updating a hotel to this
+
+What a hotel that ran an earlier version has to do, once:
+
+- **Update the server and the client together.** The server's own extension packets moved from
+  30000-30012 to 19900-19912, and the client's hello now names the manifest's revision. An old
+  client against a new server loses the Turbo extensions; build and publish the new client with the
+  server update.
+- **Apply the migration** that adds `packet_manifests`: at startup when `Turbo:Database:Migrate` says so, otherwise with `Turbo.Main migrate`.
+- **Update every plugin that registers packets.** A plugin no longer gives a packet a header: it
+  registers it under `<plugin key>.<name>` and the host assigns the header (`docs/plugin-packets.md`,
+  and the changelog entry of 2026-12-10). Its client module uses the same names
+  (`api.packets.registerParser('myplugin.state', ...)`).
+- **The bug report and client errors plugins** must register their packets as `bugreport.request`
+  (server to client), `bugreport.capture` and `clienterrors.report` (client to server): those are
+  the names the client claims. Until they do, `:bugreport` gets no capture and no client errors
+  arrive.
+- **Clients must be granted `client.messages`** to use any plugin packet: the server tells a client
+  the headers of plugins' packets through it. The stock client asks for it; a hotel that set
+  `turbo.extensions.disabled` in the client's configuration gets no plugin packets.
+- **Anything that named a packet by number** (a script, a proxy rule, a custom client) has to read
+  the manifest instead: `GET /api/client-build/manifest` with the build token.
