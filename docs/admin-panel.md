@@ -1409,7 +1409,7 @@ passkey; they add more while signed in instead.
 | `admin.settings.view` | The Settings page: every server setting, where its value comes from and what waits on a restart. Secrets are never shown. |
 | `admin.database.backup` | The Database page: building a backup of the tables chosen, downloading it as SQL and deleting it from the server. A backup holds everything in its tables, so no wildcard grants it. |
 | `settings.manage` | Changing settings on that page: overriding appsettings.json, replacing a secret, putting a setting back (see `docs/settings.md`). |
-| `admin.content.view` | The Content page: achievements, badges, the navigator's categories, room models, groups, pets and bots. |
+| `admin.content.view` | The Content page: achievements, badges, the navigator's categories, room models, groups and bots; and a pet type's palettes and lines in the Library's Pets tab. |
 | `content.manage` | Changing the content on that page: publishing achievements, pinning badges' rarity, giving or taking them (with `command.givebadge` or `command.takebadge` as well, as `:givebadge` and `:takebadge` need, each in the command log), and the rest of its tabs. |
 | `navigator.public.manage` | With `content.manage`: changing the navigator's Public tab (its categories and the rooms in them) on the Content page. |
 | `admin.plugins.view` | The Plugins page: each plugin's manifest, whether it loaded and why not, and the capabilities, packet headers and migrations it added. |
@@ -1539,9 +1539,14 @@ The **Content** page is the game's content, each change made at once and on reco
   staff remove an abusive group whatever a hotel has set for its players. Below, the badge parts and colours group badges are built from: added under the next id of
   their kind (ids are written into badge codes, so they are never reused), their files or hex
   changed, and read again by the group directory at once.
-- **Pets**: each pet type's palettes (the body the info stand names, the rarity breeding weighs,
-  whether the catalogue sells it) and the lines each type says, or every type without lines of its
-  own. A change reloads the pet providers, so pets in rooms use it at once.
+- **Pets** are not a tab here: they are edited in **Gamedata > Library > Pets**, where a pet type
+  opens from the list of pet bundles as a furniture does. Its popup has the type's palettes (the
+  body the info stand names, the rarity breeding weighs, whether the catalogue sells it), the
+  lines it says (and the ones every type without lines of its own says), and its bundle. A type
+  with palettes or lines and no bundle is listed over the bundles. The routes are still
+  `/api/content/pets`, so seeing them takes `admin.content.view` and changing them
+  `content.manage`; staff with the library alone see the bundle only. A change reloads the pet
+  providers, so pets in rooms use it at once.
 - **Bots**: found by name, owner, bot or room id. A bot standing in a room is set as its owner's
   skills could (name, motto, look, lines, roaming, dance; held to `Turbo:Bots`' lengths, not
   word-filtered) through its room grain (`StaffUpdateBotAsync`), so the room sees it, or taken back
