@@ -1,7 +1,7 @@
 ---
 title: "Plugin packets are registered by name; the host gives the headers"
 date: 2026-12-10
-pr: turbo-cloud@279cacb
+pr: turbo-cloud@11f5ae9
 breaks: yes
 who: "plugins that call IExtensionPacketRegistry.RegisterParser or RegisterSerializer, and their client modules' api.packets calls. Plugins that only use named messages ([PluginMessage]) are not affected."
 ---
