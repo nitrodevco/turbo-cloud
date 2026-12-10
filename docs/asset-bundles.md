@@ -126,7 +126,8 @@ A sync (`Turbo.Gamedata/Assets`):
      `hh_pets` and `hh_human_fx`, which are drawn from elsewhere, as nitro-studio skips them.
    - **Room libraries**, the six the client converts of its own (`GordonFileUrl`, `<Name>.swf`), at
      the client revision; a generic library, named as its file.
-   - **Badges** (`BadgeFileUrl`): each code Habbo's external texts name (`badge_name_<code>` or
+   - **Badges** (`BadgeFileUrl`), except the achievements' Canadian copies (`ACH_<name>_HHCA`),
+     which are never listed or downloaded: each code Habbo's external texts name (`badge_name_<code>` or
      `<code>_badge_name`), each the hotel has, and an achievement's levels no text names: for each
      `ACH_` badge, the levels above its highest are asked for until two in a row are missing (fifty at
      most), as nitro-studio finds them.

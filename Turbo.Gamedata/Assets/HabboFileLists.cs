@@ -47,7 +47,8 @@ internal static partial class HabboFileLists
 
     /// <summary>
     /// The badge codes Habbo's texts name (<c>badge_name_&lt;code&gt;</c>, or <c>&lt;code&gt;_badge_name</c>),
-    /// as nitro-studio reads them.
+    /// as nitro-studio reads them. An achievement's Canadian copy (<c>ACH_..._HHCA</c>) is left
+    /// out: the hotel does not take those.
     /// </summary>
     public static SortedSet<string> TextedBadges(byte[] externalTexts)
     {
@@ -62,19 +63,26 @@ internal static partial class HabboFileLists
 
             var code = (match.Groups[1].Success ? match.Groups[1] : match.Groups[2]).Value.Trim();
 
-            if (code.Length > 0)
+            if (code.Length > 0 && !IsCanadianAchievement(code))
                 codes.Add(code);
         }
 
         return codes;
     }
 
+    private const string ACHIEVEMENT_PREFIX = "ACH_";
+
+    /// <summary>An achievement badge of Habbo's Canadian hotel: <c>ACH_&lt;name&gt;_HHCA</c>.</summary>
+    public static bool IsCanadianAchievement(string code) =>
+        code.StartsWith(ACHIEVEMENT_PREFIX, StringComparison.Ordinal)
+        && code.EndsWith("_HHCA", StringComparison.Ordinal);
+
     /// <summary>An achievement badge's code split into its base and level (<c>ACH_Login12</c>: <c>ACH_Login</c>, 12).</summary>
     public static (string Base, int Level)? AchievementLevel(string code)
     {
         if (
-            !code.StartsWith("ACH_", StringComparison.Ordinal)
-            || code.EndsWith("_HHCA", StringComparison.Ordinal)
+            !code.StartsWith(ACHIEVEMENT_PREFIX, StringComparison.Ordinal)
+            || IsCanadianAchievement(code)
         )
             return null;
 
