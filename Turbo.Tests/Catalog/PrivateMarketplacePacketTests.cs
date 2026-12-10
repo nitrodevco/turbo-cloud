@@ -201,6 +201,49 @@ public sealed class PrivateMarketplacePacketTests
         reply.PopBoolean().Should().BeFalse();
     }
 
+    /// <summary>
+    /// Build 128's "Recall all" on "My private offers": an empty packet, answered under the take
+    /// back's header with every offer taken back, and a success also when there was none, which
+    /// releases the client's "all" lock without an alert.
+    /// </summary>
+    [Theory]
+    [InlineData(new int[0])]
+    [InlineData(new[] { 33, 34 })]
+    public async Task Recall_all_answers_for_every_private_offer_taken_back(int[] taken)
+    {
+        PacketHarness.Incoming("CancelAllPrivateMarketplaceOffersMessageEvent").Should().Be(7745);
+        PacketHarness.Parse(7745, []).Should().BeOfType<CancelAllPrivateMarketplaceOffersMessage>();
+
+        var harness = new PacketHarness();
+
+        harness.Resolver.Overrides[typeof(IMarketplaceService)] =
+            harness.Fakes.Create<IMarketplaceService>();
+        harness.Fakes.Handlers[nameof(IMarketplaceService.CancelAllPrivateOffersAsync)] = _ =>
+            Task.FromResult(ImmutableArray.Create(taken));
+
+        var reply = (await harness.SendAsync(7745, [], SELLER)).Should().ContainSingle().Subject;
+
+        harness
+            .Fakes.Log.Of(nameof(IMarketplaceService.CancelAllPrivateOffersAsync))
+            .Should()
+            .ContainSingle()
+            .Which.Args[0]
+            .Should()
+            .Be(new PlayerId(SELLER));
+        harness
+            .Fakes.Log.Of(nameof(IMarketplaceService.CancelAllOffersAsync))
+            .Should()
+            .BeEmpty("the public offers stay");
+        reply.Header.Should().Be(7744);
+        reply.PopInt().Should().Be(taken.Length);
+
+        foreach (var offerId in taken)
+            reply.PopInt().Should().Be(offerId);
+
+        reply.PopBoolean().Should().BeTrue();
+        reply.End.Should().BeTrue();
+    }
+
     private static MarketplacePrivateOfferSnapshot Private(int offerId) =>
         new()
         {

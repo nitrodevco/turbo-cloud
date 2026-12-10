@@ -39,8 +39,88 @@ public sealed class WiredVariableFxLookTests
     {
         var fx = _room.AddBox<WiredAddonVariableFxHealthPoints>(BOX, 0, 0, "wf_xtra_varfx_hp");
 
-        // The official server's fresh box (wired matrix addon.1200.R1) with the look under test.
-        int[] intParams =
+        var intParams = BoxWithLook(style, color, width, renderer);
+
+        (await _room.SaveAsync<UpdateAddonMessage>(BOX, intParams: intParams)).Should().BeTrue();
+        await fx.LoadWiredAsync(Ct);
+
+        var config = fx.BuildConfig();
+
+        (config.ColorId, config.WidthId, config.RendererId)
+            .Should()
+            .Be((sentColor, sentWidth, sentRenderer));
+    }
+
+    // The Christmas styles client build 116 added to the style table (VariableFxPreviewStyles):
+    // one that is not in ours is sent as the category's first style.
+    [Theory]
+    [InlineData(typeof(WiredAddonVariableFxBossBar), 2, 100, "xmas26.snowman", "#3C5B92", "true")]
+    [InlineData(typeof(WiredAddonVariableFxStatusBar), 22, 2, "xmas26.tree", "#368349", "false")]
+    [InlineData(
+        typeof(WiredAddonVariableFxStatusBar),
+        23,
+        2,
+        "xmas26.snowball",
+        "#acdafa",
+        "false"
+    )]
+    public async Task A_christmas_style_is_sent_as_itself(
+        Type box,
+        int style,
+        int renderer,
+        string icon,
+        string color,
+        string metallic
+    )
+    {
+        FurnitureWiredVariableFxLogic fx =
+            box == typeof(WiredAddonVariableFxBossBar)
+                ? _room.AddBox<WiredAddonVariableFxBossBar>(BOX, 0, 0, "wf_xtra_varfx_boss")
+                : _room.AddBox<WiredAddonVariableFxStatusBar>(BOX, 0, 0, "wf_xtra_varfx_status");
+
+        (
+            await _room.SaveAsync<UpdateAddonMessage>(
+                BOX,
+                intParams: BoxWithLook(style, -1, -1, renderer)
+            )
+        )
+            .Should()
+            .BeTrue();
+        await fx.LoadWiredAsync(Ct);
+
+        var config = fx.BuildConfig();
+
+        (config.StyleId, config.ColorId, config.RendererId).Should().Be((style, -1, renderer));
+        config.Extra.Should().Contain("icon", icon);
+        config.Extra.Should().Contain("color", color);
+        config.Extra.Should().Contain("metallic", metallic);
+    }
+
+    // Each campaign of the client's icon picker, and an icon it does not have.
+    [Theory]
+    [InlineData("ranch.corn", true)]
+    [InlineData("xmas26.ticket_green", true)]
+    [InlineData("xmas26.nothing", false)]
+    public async Task A_number_display_is_sent_with_an_icon_the_client_has(string icon, bool sent)
+    {
+        var fx = _room.AddBox<WiredAddonVariableFxNumberDisplay>(BOX, 0, 0, "wf_xtra_varfx_number");
+
+        (
+            await _room.SaveAsync<UpdateAddonMessage>(
+                BOX,
+                intParams: BoxWithLook(0, 1, -1, 201),
+                stringParam: icon
+            )
+        )
+            .Should()
+            .BeTrue();
+        await fx.LoadWiredAsync(Ct);
+
+        fx.BuildConfig().Extra.GetValueOrDefault("icon").Should().Be(sent ? icon : null);
+    }
+
+    /// <summary>The official server's fresh box (wired matrix addon.1200.R1) with the look under test.</summary>
+    private static int[] BoxWithLook(int style, int color, int width, int renderer) =>
         [
             1,
             2,
@@ -66,14 +146,4 @@ public sealed class WiredVariableFxLookTests
             0,
             0,
         ];
-
-        (await _room.SaveAsync<UpdateAddonMessage>(BOX, intParams: intParams)).Should().BeTrue();
-        await fx.LoadWiredAsync(Ct);
-
-        var config = fx.BuildConfig();
-
-        (config.ColorId, config.WidthId, config.RendererId)
-            .Should()
-            .Be((sentColor, sentWidth, sentRenderer));
-    }
 }

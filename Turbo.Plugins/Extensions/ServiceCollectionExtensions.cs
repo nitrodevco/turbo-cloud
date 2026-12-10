@@ -15,6 +15,7 @@ using Turbo.Plugins.Configuration;
 using Turbo.Plugins.Data;
 using Turbo.Plugins.Sources;
 using Turbo.Primitives.Plugins;
+using Turbo.Runtime.GitHub;
 
 namespace Turbo.Plugins.Extensions;
 
@@ -56,9 +57,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IClientExtensionReports, ClientExtensionReports>();
         services.AddSingleton<PluginJobs>();
         services.AddSingleton<PluginSecrets>();
-        services.AddSingleton(sp => new GitHubReleases(
+        services.AddHostedService(sp => sp.GetRequiredService<PluginJobs>());
+        services.AddSingleton(sp => new GitHubClient(
             new HttpClient { Timeout = TimeSpan.FromMinutes(2) },
-            sp.GetRequiredService<IOptions<PluginConfig>>()
+            sp.GetRequiredService<IOptions<PluginConfig>>().Value.GitHubApiUrl
         ));
         services.AddSingleton<PluginSources>();
         services.AddSingleton<IPluginSources>(sp => sp.GetRequiredService<PluginSources>());

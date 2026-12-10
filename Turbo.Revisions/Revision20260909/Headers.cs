@@ -44,6 +44,7 @@ internal static class MessageEvent
     public const int CallForHelpFromPhotoMessageEvent = 2359;
     public const int CallForHelpFromSelfieMessageEvent = 2769;
     public const int CancelAllMarketplaceOffersMessageEvent = 2578;
+    public const int CancelAllPrivateMarketplaceOffersMessageEvent = 7745;
     public const int CancelEventMessageEvent = 1428;
     public const int CancelMarketplaceOfferMessageEvent = 1884;
     public const int CancelPetBreedingMessageEvent = 1409;

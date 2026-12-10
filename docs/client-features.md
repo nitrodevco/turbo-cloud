@@ -112,22 +112,25 @@ extra data section; a preset stored before it existed reads with it off, so noth
 
 ## pet_inventory_locations
 
-The pets tab also lists the player's pets standing in rooms, each with its room. Build 116 reads
-every pet through one parser (`PetData`), so the feature changes all four packets that carry one:
+The pets tab also lists the player's pets standing in rooms, each with its room. The client reads
+every pet through one parser (`PetData`), so the feature changes the three packets whose pet it
+reads with its location:
 
 | Composer | Without the feature | With it |
 | --- | --- | --- |
 | `PetInventoryEventMessageComposer` | `int totalFragments`, `int fragment`, `int count`, then each pet in the inventory | the same, the pets in rooms among them |
 | `PetAddedToInventoryEventMessageComposer` | pet, `bool openInventory` | pet with its location, `bool openInventory` |
 | `PetReceivedMessageComposer` | `bool boughtAsGift`, pet | `bool boughtAsGift`, pet with its location |
-| `PetRespectNotificationEventMessageComposer` | `int respect`, `int petOwnerId`, pet | the same, pet with its location |
 
 A pet is `int id`, `string name`, `int typeId`, `int paletteId`, `string color`, `int breedId`,
 `int partCount`, `partCount` times (`int`, `int`, `int`), `int level`, `int rarityLevel`. Its
 location follows the rarity level: `int roomId`, `-1` for a pet in the inventory, and only for a
 room `string roomName`, `string roomDescription` (`PetDataSerializer.SerializeWithLocation`). A
-pet joining the inventory or just bought is always `-1`; a respected pet names the room it was
-respected in (`PetRespectNotificationEventMessageComposer.Room`).
+pet joining the inventory or just bought is always `-1`.
+
+`PetRespectNotificationEventMessageComposer` (`int respect`, `int petOwnerId`, pet) writes the pet
+without its location for every client. Build 116 read a location there too; build 128 reads that
+packet's `PetData` with `includesRoom: false`, and the port follows build 128.
 
 `GetPetInventoryMessageHandler` asks the inventory for the list with locations
 (`IInventoryGrain.SendPetInventoryWithLocationsAsync`) only for a session with the feature. The
@@ -274,6 +277,7 @@ newer-client packets:
 | 7743 | out | `PrivateMarketplaceBuyResultMessageComposer` | `int result` (1 bought, 2 gone, 4 short of credits), `int offerId` |
 | 7744 | in | `CancelPrivateMarketplaceOfferMessage` | `int offerId` |
 | 7744 | out | `PrivateMarketplaceCancelResultMessageComposer` | `int count`, `count` times `int offerId`, `bool success` |
+| 7745 | in | `CancelAllPrivateMarketplaceOffersMessage` (build 128) | none; answered with 7744 |
 | 7750 | in | `TurnToMessage` | `int x`, `int y` |
 
 - **Retirement** deletes a pet in the inventory for good (`IInventoryGrain.RetirePetAsync`, cause
@@ -307,12 +311,16 @@ newer-client packets:
   what a public posting requires, and a recipient who is one of the seller's friends and not the
   seller, else result 7. It is kept in `marketplace_offers` with its `recipient_player_id` and stays
   out of everything public: the search, the item stats and the averages (a sale between friends
-  is at any price), the next cheapest offer of a lost purchase, the seller's public lists, recall
-  all and clear history. It does not expire, because the client offers no take back for an
-  expired one: it is open until its recipient buys it (`BuyPrivateOfferAsync`, as a public
+  is at any price), the next cheapest offer of a lost purchase, the seller's public lists, the
+  public recall all and clear history. It does not expire, because the client offers no take back
+  for an expired one: it is open until its recipient buys it (`BuyPrivateOfferAsync`, as a public
   purchase, at its price in credits) or its seller takes it back (`CancelOfferAsync`, as a public
-  one; the answer names the one offer). A sale's revenue waits with the public ones and is paid
-  out by the earnings vault. The lists (`GetPrivateOffersAsync`, newest first, at most
+  one; the answer names the one offer). Build 128's "Recall all" on "My private offers" (7745)
+  takes back every open private offer of the seller's, those past the list's limit included
+  (`CancelAllPrivateOffersAsync`, as the public recall all does the public ones); the answer
+  names each offer taken back and succeeds also when there was none, and the client then asks
+  for the list again. A sale's revenue waits with the public ones and is paid out by the
+  earnings vault. The lists (`GetPrivateOffersAsync`, newest first, at most
   `OfferListLimit`): made to the player and open (7741), made by them, open and sold (7742).
   The private offer list is, per offer, `int recipientId`, `int sellerId`, then the public row
   without its offer count; its parser reads types 1 to 4 only. The client builds the two pages

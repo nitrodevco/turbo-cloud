@@ -22,6 +22,7 @@ using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Plugins;
 using Turbo.Runtime.AssemblyProcessing;
+using Turbo.Runtime.GitHub;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -718,7 +719,7 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
                 NullLogger<PluginJobs>.Instance
             ),
             new PluginSecrets(options, NullLogger<PluginSecrets>.Instance),
-            new GitHubReleases(new HttpClient(new NoGitHub()), options),
+            new GitHubClient(new HttpClient(new NoGitHub()), options.Value.GitHubApiUrl),
             options,
             TimeProvider.System,
             NullLogger<PluginSources>.Instance

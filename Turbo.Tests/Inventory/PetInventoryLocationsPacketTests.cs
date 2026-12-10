@@ -18,10 +18,11 @@ namespace Turbo.Tests.Inventory;
 
 /// <summary>
 /// Client build 116's <c>PetData</c> ends with where the pet is: the id of its room, -1 for the
-/// inventory, and only for a room its name and description. One parser reads it in four
-/// packets, so a client naming <c>pet_inventory_locations</c> is written all four that way and
-/// any other client exactly what it was written before. The same build asks for a pet's
-/// retirement and a new name in packets of its own.
+/// inventory, and only for a room its name and description. One parser reads it in three
+/// packets, so a client naming <c>pet_inventory_locations</c> is written those three that way and
+/// any other client exactly what it was written before; build 128 reads the respect
+/// notification's pet without it, so every client is written that one plain. The same build asks
+/// for a pet's retirement and a new name in packets of its own.
 /// </summary>
 public sealed class PetInventoryLocationsPacketTests
 {
@@ -147,14 +148,13 @@ public sealed class PetInventoryLocationsPacketTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void A_respected_pet_ends_with_its_room_only_for_the_feature(bool feature)
+    public void A_respected_pet_is_written_without_its_room_for_every_client(bool feature)
     {
         var composer = new PetRespectNotificationEventMessageComposer
         {
             Respect = 3,
             PetOwnerId = PLAYER,
             Pet = Pet(PLACED, ROOM),
-            Room = Garden,
         };
         var packet = Read(
             Write(Serializer<PetRespectNotificationEventMessageComposer>(feature), composer)
@@ -163,19 +163,13 @@ public sealed class PetInventoryLocationsPacketTests
         packet.PopInt().Should().Be(3);
         packet.PopInt().Should().Be(PLAYER);
         ReadPet(packet).Should().Be(PLACED);
-
-        if (feature)
-        {
-            packet.PopInt().Should().Be(ROOM);
-            packet.PopString().Should().Be("Garden");
-            packet.PopString().Should().Be("Where Luna lives");
-        }
-
-        packet.End.Should().BeTrue();
+        packet
+            .End.Should()
+            .BeTrue("build 128 reads this pet with includesRoom: false, also with the feature");
     }
 
     [Fact]
-    public void The_feature_changes_the_four_packets_that_carry_a_pet_and_no_other()
+    public void The_feature_changes_the_three_packets_whose_pet_has_its_room_and_no_other()
     {
         PacketHarness
             .Revision.FeatureSerializers[ClientFeatures.PET_INVENTORY_LOCATIONS]
@@ -184,7 +178,6 @@ public sealed class PetInventoryLocationsPacketTests
                 typeof(PetInventoryEventMessageComposer),
                 typeof(PetAddedToInventoryEventMessageComposer),
                 typeof(PetReceivedMessageComposer),
-                typeof(PetRespectNotificationEventMessageComposer),
             ]);
 
         foreach (
@@ -345,7 +338,18 @@ public sealed class PetInventoryLocationsPacketTests
             Rooms = pets.Any(x => x.RoomId is not null) ? [Garden] : [],
         };
 
-    private static ISerializer Serializer<T>(bool feature) => feature ? Feature<T>() : Plain<T>();
+    /// <summary>
+    /// The serializer a session is written <typeparamref name="T"/> with, as
+    /// <c>PackageEncoder</c> picks it: with the feature, the feature's layout when the revision
+    /// registers one, else the plain one.
+    /// </summary>
+    private static ISerializer Serializer<T>(bool feature) =>
+        feature
+        && PacketHarness
+            .Revision.FeatureSerializers[ClientFeatures.PET_INVENTORY_LOCATIONS]
+            .TryGetValue(typeof(T), out var layout)
+            ? layout
+            : Plain<T>();
 
     private static ISerializer Plain<T>() => PacketHarness.Revision.Serializers[typeof(T)];
 

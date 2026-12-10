@@ -273,6 +273,18 @@ internal sealed partial class ContentEndpoints(
             )
         );
         group.MapPost("/chat-styles/import", ImportChatStylesAsync);
+        // What taking in the client's styles would do: the Sync & publish page's From Habbo tab.
+        group.MapGet("/chat-styles/import-client", async (CancellationToken ct) =>
+        {
+            try
+            {
+                return Results.Ok(await chatStyles.PreviewClientAsync(ct).ConfigureAwait(false));
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+            {
+                return AdminResults.Error(StatusCodes.Status409Conflict, ex.Message);
+            }
+        });
         group.MapPost(
             "/chat-styles/import-client",
             (HttpContext http, CancellationToken ct, bool replace = false) =>

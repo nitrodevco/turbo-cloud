@@ -15,6 +15,7 @@ using Turbo.Plugins.Data;
 using Turbo.Plugins.Sources;
 using Turbo.Primitives.Plugins;
 using Turbo.Runtime.AssemblyProcessing;
+using Turbo.Runtime.GitHub;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -289,7 +290,7 @@ public sealed class PluginSourcesTests : IDisposable
     [InlineData("Diddyy", null)]
     public void A_repository_is_read_from_its_url_or_owner_and_name(string input, string? expected)
     {
-        GitHubReleases.ParseRepository(input).Should().Be(expected);
+        GitHubClient.ParseRepository(input).Should().Be(expected);
     }
 
     private void Build()
@@ -322,7 +323,7 @@ public sealed class PluginSourcesTests : IDisposable
                 NullLogger<PluginJobs>.Instance
             ),
             new PluginSecrets(options, NullLogger<PluginSecrets>.Instance),
-            new GitHubReleases(new HttpClient(_github), options),
+            new GitHubClient(new HttpClient(_github), options.Value.GitHubApiUrl),
             options,
             TimeProvider.System,
             NullLogger<PluginSources>.Instance

@@ -24,7 +24,8 @@ configuration (its external variables). Habbo's releases are checked for updates
 without losing the hotel's own changes. Every change is recorded and can be rolled back.
 
 It lives in `Turbo.Gamedata`, with its admin API in `Turbo.Admin/Api/GamedataEndpoints.cs` and its
-page under **Gamedata & assets** in the panel, beside the asset bundles (`docs/asset-bundles.md`).
+pages under **Gamedata** in the panel's menu (Sync & publish, Library, Texts & variables), beside the
+asset bundles (`docs/asset-bundles.md`).
 
 The page's **Furniture** tab lists every floor and wall definition with its tags
 (`FurnitureStatusIndex`): `hotel-own` (Habbo's newest release has no such item), `habbo-update`
@@ -60,7 +61,7 @@ entry is shown by ID. Sync assets after a client release and import its texts to
 catalogue. The catalogue and its PNG previews read local data only. A missing or unreadable
 template explains what needs syncing; a temporary read failure keeps the last readable catalogue.
 The avatar template is built from a downloaded client release: download and build that release
-on Habbo updates first if the hotel does not yet have it.
+on Sync & publish (its **Sources** tab) first if the hotel does not yet have it.
 
 The furniture filter **vending needs items** (`vending-config-missing`) lists floor definitions
 running `vending_machine` whose default data has no valid positive hand-item list. Open Behaviour
@@ -115,9 +116,13 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
 - **Habbo's hashes.** Each check first reads `www.habbo.<HabboDomain>/gamedata/hashes` (the same
   shape as the hotel's own, without the figure and effect maps the hotel builds itself), and each
   version it keeps of the furniture data, product data, texts, variables and figure data
-  (`figurepartlist`) holds the hash Habbo listed it under (`habbo_hash`). The Sources tab of Habbo
-  updates shows each hash and whether it changed since the hotel last took that file in. A check
-  goes on without them when the list can't be read.
+  (`figurepartlist`) holds the hash Habbo listed it under (`habbo_hash`). The Sources tab of Sync &
+  publish shows each hash and whether the hotel took that version in. A version not taken in is a
+  **new hash** only while something in it waits on the From Habbo tab; one that changed nothing
+  the hotel would take is **nothing new**. Each check that finds a file changed keeps a new
+  version, and the variables change often in keys the hotel owns or changed itself (never
+  offered, so never taken in), so without that their row would always say new. A check goes on
+  without the hashes when the list can't be read.
 - **The definitions are the source.** `furniture_definitions` holds every furnidata field. Some
   are the columns the server already used (`xdim` is `width`, `canstandon` is `can_walk`,
   `height` is `stack_height`, `specialtype` is `category`). The rest are columns only the client's

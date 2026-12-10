@@ -919,6 +919,11 @@ public class Revision20260909 : IRevision
                 MessageEvent.CancelPrivateMarketplaceOfferMessageEvent,
                 new CancelPrivateMarketplaceOfferMessageParser()
             },
+            // Build 128's recall all of the private offers, answered under 7744.
+            {
+                MessageEvent.CancelAllPrivateMarketplaceOffersMessageEvent,
+                new CancelAllPrivateMarketplaceOffersMessageParser()
+            },
             #endregion
 
             #region Moderator
@@ -5541,7 +5546,8 @@ public class Revision20260909 : IRevision
                 }.ToFrozenDictionary()
             },
             {
-                // Every packet build 116 reads a PetData from: its parser reads the room there.
+                // Every packet whose PetData the client reads with the room. Build 128 reads the
+                // respect notification's without it, so that one has the plain layout only.
                 ClientFeatures.PET_INVENTORY_LOCATIONS,
                 new Dictionary<Type, ISerializer>
                 {
@@ -5563,13 +5569,6 @@ public class Revision20260909 : IRevision
                         typeof(PetReceivedMessageComposer),
                         new PetReceivedMessageComposerSerializer(
                             MessageComposer.PetReceivedMessageComposer,
-                            withLocations: true
-                        )
-                    },
-                    {
-                        typeof(PetRespectNotificationEventMessageComposer),
-                        new PetRespectNotificationEventMessageComposerSerializer(
-                            MessageComposer.PetRespectNotificationMessageComposer,
                             withLocations: true
                         )
                     },

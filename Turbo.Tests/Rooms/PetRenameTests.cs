@@ -3,7 +3,6 @@ using Microsoft.Extensions.Options;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Inventory.Grains;
 using Turbo.Primitives.Messages.Outgoing.Room.Engine;
-using Turbo.Primitives.Messages.Outgoing.Users;
 using Turbo.Primitives.Moderation;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Pets;
@@ -45,12 +44,7 @@ public sealed class PetRenameTests
         _harness.State.AvatarsByObjectId[5] = _owner;
         _harness.State.AvatarsByPlayerId[OWNER] = 5;
         _harness.Module<RoomMapModule>().AddAvatar(_owner, false);
-        _harness.State.RoomSnapshot = _harness.State.RoomSnapshot with
-        {
-            AllowPets = true,
-            Name = "Garden",
-            Description = "Where Rex lives",
-        };
+        _harness.State.RoomSnapshot = _harness.State.RoomSnapshot with { AllowPets = true };
         _harness.Room.UseEventSystem(new TestEventBus().System);
         _harness.Room.UseAvatarProvider(new RoomAvatarProvider(Options.Create(new BotConfig())));
         // The room's own pets, read once when a rename finds them not loaded yet: none.
@@ -160,31 +154,6 @@ public sealed class PetRenameTests
         (await _harness.Room.RenamePetAsync(Owner, PET, "Seymour", Ct)).Should().BeFalse();
 
         NameInRoom().Should().Be("Audrey");
-    }
-
-    [Fact]
-    public async Task A_respect_names_the_room_for_a_client_that_reads_where_a_pet_is()
-    {
-        await PlaceAsync(Pet(CAT));
-
-        _harness.Fakes.Handlers["ApplyPetRespectOperationAsync"] = _ =>
-            Task.FromResult(new PetRespectOperationResult { Accepted = true, Respect = 1 });
-
-        (await _harness.Module<RoomPetModule>().RespectPetAsync(Owner, PET, Ct)).Should().BeTrue();
-
-        _harness
-            .Fakes.SentToRoom<PetRespectNotificationEventMessageComposer>()
-            .Should()
-            .ContainSingle()
-            .Which.Room.Should()
-            .Be(
-                new PetRoomSnapshot
-                {
-                    RoomId = _harness.Room.RoomId,
-                    Name = "Garden",
-                    Description = "Where Rex lives",
-                }
-            );
     }
 
     private static RoomPetAvatarSnapshot Arrival(IComposer users) =>

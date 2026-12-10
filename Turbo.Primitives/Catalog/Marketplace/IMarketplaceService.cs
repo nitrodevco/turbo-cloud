@@ -105,6 +105,16 @@ public interface IMarketplaceService
     public Task<ImmutableArray<int>> CancelAllOffersAsync(PlayerId player, CancellationToken ct);
 
     /// <summary>
+    /// Takes back every open private offer the player made (client build 128's "Recall all" on
+    /// "My private offers"), as <see cref="CancelAllOffersAsync"/> does the public ones: the items
+    /// return to the inventory. Returns the offer ids taken back.
+    /// </summary>
+    public Task<ImmutableArray<int>> CancelAllPrivateOffersAsync(
+        PlayerId player,
+        CancellationToken ct
+    );
+
+    /// <summary>
     /// Clears the own offers of a clearable category (Flash <c>_-K1l.isClearable</c>: 2 sold,
     /// 3 expired); false for any other.
     /// </summary>

@@ -5,16 +5,13 @@ using Turbo.Revisions.Revision20260909.Serializers.Pets.Data;
 namespace Turbo.Revisions.Revision20260909.Serializers.Users;
 
 /// <summary>
-/// A pet was respected. <paramref name="withLocations"/> is the layout a client with
-/// <c>pet_inventory_locations</c> reads, whose pet ends with the room it was respected in.
+/// A pet was respected. The pet is written without where it is for every client: client build
+/// 128 reads this packet's <c>PetData</c> with <c>includesRoom: false</c>, also with
+/// <c>pet_inventory_locations</c>.
 /// </summary>
-internal class PetRespectNotificationEventMessageComposerSerializer(
-    int header,
-    bool withLocations = false
-) : AbstractSerializer<PetRespectNotificationEventMessageComposer>(header)
+internal class PetRespectNotificationEventMessageComposerSerializer(int header)
+    : AbstractSerializer<PetRespectNotificationEventMessageComposer>(header)
 {
-    private readonly bool _withLocations = withLocations;
-
     protected override void Serialize(
         IServerPacket packet,
         PetRespectNotificationEventMessageComposer message
@@ -22,9 +19,6 @@ internal class PetRespectNotificationEventMessageComposerSerializer(
     {
         packet.WriteInteger(message.Respect).WriteInteger(message.PetOwnerId);
 
-        if (_withLocations)
-            PetDataSerializer.SerializeWithLocation(packet, message.Pet, message.Room);
-        else
-            PetDataSerializer.Serialize(packet, message.Pet);
+        PetDataSerializer.Serialize(packet, message.Pet);
     }
 }

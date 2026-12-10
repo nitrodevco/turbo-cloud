@@ -58,6 +58,14 @@ public interface IChatStyleService
     );
 
     /// <summary>
+    /// What <see cref="ImportFromClientAsync"/> would do now, without writing anything: each style of
+    /// the client's chat library the hotel lacks, each whose look differs from the hotel's, and each
+    /// the hotel changed that Habbo has drawn anew since it was taken. Throws
+    /// <see cref="System.InvalidOperationException"/> when no release is downloaded.
+    /// </summary>
+    Task<ChatStyleClientPreview> PreviewClientAsync(CancellationToken ct);
+
+    /// <summary>
     /// The client's chat styles taken again when the release followed has a chat library the hotel
     /// has not taken yet, as <c>Turbo:Gamedata:ClientChatStyles</c> says (<c>follow</c> keeps the
     /// hotel's changes, <c>replace</c> replaces them, <c>off</c> takes nothing); null when nothing
