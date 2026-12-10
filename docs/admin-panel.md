@@ -1551,8 +1551,8 @@ The **Content** page is the game's content, each change made at once and on reco
   skills could (name, motto, look, lines, roaming, dance; held to `Turbo:Bots`' lengths, not
   word-filtered) through its room grain (`StaffUpdateBotAsync`), so the room sees it, or taken back
   to its owner's inventory. A bot in an inventory can only be deleted.
-- **Chat styles**: a link to **Appearance > Chat bubbles**, where the chat bubbles are edited (see
-  [Chat styles](#chat-styles)).
+- **Chat styles** are not a tab here: the chat bubbles are edited in **Appearance > Chat bubbles**
+  (see [Chat styles](#chat-styles)).
 - **Daily tasks**: the tasks a player is given a few of each day at random (`Turbo:DailyTasks`),
   and the bonus ones once those are done. Each is an explore task (rooms other players own, each
   counted once) or a find task (using one of the furni named), rewarding points or a badge. A task
@@ -1578,7 +1578,7 @@ It needs `admin.content.view` to look and `content.manage` to change anything.
 
 ### Chat styles
 
-Appearance > Chat bubbles (`/appearance/chat-bubbles`; Content > Chat styles links there). Each chat bubble is a row in `player_chat_styles`: the id the client draws it by, its asset id, who
+Appearance > Chat bubbles (`/appearance/chat-bubbles`; the old `/content/chat-styles` address goes there). Each chat bubble is a row in `player_chat_styles`: the id the client draws it by, its asset id, who
 may speak with it (club members, owners of a bought or NFT style, ambassadors, staff, or no player
 for a system style; the server checks each line, and says one in a bubble its speaker may not use
 in the normal one), how it behaves (staff may pick it anyway, formatted text, notification), and
