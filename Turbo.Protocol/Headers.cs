@@ -74,9 +74,6 @@ internal static class MessageEvent
     public const string CancelAllMarketplaceOffersMessageEvent = nameof(
         CancelAllMarketplaceOffersMessageEvent
     );
-    public const string CancelAllPrivateMarketplaceOffersMessageEvent = nameof(
-        CancelAllPrivateMarketplaceOffersMessageEvent
-    );
     public const string CancelEventMessageEvent = nameof(CancelEventMessageEvent);
     public const string CancelMarketplaceOfferMessageEvent = nameof(
         CancelMarketplaceOfferMessageEvent
@@ -667,6 +664,9 @@ internal static class MessageEvent
     );
     public const string QuitMessageEvent = nameof(QuitMessageEvent);
     public const string RateFlatMessageEvent = nameof(RateFlatMessageEvent);
+    public const string RecallAllPrivateMarketplaceOffersMessageEvent = nameof(
+        RecallAllPrivateMarketplaceOffersMessageEvent
+    );
     public const string RecolorFurnitureMessageEvent = nameof(RecolorFurnitureMessageEvent);
     public const string RecycleItemsMessageEvent = nameof(RecycleItemsMessageEvent);
     public const string RedeemMarketplaceOfferCreditsMessageEvent = nameof(
@@ -800,6 +800,9 @@ internal static class MessageEvent
     );
     public const string SetFurnitureLabelSettingsMessageEvent = nameof(
         SetFurnitureLabelSettingsMessageEvent
+    );
+    public const string SetFurnitureRegionDataMessageEvent = nameof(
+        SetFurnitureRegionDataMessageEvent
     );
     public const string SynchronizeSharedAddonsMessageEvent = nameof(
         SynchronizeSharedAddonsMessageEvent

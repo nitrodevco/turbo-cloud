@@ -82,7 +82,9 @@ curl -X POST -H "Authorization: Bearer $BUILD_TOKEN" -H "Content-Type: applicati
 ```
 
 The client's build sends this itself as it finishes. A host that publishes some time after the
-build runs `yarn packets:activate` as its last step instead.
+build sets `TURBO_BUILD_REPORT=off` in the client's environment and runs `yarn packets:activate`
+as its last step instead: told before the new files are live, players reload into the old build
+and are turned away until it is.
 
 The server then:
 

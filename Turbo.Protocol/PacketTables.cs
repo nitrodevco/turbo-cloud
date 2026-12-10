@@ -1178,7 +1178,7 @@ internal sealed class PacketTables(PacketIdMap ids)
             },
             // Build 128's recall all of the private offers, answered under 7744.
             {
-                ids.Incoming(MessageEvent.CancelAllPrivateMarketplaceOffersMessageEvent),
+                ids.Incoming(MessageEvent.RecallAllPrivateMarketplaceOffersMessageEvent),
                 new CancelAllPrivateMarketplaceOffersMessageParser()
             },
             #endregion

@@ -211,7 +211,7 @@ public sealed class PrivateMarketplacePacketTests
     [InlineData(new[] { 33, 34 })]
     public async Task Recall_all_answers_for_every_private_offer_taken_back(int[] taken)
     {
-        PacketHarness.Incoming("CancelAllPrivateMarketplaceOffersMessageEvent").Should().Be(7745);
+        PacketHarness.Incoming("RecallAllPrivateMarketplaceOffersMessageEvent").Should().Be(7745);
         PacketHarness.Parse(7745, []).Should().BeOfType<CancelAllPrivateMarketplaceOffersMessage>();
 
         var harness = new PacketHarness();
