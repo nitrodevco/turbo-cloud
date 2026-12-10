@@ -9,12 +9,13 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Turbo.Plugins.Configuration;
 using Turbo.Primitives.Plugins;
+using Turbo.Runtime.GitHub;
 
 namespace Turbo.Plugins.Sources;
 
 /// <summary>
 /// <see cref="IPluginSources"/>: links kept in <c>plugins.json</c> (<see cref="PluginStateFile"/>),
-/// GitHub asked through <see cref="GitHubReleases"/>, and every check or update a
+/// GitHub asked through <see cref="GitHubClient"/>, and every check or update a
 /// <see cref="PluginJobs"/> job. An update installs through
 /// <see cref="PluginAdministration.InstallAsync(System.IO.Stream, string?, System.Func{PluginPackage, string?}, CancellationToken)"/>,
 /// the same checks as an uploaded package, so a release is kept to roll back to and put back when
@@ -25,7 +26,7 @@ internal sealed class PluginSources(
     PluginAdministration plugins,
     PluginJobs jobs,
     PluginSecrets secrets,
-    GitHubReleases github,
+    GitHubClient github,
     IOptions<PluginConfig> config,
     TimeProvider time,
     ILogger<PluginSources> logger
@@ -57,7 +58,7 @@ internal sealed class PluginSources(
         if (Validate(input, out var repository) is { } refusal)
             return Refuse(refusal);
 
-        var token = string.IsNullOrEmpty(input.Token) ? null : secrets.Seal(input.Token.Trim());
+        var token = string.IsNullOrEmpty(input.Token) ? null : secrets.SealText(input.Token.Trim());
         var added = State.EditSources(sources =>
         {
             if (
@@ -106,7 +107,7 @@ internal sealed class PluginSources(
         {
             null => current.Token,
             "" => null,
-            _ => secrets.Seal(input.Token.Trim()),
+            _ => secrets.SealText(input.Token.Trim()),
         };
         var edited = Save(id, x =>
             x with
@@ -464,7 +465,7 @@ internal sealed class PluginSources(
 
     private string? Validate(PluginSourceInput input, out string repository)
     {
-        repository = GitHubReleases.ParseRepository(input.Repository) ?? "";
+        repository = GitHubClient.ParseRepository(input.Repository) ?? "";
 
         if (repository.Length == 0)
             return "Enter the repository as https://github.com/owner/repo or owner/repo.";
@@ -502,7 +503,7 @@ internal sealed class PluginSources(
     private PluginSourceEntry? Find(string id) => State.Sources.FirstOrDefault(x => x.Id == id);
 
     private string? TokenOf(PluginSourceEntry source) =>
-        source.Token is null ? null : secrets.Unseal(source.Token);
+        source.Token is null ? null : secrets.UnsealText(source.Token);
 
     private static string? TagOf(PluginSourceEntry source) =>
         source.Follow == PluginSourceFollow.TAG ? source.Tag : null;

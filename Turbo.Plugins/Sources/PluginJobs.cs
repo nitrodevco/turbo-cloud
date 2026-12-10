@@ -1,10 +1,11 @@
 using System;
-using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Turbo.Primitives.Plugins;
+using Turbo.Runtime.GitHub;
+using Turbo.Runtime.Jobs;
 
 namespace Turbo.Plugins.Sources;
 
@@ -20,56 +21,39 @@ internal interface IPluginJobProgress
 }
 
 /// <summary>
-/// The plugin jobs (a check of the linked repositories, an update from one), one at a time and in
-/// the background, as the asset jobs are: the panel asks for <see cref="Current"/> while one runs.
-/// Held in memory; a restart forgets the job, and what it finished is kept.
+/// The plugin jobs (a check of the linked repositories, an update from one) over the host's job
+/// runner (<see cref="HostJobs{TKind}"/>), as the asset jobs are: one at a time and in the
+/// background, and the panel asks for <see cref="Current"/> while one runs. A plugin job counts
+/// its steps, and its log ends with how it ended. The server stopping waits for the job, so an
+/// install under way is finished or put back, not cut off.
 /// </summary>
 internal sealed class PluginJobs(
     IHostApplicationLifetime lifetime,
     TimeProvider time,
     ILogger<PluginJobs> logger
-)
+) : IHostedService, IDisposable
 {
     /// <summary>The newest log lines a job keeps.</summary>
     public const int LOG_LIMIT = 200;
 
-    private readonly Lock _lock = new();
-    private readonly Queue<string> _log = new();
+    private readonly HostJobs<PluginJobKind> _jobs = new(
+        "plugin",
+        LOG_LIMIT,
+        lifetime,
+        time,
+        logger,
+        static ex => ex is GitHubException or PluginJobFailure
+    );
 
-    private PluginJobSnapshot? _current;
-    private CancellationTokenSource? _cancel;
-    private string _phase = "";
-    private int _done;
+    public PluginJobSnapshot? Current => _jobs.Current is { } job ? Snapshot(job) : null;
 
-    public PluginJobSnapshot? Current
-    {
-        get
-        {
-            lock (_lock)
-                return _current is null
-                    ? null
-                    : _current with
-                    {
-                        Phase = _phase,
-                        Done = _done,
-                        Log = [.. _log],
-                    };
-        }
-    }
-
-    public bool Running
-    {
-        get
-        {
-            lock (_lock)
-                return _current?.Status == PluginJobStatus.Running;
-        }
-    }
+    public bool Running => _jobs.Running;
 
     /// <summary>
     /// Starts <paramref name="work"/> as a job of <paramref name="steps"/> steps and returns at once.
     /// The work returns its result in a line, or throws to fail. Throws
-    /// <see cref="InvalidOperationException"/> while another job runs.
+    /// <see cref="InvalidOperationException"/> while another job runs, and once the server is
+    /// stopping.
     /// </summary>
     public PluginJobSnapshot Start(
         PluginJobKind kind,
@@ -77,143 +61,107 @@ internal sealed class PluginJobs(
         int steps,
         int player,
         Func<IPluginJobProgress, CancellationToken, Task<string>> work
-    )
-    {
-        CancellationTokenSource cancel;
-        PluginJobSnapshot job;
-
-        lock (_lock)
-        {
-            if (_current?.Status == PluginJobStatus.Running)
-                throw new InvalidOperationException(
-                    $"{_current.Title} is running; wait for it to finish, or stop it."
-                );
-
-            _cancel?.Dispose();
-            _cancel = cancel = CancellationTokenSource.CreateLinkedTokenSource(
-                lifetime.ApplicationStopping
-            );
-            _log.Clear();
-            _phase = "Starting";
-            _done = 0;
-            _current = job = new PluginJobSnapshot(
-                Guid.NewGuid(),
+    ) =>
+        Snapshot(
+            _jobs.Start(
                 kind,
                 title,
-                PluginJobStatus.Running,
-                _phase,
-                steps,
-                0,
-                [],
-                null,
-                null,
                 player,
-                time.GetUtcNow().UtcDateTime,
-                null
-            );
-        }
+                async (progress, ct) =>
+                {
+                    var counted = new Progress(progress, steps);
 
-        logger.LogInformation("Player {PlayerId} started the plugin job {Title}", player, title);
+                    try
+                    {
+                        var result = await work(counted, ct).ConfigureAwait(false);
 
-        // Not the request's token: the job outlives the request that started it.
-        _ = Task.Run(() => RunAsync(job.Id, work, cancel.Token), CancellationToken.None);
+                        counted.Finish();
+                        progress.Log(result);
 
-        return job;
-    }
+                        return result;
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        progress.Log(HostJobs<PluginJobKind>.STOPPED);
 
-    public bool Cancel()
-    {
-        lock (_lock)
-        {
-            if (_current?.Status != PluginJobStatus.Running || _cancel is null)
-                return false;
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        progress.Log(ex.Message);
 
-            _cancel.Cancel();
+                        throw;
+                    }
+                },
+                steps
+            )
+        );
 
-            return true;
-        }
-    }
+    public bool Cancel() => _jobs.Cancel();
 
-    private async Task RunAsync(
-        Guid id,
-        Func<IPluginJobProgress, CancellationToken, Task<string>> work,
-        CancellationToken ct
-    )
-    {
-        try
-        {
-            var result = await work(new Progress(this, id), ct).ConfigureAwait(false);
+    public Task StartAsync(CancellationToken ct) => Task.CompletedTask;
 
-            Finish(id, PluginJobStatus.Done, result, null);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            Finish(id, PluginJobStatus.Canceled, null, "Stopped before it finished.");
-        }
-        catch (Exception ex)
-        {
-            if (ex is not GitHubException and not PluginJobFailure)
-                logger.LogError(ex, "The plugin job {Id} failed", id);
+    public Task StopAsync(CancellationToken ct) => _jobs.StopAsync(ct);
 
-            Finish(id, PluginJobStatus.Failed, null, ex.Message);
-        }
-    }
+    public void Dispose() => _jobs.Dispose();
 
-    private void Finish(Guid id, PluginJobStatus status, string? result, string? error)
-    {
-        lock (_lock)
-        {
-            if (_current?.Id != id)
-                return;
-
-            if (status == PluginJobStatus.Done)
-                _done = _current.Total;
-
-            if (error is not null)
-                Add(error);
-            else if (result is not null)
-                Add(result);
-
-            _current = _current with
+    private static PluginJobSnapshot Snapshot(HostJobSnapshot<PluginJobKind> job) =>
+        new(
+            job.Id,
+            job.Kind,
+            job.Title,
+            job.Status switch
             {
-                Status = status,
-                Result = result,
-                Error = error,
-                FinishedAt = time.GetUtcNow().UtcDateTime,
-            };
-        }
-    }
+                HostJobStatus.Running => PluginJobStatus.Running,
+                HostJobStatus.Done => PluginJobStatus.Done,
+                HostJobStatus.Canceled => PluginJobStatus.Canceled,
+                _ => PluginJobStatus.Failed,
+            },
+            job.Phase,
+            job.Total,
+            job.Done,
+            job.Log,
+            job.Result,
+            job.Error,
+            job.PlayerId,
+            job.StartedAt,
+            job.FinishedAt
+        );
 
-    private void Add(string line)
+    /// <summary>
+    /// A plugin job's steps over the runner's count: each step after the first finishes the one
+    /// before it, and a job that ends well has finished them all.
+    /// </summary>
+    private sealed class Progress(IHostJobProgress progress, int steps) : IPluginJobProgress
     {
-        _log.Enqueue(line);
+        private int _done;
+        private bool _started;
 
-        while (_log.Count > LOG_LIMIT)
-            _log.Dequeue();
-    }
-
-    private sealed class Progress(PluginJobs jobs, Guid id) : IPluginJobProgress
-    {
         public void Step(string phase)
         {
-            lock (jobs._lock)
-            {
-                if (jobs._current?.Id != id)
-                    return;
+            if (_started)
+                Advance();
 
-                if (jobs._phase != "Starting")
-                    jobs._done = Math.Min(jobs._done + 1, jobs._current.Total);
-
-                jobs._phase = phase;
-                jobs.Add(phase);
-            }
+            _started = true;
+            progress.Phase(phase);
+            progress.Log(phase);
         }
 
-        public void Log(string line)
+        public void Log(string line) => progress.Log(line);
+
+        public void Finish()
         {
-            lock (jobs._lock)
-                if (jobs._current?.Id == id)
-                    jobs.Add(line);
+            while (_done < steps)
+                Advance();
+        }
+
+        private void Advance()
+        {
+            if (_done >= steps)
+                return;
+
+            _done++;
+            progress.Advance();
         }
     }
 }

@@ -8,28 +8,20 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Extensions.Options;
-using Turbo.Plugins.Configuration;
 
-namespace Turbo.Plugins.Sources;
-
-/// <summary>A release on GitHub: its tag is what is installed, from the tag's sources.</summary>
-internal sealed record GitHubRelease(string Tag, string HtmlUrl, DateTime? PublishedAtUtc);
-
-/// <summary>Why GitHub did not give what was asked, in words for the panel.</summary>
-internal sealed class GitHubException(string message) : Exception(message);
+namespace Turbo.Runtime.GitHub;
 
 /// <summary>
-/// GitHub's releases REST API (<see cref="PluginConfig.GitHubApiUrl"/>): a repository's newest
-/// release or one by tag, and the tag's source archive. A plugin is installed as its sources,
-/// which the server compiles, never as a built asset. A token, when given, is sent to GitHub only:
-/// .NET drops it on the redirect to the archive's host.
+/// GitHub's REST API at <paramref name="apiUrl"/>, for whatever the host installs from a linked
+/// repository: the newest release or one by tag, the commit a branch is at, and the source
+/// archive of any of them. What is installed is always the sources, never a built asset. A token,
+/// when given, is sent to GitHub only: .NET drops it on the redirect to the archive's host.
 /// </summary>
-internal sealed partial class GitHubReleases(HttpClient http, IOptions<PluginConfig> config)
+public sealed partial class GitHubClient(HttpClient http, string apiUrl)
 {
-    public const string USER_AGENT = "turbo-cloud-plugins";
+    public const string USER_AGENT = "turbo-cloud";
 
-    private string ApiUrl => config.Value.GitHubApiUrl.TrimEnd('/');
+    private readonly string _apiUrl = apiUrl.TrimEnd('/');
 
     /// <summary>
     /// <c>owner/repo</c> from <c>https://github.com/owner/repo(.git)</c>, <c>github.com/owner/repo</c>
@@ -63,15 +55,15 @@ internal sealed partial class GitHubReleases(HttpClient http, IOptions<PluginCon
             ? $"/repos/{repository}/releases/latest"
             : $"/repos/{repository}/releases/tags/{Uri.EscapeDataString(tag)}";
 
-        using var request = Request(ApiUrl + path, token, "application/vnd.github+json");
-        using var response = await http.SendAsync(request, ct).ConfigureAwait(false);
-
-        if (!response.IsSuccessStatusCode)
-            throw new GitHubException(Refusal(response, repository, tag, token is not null));
-
-        using var json = JsonDocument.Parse(
-            await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false)
-        );
+        using var json = await GetAsync(
+                path,
+                repository,
+                tag is null ? "release" : $"release tagged {tag}",
+                tag is not null,
+                token,
+                ct
+            )
+            .ConfigureAwait(false);
         var root = json.RootElement;
 
         return new GitHubRelease(
@@ -83,24 +75,59 @@ internal sealed partial class GitHubReleases(HttpClient http, IOptions<PluginCon
         );
     }
 
+    /// <summary>The commit <paramref name="branch"/> is at now.</summary>
+    public async Task<GitHubCommit> GetBranchAsync(
+        string repository,
+        string branch,
+        string? token,
+        CancellationToken ct
+    )
+    {
+        // A branch may have slashes in its name; they stay slashes in the path.
+        var name = string.Join('/', branch.Split('/').Select(Uri.EscapeDataString));
+
+        using var json = await GetAsync(
+                $"/repos/{repository}/branches/{name}",
+                repository,
+                $"branch {branch}",
+                true,
+                token,
+                ct
+            )
+            .ConfigureAwait(false);
+        var commit = json.RootElement.GetProperty("commit");
+
+        return new GitHubCommit(
+            commit.GetProperty("sha").GetString() ?? "",
+            commit.TryGetProperty("html_url", out var url) ? url.GetString() ?? "" : "",
+            commit.TryGetProperty("commit", out var detail)
+            && detail.TryGetProperty("committer", out var committer)
+            && committer.ValueKind == JsonValueKind.Object
+            && committer.TryGetProperty("date", out var at)
+            && at.ValueKind == JsonValueKind.String
+                ? at.GetDateTime().ToUniversalTime()
+                : null
+        );
+    }
+
     /// <summary>
-    /// The repository's files at <paramref name="tag"/>, as GitHub zips them (every file under
-    /// one top folder), no more than <paramref name="limit"/> bytes.
+    /// The repository's files at <paramref name="reference"/> (a tag or a commit's hash), as
+    /// GitHub zips them (every file under one top folder), no more than <paramref name="limit"/>
+    /// bytes.
     /// </summary>
     public async Task<MemoryStream> DownloadSourcesAsync(
         string repository,
-        string tag,
+        string reference,
         string? token,
         long limit,
         CancellationToken ct
     )
     {
-        var tooLarge = $"The sources of {tag} are larger than {limit / (1024 * 1024)} MB.";
+        var tooLarge = $"The sources of {reference} are larger than {limit / (1024 * 1024)} MB.";
 
         using var request = Request(
-            $"{ApiUrl}/repos/{repository}/zipball/{Uri.EscapeDataString(tag)}",
-            token,
-            "application/vnd.github+json"
+            $"{_apiUrl}/repos/{repository}/zipball/{Uri.EscapeDataString(reference)}",
+            token
         );
         using var response = await http.SendAsync(
                 request,
@@ -111,7 +138,7 @@ internal sealed partial class GitHubReleases(HttpClient http, IOptions<PluginCon
 
         if (!response.IsSuccessStatusCode)
             throw new GitHubException(
-                $"GitHub did not give the sources of {tag} ({(int)response.StatusCode} {response.ReasonPhrase})."
+                $"GitHub did not give the sources of {reference} ({(int)response.StatusCode} {response.ReasonPhrase})."
             );
 
         if (response.Content.Headers.ContentLength > limit)
@@ -139,12 +166,41 @@ internal sealed partial class GitHubReleases(HttpClient http, IOptions<PluginCon
         return buffer;
     }
 
-    private static HttpRequestMessage Request(string url, string? token, string accept)
+    /// <summary>
+    /// What GitHub answers for <paramref name="path"/>; <paramref name="what"/> is what was asked
+    /// for ("release", "branch main") and <paramref name="named"/> whether that is one thing by
+    /// name, for the refusal.
+    /// </summary>
+    private async Task<JsonDocument> GetAsync(
+        string path,
+        string repository,
+        string what,
+        bool named,
+        string? token,
+        CancellationToken ct
+    )
+    {
+        using var request = Request(_apiUrl + path, token);
+        using var response = await http.SendAsync(request, ct).ConfigureAwait(false);
+
+        if (!response.IsSuccessStatusCode)
+            throw new GitHubException(
+                Refusal(response, repository, what, named, token is not null)
+            );
+
+        return JsonDocument.Parse(
+            await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false)
+        );
+    }
+
+    private static HttpRequestMessage Request(string url, string? token)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, url);
 
         request.Headers.UserAgent.ParseAdd(USER_AGENT);
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(accept));
+        request.Headers.Accept.Add(
+            new MediaTypeWithQualityHeaderValue("application/vnd.github+json")
+        );
         request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
 
         if (!string.IsNullOrEmpty(token))
@@ -156,16 +212,16 @@ internal sealed partial class GitHubReleases(HttpClient http, IOptions<PluginCon
     private static string Refusal(
         HttpResponseMessage response,
         string repository,
-        string? tag,
+        string what,
+        bool named,
         bool hasToken
     ) =>
         response.StatusCode switch
         {
-            HttpStatusCode.NotFound when tag is not null =>
-                $"{repository} has no release tagged {tag}.",
+            HttpStatusCode.NotFound when named => $"{repository} has no {what}.",
             HttpStatusCode.NotFound => hasToken
-                ? $"{repository} has no release, or the token can't see it."
-                : $"{repository} has no release, or it is private: add a token that can read it.",
+                ? $"{repository} has no {what}, or the token can't see it."
+                : $"{repository} has no {what}, or it is private: add a token that can read it.",
             HttpStatusCode.Unauthorized => "GitHub refused the token: it is wrong or expired.",
             HttpStatusCode.Forbidden
             or HttpStatusCode.TooManyRequests

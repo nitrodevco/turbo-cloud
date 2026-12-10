@@ -2,6 +2,7 @@
 
 - [Hand items and vending](#hand-items-and-vending)
 - [Assets](#assets)
+- [Shared host pieces](#shared-host-pieces)
 - [Themes](#themes)
 - [AI continuations](#ai-continuations)
 
@@ -34,6 +35,27 @@ configuration, asset discovery and jobs, themes, and AI continuations.
   queued callers as well as active reads before disposing the catalog's resources.
 - Asset jobs admit and retain their task under the same lock as shutdown. Stop rejects new jobs,
   cancels the active job and awaits its final metadata flush while its dependencies remain alive.
+
+## Shared host pieces
+
+Three things every panel-driven feature needs live once, in `Turbo.Runtime`. Asset jobs and plugin
+jobs were two copies of one runner, and only the asset copy waited for its job at shutdown; the
+publish-password and repository-token sealers were two copies of one class. A feature that needs
+one of these uses it, and does not copy a neighbour.
+
+- **A background job the panel watches** runs on `HostJobs<TKind>` (`Turbo.Runtime/Jobs`). The
+  feature's own class owns one, maps `HostJobSnapshot<TKind>` to the feature's snapshot, and is
+  registered as the hosted service that calls `StopAsync`, so shutdown rejects new jobs, cancels
+  the one running and waits for what it still saves. `AssetJobs` and `PluginJobs` are the two
+  examples; what differs between them (per-step totals, or counted steps with the outcome as the
+  last log line) is in the feature's progress adapter, not in the runner.
+- **A secret kept in the database or a file** is sealed by a `SecretSealer` subclass
+  (`Turbo.Runtime/Secrets`) that names its key: the `[SecretSetting]` option when set, or else a
+  key file made once in the feature's folder. Each feature keeps its own key, so what one sealed
+  stays readable when another's key is replaced.
+- **GitHub is asked through `GitHubClient`** (`Turbo.Runtime/GitHub`): a release by tag or the
+  newest, the commit a branch is at, and the source archive of either. It takes the API address
+  from the caller's config class and holds nothing plugin-specific.
 
 ## Themes
 
