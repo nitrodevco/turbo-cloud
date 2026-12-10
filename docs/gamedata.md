@@ -61,7 +61,7 @@ entry is shown by ID. Sync assets after a client release and import its texts to
 catalogue. The catalogue and its PNG previews read local data only. A missing or unreadable
 template explains what needs syncing; a temporary read failure keeps the last readable catalogue.
 The avatar template is built from a downloaded client release: download and build that release
-on Sync & publish (its **Sources** tab) first if the hotel does not yet have it.
+on Sync & publish (the **Sources** table on its Publish tab) first if the hotel does not yet have it.
 
 The furniture filter **vending needs items** (`vending-config-missing`) lists floor definitions
 running `vending_machine` whose default data has no valid positive hand-item list. Open Behaviour
@@ -116,10 +116,10 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
 - **Habbo's hashes.** Each check first reads `www.habbo.<HabboDomain>/gamedata/hashes` (the same
   shape as the hotel's own, without the figure and effect maps the hotel builds itself), and each
   version it keeps of the furniture data, product data, texts, variables and figure data
-  (`figurepartlist`) holds the hash Habbo listed it under (`habbo_hash`). The Sources tab of Sync &
-  publish shows each hash and whether the hotel took that version in. A version not taken in is a
-  **new hash** only while something in it waits on the From Habbo tab; one that changed nothing
-  the hotel would take is **nothing new**. Each check that finds a file changed keeps a new
+  (`figurepartlist`) holds the hash Habbo listed it under (`habbo_hash`). The Sources table of Sync &
+  publish (on its Publish tab) shows each hash. A version not taken in is marked **new hash**
+  only while something in it waits on the From Habbo tab; one taken in, or that changed nothing
+  the hotel would take, has no mark. Each check that finds a file changed keeps a new
   version, and the variables change often in keys the hotel owns or changed itself (never
   offered, so never taken in), so without that their row would always say new. A check goes on
   without the hashes when the list can't be read.
@@ -304,7 +304,7 @@ bundles (`Turbo.Gamedata/Assets/ClientMaps.cs`) rather than Habbo's files:
 
 A bundle kept, changed or removed - by a sync, an upload or a delete - builds the map again at the
 next request, and the external variables with its new address. The migration `AddClientMaps`
-points `figuremap.url` and `effectmap.url` at the maps; **Gamedata → Client files** lists them.
+points `figuremap.url` and `effectmap.url` at the maps; **Sync & publish → Gamedata** lists them.
 
 ### What a player may wear
 

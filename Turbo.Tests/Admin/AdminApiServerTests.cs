@@ -223,6 +223,7 @@ public sealed class AdminApiServerTests : IDisposable
                 typeof(IHabboReleaseService),
                 typeof(IHabboClientService),
                 typeof(IHabboClientBuilds),
+                typeof(IGamedataHost),
                 typeof(IGamedataFurnitureService),
                 typeof(IHandItemCatalog),
                 typeof(Turbo.Primitives.Rooms.Providers.IRoomObjectLogicProvider),

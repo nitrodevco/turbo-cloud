@@ -31,6 +31,7 @@ internal sealed class GamedataEndpoints(
     IHabboReleaseService releases,
     IHabboClientService client,
     IHabboClientBuilds clientBuilds,
+    IGamedataHost gamedataHost,
     IAssetSyncService assetSync,
     IGamedataFurnitureService furniture,
     IHandItemCatalog handItems,
@@ -309,7 +310,8 @@ internal sealed class GamedataEndpoints(
                 await variables.GetFileKeysAsync(ct).ConfigureAwait(false),
                 await grainFactory
                     .HoldsAsync(http, PermissionNodes.Gamedata.MANAGE, ct)
-                    .ConfigureAwait(false)
+                    .ConfigureAwait(false),
+                gamedataHost.PublicUrl
             )
         );
     }

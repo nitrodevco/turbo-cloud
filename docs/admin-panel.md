@@ -107,7 +107,7 @@ and show as tabs along its header:
 | Community | **Players**, **Moderation**, **Rooms** | Moderation: Reports, Word filter |
 | Shop | **Catalog** | Editor, Audit (furni not sold, furni sold twice), Generate, Backups, Vouchers, Songs |
 | World | **Hotel view**, **Campaigns** (gift calendars: [campaign-calendar.md](campaign-calendar.md)), **Content** | their own |
-| Gamedata | **Sync & publish**, **Library**, **Media library**, **Texts & variables** | Sync & publish: From Habbo, Publish, Client files, Checks, Broken assets, Sources, History: see [asset-bundles.md](asset-bundles.md) |
+| Gamedata | **Sync & publish**, **Library**, **Media library**, **Texts & variables** | Sync & publish: From Habbo, Publish (with the sources), Gamedata, Checks (with the broken assets), History: see [asset-bundles.md](asset-bundles.md) |
 | Appearance | **Themes** (all of a theme in one place: [plugin-data.md](plugin-data.md), "In the panel"), **Chat bubbles** | Themes: Theme studio, Themes (with the template patches), Images, Texts; Texts: By window, By shown text |
 | Staff | **Access** | Groups, Players, Who has a node, Log, Nodes, Staff passkeys |
 | Staff | **Logs** | Command log, Chat log, Messages, Currency, Room visits, Sanctions, Permission log |

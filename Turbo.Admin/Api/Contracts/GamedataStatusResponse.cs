@@ -23,5 +23,6 @@ public sealed record GamedataStatusResponse(
     GamedataFileSnapshot FigureMap,
     GamedataFileSnapshot EffectMap,
     IReadOnlyDictionary<string, IReadOnlyList<string>> FileKeys,
-    bool CanManage
+    bool CanManage,
+    string? PublicUrl
 );

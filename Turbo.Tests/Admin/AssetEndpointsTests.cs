@@ -325,6 +325,31 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task The_gamedata_status_says_where_clients_load_the_files_from()
+    {
+        _fakes.Handlers["GetCurrentAsync"] = call =>
+            Task.FromResult(
+                new GamedataFileContent(
+                    new GamedataFileSnapshot
+                    {
+                        File = (string)call.Args[0]!,
+                        Hash = "abc",
+                        Size = 1,
+                        BuiltAt = DateTime.UnixEpoch,
+                    },
+                    []
+                )
+            );
+        _fakes.Handlers["get_PublicUrl"] = _ => "https://files.example.com";
+        await _server.StartAsync(Ct);
+
+        var status = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/gamedata"));
+
+        // The panel links each file's address from it.
+        status.GetProperty("publicUrl").GetString().Should().Be("https://files.example.com");
+    }
+
+    [Fact]
     public async Task A_Habbo_check_from_the_panel_goes_on_to_a_sync_only_when_it_answered()
     {
         await _server.StartAsync(Ct);

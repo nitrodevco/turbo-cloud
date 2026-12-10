@@ -25,7 +25,8 @@ however it came, until it is published. The admin panel's **Sync & publish** pag
 steps, with what each has waiting over all its tabs: **From Habbo** shows what a sync would
 download (and the gamedata and chat styles Habbo has that the hotel hasn't taken in), **Publish** holds the targets and how many files each lacks (the most any lacks is also
 counted by the page's name in the menu), and **Checks** checks the bundles against the hotel's
-furniture, clothing, effects and pets. The **Library** lists each kind's bundles with its data
+furniture, clothing, effects and pets, and lists what players can't load. **Gamedata** lists the
+files the client loads, each opened by its address when `Turbo:Gamedata:PublicUrl` is set. The **Library** lists each kind's bundles with its data
 (Furniture, Clothing, Effects, Pets), and the badges' pictures the same way (a page at a time,
 found by code).
 
@@ -180,13 +181,15 @@ renderers' extras, the room content. The hotel takes it as nitro-studio does
    `settings.manage`), and the next build reads the other environment's release. Switching builds
    nothing by itself, and the templates of the release now followed wait like any other's.
 
-It is asked on the release watcher's schedule (`ReleaseCheckMinutes`) and with **Check now**, and
-on its own with **Check the client** under the **Habbo's HTML client** row of the **Sources**
-table on Sync & publish. The row shows the release built from, when Habbo built it and when the hotel
+It is asked on the release watcher's schedule (`ReleaseCheckMinutes`) and with **Check Habbo**
+over every tab of Sync & publish, which asks for the gamedata, the HTML client and the libraries'
+lists together; the sources have no check buttons of their own. The **Sources** table is on the
+**Publish** tab, under the targets. Its **Habbo's HTML client** row shows the release built from, when Habbo built it and when the hotel
 last built from it; opened, each environment, counts of the release's libraries, the releases kept
-and the bundles built, and folded under those the releases kept and their libraries, each bundle
-built from the release followed (marked when an upload stands in its place and is left alone),
-what the last build left out and the templates' problems. **Build now** builds every one again
+and the bundles built, and folded under those, each on its own, the releases kept with their
+libraries, and each bundle built from the release followed (marked when an upload stands in its
+place and is left alone) with what the last build left out. The templates' problems are on the
+Checks tab. **Build now** builds every one again
 as an asset job, whether its library changed or not, and the chat styles' bundle
 (`habbo-free-flow-chat-com`) from the styles as the hotel has them; it takes nothing new of
 Habbo's window templates (below). A release the hotel follows is built from as
@@ -347,7 +350,8 @@ fails is logged, and the history keeps how many addresses were purged and why on
 
 ## Broken assets
 
-The **Broken assets** tab of Sync & publish lists everything players can't load, from four sources, each
+The **Checks** tab of Sync & publish, under the checks and the window templates' problems (what
+the last build from Habbo's HTML client could not pack as the client wants it), lists everything players can't load, from four sources, each
 with the fixes that apply (`habbo`: take it from Habbo with a sync, or the catalog pictures by name;
 `upload`; `publish`):
 
