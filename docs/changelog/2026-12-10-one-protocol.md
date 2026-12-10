@@ -14,6 +14,10 @@ A client whose hello names a production other than `IPacketProtocol.Revision` is
 reason 122 (incompatible client version) and closed; before, it stayed connected and every packet
 it sent failed.
 
+**Breaks plugins**: a plugin that names `IRevision`, `IRevisionManager`,
+`ISessionContext.RevisionId`, `ISessionContext.SetRevisionId` or `MessageContext.SetRevisionId`
+no longer compiles.
+
 **Action**: a plugin that read a session's revision takes `IPacketProtocol` by constructor and
 reads `Revision`. Packets a plugin registers itself (`docs/plugin-packets.md`,
 `docs/plugin-messages.md`) are unchanged.
