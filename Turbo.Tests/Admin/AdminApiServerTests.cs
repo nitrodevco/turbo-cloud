@@ -287,6 +287,11 @@ public sealed class AdminApiServerTests : IDisposable
         services.AddSingleton<AdminRoomPets>();
         services.AddSingleton<Turbo.Admin.Telemetry.AdminClientTelemetry>();
         services.AddSingleton<AdminRoomEditor>();
+        services.AddSingleton<AdminRoomModelEditor>();
+        services.AddSingleton<
+            Turbo.Primitives.Rooms.Providers.IRoomModelProvider,
+            Turbo.Rooms.Providers.RoomModelProvider
+        >();
         services.AddSingleton<AdminPlayerQueries>();
         services.AddSingleton<AdminSanctions>();
         services.AddSingleton<AdminTicketPolicy>();

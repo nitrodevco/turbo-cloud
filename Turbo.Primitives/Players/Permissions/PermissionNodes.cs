@@ -91,8 +91,9 @@ public static class PermissionNodes
     {
         /// <summary>
         /// Change the game's content in the panel: publish achievements, pin badges' rarity and
-        /// give or take them, edit the navigator's categories, fix and remove groups, and edit pet
-        /// breeds, pet speech and bots. Seeing it there needs <see cref="Admin.CONTENT_VIEW"/>.
+        /// give or take them, edit the navigator's categories and the room models, fix and remove
+        /// groups, and edit pet breeds, pet speech and bots. Seeing it there needs
+        /// <see cref="Admin.CONTENT_VIEW"/>.
         /// </summary>
         public const string MANAGE = "content.manage";
     }

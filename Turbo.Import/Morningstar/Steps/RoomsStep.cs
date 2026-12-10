@@ -176,7 +176,7 @@ internal sealed class RoomsStep : IImportStep
         )
         {
             var room = row.Int("id");
-            var name = $"room_{room}";
+            var name = RoomModelNames.OwnedBy(room);
             var heightmap = Heightmap.Clean(row.String("heightmap"));
 
             if (heightmap is null)

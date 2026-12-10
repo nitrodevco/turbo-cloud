@@ -42,7 +42,10 @@ public sealed class AdminActionLog(
     /// <summary>A player marked as a system account or a person again: <c>player system &lt;id&gt; on|off</c>.</summary>
     public const string PLAYER = "player";
 
-    /// <summary>A room given to another player: <c>room owner &lt;room id&gt; &lt;player id&gt;</c>.</summary>
+    /// <summary>
+    /// A room given to another player: <c>room owner &lt;room id&gt; &lt;player id&gt;</c>, or a
+    /// room model changed on the Content page: <c>room model add|save|delete &lt;id&gt; &lt;name&gt;</c>.
+    /// </summary>
     public const string ROOM = "room";
 
     /// <summary>

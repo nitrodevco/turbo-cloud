@@ -47,6 +47,7 @@ public sealed class AdminModule : IHostPluginModule
         services.AddSingleton<AdminRoomPets>();
         services.AddSingleton<AdminClientTelemetry>();
         services.AddSingleton<AdminRoomEditor>();
+        services.AddSingleton<AdminRoomModelEditor>();
         services.AddSingleton<AdminPlayerQueries>();
         services.AddSingleton<AdminSanctions>();
         services.AddSingleton<AdminTicketPolicy>();

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -107,6 +108,31 @@ public sealed class RoomModelProvider(
         Volatile.Write(ref _modelsById, _modelsById.SetItem(snapshot.Id, snapshot));
 
         return snapshot;
+    }
+
+    public void ForgetModel(int modelId) =>
+        ImmutableInterlocked.TryRemove(ref _modelsById, modelId, out _);
+
+    public bool TryCompile(
+        string model,
+        [NotNullWhen(true)] out CompiledRoomModelSnapshot? compiled,
+        out string reason
+    )
+    {
+        try
+        {
+            compiled = CompileModelFromString(CleanModelString(model));
+            reason = string.Empty;
+
+            return true;
+        }
+        catch (RoomModelDataInvalidException ex)
+        {
+            compiled = null;
+            reason = ex.Reason;
+
+            return false;
+        }
     }
 
     private static RoomModelSnapshot ToSnapshot(RoomModelEntity entity)

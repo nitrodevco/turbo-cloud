@@ -1409,7 +1409,7 @@ passkey; they add more while signed in instead.
 | `admin.settings.view` | The Settings page: every server setting, where its value comes from and what waits on a restart. Secrets are never shown. |
 | `admin.database.backup` | The Database page: building a backup of the tables chosen, downloading it as SQL and deleting it from the server. A backup holds everything in its tables, so no wildcard grants it. |
 | `settings.manage` | Changing settings on that page: overriding appsettings.json, replacing a secret, putting a setting back (see `docs/settings.md`). |
-| `admin.content.view` | The Content page: achievements, badges, the navigator's categories, groups, pets and bots. |
+| `admin.content.view` | The Content page: achievements, badges, the navigator's categories, room models, groups, pets and bots. |
 | `content.manage` | Changing the content on that page: publishing achievements, pinning badges' rarity, giving or taking them (with `command.givebadge` or `command.takebadge` as well, as `:givebadge` and `:takebadge` need, each in the command log), and the rest of its tabs. |
 | `navigator.public.manage` | With `content.manage`: changing the navigator's Public tab (its categories and the rooms in them) on the Content page. |
 | `admin.plugins.view` | The Plugins page: each plugin's manifest, whether it loaded and why not, and the capabilities, packet headers and migrations it added. |
@@ -1500,6 +1500,22 @@ The **Content** page is the game's content, each change made at once and on reco
   (`hotel.Navigator.Public`, `docs/hotel-api.md`) shows "from plugin X" and stays editable; its
   changes are in the command log with source `plugin`. A plugin may order a category's rooms its
   own way with an `IPublicRoomOrder` policy (`docs/plugin-policies.md`).
+- **Room models** (`/api/content/room-models`): the floor plans rooms are built on, the
+  `room_models` table. The list shows the hotel's models (the ones players pick from when they
+  create a room), each with its size, its door, how many rooms are built on it and, for one the
+  hotel leaves out because it does not read, why; **Rooms' own** lists the floor plans rooms drew
+  themselves (`room_<room id>`). A model is its name, its heightmap (one row a line: `x` for no
+  tile, `0` to `9` then `a` to `z` for a tile's height), where people come in and which way they
+  face, and whether it is offered to players; the panel draws the plan as it is typed, and a
+  click on a tile puts the door there. A save is checked as a room reads a model, so a character
+  that is no height, a door on no tile, a name taken or one of a room's own (`room_<digits>`) is
+  refused with why. A saved model is in the model cache at once: a room that is open keeps the
+  plan it opened with and takes the change the next time it loads. A model rooms are built on
+  can't be deleted, and a room's own floor plan is changed only in the room, with the floor plan
+  editor, which moves what stands on it; here it can be deleted once no room is on it. Routes:
+  `GET` (`q`, `kind` `stock`, `own` or `all`, `page`, `sort` `name` or `id`), `GET /{id}`, `POST`,
+  `PUT /{id}`, `DELETE /{id}`. Every change, refused ones too, is in the command log as
+  `room model add|save|delete <id> <name>`.
 - **Groups**: found by name, owner, group or room id. Staff rename a group (as typed, not
   word-filtered), put its badge back to the default, take any member, admin, request or block out,
   or delete it, whatever its size or `Turbo:Guilds:DeletionEnabled`. Each goes through the group's
@@ -1802,6 +1818,7 @@ them.
 | `CeremonyMinutes` | `5` | | How long the browser has to answer a passkey prompt. |
 | `MaxCommandLength` | `1000` | | The longest command line the console accepts. |
 | `RoomSearchPageSize` | `25` | | Rooms per page on the Rooms page. |
+| `RoomModelsPageSize` | `50` | | Room models per page on the Content page. |
 | `RoomSearchMaxLength` | `64` | | The longest room search text; longer text is cut. |
 | `PlayerSearchPageSize` | `25` | | Players per page on the Players page. |
 | `CommandLogPageSize` | `50` | | Entries per page on the Command log page. |

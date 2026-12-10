@@ -322,7 +322,7 @@ public sealed partial class RoomMapModule
     }
 
     /// <summary>The name of the model row a room draws its own plan into; one per room.</summary>
-    private string CustomModelName => $"room_{_roomGrain.RoomId.Value}";
+    private string CustomModelName => RoomModelNames.OwnedBy(_roomGrain.RoomId.Value);
 
     /// <summary>
     /// Puts the room back together on a new plan. Everything standing on the old tiles has to

@@ -255,7 +255,7 @@ public sealed class StarterRoomService(
         {
             var model = new RoomModelEntity
             {
-                Name = "room_" + newRoomId,
+                Name = RoomModelNames.OwnedBy(newRoomId),
                 Model = source.RoomModelEntity.Model,
                 DoorX = source.RoomModelEntity.DoorX,
                 DoorY = source.RoomModelEntity.DoorY,
