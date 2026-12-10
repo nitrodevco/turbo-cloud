@@ -13,7 +13,10 @@ name a header, and a client that accepted `client.messages` is told every name a
 serializer registered under one name share its header. `IExtensionPacketRegistry.HasHeader` is
 removed; `Headers`, `TryGetHeader` and `Changed` are new. Core packets get their headers from the
 hotel's manifest and never from the space plugin packets are given theirs from, so a hotel can
-change its packet ids without any plugin changing.
+change its packet ids without any plugin changing. That space is now all of 20000-32767:
+Turbo's own extension packets moved from 30000-30012 to 19900-19912 in the default manifest, and
+`ExtensionPackets.FIRST_TURBO_HEADER` / `LAST_TURBO_HEADER` are removed. A hotel still on the
+default ids takes the new ones as it starts.
 
 **Breaks plugins**: `RegisterParser(int header, IParser)` and
 `RegisterSerializer(Type, ISerializer)` are gone, so a plugin that calls them no longer compiles,

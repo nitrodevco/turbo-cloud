@@ -62,7 +62,7 @@ public class CommandTreeProtocolTests
         );
 
         packet.Header.Should().Be(PacketHarness.Outgoing("TurboCommandTreeMessageComposer"));
-        packet.Header.Should().Be(30002);
+        packet.Header.Should().Be(19902);
         packet.PopInt().Should().Be(1);
         packet.PopString().Should().Be("give");
         packet.PopInt().Should().Be(1);
@@ -112,7 +112,7 @@ public class CommandTreeProtocolTests
             new TurboCommandSuggestionsMessage { RequestId = 7, Values = ["Alice", "Albert"] }
         );
 
-        packet.Header.Should().Be(30004);
+        packet.Header.Should().Be(19904);
         packet.PopInt().Should().Be(7);
         packet.PopInt().Should().Be(2);
         packet.PopString().Should().Be("Alice");
@@ -125,7 +125,7 @@ public class CommandTreeProtocolTests
     {
         var message = (TurboCommandSuggestMessage)
             PacketHarness.Parse(
-                30003,
+                19903,
                 PacketHarness.Payload(w =>
                     w.Int(9)
                         .String("ban")

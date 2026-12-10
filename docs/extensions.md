@@ -335,7 +335,7 @@ list. The client side reads and writes by name (`api.messages.on('skills.levelle
 by the schema it was sent, and a generated `.d.ts` gives the author types. No header coordination,
 no second serializer, and a mismatch between halves is detected, not misread.
 
-**Implemented** (`client.messages`, header 30010): `[PluginMessage]` records and
+**Implemented** (`client.messages`, header 19910): `[PluginMessage]` records and
 `IPluginMessageHandler<T>` in `Turbo.Primitives.Plugins.Messages`, `api.messages.on/send` in the
 client and the SDK's `ClientModuleMessageOf<typeof schema>`; see `docs/plugin-messages.md`. The map
 is its own packet, sent before the module list; a `.d.ts` generator is still to come. A message

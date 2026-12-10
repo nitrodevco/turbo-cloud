@@ -232,8 +232,8 @@ The hosts a plugin uses are off by default. One block for the server's
 
 | Direction | Header | Packet | Body |
 | --- | --- | --- | --- |
-| server → client | 30009 | `TurboClientModulesMessage` | `int count`, then per module `string key`, `string url`, `string version`, `string sha256` |
-| client → server | 30012 | `TurboClientExtensionReportMessage` | `int count` (32 read at most), then per line `string owner`, `string kind`, `string subject`, `string reason`, `string message` |
+| server → client | 19909 | `TurboClientModulesMessage` | `int count`, then per module `string key`, `string url`, `string version`, `string sha256` |
+| client → server | 19912 | `TurboClientExtensionReportMessage` | `int count` (32 read at most), then per line `string owner`, `string kind`, `string subject`, `string reason`, `string message` |
 
 - **Sent** straight after the capability answer, to a client that accepted `client.modules`, and
   again to every such client online whenever the set changes: a plugin with a module loads, unloads
@@ -437,7 +437,7 @@ plugin is turned off).
   load and builds its module from `client/src/` before it starts (`PluginClientBuilder`, with the
   esbuild and SDK `ClientBuild/ClientBuild.targets` puts beside the server); the seeding before a
   plugin starts, and the handle that sends its own while it is loaded.
-- `Turbo.Protocol`: `TurboClientModulesMessageComposer`, header 30009 by default.
+- `Turbo.Protocol`: `TurboClientModulesMessageComposer`, header 19909 by default.
 
 ## 7. Tests
 

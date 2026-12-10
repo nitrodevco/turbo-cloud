@@ -369,7 +369,7 @@ newer-client packets:
 ## Not client capabilities
 
 [Client capabilities](client-capabilities.md) are Turbo's own extensions, outside Habbo's
-protocol: a client asks for them after login in `TurboClientCapabilitiesMessage` (header 30000),
+protocol: a client asks for them after login in `TurboClientCapabilitiesMessage` (header 19900),
 they are versioned and negotiated, the presence grain keeps what was accepted, and they add
 packets Habbo does not have. Client features are Habbo's: named before login in the hello, never
 answered, kept on the connection, and they only choose between two layouts of a packet Habbo

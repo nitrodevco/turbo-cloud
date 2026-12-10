@@ -74,7 +74,7 @@ public class ExtensionPacketHotPathTests
 
         var bytes = Encode(new TurboServerCapabilitiesMessage { Capabilities = [] });
 
-        BinaryPrimitives.ReadInt16BigEndian(bytes.AsSpan(4, 2)).Should().Be(30000);
+        BinaryPrimitives.ReadInt16BigEndian(bytes.AsSpan(4, 2)).Should().Be(19900);
     }
 
     [Fact]

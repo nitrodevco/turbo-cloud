@@ -30,7 +30,7 @@ parser or serializer, for a wire layout a message's schema cannot describe.
   One parser and one serializer per name, and one serializer per composer type, across all
   plugins; a second claim is refused with `InvalidOperationException`. A named message and a
   packet registered here share the names, so neither can take the other's.
-- The header comes from the plugin space, `20000`-`32767` outside `30000`-`30099`
+- The header comes from the plugin space, `20000`-`32767`
   (`ExtensionPackets.IsPluginHeader`). A core packet never has a header there, whatever the
   hotel's manifest says, so the two cannot meet. A name keeps its header for the life of the
   process: a reloaded plugin's packets come back where they were. It may be another after a

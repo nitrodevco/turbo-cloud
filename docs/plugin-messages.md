@@ -145,7 +145,7 @@ fills the field for you, one of the room's packets at a time; see `docs/plugin-r
 
 Headers are the host's business. Each message gets one header, the same both ways, from
 `IExtensionPacketRegistry`, which gives every plugin packet's name its header: from the plugin
-space (`20000`-`32767` outside `30000`-`30099`, where no core packet has one), the highest free
+space (`20000`-`32767`, where no core packet has one), the highest free
 first. A packet a plugin registered there itself (`docs/plugin-packets.md`) is in the same list a
 client is sent, with an empty schema, and shares the names: a plugin's own parser cannot take a
 message's name (`InvalidOperationException`).
@@ -164,7 +164,7 @@ the player's look changed (`docs/plugin-data.md`, "Live reload").
 
 | Direction | Header | Packet | Body |
 | --- | --- | --- | --- |
-| server → client | 30010 | `TurboPluginMessagesMessage` | `int count`, then per message `string name`, `int header`, `string schema` |
+| server → client | 19910 | `TurboPluginMessagesMessage` | `int count`, then per message `string name`, `int header`, `string schema` |
 
 Sent straight after the capability answer to a client that accepted `client.messages`, and again to
 every such client online whenever the set changes (a plugin with messages loads, unloads or
@@ -223,7 +223,7 @@ sent the set without them.
   now asks the host's grain factory: a plugin's container has none, so a plugin packet handler with
   `[RequiresPermission]` used to fail instead of being checked.
 - `Turbo.Networking`: `PackageEncoder` frames a `PluginMessageComposer` with its name's header.
-- `Turbo.Protocol`: `TurboPluginMessagesMessageComposer`, header 30010 by default.
+- `Turbo.Protocol`: `TurboPluginMessagesMessageComposer`, header 19910 by default.
 
 Tests: `Turbo.Tests/Plugins/PluginMessageTests.cs` (codec round trip of every type, the wire
 encoding, the schema, refusals, header assignment, a compiled plugin's handler reached from client

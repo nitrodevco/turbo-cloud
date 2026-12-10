@@ -129,6 +129,25 @@ public class PacketManifestTests
     }
 
     [Fact]
+    public async Task A_stock_manifest_from_when_turbos_own_packets_were_in_the_plugin_space_becomes_the_default_one()
+    {
+        Store(
+            PacketIdMap.Default.ToManifest(),
+            incoming: x => x["TurboServerCapabilitiesMessage"] = 30000,
+            outgoing: x => x["TurboClientCapabilitiesComposer"] = 30000
+        );
+        var protocol = PacketHarness.NewProtocol(_store);
+
+        await protocol.ReloadAsync(Ct);
+
+        protocol.Revision.Should().Be(PacketIdMap.Default.Revision);
+        _store
+            .Slots[PacketManifestSlot.Current]
+            .Incoming.Should()
+            .Equal(PacketIdMap.Default.ToManifest().Incoming);
+    }
+
+    [Fact]
     public async Task A_packet_the_rotated_manifest_lacks_is_drawn_a_free_id_and_keeps_it()
     {
         var stock = PacketIdMap.Default.ToManifest();

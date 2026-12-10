@@ -600,7 +600,7 @@ public sealed class PluginMessageTests : IDisposable
             new TurboPluginMessagesMessage { Messages = _directory.Messages }
         );
 
-        packet.Header.Should().Be(30010);
+        packet.Header.Should().Be(19910);
         packet.PopInt().Should().Be(1);
         packet.PopString().Should().Be("test.small");
         packet.PopInt().Should().Be(32767);

@@ -509,7 +509,7 @@ public sealed class ClientModuleTests : IAsyncDisposable
             }
         );
 
-        packet.Header.Should().Be(30009);
+        packet.Header.Should().Be(19909);
         packet.PopInt().Should().Be(1);
         packet.PopString().Should().Be("hello");
         packet.PopString().Should().Be("/gamedata/plugins/hello/hello.js?v=abc");

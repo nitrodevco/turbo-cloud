@@ -36,28 +36,27 @@ After `AuthenticationOK` the client may send:
 
 | Direction | Header | Packet | Body |
 | --- | --- | --- | --- |
-| client → server | 30000 | `TurboClientCapabilitiesMessage` | `int count`, then per extension `string name`, `int version` |
-| server → client | 30000 | `TurboServerCapabilitiesMessage` | the same shape: each extension accepted, at the version both will use |
+| client → server | 19900 | `TurboClientCapabilitiesMessage` | `int count`, then per extension `string name`, `int version` |
+| server → client | 19900 | `TurboServerCapabilitiesMessage` | the same shape: each extension accepted, at the version both will use |
 
 The server accepts each extension it speaks, at the lower of the two versions
 (`ClientCapabilities.Negotiate`), ignores names it does not know, and answers even when it accepts
 none. Acceptance belongs to the session: the presence grain keeps it, and clears it when a session
 attaches or leaves. An extension's composers implement `ICapabilityComposer`, naming their
 extension, and the presence drops one bound for a session that did not accept it. The grains that
-compose them send unconditionally and never ask what the client speaks. A server that does not know header 30000 logs and ignores it, and never
+compose them send unconditionally and never ask what the client speaks. A server that does not know header 19900 logs and ignores it, and never
 answers: the client keeps behaving as a plain Habbo client.
 
 Turbo's own extension packets are core packets: named in `Turbo.Protocol`, with the header the
-hotel's manifest gives them (30000–30099 in the default one). A plugin registers its own
-extension's packets by name and the host gives each a header from 20000–32767 outside
-30000–30099, where no core packet has one (`docs/plugin-packets.md`); a plugin capability is
+hotel's manifest gives them (19900–19912 in the default one). A plugin registers its own
+extension's packets by name and the host gives each a header from 20000–32767, where no core packet has one (`docs/plugin-packets.md`); a plugin capability is
 accepted at version 1.
 
 ## `permission.nodes` (version 1)
 
 | Direction | Header | Packet | Body |
 | --- | --- | --- | --- |
-| server → client | 30001 | `TurboPermissionNodesMessage` | `int count`, then `string node` per node: the whole set |
+| server → client | 19901 | `TurboPermissionNodesMessage` | `int count`, then `string node` per node: the whole set |
 
 Sent straight after the capability answer, then whenever the player's client-facing nodes change,
 after `UserRights`/`PerkAllowances` when those changed too. Each of the three goes only when what it
@@ -98,9 +97,9 @@ that does not accept the extension loses nothing.
 
 | Direction | Header | Packet | Body |
 | --- | --- | --- | --- |
-| server → client | 30002 | `TurboCommandTreeMessage` | the commands the player may use, below |
-| client → server | 30003 | `TurboCommandSuggestMessage` | `int requestId`, `string command`, `int parameter`, `string prefix`, `string syntax`, `string argumentText` |
-| server → client | 30004 | `TurboCommandSuggestionsMessage` | `int requestId`, `int count`, then `string value` per suggestion |
+| server → client | 19902 | `TurboCommandTreeMessage` | the commands the player may use, below |
+| client → server | 19903 | `TurboCommandSuggestMessage` | `int requestId`, `string command`, `int parameter`, `string prefix`, `string syntax`, `string argumentText` |
+| server → client | 19904 | `TurboCommandSuggestionsMessage` | `int requestId`, `int count`, then `string value` per suggestion |
 
 **`TurboCommandTreeMessage`** is the whole set, never a change to it:
 
@@ -252,7 +251,7 @@ a name AIR keeps for itself.
   `TurboCommandSuggestMessageHandler` only orchestrates.
 - `IPlayerDirectoryGrain.SearchNamesAsync` (a `LIKE 'prefix%'` the name index answers, the prefix's
   own wildcards escaped) and `IFurnitureDefinitionProvider.FindNames`.
-- Headers 30002 to 30004 in `Turbo.Protocol`, and `chat.commands.v2` at version 1 in
+- Headers 19902 to 19904 in `Turbo.Protocol`, and `chat.commands.v2` at version 1 in
   `ClientCapabilities.SUPPORTED`. A prefix or command name longer than 64 characters is cut.
 - Tunables under `Turbo:Commands`: `SuggestionsPerSecond`, `MaxSuggestions`, `MinPlayerPrefix`.
 
@@ -285,9 +284,9 @@ for one of its own starter rooms (`docs/onboarding.md`).
 
 | Direction | Header | Packet | Body |
 | --- | --- | --- | --- |
-| server → client | 30005 | `TurboStarterRoomCameraMessage` | `int roomId`: open the camera in that room |
-| client → server | 30006 | `TurboStarterRoomPictureMessage` | `int roomId`, `int length` + render data (zlib-deflated, as a room thumbnail's), then optionally `int length` + a PNG of the camera's view |
-| server → client | 30007 | `TurboStarterRoomPictureResultMessage` | `int roomId`, `bool ok` |
+| server → client | 19905 | `TurboStarterRoomCameraMessage` | `int roomId`: open the camera in that room |
+| client → server | 19906 | `TurboStarterRoomPictureMessage` | `int roomId`, `int length` + render data (zlib-deflated, as a room thumbnail's), then optionally `int length` + a PNG of the camera's view |
+| server → client | 19907 | `TurboStarterRoomPictureResultMessage` | `int roomId`, `bool ok` |
 
 `:starterroom add` and `:starterroom picture` send the first. The camera's viewfinder is the
 picture's ellipse's bounding box (296x284), the ellipse marked on it. Its capture is the render
@@ -309,7 +308,7 @@ shows while it counts down (`docs/admin-panel.md`, *Restarting the server*).
 
 | Direction | Header | Packet | Body |
 | --- | --- | --- | --- |
-| server → client | 30008 | `TurboNoticeMessage` | `string key`, `bool shown`, `int count`, then `string name`, `string value` per variable, then `string desc` |
+| server → client | 19908 | `TurboNoticeMessage` | `string key`, `bool shown`, `int count`, then `string name`, `string value` per variable, then `string desc` |
 
 Each variable stands for `notifications.new_feature.<name>.<key>` (`type`, `count_down_to`,
 `expiry`, `external_link` or `internal_link`, `image`, `color`, `close`), and `desc` for the text
@@ -324,8 +323,8 @@ alerts.
 
 | Direction | Header | Packet | Body |
 | --- | --- | --- | --- |
-| client → server | 30011 | `TurboWebSessionRequestMessage` | empty |
-| server → client | 30012 | `TurboWebSessionMessage` | `string baseUrl`, `string token`, `int expiresInSeconds` |
+| client → server | 19911 | `TurboWebSessionRequestMessage` | empty |
+| server → client | 19912 | `TurboWebSessionMessage` | `string baseUrl`, `string token`, `int expiresInSeconds` |
 
 A signed-in client asks for a token to call the hotel's plugin web routes as its player
 (`docs/plugin-web-routes.md`): `baseUrl` is the address before `/api/plugins/`, the token goes in
@@ -341,8 +340,8 @@ plugin side, the serving and the client side, is in `docs/client-modules.md`.
 
 | Direction | Header | Packet | Body |
 | --- | --- | --- | --- |
-| server → client | 30009 | `TurboClientModulesMessage` | `int count`, then per module `string key`, `string url`, `string version`, `string sha256` |
-| client → server | 30012 | `TurboClientExtensionReportMessage` | `int count` (32 read at most), then per line `string owner`, `string kind`, `string subject`, `string reason`, `string message` |
+| server → client | 19909 | `TurboClientModulesMessage` | `int count`, then per module `string key`, `string url`, `string version`, `string sha256` |
+| client → server | 19912 | `TurboClientExtensionReportMessage` | `int count` (32 read at most), then per line `string owner`, `string kind`, `string subject`, `string reason`, `string message` |
 
 Sent straight after the capability answer, and again to everyone who accepted it whenever a plugin
 with a module loads, unloads or reloads: always the whole set, so a module no longer listed is taken
@@ -357,7 +356,7 @@ side, the headers, the wire encoding and the schema, is in `docs/plugin-messages
 
 | Direction | Header | Packet | Body |
 | --- | --- | --- | --- |
-| server → client | 30010 | `TurboPluginMessagesMessage` | `int count`, then per message `string name`, `int header`, `string schema` |
+| server → client | 19910 | `TurboPluginMessagesMessage` | `int count`, then per message `string name`, `int header`, `string schema` |
 
 Sent straight after the capability answer, and again to everyone who accepted it whenever a plugin
 with messages loads, unloads or reloads: always the whole set. Plugin messages themselves go only to

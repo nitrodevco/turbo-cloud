@@ -197,8 +197,8 @@ The token comes over the game socket, as the Turbo extension `web.session` (vers
 
 | Direction | Header | Packet | Body |
 | --- | --- | --- | --- |
-| client → server | 30011 | `TurboWebSessionRequestMessage` | empty |
-| server → client | 30012 | `TurboWebSessionMessage` | `string baseUrl`, `string token`, `int expiresInSeconds` |
+| client → server | 19911 | `TurboWebSessionRequestMessage` | empty |
+| server → client | 19912 | `TurboWebSessionMessage` | `string baseUrl`, `string token`, `int expiresInSeconds` |
 
 - `baseUrl` is the address before `/api/plugins/` (`PluginRoutes:PublicUrl`, else `SiteUrl`). An
   empty token means the hotel serves no plugin routes (the web host or the routes are off).
