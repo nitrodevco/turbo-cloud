@@ -308,6 +308,58 @@ public sealed class ChatStyleServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task a_style_habbo_ships_without_a_pointer_is_drawn_without_one()
+    {
+        var regPoints = string.Join(
+            "\r\n",
+            "9sliceXY = 29,17",
+            "9sliceWH = 1,1",
+            "faceXY = 13,12",
+            "textFieldMargins = 28,4,12,7"
+        );
+        var hab = NitroConverterTests.Hab(
+            (
+                "chatstyles_xml",
+                "text/xml",
+                Encoding.UTF8.GetBytes(
+                    """<chatstyles><style id="253" assetId="nopointer"/></chatstyles>"""
+                )
+            ),
+            ("style_nopointer_regpoints", "text/plain", Encoding.UTF8.GetBytes(regPoints)),
+            ("style_nopointer_chat_bubble_base", "image/png", Png(40, 30, 5)),
+            ("style_nopointer_selector_preview", "image/png", Png(30, 20, 0)),
+            ("style_nopointer_icon", "image/png", Png(12, 12, 0))
+        );
+
+        TestClientRelease.Serve(
+            (url, data) => _host.Files[url] = data,
+            (ChatStyleService.CLIENT_LIBRARY, hab)
+        );
+        await Client().CheckAsync(wait: true, Ct);
+        await _styles.ImportFromClientAsync(STAFF, false, Ct);
+
+        var style = (await _styles.ListAsync(Ct)).Styles.Single(x => x.ClientStyleId == 253);
+
+        style.Bitmaps.Should().BeEquivalentTo("chat_bubble_base", "selector_preview", "icon");
+        style.Drawable.Should().BeTrue();
+
+        // In the bundle the client loads, its definition listing the icon: the client asks for a pointer unprompted and finds none.
+        var built = BuiltBundle();
+        var definition = JsonNode.Parse(built.Files[ChatStyleService.DEFINITIONS_FILE])!["styles"]!
+            .AsArray()
+            .Single(x => x!["id"]!.GetValue<int>() == 253)!;
+
+        definition["bitmaps"]!.AsArray().Select(x => x!.GetValue<string>()).Should().Equal("icon");
+        built.Files[$"{ChatStyleService.LIBRARY}.json"].Should().NotBeNull();
+        JsonNode
+            .Parse(built.Files[$"{ChatStyleService.LIBRARY}_spritesheet.json"])!
+            .ToJsonString()
+            .Should()
+            .Contain("style_nopointer_chat_bubble_base")
+            .And.NotContain("style_nopointer_chat_bubble_pointer");
+    }
+
+    [Fact]
     public async Task the_styles_of_habbos_html_client_are_taken_with_its_librarys_other_bitmaps()
     {
         var none = () => _styles.ImportFromClientAsync(STAFF, false, Ct);

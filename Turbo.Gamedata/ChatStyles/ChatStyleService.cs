@@ -56,9 +56,15 @@ internal sealed partial class ChatStyleService(
     public static readonly ImmutableArray<string> REQUIRED_BITMAPS =
     [
         "chat_bubble_base",
-        "chat_bubble_pointer",
         "selector_preview",
     ];
+
+    /// <summary>
+    /// The pointer under a bubble. Most styles have one, but the client draws a style without it
+    /// (<c>ChatStyleLibrary</c> asks for it by name, for a style that is not anonymous, and
+    /// <c>ChatStyle.pointerTexture</c> may be none): Habbo ships such styles, the bubble alone.
+    /// </summary>
+    public const string POINTER_BITMAP = "chat_bubble_pointer";
 
     /// <summary>The bitmaps only some styles have, which the definitions list by name.</summary>
     public static readonly ImmutableArray<string> OPTIONAL_BITMAPS =
@@ -67,6 +73,15 @@ internal sealed partial class ChatStyleService(
         "icon",
         "chat_bubble_emblem",
         "chat_bubble_emblem_multiline",
+    ];
+
+    /// <summary>Every bitmap a style can have, in the client's order.</summary>
+    public static readonly ImmutableArray<string> BITMAPS =
+    [
+        REQUIRED_BITMAPS[0],
+        POINTER_BITMAP,
+        .. REQUIRED_BITMAPS[1..],
+        .. OPTIONAL_BITMAPS,
     ];
 
     /// <summary>The longest side a style's bitmap may have; the client's are a few dozen pixels.</summary>
@@ -694,9 +709,9 @@ internal sealed partial class ChatStyleService(
     /// <summary>A bitmap as the bundle keeps it: an image of a style's own files, read and written again as PNG.</summary>
     private static byte[] NormalizeBitmap(string file, byte[] data)
     {
-        if (!REQUIRED_BITMAPS.Contains(file) && !OPTIONAL_BITMAPS.Contains(file))
+        if (!BITMAPS.Contains(file))
             throw new ArgumentException(
-                $"{file} is not a chat style's bitmap: {string.Join(", ", REQUIRED_BITMAPS.Concat(OPTIONAL_BITMAPS))}."
+                $"{file} is not a chat style's bitmap: {string.Join(", ", BITMAPS)}."
             );
 
         RgbaImage image;
@@ -909,7 +924,7 @@ internal sealed partial class ChatStyleService(
 
             var bitmaps = new Dictionary<string, byte[]>(StringComparer.Ordinal);
 
-            foreach (var file in REQUIRED_BITMAPS.Concat(OPTIONAL_BITMAPS))
+            foreach (var file in BITMAPS)
             {
                 var name = $"{STYLE_PREFIX}{assetId}_{file}";
 

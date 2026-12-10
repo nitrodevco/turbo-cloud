@@ -313,7 +313,7 @@ public sealed record CurrencyRequest(
 /// A chat bubble style whole: the id the client draws it by and its asset id, who may speak with
 /// it, how the client draws it (its reg points and bitmaps, as chat-style-definitions.json has
 /// them), and how many own it. <c>Drawable</c> says whether the
-/// bundle carries it: it needs reg points and its three bitmaps. <c>FromClient</c> says its look is
+/// bundle carries it: it needs reg points, its bubble and its picture in the picker. <c>FromClient</c> says its look is
 /// Habbo's HTML client's, <c>ChangedHere</c> that it was changed since it was taken from it.
 /// </summary>
 public sealed record ChatStyleItem(

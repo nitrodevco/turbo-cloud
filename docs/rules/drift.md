@@ -98,6 +98,9 @@ finishing a change, check it against this list; each line is a mistake that was 
   (what it sends after `CloseConnection`, what a param means) is read from the AS3 source before
   it is written into code or a comment. Where the source only has localisation keys, the
   assumption is recorded on the enum.
+  So is what the client needs of a file before it draws: a chat style was "drawable" only with
+  `chat_bubble_pointer`, which the client asks for and does without, so a style Habbo ships
+  with no pointer was taken in and then left out of the bundle.
 - **A feature that moves takes its leftovers with it.** When badges left `PlayerGrain`, the
   usings they needed stayed behind in `PlayerGrain` and `PlayerLiveState`; no gate flags an
   unused using, so read the file you removed code from once more.

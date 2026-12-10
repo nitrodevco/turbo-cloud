@@ -65,8 +65,9 @@ internal static class PluginChatStyles
 
             var assetId = entry["assetId"]!.GetValue<string>();
             var files = ChatStyleService
-                .REQUIRED_BITMAPS.Concat(ChatStyleService.OPTIONAL_BITMAPS)
-                .Select(name => (name, file: Path.Combine(folder, FOLDER, assetId, $"{name}.png")))
+                .BITMAPS.Select(name =>
+                    (name, file: Path.Combine(folder, FOLDER, assetId, $"{name}.png"))
+                )
                 .Where(x => File.Exists(x.file))
                 .ToDictionary(x => x.name, x => (byte[]?)File.ReadAllBytes(x.file));
             bool flag(string name) => entry[name]?.GetValueKind() == JsonValueKind.True;

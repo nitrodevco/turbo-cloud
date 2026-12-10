@@ -196,8 +196,7 @@ internal sealed partial class ChatStyleService
         if (row.RegPoints != style.RegPoints)
             changes.Add("regPoints");
 
-        var files = REQUIRED_BITMAPS
-            .Concat(OPTIONAL_BITMAPS)
+        var files = BITMAPS
             .Concat(bitmaps.Keys.Concat(style.Bitmaps.Keys).Order(StringComparer.Ordinal))
             .Distinct(StringComparer.Ordinal);
 
@@ -426,7 +425,7 @@ internal sealed partial class ChatStyleService
 
             var bitmaps = new Dictionary<string, byte[]>(StringComparer.Ordinal);
 
-            foreach (var file in REQUIRED_BITMAPS.Concat(OPTIONAL_BITMAPS))
+            foreach (var file in BITMAPS)
             {
                 if (hab.GetBinary($"style_{assetId}_{file}") is { } png)
                     bitmaps[file] = png;

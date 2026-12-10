@@ -60,7 +60,7 @@ public sealed record ChatStyleDefinitionSnapshot
     [Id(14)]
     public required int Owners { get; init; }
 
-    /// <summary>Whether the bundle carries it: it needs reg points and its three bitmaps.</summary>
+    /// <summary>Whether the bundle carries it: it needs reg points, its bubble and its picture in the picker (a pointer only if it has one).</summary>
     [Id(16)]
     public required bool Drawable { get; init; }
 

@@ -1570,6 +1570,10 @@ where a style has them. Any style is edited or copied: its colours round the whe
 replaced; its words' face, size and colour; its flags; and every reg point, with guides drawn over
 the bubble. The normal bubble (0) stays everyone's, and a style someone owns can't be deleted.
 
+A style has a look - is drawable - once it has reg points, its bubble (`chat_bubble_base`) and its
+picture in the picker (`selector_preview`). The pointer is not needed: Habbo ships styles without
+one, and the client draws such a bubble with no pointer under it.
+
 Every change builds `habbo-free-flow-chat-com` again (`ChatStyleService`), the drawable styles in
 the hotel's order with the library's own bitmaps, as a **template** bundle in
 `bundled/templates/` (source `built`), which the publish targets send with the rest and the client
