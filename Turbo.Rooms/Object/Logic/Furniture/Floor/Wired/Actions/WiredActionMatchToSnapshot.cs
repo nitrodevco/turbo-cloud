@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Orleans;
@@ -17,10 +18,12 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// <summary>
 /// Puts furni back the way they were when the box was saved. The four params pick what to
 /// restore: state, direction, position, altitude. The furni come from the box's source (picked,
-/// triggered, selector or signal, as Habbo offers it: allowedFurniSources [[0, 100, 200, 201]]);
-/// furni in the snapshot get their own entry, and when the snapshot holds a single furni, every
-/// other furni takes that furni's state (recorded on hhus, WIN63-202610121709: one tile
-/// snapshotted in state 3 turns every tile a selector picks to 3).
+/// triggered, selector or signal, as Habbo offers it: allowedFurniSources [[0, 100, 200, 201]]).
+/// A picked furni, when the source is the picked furni, gets its own entry. Any other furni is
+/// matched by type: it takes the entry of a picked furni of its own type, one at random when
+/// several were picked, and a furni of a type nobody picked is left alone (recorded on hhus,
+/// WIN63-202610121709: one tile snapshotted in state 3 turns every tile a selector picks to 3).
+/// Wall items are restored by id only.
 /// </summary>
 [RoomObjectLogic("wf_act_match_to_sshot")]
 public class WiredActionMatchToSnapshot(
@@ -82,19 +85,19 @@ public class WiredActionMatchToSnapshot(
         var restorePosition = GetIntParamOrDefault(2, false);
         var restoreAltitude = GetIntParamOrDefault(3, false);
 
-        // A furni outside a one-furni snapshot takes that furni's state; nothing else of it was
-        // recorded, so direction, position and altitude stay with furni of the snapshot itself.
-        WiredFurniSnapshotEntry? onlyEntry = snapshot.Count == 1 ? snapshot.Values.First() : null;
+        var byDefinition = GetFurniSnapshotByDefinition();
+        var ownEntries = GetFurniSources()[0].Contains(WiredFurniSourceType.SelectedItems);
 
         foreach (var item in GetFloorItems(ctx.GetSelection(this)))
         {
-            if (!snapshot.TryGetValue(item.ObjectId, out var entry))
-            {
-                if (restoreState && onlyEntry is { } only && item.Logic.GetState() != only.State)
-                    plan.Then(execution => execution.ProcessItemStateUpdateAsync(item, only.State));
+            WiredFurniSnapshotEntry entry;
 
+            if (ownEntries && snapshot.TryGetValue(item.ObjectId, out var own))
+                entry = own;
+            else if (byDefinition.TryGetValue(item.Definition.Id, out var options))
+                entry = options[Random.Shared.Next(options.Count)];
+            else
                 continue;
-            }
 
             if (restoreState && item.Logic.GetState() != entry.State)
                 plan.Then(execution => execution.ProcessItemStateUpdateAsync(item, entry.State));

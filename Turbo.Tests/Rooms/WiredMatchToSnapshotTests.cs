@@ -26,6 +26,11 @@ public sealed class WiredMatchToSnapshotTests
 {
     private const int CLICK_ME = 23;
     private const int LAMP = 20;
+    private const int REFERENCE = 40;
+    private const int TILE_A = 41;
+    private const int TILE_B = 42;
+    private const int TILE_TYPE = 500;
+    private const int OTHER_TYPE = 501;
 
     private readonly WiredRoom _room = new(8, 8);
     private long _now = 10_000;
@@ -116,23 +121,91 @@ public sealed class WiredMatchToSnapshotTests
     }
 
     [Fact]
-    public async Task A_one_furni_snapshot_gives_its_state_to_every_furni_a_selector_picks()
+    public async Task A_one_furni_snapshot_gives_its_state_to_every_furni_of_its_type_a_selector_picks()
     {
         // Recorded on hhus (WIN63-202610121709, a public wired room): the box snapshots one tile in
         // state 3, takes its furni from a selector, and every tile the selector picks turns to 3 (here the
         // test furni have two states, so the snapshot holds 1).
         // Habbo offers this box triggered, picked, selector and signal furni (allowedFurniSources
         // [[0, 100, 200, 201]] in WiredFurniAction).
-        const int REFERENCE = 40;
-        const int TILE_A = 41;
-        const int TILE_B = 42;
+        _room.AddFloorItem(REFERENCE, 6, 6, definitionId: TILE_TYPE);
+        _room.AddFloorItem(TILE_A, 2, 2, definitionId: TILE_TYPE);
+        _room.AddFloorItem(TILE_B, 3, 2, definitionId: TILE_TYPE);
+        await _room.FloorItem(REFERENCE).Logic.SetStateAsync(1);
 
+        await BuildWithSelectorAsync([REFERENCE], WiredFurniSourceType.SelectorItems);
+        await ClickAsync();
+
+        _room.FloorItem(TILE_A).Logic.GetState().Should().Be(1);
+        _room.FloorItem(TILE_B).Logic.GetState().Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_selector_furni_of_a_type_nobody_picked_is_left_alone()
+    {
+        _room.AddFloorItem(REFERENCE, 6, 6, definitionId: TILE_TYPE);
+        _room.AddFloorItem(TILE_A, 2, 2, definitionId: TILE_TYPE);
+        _room.AddFloorItem(TILE_B, 3, 2, definitionId: OTHER_TYPE);
+        await _room.FloorItem(REFERENCE).Logic.SetStateAsync(1);
+
+        await BuildWithSelectorAsync([REFERENCE], WiredFurniSourceType.SelectorItems);
+        await ClickAsync();
+
+        _room.FloorItem(TILE_A).Logic.GetState().Should().Be(1);
+        _room.FloorItem(TILE_B).Logic.GetState().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Two_picks_of_one_type_give_a_selector_furni_one_of_their_states()
+    {
+        const int REFERENCE_B = 43;
+
+        _room.AddFloorItem(REFERENCE, 6, 6, definitionId: TILE_TYPE, totalStates: 4);
+        _room.AddFloorItem(REFERENCE_B, 6, 5, definitionId: TILE_TYPE, totalStates: 4);
+        _room.AddFloorItem(TILE_A, 2, 2, definitionId: TILE_TYPE, totalStates: 4);
+        _room.AddFloorItem(TILE_B, 3, 2, definitionId: TILE_TYPE, totalStates: 4);
+        await _room.FloorItem(REFERENCE).Logic.SetStateAsync(1);
+        await _room.FloorItem(REFERENCE_B).Logic.SetStateAsync(2);
+        await _room.FloorItem(TILE_A).Logic.SetStateAsync(3);
+        await _room.FloorItem(TILE_B).Logic.SetStateAsync(3);
+
+        await BuildWithSelectorAsync([REFERENCE, REFERENCE_B], WiredFurniSourceType.SelectorItems);
+        await ClickAsync();
+
+        _room.FloorItem(TILE_A).Logic.GetState().Should().BeOneOf(1, 2);
+        _room.FloorItem(TILE_B).Logic.GetState().Should().BeOneOf(1, 2);
+    }
+
+    [Fact]
+    public async Task Picked_furni_of_one_type_each_go_back_to_their_own_state()
+    {
+        _room.AddFloorItem(TILE_A, 2, 2, definitionId: TILE_TYPE, totalStates: 4);
+        _room.AddFloorItem(TILE_B, 3, 2, definitionId: TILE_TYPE, totalStates: 4);
+        await _room.FloorItem(TILE_A).Logic.SetStateAsync(1);
+        await _room.FloorItem(TILE_B).Logic.SetStateAsync(2);
+
+        await BuildWithSelectorAsync([TILE_A, TILE_B], WiredFurniSourceType.SelectedItems);
+        await _room.FloorItem(TILE_A).Logic.SetStateAsync(3);
+        await _room.FloorItem(TILE_B).Logic.SetStateAsync(3);
+
+        // Often enough that a pick taking its twin's entry would show.
+        for (var i = 0; i < 8; i++)
+        {
+            await ClickAsync();
+
+            _room.FloorItem(TILE_A).Logic.GetState().Should().Be(1);
+            _room.FloorItem(TILE_B).Logic.GetState().Should().Be(2);
+        }
+    }
+
+    /// <summary>
+    /// A click trigger, an area selector over (2,2)-(3,2) and the box saved for state only with
+    /// <paramref name="picks"/> and <paramref name="source"/>.
+    /// </summary>
+    private async Task BuildWithSelectorAsync(int[] picks, WiredFurniSourceType source)
+    {
         _room.Enter(5, 7, 7);
         _room.AddFloorItem(CLICK_ME, 7, 4);
-        _room.AddFloorItem(REFERENCE, 6, 6);
-        _room.AddFloorItem(TILE_A, 2, 2);
-        _room.AddFloorItem(TILE_B, 3, 2);
-        await _room.FloorItem(REFERENCE).Logic.SetStateAsync(1);
         _room.AddBox<WiredTriggerClickFurni>(1, 0, 0, "wf_trg_click_furni");
         _room.AddBox<WiredSelectorItemsInArea>(3, 0, 0, "wf_slc_furni_area");
         _room.AddBox<WiredActionMatchToSnapshot>(2, 0, 0, "wf_act_match_to_sshot");
@@ -162,10 +235,10 @@ public sealed class WiredMatchToSnapshotTests
             await _room.SaveAsync<UpdateActionMessage>(
                 2,
                 intParams: [1, 0, 0, 0],
-                stuffIds: [REFERENCE],
+                stuffIds: picks,
                 furniSources:
                 [
-                    [WiredFurniSourceType.SelectorItems],
+                    [source],
                 ],
                 definitionSpecifics: [0]
             )
@@ -182,11 +255,6 @@ public sealed class WiredMatchToSnapshotTests
             Ct
         );
         await TickAsync(1);
-
-        await ClickAsync();
-
-        _room.FloorItem(TILE_A).Logic.GetState().Should().Be(1);
-        _room.FloorItem(TILE_B).Logic.GetState().Should().Be(1);
     }
 
     private async Task BuildAsync(int[] intParams)

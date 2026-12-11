@@ -38,10 +38,12 @@ public abstract partial class FurnitureWiredLogic
     // run of its stack. Dropped whenever the box writes a snapshot or loads.
     private Dictionary<int, WiredFurniSnapshotEntry>? _furniSnapshot;
     private Dictionary<int, WiredWallSnapshotEntry>? _wallSnapshot;
+    private Dictionary<int, List<WiredFurniSnapshotEntry>>? _furniSnapshotByDefinition;
 
     private void ForgetReadSnapshots()
     {
         _furniSnapshot = null;
+        _furniSnapshotByDefinition = null;
         _wallSnapshot = null;
     }
 
@@ -58,6 +60,40 @@ public abstract partial class FurnitureWiredLogic
         _furniSnapshot ??= FurnitureExtraDataSections.Read<
             Dictionary<int, WiredFurniSnapshotEntry>
         >(_ctx.RoomObject.ExtraData, WiredFurniSnapshotEntry.SECTION, Logger) ?? [];
+
+    /// <summary>
+    /// The furni snapshot by furni type: for each definition id, the entries of every picked
+    /// furni of that type, in the order they were picked. The snapshot is stored once, by furni
+    /// id with the definition in each entry; this is that map turned around, for a box whose
+    /// furni come from a selector, a trigger or a signal and so are not the picked ones. An entry
+    /// saved before the definition was recorded takes it from its furni while that is still in
+    /// the room. Read-only: the dictionary is shared between reads.
+    /// </summary>
+    protected Dictionary<int, List<WiredFurniSnapshotEntry>> GetFurniSnapshotByDefinition()
+    {
+        if (_furniSnapshotByDefinition is { } read)
+            return read;
+
+        var byDefinition = new Dictionary<int, List<WiredFurniSnapshotEntry>>();
+
+        foreach (var (itemId, entry) in GetFurniSnapshot())
+        {
+            var definitionId =
+                entry.DefinitionId > 0 ? entry.DefinitionId
+                : TryGetFloorItem(itemId, out var item) ? item.Definition.Id
+                : 0;
+
+            if (definitionId <= 0)
+                continue;
+
+            if (!byDefinition.TryGetValue(definitionId, out var entries))
+                byDefinition[definitionId] = entries = [];
+
+            entries.Add(entry);
+        }
+
+        return _furniSnapshotByDefinition = byDefinition;
+    }
 
     /// <summary>
     /// The state a picked furni had when the box was saved, on the floor or (for a box that

@@ -424,6 +424,13 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
 - A box whose editor accepts wall furni and that keeps a snapshot sets `KeepsWallSnapshot` and
   reads an entry through `TryGetSnapshotState`, which finds a floor or a wall furni. A floor-only
   read makes a picked wall furni one that silently never matches.
+- **A snapshot entry belongs to its furni only when the source is the picked furni.** The
+  snapshot is stored once, by furni id, with the furni's definition in each entry. A box whose
+  furni come from a selector, a trigger or a signal reads it by type
+  (`GetFurniSnapshotByDefinition`): a furni takes an entry of a picked furni of its own type,
+  one at random when several were picked, and a type nobody picked has none. Match Snapshot
+  looked the selector's furni up by id, so they found nothing unless exactly one furni was
+  picked, whose state then went to furni of every type.
 - "Users" in a box is `GetUsers` (players and bots) or `GetAvatars` (pets too), whichever the
   official box means; `GetPlayers` is for what only a player has (a session, an inventory).
   With bots dropped, an "all users" quantifier passed with nobody asked.
