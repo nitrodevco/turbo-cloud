@@ -129,6 +129,7 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
     public readonly RoomRollerSystem RollerSystem;
     public readonly RoomWiredSystem WiredSystem;
     public readonly RoomGameSystem GameSystem;
+    public readonly RoomTagSystem TagSystem;
     public readonly RoomVariableFxSystem VariableFxSystem;
     public readonly RoomVariableLeaderboardSystem VariableLeaderboardSystem;
     public readonly RoomChatSystem ChatSystem;
@@ -263,6 +264,7 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
         RollerSystem = new(this);
         WiredSystem = new(this);
         GameSystem = new(this);
+        TagSystem = new(this);
         VariableFxSystem = new(this);
         VariableLeaderboardSystem = new(this);
         ChatSystem = new(this);
@@ -277,6 +279,7 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
         EventModule.Register(RollerSystem);
         EventModule.Register(WiredSystem);
         EventModule.Register(GameSystem);
+        EventModule.Register(TagSystem);
         EventModule.Register(VariableFxSystem);
         EventModule.Register(VariableLeaderboardSystem);
         FurniModule.RegisterPlacementLimit(WiredSystem);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 
@@ -33,6 +34,12 @@ public static class GameFurniture
         if (TryParseScore(className, out _))
             return FurnitureTeamScoreLogic.LOGIC_NAME;
 
+        if (TAG_FIELDS.Contains(className))
+            return FurnitureTagFieldLogic.LOGIC_NAME;
+
+        if (TAG_POLES.Contains(className))
+            return FurnitureTagPoleLogic.LOGIC_NAME;
+
         if (className == FurnitureClothingChangeLogic.CLASSNAME)
             return FurnitureClothingChangeLogic.LOGIC_NAME;
 
@@ -62,6 +69,21 @@ public static class GameFurniture
         TryParseColourAfter(className, "fball_score_", out team);
 
     private const string FOOTBALL = "fball_ball";
+
+    /// <summary>The fields of ice tag, roller skating and bunny run.</summary>
+    private static readonly FrozenSet<string> TAG_FIELDS = FrozenSet.Create(
+        StringComparer.Ordinal,
+        "es_skating_ice",
+        "val11_floor",
+        "easter11_grasspatch"
+    );
+
+    /// <summary>The poles of ice tag and bunny run.</summary>
+    private static readonly FrozenSet<string> TAG_POLES = FrozenSet.Create(
+        StringComparer.Ordinal,
+        "es_tagging",
+        "easter11_tag"
+    );
 
     private static bool TryParseColourAfter(string className, string prefix, out GameTeamType team)
     {

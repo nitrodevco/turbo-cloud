@@ -40,7 +40,7 @@ Every game-aware counter works the same: the game timers (`bb_counter`, `es_coun
 | 0 | Counter ownership and pause, with the wired tests for Banzai scoring | Built (`GameCounterOwnershipTests`) |
 | 1 | Base additions | Planned |
 | 2 | Football | Built (`FootballTests`, `FootballGateTests`) |
-| 3 | Tag games | Planned |
+| 3 | Tag games | Built (`TagGameTests`); the achievements are not |
 | 4 | Freeze | Planned |
 | 5 | Wired tests for Freeze and the mixed room | Planned |
 
@@ -84,7 +84,9 @@ Every game-aware counter works the same: the game timers (`bb_counter`, `es_coun
 
 ### Phase 3: tag games
 
-One field logic and one pole logic, configured per game.
+One field logic (`tag_field`) and one pole logic (`tag_pole`), played by the room's
+`RoomTagSystem`. The games are told apart by their furni data, not by code: a field's
+`customparams` are its four effects and the game's number, a pole's the number.
 
 | Game | Skater effect (M / F) | Tagger effect (M / F) | Pole |
 |---|---|---|---|
@@ -96,10 +98,15 @@ One field logic and one pole logic, configured per game.
 - **A tag:** the tagger stands still and clicks a tile beside them with a skater on it. Walking
   beside someone does nothing, and there is no wait between tags.
 - Each pole is one tagger, so two poles make two. The pole shows state 1 for a second on a tag.
-- When the tagger leaves, the next skater to step on the field is it.
-- A tag publishes a room event of its own. It does **not** fire wired trigger 11
+- When a tagger leaves, the skater longest in the game is it at once. Arcturus gives the place
+  to the next skater to take a step; a furni here hears of a step only when it comes from other
+  furni, so on a field of one piece nobody would be it.
+- A tag fills a free place before it swaps: with two poles and one tagger, the tagged skater is
+  a second tagger.
+- A tag publishes a room event of its own, `TagHandedEvent`. It does **not** fire wired trigger 11
   (`wf_trg_collision`), which stays "a furni wired moved caught a user".
-- Achievements: `TagA` / `RbTagA` for placing fields, `TagC` / `RbTagC` for minutes skated.
+- Achievements, not built: `TagA` / `RbTagA` / `RbBunnyTag` for placing fields, `TagC` /
+  `RbTagC` for minutes skated.
 - Snowboarding is no tag game: its slope is an effect tile (effect 97).
 
 ### Phase 4: Freeze

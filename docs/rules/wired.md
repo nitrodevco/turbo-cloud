@@ -534,7 +534,7 @@ out of pulling it apart; they hold for any system that grows the same way.
     `canReadWired` themselves.
 - **What wired drives is not wired's.** Teams, scores and the running game are
   `RoomGameSystem` (`GameTeamType`, `GameStartedEvent`, `GameEndedEvent`,
-  `GameScoreChangedEvent`, `GameTeamChangedEvent`): a counter furni starts a game, wired boxes
+  `GameScoreChangedEvent`, `GameTeamChangedEvent`; the tag games' `TagHandedEvent` is no part of it and fires no wired): a counter furni starts a game, wired boxes
   join teams and give points, wired triggers listen, and banzai or freeze furni will use the
   same system. Joining or leaving a team is also what tells the client it is playing
   (`YouArePlayingGame`), so that is sent from the game system and nowhere else; the variable fx
