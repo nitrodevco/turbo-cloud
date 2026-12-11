@@ -20,4 +20,6 @@ class [GrainType("playerhabbicon")] Turbo.Catalog.Grains.PlayerHabbiconGrain
 
 class [GrainType("playerproductclaim")] Turbo.Catalog.Grains.PlayerProductClaimGrain
 
+class [GrainType("playerrecycler")] Turbo.Catalog.Grains.PlayerRecyclerGrain
+
 class [GrainType("playertargetedoffer")] Turbo.Catalog.Grains.PlayerTargetedOfferGrain

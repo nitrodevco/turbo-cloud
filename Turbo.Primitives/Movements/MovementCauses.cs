@@ -121,6 +121,9 @@ public static class MovementCauses
     public const string BOT_PICKUP = "bot.pickup";
     public const string PRODUCT_CLAIM = "product.claim";
 
+    /// <summary>A recycle: its cost, each furni used up, then the prize.</summary>
+    public const string RECYCLER = "recycler";
+
     /// <summary>What a paid name change costs (client build 116); refunded under the same cause when the change fails.</summary>
     public const string PLAYER_NAME_CHANGE = "player.name_change";
 

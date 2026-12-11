@@ -90,6 +90,11 @@ interface [GrainInterfaceType("Turbo.Primitives.Catalog.Grains.IPlayerProductCla
   57B1246F: ClaimAsync(string, int, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Catalog.Enums.ProductClaimResult>
   9DB04E36: HasClaimedAsync(string, System.Threading.CancellationToken) -> Task<bool>
 
+interface [GrainInterfaceType("Turbo.Primitives.Catalog.Grains.IPlayerRecyclerGrain")] Turbo.Primitives.Catalog.Grains.IPlayerRecyclerGrain [Version(0)]
+  DD5D3A45: GetPrizesAsync(System.Threading.CancellationToken) -> Task<System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Catalog.Snapshots.RecyclerPrizeLevelSnapshot>>
+  1AE3AD8C: GetStatusAsync(System.Threading.CancellationToken) -> Task<Turbo.Primitives.Catalog.Snapshots.RecyclerStatusSnapshot>
+  34E60896: RecycleAsync(System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Rooms.Object.RoomObjectId>, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Catalog.Snapshots.RecyclerResultSnapshot>
+
 interface [GrainInterfaceType("Turbo.Primitives.Catalog.Grains.IPlayerTargetedOfferGrain")] Turbo.Primitives.Catalog.Grains.IPlayerTargetedOfferGrain [Version(0)]
   5906E68A: PurchaseAsync(int, int, System.Threading.CancellationToken) -> Task<bool>
   B76C693E: SendNextOfferAsync(System.Threading.CancellationToken) -> Task

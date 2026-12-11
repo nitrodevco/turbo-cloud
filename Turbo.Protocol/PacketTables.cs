@@ -48,6 +48,7 @@ using Turbo.Primitives.Messages.Outgoing.Perk;
 using Turbo.Primitives.Messages.Outgoing.Poll;
 using Turbo.Primitives.Messages.Outgoing.Preferences;
 using Turbo.Primitives.Messages.Outgoing.Quest;
+using Turbo.Primitives.Messages.Outgoing.Recycler;
 using Turbo.Primitives.Messages.Outgoing.Room.Action;
 using Turbo.Primitives.Messages.Outgoing.Room.Bots;
 using Turbo.Primitives.Messages.Outgoing.Room.Chat;
@@ -112,6 +113,7 @@ using Turbo.Protocol.Parsers.Nux;
 using Turbo.Protocol.Parsers.Poll;
 using Turbo.Protocol.Parsers.Preferences;
 using Turbo.Protocol.Parsers.Quest;
+using Turbo.Protocol.Parsers.Recycler;
 using Turbo.Protocol.Parsers.Register;
 using Turbo.Protocol.Parsers.Room.Action;
 using Turbo.Protocol.Parsers.Room.Avatar;
@@ -181,6 +183,7 @@ using Turbo.Protocol.Serializers.Perk;
 using Turbo.Protocol.Serializers.Poll;
 using Turbo.Protocol.Serializers.Preferences;
 using Turbo.Protocol.Serializers.Quest;
+using Turbo.Protocol.Serializers.Recycler;
 using Turbo.Protocol.Serializers.Room.Action;
 using Turbo.Protocol.Serializers.Room.Bots;
 using Turbo.Protocol.Serializers.Room.Chat;
@@ -1586,6 +1589,21 @@ internal sealed class PacketTables(PacketIdMap ids)
             {
                 ids.Incoming(MessageEvent.StartCampaignMessageEvent),
                 new StartCampaignMessageParser()
+            },
+            #endregion
+
+            #region Recycler
+            {
+                ids.Incoming(MessageEvent.GetRecyclerPrizesMessageEvent),
+                new GetRecyclerPrizesMessageParser()
+            },
+            {
+                ids.Incoming(MessageEvent.GetRecyclerStatusMessageEvent),
+                new GetRecyclerStatusMessageParser()
+            },
+            {
+                ids.Incoming(MessageEvent.RecycleItemsMessageEvent),
+                new RecycleItemsMessageParser()
             },
             #endregion
 
@@ -3779,6 +3797,27 @@ internal sealed class PacketTables(PacketIdMap ids)
                 typeof(ModifyCustomFilterResultMessageComposer),
                 new ModifyCustomFilterResultMessageComposerSerializer(
                     ids.Outgoing(MessageComposer.ModifyCustomFilterResultMessageComposer)
+                )
+            },
+            #endregion
+
+            #region Recycler
+            {
+                typeof(RecyclerFinishedMessageComposer),
+                new RecyclerFinishedMessageComposerSerializer(
+                    ids.Outgoing(MessageComposer.RecyclerFinishedMessageComposer)
+                )
+            },
+            {
+                typeof(RecyclerPrizesMessageComposer),
+                new RecyclerPrizesMessageComposerSerializer(
+                    ids.Outgoing(MessageComposer.RecyclerPrizesMessageComposer)
+                )
+            },
+            {
+                typeof(RecyclerStatusMessageComposer),
+                new RecyclerStatusMessageComposerSerializer(
+                    ids.Outgoing(MessageComposer.RecyclerStatusMessageComposer)
                 )
             },
             #endregion

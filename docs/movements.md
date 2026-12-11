@@ -224,6 +224,7 @@ A grant that follows a debit of the same action starts after the debit's seqs
 | `catalog.club_gift`, `catalog.bonus_rare`, `catalog.voucher` | a club gift (the offer), a bonus rare (the campaign), a voucher's furni (after its credits and currency) |
 | `use.decoration` | a room paper used up (cause ref: the room), and given back when the room could not take it |
 | `use.crafting` | each ingredient used up, then the product (cause ref: the crafting table) |
+| `recycler` | a recycle's duckets, each furni used up, then the prize; what a failed recycle gives back is its refund |
 | `use.crackable` | a cracked crackable's credits, then each furni prize (cause ref: the crackable) |
 | `use.present` | a present's content coming out to the opener (cause ref: the present) |
 | `room.give_back_used` | an item used up for a refused grant, given back (cause ref: the item) |

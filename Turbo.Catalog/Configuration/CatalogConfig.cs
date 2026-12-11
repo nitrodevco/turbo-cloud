@@ -27,6 +27,9 @@ public class CatalogConfig
     /// <summary>What the client is told about the marketplace (off until Turbo has one).</summary>
     public MarketplaceConfig Marketplace { get; init; } = new();
 
+    /// <summary>The recycler: its slots, cost, cool down and prize table.</summary>
+    public RecyclerConfig Recycler { get; init; } = new();
+
     /// <summary>The reception's promo articles and community goals.</summary>
     public ReceptionConfig Reception { get; init; } = new();
 

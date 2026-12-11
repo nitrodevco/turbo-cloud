@@ -368,6 +368,11 @@ public static class GrainFactoryExtensions
         PlayerId playerId
     ) => factory.GetGrain<IPlayerProductClaimGrain>(playerId.Value);
 
+    public static IPlayerRecyclerGrain GetPlayerRecyclerGrain(
+        this IGrainFactory factory,
+        PlayerId playerId
+    ) => factory.GetGrain<IPlayerRecyclerGrain>(playerId.Value);
+
     public static IPlayerNuxGiftGrain GetPlayerNuxGiftGrain(
         this IGrainFactory factory,
         PlayerId playerId
