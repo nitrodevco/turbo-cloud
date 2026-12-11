@@ -39,7 +39,7 @@ Every game-aware counter works the same: the game timers (`bb_counter`, `es_coun
 |---|---|---|
 | 0 | Counter ownership and pause, with the wired tests for Banzai scoring | Built (`GameCounterOwnershipTests`) |
 | 1 | Base additions | Planned |
-| 2 | Football | Planned |
+| 2 | Football | Ball, goals and scoreboards built (`FootballTests`); the gate is planned |
 | 3 | Tag games | Planned |
 | 4 | Freeze | Planned |
 | 5 | Wired tests for Freeze and the mixed room | Planned |
@@ -47,20 +47,24 @@ Every game-aware counter works the same: the game timers (`bb_counter`, `es_coun
 ### Phase 1: base additions
 
 - A value per avatar in the game, sent with `GamePlayerValueMessage` (Freeze's lives).
-- One mover for a rolling furni, lifted from the Banzai puck, for the football.
+- One mover for a rolling furni, lifted from the Banzai puck, for the football. Built:
+  `FurnitureRollingLogic`.
 - Win records and achievements by the kind of gate an avatar joined through, since the two games
   share one game (`RoomGameSystem.Finish`'s `GameRecords` has Banzai only).
 - Classname and Morningstar import mappings for the new furni.
 
 ### Phase 2: Football
 
-- **Kick, 6 tiles:** stopping on the ball from one tile away, or stepping off it in one step
+- **Kick, 6 tiles:** a walk that ends on the ball (of any length; Arcturus kicks only from one
+  tile away and otherwise leaves the ball under the player), or stepping off it in one step
   (the ball goes behind the player).
 - **Click, 4 tiles:** from a tile beside it, the way the player faces.
 - **Dribble, 1 tile:** walking through it; a dribble never bounces.
 - **Timing:** a move of more than 4 tiles waits 125 ms after each of its first four steps and
-  500 ms after the rest. The furni state counts down with the steps (6, 5, 4, 3, 2, 1, then 0),
-  which is the client's speed (`FurniturePushableLogic`: state / 10 is the speed).
+  500 ms after the rest. The furni state is the client's (`FurniturePushableLogic.as`): its tens
+  are how many times faster than 500 ms a tile the ball slides, its ones the frame. Arcturus
+  sends 6 down to 1, which that client reads as speed 0, so a step sends the speed that matches
+  its delay (4 or 1) with Arcturus's count as the frame, then 0 when the ball lies still.
 - **What stops it:** a wall, furni nothing stacks on, a surface more than 1.65 above the ball.
   A player in the way stops it 7 times in 10.
 - **Bounce:** a straight move turns round; a diagonal tries its mirrored directions in order. A
@@ -68,7 +72,9 @@ Every game-aware counter works the same: the game timers (`bb_counter`, `es_coun
 - **Goals:** entered only from the front. A goal waves the kicker, counts `FootballGoalScored`
   for them and `FootballGoalScoredInRoom` for the room's owner, and adds 1 to the scoreboards of
   the goal's colour.
-- **Scoreboards:** 0 to 99, wrapping. The client's clicks: 1 adds, 2 takes away, 3 resets.
+- **Scoreboards:** 0 to 99, wrapping. The client's clicks (`FurnitureHockeyScoreLogic.as`): 2
+  adds, 1 takes away, 3 resets. Arcturus reads 1 and 2 the other way round; the client's own
+  names (`inc`, `dec`) are followed.
 - **Gate:** keeps a male and a female kit. Walking through swaps clothes only (head and hair
   stay) and remembers the old look; the next pass, leaving the room or disconnecting restores it.
 

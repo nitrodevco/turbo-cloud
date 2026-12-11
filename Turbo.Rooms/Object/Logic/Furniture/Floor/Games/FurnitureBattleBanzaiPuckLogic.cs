@@ -1,11 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums;
-using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
@@ -27,17 +26,13 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
 public class FurnitureBattleBanzaiPuckLogic(
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureFloorLogic(stuffDataFactory, ctx)
+) : FurnitureRollingLogic(stuffDataFactory, ctx)
 {
     public const string LOGIC_NAME = "battlebanzai_puck";
     public const string CLASSNAME = "bb_puck";
 
     public const int KICK_TILES = 5;
     public const int MOVE_MS = 150;
-
-    private RoomObjectId _kickerId;
-    private (int X, int Y) _direction;
-    private int _tilesLeft;
 
     public override FurnitureUsageType GetUsagePolicy() => FurnitureUsageType.Nobody;
 
@@ -60,74 +55,35 @@ public class FurnitureBattleBanzaiPuckLogic(
         if (direction == (0, 0))
             return;
 
-        _kickerId = ctx.ObjectId;
-        _direction = direction;
-        _tilesLeft = KICK_TILES;
+        Roll(ctx.ObjectId, direction, KICK_TILES, MOVE_MS);
 
         // The tile it was kicked from went with the kicker's step (t 1466.06, 1500.05).
         await StepTileAsync(ct);
         await GameSystem.SendGameFurniAsync(ct);
-
-        TimerSystem.Schedule(_ctx.ObjectId, MOVE_MS, MoveAsync);
     }
 
-    private async Task MoveAsync(CancellationToken ct)
+    // It rolls over the field, whose tiles take nothing stacked on them (bb_patch1 is not
+    // stackable).
+    protected override bool CanRollTo(int x, int y, (int X, int Y) direction) =>
+        FurniModule.CanPlaceFloorItem(
+            (IRoomFloorItem)_ctx.RoomObject,
+            x,
+            y,
+            _ctx.RoomObject.Rotation,
+            item => item.Logic is FurnitureBattleBanzaiTileLogic
+        ) && !AvatarModule.GetAvatarsOnTile(MapModule.ToIdx(x, y)).Any();
+
+    // Straight back the way it came.
+    protected override IEnumerable<(int X, int Y)> TurnsFrom((int X, int Y) direction) =>
+        [(-direction.X, -direction.Y)];
+
+    protected override int DelayAfterStepMs(int step, int steps) => MOVE_MS;
+
+    protected override async Task OnRolledAsync((int X, int Y) from, CancellationToken ct)
     {
-        if (_tilesLeft <= 0)
-            return;
-
-        _tilesLeft--;
-
-        if (!CanGo(_direction))
-            _direction = (-_direction.X, -_direction.Y);
-
-        if (!CanGo(_direction))
-        {
-            _tilesLeft = 0;
-
-            return;
-        }
-
-        var (x, y) = (_ctx.RoomObject.X + _direction.X, _ctx.RoomObject.Y + _direction.Y);
-
-        if (
-            !await FurniModule.MoveFloorItemAsync(
-                ActionContext.System,
-                (IRoomFloorItem)_ctx.RoomObject,
-                MapModule.ToIdx(x, y),
-                null,
-                null,
-                announce: true,
-                ct
-            )
-        )
-        {
-            _tilesLeft = 0;
-
-            return;
-        }
-
         await StepTileAsync(ct);
 
         GameSystem.SendGameFurniOnBeat();
-
-        if (_tilesLeft > 0)
-            TimerSystem.Schedule(_ctx.ObjectId, MOVE_MS, MoveAsync);
-    }
-
-    private bool CanGo((int X, int Y) direction)
-    {
-        var (x, y) = (_ctx.RoomObject.X + direction.X, _ctx.RoomObject.Y + direction.Y);
-
-        // It rolls over the field, whose tiles take nothing stacked on them (bb_patch1 is not
-        // stackable).
-        return FurniModule.CanPlaceFloorItem(
-                (IRoomFloorItem)_ctx.RoomObject,
-                x,
-                y,
-                _ctx.RoomObject.Rotation,
-                item => item.Logic is FurnitureBattleBanzaiTileLogic
-            ) && !AvatarModule.GetAvatarsOnTile(MapModule.ToIdx(x, y)).Any();
     }
 
     /// <summary>The kicker's step on the Banzai tile under the puck, if there is one.</summary>
@@ -146,6 +102,6 @@ public class FurnitureBattleBanzaiPuckLogic(
         if (tile is null)
             return;
 
-        await tile.StepAsync(_kickerId, ct);
+        await tile.StepAsync(KickerId, ct);
     }
 }

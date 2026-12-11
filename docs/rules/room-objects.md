@@ -63,6 +63,10 @@ plugin authors.
 - Validate client data in the action module before the logic sees it: colour must be in the
   palette, text within `StickieTextMaxLength`, map entries within the `ObjectData*` limits.
   Reject with a `LogWarning` naming the item, room and player.
+- **A furni a kick rolls derives `FurnitureRollingLogic`.** The Banzai puck and the football
+  share the one loop (a step on the room's timers, a turn when the way is shut, a stop when none
+  is open); the kind says what it may roll onto, how it turns, how long a step takes and what a
+  step does. The football was about to be a second copy of the puck's `MoveAsync`.
 
 ## Furni that gives, rents or plays something
 - `clothing_change` (a booth that dresses whoever walks in), `rentable_space` and `youtube` (a

@@ -75,6 +75,8 @@ public static class AchievementDefaults
         ["BattleBallWinner"] = AchievementSources.ROOM_GAME_POINTS,
         ["GamePlayerExperience"] = AchievementSources.ROOM_GAME_POINTS,
         ["GameAuthorExperience"] = AchievementSources.ROOM_GAME_POINTS,
+        ["FootballGoalScored"] = AchievementSources.FOOTBALL_GOAL,
+        ["FootballGoalScoredInRoom"] = AchievementSources.FOOTBALL_GOAL,
     }.ToImmutableDictionary(StringComparer.Ordinal);
 
     /// <summary>

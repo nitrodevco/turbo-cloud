@@ -51,6 +51,13 @@ public static class AchievementSources
     public const string ROOM_GAME_POINTS = "games.room-game-points";
 
     /// <summary>
+    /// A football that rolled into a goal, its value the achievement it counts towards:
+    /// <c>footballgoalscored</c> for the player who kicked it, <c>footballgoalscoredinroom</c>
+    /// for the owner of the room when someone else did.
+    /// </summary>
+    public const string FOOTBALL_GOAL = "games.football-goal";
+
+    /// <summary>
     /// A placeholder for achievements nothing records facts for yet, such as the Habbo ones the
     /// hotel has no gameplay for. A definition on it can be listed or archived but never enabled;
     /// until it is moved to a source something records, no player can progress it.
