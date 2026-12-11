@@ -65,6 +65,12 @@ internal sealed partial class HabboClientService(
     private readonly ConcurrentDictionary<string, string> _downloadErrors = new(
         StringComparer.Ordinal
     );
+
+    /// <summary>
+    /// Held for every read and write of <c>environments.json</c> and of a release's folder. Two
+    /// downloads end side by side, and so do a download and a status read: Windows refuses to
+    /// replace or rewrite a file another of them has open, which failed the download that asked.
+    /// </summary>
     private readonly SemaphoreSlim _state = new(1, 1);
 
     /// <summary>A release downloaded, checked and kept, by version: raised once its environments are on it.</summary>
@@ -77,7 +83,7 @@ internal sealed partial class HabboClientService(
     public async Task<HabboClientStatus> GetStatusAsync(CancellationToken ct)
     {
         var environments = await ReadEnvironmentsAsync(ct).ConfigureAwait(false);
-        var releases = ReadReleases();
+        var releases = await ReadReleasesAsync(ct).ConfigureAwait(false);
         var followed = Follow(environments);
 
         return new HabboClientStatus
@@ -141,7 +147,7 @@ internal sealed partial class HabboClientService(
             if (error is not null || version is null || url is null)
                 continue;
 
-            if (ReadRelease(version) is not null)
+            if (await ReadReleaseAsync(version, ct).ConfigureAwait(false) is not null)
                 await AdoptAsync(name, version, ct).ConfigureAwait(false);
             else
                 started.Add(StartDownloadAsync(name, version, url));
@@ -167,14 +173,22 @@ internal sealed partial class HabboClientService(
 
     public async Task<bool> ForgetAsync(string version, CancellationToken ct)
     {
-        if (
-            !IsVersion(version)
-            || _downloading.ContainsKey(version)
-            || ReadRelease(version) is null
-        )
+        if (!IsVersion(version) || _downloading.ContainsKey(version))
             return false;
 
-        Directory.Delete(Path.Combine(ReleasesRoot, version), recursive: true);
+        await _state.WaitAsync(ct).ConfigureAwait(false);
+
+        try
+        {
+            if (ReadRelease(version) is null)
+                return false;
+
+            Directory.Delete(Path.Combine(ReleasesRoot, version), recursive: true);
+        }
+        finally
+        {
+            _state.Release();
+        }
 
         foreach (var (name, _) in ENVIRONMENTS)
             await UpdateEnvironmentAsync(
@@ -189,17 +203,18 @@ internal sealed partial class HabboClientService(
         return true;
     }
 
-    public Stream? OpenRelease(string version)
+    public async Task<Stream?> OpenReleaseAsync(string version, CancellationToken ct)
     {
-        if (
-            !IsVersion(version)
-            || _downloading.ContainsKey(version)
-            || ReadRelease(version) is null
-        )
+        if (!IsVersion(version) || _downloading.ContainsKey(version))
             return null;
+
+        await _state.WaitAsync(ct).ConfigureAwait(false);
 
         try
         {
+            if (ReadRelease(version) is null)
+                return null;
+
             // Shared for deleting too: a release forgotten or pruned while it is sent goes on being sent.
             return new FileStream(
                 Path.Combine(ReleasesRoot, version, ASAR_FILE),
@@ -212,8 +227,12 @@ internal sealed partial class HabboClientService(
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
-            // Forgotten between the look and the opening.
+            // Replaced by a download that started between the look and the opening.
             return null;
+        }
+        finally
+        {
+            _state.Release();
         }
     }
 
@@ -228,7 +247,7 @@ internal sealed partial class HabboClientService(
         )
             return null;
 
-        var release = ReadRelease(version);
+        var release = await ReadReleaseAsync(version, ct).ConfigureAwait(false);
 
         if (release is null)
             return null;
@@ -641,17 +660,26 @@ internal sealed partial class HabboClientService(
 
     private async Task AdoptAsync(string environment, string version, CancellationToken ct)
     {
-        var release = ReadRelease(version);
+        await _state.WaitAsync(ct).ConfigureAwait(false);
 
-        if (release is not null && !release.Environments.Contains(environment))
+        try
         {
-            release = release with { Environments = [.. release.Environments, environment] };
-            await File.WriteAllTextAsync(
-                    Path.Combine(ReleasesRoot, version, RELEASE_FILE),
-                    JsonSerializer.Serialize(release, JSON),
-                    ct
-                )
-                .ConfigureAwait(false);
+            var release = ReadRelease(version);
+
+            if (release is not null && !release.Environments.Contains(environment))
+            {
+                release = release with { Environments = [.. release.Environments, environment] };
+                await File.WriteAllTextAsync(
+                        Path.Combine(ReleasesRoot, version, RELEASE_FILE),
+                        JsonSerializer.Serialize(release, JSON),
+                        ct
+                    )
+                    .ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            _state.Release();
         }
 
         await UpdateEnvironmentAsync(environment, x => x with { Version = version }, ct)
@@ -667,24 +695,65 @@ internal sealed partial class HabboClientService(
             .OfType<string>()
             .ToHashSet(StringComparer.Ordinal);
 
-        foreach (
-            var release in ReadReleases().Skip(Math.Max(1, config.CurrentValue.ClientKeepReleases))
-        )
-        {
-            if (
-                used.Contains(release.File.Version)
-                || _downloading.ContainsKey(release.File.Version)
-            )
-                continue;
+        await _state.WaitAsync(ct).ConfigureAwait(false);
 
-            Directory.Delete(Path.Combine(ReleasesRoot, release.File.Version), recursive: true);
-            logger.LogInformation(
-                "Habbo client release {Version} removed: older than the ones kept",
-                release.File.Version
-            );
+        try
+        {
+            foreach (
+                var release in ReadReleases()
+                    .Skip(Math.Max(1, config.CurrentValue.ClientKeepReleases))
+            )
+            {
+                if (
+                    used.Contains(release.File.Version)
+                    || _downloading.ContainsKey(release.File.Version)
+                )
+                    continue;
+
+                Directory.Delete(Path.Combine(ReleasesRoot, release.File.Version), recursive: true);
+                logger.LogInformation(
+                    "Habbo client release {Version} removed: older than the ones kept",
+                    release.File.Version
+                );
+            }
+        }
+        finally
+        {
+            _state.Release();
         }
     }
 
+    private async Task<ReleaseFile?> ReadReleaseAsync(string version, CancellationToken ct)
+    {
+        await _state.WaitAsync(ct).ConfigureAwait(false);
+
+        try
+        {
+            return ReadRelease(version);
+        }
+        finally
+        {
+            _state.Release();
+        }
+    }
+
+    private async Task<
+        List<(ReleaseFile File, HabboClientReleaseSnapshot Snapshot)>
+    > ReadReleasesAsync(CancellationToken ct)
+    {
+        await _state.WaitAsync(ct).ConfigureAwait(false);
+
+        try
+        {
+            return ReadReleases();
+        }
+        finally
+        {
+            _state.Release();
+        }
+    }
+
+    /// <summary>A release kept, read from its folder. The caller holds <see cref="_state"/>.</summary>
     private ReleaseFile? ReadRelease(string version)
     {
         var path = Path.Combine(ReleasesRoot, version, RELEASE_FILE);
@@ -706,7 +775,7 @@ internal sealed partial class HabboClientService(
         }
     }
 
-    /// <summary>Every release downloaded, newest first.</summary>
+    /// <summary>Every release downloaded, newest first. The caller holds <see cref="_state"/>.</summary>
     private List<(ReleaseFile File, HabboClientReleaseSnapshot Snapshot)> ReadReleases()
     {
         if (!Directory.Exists(ReleasesRoot))
@@ -751,6 +820,23 @@ internal sealed partial class HabboClientService(
         CancellationToken ct
     )
     {
+        await _state.WaitAsync(ct).ConfigureAwait(false);
+
+        try
+        {
+            return await ReadEnvironmentsHeldAsync(ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _state.Release();
+        }
+    }
+
+    /// <summary>What each environment is on, from its file. The caller holds <see cref="_state"/>.</summary>
+    private async Task<Dictionary<string, EnvironmentState>> ReadEnvironmentsHeldAsync(
+        CancellationToken ct
+    )
+    {
         var path = Path.Combine(Root, ENVIRONMENTS_FILE);
 
         if (!File.Exists(path))
@@ -779,7 +865,7 @@ internal sealed partial class HabboClientService(
 
         try
         {
-            var environments = await ReadEnvironmentsAsync(ct).ConfigureAwait(false);
+            var environments = await ReadEnvironmentsHeldAsync(ct).ConfigureAwait(false);
 
             environments[name] = change(
                 environments.GetValueOrDefault(name) ?? new EnvironmentState()

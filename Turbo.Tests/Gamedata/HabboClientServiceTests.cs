@@ -155,6 +155,72 @@ public sealed class HabboClientServiceTests : IDisposable
         (await client.OpenFollowedAsync(Ct))!.Version.Should().Be(OLDER);
     }
 
+    /// <summary>
+    /// Two environments on two releases download side by side, each ending by writing what the
+    /// other reads, while the panel reads the status. Windows refuses to replace or rewrite a file
+    /// that is open, so without one gate over those files a download could fail there; elsewhere
+    /// this passes either way.
+    /// </summary>
+    [Fact]
+    public async Task Two_releases_downloaded_side_by_side_under_status_reads_are_both_kept()
+    {
+        const string OLDER = "94_classic-js-x";
+        const string OLDER_FOLDER =
+            "https://images.habbo.com/habbo-clients/classic-electron/win/prod/94_x/";
+        const int ROUNDS = 20;
+
+        var production = TestClientRelease.Asar(
+            ("release-manifest.json", TestClientRelease.Manifest(OLDER))
+        );
+        var sandbox = TestClientRelease.Asar(
+            ("release-manifest.json", TestClientRelease.Manifest(TestClientRelease.VERSION))
+        );
+
+        _habbo.Serve(
+            "https://www.habbo.com/gamedata/clienturls",
+            $$"""{"html-windows-version":"{{OLDER}}","html-windows":"{{OLDER_FOLDER}}native-release.json"}"""
+        );
+        _habbo.Serve(
+            OLDER_FOLDER + "native-release.json",
+            TestClientRelease.Listing(production, releaseId: OLDER)
+        );
+        _habbo.Serve(OLDER_FOLDER + "app.asar", production);
+        _habbo.Serve(
+            "https://sandbox.habbo.com/gamedata/clienturls",
+            $$"""{"html-windows-version":"{{TestClientRelease.VERSION}}","html-windows":"{{LISTING}}"}"""
+        );
+        _habbo.Serve(LISTING, TestClientRelease.Listing(sandbox));
+        _habbo.Serve(ASAR, sandbox);
+
+        var client = Client();
+
+        for (var round = 0; round < ROUNDS; round++)
+        {
+            using var reading = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+            var reads = Task.Run(
+                async () =>
+                {
+                    while (!reading.IsCancellationRequested)
+                        await client.GetStatusAsync(Ct);
+                },
+                Ct
+            );
+
+            var status = await client.CheckAsync(wait: true, Ct);
+
+            await reading.CancelAsync();
+            await reads;
+
+            status
+                .Environments.Select(x => (x.Environment, x.Version, x.DownloadError))
+                .Should()
+                .Equal(("production", OLDER, null), ("sandbox", TestClientRelease.VERSION, null));
+
+            (await client.ForgetAsync(OLDER, Ct)).Should().BeTrue();
+            (await client.ForgetAsync(TestClientRelease.VERSION, Ct)).Should().BeTrue();
+        }
+    }
+
     [Fact]
     public async Task A_release_kept_is_opened_whole_to_download_and_one_not_kept_is_not()
     {
@@ -173,7 +239,7 @@ public sealed class HabboClientServiceTests : IDisposable
 
         await client.CheckAsync(wait: true, Ct);
 
-        using (var file = client.OpenRelease(TestClientRelease.VERSION))
+        using (var file = await client.OpenReleaseAsync(TestClientRelease.VERSION, Ct))
         {
             using var copy = new MemoryStream();
 
@@ -181,12 +247,12 @@ public sealed class HabboClientServiceTests : IDisposable
             copy.ToArray().Should().Equal(asar);
         }
 
-        client.OpenRelease("96_classic-js-x").Should().BeNull();
+        (await client.OpenReleaseAsync("96_classic-js-x", Ct)).Should().BeNull();
         // A name that is no release's is not looked for on disk.
-        client.OpenRelease("../environments.json").Should().BeNull();
+        (await client.OpenReleaseAsync("../environments.json", Ct)).Should().BeNull();
 
         (await client.ForgetAsync(TestClientRelease.VERSION, Ct)).Should().BeTrue();
-        client.OpenRelease(TestClientRelease.VERSION).Should().BeNull();
+        (await client.OpenReleaseAsync(TestClientRelease.VERSION, Ct)).Should().BeNull();
     }
 
     [Fact]

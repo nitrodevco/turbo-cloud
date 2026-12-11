@@ -29,5 +29,5 @@ public interface IHabboClientService
     /// A downloaded release's <c>app.asar</c>, opened to be sent whole; null when there is none of
     /// that version, or it is downloading. The caller closes it.
     /// </summary>
-    public Stream? OpenRelease(string version);
+    public Task<Stream?> OpenReleaseAsync(string version, CancellationToken ct);
 }

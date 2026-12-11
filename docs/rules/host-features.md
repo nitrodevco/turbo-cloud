@@ -42,6 +42,12 @@ configuration, asset discovery and jobs, themes, and AI continuations.
   players without anyone choosing to. A new caller of `ClientBundleBuilder.BuildAsync` passes
   `takeTemplates: false` unless staff asked for exactly that. The environment built from
   (`ClientEnvironment`) is a live setting: read it through the monitor, never keep it.
+- `HabboClientService` reads and writes `environments.json` and each release's folder only while
+  holding its one gate (`_state`). Two downloads end side by side, and the panel reads the status
+  while they do; Windows refuses to replace or rewrite a file another of them has open, which
+  failed the download that asked and left its environment on no release (the Windows quality job
+  failed on it about two runs in five). A new read of those files takes the gate, or is a
+  `...Held` method whose caller does.
 
 ## Shared host pieces
 

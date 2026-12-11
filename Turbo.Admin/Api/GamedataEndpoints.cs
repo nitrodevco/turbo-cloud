@@ -101,13 +101,15 @@ internal sealed class GamedataEndpoints(
             ClientBuild(http, force: false, takeTemplates: true)
         );
         // Streamed from its file, which the result closes when it is sent.
-        group.MapGet("/habbo/client/releases/{version}/file", (string version) =>
-            client.OpenRelease(version) is { } asar
-                ? Results.File(asar, "application/octet-stream", $"habbo-client-{version}.asar")
-                : AdminResults.Error(
-                    StatusCodes.Status404NotFound,
-                    "There is no such release, or it is downloading."
-                )
+        group.MapGet(
+            "/habbo/client/releases/{version}/file",
+            async (string version, CancellationToken ct) =>
+                await client.OpenReleaseAsync(version, ct).ConfigureAwait(false) is { } asar
+                    ? Results.File(asar, "application/octet-stream", $"habbo-client-{version}.asar")
+                    : AdminResults.Error(
+                        StatusCodes.Status404NotFound,
+                        "There is no such release, or it is downloading."
+                    )
         );
         group.MapDelete(
             "/habbo/client/releases/{version}",
