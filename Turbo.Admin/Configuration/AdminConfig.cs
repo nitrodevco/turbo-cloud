@@ -54,7 +54,7 @@ public sealed class AdminConfig
     /// <summary>Rooms per page in the panel's room search.</summary>
     public int RoomSearchPageSize { get; init; } = 25;
 
-    /// <summary>Room models per page on the panel's Content page.</summary>
+    /// <summary>Room models per page on the panel's Room models page.</summary>
     public int RoomModelsPageSize { get; init; } = 50;
 
     /// <summary>The most room models one imported file may hold.</summary>
