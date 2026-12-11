@@ -5,6 +5,7 @@ using Turbo.Primitives.Furniture.ExtraData;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
+using Turbo.Primitives.Rooms.Object.Furniture.Wall;
 using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Primitives.Rooms.Wired;
 using Turbo.Rooms.Wired;
@@ -48,6 +49,10 @@ public class WiredConditionItemMatches(
 
     protected override bool KeepsFurniSnapshot => true;
 
+    // A picked wall item is compared as a floor furni is (inference: Match Snapshot, the box
+    // this one answers for, restores a wall item's state, place and side).
+    protected override bool KeepsWallSnapshot => true;
+
     // The snapshot in the editor's text, the parts this box leaves out as "N" (official client
     // capture 2026-10-24).
     protected override string GetEditorStringParam() =>
@@ -62,10 +67,11 @@ public class WiredConditionItemMatches(
     /// The snapshot entries to compare: all of them for the picked furni, otherwise those of the
     /// slot's furni (inference: only a furni the box has a snapshot of can be compared).
     /// </summary>
-    private Dictionary<int, WiredFurniSnapshotEntry> SnapshotToCompare(IWiredProcessingContext ctx)
+    private Dictionary<int, TEntry> SnapshotToCompare<TEntry>(
+        Dictionary<int, TEntry> snapshot,
+        IWiredProcessingContext ctx
+    )
     {
-        var snapshot = GetFurniSnapshot();
-
         if (GetFurniSources()[0].Contains(WiredFurniSourceType.SelectedItems))
             return snapshot;
 
@@ -80,7 +86,8 @@ public class WiredConditionItemMatches(
         // picks, quantifier all, it held (official client capture 2026-10-24, wired matrix
         // condition.0.R3, 2/2; "any" and the slot sources inferred from the other quantified
         // conditions).
-        var snapshot = SnapshotToCompare(ctx);
+        var snapshot = SnapshotToCompare(GetFurniSnapshot(), ctx);
+        var wallSnapshot = SnapshotToCompare(GetWallSnapshot(), ctx);
         var checkState = GetIntParamOrDefault(0, false);
         var checkRotation = GetIntParamOrDefault(1, false);
         var checkPosition = GetIntParamOrDefault(2, false);
@@ -94,6 +101,25 @@ public class WiredConditionItemMatches(
             && (!checkPosition || (item.X == entry.X && item.Y == entry.Y))
             && (!checkAltitude || item.Z.ToInt() == entry.Z);
 
-        return Quantify(snapshot.Select(x => Matches(x.Key, x.Value)), QuantifierRequiresAll);
+        // A wall item's position is its wall tile and how far along the wall it hangs; its
+        // altitude is its height on the wall.
+        bool WallMatches(int itemId, WiredWallSnapshotEntry entry) =>
+            FurniModule.TryGetItem(itemId, out var found)
+            && found is IRoomWallItem item
+            && EntryOf(item) is var now
+            && (!checkState || now.State == entry.State)
+            && (!checkRotation || now.Rotation == entry.Rotation)
+            && (
+                !checkPosition
+                || (now.X == entry.X && now.Y == entry.Y && now.WallOffset == entry.WallOffset)
+            )
+            && (!checkAltitude || now.Height == entry.Height);
+
+        return Quantify(
+            snapshot
+                .Select(x => Matches(x.Key, x.Value))
+                .Concat(wallSnapshot.Select(x => WallMatches(x.Key, x.Value))),
+            QuantifierRequiresAll
+        );
     }
 }

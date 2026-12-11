@@ -78,6 +78,7 @@ VariableFxMaxPerVariable = legacy
 VariableFxMaxStatusesPerViewer = limit
 VariableFxFlushMs = engine
 VariableLeaderboardFlushMs = engine
+VariableLeaderboardAbsentPlayerRefreshMs = engine
 VariableFxEntryDelayMs = engine
 ChatTriggerPatternMaxLength = legacy
 MaxVariablesPerHolder = limit

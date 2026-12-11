@@ -22,6 +22,9 @@ public sealed class WiredSubVariable(
 {
     private WiredVariableSnapshot? _snapshot;
 
+    /// <summary>The variable this one is worked out from.</summary>
+    public IWiredVariable Parent => parent;
+
     public bool CanBind(in WiredVariableKey key)
     {
         var snapshot = GetVarSnapshot();

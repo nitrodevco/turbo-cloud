@@ -412,6 +412,33 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
 - What a box does only in the client is sent to the selected players and nothing is kept:
   `wf_act_click_conf` sends `WiredClickSettings`, the client applies it and forgets it on
   leaving the room. It goes out with `LogAndForget`, like everything a box sends from the tick.
+- A variable box described again takes its dependents with it. `ProcessVariableBoxesAsync`
+  rebuilds the boxes that changed and then `DependentBoxIds`: the sub-variable add-ons whose
+  variables hang on one of them or that stand on its tile, and the echoes of it. A box that
+  describes itself from another box's variable is added there; rebuilt alone, a renamed box
+  left `old.year` in the room's list.
+- An add-on that stores a value before its stack's effects run (the capturer, the chest
+  scanner) calls `RoomWiredSystem.StoreValueAsync`, which asks the variable's flags and flushes
+  what the write moved. It does not call `SetValueAsync` / `GiveValueAsync` on a context of its
+  own: nobody flushed that one, and a variable without a value took a number.
+- A box whose editor accepts wall furni and that keeps a snapshot sets `KeepsWallSnapshot` and
+  reads an entry through `TryGetSnapshotState`, which finds a floor or a wall furni. A floor-only
+  read makes a picked wall furni one that silently never matches.
+- "Users" in a box is `GetUsers` (players and bots) or `GetAvatars` (pets too), whichever the
+  official box means; `GetPlayers` is for what only a player has (a session, an inventory).
+  With bots dropped, an "all users" quantifier passed with nobody asked.
+- A marker a box checks when it is saved and reads when it runs is one pattern, held once
+  (`WiredTriggerHabboSaysKeyword.MarkerPattern`). Two patterns disagreed about `#(a(b)`.
+- A variable that mirrors another (`WiredVariableReference`) asks the same limits and announces
+  the same change as the box it mirrors: `RefusesAsFull` before a give that adds a holder, and
+  `Created` for every give.
+- A long written into an int-backed value is clamped or refused, never cast: a cast wraps.
+- An action answers `true` only when it did something; a stack that stops at the first success
+  takes "nothing to toggle" for one otherwise. It does not catch what its targets throw to log
+  it as bad box data.
+- What a room keeps about someone who is not in it (a leaderboard's names and figures) is
+  dropped when they leave and read again after a configured while
+  (`WiredConfig.VariableLeaderboardAbsentPlayerRefreshMs`), not kept for the room's life.
 - Two placeholder addons that differ in whose names they print share
   `FurnitureWiredNamePlaceholderLogic`. A furni's name on the server is its definition name;
   the localised name is the client's.

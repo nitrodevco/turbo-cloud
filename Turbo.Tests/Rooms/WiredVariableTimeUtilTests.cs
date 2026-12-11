@@ -1,8 +1,11 @@
 using FluentAssertions;
+using Turbo.Primitives.Action;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Rooms.Enums.Wired;
+using Turbo.Primitives.Rooms.Events.Wired;
 using Turbo.Primitives.Rooms.Wired;
 using Turbo.Primitives.Rooms.Wired.Variable;
+using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables;
 using Turbo.Tests.Support;
@@ -25,6 +28,8 @@ public sealed class WiredVariableTimeUtilTests
     private const int TIMESTAMP = 90_061;
 
     private readonly WiredRoom _room = new(8, 8);
+
+    private long _nowMs = 10_000;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -82,5 +87,67 @@ public sealed class WiredVariableTimeUtilTests
             .Should()
             .BeTrue();
         ((int)value).Should().Be(expected);
+    }
+
+    /// <summary>
+    /// The add-on names its variables after the variable box on its tile, and only the box that
+    /// changed was described again: a renamed box left <c>stamp.year</c> in the room's list, and
+    /// a box put onto an add-on's tile gave it no variables until the room was loaded again.
+    /// </summary>
+    [Fact]
+    public async Task The_sub_variables_follow_the_variable_box_they_hang_on()
+    {
+        _room.AddBox<WiredAddonVariableTimeUtil>(11, 4, 4, "wf_xtra_var_time_util");
+        (await _room.SaveAsync<UpdateAddonMessage>(11, intParams: [1 << 10, 0])).Should().BeTrue();
+        await DescribeAgainAsync(11);
+
+        Names().Should().NotContain(x => x.EndsWith(".year"));
+
+        _room.AddBox<WiredVariableRoom>(10, 4, 4, "wf_var_room");
+        await NameAsync("stamp");
+        await DescribeAgainAsync(10);
+
+        Names().Should().Contain("stamp.year");
+
+        await NameAsync("renamed");
+        await DescribeAgainAsync(10);
+
+        Names().Should().Contain("renamed.year").And.NotContain("stamp.year");
+    }
+
+    private async Task NameAsync(string name) =>
+        (
+            await _room.SaveAsync<UpdateVariableMessage>(
+                10,
+                intParams: [(int)WiredAvailabilityType.RoomActive],
+                stringParam: name
+            )
+        )
+            .Should()
+            .BeTrue();
+
+    private List<string> Names() =>
+        [
+            .. _room
+                .Harness.Module<RoomWiredSystem>()
+                .GetAllVariables()
+                .Select(x => x.GetVarSnapshot().VariableName),
+        ];
+
+    /// <summary>What the room hears when a box is saved, moved or picked up, then one tick.</summary>
+    private async Task DescribeAgainAsync(int boxId)
+    {
+        var wired = _room.Harness.Module<RoomWiredSystem>();
+
+        await wired.OnRoomEventAsync(
+            new WiredVariableBoxChangedEvent
+            {
+                RoomId = 1,
+                CausedBy = ActionContext.CreateForSystem(1),
+                BoxIds = [boxId],
+            },
+            Ct
+        );
+        await wired.ProcessWiredAsync(_nowMs += 1_000, dormant: false, Ct);
     }
 }

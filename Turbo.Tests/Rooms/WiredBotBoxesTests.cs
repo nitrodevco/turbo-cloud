@@ -5,13 +5,17 @@ using Turbo.Primitives.Messages.Outgoing.Room.Action;
 using Turbo.Primitives.Messages.Outgoing.Room.Chat;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Bot;
+using Turbo.Primitives.Rooms.Events.Wired;
 using Turbo.Primitives.Rooms.Object.Logic.Avatars;
+using Turbo.Primitives.Rooms.Wired;
 using Turbo.Rooms.Grains.Modules;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Avatars.Bot;
 using Turbo.Rooms.Object.Logic.Avatar;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Conditions;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Selectors;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 using Turbo.Rooms.Wired;
 using Turbo.Tests.Support;
@@ -386,6 +390,147 @@ public sealed class WiredBotBoxesTests
         }
     }
 
+    // Wired says "user" and means any avatar: these four took players only, so a bot in the user
+    // slot was left out. The condition then held for nobody ("all of the users" of none), the
+    // selector and the group move found no tile, and the hand item went to no one.
+    [Fact]
+    public async Task A_bot_in_the_user_slot_is_asked_whether_it_stands_on_the_furni()
+    {
+        AddBot(FRANK, "Frank", 1, 1);
+        _room.AddFloorItem(FURNI, 4, 4);
+
+        var condition = _room.AddBox<WiredConditionExecutorOnItem>(
+            BOX,
+            0,
+            11,
+            "wf_cnd_trggrer_on_frn"
+        );
+
+        (
+            await _room.SaveAsync<UpdateConditionMessage>(
+                BOX,
+                stuffIds: [FURNI],
+                furniSources:
+                [
+                    [WiredFurniSourceType.SelectedItems],
+                ],
+                playerSources:
+                [
+                    [WiredPlayerSourceType.TriggeredUser],
+                ],
+                definitionSpecifics: [0]
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        condition.Evaluate(Processing(FRANK)).Should().BeFalse("Frank stands elsewhere");
+    }
+
+    [Fact]
+    public async Task The_neighbourhood_of_a_bot_in_the_user_slot_is_selected()
+    {
+        AddBot(FRANK, "Frank", 4, 4);
+        _room.Enter(USER, 5, 4);
+
+        var selector = _room.AddBox<WiredSelectorEntitiesInNeighborhood>(
+            BOX,
+            0,
+            11,
+            "wf_slc_users_neighborhood"
+        );
+
+        await selector.LoadWiredAsync(Ct);
+
+        var selected = await selector.SelectAsync(Processing(FRANK), Ct);
+
+        selected.SelectedAvatarIds.Should().Contain(USER);
+    }
+
+    [Fact]
+    public async Task A_hand_item_for_a_bot_in_the_user_slot_is_given_to_it()
+    {
+        var frank = AddBot(FRANK, "Frank", 1, 1);
+        // No bot hands it over: the editor's "bot.usage" off.
+        var give = await SaveBotBoxAsync<WiredActionBotGiveHandItem>(
+            "wf_act_bot_give_handitem",
+            "",
+            ints: [2],
+            withUsers: true
+        );
+
+        (await give.ExecuteAsync(Execution(FRANK), Ct)).Should().BeTrue();
+
+        frank.HandItemId.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Move_as_group_moves_to_a_bot_in_the_user_slot()
+    {
+        AddBot(FRANK, "Frank", 6, 7);
+
+        var item = _room.AddFloorItem(FURNI, 3, 3);
+        var move = _room.AddBox<WiredActionMoveAsGroup>(BOX, 0, 11, "wf_act_move_furni_as_group");
+
+        // To the user, one tile north of it.
+        (
+            await _room.SaveAsync<UpdateActionMessage>(
+                BOX,
+                intParams: [1, 0, -1],
+                stuffIds: [FURNI],
+                furniSources:
+                [
+                    [WiredFurniSourceType.SelectedItems],
+                    [WiredFurniSourceType.TriggeredItem],
+                ],
+                playerSources:
+                [
+                    [WiredPlayerSourceType.SelectorUsers],
+                ],
+                definitionSpecifics: [0]
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        await move.ExecuteAsync(Execution(FRANK), Ct);
+
+        (item.X, item.Y).Should().Be((6, 6));
+    }
+
+    // A stack that stops at its first effect to succeed takes "done" for a success: Toggle State
+    // answered it with nothing to toggle.
+    [Fact]
+    public async Task Toggle_state_with_nothing_to_toggle_did_not_succeed()
+    {
+        _room.AddFloorItem(FURNI, 3, 3);
+
+        var toggle = _room.AddBox<WiredActionToggleItemState>(BOX, 0, 11, "wf_act_toggle_state");
+
+        (
+            await _room.SaveAsync<UpdateActionMessage>(
+                BOX,
+                intParams: [0],
+                furniSources:
+                [
+                    [WiredFurniSourceType.SelectorItems],
+                ],
+                definitionSpecifics: [0]
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        (await toggle.ExecuteAsync(Execution(), Ct)).Should().BeFalse();
+
+        var execution = Execution();
+
+        execution.SelectorPool.SelectedFurniIds.Add(FURNI);
+
+        (await toggle.ExecuteAsync(execution, Ct)).Should().BeTrue();
+        _room.FloorItem(FURNI).Logic.GetState().Should().Be(1);
+    }
+
     // action.24.B2: no way to the user (enclosed by furni nobody can stand on): the bot does not
     // walk, the item is handed over at once, in the fire's tick (1/1). Ours kept it in the bot's
     // hand and gave the user nothing.
@@ -618,6 +763,20 @@ public sealed class WiredBotBoxesTests
     }
 
     private RoomWiredSystem Wired => _room.Harness.Module<RoomWiredSystem>();
+
+    // A stack fired by the avatar <paramref name="triggering"/>.
+    private WiredProcessingContext Processing(int triggering) =>
+        new(_room.Harness.Room)
+        {
+            Event = new RoomWiredStackChangedEvent
+            {
+                RoomId = 1,
+                CausedBy = Turbo.Primitives.Action.ActionContext.CreateForSystem(1),
+                StackIds = [],
+            },
+            Stack = _room.Harness.Fakes.Create<IWiredStack>(),
+            Selected = new WiredSelectionSet { SelectedAvatarIds = { triggering } },
+        };
 
     private WiredExecutionContext Execution(int? user = null)
     {

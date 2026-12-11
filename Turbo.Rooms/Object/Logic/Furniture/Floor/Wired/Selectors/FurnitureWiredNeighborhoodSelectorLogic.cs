@@ -101,9 +101,10 @@ public abstract class FurnitureWiredNeighborhoodSelectorLogic(
                 WiredNeighborhood.Tiles(_roomGrain, item.X, item.Y, rootX, rootY, mask)
             );
 
-        foreach (var player in GetPlayers(input))
+        // Around any avatar of the slot: a bot or a pet stands on a tile as a player does.
+        foreach (var avatar in GetAvatars(input))
             tiles.UnionWith(
-                WiredNeighborhood.Tiles(_roomGrain, player.X, player.Y, rootX, rootY, mask)
+                WiredNeighborhood.Tiles(_roomGrain, avatar.X, avatar.Y, rootX, rootY, mask)
             );
 
         foreach (var tileId in tiles)

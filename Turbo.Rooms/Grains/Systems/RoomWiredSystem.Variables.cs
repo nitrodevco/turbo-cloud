@@ -310,6 +310,44 @@ public sealed partial class RoomWiredSystem
     }
 
     /// <summary>
+    /// What an add-on stores before its stack's effects run (the word a capturer read, a
+    /// scanner's count): changed where <paramref name="key"/> holds the variable, given where it
+    /// does not. It asks the flags an effect's editor asks before it offers the variable -
+    /// a variable with no value takes no number, one that cannot be written is not changed and
+    /// one that cannot be created is not given - and what the write moved goes out as an
+    /// action's moves do: a capture into <c>@position</c> moved a furni the room was never told
+    /// about.
+    /// </summary>
+    public async Task<bool> StoreValueAsync(
+        IWiredVariable variable,
+        WiredVariableKey key,
+        WiredVariableValue value,
+        CancellationToken ct
+    )
+    {
+        var flags = variable.GetVarSnapshot().Flags;
+
+        if (!flags.Has(WiredVariableFlags.HasValue))
+            return false;
+
+        if (!variable.TryGetValue(key, out _))
+            return flags.Has(WiredVariableFlags.CanCreateAndDelete)
+                && await variable.GiveValueAsync(key, value, true);
+
+        if (!flags.Has(WiredVariableFlags.CanWriteValue))
+            return false;
+
+        var ctx = new WiredExecutionContext(_roomGrain) { CancellationToken = ct };
+
+        if (!await variable.SetValueAsync(ctx, key, value))
+            return false;
+
+        FlushWiredContext(ctx);
+
+        return true;
+    }
+
+    /// <summary>
     /// The overview tab's "delete" on a variable: it is taken from everyone and everything that
     /// holds it, whether or not they are in the room. The client offers this for a stored furni
     /// or user variable only, and that is all a box can do it for: only a stored variable keeps
@@ -483,10 +521,100 @@ public sealed partial class RoomWiredSystem
 
         _dirtyVariableBoxIds.Clear();
 
+        // As they were described before this pass: a box picked up is in neither list after it.
+        var changed = new HashSet<IWiredVariable>(ReferenceEqualityComparer.Instance);
+        var changedIds = new HashSet<WiredVariableId>();
+
+        foreach (var boxId in dirtyVariableBoxIds)
+            NoteVariableOfBox(boxId, changed, changedIds);
+
         foreach (var boxId in dirtyVariableBoxIds)
             await ProcessVariableBoxAsync(boxId, ct);
 
+        foreach (var boxId in dirtyVariableBoxIds)
+            NoteVariableOfBox(boxId, changed, changedIds);
+
+        foreach (var boxId in DependentBoxIds(dirtyVariableBoxIds, changed, changedIds))
+            await ProcessVariableBoxAsync(boxId, ct);
+
         _variablesSnapshot = null;
+    }
+
+    private void NoteVariableOfBox(
+        int boxId,
+        HashSet<IWiredVariable> variables,
+        HashSet<WiredVariableId> variableIds
+    )
+    {
+        if (
+            !_variableIdBoxId.TryGetValue(boxId, out var variableId)
+            || !_variableById.TryGetValue(variableId, out var variable)
+        )
+            return;
+
+        variables.Add(variable);
+        variableIds.Add(variableId);
+    }
+
+    /// <summary>
+    /// The boxes that describe themselves from a variable box that was just described again, and
+    /// are not among <paramref name="processed"/>: a sub-variable add-on whose variables hang on
+    /// it or that stands on its tile, and an echo of it. A variable box renamed, moved or picked
+    /// up was rebuilt alone, so a level-up or time add-on kept its <c>name.*</c> variables on a
+    /// box that had gone, made none when a box was put onto its tile, and an echo kept the
+    /// description it took from the box as it was.
+    /// </summary>
+    private List<int> DependentBoxIds(
+        List<int> processed,
+        HashSet<IWiredVariable> changed,
+        HashSet<WiredVariableId> changedIds
+    )
+    {
+        var dependents = new HashSet<int>();
+
+        foreach (var (boxId, subIds) in _subVariableIdsByBoxId)
+        {
+            if (
+                subIds.Any(subId =>
+                    _variableById.TryGetValue(subId, out var found)
+                    && found is WiredSubVariable sub
+                    && changed.Contains(sub.Parent)
+                )
+            )
+                dependents.Add(boxId);
+        }
+
+        foreach (var (boxId, variableId) in _variableIdBoxId)
+        {
+            if (
+                _variableById.TryGetValue(variableId, out var found)
+                && found is WiredVariableEcho echo
+                && echo.SourceId is { } sourceId
+                && changedIds.Contains(sourceId)
+            )
+                dependents.Add(boxId);
+        }
+
+        foreach (var boxId in processed)
+        {
+            if (
+                !FurniModule.TryGetFloorItem(boxId, out var item)
+                || item.Logic is not FurnitureWiredVariableLogic
+            )
+                continue;
+
+            foreach (
+                var neighbour in FurniModule.GetFloorItemsOnTile(MapModule.ToIdx(item.X, item.Y))
+            )
+            {
+                if (neighbour.Logic is IWiredSubVariableProvider)
+                    dependents.Add(neighbour.ObjectId.Value);
+            }
+        }
+
+        dependents.ExceptWith(processed);
+
+        return [.. dependents];
     }
 
     private async Task ProcessVariableBoxAsync(int boxId, CancellationToken ct)

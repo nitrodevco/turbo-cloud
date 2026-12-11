@@ -1,3 +1,4 @@
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Rooms.Enums.Wired;
@@ -35,7 +36,13 @@ public sealed class FurnitureClockPulseCountVariable(RoomGrain roomGrain)
         if (!TryGetLogicForKey(key, out var logic))
             return false;
 
-        await logic.AdjustAsync(WiredOperatorType.Set, (int)value.Value, CancellationToken.None);
+        // The clock stops at 0 and at the largest int (AdjustAsync); a value past either is that
+        // end, not whatever its low 32 bits spell.
+        await logic.AdjustAsync(
+            WiredOperatorType.Set,
+            (int)Math.Clamp(value.Value, 0, int.MaxValue),
+            CancellationToken.None
+        );
 
         return true;
     }

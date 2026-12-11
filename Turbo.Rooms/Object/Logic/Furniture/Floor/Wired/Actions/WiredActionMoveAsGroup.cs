@@ -121,12 +121,13 @@ public class WiredActionMoveAsGroup(
 
         if (GetIntParamOrDefault(PARAM_TARGET_IS_USER, true))
         {
-            var players = GetPlayers(ctx.GetSelection(this));
+            // The tile of any avatar: a bot or a pet is a place to move to as a player is.
+            var avatars = GetAvatars(ctx.GetSelection(this));
 
-            if (players.Count == 0)
+            if (avatars.Count == 0)
                 return false;
 
-            (x, y) = (players[0].X, players[0].Y);
+            (x, y) = (avatars[0].X, avatars[0].Y);
 
             return true;
         }

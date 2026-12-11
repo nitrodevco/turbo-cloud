@@ -24,7 +24,10 @@ public abstract partial class FurnitureWiredLogic
 
     /// <summary>
     /// Set by the boxes that also remember the picked wall items (Match Snapshot restores one,
-    /// official client capture 2026-10-24T17-49-51, W1 lab action.3.B11, 2/2). Kept in a section
+    /// official client capture 2026-10-24T17-49-51, W1 lab action.3.B11, 2/2). Every box that
+    /// keeps a snapshot and lets a wall item be picked sets it: State Updated and Furni Matches
+    /// took the pick and kept nothing of it, so one never fired for it and the other passed
+    /// whatever it did. Kept in a section
     /// of its own, so the boxes that copy or compare floor furni never meet a wall item there.
     /// </summary>
     protected virtual bool KeepsWallSnapshot => false;
@@ -56,6 +59,31 @@ public abstract partial class FurnitureWiredLogic
             Dictionary<int, WiredFurniSnapshotEntry>
         >(_ctx.RoomObject.ExtraData, WiredFurniSnapshotEntry.SECTION, Logger) ?? [];
 
+    /// <summary>
+    /// The state a picked furni had when the box was saved, on the floor or (for a box that
+    /// <see cref="KeepsWallSnapshot"/>) on the wall; false for one the box has no snapshot of.
+    /// </summary>
+    protected bool TryGetSnapshotState(int itemId, out int state)
+    {
+        if (GetFurniSnapshot().TryGetValue(itemId, out var floor))
+        {
+            state = floor.State;
+
+            return true;
+        }
+
+        if (KeepsWallSnapshot && GetWallSnapshot().TryGetValue(itemId, out var wall))
+        {
+            state = wall.State;
+
+            return true;
+        }
+
+        state = 0;
+
+        return false;
+    }
+
     /// <summary>How <paramref name="item"/> stands now, as a snapshot keeps it.</summary>
     protected static WiredFurniSnapshotEntry EntryOf(IRoomFloorItem item) =>
         new(
@@ -65,6 +93,17 @@ public abstract partial class FurnitureWiredLogic
             item.Y,
             item.Z.ToInt(),
             item.Definition.Id
+        );
+
+    /// <summary>How a wall item stands now, as a wall snapshot keeps it.</summary>
+    protected static WiredWallSnapshotEntry EntryOf(IRoomWallItem item) =>
+        new(
+            item.Logic.GetState(),
+            item.X,
+            item.Y,
+            item.WallOffset,
+            (int)item.Z.Value,
+            (int)item.Rotation
         );
 
     /// <summary>Captures the picked items as they stand now.</summary>
@@ -96,14 +135,7 @@ public abstract partial class FurnitureWiredLogic
             if (!FurniModule.TryGetItem(itemId, out var found) || found is not IRoomWallItem item)
                 continue;
 
-            snapshot[itemId] = new(
-                item.Logic.GetState(),
-                item.X,
-                item.Y,
-                item.WallOffset,
-                (int)item.Z.Value,
-                (int)item.Rotation
-            );
+            snapshot[itemId] = EntryOf(item);
         }
 
         _ctx.RoomObject.ExtraData.UpdateSection(WiredWallSnapshotEntry.SECTION, snapshot);

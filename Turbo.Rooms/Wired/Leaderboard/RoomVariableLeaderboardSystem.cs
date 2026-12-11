@@ -49,7 +49,12 @@ public sealed class RoomVariableLeaderboardSystem(RoomGrain roomGrain)
     private readonly List<Overlay> _overlays = [];
     private readonly HashSet<PlayerId> _viewers = [];
     private readonly Dictionary<(PlayerId, int), Subscription> _subscriptions = [];
-    private readonly Dictionary<int, (string Name, string Figure)> _absentPlayers = [];
+
+    // The name and figure of holders who are not in the room, and when each was read. A copy:
+    // it is read again once it is WiredConfig.VariableLeaderboardAbsentPlayerRefreshMs old, and
+    // dropped when its player leaves this room, where they may have changed either.
+    private readonly Dictionary<int, (string Name, string Figure, long ReadAtMs)> _absentPlayers =
+    [];
 
     // Overlay ids by add-on: Habbo numbers a room's leaderboards from 1 (official client capture
     // 2026-10-13: the first one published in a room is overlay 1, revision 1, not its furni id).
@@ -90,6 +95,7 @@ public sealed class RoomVariableLeaderboardSystem(RoomGrain roomGrain)
                 break;
             case PlayerLeftEvent left:
                 Forget(left.PlayerId);
+                _absentPlayers.Remove(left.PlayerId.Value);
                 break;
         }
 
@@ -565,21 +571,28 @@ public sealed class RoomVariableLeaderboardSystem(RoomGrain roomGrain)
     private (string Name, string Figure) GetPlayer(int playerId) =>
         AvatarModule.TryGetPlayer(new PlayerId(playerId), out var player)
             ? (player.Name, player.Figure)
-        : _absentPlayers.TryGetValue(playerId, out var known) ? known
+        : _absentPlayers.TryGetValue(playerId, out var known) ? (known.Name, known.Figure)
         : (string.Empty, string.Empty);
 
     /// <summary>
     /// Reads the players among <paramref name="playerIds"/> who are not in the room and not
-    /// known yet, side by side. One that cannot be read is shown without a name this time and
-    /// asked again the next: a failed read used to be kept as an empty name for the room's life.
+    /// known yet, or known for too long, side by side. One that cannot be read is shown as last
+    /// read (without a name when never read) and asked again the next time: a failed read used to
+    /// be kept as an empty name for the room's life, and a good one was kept for it too, so a
+    /// holder who changed their name or look elsewhere kept the old one here until the room
+    /// unloaded.
     /// </summary>
     private async Task ReadAbsentPlayersAsync(IEnumerable<int> playerIds, CancellationToken ct)
     {
+        var now = NowMs();
+        var refreshMs = WiredConfig.VariableLeaderboardAbsentPlayerRefreshMs;
         var unknown = playerIds
             .Distinct()
             .Where(playerId =>
-                !_absentPlayers.ContainsKey(playerId)
-                && !AvatarModule.TryGetPlayer(new PlayerId(playerId), out _)
+                (
+                    !_absentPlayers.TryGetValue(playerId, out var known)
+                    || now - known.ReadAtMs >= refreshMs
+                ) && !AvatarModule.TryGetPlayer(new PlayerId(playerId), out _)
             )
             .ToList();
 
@@ -591,7 +604,7 @@ public sealed class RoomVariableLeaderboardSystem(RoomGrain roomGrain)
         for (var i = 0; i < unknown.Count; i++)
         {
             if (read[i] is { } known)
-                _absentPlayers[unknown[i]] = known;
+                _absentPlayers[unknown[i]] = (known.Name, known.Figure, now);
         }
     }
 

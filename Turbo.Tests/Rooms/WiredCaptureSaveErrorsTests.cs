@@ -36,6 +36,8 @@ public sealed class WiredCaptureSaveErrorsTests
     [InlineData("#(a) #(a)", 1, false)]
     [InlineData("#(a) #(b)", 0, true)]
     [InlineData("#(a)", 0, true)]
+    // No marker to a run ("(" is in no name), so none to a save: it took "a(b" for one, twice.
+    [InlineData("#(a(b) #(a(b)", 0, true)]
     public async Task A_keyword_with_one_marker_twice_is_refused(
         string keyword,
         int mode,

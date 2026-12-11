@@ -71,4 +71,45 @@ public sealed class WiredStatesMatchSourcesTests
 
         condition.Evaluate(ctx).Should().Be(passes);
     }
+
+    // A wall furni could be picked and no snapshot of it was kept, so the condition held whatever
+    // became of it.
+    [Fact]
+    public async Task A_picked_wall_furni_is_compared_with_how_it_was_saved()
+    {
+        var lamp = _room.AddWallItem(40);
+        var condition = _room.AddBox<WiredConditionItemMatches>(1, 0, 0, "wf_cnd_match_snapshot");
+
+        // State only.
+        (
+            await _room.SaveAsync<UpdateConditionMessage>(
+                1,
+                intParams: [1, 0, 0, 0],
+                stuffIds: [-40],
+                furniSources:
+                [
+                    [WiredFurniSourceType.SelectedItems],
+                ]
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        var ctx = new WiredProcessingContext(_room.Harness.Room)
+        {
+            Event = new RoomWiredStackChangedEvent
+            {
+                RoomId = 1,
+                CausedBy = Turbo.Primitives.Action.ActionContext.CreateForSystem(1),
+                StackIds = [],
+            },
+            Stack = _room.Harness.Fakes.Create<IWiredStack>(),
+        };
+
+        condition.Evaluate(ctx).Should().BeTrue("the lamp is as it was saved");
+
+        await lamp.Logic.SetStateAsync(1, false);
+
+        condition.Evaluate(ctx).Should().BeFalse("the lamp was switched since");
+    }
 }

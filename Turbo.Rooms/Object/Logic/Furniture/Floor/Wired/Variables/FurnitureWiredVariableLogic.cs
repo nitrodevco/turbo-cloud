@@ -214,14 +214,25 @@ public abstract class FurnitureWiredVariableLogic
         )
             return Task.FromResult(false);
 
-        if (!store.ContainsKey(storedKey) && IsHolderFull(key))
-        {
-            WiredSystem.RecordError(WiredErrorKind.TooManyVariables, NowMs());
-
+        if (!store.ContainsKey(storedKey) && RefusesAsFull(key))
             return Task.FromResult(false);
-        }
 
         return GiveAndNotifyAsync(store, key, storedKey, value, replace);
+    }
+
+    /// <summary>
+    /// Whether a holder that does not hold this variable yet may not be given it, and the
+    /// TOO_MANY_VARIABLES error recorded for it. Every give asks, whichever box keeps the value:
+    /// From Another Room gave without asking.
+    /// </summary>
+    protected bool RefusesAsFull(in WiredVariableKey key)
+    {
+        if (!IsHolderFull(key))
+            return false;
+
+        WiredSystem.RecordError(WiredErrorKind.TooManyVariables, NowMs());
+
+        return true;
     }
 
     /// <summary>

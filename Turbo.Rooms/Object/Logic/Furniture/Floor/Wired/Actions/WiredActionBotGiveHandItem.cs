@@ -38,16 +38,17 @@ public class WiredActionBotGiveHandItem(
     {
         var (botName, _) = SplitParam();
         var handItemId = GetIntParamOrDefault(0, 0);
-        var players = GetPlayers(TargetUsers(ctx));
+        // Any avatar can carry a hand item (IRoomAvatar), a bot or a pet of the user slot too.
+        var avatars = GetAvatars(TargetUsers(ctx));
 
-        if (players.Count == 0)
+        if (avatars.Count == 0)
             return false;
 
         // The editor's "bot.usage" checkbox off sends an empty name: no bot takes part.
         if (IsBotByName(SLOT_BOTS) && botName.Length == 0)
         {
-            foreach (var player in players)
-                await AvatarModule.SetHandItemAsync(player, handItemId, ct);
+            foreach (var avatar in avatars)
+                await AvatarModule.SetHandItemAsync(avatar, handItemId, ct);
 
             return true;
         }
@@ -55,7 +56,7 @@ public class WiredActionBotGiveHandItem(
         if (ResolveBots(ctx, SLOT_BOTS, botName) is not [var bot, ..])
             return false;
 
-        await BotModule.GiveHandItemAsync(bot, players[0], handItemId, ct);
+        await BotModule.GiveHandItemAsync(bot, avatars[0], handItemId, ct);
 
         return true;
     }

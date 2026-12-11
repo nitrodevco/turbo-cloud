@@ -80,10 +80,7 @@ public class WiredAddonChestItemTypeScanner(
         if (Count(ctx) is not { } amount)
             return;
 
-        if (variable.TryGetValue(key, out _))
-            await variable.SetValueAsync(new WiredExecutionContext(_roomGrain), key, amount);
-        else
-            await variable.GiveValueAsync(key, amount, true);
+        await WiredSystem.StoreValueAsync(variable, key, amount, ct);
     }
 
     /// <summary>

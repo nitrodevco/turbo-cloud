@@ -77,6 +77,35 @@ public sealed class WiredSmartVariableTests
         logic.PartnerItemId.Should().Be(88);
     }
 
+    // A variable's value is 64 bits and an item id or a clock's time is 32: 2^32 + 88 was cast to
+    // item 88, and 2^32 + 120 to 120 pulses.
+    [Fact]
+    public async Task A_value_past_an_int_is_not_cut_down_to_another_one()
+    {
+        const long PAST_INT = 1L << 32;
+
+        var linker = AddLinker();
+        var clock = (FurnitureCounterClockLogic)
+            _room
+                .AddFloorItem(CLOCK, 2, 2, "wf_upcounter", createLogic: (stuffData, ctx) =>
+                    new FurnitureCounterClockLogic(stuffData, ctx)
+                )
+                .Logic;
+        var target = new FurnitureTeleportTargetVariable(_room.Harness.Room);
+        var pulses = new FurnitureClockPulseCountVariable(_room.Harness.Room);
+        var execution = _room.Harness.Fakes.Create<IWiredExecutionContext>();
+
+        (await target.SetValueAsync(execution, Key(target, LINKER), PAST_INT + 88))
+            .Should()
+            .BeFalse();
+        linker.PartnerItemId.Should().Be(77);
+
+        (await pulses.SetValueAsync(execution, Key(pulses, CLOCK), PAST_INT + 120))
+            .Should()
+            .BeTrue();
+        clock.HalfSeconds.Should().Be(int.MaxValue);
+    }
+
     [Fact]
     public async Task Clock_pulse_count_is_its_half_seconds_and_sets_it()
     {

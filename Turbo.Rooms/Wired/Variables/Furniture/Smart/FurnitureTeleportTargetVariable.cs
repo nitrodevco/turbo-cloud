@@ -31,7 +31,9 @@ public sealed class FurnitureTeleportTargetVariable(RoomGrain roomGrain)
         WiredVariableValue value
     )
     {
-        if (!TryGetLogicForKey(key, out var logic) || value.Value <= 0)
+        // An item id is an int: a larger number names no item, and its low 32 bits would name
+        // another one.
+        if (!TryGetLogicForKey(key, out var logic) || value.Value is <= 0 or > int.MaxValue)
             return Task.FromResult(false);
 
         logic.LinkTo((int)value.Value);

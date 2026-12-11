@@ -7,11 +7,13 @@ using Turbo.Primitives.Navigator.Enums;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
+using Turbo.Primitives.Rooms.Events;
 using Turbo.Primitives.Rooms.Events.Wired;
 using Turbo.Primitives.Rooms.Grains;
 using Turbo.Primitives.Rooms.Snapshots.Wired.Variables;
 using Turbo.Primitives.Rooms.Wired.Variable;
 using Turbo.Primitives.Rooms.Wired.WebApi;
+using Turbo.Rooms.Grains.Modules;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables;
@@ -249,6 +251,83 @@ public sealed class WiredSharedVariableTests
         Read(_coins, Key(_coins, WiredVariableTargetType.Global, 0)).Should().Be(5);
     }
 
+    // The reference announced a give over a value as a change, where the variable box it mirrors
+    // announces a creation ("created" triggers fire for the replacement too).
+    [Fact]
+    public async Task A_give_through_a_reference_that_replaces_a_value_is_a_creation()
+    {
+        await BuildShopAsync();
+        var reference = await AddReferenceAsync(_hp.GetVarSnapshot().VariableId, readOnly: false);
+        var key = Key(reference, WiredVariableTargetType.User, PLAYER_INDEX);
+        var heard = new List<RoomEvent>();
+        _other.Harness.Module<RoomEventModule>().Register(new Recorder(heard));
+
+        (await reference.GiveValueAsync(key, new WiredVariableValue(1), replace: true))
+            .Should()
+            .BeTrue();
+        (await reference.GiveValueAsync(key, new WiredVariableValue(2), replace: true))
+            .Should()
+            .BeTrue();
+
+        heard
+            .OfType<WiredVariableChangedEvent>()
+            .Select(changed => changed.ChangeType)
+            .Should()
+            .Equal(WiredVariableChangeType.Created, WiredVariableChangeType.Created);
+    }
+
+    // TOO_MANY_VARIABLES: the reference gave to a user who already held as many as one may.
+    [Fact]
+    public async Task A_give_through_a_reference_counts_toward_the_holders_limit()
+    {
+        _other.Harness.Room.UseWiredConfig(
+            new Turbo.Rooms.Configuration.WiredConfig { MaxVariablesPerHolder = 1 }
+        );
+        await BuildShopAsync();
+
+        var local = _other.AddBox<WiredVariableUser>(LOCAL, 6, 6, "wf_var_user");
+        (
+            await _other.SaveAsync<UpdateVariableMessage>(
+                LOCAL,
+                intParams: [(int)WiredAvailabilityType.UserActive, 1],
+                stringParam: "local"
+            )
+        )
+            .Should()
+            .BeTrue();
+        await local.LoadWiredAsync(Ct);
+
+        var reference = await AddReferenceAsync(_hp.GetVarSnapshot().VariableId, readOnly: false);
+        var wired = _other.Harness.Module<RoomWiredSystem>();
+
+        // The room lists its variables once their stacks are read, as on a move or save.
+        await wired.OnRoomEventAsync(
+            new RoomWiredStackChangedEvent
+            {
+                RoomId = 2,
+                CausedBy = ActionContext.CreateForSystem((RoomId)2),
+                StackIds = [_other.Map.ToIdx(6, 6), _other.Map.ToIdx(3, 3)],
+            },
+            Ct
+        );
+        await wired.ProcessWiredAsync(11_000, dormant: false, Ct);
+
+        (
+            await local.GiveValueAsync(
+                Key(local, WiredVariableTargetType.User, PLAYER_INDEX),
+                new WiredVariableValue(1)
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        var key = Key(reference, WiredVariableTargetType.User, PLAYER_INDEX);
+
+        (await reference.GiveValueAsync(key, new WiredVariableValue(1))).Should().BeFalse();
+        reference.TryGetValue(key, out _).Should().BeFalse();
+        wired.GetErrorLogs(0)[6].ThrowCount.Should().Be(1);
+    }
+
     [Fact]
     public async Task Only_the_boxs_owner_may_set_it_up()
     {
@@ -406,6 +485,16 @@ public sealed class WiredSharedVariableTests
         await reference.LoadWiredAsync(Ct);
 
         return reference;
+    }
+
+    private sealed class Recorder(List<RoomEvent> heard) : IRoomEventListener
+    {
+        public Task OnRoomEventAsync(RoomEvent evt, CancellationToken ct)
+        {
+            heard.Add(evt);
+
+            return Task.CompletedTask;
+        }
     }
 
     private static long Read(FurnitureWiredVariableLogic variable, WiredVariableKey key)

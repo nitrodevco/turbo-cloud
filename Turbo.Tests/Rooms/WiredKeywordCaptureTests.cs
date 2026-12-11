@@ -60,6 +60,22 @@ public sealed class WiredKeywordCaptureTests
         PriceValue().Should().Be(price);
     }
 
+    // The capturer wrote without asking the variable's flags: one saved as holding no value took
+    // the number all the same, and Change Variable Value read it back.
+    [Fact]
+    public async Task A_variable_without_a_value_takes_no_number()
+    {
+        await BuildAsync(0);
+        (await _room.SaveAsync<UpdateVariableMessage>(11, intParams: [0], stringParam: "p"))
+            .Should()
+            .BeTrue();
+        await StartAsync(3, 3);
+
+        await SayAsync("price 250");
+
+        PriceValue().Should().Be(0);
+    }
+
     /// <summary>
     /// The editor takes a 1000 character keyword, but Habbo fires a pattern of 191 characters and
     /// not one of 202 (official client capture).

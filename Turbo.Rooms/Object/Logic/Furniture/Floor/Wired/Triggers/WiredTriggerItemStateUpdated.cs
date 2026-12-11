@@ -40,6 +40,8 @@ public class WiredTriggerItemStateUpdated(
     /// </summary>
     protected override bool KeepsFurniSnapshot => true;
 
+    protected override bool KeepsWallSnapshot => true;
+
     /// <summary>
     /// The editor's "trigger for all states" (0, <c>wiredfurni.params.state_trigger.0</c>) or "for
     /// the current state" (1): only when a picked furni changes to the state it had in the box's
@@ -57,9 +59,9 @@ public class WiredTriggerItemStateUpdated(
 
         var furniId = changed.ObjectId.Value;
 
-        return GetFurniSnapshot().TryGetValue(furniId, out var snapshot)
-            && TryGetFloorItem(furniId, out var item)
-            && item.Logic.GetState() == snapshot.State;
+        return TryGetSnapshotState(furniId, out var saved)
+            && FurniModule.TryGetItem(furniId, out var item)
+            && item.Logic.GetState() == saved;
     }
 
     protected override RoomObjectId GetFurniId(RoomItemStateChangedEvent evt) => evt.ObjectId;

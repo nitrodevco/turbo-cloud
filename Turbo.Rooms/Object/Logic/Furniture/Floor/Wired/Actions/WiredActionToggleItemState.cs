@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -35,37 +34,32 @@ public class WiredActionToggleItemState(
     {
         var selection = ctx.GetSelection(this);
         var reverse = GetIntParamOrDefault(0, false);
+        var toggled = false;
 
         foreach (var furniId in selection.SelectedFurniIds)
         {
-            try
-            {
-                // A signal antenna keeps its state: Habbo sent no update for one the toggle was
-                // given (official client capture 2026-10-24T08-37-13, 2/2); its flash is the
-                // signal's (RoomWiredSystem.FlashAntennas).
-                if (
-                    !FurniModule.TryGetItem(furniId, out var item)
-                    || !item.Logic.CanWiredToggle()
-                    || IsListedAntenna(item)
-                )
-                    continue;
-
-                var state = reverse
-                    ? item.Logic.GetPrevToggleableState()
-                    : item.Logic.GetNextToggleableState();
-
-                // A furni without states has nothing to toggle to: it is skipped
-                // (WiredExecutionContext.ProcessItemStateUpdateAsync).
-                await ctx.ProcessItemStateUpdateAsync(item, state);
-            }
-            catch (Exception ex)
-            {
-                LogWiredDataFault(ex);
-
+            // A signal antenna keeps its state: Habbo sent no update for one the toggle was
+            // given (official client capture 2026-10-24T08-37-13, 2/2); its flash is the
+            // signal's (RoomWiredSystem.FlashAntennas).
+            if (
+                !FurniModule.TryGetItem(furniId, out var item)
+                || !item.Logic.CanWiredToggle()
+                || IsListedAntenna(item)
+            )
                 continue;
-            }
+
+            var state = reverse
+                ? item.Logic.GetPrevToggleableState()
+                : item.Logic.GetNextToggleableState();
+
+            // A furni without states has nothing to toggle to: it is skipped, and a state that
+            // cannot be set is logged there (WiredExecutionContext.ProcessItemStateUpdateAsync).
+            await ctx.ProcessItemStateUpdateAsync(item, state);
+
+            toggled = true;
         }
 
-        return true;
+        // Nothing to toggle is not a success, as Toggle To Random State answers.
+        return toggled;
     }
 }

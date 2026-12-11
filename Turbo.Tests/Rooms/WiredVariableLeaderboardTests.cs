@@ -127,6 +127,91 @@ public sealed class WiredVariableLeaderboardTests
         ranked.Should().Equal((1, 102, "20"), (2, 103, "10"), (3, 101, "5"));
     }
 
+    // The name read for a holder who is not in the room was kept for as long as the room stayed
+    // loaded, whatever they were renamed to since.
+    [Fact]
+    public async Task A_holder_who_is_not_in_the_room_is_read_again_after_a_while()
+    {
+        const int ABSENT = 103;
+
+        var name = "Before";
+
+        _room.Harness.Fakes.Handlers["GetSummaryAsync"] = call =>
+            call.Interface == typeof(Turbo.Primitives.Players.Grains.IPlayerGrain)
+                ? Task.FromResult(
+                    new Turbo.Primitives.Players.Snapshots.PlayerSummarySnapshot
+                    {
+                        PlayerId = ABSENT,
+                        Name = name,
+                        Motto = string.Empty,
+                        Figure = string.Empty,
+                        Gender = default,
+                        AchievementScore = 0,
+                        BadgesRank = 0,
+                        IsOnline = false,
+                        CreatedAt = DateTime.UnixEpoch,
+                        LastUpdated = DateTime.UnixEpoch,
+                        RespectPoints = 0,
+                        RespectsLeft = 0,
+                        PetRespectsLeft = 0,
+                        RespectReplenishesLeft = 0,
+                    }
+                )
+                : Fakes.NotHandled;
+
+        var variableId = await BuildPublishedAsync();
+        var revision = await RevisionAsync();
+
+        _room.Harness.State.AvatarsByObjectId.Remove(3);
+        _room.Harness.State.AvatarsByPlayerId.Remove(ABSENT);
+
+        async Task<string> ShownAsync()
+        {
+            var chunk = (
+                await SubscribeAsync(Subscription(1, revision, variableId, 0), player: 1)
+            ).Single();
+
+            for (var i = 0; i < 6; i++)
+                if (i == 2)
+                    chunk.PopString();
+                else
+                    chunk.PopInt();
+
+            // The rows by rank: 102, then 103.
+            for (var i = 0; i < 2; i++)
+            {
+                chunk.PopInt();
+
+                var userId = chunk.PopInt();
+                var shown = chunk.PopString();
+
+                if (userId == ABSENT)
+                    return shown;
+
+                chunk.PopString();
+                chunk.PopString();
+                chunk.PopLong();
+                chunk.PopLong();
+                chunk.PopBoolean();
+                chunk.PopBoolean();
+            }
+
+            throw new InvalidOperationException("The absent holder has no row.");
+        }
+
+        (await ShownAsync()).Should().Be("Before");
+
+        name = "After";
+
+        (await ShownAsync()).Should().Be("Before", "read a moment ago");
+
+        _room.Clock.AdvanceMs(
+            new Turbo.Rooms.Configuration.WiredConfig().VariableLeaderboardAbsentPlayerRefreshMs
+        );
+
+        (await ShownAsync()).Should().Be("After");
+    }
+
     /// <summary>
     /// The Text column shows the label a text connector on the stack gives each value, also when
     /// the connector is put there after the variable (r55 tester report: "-" for a holder of 10

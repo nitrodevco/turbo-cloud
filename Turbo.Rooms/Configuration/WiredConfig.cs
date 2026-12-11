@@ -357,6 +357,12 @@ public class WiredConfig
     public int VariableLeaderboardFlushMs { get; init; } = 1000;
 
     /// <summary>
+    /// How long a leaderboard shows the name and look it read for a holder who is not in the room
+    /// before it reads them again.
+    /// </summary>
+    public int VariableLeaderboardAbsentPlayerRefreshMs { get; init; } = 300_000;
+
+    /// <summary>
     /// How long a player, avatar or furni is in the room before fx are sent about it. The client
     /// drops an fx for an object it has not been told of yet, and the object travels another way.
     /// </summary>

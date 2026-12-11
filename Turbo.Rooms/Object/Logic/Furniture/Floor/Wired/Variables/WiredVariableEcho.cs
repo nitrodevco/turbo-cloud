@@ -103,6 +103,12 @@ public class WiredVariableEcho(
     public override string? GetTextConnectorFallback() =>
         base.GetTextConnectorFallback() ?? GetSource()?.GetVarSnapshot().TextConnectorFallback;
 
+    /// <summary>The id of the variable mirrored, as saved; null when none is picked.</summary>
+    public WiredVariableId? SourceId =>
+        _wiredData?.VariableIds is [var saved, ..] && WiredVariableId.TryParse(saved, out var id)
+            ? id
+            : null;
+
     private IWiredVariable? GetSource()
     {
         var source = GetVariable(0);

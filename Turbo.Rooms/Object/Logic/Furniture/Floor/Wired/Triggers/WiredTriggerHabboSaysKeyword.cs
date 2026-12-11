@@ -48,9 +48,11 @@ public class WiredTriggerHabboSaysKeyword(
     private const int MATCH_EXACT = 1;
     private const int MATCH_ANY_TEXT = 2;
 
-    // A Variable Capturer's marker in the keyword, "#(name)".
+    // A Variable Capturer's marker in the keyword, "#(name)", the name captured. The one
+    // pattern a save and a run both read the keyword with: the save used one that took "#(a(b)"
+    // for a marker, which the run did not.
     private static readonly Regex MarkerPattern = new(
-        @"#\([^()]*\)",
+        @"#\(([^()]*)\)",
         RegexOptions.CultureInvariant
     );
 
@@ -80,7 +82,7 @@ public class WiredTriggerHabboSaysKeyword(
         CancellationToken ct
     )
     {
-        var markers = CaptureMarker
+        var markers = MarkerPattern
             .Matches(update.StringParam ?? string.Empty)
             .Select(x => x.Groups[1].Value);
 
@@ -89,8 +91,6 @@ public class WiredTriggerHabboSaysKeyword(
 
         return base.ApplyWiredUpdateAsync(ctx, update, ct);
     }
-
-    private static readonly Regex CaptureMarker = new(@"#\(([^)]*)\)", RegexOptions.Compiled);
 
     public override Task<bool> MatchesEventAsync(RoomEvent evt, CancellationToken ct)
     {

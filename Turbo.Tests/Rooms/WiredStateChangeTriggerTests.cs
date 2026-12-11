@@ -17,6 +17,7 @@ namespace Turbo.Tests.Rooms;
 public sealed class WiredStateChangeTriggerTests
 {
     private const int LAMP = 20;
+    private const int WALL_LAMP = 21;
 
     private readonly WiredRoom _room = new(8, 8);
 
@@ -60,6 +61,49 @@ public sealed class WiredStateChangeTriggerTests
                 RoomId = 1,
                 CausedBy = ActionContext.CreateForSystem(1),
                 ObjectId = LAMP,
+            },
+            Ct
+        );
+
+        matched.Should().Be(fires);
+    }
+
+    // The box lets a wall furni be picked and kept a floor snapshot only, so "for the current
+    // state", the box's default, never fired for one.
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(0, true)]
+    public async Task A_picked_wall_furni_is_compared_with_the_state_it_was_saved_in(
+        int newState,
+        bool fires
+    )
+    {
+        var lamp = _room.AddWallItem(WALL_LAMP);
+        var trigger = _room.AddBox<WiredTriggerItemStateUpdated>(1, 0, 0, "wf_trg_stuff_state");
+
+        (
+            await _room.SaveAsync<UpdateTriggerMessage>(
+                1,
+                intParams: [1],
+                stuffIds: [-WALL_LAMP],
+                furniSources:
+                [
+                    [WiredFurniSourceType.SelectedItems],
+                ]
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        await lamp.Logic.SetStateAsync(1, false);
+        await lamp.Logic.SetStateAsync(newState, false);
+
+        var matched = await trigger.MatchesEventAsync(
+            new RoomItemStateChangedEvent
+            {
+                RoomId = 1,
+                CausedBy = ActionContext.CreateForSystem(1),
+                ObjectId = WALL_LAMP,
             },
             Ct
         );

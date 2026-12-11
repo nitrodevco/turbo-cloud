@@ -433,11 +433,16 @@ public class WiredVariableReference(
         if (existed && !replace)
             return Task.FromResult(false);
 
+        if (!existed && RefusesAsFull(key))
+            return Task.FromResult(false);
+
         _values[holderId] = value.Value;
 
+        // A creation even when it replaces a value, as the box it mirrors announces one
+        // (FurnitureWiredVariableLogic.GiveAndNotifyAsync).
         PublishChange(
             key,
-            existed ? WiredVariableChangeType.Updated : WiredVariableChangeType.Created,
+            WiredVariableChangeType.Created,
             value,
             existed ? new WiredVariableValue(previous) : value
         );

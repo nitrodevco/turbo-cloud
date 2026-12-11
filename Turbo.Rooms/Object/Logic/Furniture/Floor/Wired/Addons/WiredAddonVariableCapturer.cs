@@ -170,16 +170,12 @@ public class WiredAddonVariableCapturer(
 
         foreach (var targetId in GetTargetIds(snapshot.TargetType, ctx.Selected))
         {
-            var key = new WiredVariableKey(snapshot.VariableId, snapshot.TargetType, targetId);
-
-            if (variable.TryGetValue(key, out _))
-                await variable.SetValueAsync(
-                    new Turbo.Rooms.Wired.WiredExecutionContext(_roomGrain),
-                    key,
-                    value
-                );
-            else
-                await variable.GiveValueAsync(key, value, true);
+            await WiredSystem.StoreValueAsync(
+                variable,
+                new WiredVariableKey(snapshot.VariableId, snapshot.TargetType, targetId),
+                value,
+                ct
+            );
         }
     }
 }

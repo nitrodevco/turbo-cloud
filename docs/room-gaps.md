@@ -137,23 +137,22 @@ Chests, contracts and the transaction wired are done ([Wired Rules](rules/wired.
 
 ### Known wired bugs
 
-Found by a read-through of the whole wired tree on 2026-11-26 and not fixed in that pass. Each
-names where it is. "Read" means the code was opened and the fault seen; "reported" means a
-reviewer described it and it has not been checked again. Take a line out when it is fixed, with
-the test that holds it.
+A read-through of the whole wired tree on 2026-11-26 found ten, and none is open now. Nine were
+fixed on 2026-12-11, each held by a test; the tenth (a user's store made on the first read of a
+variable) had already been fixed, and stores take a `create` flag. Add a line here when one is
+found and not fixed, naming where it is.
 
-| # | What is wrong | Where | Status |
-|---|---|---|---|
-| 1 | A level-up or time add-on keeps its `name.*` sub-variables after its variable box is renamed, moved or picked up, and makes none when a variable box is put onto its tile: only the box itself is rebuilt. A `WiredVariableEcho` elsewhere keeps its old snapshot the same way | `FurnitureWiredVariableLogic.OnWiredStackChangedAsync` (`BoxIds = [self]`), `RoomWiredSystem.ProcessVariableBoxAsync` | reported |
-| 2 | State Updated and Furni Matches accept wall furni as picks but keep and compare a floor snapshot only, so a picked wall furni never fires the first and is ignored by the second | `WiredTriggerItemStateUpdated`, `WiredConditionItemMatches` (`KeepsWallSnapshot` unset, `TryGetFloorItem`) | reported |
-| 3 | A give through "From Another Room" skips the per-holder variable cap, and a give that replaces a value is announced as `Updated` where the box it mirrors announces `Created` | `WiredVariableReference.GiveValueAsync` | reported |
-| 4 | Boxes that take players only where the rule is any avatar: a bot or pet in the user slot is dropped, so "all users" passes with nobody asked | `WiredConditionExecutorOnItem`, `FurnitureWiredNeighborhoodSelectorLogic`, `WiredActionBotGiveHandItem`, `WiredActionMoveAsGroup` | reported |
-| 5 | The keyword capturer and the chest scanner write a variable without asking its flags, through a context nobody flushes: a variable without a value can be given a number, and a capture into `@position` moves a furni the room is never told about | `WiredAddonVariableCapturer`, `WiredAddonChestItemTypeScanner` | reported |
-| 6 | A written value is cast from long to int without a bound, so a large one wraps | `FurnitureClockPulseCountVariable`, `FurnitureTeleportTargetVariable` | reported |
-| 7 | Says Keyword checks its `#(name)` markers with one pattern when it is saved and another when it runs; `#(a(b)` is a marker to the first and not to the second | `WiredTriggerHabboSaysKeyword` | reported |
-| 8 | Toggle State answers "done" with nothing toggled, which a short-circuiting stack takes for a success, and logs a failed toggle as unreadable box data | `WiredActionToggleItemState` | read |
-| 9 | A leaderboard keeps the name and figure of a player who is not in the room for as long as the room is loaded | `RoomVariableLeaderboardSystem._absentPlayers` | read |
-| 10 | A user's store is made on the first read of any of their variables, not on the first write | `PlayerActiveStore.TryGetStore` | read |
+| What was wrong | Held by |
+|---|---|
+| A sub-variable add-on or an echo kept describing itself from a variable box that had been renamed, moved or picked up | `WiredVariableTimeUtilTests.The_sub_variables_follow_the_variable_box_they_hang_on` |
+| State Updated and Furni Matches kept no snapshot of a picked wall furni | `WiredStateChangeTriggerTests`, `WiredStatesMatchSourcesTests`. A box saved before the fix has no wall snapshot until it is saved again |
+| A give through "From Another Room" skipped the per-holder cap and announced a replaced value as `Updated` | `WiredSharedVariableTests` |
+| Bots (and, in the selector and the two actions, pets) dropped where the rule is any avatar | `WiredBotBoxesTests` |
+| The keyword capturer and the chest scanner wrote a variable without asking its flags | `WiredKeywordCaptureTests.A_variable_without_a_value_takes_no_number`. That a capture into `@position` now tells the room has no test of its own |
+| A written value cast from long to int without a bound | `WiredSmartVariableTests.A_value_past_an_int_is_not_cut_down_to_another_one` |
+| Says Keyword checked its `#(name)` markers with two patterns | `WiredCaptureSaveErrorsTests` |
+| Toggle State answered "done" with nothing toggled | `WiredBotBoxesTests` |
+| A leaderboard kept an absent player's name and figure for as long as the room was loaded | `WiredVariableLeaderboardTests.A_holder_who_is_not_in_the_room_is_read_again_after_a_while` |
 
 Against the rules rather than against players:
 
