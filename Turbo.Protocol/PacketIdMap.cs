@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -20,7 +21,12 @@ internal sealed class PacketIdMap
 {
     private const string MANIFEST_RESOURCE = "Turbo.Protocol.default-manifest.json";
     private const string REVISION_PREFIX = "TURBO-";
-    private const int REVISION_HASH_LENGTH = 16;
+    private const string REVISION_STAMP_FORMAT = "yyMMddHHmm";
+    private const char REVISION_SEPARATOR = '-';
+    private const int REVISION_HASH_LENGTH = 8;
+
+    /// <summary>How long the hash was when a revision was the prefix and the hash alone.</summary>
+    private const int UNSTAMPED_REVISION_HASH_LENGTH = 16;
 
     /// <summary>How a manifest is written and read: camel-case names, as the client's file has them.</summary>
     public static readonly JsonSerializerOptions JSON = new(JsonSerializerDefaults.Web)
@@ -34,31 +40,64 @@ internal sealed class PacketIdMap
     /// The ids a stock client is built with (<c>default-manifest.json</c>, the file the client
     /// ships): what a hotel speaks until its ids are rotated.
     /// </summary>
-    public static PacketIdMap Default { get; } = Reconcile(null);
+    public static PacketIdMap Default { get; } = Reconcile(null, DateTimeOffset.UnixEpoch);
 
     private readonly FrozenDictionary<string, int> _incoming;
     private readonly FrozenDictionary<string, int> _outgoing;
 
-    private PacketIdMap(Dictionary<string, int> incoming, Dictionary<string, int> outgoing)
+    private PacketIdMap(
+        Dictionary<string, int> incoming,
+        Dictionary<string, int> outgoing,
+        string? storedRevision,
+        DateTimeOffset now
+    )
     {
         _incoming = incoming.ToFrozenDictionary(StringComparer.Ordinal);
         _outgoing = outgoing.ToFrozenDictionary(StringComparer.Ordinal);
 
         var manifest = Manifest(DEFAULT_MANIFEST.Revision);
 
+        var ids = Canonical(manifest);
+
         // A client built with exactly the stock ids is a stock client, whatever built the map.
+        if (ids == Canonical(DEFAULT_MANIFEST))
+        {
+            Revision = DEFAULT_MANIFEST.Revision;
+
+            return;
+        }
+
+        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(ids)));
+
+        // The revision these ids were first given, kept from one start to the next: its hash
+        // says it was made for exactly them. Any other is replaced, so ids that changed (a
+        // packet added, a row edited by hand) never keep the revision a client was built with.
         Revision =
-            Canonical(manifest) == Canonical(DEFAULT_MANIFEST)
-                ? DEFAULT_MANIFEST.Revision
-                : REVISION_PREFIX
-                    + Convert.ToHexStringLower(
-                        SHA256.HashData(Encoding.UTF8.GetBytes(Canonical(manifest)))
-                    )[..REVISION_HASH_LENGTH];
+            storedRevision is not null && IsRevisionOf(storedRevision, hash)
+                ? storedRevision
+                : string.Concat(
+                    REVISION_PREFIX,
+                    now.UtcDateTime.ToString(REVISION_STAMP_FORMAT, CultureInfo.InvariantCulture),
+                    REVISION_SEPARATOR.ToString(),
+                    hash[..REVISION_HASH_LENGTH]
+                );
     }
+
+    // TURBO-<stamp>-<hash>, or the TURBO-<hash> a hotel that rotated before the stamp holds.
+    private static bool IsRevisionOf(string revision, string hash) =>
+        revision.StartsWith(REVISION_PREFIX, StringComparison.Ordinal)
+        && (
+            revision.EndsWith(
+                REVISION_SEPARATOR + hash[..REVISION_HASH_LENGTH],
+                StringComparison.Ordinal
+            )
+            || revision == REVISION_PREFIX + hash[..UNSTAMPED_REVISION_HASH_LENGTH]
+        );
 
     /// <summary>
     /// What a client's hello must name: the default manifest's revision for exactly its ids, and
-    /// otherwise a name made from the ids themselves, so two maps never share one.
+    /// otherwise <c>TURBO-yyMMddHHmm-hash</c>: when the ids were made (UTC) and a hash of the
+    /// ids themselves, so two maps never share one and a revision says how old its ids are.
     /// </summary>
     public string Revision { get; }
 
@@ -81,9 +120,10 @@ internal sealed class PacketIdMap
     /// lacks gets a header nothing in its direction has. While the stored ids are still the
     /// default manifest's, that header is the default manifest's too; once they have been
     /// rotated, or for a packet the default manifest lacks, it is drawn at random. Nothing stored
-    /// gives the default manifest's ids.
+    /// gives the default manifest's ids. Ids that come out as <paramref name="stored"/> had them
+    /// keep its revision; changed ones are named anew, as of <paramref name="now"/>.
     /// </summary>
-    public static PacketIdMap Reconcile(PacketManifest? stored) =>
+    public static PacketIdMap Reconcile(PacketManifest? stored, DateTimeOffset now) =>
         new(
             Reconcile(
                 PacketNames.Incoming,
@@ -100,14 +140,16 @@ internal sealed class PacketIdMap
                     ? null
                     : ServerNames(stored.Incoming, PacketNames.FromClientIncoming),
                 ServerNames(DEFAULT_MANIFEST.Incoming, PacketNames.FromClientIncoming)
-            )
+            ),
+            stored?.Revision,
+            now
         );
 
     /// <summary>
     /// A map with a new random header for every packet the server knows but the pinned ones,
-    /// which keep the default manifest's.
+    /// which keep the default manifest's, named as of <paramref name="now"/>.
     /// </summary>
-    public static PacketIdMap Rotated() =>
+    public static PacketIdMap Rotated(DateTimeOffset now) =>
         new(
             Rotated(
                 PacketNames.Incoming,
@@ -118,7 +160,9 @@ internal sealed class PacketIdMap
                 PacketNames.Outgoing,
                 PacketNames.PINNED_OUTGOING,
                 ServerNames(DEFAULT_MANIFEST.Incoming, PacketNames.FromClientIncoming)
-            )
+            ),
+            null,
+            now
         );
 
     private static Dictionary<string, int> Rotated(

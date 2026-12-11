@@ -30,7 +30,7 @@ can send anything else.
 
 ```json
 {
-  "revision": "TURBO-5f0c1d2e3a4b5c6d",
+  "revision": "TURBO-2612111504-5f0c1d2e",
   "incoming": { "AuthenticationOKMessage": 2491, "PingMessage": 3928 },
   "outgoing": { "ClientHelloComposer": 4000, "PongComposer": 2596 }
 }
@@ -39,8 +39,11 @@ can send anything else.
 - It is written from the **client's** side and with the client's names: `incoming` is what the
   client receives.
 - `revision` is the default manifest's own (`Turbo.Protocol/default-manifest.json`, the ids a
-  stock client ships with) while the ids are exactly the default ones, and `TURBO-<hash of the
-  ids>` for any others. Two different sets of ids never share a revision.
+  stock client ships with) while the ids are exactly the default ones. Any other ids are named
+  `TURBO-yyMMddHHmm-hash`: when they were made, in UTC, and eight digits of a hash of the ids. A
+  revision stays with its ids from then on, so it says how old a rotation is, and two different
+  sets of ids never share one. (A hotel that rotated before the stamp keeps its `TURBO-<hash>`
+  until it rotates again.)
 - Two packets never move: the client's hello and the server's disconnect reason. A client built
   with any ids can say which revision it is, and be told why it is being closed.
 - The hotel's manifest is the `Current` row of `packet_manifests`. Rotated ids wait in the
@@ -147,7 +150,7 @@ When the build is published it tells the hotel, with the revision it was built w
 
 ```bash
 curl -X POST -H "Authorization: Bearer $BUILD_TOKEN" -H "Content-Type: application/json" \
-  -d '{"revision":"TURBO-5f0c1d2e3a4b5c6d"}' https://admin.example.com/api/client-build/finished
+  -d '{"revision":"TURBO-2612111504-5f0c1d2e"}' https://admin.example.com/api/client-build/finished
 ```
 
 The client's build sends this itself as it finishes. A host that publishes some time after the

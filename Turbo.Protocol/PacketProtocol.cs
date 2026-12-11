@@ -15,9 +15,13 @@ namespace Turbo.Protocol;
 /// that manifest it speaks the default ids. Rotated ids wait in the pending slot until
 /// <see cref="ActivatePendingAsync"/> makes them the hotel's own.
 /// </summary>
-internal sealed class PacketProtocol(IPacketManifestStore store, ILogger<IPacketProtocol> logger)
-    : IPacketProtocol
+internal sealed class PacketProtocol(
+    IPacketManifestStore store,
+    TimeProvider timeProvider,
+    ILogger<IPacketProtocol> logger
+) : IPacketProtocol
 {
+    private readonly TimeProvider _timeProvider = timeProvider;
     private readonly IPacketManifestStore _store = store;
     private readonly ILogger<IPacketProtocol> _logger = logger;
 
@@ -53,7 +57,7 @@ internal sealed class PacketProtocol(IPacketManifestStore store, ILogger<IPacket
 
             // Rotated before the server learned or lost a packet: a client is built with ids for
             // the packets the server knows now, and the same ones the next time it asks.
-            var ids = PacketIdMap.Reconcile(stored);
+            var ids = PacketIdMap.Reconcile(stored, _timeProvider.GetUtcNow());
 
             if (ids.Matches(stored))
                 return stored;
@@ -76,7 +80,7 @@ internal sealed class PacketProtocol(IPacketManifestStore store, ILogger<IPacket
 
         try
         {
-            var manifest = PacketIdMap.Rotated().ToManifest();
+            var manifest = PacketIdMap.Rotated(_timeProvider.GetUtcNow()).ToManifest();
 
             await _store.WriteAsync(PacketManifestSlot.Pending, manifest, ct).ConfigureAwait(false);
 
@@ -143,7 +147,7 @@ internal sealed class PacketProtocol(IPacketManifestStore store, ILogger<IPacket
     private async Task ReloadCoreAsync(CancellationToken ct)
     {
         var stored = await _store.ReadAsync(PacketManifestSlot.Current, ct).ConfigureAwait(false);
-        var ids = PacketIdMap.Reconcile(stored);
+        var ids = PacketIdMap.Reconcile(stored, _timeProvider.GetUtcNow());
 
         // Kept before it is spoken: ids drawn now and lost with this process would be drawn
         // again, differently, at the next start.

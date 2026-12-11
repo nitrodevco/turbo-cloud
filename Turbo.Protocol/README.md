@@ -28,7 +28,7 @@ A packet is registered by **name**; its header comes from the hotel's packet man
   (`ExtensionPackets.IsPluginHeader`) is not kept either: the host gives plugins' packets their
   headers from there (`docs/plugin-packets.md`), so the two never meet.
 - The revision follows from the ids: the default manifest's own for exactly its ids, and
-  `TURBO-<hash of the ids>` for any other. Adding or removing a packet therefore changes it,
+  `TURBO-yyMMddHHmm-hash` for any other (when the ids were made, UTC, and a hash of them). Adding or removing a packet therefore changes it,
   unless the default manifest changes with it.
 - `ClientHelloMessageEvent` and `DisconnectReasonMessageComposer` keep their default header in
   every map (`PacketNames`): the hello is read before the server knows what the client was built

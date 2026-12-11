@@ -92,6 +92,93 @@ public class PacketManifestTests
     }
 
     [Fact]
+    public async Task A_rotation_is_named_for_when_it_was_made_and_keeps_that_name()
+    {
+        var clock = new ManualTimeProvider(
+            new DateTimeOffset(2026, 12, 11, 15, 4, 59, TimeSpan.Zero)
+        );
+        var protocol = PacketHarness.NewProtocol(_store, clock);
+
+        await protocol.ReloadAsync(Ct);
+        var pending = await protocol.RotateAsync(Ct);
+
+        pending.Revision.Should().MatchRegex("^TURBO-2612111504-[0-9a-f]{8}$");
+
+        // Brought into use days later, and read again at a later start: the name its client was built with.
+        clock.Advance(TimeSpan.FromDays(3));
+        (await protocol.ActivatePendingAsync(Ct)).Should().BeTrue();
+        protocol.Revision.Should().Be(pending.Revision);
+
+        var restarted = PacketHarness.NewProtocol(_store, clock);
+
+        await restarted.ReloadAsync(Ct);
+
+        restarted.Revision.Should().Be(pending.Revision);
+
+        // The next rotation has other ids and a later stamp.
+        var next = await protocol.RotateAsync(Ct);
+
+        next.Revision.Should().StartWith("TURBO-2612141504-");
+        next.Revision[^8..].Should().NotBe(pending.Revision[^8..]);
+    }
+
+    [Fact]
+    public async Task Stored_ids_that_are_not_the_ones_their_revision_names_are_named_anew()
+    {
+        var clock = new ManualTimeProvider(
+            new DateTimeOffset(2026, 12, 11, 9, 30, 0, TimeSpan.Zero)
+        );
+        var named = Store(PacketIdMap.Default.ToManifest(), outgoing: x => x[PONG] = 19000);
+
+        // A row edited by hand: other ids under the revision a client was built with.
+        _store.Slots[PacketManifestSlot.Current] = Changed(named, outgoing: x => x[PONG] = 19001);
+        var protocol = PacketHarness.NewProtocol(_store, clock);
+
+        await protocol.ReloadAsync(Ct);
+
+        protocol.Revision.Should().StartWith("TURBO-2612110930-").And.NotBe(named.Revision);
+        _store.Slots[PacketManifestSlot.Current].Revision.Should().Be(protocol.Revision);
+    }
+
+    [Fact]
+    public async Task A_revision_from_before_the_stamp_stays_while_its_ids_do()
+    {
+        // What a hotel that rotated earlier holds: the prefix and sixteen digits of the ids' hash.
+        var ids = Changed(PacketIdMap.Default.ToManifest(), outgoing: x => x[PONG] = 19000);
+        var hash = PacketIdMap.Reconcile(ids, DateTimeOffset.UtcNow).Revision[^8..];
+        var canonical = new System.Text.StringBuilder();
+
+        foreach (
+            var (direction, map) in new[] { ("Incoming", ids.Incoming), ("Outgoing", ids.Outgoing) }
+        )
+        foreach (var (name, id) in map.OrderBy(x => x.Key, StringComparer.Ordinal))
+            canonical
+                .Append(direction)
+                .Append(':')
+                .Append(name)
+                .Append('=')
+                .Append(id)
+                .Append('\n');
+
+        var unstamped =
+            "TURBO-"
+            + Convert.ToHexStringLower(
+                System.Security.Cryptography.SHA256.HashData(
+                    System.Text.Encoding.UTF8.GetBytes(canonical.ToString())
+                )
+            )[..16];
+
+        unstamped.Should().StartWith("TURBO-" + hash);
+        _store.Slots[PacketManifestSlot.Current] = ids with { Revision = unstamped };
+        var protocol = PacketHarness.NewProtocol(_store);
+
+        await protocol.ReloadAsync(Ct);
+
+        protocol.Revision.Should().Be(unstamped);
+        _store.Writes.Should().Be(0);
+    }
+
+    [Fact]
     public async Task The_same_ids_always_name_the_same_revision_and_other_ids_another()
     {
         Store(PacketIdMap.Default.ToManifest(), outgoing: x => x[PONG] = 19000);
@@ -363,11 +450,11 @@ public class PacketManifestTests
         // The revision a store holds is whatever was written with the ids; what the server
         // names comes from the ids, so the test's copy takes it from the map it describes.
         var changed = Changed(source, incoming, outgoing);
-        var manifest = PacketIdMap.Reconcile(changed).Matches(changed)
+        var manifest = PacketIdMap.Reconcile(changed, DateTimeOffset.UtcNow).Matches(changed)
             ? changed
             : changed with
             {
-                Revision = PacketIdMap.Reconcile(changed).Revision,
+                Revision = PacketIdMap.Reconcile(changed, DateTimeOffset.UtcNow).Revision,
             };
 
         _store.Slots[PacketManifestSlot.Current] = manifest;

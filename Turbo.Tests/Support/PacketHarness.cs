@@ -76,8 +76,15 @@ public sealed class PacketHarness
     /// A protocol over <paramref name="store"/>, speaking the default ids until its
     /// <c>ReloadAsync</c> has read what the store keeps.
     /// </summary>
-    internal static IPacketProtocol NewProtocol(IPacketManifestStore store) =>
-        new PacketProtocol(store, NullLogger<IPacketProtocol>.Instance);
+    internal static IPacketProtocol NewProtocol(
+        IPacketManifestStore store,
+        TimeProvider? timeProvider = null
+    ) =>
+        new PacketProtocol(
+            store,
+            timeProvider ?? TimeProvider.System,
+            NullLogger<IPacketProtocol>.Instance
+        );
 
     public static byte[] Payload(Action<PayloadWriter> write)
     {
