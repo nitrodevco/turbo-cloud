@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
 namespace Turbo.Primitives.Players;
 
 /// <summary>
@@ -45,4 +49,27 @@ public static class FigureString
 
         return true;
     }
+
+    /// <summary>
+    /// A figure with its parts of the given set types ("ch", "lg") taken off and the other
+    /// figure's parts of those types put on: a kit over a look, the head left as it is. A type
+    /// the other figure has no part of is left bare.
+    /// </summary>
+    public static string WithPartsFrom(
+        string figure,
+        string other,
+        IReadOnlyCollection<string> setTypes
+    )
+    {
+        bool IsSwapped(string part) =>
+            setTypes.Contains(part.Split('-')[0], StringComparer.Ordinal);
+
+        return string.Join(
+            '.',
+            Parts(figure).Where(part => !IsSwapped(part)).Concat(Parts(other).Where(IsSwapped))
+        );
+    }
+
+    private static string[] Parts(string figure) =>
+        figure.Split('.', StringSplitOptions.RemoveEmptyEntries);
 }

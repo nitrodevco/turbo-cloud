@@ -70,6 +70,7 @@ internal static class InteractionLogic
         ["battlebanzai_tile"] = "battlebanzai_tile",
         ["battlebanzai_puck"] = "battlebanzai_puck",
         ["football"] = "football",
+        ["football_gate"] = "clothing_change",
         ["football_goal_red"] = "football_goal",
         ["football_goal_green"] = "football_goal",
         ["football_goal_blue"] = "football_goal",

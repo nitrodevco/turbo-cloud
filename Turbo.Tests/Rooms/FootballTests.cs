@@ -7,6 +7,7 @@ using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Avatars.Player;
+using Turbo.Rooms.Object.Logic.Furniture.Floor;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Counters;
 using Turbo.Tests.Support;
@@ -178,7 +179,7 @@ public sealed class FootballTests
     [InlineData("fball_goal_g", FurnitureFootballGoalLogic.LOGIC_NAME)]
     [InlineData("fball_score_y", FurnitureFootballScoreLogic.LOGIC_NAME)]
     [InlineData("fball_bench", null)]
-    [InlineData("fball_gate", null)]
+    [InlineData("fball_gate", FurnitureClothingChangeLogic.LOGIC_NAME)]
     public void Football_furni_have_the_logic_of_their_class(string className, string? logic) =>
         GameFurniture.LogicOf(className).Should().Be(logic);
 

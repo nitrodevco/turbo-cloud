@@ -39,7 +39,7 @@ Every game-aware counter works the same: the game timers (`bb_counter`, `es_coun
 |---|---|---|
 | 0 | Counter ownership and pause, with the wired tests for Banzai scoring | Built (`GameCounterOwnershipTests`) |
 | 1 | Base additions | Planned |
-| 2 | Football | Ball, goals and scoreboards built (`FootballTests`); the gate is planned |
+| 2 | Football | Built (`FootballTests`, `FootballGateTests`) |
 | 3 | Tag games | Planned |
 | 4 | Freeze | Planned |
 | 5 | Wired tests for Freeze and the mixed room | Planned |
@@ -75,8 +75,12 @@ Every game-aware counter works the same: the game timers (`bb_counter`, `es_coun
 - **Scoreboards:** 0 to 99, wrapping. The client's clicks (`FurnitureHockeyScoreLogic.as`): 2
   adds, 1 takes away, 3 resets. Arcturus reads 1 and 2 the other way round; the client's own
   names (`inc`, `dec`) are followed.
-- **Gate:** keeps a male and a female kit. Walking through swaps clothes only (head and hair
-  stay) and remembers the old look; the next pass, leaving the room or disconnecting restores it.
+- **Gate:** keeps a male and a female kit (the existing `clothing_change` logic, which is the
+  client's `furniture_clothing_change`, a logic only `fball_gate` has). Walking in swaps the
+  parts its furni data names (`ca-cc-ch-lg-sh-wa`; head and hair stay); the next pass takes the
+  kit off. The kit is worn in the room only and never saved, so leaving the room or
+  disconnecting ends it with nothing to restore. Arcturus saves the kit and restores the old
+  look on those events. The player's own session (me menu) keeps showing their saved look.
 
 ### Phase 3: tag games
 
