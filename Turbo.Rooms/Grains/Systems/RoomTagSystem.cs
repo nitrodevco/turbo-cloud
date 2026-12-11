@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Events;
@@ -51,8 +53,28 @@ public sealed class RoomTagSystem(RoomGrain roomGrain)
         public readonly Dictionary<RoomObjectId, RoomObjectId?> PoleByTagger = [];
     }
 
+    /// <summary>
+    /// The achievements of each tag game, by its number in the field's furni data: the field
+    /// tiles in the owner's room, a tag taken, a minute skated. Null where the Habbo pack has
+    /// none (nobody is rewarded for being caught on the rink, or for running with the bunnies).
+    /// Arcturus Morningstar feeds the tiles and the minutes (<c>InteractionIceTagField</c>,
+    /// <c>InteractionRollerskateField</c>, <c>InteractionBunnyrunField</c>) and never the tag.
+    /// </summary>
+    private static readonly Dictionary<
+        int,
+        (string Tiles, string? Tagged, string? Minutes)
+    > Records = new()
+    {
+        [1] = ("taga", "tagb", "tagc"),
+        [2] = ("rbtaga", null, "rbtagc"),
+        [3] = ("rbbunnytag", null, null),
+    };
+
     private readonly Dictionary<int, TagGame> _games = [];
     private readonly Dictionary<RoomObjectId, int> _gameByAvatarId = [];
+
+    /// <summary>Who each skater is and when they stepped onto the field (room clock).</summary>
+    private readonly Dictionary<RoomObjectId, (PlayerId PlayerId, long SinceMs)> _skating = [];
 
     public Task OnRoomEventAsync(RoomEvent evt, CancellationToken ct) =>
         evt switch
@@ -89,7 +111,10 @@ public sealed class RoomTagSystem(RoomGrain roomGrain)
         var joined = !game.Skaters.Contains(player.ObjectId);
 
         if (joined)
+        {
             game.Skaters.Add(player.ObjectId);
+            _skating[player.ObjectId] = (player.PlayerId, NowMs());
+        }
 
         _gameByAvatarId[player.ObjectId] = gameId;
 
@@ -173,6 +198,11 @@ public sealed class RoomTagSystem(RoomGrain roomGrain)
         )
             await logic.FlashAsync();
 
+        if (Records.GetValueOrDefault(gameId).Tagged is { } record)
+            GameSystem.RecordFacts(
+                (tagged.PlayerId, AchievementSources.ROOM_GAME_ACTION, record, 1)
+            );
+
         await _roomGrain.PublishRoomEventAsync(
             new TagHandedEvent
             {
@@ -186,6 +216,30 @@ public sealed class RoomTagSystem(RoomGrain roomGrain)
         );
 
         return true;
+    }
+
+    /// <summary>
+    /// A field tile was put down: the room's owner has that many of the game's tiles in a room
+    /// ("for putting %limit% ice patches in your room"), whoever placed it.
+    /// </summary>
+    public void CountFields(int gameId)
+    {
+        if (!Records.TryGetValue(gameId, out var record))
+            return;
+
+        var tiles = FurniModule
+            .Items.Select(item => item.Logic)
+            .OfType<FurnitureTagFieldLogic>()
+            .Count(field => field.TagGameId == gameId);
+
+        GameSystem.RecordFacts(
+            (
+                State.RoomSnapshot?.OwnerId ?? default,
+                AchievementSources.ROOM_GAME_FURNI,
+                record.Tiles,
+                tiles
+            )
+        );
     }
 
     /// <summary>A pole is taken away: its tagger skates on as one only while a place is left.</summary>
@@ -222,6 +276,20 @@ public sealed class RoomTagSystem(RoomGrain roomGrain)
 
         game.Skaters.Remove(avatarId);
         game.PoleByTagger.Remove(avatarId);
+
+        // The whole minutes of this stay on the field; what is left of a minute is not kept.
+        if (
+            _skating.Remove(avatarId, out var skating)
+            && Records.GetValueOrDefault(gameId).Minutes is { } minutes
+        )
+            GameSystem.RecordFacts(
+                (
+                    skating.PlayerId,
+                    AchievementSources.ROOM_GAME_ACTION,
+                    minutes,
+                    (long)TimeSpan.FromMilliseconds(NowMs() - skating.SinceMs).TotalMinutes
+                )
+            );
 
         if (game.Skaters.Count == 0)
             _games.Remove(gameId);

@@ -40,9 +40,9 @@ Every game-aware counter works the same: the game timers (`bb_counter`, `es_coun
 | 0 | Counter ownership and pause, with the wired tests for Banzai scoring | Built (`GameCounterOwnershipTests`) |
 | 1 | Base additions | Planned |
 | 2 | Football | Built (`FootballTests`, `FootballGateTests`) |
-| 3 | Tag games | Built (`TagGameTests`); the achievements are not |
-| 4 | Freeze | Planned |
-| 5 | Wired tests for Freeze and the mixed room | Planned |
+| 3 | Tag games | Built (`TagGameTests`) |
+| 4 | Freeze | Built (`FreezeGameTests`) |
+| 5 | Wired tests for Freeze and the mixed room | Built (`FreezeGameTests`), but for `@team.score` and the team conditions on a Freeze score |
 
 ### Phase 1: base additions
 
@@ -123,11 +123,19 @@ On the game it shares with Banzai.
   life, shield. Walking on it takes it.
 - **Out of lives:** to an exit tile and out of the team.
 - **Effects:** team 40 to 43, shielded 49 to 52, frozen 12.
-- **Unlike Arcturus:** blocks and walls stop the blast, the frozen and shield effects show (there
-  an effect is dropped for anyone in a game), and the game ends when one team is left.
+- **Unlike Arcturus:** a whole block and the field's edge stop the blast, the frozen and shield
+  effects show (there an effect is dropped for anyone in a game), and the game ends when one
+  Freeze team is left of several, unless someone still plays Banzai on the same game. A game
+  one Freeze team started alone runs until its counter ends it.
+- **Held:** a game its counter holds takes no throw, and the snowballs that lie, the thaws and
+  the shields wait with it.
+- **Lives** go to the room with `GamePlayerValueMessage` (the avatar's room index, the lives).
 
-Every number is an option on the room's config. The defaults are remembered from Arcturus's
-settings, not read from one of its databases.
+`RoomFreezeSystem` plays it; the furni are `freeze_tile` (`es_tile`), `freeze_block` (`es_box`)
+and `freeze_exit` (`es_exit`). Every number is a `Freeze...` option on `RoomConfig`
+(`Turbo:Rooms`). The defaults are remembered from Arcturus's settings, not read from one of its
+databases; `es_tile`'s furni data ("...:10,-5:100:3") suggests 5 points lost for a teammate,
+where the default here is 10.
 
 | Option | Default |
 |---|---|
@@ -142,6 +150,24 @@ settings, not read from one of its databases.
 | Points for freezing an enemy (lost for a teammate or yourself) | 10 |
 | Points for breaking a block | 1 |
 | Points for taking a power-up | 3 |
+
+### Achievements
+
+All inferences from the badge texts and Arcturus Morningstar, with no official capture
+(`docs/achievement-coverage.csv` has each row).
+
+| Record | Counts |
+|---|---|
+| `FreezePlayer`, `FreezeWinner` | as Banzai's: seconds played, and the winners' points; a player out of lives still played |
+| `EsA` | an enemy frozen, for the thrower (Arcturus gives it to the frozen player) |
+| `FreezePowerUp` | a power-up taken |
+| `FootballGoalScored`, `FootballGoalScoredInRoom` | a goal, for the kicker and for the room's owner |
+| `TagB` | a tag taken on the ice (Arcturus never feeds it) |
+| `TagC`, `RbTagC` | whole minutes of each stay on the ice or the rink |
+| `TagA`, `RbTagA`, `RbBunnyTag` | the most field furni of the game a room of the owner's held when one was put down |
+
+Not fed: `BattleBallQuestCompleted` and `FreezeQuestCompleted` (quests), and the Snow War,
+snowboard and skateboard records, which belong to games that are not built.
 
 ### Phase 5: wired
 

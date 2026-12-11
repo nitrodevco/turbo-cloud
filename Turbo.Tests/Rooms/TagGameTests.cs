@@ -1,4 +1,7 @@
 using FluentAssertions;
+using Turbo.Primitives.Achievements;
+using Turbo.Primitives.Action;
+using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Events;
 using Turbo.Primitives.Rooms.Events.Game;
@@ -238,6 +241,67 @@ public sealed class TagGameTests
     [InlineData("easter11_basket", null)]
     public void Tag_furni_have_the_logic_of_their_class(string className, string? logic) =>
         GameFurniture.LogicOf(className).Should().Be(logic);
+
+    [Fact]
+    public async Task Being_tagged_on_the_ice_and_the_minutes_skated_count_for_the_skater()
+    {
+        var first = _room.Enter(1, 2, 2);
+        var second = _room.Enter(2, 2, 3);
+        await WalkToAsync(first, 3, 2);
+        await WalkToAsync(second, 3, 3);
+
+        await _room.Harness.Room.LookToAsync(_room.ContextFor(first), 3, 3, Ct);
+
+        Facts().Should().Equal((102, AchievementSources.ROOM_GAME_ACTION, "tagb", 1L));
+
+        await RunAsync(150_000);
+        await WalkToAsync(second, 2, 3);
+
+        Facts().Should().Contain((102, AchievementSources.ROOM_GAME_ACTION, "tagc", 2L));
+    }
+
+    [Fact]
+    public async Task A_tag_on_the_rink_counts_for_nothing_and_its_minutes_for_roller_skating()
+    {
+        AddField(30, 8, 2, ROLLER);
+        var first = _room.Enter(1, 7, 2);
+        var second = _room.Enter(2, 7, 3);
+        await WalkToAsync(first, 8, 2);
+        await WalkToAsync(second, 8, 3);
+
+        await _room.Harness.Room.LookToAsync(_room.ContextFor(first), 8, 3, Ct);
+        await RunAsync(60_000);
+        await WalkToAsync(second, 7, 3);
+
+        Facts().Should().Equal((102, AchievementSources.ROOM_GAME_ACTION, "rbtagc", 1L));
+    }
+
+    [Theory]
+    [InlineData(ICE, "taga", 5)]
+    [InlineData(ROLLER, "rbtaga", 1)]
+    [InlineData(BUNNY, "rbbunnytag", 1)]
+    public async Task A_field_tile_put_down_counts_the_games_tiles_for_the_rooms_owner(
+        string customParams,
+        string record,
+        int tiles
+    )
+    {
+        AddField(30, 8, 6, customParams);
+
+        await _room.FloorItem(30).Logic.OnPlaceAsync(ActionContext.CreateForSystem(7), Ct);
+
+        Facts().Should().Equal((1, AchievementSources.ROOM_GAME_FURNI, record, (long)tiles));
+    }
+
+    private List<(int Player, string Source, string Value, long Amount)> Facts() =>
+        [
+            .. _room
+                .Harness.Fakes.Log.Of("Record")
+                .Select(x =>
+                    (Player: ((PlayerId)x.Args[1]!).Value, Fact: (AchievementFact)x.Args[2]!)
+                )
+                .Select(x => (x.Player, x.Fact.Source, x.Fact.Value, x.Fact.Amount)),
+        ];
 
     private void AddField(int id, int x, int y, string customParams) =>
         _room.AddFloorItem(

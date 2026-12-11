@@ -3,12 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Extensions.Logging;
 using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Providers;
-using Turbo.Primitives.Orleans;
-using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
@@ -200,14 +197,24 @@ public class FurnitureFootballLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
 
         await AvatarModule.SetAvatarExpressionAsync(KickerId, AvatarExpressionType.Wave, ct);
 
-        if (AvatarModule.TryGetAvatar(KickerId, out var kicker) && kicker is IRoomPlayer player)
-            RecordGoalAsync(player.PlayerId)
-                .LogAndForget(
-                    Logger,
-                    "record player {PlayerId}'s football goal in room {RoomId}",
-                    player.PlayerId,
-                    _roomGrain.RoomId
-                );
+        // "For scoring %limit% goals" for the kicker, and "for goals scored in your room" for
+        // the room's owner when someone else scored (Arcturus's FootballGame.onScore).
+        if (
+            !AvatarModule.TryGetAvatar(KickerId, out var kicker) || kicker is not IRoomPlayer player
+        )
+            return;
+
+        var ownerId = State.RoomSnapshot?.OwnerId ?? default;
+
+        GameSystem.RecordFacts(
+            (player.PlayerId, AchievementSources.ROOM_GAME_ACTION, GOAL_SCORED, 1),
+            (
+                ownerId,
+                AchievementSources.ROOM_GAME_ACTION,
+                GOAL_SCORED_IN_ROOM,
+                ownerId == player.PlayerId ? 0 : 1
+            )
+        );
     }
 
     protected override Task OnStoppedAsync(CancellationToken ct) =>
@@ -218,37 +225,4 @@ public class FurnitureFootballLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
             .Items.Select(item => item.Logic)
             .OfType<FurnitureFootballGoalLogic>()
             .FirstOrDefault(goal => goal.Covers(x, y));
-
-    /// <summary>
-    /// "For scoring %limit% goals" for the kicker, and "for goals scored in your room" for the
-    /// room's owner when someone else scored (Arcturus's <c>FootballGame.onScore</c>). The room
-    /// does not wait for the write.
-    /// </summary>
-    private async Task RecordGoalAsync(PlayerId scorerId)
-    {
-        await using var db = await _roomGrain._dbCtxFactory.CreateDbContextAsync(
-            CancellationToken.None
-        );
-        var now = UtcNow.UtcDateTime;
-
-        Record(scorerId, GOAL_SCORED);
-
-        if (State.RoomSnapshot?.OwnerId is { Value: > 0 } ownerId && ownerId != scorerId)
-            Record(ownerId, GOAL_SCORED_IN_ROOM);
-
-        await db.SaveChangesAsync(CancellationToken.None);
-
-        void Record(PlayerId playerId, string achievement) =>
-            _roomGrain._achievementFacts.Record(
-                db,
-                playerId,
-                new()
-                {
-                    Source = AchievementSources.FOOTBALL_GOAL,
-                    Value = achievement,
-                    OperationId = Guid.NewGuid().ToString("N"),
-                    OccurredAtUtc = now,
-                }
-            );
-    }
 }

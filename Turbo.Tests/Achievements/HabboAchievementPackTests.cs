@@ -66,8 +66,8 @@ public sealed class HabboAchievementPackTests
     {
         AchievementDefaults.Definitions.Should().HaveCount(18);
         AchievementDefaults.Crackables.Should().HaveCount(9);
-        AchievementDefaults.RoomGames.Should().HaveCount(7);
-        AchievementDefaults.Unhooked.Should().HaveCount(134);
+        AchievementDefaults.RoomGames.Should().HaveCount(17);
+        AchievementDefaults.Unhooked.Should().HaveCount(124);
         Pack.Definitions.Should().HaveCount(168);
         Pack.Version.Should().Be(7);
     }

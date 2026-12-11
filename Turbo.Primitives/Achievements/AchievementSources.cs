@@ -51,11 +51,20 @@ public static class AchievementSources
     public const string ROOM_GAME_POINTS = "games.room-game-points";
 
     /// <summary>
-    /// A football that rolled into a goal, its value the achievement it counts towards:
-    /// <c>footballgoalscored</c> for the player who kicked it, <c>footballgoalscoredinroom</c>
-    /// for the owner of the room when someone else did.
+    /// Something done in a room game, counted as it happens, its value the achievement it counts
+    /// towards: a football kicked into a goal (<c>footballgoalscored</c>, and
+    /// <c>footballgoalscoredinroom</c> for the room's owner), a Habbo frozen in Freeze
+    /// (<c>esa</c>), a Freeze power-up taken (<c>freezepowerup</c>), a tag taken while ice skating
+    /// (<c>tagb</c>) and the minutes skated (<c>tagc</c>, <c>rbtagc</c>).
     /// </summary>
-    public const string FOOTBALL_GOAL = "games.football-goal";
+    public const string ROOM_GAME_ACTION = "games.room-game-action";
+
+    /// <summary>
+    /// The tiles of a tag game's field in a room, for its owner, its value the achievement they
+    /// count towards (<c>taga</c> ice, <c>rbtaga</c> roller rink, <c>rbbunnytag</c> bunny run) and
+    /// its amount how many the room has: the most a room of theirs ever had is what counts.
+    /// </summary>
+    public const string ROOM_GAME_FURNI = "games.room-game-furni";
 
     /// <summary>
     /// A placeholder for achievements nothing records facts for yet, such as the Habbo ones the

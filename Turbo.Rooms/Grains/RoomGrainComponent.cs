@@ -62,6 +62,7 @@ public abstract class RoomGrainComponent(RoomGrain roomGrain)
     protected RoomWiredSystem WiredSystem => _roomGrain.WiredSystem;
     protected RoomGameSystem GameSystem => _roomGrain.GameSystem;
     protected RoomTagSystem TagSystem => _roomGrain.TagSystem;
+    protected RoomFreezeSystem FreezeSystem => _roomGrain.FreezeSystem;
     protected RoomVariableFxSystem VariableFxSystem => _roomGrain.VariableFxSystem;
     protected RoomChatSystem ChatSystem => _roomGrain.ChatSystem;
     protected RoomCommandSystem CommandSystem => _roomGrain.CommandSystem;

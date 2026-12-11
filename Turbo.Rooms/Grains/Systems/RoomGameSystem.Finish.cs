@@ -39,13 +39,26 @@ public sealed partial class RoomGameSystem
     /// finish with waves and achievements.
     /// </summary>
     private static readonly Dictionary<WiredTeamType, (string Player, string Winner)> GameRecords =
-        new() { [WiredTeamType.BattleBanzai] = ("battleballplayer", "battleballwinner") };
+        new()
+        {
+            [WiredTeamType.BattleBanzai] = ("battleballplayer", "battleballwinner"),
+            // "For gaining %limit% participation points in Freeze" and "... victory points"
+            // (badge_desc_ACH_FreezePlayer, _FreezeWinner). Inference: counted as Banzai's are.
+            [WiredTeamType.Freeze] = ("freezeplayer", "freezewinner"),
+        };
 
     private const string PLAYER_EXPERIENCE = "gameplayerexperience";
     private const string AUTHOR_EXPERIENCE = "gameauthorexperience";
     private const string TILES_LOCKED = "battleballtileslocked";
 
     private readonly Dictionary<RoomObjectId, int> _tilesLockedByAvatarId = [];
+
+    /// <summary>
+    /// Avatars the game put out of their team before it ended (a Freeze player out of lives),
+    /// with the team they played in: the game still counts them as its players at the end.
+    /// </summary>
+    private readonly Dictionary<RoomObjectId, (GameTeamType Team, WiredTeamType Type)> _retired =
+    [];
 
     /// <summary>The beat of the last game's finish, 1 to <see cref="END_BEATS"/>; 0 before it.</summary>
     public int EndBeat { get; private set; }
@@ -65,10 +78,69 @@ public sealed partial class RoomGameSystem
         _tilesLockedByAvatarId[avatarId] = counted + tiles;
     }
 
+    /// <summary>
+    /// The game takes an avatar out of its team while it runs (Freeze: out of lives). They leave
+    /// the team as anyone does, and stay a player of this game for its records.
+    /// </summary>
+    public async Task<bool> RetireFromTeamAsync(RoomObjectId avatarId, CancellationToken ct)
+    {
+        var team = GetTeam(avatarId);
+
+        if (team == GameTeamType.None)
+            return false;
+
+        _retired[avatarId] = (team, GetTeamType(avatarId));
+
+        return await LeaveTeamAsync(avatarId, ct);
+    }
+
+    /// <summary>
+    /// Records achievement facts of a game as they happen, without the room waiting for the
+    /// write: (player, source, the achievement's name, amount).
+    /// </summary>
+    public void RecordFacts(params (PlayerId, string Source, string Value, long Amount)[] facts) =>
+        RecordFactsAsync(facts, CancellationToken.None)
+            .LogAndForget(
+                Logger,
+                "record the game achievement facts of room {RoomId}",
+                _roomGrain.RoomId
+            );
+
+    private async Task RecordFactsAsync(
+        IReadOnlyCollection<(PlayerId PlayerId, string Source, string Value, long Amount)> facts,
+        CancellationToken ct
+    )
+    {
+        if (!facts.Any(x => x.Amount > 0 && x.PlayerId.Value > 0))
+            return;
+
+        await using var db = await _roomGrain._dbCtxFactory.CreateDbContextAsync(ct);
+
+        foreach (var (playerId, source, value, amount) in facts)
+        {
+            if (amount > 0 && playerId.Value > 0)
+                _roomGrain._achievementFacts.Record(
+                    db,
+                    playerId,
+                    new()
+                    {
+                        Source = source,
+                        Value = value,
+                        Amount = amount,
+                        OperationId = Guid.NewGuid().ToString("N"),
+                        OccurredAtUtc = UtcNow.UtcDateTime,
+                    }
+                );
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
     private void ResetFinish()
     {
         TimerSystem.Cancel(FINISH_TIMER_KEY);
         _tilesLockedByAvatarId.Clear();
+        _retired.Clear();
         EndBeat = 0;
         WinningTeam = GameTeamType.None;
     }
@@ -121,9 +193,19 @@ public sealed partial class RoomGameSystem
         return winner;
     }
 
-    /// <summary>The avatars of a team who joined it for a game in <see cref="GameRecords"/>.</summary>
-    private IEnumerable<RoomObjectId> GameMembers(GameTeamType team) =>
-        GetTeamMembers(team).Where(id => GameRecords.ContainsKey(GetTeamType(id)));
+    /// <summary>
+    /// The avatars of a team who joined it for a game in <see cref="GameRecords"/>, the ones the
+    /// game put out included, each with the kind of team they played in.
+    /// </summary>
+    private IEnumerable<(RoomObjectId Id, WiredTeamType Type)> GameMembers(GameTeamType team) =>
+        GetTeamMembers(team)
+            .Select(id => (Id: id, Type: GetTeamType(id)))
+            .Concat(
+                _retired
+                    .Where(x => x.Value.Team == team && !_teamByAvatarId.ContainsKey(x.Key))
+                    .Select(x => (Id: x.Key, x.Value.Type))
+            )
+            .Where(x => GameRecords.ContainsKey(x.Type));
 
     // Only the winners waved; the losers did not (3/3).
     private void WaveWinners()
@@ -131,7 +213,7 @@ public sealed partial class RoomGameSystem
         if (WinningTeam == GameTeamType.None)
             return;
 
-        foreach (var avatarId in GameMembers(WinningTeam).ToList())
+        foreach (var (avatarId, _) in GameMembers(WinningTeam).ToList())
             AvatarModule
                 .SetAvatarExpressionAsync(
                     avatarId,
@@ -154,19 +236,22 @@ public sealed partial class RoomGameSystem
     private async Task RecordGameAsync(CancellationToken ct)
     {
         var players =
-            new List<(PlayerId Id, RoomObjectId AvatarId, GameTeamType Team, string Record)>();
+            new List<(
+                PlayerId Id,
+                RoomObjectId AvatarId,
+                GameTeamType Team,
+                (string Player, string Winner) Record
+            )>();
 
         for (var team = GameTeamType.Red; team <= GameTeamType.Yellow; team++)
         {
-            foreach (var avatarId in GameMembers(team))
+            foreach (var (avatarId, type) in GameMembers(team))
             {
                 if (
                     AvatarModule.TryGetAvatar(avatarId, out var avatar)
                     && avatar is IRoomPlayer player
                 )
-                    players.Add(
-                        (player.PlayerId, avatarId, team, GameRecords[GetTeamType(avatarId)].Player)
-                    );
+                    players.Add((player.PlayerId, avatarId, team, GameRecords[type]));
             }
         }
 
@@ -174,11 +259,13 @@ public sealed partial class RoomGameSystem
             return;
 
         var points = players.Count * _playedSeconds;
-        var facts = new List<(PlayerId, string Source, string Value, int Amount)>();
+        var facts = new List<(PlayerId, string Source, string Value, long Amount)>();
 
         foreach (var (playerId, avatarId, team, record) in players)
         {
-            facts.Add((playerId, AchievementSources.ROOM_GAME_POINTS, record, _playedSeconds));
+            facts.Add(
+                (playerId, AchievementSources.ROOM_GAME_POINTS, record.Player, _playedSeconds)
+            );
 
             if (_tilesLockedByAvatarId.TryGetValue(avatarId, out var tiles) && tiles > 0)
                 facts.Add(
@@ -188,31 +275,13 @@ public sealed partial class RoomGameSystem
             if (team != WinningTeam)
                 continue;
 
-            var winner = GameRecords[GetTeamType(avatarId)].Winner;
-
-            facts.Add((playerId, AchievementSources.ROOM_GAME_POINTS, winner, points));
+            facts.Add((playerId, AchievementSources.ROOM_GAME_POINTS, record.Winner, points));
             facts.Add((playerId, AchievementSources.ROOM_GAME_POINTS, PLAYER_EXPERIENCE, points));
         }
 
         if (State.RoomSnapshot?.OwnerId is { Value: > 0 } ownerId)
             facts.Add((ownerId, AchievementSources.ROOM_GAME_POINTS, AUTHOR_EXPERIENCE, points));
 
-        await using var db = await _roomGrain._dbCtxFactory.CreateDbContextAsync(ct);
-
-        foreach (var (playerId, source, value, amount) in facts.Where(x => x.Amount > 0))
-            _roomGrain._achievementFacts.Record(
-                db,
-                playerId,
-                new()
-                {
-                    Source = source,
-                    Value = value,
-                    Amount = amount,
-                    OperationId = Guid.NewGuid().ToString("N"),
-                    OccurredAtUtc = UtcNow.UtcDateTime,
-                }
-            );
-
-        await db.SaveChangesAsync(ct);
+        await RecordFactsAsync(facts, ct);
     }
 }

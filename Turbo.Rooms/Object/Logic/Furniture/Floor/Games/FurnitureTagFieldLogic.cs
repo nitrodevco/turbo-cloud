@@ -53,6 +53,14 @@ public class FurnitureTagFieldLogic : FurnitureFloorLogic
             TimerSystem.Schedule(_ctx.ObjectId, 0, SettleAsync);
     }
 
+    public override async Task OnPlaceAsync(ActionContext ctx, CancellationToken ct)
+    {
+        await base.OnPlaceAsync(ctx, ct);
+
+        if (TagGameId > 0)
+            TagSystem.CountFields(TagGameId);
+    }
+
     public override async Task OnPickupAsync(ActionContext ctx, CancellationToken ct)
     {
         TimerSystem.Cancel(_ctx.ObjectId);

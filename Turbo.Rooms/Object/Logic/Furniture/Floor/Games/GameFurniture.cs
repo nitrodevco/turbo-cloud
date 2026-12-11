@@ -34,6 +34,15 @@ public static class GameFurniture
         if (TryParseScore(className, out _))
             return FurnitureTeamScoreLogic.LOGIC_NAME;
 
+        if (className == FurnitureFreezeTileLogic.CLASSNAME)
+            return FurnitureFreezeTileLogic.LOGIC_NAME;
+
+        if (className == FurnitureFreezeBlockLogic.CLASSNAME)
+            return FurnitureFreezeBlockLogic.LOGIC_NAME;
+
+        if (className == FurnitureFreezeExitLogic.CLASSNAME)
+            return FurnitureFreezeExitLogic.LOGIC_NAME;
+
         if (TAG_FIELDS.Contains(className))
             return FurnitureTagFieldLogic.LOGIC_NAME;
 

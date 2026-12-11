@@ -458,6 +458,74 @@ public class RoomConfig
     public int[] FreezeTeamEffectIds { get; init; } = [0, 40, 41, 42, 43];
 
     /// <summary>
+    /// The effects of a Freeze player who is shielded, by team (none, red, green, blue, yellow):
+    /// the second group of <c>es_tile</c>'s furni data ("12,12,12,12:49,50,51,52:...").
+    /// </summary>
+    public int[] FreezeShieldEffectIds { get; init; } = [0, 49, 50, 51, 52];
+
+    /// <summary>The effect of a Freeze player frozen by a snowball: the first group of <c>es_tile</c>'s furni data.</summary>
+    public int FreezeFrozenEffectId { get; init; } = 12;
+
+    /// <summary>The lives a Freeze player starts a game with. Out of lives, they are out of the game.</summary>
+    public int FreezeStartingLives { get; init; } = 3;
+
+    /// <summary>The most lives a Freeze player can hold; a life power-up is left lying past it.</summary>
+    public int FreezeMaxLives { get; init; } = 3;
+
+    /// <summary>The snowballs a Freeze player starts with: how many they can have lying at once.</summary>
+    public int FreezeStartingSnowballs { get; init; } = 1;
+
+    public int FreezeMaxSnowballs { get; init; } = 5;
+
+    /// <summary>
+    /// The most tiles range power-ups add to a snowball's blast, which reaches one tile each way
+    /// without any. A mega snowball blasts this far once.
+    /// </summary>
+    public int FreezeMaxExtraRange { get; init; } = 5;
+
+    /// <summary>How long a thrown snowball lies before it blasts.</summary>
+    public int FreezeFuseMs { get; init; } = 2000;
+
+    /// <summary>How long a blasted tile shows the blast.</summary>
+    public int FreezeBlastShownMs { get; init; } = 1000;
+
+    /// <summary>
+    /// The delay the blast is drawn with for each tile from the snowball: the fourth group of
+    /// <c>es_tile</c>'s furni data.
+    /// </summary>
+    public int FreezeBlastStepMs { get; init; } = 100;
+
+    /// <summary>How long a hit player stands frozen.</summary>
+    public int FreezeFrozenMs { get; init; } = 5000;
+
+    /// <summary>How long a shield lasts: the power-up's, and the one a player thaws with.</summary>
+    public int FreezeShieldMs { get; init; } = 10000;
+
+    /// <summary>Whether a shield taken while shielded adds its time, rather than nothing.</summary>
+    public bool FreezeShieldStacks { get; init; }
+
+    /// <summary>The snowballs a hit takes; a player is never left with fewer than they started with.</summary>
+    public int FreezeSnowballsLostOnHit { get; init; } = 5;
+
+    /// <summary>The extra blast range a hit takes.</summary>
+    public int FreezeRangeLostOnHit { get; init; } = 5;
+
+    /// <summary>Out of a hundred, how often a broken ice block leaves a power-up.</summary>
+    public int FreezePowerUpChancePercent { get; init; } = 33;
+
+    /// <summary>The points a team gets when one of its players freezes an enemy.</summary>
+    public int FreezeHitPoints { get; init; } = 10;
+
+    /// <summary>The points a team gets (a loss) when one of its players freezes a teammate or themselves.</summary>
+    public int FreezeFriendlyHitPoints { get; init; } = -10;
+
+    /// <summary>The points for breaking an ice block.</summary>
+    public int FreezeBlockPoints { get; init; } = 1;
+
+    /// <summary>The points for taking a power-up.</summary>
+    public int FreezePowerUpPoints { get; init; } = 3;
+
+    /// <summary>
     /// Whether owners may manage raid protection. Off, nobody is told they can and a save is
     /// refused with "Raid protection is currently disabled".
     /// </summary>

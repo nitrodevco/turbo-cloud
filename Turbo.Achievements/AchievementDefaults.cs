@@ -75,8 +75,18 @@ public static class AchievementDefaults
         ["BattleBallWinner"] = AchievementSources.ROOM_GAME_POINTS,
         ["GamePlayerExperience"] = AchievementSources.ROOM_GAME_POINTS,
         ["GameAuthorExperience"] = AchievementSources.ROOM_GAME_POINTS,
-        ["FootballGoalScored"] = AchievementSources.FOOTBALL_GOAL,
-        ["FootballGoalScoredInRoom"] = AchievementSources.FOOTBALL_GOAL,
+        ["FreezePlayer"] = AchievementSources.ROOM_GAME_POINTS,
+        ["FreezeWinner"] = AchievementSources.ROOM_GAME_POINTS,
+        ["FootballGoalScored"] = AchievementSources.ROOM_GAME_ACTION,
+        ["FootballGoalScoredInRoom"] = AchievementSources.ROOM_GAME_ACTION,
+        ["EsA"] = AchievementSources.ROOM_GAME_ACTION,
+        ["FreezePowerUp"] = AchievementSources.ROOM_GAME_ACTION,
+        ["TagB"] = AchievementSources.ROOM_GAME_ACTION,
+        ["TagC"] = AchievementSources.ROOM_GAME_ACTION,
+        ["RbTagC"] = AchievementSources.ROOM_GAME_ACTION,
+        ["TagA"] = AchievementSources.ROOM_GAME_FURNI,
+        ["RbTagA"] = AchievementSources.ROOM_GAME_FURNI,
+        ["RbBunnyTag"] = AchievementSources.ROOM_GAME_FURNI,
     }.ToImmutableDictionary(StringComparer.Ordinal);
 
     /// <summary>
@@ -399,6 +409,8 @@ public static class AchievementDefaults
         Unhook(name, published) with
         {
             Source = source,
+            // Counted the way its source counts: a room's tiles are the most there ever were.
+            Reducer = CoreAchievementSources.All.Single(x => x.Key == source).Reducer,
             Match = new AchievementMatch { Values = [name.ToLowerInvariant()] },
             State = published.GetProperty("achievement").GetProperty("state").GetString() switch
             {

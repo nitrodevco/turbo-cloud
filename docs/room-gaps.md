@@ -71,8 +71,8 @@ from rentable *spaces*, which are built.
 
 ### Games
 
-`GamePlayerValueMessage` (a player's score in a game room) is never sent: there are no game
-rooms.
+`GamePlayerValueMessage` carries a Freeze player's lives ([Room games](room-games.md)). Nothing
+else sends it: there are no game rooms.
 
 ### NFT
 

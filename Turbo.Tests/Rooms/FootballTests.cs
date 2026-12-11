@@ -231,7 +231,7 @@ public sealed class FootballTests
                 .Select(x =>
                     (Player: ((PlayerId)x.Args[1]!).Value, Fact: (AchievementFact)x.Args[2]!)
                 )
-                .Where(x => x.Fact.Source == AchievementSources.FOOTBALL_GOAL)
+                .Where(x => x.Fact.Source == AchievementSources.ROOM_GAME_ACTION)
                 .Select(x => (x.Player, x.Fact.Value)),
         ];
 
