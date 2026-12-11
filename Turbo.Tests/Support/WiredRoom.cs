@@ -267,8 +267,14 @@ public sealed class WiredRoom
         return item;
     }
 
-    /// <summary>A plain wall item (a poster, a wall lamp) on the room's wall.</summary>
-    public Turbo.Rooms.Object.Furniture.Wall.RoomWallItem AddWallItem(int id)
+    /// <summary>
+    /// A plain wall item (a poster, a wall lamp) on the room's wall. Two with the same
+    /// <paramref name="definitionId"/> are the same type of furni.
+    /// </summary>
+    public Turbo.Rooms.Object.Furniture.Wall.RoomWallItem AddWallItem(
+        int id,
+        int? definitionId = null
+    )
     {
         var item = new Turbo.Rooms.Object.Furniture.Wall.RoomWallItem
         {
@@ -277,8 +283,8 @@ public sealed class WiredRoom
             OwnerName = "test",
             Definition = new FurnitureDefinitionSnapshot
             {
-                Id = 2000 + id,
-                SpriteId = 2000 + id,
+                Id = definitionId ?? 2000 + id,
+                SpriteId = definitionId ?? 2000 + id,
                 Name = "wall_lamp",
                 ProductType = ProductType.Wall,
                 FurniCategory = FurnitureCategory.Default,

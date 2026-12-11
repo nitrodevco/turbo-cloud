@@ -18,6 +18,8 @@ public sealed class WiredStateChangeTriggerTests
 {
     private const int LAMP = 20;
     private const int WALL_LAMP = 21;
+    private const int TILE_TYPE = 500;
+    private const int OTHER_TYPE = 501;
 
     private readonly WiredRoom _room = new(8, 8);
 
@@ -104,6 +106,54 @@ public sealed class WiredStateChangeTriggerTests
                 RoomId = 1,
                 CausedBy = ActionContext.CreateForSystem(1),
                 ObjectId = WALL_LAMP,
+            },
+            Ct
+        );
+
+        matched.Should().Be(fires);
+    }
+
+    // "For the current state" looked the changed furni up by id, so with the selector as source
+    // a furni the box had not picked never fired it.
+    [Theory]
+    [InlineData(TILE_TYPE, 1, true)]
+    [InlineData(TILE_TYPE, 2, false)]
+    [InlineData(OTHER_TYPE, 1, false)]
+    public async Task A_selector_furni_is_compared_with_the_state_of_a_picked_furni_of_its_type(
+        int definitionId,
+        int newState,
+        bool fires
+    )
+    {
+        const int TILE = 22;
+
+        var lamp = _room.AddFloorItem(LAMP, 3, 3, definitionId: TILE_TYPE, totalStates: 4);
+        var tile = _room.AddFloorItem(TILE, 4, 4, definitionId: definitionId, totalStates: 4);
+        await lamp.Logic.SetStateAsync(1, false);
+        var trigger = _room.AddBox<WiredTriggerItemStateUpdated>(1, 0, 0, "wf_trg_stuff_state");
+
+        (
+            await _room.SaveAsync<UpdateTriggerMessage>(
+                1,
+                intParams: [1],
+                stuffIds: [LAMP],
+                furniSources:
+                [
+                    [WiredFurniSourceType.SelectorItems],
+                ]
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        await tile.Logic.SetStateAsync(newState, false);
+
+        var matched = await trigger.MatchesEventAsync(
+            new RoomItemStateChangedEvent
+            {
+                RoomId = 1,
+                CausedBy = ActionContext.CreateForSystem(1),
+                ObjectId = TILE,
             },
             Ct
         );

@@ -1,7 +1,10 @@
+using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
 using Turbo.Primitives.Furniture.ExtraData;
+using Turbo.Primitives.Rooms.Object.Furniture;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Furniture.Wall;
 using Turbo.Rooms.Wired;
@@ -39,11 +42,13 @@ public abstract partial class FurnitureWiredLogic
     private Dictionary<int, WiredFurniSnapshotEntry>? _furniSnapshot;
     private Dictionary<int, WiredWallSnapshotEntry>? _wallSnapshot;
     private Dictionary<int, List<WiredFurniSnapshotEntry>>? _furniSnapshotByDefinition;
+    private Dictionary<int, List<WiredWallSnapshotEntry>>? _wallSnapshotByDefinition;
 
     private void ForgetReadSnapshots()
     {
         _furniSnapshot = null;
         _furniSnapshotByDefinition = null;
+        _wallSnapshotByDefinition = null;
         _wallSnapshot = null;
     }
 
@@ -69,19 +74,26 @@ public abstract partial class FurnitureWiredLogic
     /// saved before the definition was recorded takes it from its furni while that is still in
     /// the room. Read-only: the dictionary is shared between reads.
     /// </summary>
-    protected Dictionary<int, List<WiredFurniSnapshotEntry>> GetFurniSnapshotByDefinition()
+    protected Dictionary<int, List<WiredFurniSnapshotEntry>> GetFurniSnapshotByDefinition() =>
+        _furniSnapshotByDefinition ??= ByDefinition(GetFurniSnapshot(), x => x.DefinitionId);
+
+    /// <summary>The wall snapshot by furni type, as <see cref="GetFurniSnapshotByDefinition"/>.</summary>
+    protected Dictionary<int, List<WiredWallSnapshotEntry>> GetWallSnapshotByDefinition() =>
+        _wallSnapshotByDefinition ??= ByDefinition(GetWallSnapshot(), x => x.DefinitionId);
+
+    private Dictionary<int, List<TEntry>> ByDefinition<TEntry>(
+        Dictionary<int, TEntry> snapshot,
+        Func<TEntry, int> definitionOf
+    )
     {
-        if (_furniSnapshotByDefinition is { } read)
-            return read;
+        var byDefinition = new Dictionary<int, List<TEntry>>();
 
-        var byDefinition = new Dictionary<int, List<WiredFurniSnapshotEntry>>();
-
-        foreach (var (itemId, entry) in GetFurniSnapshot())
+        foreach (var (itemId, entry) in snapshot)
         {
-            var definitionId =
-                entry.DefinitionId > 0 ? entry.DefinitionId
-                : TryGetFloorItem(itemId, out var item) ? item.Definition.Id
-                : 0;
+            var definitionId = definitionOf(entry);
+
+            if (definitionId <= 0 && FurniModule.TryGetItem(itemId, out var item))
+                definitionId = item.Definition.Id;
 
             if (definitionId <= 0)
                 continue;
@@ -92,7 +104,37 @@ public abstract partial class FurnitureWiredLogic
             entries.Add(entry);
         }
 
-        return _furniSnapshotByDefinition = byDefinition;
+        return byDefinition;
+    }
+
+    /// <summary>
+    /// The snapshot entry a furni of a box's selection is held to: its own when the box takes
+    /// the furni it picked (<paramref name="ownEntries"/>) and picked this one, otherwise that of
+    /// a picked furni of its type, one at random when several were picked. False for a furni of
+    /// a type nobody picked.
+    /// </summary>
+    protected static bool TryChooseSnapshotEntry<TEntry>(
+        IRoomItem item,
+        bool ownEntries,
+        Dictionary<int, TEntry> snapshot,
+        Dictionary<int, List<TEntry>> byDefinition,
+        [NotNullWhen(true)] out TEntry? entry
+    )
+        where TEntry : class
+    {
+        if (ownEntries && snapshot.TryGetValue(item.ObjectId, out entry))
+            return true;
+
+        if (byDefinition.TryGetValue(item.Definition.Id, out var options))
+        {
+            entry = options[Random.Shared.Next(options.Count)];
+
+            return true;
+        }
+
+        entry = null;
+
+        return false;
     }
 
     /// <summary>
@@ -120,6 +162,27 @@ public abstract partial class FurnitureWiredLogic
         return false;
     }
 
+    /// <summary>
+    /// Whether a furni is in a state the snapshot holds for it: its own saved state when the box
+    /// takes the furni it picked (<paramref name="ownEntries"/>) and picked this one, otherwise
+    /// the saved state of any picked furni of its type.
+    /// </summary>
+    protected bool IsInSnapshotState(IRoomItem item, bool ownEntries)
+    {
+        var state = item.Logic.GetState();
+
+        if (ownEntries && TryGetSnapshotState(item.ObjectId, out var saved))
+            return state == saved;
+
+        if (item is IRoomWallItem)
+            return KeepsWallSnapshot
+                && GetWallSnapshotByDefinition().TryGetValue(item.Definition.Id, out var onWall)
+                && onWall.Exists(x => x.State == state);
+
+        return GetFurniSnapshotByDefinition().TryGetValue(item.Definition.Id, out var onFloor)
+            && onFloor.Exists(x => x.State == state);
+    }
+
     /// <summary>How <paramref name="item"/> stands now, as a snapshot keeps it.</summary>
     protected static WiredFurniSnapshotEntry EntryOf(IRoomFloorItem item) =>
         new(
@@ -139,7 +202,8 @@ public abstract partial class FurnitureWiredLogic
             item.Y,
             item.WallOffset,
             (int)item.Z.Value,
-            (int)item.Rotation
+            (int)item.Rotation,
+            item.Definition.Id
         );
 
     /// <summary>Captures the picked items as they stand now.</summary>

@@ -1,9 +1,11 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Orleans;
 using Turbo.Primitives.Furniture.ExtraData;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
+using Turbo.Primitives.Rooms.Object.Furniture;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Furniture.Wall;
 using Turbo.Primitives.Rooms.Object.Logic;
@@ -15,7 +17,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Conditions;
 
 /// <summary>
 /// True when the picked furni stand as they did when the box was saved. The four params choose
-/// which aspects count: state, direction, position, altitude.
+/// which aspects count: state, direction, position, altitude. Furni from a trigger, a selector or
+/// a signal are compared by type, with the picked furni of their own type.
 /// </summary>
 [RoomObjectLogic("wf_cnd_match_snapshot")]
 public class WiredConditionItemMatches(
@@ -63,50 +66,23 @@ public class WiredConditionItemMatches(
             GetIntParamOrDefault(3, false)
         );
 
-    /// <summary>
-    /// The snapshot entries to compare: all of them for the picked furni, otherwise those of the
-    /// slot's furni (inference: only a furni the box has a snapshot of can be compared).
-    /// </summary>
-    private Dictionary<int, TEntry> SnapshotToCompare<TEntry>(
-        Dictionary<int, TEntry> snapshot,
-        IWiredProcessingContext ctx
-    )
-    {
-        if (GetFurniSources()[0].Contains(WiredFurniSourceType.SelectedItems))
-            return snapshot;
-
-        var furni = WiredSlotSelection.ForSlot(this, ctx, 0).SelectedFurniIds;
-
-        return snapshot.Where(x => furni.Contains(x.Key)).ToDictionary();
-    }
-
     protected override bool EvaluateCore(IWiredProcessingContext ctx)
     {
-        // With nothing to compare "all match" holds and "any matches" does not: saved with no
-        // picks, quantifier all, it held (official client capture 2026-10-24, wired matrix
-        // condition.0.R3, 2/2; "any" and the slot sources inferred from the other quantified
-        // conditions).
-        var snapshot = SnapshotToCompare(GetFurniSnapshot(), ctx);
-        var wallSnapshot = SnapshotToCompare(GetWallSnapshot(), ctx);
         var checkState = GetIntParamOrDefault(0, false);
         var checkRotation = GetIntParamOrDefault(1, false);
         var checkPosition = GetIntParamOrDefault(2, false);
         var checkAltitude = GetIntParamOrDefault(3, false);
 
-        // A furni no longer in the room does not match its snapshot.
-        bool Matches(int itemId, WiredFurniSnapshotEntry entry) =>
-            TryGetFloorItem(itemId, out var item)
-            && (!checkState || item.Logic.GetState() == entry.State)
+        bool Matches(IRoomFloorItem item, WiredFurniSnapshotEntry entry) =>
+            (!checkState || item.Logic.GetState() == entry.State)
             && (!checkRotation || (int)item.Rotation == entry.Rotation)
             && (!checkPosition || (item.X == entry.X && item.Y == entry.Y))
             && (!checkAltitude || item.Z.ToInt() == entry.Z);
 
         // A wall item's position is its wall tile and how far along the wall it hangs; its
         // altitude is its height on the wall.
-        bool WallMatches(int itemId, WiredWallSnapshotEntry entry) =>
-            FurniModule.TryGetItem(itemId, out var found)
-            && found is IRoomWallItem item
-            && EntryOf(item) is var now
+        bool WallMatches(IRoomWallItem item, WiredWallSnapshotEntry entry) =>
+            EntryOf(item) is var now
             && (!checkState || now.State == entry.State)
             && (!checkRotation || now.Rotation == entry.Rotation)
             && (
@@ -115,11 +91,65 @@ public class WiredConditionItemMatches(
             )
             && (!checkAltitude || now.Height == entry.Height);
 
+        // With nothing to compare "all match" holds and "any matches" does not: saved with no
+        // picks, quantifier all, it held (official client capture 2026-10-24, wired matrix
+        // condition.0.R3, 2/2; "any" and the slot sources inferred from the other quantified
+        // conditions).
+        var selection = WiredSlotSelection.ForSlot(this, ctx, 0);
+        var ownEntries = GetFurniSources()[0].Contains(WiredFurniSourceType.SelectedItems);
+
         return Quantify(
-            snapshot
-                .Select(x => Matches(x.Key, x.Value))
-                .Concat(wallSnapshot.Select(x => WallMatches(x.Key, x.Value))),
+            Compare(
+                    GetFloorItems(selection),
+                    ownEntries,
+                    GetFurniSnapshot(),
+                    GetFurniSnapshotByDefinition(),
+                    Matches
+                )
+                .Concat(
+                    Compare(
+                        GetWallItems(selection),
+                        ownEntries,
+                        GetWallSnapshot(),
+                        GetWallSnapshotByDefinition(),
+                        WallMatches
+                    )
+                ),
             QuantifierRequiresAll
         );
+    }
+
+    /// <summary>
+    /// One answer per furni compared. A picked furni, when the box takes the furni it picked
+    /// (<paramref name="ownEntries"/>), is held to its own entry, and one no longer in the room
+    /// does not match. Any other furni is held to the picked furni of its type and matches when
+    /// it stands as any of them was saved; a furni of a type nobody picked has nothing to be
+    /// compared with and is left out.
+    /// </summary>
+    private IEnumerable<bool> Compare<TItem, TEntry>(
+        List<TItem> items,
+        bool ownEntries,
+        Dictionary<int, TEntry> snapshot,
+        Dictionary<int, List<TEntry>> byDefinition,
+        Func<TItem, TEntry, bool> matches
+    )
+        where TItem : IRoomItem
+    {
+        foreach (var item in items)
+        {
+            if (ownEntries && snapshot.TryGetValue(item.ObjectId, out var own))
+                yield return matches(item, own);
+            else if (byDefinition.TryGetValue(item.Definition.Id, out var options))
+                yield return options.Exists(x => matches(item, x));
+        }
+
+        if (!ownEntries)
+            yield break;
+
+        foreach (var itemId in snapshot.Keys)
+        {
+            if (!FurniModule.TryGetItem(itemId, out _))
+                yield return false;
+        }
     }
 }

@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using Orleans;
@@ -23,7 +22,7 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// matched by type: it takes the entry of a picked furni of its own type, one at random when
 /// several were picked, and a furni of a type nobody picked is left alone (recorded on hhus,
 /// WIN63-202610121709: one tile snapshotted in state 3 turns every tile a selector picks to 3).
-/// Wall items are restored by id only.
+/// Wall items follow the same rule.
 /// </summary>
 [RoomObjectLogic("wf_act_match_to_sshot")]
 public class WiredActionMatchToSnapshot(
@@ -90,13 +89,7 @@ public class WiredActionMatchToSnapshot(
 
         foreach (var item in GetFloorItems(ctx.GetSelection(this)))
         {
-            WiredFurniSnapshotEntry entry;
-
-            if (ownEntries && snapshot.TryGetValue(item.ObjectId, out var own))
-                entry = own;
-            else if (byDefinition.TryGetValue(item.Definition.Id, out var options))
-                entry = options[Random.Shared.Next(options.Count)];
-            else
+            if (!TryChooseSnapshotEntry(item, ownEntries, snapshot, byDefinition, out var entry))
                 continue;
 
             if (restoreState && item.Logic.GetState() != entry.State)
@@ -126,7 +119,7 @@ public class WiredActionMatchToSnapshot(
             plan.Move(item, targetX, targetY, targetZ, targetRotation);
         }
 
-        PlanWallItems(ctx, plan, restoreState, restoreRotation, restorePosition);
+        PlanWallItems(ctx, plan, ownEntries, restoreState, restoreRotation, restorePosition);
     }
 
     /// <summary>
@@ -139,16 +132,20 @@ public class WiredActionMatchToSnapshot(
     private void PlanWallItems(
         IWiredContext ctx,
         WiredMovePlan plan,
+        bool ownEntries,
         bool restoreState,
         bool restoreRotation,
         bool restorePosition
     )
     {
         var snapshot = GetWallSnapshot();
+        var byDefinition = GetWallSnapshotByDefinition();
 
         foreach (var wallItem in GetWallItems(ctx.GetSelection(this)))
         {
-            if (!snapshot.TryGetValue(wallItem.ObjectId, out var saved))
+            if (
+                !TryChooseSnapshotEntry(wallItem, ownEntries, snapshot, byDefinition, out var saved)
+            )
                 continue;
 
             var to = WiredWallMoves.At(wallItem);

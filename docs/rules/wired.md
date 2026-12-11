@@ -428,7 +428,11 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   snapshot is stored once, by furni id, with the furni's definition in each entry. A box whose
   furni come from a selector, a trigger or a signal reads it by type
   (`GetFurniSnapshotByDefinition`): a furni takes an entry of a picked furni of its own type,
-  one at random when several were picked, and a type nobody picked has none. Match Snapshot
+  one at random when several were picked, and a type nobody picked has none
+  (`TryChooseSnapshotEntry`). The wall snapshot is kept and read the same way
+  (`GetWallSnapshotByDefinition`): a selector hands over wall items too. Furni Matches
+  and "for the current state" of Furni State Is Changed compare the same way, a furni passing
+  when it stands as any picked furni of its type was saved. Match Snapshot
   looked the selector's furni up by id, so they found nothing unless exactly one furni was
   picked, whose state then went to furni of every type.
 - "Users" in a box is `GetUsers` (players and bots) or `GetAvatars` (pets too), whichever the

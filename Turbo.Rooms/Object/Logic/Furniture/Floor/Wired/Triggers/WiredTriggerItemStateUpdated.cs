@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Orleans;
@@ -45,7 +46,7 @@ public class WiredTriggerItemStateUpdated(
     /// <summary>
     /// The editor's "trigger for all states" (0, <c>wiredfurni.params.state_trigger.0</c>) or "for
     /// the current state" (1): only when a picked furni changes to the state it had in the box's
-    /// snapshot.
+    /// snapshot, or a furni of a selector to the state a picked furni of its type had there.
     /// </summary>
     public override List<IWiredParamRule> GetIntParamRules() => [new WiredBoolParamRule(true)];
 
@@ -57,11 +58,11 @@ public class WiredTriggerItemStateUpdated(
         if (!GetIntParamOrDefault(0, true))
             return true;
 
-        var furniId = changed.ObjectId.Value;
-
-        return TryGetSnapshotState(furniId, out var saved)
-            && FurniModule.TryGetItem(furniId, out var item)
-            && item.Logic.GetState() == saved;
+        return FurniModule.TryGetItem(changed.ObjectId.Value, out var item)
+            && IsInSnapshotState(
+                item,
+                GetFurniSources()[0].Contains(WiredFurniSourceType.SelectedItems)
+            );
     }
 
     protected override RoomObjectId GetFurniId(RoomItemStateChangedEvent evt) => evt.ObjectId;

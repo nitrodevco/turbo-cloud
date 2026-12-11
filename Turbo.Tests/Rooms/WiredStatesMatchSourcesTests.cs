@@ -112,4 +112,58 @@ public sealed class WiredStatesMatchSourcesTests
 
         condition.Evaluate(ctx).Should().BeFalse("the lamp was switched since");
     }
+
+    // A furni the selector hands over that the box did not pick was never compared, so "all
+    // match" held whatever state it was in.
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    [InlineData(0, false)]
+    public async Task A_selector_furni_is_compared_with_the_picked_furni_of_its_type(
+        int state,
+        bool passes
+    )
+    {
+        const int TILE_TYPE = 500;
+
+        var first = _room.AddFloorItem(30, 3, 3, definitionId: TILE_TYPE, totalStates: 4);
+        var second = _room.AddFloorItem(31, 4, 4, definitionId: TILE_TYPE, totalStates: 4);
+        var tile = _room.AddFloorItem(32, 5, 5, definitionId: TILE_TYPE, totalStates: 4);
+        var stranger = _room.AddFloorItem(33, 6, 6, totalStates: 4);
+        await first.Logic.SetStateAsync(1, false);
+        await second.Logic.SetStateAsync(2, false);
+        await tile.Logic.SetStateAsync(state, false);
+        await stranger.Logic.SetStateAsync(3, false);
+
+        var condition = _room.AddBox<WiredConditionItemMatches>(1, 0, 0, "wf_cnd_match_snapshot");
+
+        // State only, all must match.
+        (
+            await _room.SaveAsync<UpdateConditionMessage>(
+                1,
+                intParams: [1, 0, 0, 0],
+                stuffIds: [30, 31],
+                furniSources:
+                [
+                    [WiredFurniSourceType.SelectorItems],
+                ]
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        var ctx = new WiredProcessingContext(_room.Harness.Room)
+        {
+            Event = new RoomWiredStackChangedEvent
+            {
+                RoomId = 1,
+                CausedBy = Turbo.Primitives.Action.ActionContext.CreateForSystem(1),
+                StackIds = [],
+            },
+            Stack = _room.Harness.Fakes.Create<IWiredStack>(),
+            SelectorPool = new WiredSelectionSet { SelectedFurniIds = { 32, 33 } },
+        };
+
+        condition.Evaluate(ctx).Should().Be(passes);
+    }
 }

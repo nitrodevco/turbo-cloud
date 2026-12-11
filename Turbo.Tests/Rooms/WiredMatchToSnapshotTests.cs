@@ -198,6 +198,81 @@ public sealed class WiredMatchToSnapshotTests
         }
     }
 
+    [Fact]
+    public async Task A_wall_item_a_selector_picks_takes_the_state_of_a_picked_one_of_its_type()
+    {
+        const int WALL_REFERENCE = 50;
+        const int WALL_SAME = 51;
+        const int WALL_OTHER = 52;
+        const int WALL_TYPE = 600;
+
+        _room.Enter(5, 7, 7);
+        _room.AddFloorItem(CLICK_ME, 7, 4);
+        var reference = _room.AddWallItem(WALL_REFERENCE, WALL_TYPE);
+        var same = _room.AddWallItem(WALL_SAME, WALL_TYPE);
+        var other = _room.AddWallItem(WALL_OTHER);
+        await reference.Logic.SetStateAsync(1);
+        _room.AddBox<WiredTriggerClickFurni>(1, 0, 0, "wf_trg_click_furni");
+        _room.AddBox<WiredSelectorItemsByType>(3, 0, 0, "wf_slc_furni_bytype");
+        _room.AddBox<WiredActionMatchToSnapshot>(2, 0, 0, "wf_act_match_to_sshot");
+
+        (
+            await _room.SaveAsync<UpdateTriggerMessage>(
+                1,
+                stuffIds: [CLICK_ME],
+                furniSources:
+                [
+                    [WiredFurniSourceType.SelectedItems],
+                ]
+            )
+        )
+            .Should()
+            .BeTrue();
+        (
+            await _room.SaveAsync<UpdateSelectorMessage>(
+                3,
+                intParams: [0],
+                stuffIds: [-WALL_REFERENCE, -WALL_OTHER],
+                furniSources:
+                [
+                    [WiredFurniSourceType.SelectedItems],
+                ],
+                definitionSpecifics: [false, false]
+            )
+        )
+            .Should()
+            .BeTrue();
+        (
+            await _room.SaveAsync<UpdateActionMessage>(
+                2,
+                intParams: [1, 0, 0, 0],
+                stuffIds: [-WALL_REFERENCE],
+                furniSources:
+                [
+                    [WiredFurniSourceType.SelectorItems],
+                ],
+                definitionSpecifics: [0]
+            )
+        )
+            .Should()
+            .BeTrue();
+        await Wired.OnRoomEventAsync(
+            new RoomWiredStackChangedEvent
+            {
+                RoomId = 1,
+                CausedBy = ActionContext.CreateForSystem(1),
+                StackIds = [_room.Map.ToIdx(0, 0)],
+            },
+            Ct
+        );
+        await TickAsync(1);
+
+        await ClickAsync();
+
+        same.Logic.GetState().Should().Be(1);
+        other.Logic.GetState().Should().Be(0);
+    }
+
     /// <summary>
     /// A click trigger, an area selector over (2,2)-(3,2) and the box saved for state only with
     /// <paramref name="picks"/> and <paramref name="source"/>.
