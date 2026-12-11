@@ -20,6 +20,7 @@ using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Grains;
 using Turbo.Rooms.Grains.Modules;
 using Turbo.Rooms.Grains.Systems;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
 
 namespace Turbo.Tests.Support;
 
@@ -101,6 +102,10 @@ internal static class RoomSetup
     /// <summary>The random a pet module draws from, for a test that scripts what it rolls.</summary>
     public static void UseRandom(this RoomPetModule pets, Random random) =>
         Replace(pets, "_random", random);
+
+    /// <summary>The random a football draws from, for a test that scripts whether an avatar stops it.</summary>
+    public static void UseRandom(this FurnitureFootballLogic ball, Random random) =>
+        Replace(ball, "_random", random);
 
     /// <summary>The wall clock the wired system reads, in milliseconds.</summary>
     public static void UseWallClock(this RoomWiredSystem wired, Func<long> nowMs) =>

@@ -38,11 +38,11 @@ Every game-aware counter works the same: the game timers (`bb_counter`, `es_coun
 | Phase | What | State |
 |---|---|---|
 | 0 | Counter ownership and pause, with the wired tests for Banzai scoring | Built (`GameCounterOwnershipTests`) |
-| 1 | Base additions | Planned |
+| 1 | Base additions | Built, each with the game that needed it |
 | 2 | Football | Built (`FootballTests`, `FootballGateTests`) |
 | 3 | Tag games | Built (`TagGameTests`) |
 | 4 | Freeze | Built (`FreezeGameTests`) |
-| 5 | Wired tests for Freeze and the mixed room | Built (`FreezeGameTests`); the team conditions read the same score as `@teams.<colour>.score` and have no Freeze test of their own |
+| 5 | Wired tests for Freeze and the mixed room | Built (`FreezeGameTests`) |
 
 ### Phase 1: base additions
 

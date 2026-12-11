@@ -6,7 +6,9 @@ using Turbo.Primitives.Messages.Outgoing.Room.Session;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
+using Turbo.Primitives.Rooms.Events.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
+using Turbo.Primitives.Rooms.Wired;
 using Turbo.Primitives.Rooms.Wired.Variable;
 using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Grains.Systems;
@@ -14,8 +16,10 @@ using Turbo.Rooms.Object.Avatars.Player;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Conditions;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Counters;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
+using Turbo.Rooms.Wired;
 using Turbo.Rooms.Wired.Variables.Room;
 using Turbo.Tests.Support;
 using Xunit;
@@ -394,6 +398,51 @@ public sealed class FreezeGameTests
 
         score.TryGetValue(key, out value).Should().BeTrue();
         value.Value.Should().Be(15);
+    }
+
+    [Theory]
+    [InlineData(10, true)]
+    [InlineData(11, false)]
+    public async Task The_team_score_condition_reads_the_points_of_a_Freeze_hit(
+        int points,
+        bool passes
+    )
+    {
+        var red = await JoinAsync(RED, 2, 2, GameTeamType.Red);
+        await JoinAsync(GREEN, 4, 3, GameTeamType.Green);
+        var condition = _room.AddBox<WiredConditionTeamHasScore>(60, 9, 7, "wf_cnd_team_has_score");
+        // The triggerer's team has exactly that many points.
+        (
+            await _room.SaveAsync<UpdateConditionMessage>(
+                60,
+                intParams: [0, points, 1],
+                playerSources:
+                [
+                    [WiredPlayerSourceType.TriggeredUser],
+                ]
+            )
+        )
+            .Should()
+            .BeTrue();
+        await Game.StartGameAsync(Ct);
+
+        await UseTileAsync(red, 3, 3);
+        await RunAsync(2_000);
+
+        var ctx = new WiredProcessingContext(_room.Harness.Room)
+        {
+            Event = new RoomWiredStackChangedEvent
+            {
+                RoomId = 1,
+                CausedBy = Owner,
+                StackIds = [],
+            },
+            Stack = _room.Harness.Fakes.Create<IWiredStack>(),
+            Selected = new WiredSelectionSet { SelectedAvatarIds = { RED } },
+            SelectorPool = new WiredSelectionSet(),
+        };
+
+        condition.Evaluate(ctx).Should().Be(passes);
     }
 
     [Fact]

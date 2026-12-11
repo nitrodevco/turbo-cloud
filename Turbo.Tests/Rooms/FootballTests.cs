@@ -146,6 +146,23 @@ public sealed class FootballTests
         (avatar.X, Ball.X, Ball.Y).Should().Be((4, 11, 3), "six tiles east of 5");
     }
 
+    // Seven rolls in ten stop at an avatar in the way (Arcturus's 70%); the rest go on.
+    [Theory]
+    [InlineData(6, true)]
+    [InlineData(7, false)]
+    public async Task An_avatar_in_the_way_stops_the_ball_seven_times_in_ten(int roll, bool stops)
+    {
+        _room.Enter(PLAYER, 1, 3, rotation: Rotation.East);
+        _room.Enter(2, 4, 3);
+        AddBall(2, 3);
+        ((FurnitureFootballLogic)Ball.Logic).UseRandom(new Scripted(roll));
+
+        await Ball.Logic.OnUseAsync(_room.ContextFor(PLAYER), 0, Ct);
+        await RunAsync(3_000);
+
+        (Ball.X == 3).Should().Be(stops, "the avatar stands on 4");
+    }
+
     [Fact]
     public async Task A_ball_at_the_back_of_a_goal_turns_and_scores_nothing()
     {
@@ -252,6 +269,11 @@ public sealed class FootballTests
                     createLogic: (s, c) => new FurnitureFootballScoreLogic(s, c)
                 )
                 .Logic;
+
+    private sealed class Scripted(int roll) : Random
+    {
+        public override int Next(int maxValue) => roll;
+    }
 
     private string StateOf(int id) => _room.FloorItem(id).Logic.StuffData.GetLegacyString();
 
