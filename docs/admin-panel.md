@@ -1415,7 +1415,7 @@ passkey; they add more while signed in instead.
 | `admin.settings.view` | The Settings page: every server setting, where its value comes from and what waits on a restart. Secrets are never shown. Also the Packet ids page. |
 | `admin.database.backup` | The Database page: building a backup of the tables chosen, downloading it as SQL and deleting it from the server. A backup holds everything in its tables, so no wildcard grants it. |
 | `settings.manage` | Changing settings on that page: overriding appsettings.json, replacing a secret, putting a setting back (see `docs/settings.md`). Also rotating the packet ids, calling the deploy address and bringing a client build into use (`docs/packet-ids.md`). |
-| `admin.content.view` | The Content page: achievements, badges, the navigator's categories, room models, groups and bots; and a pet type's palettes and lines in the Library's Pets tab. |
+| `admin.content.view` | The Content page: achievements, badges, the navigator's categories, groups and bots; the Rooms page's Room models and Room polls tabs; and a pet type's palettes and lines in the Library's Pets tab. |
 | `content.manage` | Changing the content on that page: publishing achievements, pinning badges' rarity, giving or taking them (with `command.givebadge` or `command.takebadge` as well, as `:givebadge` and `:takebadge` need, each in the command log), and the rest of its tabs. |
 | `navigator.public.manage` | With `content.manage`: changing the navigator's Public tab (its categories and the rooms in them) on the Content page. |
 | `admin.plugins.view` | The Plugins page: each plugin's manifest, whether it loaded and why not, and the capabilities, packet headers and migrations it added. |
@@ -1506,8 +1506,8 @@ The **Content** page is the game's content, each change made at once and on reco
   (`hotel.Navigator.Public`, `docs/hotel-api.md`) shows "from plugin X" and stays editable; its
   changes are in the command log with source `plugin`. A plugin may order a category's rooms its
   own way with an `IPublicRoomOrder` policy (`docs/plugin-policies.md`).
-- **Room models** (`/api/content/room-models`): the floor plans rooms are built on, the
-  `room_models` table. The list shows the hotel's models (the ones players pick from when they
+- **Room models** (`/api/content/room-models`; in the panel a tab of the Rooms page, not of
+  Content): the floor plans rooms are built on, the `room_models` table. The list shows the hotel's models (the ones players pick from when they
   create a room), each with its size, its door, how many rooms are built on it and, for one the
   hotel leaves out because it does not read, why; **Rooms' own** lists the floor plans rooms drew
   themselves (`room_<room id>`). A model is its name, its heightmap (one row a line: `x` for no
@@ -1571,7 +1571,7 @@ The **Content** page is the game's content, each change made at once and on reco
   of any other type is marked, as players can take it but it never moves. Quests are read on
   every use, so a change reaches players at once. Deleting a quest or a campaign takes the
   players' progress on it.
-- **Room polls**: a poll is a room's, offered to everyone who enters it until they finish it or
+- **Room polls** (in the panel a tab of the Rooms page, not of Content): a poll is a room's, offered to everyone who enters it until they finish it or
   say no (no is final). Its questions are answered with one choice, several, a line or a text; a
   score poll's choice decides which follow-up comes next (a follow-up names its question, and asks
   after a choice whose category matches). Beside each question is what players answered: each
@@ -1848,7 +1848,7 @@ them.
 | `CeremonyMinutes` | `5` | | How long the browser has to answer a passkey prompt. |
 | `MaxCommandLength` | `1000` | | The longest command line the console accepts. |
 | `RoomSearchPageSize` | `25` | | Rooms per page on the Rooms page. |
-| `RoomModelsPageSize` | `50` | | Room models per page on the Content page. |
+| `RoomModelsPageSize` | `50` | | Room models per page on the panel's Room models page. |
 | `RoomModelsImportMax` | `500` | | The most room models one imported file may hold. |
 | `RoomSearchMaxLength` | `64` | | The longest room search text; longer text is cut. |
 | `PlayerSearchPageSize` | `25` | | Players per page on the Players page. |
