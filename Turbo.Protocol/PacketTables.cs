@@ -2960,6 +2960,12 @@ internal sealed class PacketTables(PacketIdMap ids)
                 )
             },
             {
+                typeof(UserPurchasableChatStyleChangedMessageComposer),
+                new UserPurchasableChatStyleChangedMessageComposerSerializer(
+                    ids.Outgoing(MessageComposer.UserPurchasableChatStyleChangedMessageComposer)
+                )
+            },
+            {
                 typeof(UserPurchasableChatStylesMessageComposer),
                 new UserPurchasableChatStylesMessageComposerSerializer(
                     ids.Outgoing(MessageComposer.UserPurchasableChatStylesMessageComposer)

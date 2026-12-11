@@ -237,6 +237,8 @@ public static class PermissionNodes
         public const string GIVE = "command.give";
         public const string GIVEBADGE = "command.givebadge";
         public const string TAKEBADGE = "command.takebadge";
+        public const string GIVECHATSTYLE = "command.givechatstyle";
+        public const string TAKECHATSTYLE = "command.takechatstyle";
         public const string GIVEITEM = "command.giveitem";
         public const string GIFT = "command.gift";
 

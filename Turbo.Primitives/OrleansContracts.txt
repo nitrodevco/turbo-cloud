@@ -460,8 +460,10 @@ interface [GrainInterfaceType("Turbo.Primitives.Players.Grains.Settings.IPlayerS
   51FE99BE: GetOwnedNftChatStyleIdsAsync(System.Threading.CancellationToken) -> Task<System.Collections.Generic.List<int>>
   4B508667: GetOwnedPurchasableChatStyleIdsAsync(System.Threading.CancellationToken) -> Task<System.Collections.Generic.List<int>>
   55F33B9F: GetSettingsAsync(System.Threading.CancellationToken) -> Task<Turbo.Primitives.Players.Snapshots.Settings.PlayerSettingsSnapshot>
+  C78DA895: GrantChatStyleAsync(int, System.Threading.CancellationToken) -> Task<bool>
   195205AF: OwnsChatStyleAsync(int, System.Threading.CancellationToken) -> Task<bool>
   00E83B77: RemoveCustomFilterWordAsync(string, System.Threading.CancellationToken) -> Task<bool>
+  94482AF1: RevokeChatStyleAsync(int, System.Threading.CancellationToken) -> Task<bool>
   3D0F1463: SetChatPreferencesAsync(Turbo.Primitives.Navigator.Enums.ChatModeType, Turbo.Primitives.Navigator.Enums.ChatBubbleWidthType, Turbo.Primitives.Navigator.Enums.ChatScrollSpeedType, System.Threading.CancellationToken) -> Task
   BB410C01: SetChatStyleAsync(int, Turbo.Primitives.Navigator.Enums.ChatSizeType, System.Threading.CancellationToken) -> Task
   C9FCE34F: SetDiscordPreferencesAsync(int, bool, bool, bool, bool, System.Threading.CancellationToken) -> Task

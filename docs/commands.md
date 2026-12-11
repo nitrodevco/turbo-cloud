@@ -493,6 +493,7 @@ what suits it; `admin` holds `*`.
 | | `:follow <who>`, `:summon <who>` | `command.follow`, `command.summon` | `ForwardPlayerToRoomAsync`: the room's door still applies. |
 | | `:give <who> <currency> <amount>` | `command.give` | Wallet grain; negative takes, never below nothing; currencies are the hotel's `currency_types` names; capped by `MaxCurrencyAmount`. |
 | | `:givebadge`, `:takebadge <who> <code>` | `command.givebadge`, `command.takebadge` | Badge grain. |
+| | `:givechatstyle`, `:takechatstyle <who> <style id>` | `command.givechatstyle`, `command.takechatstyle` | Settings grain: a chat style that has to be owned (purchasable, or in the client's NFT range), by the client's style id; the client is told at once. |
 | | `:giveitem <who> <furni> [count]` | `command.giveitem` | `GrantFurnitureAsync`, furni by definition name; capped by `MaxGiveItemCount`. |
 | | the client's self donation tool (`selfdonation/open`) | `command.giveitem` | `SelfDonationService`: `:giveitem` aimed at oneself, furni by the type picked in the window; capped by `MaxGiveItemCount`. |
 | | `:gift <who> <furni> "<note>" [badge] [trusted]` | `command.gift` | `ReceiveStaffPresentAsync`: a gift wrapped present with no sender on the tag (the client's "Special Gift"), furni by definition name or id; the badge is given as it is opened; `true` drops the client's untrusted-sender warning, which Habbo's own staff gift keeps. Note capped by `MaxGiftMessageLength`. |

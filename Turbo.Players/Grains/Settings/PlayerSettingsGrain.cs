@@ -12,6 +12,8 @@ using Turbo.Database.Context;
 using Turbo.Database.Entities.Players;
 using Turbo.Players.Configuration;
 using Turbo.Primitives.Messages.Outgoing.Navigator;
+using Turbo.Primitives.Messages.Outgoing.Nft;
+using Turbo.Primitives.Messages.Outgoing.Room.Chat;
 using Turbo.Primitives.Navigator.Enums;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
@@ -104,6 +106,106 @@ internal sealed class PlayerSettingsGrain : Grain, IPlayerSettingsGrain
         Task.FromResult(
             _state.OwnedChatStyleIds.Where(ChatStyles.IsPurchasableStyle).Order().ToList()
         );
+
+    public async Task<bool> GrantChatStyleAsync(int clientStyleId, CancellationToken ct)
+    {
+        if (_state.OwnedChatStyleIds.Contains(clientStyleId))
+            return false;
+
+        await using (var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct))
+        {
+            var style = await dbCtx
+                .PlayerChatStyles.AsNoTracking()
+                .Where(x => x.ClientStyleId == clientStyleId)
+                .Select(x => new { x.Id, x.Purchasable })
+                .FirstOrDefaultAsync(ct);
+
+            // Any other style is everyone's, or gated by club or rank: owning it means nothing.
+            if (style is null || !(style.Purchasable || ChatStyles.IsNftStyle(clientStyleId)))
+                return false;
+
+            // Written through, not on the flush timer: a style is given once, by a purchase or
+            // by staff, and must not be lost with the grain.
+            dbCtx.PlayerOwnedChatStyles.Add(
+                new PlayerChatStyleOwnedEntity
+                {
+                    PlayerEntityId = _state.PlayerId.Value,
+                    ChatStyleId = style.Id,
+                    PlayerEntity = null!,
+                    ChatStyle = null!,
+                }
+            );
+
+            await dbCtx.SaveChangesAsync(ct);
+        }
+
+        _state.OwnedChatStyleIds = _state.OwnedChatStyleIds.Append(clientStyleId).ToFrozenSet();
+
+        await SendOwnedChatStyleChangeAsync(clientStyleId, added: true, ct);
+
+        return true;
+    }
+
+    public async Task<bool> RevokeChatStyleAsync(int clientStyleId, CancellationToken ct)
+    {
+        if (!_state.OwnedChatStyleIds.Contains(clientStyleId))
+            return false;
+
+        await using (var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct))
+        {
+            await dbCtx
+                .PlayerOwnedChatStyles.Where(x =>
+                    x.PlayerEntityId == _state.PlayerId.Value
+                    && x.ChatStyle.ClientStyleId == clientStyleId
+                )
+                .ExecuteDeleteAsync(ct);
+        }
+
+        _state.OwnedChatStyleIds = _state
+            .OwnedChatStyleIds.Where(x => x != clientStyleId)
+            .ToFrozenSet();
+
+        if (_state.Settings.ChatStyleId == clientStyleId)
+            Apply(_state.Settings with { ChatStyleId = ChatStyles.DEFAULT_STYLE_ID });
+
+        await SendOwnedChatStyleChangeAsync(clientStyleId, added: false, ct);
+
+        return true;
+    }
+
+    /// <summary>
+    /// The client keeps the two kinds of owned style apart: a purchasable one is added or taken
+    /// by <c>UserPurchasableChatStyleChanged</c>; the NFT ones have no such message, so their
+    /// whole list is sent again.
+    /// </summary>
+    private Task SendOwnedChatStyleChangeAsync(int clientStyleId, bool added, CancellationToken ct)
+    {
+        if (ChatStyles.IsPurchasableStyle(clientStyleId))
+            return _grainFactory.SendComposerToPlayerAsync(
+                _state.PlayerId,
+                new UserPurchasableChatStyleChangedMessageComposer
+                {
+                    Added = added,
+                    ChatStyleId = clientStyleId,
+                },
+                ct
+            );
+
+        if (ChatStyles.IsNftStyle(clientStyleId))
+            return _grainFactory.SendComposerToPlayerAsync(
+                _state.PlayerId,
+                new UserNftChatStylesMessageComposer
+                {
+                    ChatStyleIds =
+                    [
+                        .. _state.OwnedChatStyleIds.Where(ChatStyles.IsNftStyle).Order(),
+                    ],
+                },
+                ct
+            );
+
+        return Task.CompletedTask;
+    }
 
     public async Task<List<string>> GetCustomFilterWordsAsync(CancellationToken ct) =>
         [.. await LoadCustomFilterWordsAsync(ct)];

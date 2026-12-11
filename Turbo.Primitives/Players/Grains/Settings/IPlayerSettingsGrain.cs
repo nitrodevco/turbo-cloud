@@ -26,6 +26,19 @@ public interface IPlayerSettingsGrain : IGrainWithIntegerKey
     /// <summary>The client ids of the purchasable chat styles the player owns, lowest first.</summary>
     public Task<List<int>> GetOwnedPurchasableChatStyleIdsAsync(CancellationToken ct);
 
+    /// <summary>
+    /// Gives the player a chat style that has to be owned to be used - a purchasable one, or one
+    /// in the client's NFT range - and tells their client. False when the hotel has no such
+    /// style, it is not one a player owns, or they own it already.
+    /// </summary>
+    public Task<bool> GrantChatStyleAsync(int clientStyleId, CancellationToken ct);
+
+    /// <summary>
+    /// Takes an owned chat style back and tells the player's client; a player speaking with it
+    /// goes back to the plain bubble. False when they do not own it.
+    /// </summary>
+    public Task<bool> RevokeChatStyleAsync(int clientStyleId, CancellationToken ct);
+
     /// <summary>The words in the player's own word filter, in the order they were added.</summary>
     public Task<List<string>> GetCustomFilterWordsAsync(CancellationToken ct);
 

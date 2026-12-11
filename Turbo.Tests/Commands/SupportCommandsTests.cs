@@ -30,6 +30,7 @@ public class SupportCommandsTests : OperatorCommandsTestBase
     private readonly Dictionary<int, int> _roomOf = [];
     private readonly Dictionary<(int Player, string Currency), int> _wallets = [];
     private readonly HashSet<(int Player, string Badge)> _badges = [];
+    private readonly HashSet<(int Player, int Style)> _chatStyles = [];
     private readonly List<(int Player, int Definition)> _granted = [];
     private readonly List<(int Player, StaffPresentGrantRequest Request)> _presents = [];
     private readonly Turbo.Primitives.Players.Providers.ICurrencyTypeProvider _currencies;
@@ -53,6 +54,8 @@ public class SupportCommandsTests : OperatorCommandsTestBase
             new GiveCommand(Grains, _currencies, Config),
             new GiveBadgeCommand(Grains),
             new TakeBadgeCommand(Grains),
+            new GiveChatStyleCommand(Grains),
+            new TakeChatStyleCommand(Grains),
             new GiveItemCommand(Grains, definitions, Config),
             new GiftCommand(
                 Grains,
@@ -163,6 +166,10 @@ public class SupportCommandsTests : OperatorCommandsTestBase
             Task.FromResult(_badges.Add(((int)(long)call.Key!, (string)call.Args[0]!)));
         fakes.Handlers["RemoveBadgeAsync"] = call =>
             Task.FromResult(_badges.Remove(((int)(long)call.Key!, (string)call.Args[0]!)));
+        fakes.Handlers["GrantChatStyleAsync"] = call =>
+            Task.FromResult(_chatStyles.Add(((int)(long)call.Key!, (int)call.Args[0]!)));
+        fakes.Handlers["RevokeChatStyleAsync"] = call =>
+            Task.FromResult(_chatStyles.Remove(((int)(long)call.Key!, (int)call.Args[0]!)));
         fakes.Handlers["TryGetDefinitionByName"] = call =>
             (string)call.Args[0]! == "throne"
                 ? new FurnitureDefinitionSnapshot
@@ -534,6 +541,38 @@ public class SupportCommandsTests : OperatorCommandsTestBase
             .Replies.Should()
             .Equal("Alice no longer has the badge ADM.", "Alice does not have the badge ADM.");
         _badges.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GiveChatStyle_GivesIt_OrSaysThePlayerHasItAlready()
+    {
+        var staff = Staff(PermissionNodes.Command.GIVECHATSTYLE);
+
+        await Hotel.RunAsync("givechatstyle", staff, "alice 10001");
+        await Hotel.RunAsync("givechatstyle", staff, "alice 10001");
+
+        _chatStyles.Should().Equal((ALICE, 10001));
+        staff
+            .Replies.Should()
+            .Equal(
+                "Alice now has chat style 10001.",
+                "Alice was not given chat style 10001: they already have it, or it is not a style a player owns."
+            );
+    }
+
+    [Fact]
+    public async Task TakeChatStyle_TakesItBack_OrSaysThePlayerNeverHadIt()
+    {
+        _chatStyles.Add((ALICE, 10001));
+        var staff = Staff(PermissionNodes.Command.TAKECHATSTYLE);
+
+        await Hotel.RunAsync("takechatstyle", staff, "alice 10001");
+        await Hotel.RunAsync("takechatstyle", staff, "alice 10001");
+
+        _chatStyles.Should().BeEmpty();
+        staff
+            .Replies.Should()
+            .Equal("Alice no longer has chat style 10001.", "Alice does not own chat style 10001.");
     }
 
     [Fact]

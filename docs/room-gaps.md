@@ -4,7 +4,6 @@
 - [How this was measured](#how-this-was-measured)
 - [1. Missing because the system behind them does not exist](#1-missing-because-the-system-behind-them-does-not-exist)
     - [Talent shows](#talent-shows)
-    - [Chat styles granted in play](#chat-styles-granted-in-play)
     - [Rented furni](#rented-furni)
     - [Games](#games)
     - [NFT](#nft)
@@ -62,13 +61,6 @@ alone would leave a handler that lies.
 talent show respect vote finds no stage or no audience, and gives the respect back
 (`AvatarInfoWidgetHandler`), and there are no talent shows. Codes 1 to 3 are the hoppers' and
 the HC gate's (see *Closed* below).
-
-### Chat styles granted in play
-
-A player's chat styles are rows, read when the player's settings grain loads; the purchasable
-and NFT ones go out on every room entry (see *Closed* below). Nothing grants one during play,
-so `UserPurchasableChatStyleChangedMessage`, which tells the client that one was added or taken
-away (`added:bool, styleId:int`), has no composer.
 
 ### Rented furni
 
@@ -201,6 +193,12 @@ Recorded so nobody goes looking:
   (`YouAreNotSpectator`), or is forwarded in when waiting blind. Only the hotel's single lane `d`
   is used: no HC lane (`c`) is kept, and the window's "back to the visitors' line" keeps a
   spectator watching, since the client has no message that ends a watch without an avatar.
+- **Chat styles granted in play.** `IPlayerSettingsGrain.GrantChatStyleAsync` and
+  `RevokeChatStyleAsync` save the ownership and tell the client at once
+  (`UserPurchasableChatStyleChanged` for a purchasable style, the whole `UserNftChatStyles` list
+  for an NFT one); `:givechatstyle` and `:takechatstyle` call them (`ChatStyleGrantTests`). The
+  catalogue does not sell a style yet: the client's `chat_style` product type has no
+  `ProductType` here.
 - **Guilds** exist (`docs/groups.md`): group rooms, group rights and decoration, the guild furni
   menu and `FavoriteMembershipUpdate` all work.
 - **Staff rank reaches a room.** `RoomPlayerAvatar.IsModerator` comes from the player's

@@ -274,6 +274,14 @@ public sealed class CorePermissionNodeSource : IPermissionNodeSource
         new(PermissionNodes.Command.GIVEBADGE, "Use :givebadge to give a player a badge."),
         new(PermissionNodes.Command.TAKEBADGE, "Use :takebadge to take a badge from a player."),
         new(
+            PermissionNodes.Command.GIVECHATSTYLE,
+            "Use :givechatstyle to give a player a chat style that has to be owned."
+        ),
+        new(
+            PermissionNodes.Command.TAKECHATSTYLE,
+            "Use :takechatstyle to take an owned chat style from a player."
+        ),
+        new(
             PermissionNodes.Command.GIVEITEM,
             "Use :giveitem to put furniture in a player's inventory."
         ),
