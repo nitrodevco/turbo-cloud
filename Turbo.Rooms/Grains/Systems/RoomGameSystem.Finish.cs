@@ -77,7 +77,7 @@ public sealed partial class RoomGameSystem
     {
         EndBeat = 0;
         WinningTeam = FindWinner();
-        _playedSeconds = (int)Math.Max(0, Math.Round((UtcNow - _startedAt).TotalSeconds));
+        _playedSeconds = (int)Math.Max(0, Math.Round(PlayedTime().TotalSeconds));
 
         TimerSystem.Schedule(FINISH_TIMER_KEY, BEAT_MS, OnEndBeatAsync);
     }

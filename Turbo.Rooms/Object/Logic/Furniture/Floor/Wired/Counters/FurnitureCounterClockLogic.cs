@@ -19,6 +19,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Counters;
 /// MM:SS. A use runs and holds it in turn (Initial, Running, Paused); the client "reset" tag
 /// sends state 2. Wired controls it through the clock actions and reads it through the clock
 /// trigger, condition and <c>~clock.*</c> variables, which receive a tick every half second.
+/// A game counter that started the room's game last owns it, as a game timer does
+/// (<see cref="FurnitureGameTimerLogic"/>, <c>docs/room-games.md</c>): holding it holds the game,
+/// and only its stop, reset or pickup ends the game.
 /// </summary>
 public class FurnitureCounterClockLogic(
     IStuffDataFactory stuffDataFactory,
@@ -95,18 +98,19 @@ public class FurnitureCounterClockLogic(
                 await ControlAsync(WiredClockControlType.Reset, ct);
                 break;
             default:
-                await (_isRunning ? StopAsync() : StartAsync(ct));
+                await (_isRunning ? PauseAsync() : StartAsync(ct));
                 break;
         }
     }
 
-    public override Task OnPickupAsync(ActionContext ctx, CancellationToken ct)
+    public override async Task OnPickupAsync(ActionContext ctx, CancellationToken ct)
     {
-        TimerSystem.Cancel(_ctx.ObjectId);
-        _isRunning = false;
-        MarkRunning(false);
+        await StopAsync();
 
-        return base.OnPickupAsync(ctx, ct);
+        if (IsGameAware)
+            await GameSystem.EndGameAsync(_ctx.ObjectId, ct);
+
+        await base.OnPickupAsync(ctx, ct);
     }
 
     public Task ControlAsync(WiredClockControlType control, CancellationToken ct) =>
@@ -116,7 +120,7 @@ public class FurnitureCounterClockLogic(
             WiredClockControlType.Stop => StopForGoodAsync(ct),
             WiredClockControlType.Reset => ResetAsync(ct),
             // Pause holds the time and Resume runs on from it.
-            WiredClockControlType.Pause => StopAsync(),
+            WiredClockControlType.Pause => PauseAsync(),
             WiredClockControlType.Resume => StartAsync(ct),
             _ => Task.CompletedTask,
         };
@@ -160,8 +164,8 @@ public class FurnitureCounterClockLogic(
             // A game counter's game ends and starts again: Game Ends and Game Starts both fired
             // in the start's firing and the team score went back to 0 (official client capture
             // 2026-10-25T01-06/01-10, wired matrix action.28.R2b/R2c, 2/2 each).
-            if (IsGameAware && GameSystem.IsGameRunning)
-                await GameSystem.EndGameAsync(ct);
+            if (IsGameAware)
+                await GameSystem.EndGameAsync(_ctx.ObjectId, ct);
         }
 
         if (_stopped)
@@ -182,14 +186,13 @@ public class FurnitureCounterClockLogic(
     /// </summary>
     private async Task StopForGoodAsync(CancellationToken ct)
     {
-        var wasRunning = _isRunning;
-
         _stopped = true;
 
         await StopAsync();
 
-        if (wasRunning && IsGameAware && GameSystem.IsGameRunning)
-            await GameSystem.EndGameAsync(ct);
+        // Running or held: a stopped counter owns no game, so its next stop ends none.
+        if (IsGameAware)
+            await GameSystem.EndGameAsync(_ctx.ObjectId, ct);
     }
 
     private async Task StartAsync(CancellationToken ct)
@@ -211,9 +214,18 @@ public class FurnitureCounterClockLogic(
         Schedule();
 
         // Starting the Wired Game Counter fired Game Starts (official client capture 2026-10-24,
-        // action.6.R1). Inference: a game already running goes on rather than restarting.
-        if (IsGameAware && !GameSystem.IsGameRunning)
-            await GameSystem.StartGameAsync(ct);
+        // action.6.R1). It goes on with the game it held, and takes over any other.
+        if (IsGameAware && !GameSystem.ResumeGame(_ctx.ObjectId))
+            await GameSystem.StartGameAsync(_ctx.ObjectId, ct);
+    }
+
+    /// <summary>Holds the time, and with it the game this counter owns.</summary>
+    private Task PauseAsync()
+    {
+        if (IsGameAware)
+            GameSystem.PauseGame(_ctx.ObjectId);
+
+        return StopAsync();
     }
 
     private Task StopAsync()
@@ -237,6 +249,9 @@ public class FurnitureCounterClockLogic(
             return;
 
         await StopAsync();
+
+        if (IsGameAware)
+            await GameSystem.EndGameAsync(_ctx.ObjectId, ct);
 
         _halfSeconds = 0;
         _started = false;

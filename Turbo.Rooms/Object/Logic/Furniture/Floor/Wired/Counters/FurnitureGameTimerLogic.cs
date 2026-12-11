@@ -15,10 +15,14 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Counters;
 /// The game timers (the Battle Banzai, Football and Freeze counters: bb_counter, fball_counter,
 /// es_counter). Its state is the remaining seconds. A use by someone with rights starts a game
 /// with the room wired: scores reset, the "game starts" trigger fires, the timer counts down and
-/// "game ends" fires at zero. Using it again while it runs ends the game early. The official
-/// client shows a Banzai counter with <c>~clock.is_game_aware</c>, <c>~clock.state</c> Running
-/// while it counts and Paused once the game is over, and <c>~clock.pulse_count</c> as the time
-/// left in pulses.
+/// "game ends" fires at zero. The official client shows a Banzai counter with
+/// <c>~clock.is_game_aware</c>, <c>~clock.state</c> Running while it counts and Paused once the
+/// game is over, and <c>~clock.pulse_count</c> as the time left in pulses.
+/// The counter that started the game last owns it (<c>docs/room-games.md</c>, checked on Habbo by
+/// hand 2026-12-11). Using the owner while it runs holds the game, and using it again goes on;
+/// the game ends, and is scored, only when the owner runs out, is reset or is picked up. A
+/// counter that does not own the game holds, runs out and resets for itself alone, and starting
+/// it takes the game over.
 /// Its reset ("2", the counter's reset sprite) picks the game's time: each one the next of
 /// 30, 60, 120, 180, 300 and 600 seconds and round again (Sulake's furni data
 /// <c>CountDownClockFurniture</c> "30,60,120,180,300,600"); once a game ran down, the first reset
@@ -62,13 +66,16 @@ public class FurnitureGameTimerLogic(IStuffDataFactory stuffDataFactory, IRoomFl
     {
         switch (control)
         {
+            // Inference: a start on the owner holding its game goes on with it, as a use does.
             case WiredClockControlType.Start:
             case WiredClockControlType.Resume:
                 if (!_isRunning)
-                    await StartAsync(ct);
+                    await RunAsync(ct);
+                break;
+            case WiredClockControlType.Pause:
+                Hold();
                 break;
             case WiredClockControlType.Stop:
-            case WiredClockControlType.Pause:
                 await StopAsync(ct);
                 break;
             case WiredClockControlType.Reset:
@@ -92,7 +99,7 @@ public class FurnitureGameTimerLogic(IStuffDataFactory stuffDataFactory, IRoomFl
         await SetStateAsync(_remainingSeconds);
     }
 
-    /// <summary>The game ended some other way: the timer holds where it is.</summary>
+    /// <summary>The game this timer owned ended some other way: it holds where it is.</summary>
     public Task OnGameEndedAsync(CancellationToken ct)
     {
         if (_isRunning)
@@ -122,12 +129,39 @@ public class FurnitureGameTimerLogic(IStuffDataFactory stuffDataFactory, IRoomFl
 
         if (_isRunning)
         {
-            await StopAsync(ct);
+            Hold();
 
             return;
         }
 
-        await StartAsync(ct);
+        await RunAsync(ct);
+    }
+
+    /// <summary>Stops counting where it is. The game is held with it when this timer owns it.</summary>
+    private void Hold()
+    {
+        if (!_isRunning)
+            return;
+
+        _isRunning = false;
+
+        TimerSystem.Cancel(_ctx.ObjectId);
+        GameSystem.PauseGame(_ctx.ObjectId);
+    }
+
+    /// <summary>Goes on with the game this timer holds, or starts one with the time it shows.</summary>
+    private async Task RunAsync(CancellationToken ct)
+    {
+        if (!GameSystem.ResumeGame(_ctx.ObjectId))
+        {
+            await StartAsync(ct);
+
+            return;
+        }
+
+        _isRunning = true;
+
+        Schedule();
     }
 
     private async Task ResetAsync(CancellationToken ct)
@@ -169,29 +203,29 @@ public class FurnitureGameTimerLogic(IStuffDataFactory stuffDataFactory, IRoomFl
         _isRunning = true;
         _started = true;
 
-        await GameSystem.StartGameAsync(ct);
+        await GameSystem.StartGameAsync(_ctx.ObjectId, ct);
 
         Schedule();
     }
 
-    public override Task OnPickupAsync(ActionContext ctx, CancellationToken ct)
+    public override async Task OnPickupAsync(ActionContext ctx, CancellationToken ct)
     {
-        TimerSystem.Cancel(_ctx.ObjectId);
-        _isRunning = false;
+        await StopAsync(ct);
 
-        return base.OnPickupAsync(ctx, ct);
+        await base.OnPickupAsync(ctx, ct);
     }
 
+    /// <summary>
+    /// Stops counting, running or held, and ends the game when this timer owns it; any other
+    /// timer ends nothing.
+    /// </summary>
     private async Task StopAsync(CancellationToken ct)
     {
-        if (!_isRunning)
-            return;
-
         _isRunning = false;
 
         TimerSystem.Cancel(_ctx.ObjectId);
 
-        await GameSystem.EndGameAsync(ct);
+        await GameSystem.EndGameAsync(_ctx.ObjectId, ct);
     }
 
     private void Schedule() => TimerSystem.Schedule(_ctx.ObjectId, TICK_MS, TickAsync);

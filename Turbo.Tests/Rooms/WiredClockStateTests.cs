@@ -85,7 +85,7 @@ public sealed class WiredClockStateTests
     }
 
     [Fact]
-    public async Task A_game_timer_counts_the_game_down_and_game_aware_counters_hold_when_it_ends()
+    public async Task A_game_timer_counts_the_game_down_and_holds_for_itself_once_another_counter_owns_the_game()
     {
         var game = Add<FurnitureGameCounterLogic>(GAME, "wf_game_upcounter1");
         var item = _room.AddFloorItem(BANZAI, 5, 5, "bb_counter");
@@ -110,11 +110,13 @@ public sealed class WiredClockStateTests
         Read(pulses, BANZAI).Should().Be(58, "30 s, one second gone, in half seconds");
         Holds(aware, BANZAI).Should().BeTrue();
 
-        // Ending the game early: the timer and the running game counter both hold.
+        // The game counter started last, so the game is its own: the timer's hold is the
+        // timer's alone (docs/room-games.md).
         await banzai.OnUseAsync(Owner, 0, Ct);
 
         banzai.ClockState.Should().Be(WiredClockState.Paused);
-        game.ClockState.Should().Be(WiredClockState.Paused);
+        game.ClockState.Should().Be(WiredClockState.Running);
+        _room.Harness.Module<RoomGameSystem>().IsGamePaused.Should().BeFalse();
     }
 
     private T Add<T>(int id, string classname)
