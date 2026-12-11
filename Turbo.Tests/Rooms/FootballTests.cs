@@ -110,9 +110,40 @@ public sealed class FootballTests
         await RunAsync(3_000);
 
         (StateOf(BOARD), StateOf(BOARD + 1)).Should().Be(("1", "0"));
-        GoalFacts().Should().Contain((100 + PLAYER, "footballgoalscored"));
+        GoalFacts()
+            .Should()
+            .BeEquivalentTo(
+                [(100 + PLAYER, "footballgoalscored"), (1, "footballgoalscoredinroom")],
+                "the room's owner is player 1"
+            );
 
         (Ball.X, Ball.Y).Should().Be((7, 9), "it rolls on through the goal");
+    }
+
+    [Fact]
+    public async Task The_rooms_owner_scoring_in_their_own_room_counts_once()
+    {
+        var owner = _room.Enter(PLAYER, 7, 2, playerId: 1);
+        AddBall(7, 3);
+        AddGoal(GOAL, 6, 5, "fball_goal_r");
+
+        await WalkToAsync(owner, 7, 3);
+        await RunAsync(3_000);
+
+        GoalFacts().Should().Equal((1, "footballgoalscored"));
+    }
+
+    [Fact]
+    public async Task A_player_standing_on_the_ball_kicks_it_away_behind_them_as_they_walk_off()
+    {
+        var avatar = _room.Enter(PLAYER, 5, 3);
+        AddBall(5, 3);
+
+        // One step off, the walk's last: a kick, the way they came from.
+        await WalkToAsync(avatar, 4, 3);
+        await RunAsync(3_000);
+
+        (avatar.X, Ball.X, Ball.Y).Should().Be((4, 11, 3), "six tiles east of 5");
     }
 
     [Fact]

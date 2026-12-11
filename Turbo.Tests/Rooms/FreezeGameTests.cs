@@ -7,6 +7,7 @@ using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
+using Turbo.Primitives.Rooms.Wired.Variable;
 using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Avatars.Player;
@@ -15,6 +16,7 @@ using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Counters;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
+using Turbo.Rooms.Wired.Variables.Room;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -359,6 +361,39 @@ public sealed class FreezeGameTests
         await WiredTickAsync();
 
         (Game.GetScore(GameTeamType.Red), achieved.Logic.GetState()).Should().Be((1, 1));
+    }
+
+    [Fact]
+    public async Task The_wired_team_score_follows_a_Freeze_score_up_and_down()
+    {
+        var red = await JoinAsync(RED, 2, 2, GameTeamType.Red);
+        var mate = await JoinAsync(3, 4, 3, GameTeamType.Red);
+        var green = await JoinAsync(GREEN, 3, 4, GameTeamType.Green);
+        var score = new RoomTeamRedScoreVariable(_room.Harness.Room);
+        var key = new WiredVariableKey(
+            score.GetVarSnapshot().VariableId,
+            WiredVariableTargetType.Global,
+            0
+        );
+        await Game.StartGameAsync(Ct);
+        await Game.SetScoreAsync(GameTeamType.Red, 25, Ct);
+
+        // One blast reaches an enemy (+10) and a teammate (-10).
+        await UseTileAsync(red, 3, 3);
+        await RunAsync(2_000);
+
+        (Freeze.LivesOf(green.ObjectId), Freeze.LivesOf(mate.ObjectId)).Should().Be((2, 2));
+        score.TryGetValue(key, out var value).Should().BeTrue();
+        value.Value.Should().Be(25);
+
+        // The frozen two thaw and their shields run out; then the teammate alone is hit.
+        await RunAsync(16_000);
+        await WalkToAsync(green, 7, 4);
+        await UseTileAsync(red, 3, 3);
+        await RunAsync(2_000);
+
+        score.TryGetValue(key, out value).Should().BeTrue();
+        value.Value.Should().Be(15);
     }
 
     [Fact]

@@ -67,6 +67,10 @@ plugin authors.
   share the one loop (a step on the room's timers, a turn when the way is shut, a stop when none
   is open); the kind says what it may roll onto, how it turns, how long a step takes and what a
   step does. The football was about to be a second copy of the puck's `MoveAsync`.
+- **In `OnWalkOffAsync` and `OnWalkOnAsync`, `avatar.NextTileId` is the tile the step goes onto**
+  and `avatar.X`/`Y` the tile it leaves. The step set it only after both, so the football read
+  -1 at walk-off and was kicked the wrong way; a test of a furni that reads where an avatar is
+  going walks the avatar, it does not call the hook.
 
 ## Furni that gives, rents or plays something
 - `clothing_change` (a booth that dresses whoever walks in), `rentable_space` and `youtube` (a

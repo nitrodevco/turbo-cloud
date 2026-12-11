@@ -42,7 +42,7 @@ Every game-aware counter works the same: the game timers (`bb_counter`, `es_coun
 | 2 | Football | Built (`FootballTests`, `FootballGateTests`) |
 | 3 | Tag games | Built (`TagGameTests`) |
 | 4 | Freeze | Built (`FreezeGameTests`) |
-| 5 | Wired tests for Freeze and the mixed room | Built (`FreezeGameTests`), but for `@team.score` and the team conditions on a Freeze score |
+| 5 | Wired tests for Freeze and the mixed room | Built (`FreezeGameTests`); the team conditions read the same score as `@teams.<colour>.score` and have no Freeze test of their own |
 
 ### Phase 1: base additions
 
