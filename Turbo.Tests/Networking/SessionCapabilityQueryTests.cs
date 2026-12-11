@@ -71,6 +71,26 @@ public class SessionCapabilityQueryTests
         (await AcceptsAsync(key, CAPABILITY)).Should().BeFalse();
     }
 
+    [Fact]
+    public async Task TheClientsBuild_IsKeptForItsSession_AndGoesWithIt()
+    {
+        (await _hotel.PresenceGrain.GetClientBuildAsync(Ct)).Should().BeEmpty();
+
+        await LogInAsync(1);
+        await _hotel.PresenceGrain.SetClientBuildAsync("0123456789ab", Ct);
+
+        (await _hotel.PresenceGrain.GetClientBuildAsync(Ct)).Should().Be("0123456789ab");
+
+        var second = await LogInAsync(2);
+
+        (await _hotel.PresenceGrain.GetClientBuildAsync(Ct)).Should().BeEmpty();
+
+        await _hotel.PresenceGrain.SetClientBuildAsync("ba9876543210", Ct);
+        await _hotel.Gateway.RemoveSessionAsync(second, Ct);
+
+        (await _hotel.PresenceGrain.GetClientBuildAsync(Ct)).Should().BeEmpty();
+    }
+
     private async Task<SessionKey> LogInAsync(int n)
     {
         var session = _hotel.NewSession(n);

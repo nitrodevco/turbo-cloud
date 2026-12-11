@@ -76,6 +76,12 @@ public static class ClientCapabilities
     public const int MAX_SUGGEST_TEXT = 64;
 
     /// <summary>
+    /// The longest build name kept from a request; the rest is dropped. A protocol bound against
+    /// a hostile string, not a tunable.
+    /// </summary>
+    public const int MAX_BUILD_LENGTH = 64;
+
+    /// <summary>
     /// The most extensions one request is read for; the rest of a longer one is ignored. A
     /// protocol bound against a hostile count, not a tunable.
     /// </summary>

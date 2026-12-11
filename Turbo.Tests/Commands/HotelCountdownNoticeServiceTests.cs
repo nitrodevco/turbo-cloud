@@ -256,6 +256,7 @@ public class HotelCountdownNoticeServiceTests
         await handler.HandleAsync(
             new TurboClientCapabilitiesMessage
             {
+                Build = string.Empty,
                 Capabilities =
                 [
                     new ClientCapabilitySnapshot

@@ -273,6 +273,7 @@ public class CoreCommandTests
             var node in new[]
             {
                 PermissionNodes.Command.COMMANDS,
+                PermissionNodes.Command.ABOUT,
                 PermissionNodes.Command.KICK,
                 PermissionNodes.Command.MUTE,
             }

@@ -169,6 +169,11 @@ public sealed class CorePermissionNodeSource : IPermissionNodeSource
             GrantedByDefault: true
         ),
         new(
+            PermissionNodes.Command.ABOUT,
+            "Use :about to see which server and client builds are running.",
+            GrantedByDefault: true
+        ),
+        new(
             PermissionNodes.Command.KICK,
             "Use :kick. The room's own rules still decide who may kick whom.",
             GrantedByDefault: true

@@ -36,8 +36,8 @@ After `AuthenticationOK` the client may send:
 
 | Direction | Header | Packet | Body |
 | --- | --- | --- | --- |
-| client → server | 19900 | `TurboClientCapabilitiesMessage` | `int count`, then per extension `string name`, `int version` |
-| server → client | 19900 | `TurboServerCapabilitiesMessage` | the same shape: each extension accepted, at the version both will use |
+| client → server | 19900 | `TurboClientCapabilitiesMessage` | `int count`, then per extension `string name`, `int version`; then `string build` |
+| server → client | 19900 | `TurboServerCapabilitiesMessage` | `int count`, then per extension accepted `string name`, `int version`: the version both will use |
 
 The server accepts each extension it speaks, at the lower of the two versions
 (`ClientCapabilities.Negotiate`), ignores names it does not know, and answers even when it accepts
@@ -46,6 +46,10 @@ attaches or leaves. An extension's composers implement `ICapabilityComposer`, na
 extension, and the presence drops one bound for a session that did not accept it. The grains that
 compose them send unconditionally and never ask what the client speaks. A server that does not know header 19900 logs and ignores it, and never
 answers: the client keeps behaving as a plain Habbo client.
+
+`build` is the client's own name for its build (nitro-next sends the commit it was built from),
+kept with the session as the acceptance is and shown by `:about`. It is optional: a request that
+ends with the list is read with none, and at most 64 characters are kept.
 
 Turbo's own extension packets are core packets: named in `Turbo.Protocol`, with the header the
 hotel's manifest gives them (19900–19912 in the default one). A plugin registers its own

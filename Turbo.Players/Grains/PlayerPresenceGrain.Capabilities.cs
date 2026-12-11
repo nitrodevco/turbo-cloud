@@ -28,6 +28,18 @@ internal sealed partial class PlayerPresenceGrain
         return Task.CompletedTask;
     }
 
+    public Task SetClientBuildAsync(string build, CancellationToken ct)
+    {
+        // As above: only a session can have named one.
+        if (_sessionObserver is not null)
+            _state.ClientBuild = build;
+
+        return Task.CompletedTask;
+    }
+
+    public Task<string> GetClientBuildAsync(CancellationToken ct) =>
+        Task.FromResult(_sessionObserver is null ? string.Empty : _state.ClientBuild);
+
     public Task<int> GetClientCapabilityVersionAsync(
         SessionKey sessionKey,
         string name,

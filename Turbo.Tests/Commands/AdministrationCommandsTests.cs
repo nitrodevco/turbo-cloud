@@ -111,6 +111,7 @@ public class AdministrationCommandsTests : OperatorCommandsTestBase
                 )
             ),
             new StatusCommand(Grains, sessions, _availability, Clock),
+            new AboutCommand(Grains, PacketHarness.Protocol),
             new OnlineCommand(Grains, sessions, Config),
             new MaintenanceCommand(_availability, live),
             new ShutdownCommand(_availability, live),
@@ -456,6 +457,54 @@ public class AdministrationCommandsTests : OperatorCommandsTestBase
         lines[2].Should().Be("Silos active: 1 of 2");
         lines[3].Should().StartWith("Memory: ");
         lines[4].Should().Be("The hotel is open");
+    }
+
+    [Fact]
+    public async Task About_NamesTheServerCommit_TheExecutorsClientBuild_AndTheRevision()
+    {
+        Hotel.Fakes.Handlers["GetClientBuildAsync"] = call =>
+            Task.FromResult((long)call.Key! == STAFF ? "0123456789ab" : string.Empty);
+        var staff = Staff(PermissionNodes.Command.ABOUT);
+
+        await Hotel.RunAsync("about", staff, "");
+
+        var lines = staff.Notices.Should().ContainSingle().Subject;
+        lines
+            .Should()
+            .Equal(
+                $"Turbo commit: {AboutCommand.ServerCommit}",
+                "Nitro commit: 0123456789ab",
+                $"Revision: {PacketHarness.Protocol.Revision}"
+            );
+        // The test build is made in the repository's checkout, so the SDK stamped its commit.
+        AboutCommand.ServerCommit.Should().MatchRegex("^[0-9a-f]{12}$");
+    }
+
+    [Fact]
+    public async Task About_SaysUnknown_ForAClientThatNamedNoBuild()
+    {
+        Hotel.Fakes.Handlers["GetClientBuildAsync"] = _ => Task.FromResult(string.Empty);
+        var staff = Staff(PermissionNodes.Command.ABOUT);
+
+        await Hotel.RunAsync("about", staff, "");
+
+        staff.Notices.Single()[1].Should().Be("Nitro commit: unknown");
+    }
+
+    [Fact]
+    public async Task About_LeavesTheClientOut_ForTheConsole()
+    {
+        var console = new FakeExecutor(null, "console", roomId: null);
+
+        await Hotel.RunAsync("about", console, "");
+
+        console
+            .Notices.Single()
+            .Should()
+            .Equal(
+                $"Turbo commit: {AboutCommand.ServerCommit}",
+                $"Revision: {PacketHarness.Protocol.Revision}"
+            );
     }
 
     [Fact]

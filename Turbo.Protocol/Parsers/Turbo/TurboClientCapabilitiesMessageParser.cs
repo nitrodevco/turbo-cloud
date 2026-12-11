@@ -23,6 +23,16 @@ internal class TurboClientCapabilitiesMessageParser : IParser
                 }
             );
 
-        return new TurboClientCapabilitiesMessage { Capabilities = capabilities.ToImmutable() };
+        // A client older than the build name ends its request with the list.
+        var build = packet.End ? string.Empty : packet.PopString();
+
+        return new TurboClientCapabilitiesMessage
+        {
+            Capabilities = capabilities.ToImmutable(),
+            Build =
+                build.Length <= ClientCapabilities.MAX_BUILD_LENGTH
+                    ? build
+                    : build[..ClientCapabilities.MAX_BUILD_LENGTH],
+        };
     }
 }

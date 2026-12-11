@@ -27,6 +27,9 @@ internal sealed class PlayerPresenceLiveState
     /// </summary>
     public ImmutableDictionary<string, int> ClientCapabilities { get; set; } =
         ImmutableDictionary<string, int>.Empty;
+
+    /// <summary>The name the current session's client gave its build. Cleared with every session change.</summary>
+    public string ClientBuild { get; set; } = string.Empty;
     public RoomId ActiveRoomId { get; set; } = -1;
     public RoomId PendingRoomId { get; set; } = -1;
     public RoomEntryState PendingRoomState { get; set; } = RoomEntryState.None;

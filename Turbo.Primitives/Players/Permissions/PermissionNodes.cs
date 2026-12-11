@@ -192,6 +192,7 @@ public static class PermissionNodes
     public static class Command
     {
         public const string COMMANDS = "command.commands";
+        public const string ABOUT = "command.about";
         public const string KICK = "command.kick";
         public const string MUTE = "command.mute";
 

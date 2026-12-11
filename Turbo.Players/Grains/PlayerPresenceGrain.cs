@@ -92,6 +92,7 @@ internal sealed partial class PlayerPresenceGrain
         _state.AchievementOnlineSinceUtc = DateTime.UtcNow;
         _state.SessionStartedUtc = _state.AchievementOnlineSinceUtc;
         _state.ClientCapabilities = _state.ClientCapabilities.Clear();
+        _state.ClientBuild = string.Empty;
         _state.IsProcessingQueue = false;
         _state.OutgoingQueue.Clear();
         DropHolds();
@@ -164,6 +165,7 @@ internal sealed partial class PlayerPresenceGrain
         _state.SessionGeneration++;
         _state.SessionKey = SessionKey.Invalid;
         _state.ClientCapabilities = _state.ClientCapabilities.Clear();
+        _state.ClientBuild = string.Empty;
         _state.IsProcessingQueue = false;
         _state.OutgoingQueue.Clear();
         DropHolds();

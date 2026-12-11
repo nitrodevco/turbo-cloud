@@ -8,4 +8,10 @@ namespace Turbo.Primitives.Messages.Incoming.Turbo;
 public record TurboClientCapabilitiesMessage : IMessageEvent
 {
     public required ImmutableArray<ClientCapabilitySnapshot> Capabilities { get; init; }
+
+    /// <summary>
+    /// The client's own name for its build (nitro-next sends the commit it was built from), as
+    /// <c>:about</c> shows it; empty from a client that names none.
+    /// </summary>
+    public required string Build { get; init; }
 }

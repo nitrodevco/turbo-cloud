@@ -16,8 +16,8 @@ using Turbo.Primitives.Plugins.Messages;
 namespace Turbo.PacketHandlers.Turbo;
 
 /// <summary>
-/// A client opting in to Turbo's protocol extensions. The accepted ones are kept for the session
-/// and answered, then whatever an accepted extension carries is sent: the permission nodes and the
+/// A client opting in to Turbo's protocol extensions. The accepted ones are kept for the session,
+/// with the name the client gave its build, and answered, then whatever an accepted extension carries is sent: the permission nodes and the
 /// command tree, after the answer, through the same queue so they cannot overtake it, the
 /// countdown notice up now, the plugin messages and the client modules. The rights and perks the client was sent at login are not sent again.
 /// </summary>
@@ -44,10 +44,9 @@ public class TurboClientCapabilitiesMessageHandler(
     )
     {
         var accepted = ClientCapabilities.Negotiate(message.Capabilities, _extensions);
-        await _grainFactory
-            .GetPlayerPresenceGrain(ctx.PlayerId)
-            .SetClientCapabilitiesAsync(accepted, ct)
-            .ConfigureAwait(false);
+        var presence = _grainFactory.GetPlayerPresenceGrain(ctx.PlayerId);
+        await presence.SetClientCapabilitiesAsync(accepted, ct).ConfigureAwait(false);
+        await presence.SetClientBuildAsync(message.Build, ct).ConfigureAwait(false);
         // Through the presence, as what follows is: ctx's queue could let the nodes overtake it.
         await _grainFactory
             .SendComposerToPlayerAsync(

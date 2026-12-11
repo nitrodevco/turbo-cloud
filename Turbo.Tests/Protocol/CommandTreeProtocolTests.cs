@@ -145,6 +145,37 @@ public class CommandTreeProtocolTests
     }
 
     [Fact]
+    public void TheCapabilitiesRequest_EndsWithTheClientsBuild_CutToItsBound()
+    {
+        var message = (TurboClientCapabilitiesMessage)
+            PacketHarness.Parse(
+                19900,
+                PacketHarness.Payload(w =>
+                    w.Int(1)
+                        .String(ClientCapabilities.CHAT_COMMANDS)
+                        .Int(1)
+                        .String(new string('a', 500))
+                )
+            );
+
+        message.Capabilities.Should().ContainSingle();
+        message.Build.Should().Be(new string('a', ClientCapabilities.MAX_BUILD_LENGTH));
+    }
+
+    [Fact]
+    public void ACapabilitiesRequestThatNamesNoBuild_IsReadWithNone()
+    {
+        var message = (TurboClientCapabilitiesMessage)
+            PacketHarness.Parse(
+                19900,
+                PacketHarness.Payload(w => w.Int(1).String(ClientCapabilities.CHAT_COMMANDS).Int(1))
+            );
+
+        message.Capabilities.Should().ContainSingle();
+        message.Build.Should().BeEmpty();
+    }
+
+    [Fact]
     public void TheExtension_IsOneTheServerSpeaks()
     {
         ClientCapabilities

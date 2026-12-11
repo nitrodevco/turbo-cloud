@@ -564,6 +564,7 @@ public sealed class ClientModuleTests : IAsyncDisposable
         await handler.HandleAsync(
             new TurboClientCapabilitiesMessage
             {
+                Build = string.Empty,
                 Capabilities = [new ClientCapabilitySnapshot { Name = capability, Version = 1 }],
             },
             new MessageContext(_fakes.Create<ISessionContext>("session"), PLAYER, -1),

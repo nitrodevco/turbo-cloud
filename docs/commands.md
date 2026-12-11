@@ -498,6 +498,7 @@ what suits it; `admin` holds `*`.
 | Administration | `:group add\|remove <who> <group> [duration]` | `command.group` and `permissions.manage` | The permission grains and audit; needs both nodes, so the command alone cannot hand out a group. |
 | | `:perm check <who> <node>` | `command.perm` | `ExplainAsync`: what decided, and what it beat. |
 | | `:perm user <who> set\|unset\|unsettemp <node> [true\|false] [duration]` | `command.perm` and `permissions.manage` | `IPermissionEditService`, the panel's rule: a player lighter than you, a node you hold; a superuser anyone, themselves too. The server console's `perm user` is not bound by it. |
+| | `:about` | `command.about` (everyone, by default) | The commit the server was built from (the SDK stamps it into a build made in a git checkout; `unknown` otherwise), the commit the executor's client says it was built from ([client capabilities](client-capabilities.md), *The exchange*), and the protocol revision. |
 | | `:status`, `:online` | `command.status`, `command.online` (`command.online.list` for names) | Uptime, players, rooms, silos, memory, availability. |
 | | `:maintenance <minutes\|off> [reason]`, `:shutdown [minutes\|cancel] [reason]` | `command.maintenance`, `command.shutdown` | `IHotelAvailability`: reminders as the countdown runs, then maintenance closes login to players without `hotel.maintenance.bypass`, or a shutdown sends everyone home and stops the host. A maintenance is told with Habbo's opening hours alerts, naming when it opens again (`MaintenanceExpectedMinutes` after it closed, the next minute once that has passed): those sent home (`InfoHotelClosed`, disconnected), a login turned away (`LoginFailedHotelClosed`), and the staff who stay or sign in (`InfoHotelClosed`, closed). Nothing opens the hotel at that time; `:maintenance off` does. A bare `:shutdown` counts down `DefaultShutdownMinutes`. |
 | | `:reload <subject>` | `command.reload` | Subjects: `catalog`, `texts`, `furni`, `navigator`, `currencies`, `chatstyles`, `roommodels`, `petbreeds`, `petspeech`, `achievements`, `plugins`, `filter`. |
@@ -514,7 +515,7 @@ and tells nobody else. A selector use is always logged, whether or not the execu
 `command.log`.
 
 **Replies.** Statuses are hotel texts as for room commands. The multi-line reports (`:whois`,
-`:perm`, `:status`, `:online` list) are English notices and are not translatable yet. The ban message
+`:perm`, `:about`, `:status`, `:online` list) are English notices and are not translatable yet. The ban message
 and the shutdown and restart farewells are hotel texts (`moderation.ban.message`,
 `hotel.shutting_down`, `hotel.restarting`); a maintenance speaks with the client's own opening
 hours texts (`opening.hours.*`, `maintenance.shutdown`).

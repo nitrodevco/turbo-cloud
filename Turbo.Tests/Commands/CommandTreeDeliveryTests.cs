@@ -152,6 +152,7 @@ public class CommandTreeDeliveryTests
         await handler.HandleAsync(
             new TurboClientCapabilitiesMessage
             {
+                Build = string.Empty,
                 Capabilities =
                 [
                     new ClientCapabilitySnapshot
@@ -189,6 +190,7 @@ public class CommandTreeDeliveryTests
         await handler.HandleAsync(
             new TurboClientCapabilitiesMessage
             {
+                Build = string.Empty,
                 Capabilities =
                 [
                     new ClientCapabilitySnapshot

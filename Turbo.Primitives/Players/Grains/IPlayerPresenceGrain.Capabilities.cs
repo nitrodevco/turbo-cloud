@@ -20,6 +20,20 @@ public partial interface IPlayerPresenceGrain
     );
 
     /// <summary>
+    /// Keeps the name the current session's client gave its build. It belongs to the session, as
+    /// the extensions it accepted do: a new one, or none, starts with none.
+    /// </summary>
+    [AlwaysInterleave]
+    public Task SetClientBuildAsync(string build, CancellationToken ct);
+
+    /// <summary>
+    /// The name the current session's client gave its build; empty when it gave none or the
+    /// player has no session.
+    /// </summary>
+    [AlwaysInterleave]
+    public Task<string> GetClientBuildAsync(CancellationToken ct);
+
+    /// <summary>
     /// The version at which the session <paramref name="sessionKey"/> accepted the extension
     /// <paramref name="name"/>, or 0 when it did not: it never asked for it, or it is not the
     /// player's session any more. A client may send an extension's packets whether or not it was

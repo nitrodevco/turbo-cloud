@@ -653,6 +653,7 @@ public sealed class PluginMessageTests : IDisposable
         await handler.HandleAsync(
             new TurboClientCapabilitiesMessage
             {
+                Build = string.Empty,
                 Capabilities =
                 [
                     new ClientCapabilitySnapshot { Name = "client.messages", Version = 1 },

@@ -297,6 +297,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Players.Grains.IPlayerPresenceGr
   D63D2CE5: EnterQueuedRoomAsync(Turbo.Primitives.Rooms.RoomId, Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task
   4E4033AB: ForwardToRoomAsync(Turbo.Primitives.Rooms.RoomId, Turbo.Primitives.Rooms.Snapshots.RoomEntrySnapshot, System.Threading.CancellationToken) -> Task
   04E2AEB6: GetActiveRoomAsync(System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Snapshots.RoomPointerSnapshot>
+  1A405796: GetClientBuildAsync(System.Threading.CancellationToken) -> Task<string>
   FBD2DC93: GetClientCapabilityVersionAsync(Turbo.Primitives.Networking.SessionKey, string, System.Threading.CancellationToken) -> Task<int>
   1B378AFD: GetOnlineClockAsync(System.Threading.CancellationToken) -> Task<Turbo.Primitives.Players.Snapshots.PlayerOnlineClockSnapshot>
   8A6AE513: GetPendingRoomAsync(System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Snapshots.RoomPendingSnapshot>
@@ -318,6 +319,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Players.Grains.IPlayerPresenceGr
   504F327F: SendComposerAsync(System.Collections.Generic.IReadOnlyList<Turbo.Primitives.Networking.IComposer>, System.Threading.CancellationToken) -> Task
   2FF5A313: SendComposerAsync(Turbo.Primitives.Networking.IComposer, System.Threading.CancellationToken) -> Task
   B4C2665B: SetActiveRoomAsync(Turbo.Primitives.Rooms.RoomId, Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task
+  A374D6AA: SetClientBuildAsync(string, System.Threading.CancellationToken) -> Task
   40D8DA12: SetClientCapabilitiesAsync(System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Networking.Capabilities.ClientCapabilitySnapshot>, System.Threading.CancellationToken) -> Task
   BD98A891: SetPendingRoomAsync(Turbo.Primitives.Rooms.RoomId, Turbo.Primitives.Rooms.Enums.RoomEntryState, System.Threading.CancellationToken) -> Task
   BDCD4787: SpectateRoomAsync(Turbo.Primitives.Rooms.RoomId, System.Threading.CancellationToken) -> Task
