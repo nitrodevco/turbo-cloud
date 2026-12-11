@@ -2178,6 +2178,10 @@ internal sealed class PacketTables(PacketIdMap ids)
                 new WiredUpdateContractMessageParser()
             },
             {
+                ids.Incoming(MessageEvent.SelfDonateItemMessageEvent),
+                new SelfDonateItemMessageParser()
+            },
+            {
                 ids.Incoming(MessageEvent.WiredTradeAddDeleteItemsMessageEvent),
                 new WiredTradeAddDeleteItemsMessageParser()
             },
@@ -4736,6 +4740,12 @@ internal sealed class PacketTables(PacketIdMap ids)
                 typeof(WiredOpenContractMessageComposer),
                 new WiredOpenContractMessageComposerSerializer(
                     ids.Outgoing(MessageComposer.WiredOpenContractMessageComposer)
+                )
+            },
+            {
+                typeof(SelfDonationResultMessageComposer),
+                new SelfDonationResultMessageComposerSerializer(
+                    ids.Outgoing(MessageComposer.SelfDonationResultMessageComposer)
                 )
             },
             {

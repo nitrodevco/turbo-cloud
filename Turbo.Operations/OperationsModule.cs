@@ -11,6 +11,7 @@ using Turbo.Plugins;
 using Turbo.Primitives.Availability;
 using Turbo.Primitives.Moderation;
 using Turbo.Primitives.Movements;
+using Turbo.Primitives.WiredTrading;
 using Turbo.Runtime.AssemblyProcessing;
 
 namespace Turbo.Operations;
@@ -40,6 +41,7 @@ public sealed class OperationsModule : IHostPluginModule
         services.AddSingleton<IModerationIssueService, ModerationIssueService>();
         services.AddSingleton<IUserClassificationService, UserClassificationService>();
         services.AddSingleton<IWordFilter, WordFilter>();
+        services.AddSingleton<ISelfDonationService, SelfDonationService>();
 
         // One instance answers as the availability and runs as the countdown's background loop.
         services.AddSingleton<HotelAvailabilityService>();

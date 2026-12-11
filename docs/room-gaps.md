@@ -129,9 +129,10 @@ Found by reading rather than by the tool. None of these is a packet.
 `wiredgap.py` finds a box for every code the client has an editor for: triggers, actions,
 conditions, selectors, addons and variable boxes alike, and no code claimed by two boxes.
 
-Still missing around the wired menu and the trading block is self-donation:
-`SelfDonateItemComposer` has no message on the server and `SelfDonationResultMessage` no
-composer.
+Self-donation (the client's `selfdonation/open` tool) is answered: it is `:giveitem` aimed at
+oneself, so `SelfDonationService` asks `command.giveitem` and `MaxGiveItemCount`
+(`SelfDonationTests`). The client opens the tool only when its `environment.id` is one of Habbo's
+sandbox ids (`s1`, `s2`, `d63`, `dev`, `local`).
 
 Chests, contracts and the transaction wired are done ([Wired Rules](rules/wired.md#wired-chests)).
 
