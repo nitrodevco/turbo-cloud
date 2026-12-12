@@ -92,6 +92,7 @@
     - [Orleans Internals](orleans.md)
     - [Code Patterns](patterns/README.md)
     - [Room System Gaps](room-gaps.md)
+    - [Room Games](room-games.md)
     - [Client Conventions](https://github.com/nitrodevco/nitro-next/blob/pixi-render/docs/client-conventions.md)
     - [AGENTS.md (Core Rules)](https://github.com/nitrodevco/turbo-cloud/blob/main/AGENTS.md)
     - [CONTEXT.md (Architecture Boundaries)](https://github.com/nitrodevco/turbo-cloud/blob/main/CONTEXT.md)

@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Turbo.Database.Furniture;
 using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Snapshots.StuffData;
@@ -12,8 +13,8 @@ using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Avatars.Player;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Counters;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
-using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Counters;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -149,7 +150,7 @@ public sealed class BattleBanzaiGameTests
         ];
 
         offenders.Should().BeEmpty();
-        FurnitureGameTimerLogic.CLASSNAMES.Should().Contain("bb_counter");
+        StockFurnitureLogics.LogicOf("bb_counter").Should().Be(FurnitureGameTimerLogic.LOGIC_NAME);
     }
 
     // The red player on 6,4 four times: 3, 4, 5 = locked with SCORE_R=1 in the same
@@ -442,6 +443,7 @@ public sealed class BattleBanzaiGameTests
             8,
             1,
             FurnitureGameTimerLogic.LOGIC_NAME,
+            customParams: "30,60,120,180,300,600",
             className: "bb_counter",
             createLogic: (s, c) => new FurnitureGameTimerLogic(s, c)
         );

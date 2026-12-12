@@ -144,7 +144,7 @@ public class FurnitureBattleBanzaiTileLogic(
     /// </summary>
     public async Task StepAsync(RoomObjectId avatarId, CancellationToken ct)
     {
-        if (!GameSystem.IsGameRunning || IsLocked)
+        if (!GameSystem.IsGameInPlay || IsLocked)
             return;
 
         var team = GameSystem.GetTeam(avatarId);

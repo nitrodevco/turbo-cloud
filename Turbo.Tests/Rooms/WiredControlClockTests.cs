@@ -6,7 +6,7 @@ using Turbo.Primitives.Rooms.Events.RoomItem;
 using Turbo.Primitives.Rooms.Events.Wired;
 using Turbo.Rooms.Grains.Modules;
 using Turbo.Rooms.Grains.Systems;
-using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Counters;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Counters;
 using Turbo.Tests.Support;
 using Xunit;
 

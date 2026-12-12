@@ -279,6 +279,10 @@ public sealed class RoomAvatarTickSystem(RoomGrain roomGrain) : RoomGrainCompone
             if (!withinOneFurni && await IsTurnedAwayAsync(avatar, nextTileId, ct))
                 return;
 
+            // The furni left is told where the step goes (a football is kicked away from it);
+            // set again below, since what the furni does may stop the walk and clear it.
+            avatar.NextTileId = nextTileId;
+
             if (!withinOneFurni)
                 await AvatarModule.NotifyWalkOffAsync(avatar, prevTileId, ct);
 

@@ -381,10 +381,13 @@ public sealed partial class RoomGrain
         int targetX,
         int targetY,
         CancellationToken ct
-    ) =>
-        RunLoggedAsync(ctx, "look towards", (targetX, targetY), () =>
-            AvatarModule.LookToAsync(ctx, targetX, targetY, ct)
-        );
+    ) => RunLoggedAsync(ctx, "look towards", (targetX, targetY), async () =>
+        {
+            var looked = await AvatarModule.LookToAsync(ctx, targetX, targetY, ct);
+
+            // A tagger of a tag game tags by looking at the skater beside them.
+            return await TagSystem.TagAsync(ctx, targetX, targetY, ct) || looked;
+        });
 
     public Task<bool> TurnToAsync(
         ActionContext ctx,

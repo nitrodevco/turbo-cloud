@@ -76,7 +76,7 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
             && CommandSystem.TryMatch(text, out var command, out var arguments)
         )
         {
-            var flooded = await IsFloodingAsync(ctx.PlayerId, FloodKind.Command, ct);
+            var flooded = await IsFloodingAsync(speaker, FloodKind.Command, ct);
 
             if (flooded)
             {
@@ -122,7 +122,7 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
         if (text.Length == 0)
             return false;
 
-        if (await IsFloodingAsync(ctx.PlayerId, FloodKind.Chat, ct))
+        if (await IsFloodingAsync(speaker, FloodKind.Chat, ct))
             return false;
 
         styleId = await ResolveStyleIdAsync(speaker, styleId, ct);
@@ -742,14 +742,20 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
     /// Commands and chat share one window and one count, so ordinary use of both is held to the
     /// room's limit together. They differ in what going over costs: a chat line starts the chat
     /// mute and tells the client (which locks the input), a command is only dropped. A fast
-    /// <c>:commands</c> must not take a player's voice away.
+    /// <c>:commands</c> must not take a player's voice away. A speaker holding
+    /// <c>chat.flood.bypass</c> is never counted, and a flood mute they were under when they were
+    /// given the node no longer holds them.
     /// </summary>
     private async Task<bool> IsFloodingAsync(
-        PlayerId playerId,
+        IRoomPlayer speaker,
         FloodKind kind,
         CancellationToken ct
     )
     {
+        if (SecurityModule.HasPermission(speaker, PermissionNodes.Chat.FLOOD_BYPASS))
+            return false;
+
+        var playerId = speaker.PlayerId;
         var config = RoomConfig;
         var now = NowMs();
 

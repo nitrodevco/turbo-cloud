@@ -29,6 +29,7 @@ using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Snapshots;
 using Turbo.Primitives.Rooms.Snapshots.Avatars;
 using Turbo.Rooms.Grains.Systems;
+using Turbo.Rooms.Object.Avatars.Player;
 using Turbo.Rooms.Object.Logic.Furniture.Floor;
 
 namespace Turbo.Rooms.Grains.Modules;
@@ -1031,6 +1032,43 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
                 playerId,
                 _roomGrain.RoomId
             );
+
+    /// <summary>
+    /// Puts a look on a player's avatar in this room only, or with null takes it off again, and
+    /// tells the room. The player's saved figure is untouched, so leaving the room, a
+    /// disconnect or a room that unloads can leave nobody in a look that is not theirs. Their own
+    /// session is not told (room index -1): its figure is the saved one.
+    /// </summary>
+    public bool DressPlayerInRoom(PlayerId playerId, string? figure)
+    {
+        if (!TryGetPlayer(playerId, out var player) || player is not RoomPlayerAvatar avatar)
+            return false;
+
+        if (figure is null)
+        {
+            if (!avatar.TakeOffInRoom())
+                return false;
+        }
+        else
+        {
+            avatar.WearInRoom(figure);
+        }
+
+        _roomGrain.SendComposerToRoomAndForget(
+            new UserChangeMessageComposer
+            {
+                ObjectId = avatar.ObjectId,
+                Figure = avatar.Figure,
+                Gender = avatar.Gender,
+                CustomInfo = avatar.Motto,
+                AchievementScore = avatar.AchievementScore,
+                Collectibles = avatar.Collectibles,
+                BadgesRank = avatar.BadgesRank,
+            }
+        );
+
+        return true;
+    }
 
     public async Task<bool> UpdateAvatarWithPlayerAsync(
         PlayerSummarySnapshot snapshot,

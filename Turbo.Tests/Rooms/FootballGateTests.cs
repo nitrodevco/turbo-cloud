@@ -1,0 +1,150 @@
+using FluentAssertions;
+using Turbo.Primitives.Action;
+using Turbo.Primitives.Furniture.Interactions;
+using Turbo.Primitives.Messages.Outgoing.Room.Engine;
+using Turbo.Primitives.Players;
+using Turbo.Primitives.Players.Snapshots;
+using Turbo.Primitives.Rooms.Enums;
+using Turbo.Primitives.Rooms.Object.Furniture.Floor;
+using Turbo.Rooms.Grains.Modules;
+using Turbo.Rooms.Object.Avatars.Player;
+using Turbo.Rooms.Object.Logic.Furniture.Floor;
+using Turbo.Tests.Support;
+using Xunit;
+
+namespace Turbo.Tests.Rooms;
+
+/// <summary>
+/// The football gate (<c>docs/room-games.md</c>): a walk into it puts its kit's clothes on over
+/// the player's look for this room only, the next takes them off, and nothing of it is saved.
+/// It dressed whoever walked in in the whole look, for good, through the player grain.
+/// </summary>
+public sealed class FootballGateTests
+{
+    private const int AVATAR = 1;
+    private const int PLAYER = 101;
+    private const int GATE = 30;
+    private const string OWN = "hr-100-61.hd-180-1.ch-210-66.lg-270-62.cc-260-62";
+    private const string KIT = "hd-999-9.hr-999-9.ch-3030-92.lg-3023-92.sh-3068-92";
+    private const string KITTED = "hr-100-61.hd-180-1.ch-3030-92.lg-3023-92.sh-3068-92";
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private readonly WiredRoom _room = new(8, 8, avatarContexts: true);
+    private readonly RoomPlayerAvatar _avatar;
+    private readonly IRoomFloorItem _gate;
+    private long _avatarNow;
+
+    public FootballGateTests()
+    {
+        _avatar = _room.Enter(AVATAR, 1, 3, playerId: PLAYER);
+        _gate = _room.AddFloorItem(
+            GATE,
+            3,
+            3,
+            FurnitureClothingChangeLogic.LOGIC_NAME,
+            className: FurnitureClothingChangeLogic.CLASSNAME,
+            customParams: "ca-cc-ch-lg-sh-wa",
+            createLogic: (factory, ctx) => new FurnitureClothingChangeLogic(factory, ctx)
+        );
+    }
+
+    [Fact]
+    public async Task A_walk_into_the_gate_puts_the_kits_clothes_on_and_the_next_takes_them_off()
+    {
+        await SaveLookAsync(OWN);
+        await DressGateAsync(AvatarGenderType.Male, KIT);
+
+        await WalkToAsync(3, 3);
+
+        _avatar.Figure.Should().Be(KITTED, "the kit's clothes, their own head and hair");
+        RoomSaw().Should().Equal(OWN, KITTED);
+        _room.Harness.Fakes.Log.Of("SetFigureAsync").Should().BeEmpty("the kit is never saved");
+
+        await WalkToAsync(5, 3);
+        await WalkToAsync(3, 3);
+
+        _avatar.Figure.Should().Be(OWN);
+        RoomSaw().Should().Equal(OWN, KITTED, OWN);
+    }
+
+    [Fact]
+    public async Task A_gate_with_no_kit_for_the_players_gender_changes_nothing()
+    {
+        await SaveLookAsync(OWN);
+        await DressGateAsync(AvatarGenderType.Female, KIT);
+
+        await WalkToAsync(3, 3);
+
+        _avatar.Figure.Should().Be(OWN);
+        RoomSaw().Should().Equal(OWN);
+    }
+
+    [Fact]
+    public async Task A_look_saved_while_in_a_kit_is_the_one_worn_and_the_gate_dresses_them_anew()
+    {
+        const string SAVED = "hr-515-33.hd-600-1.ch-630-62.lg-695-62";
+
+        await SaveLookAsync(OWN);
+        await DressGateAsync(AvatarGenderType.Male, KIT);
+        await WalkToAsync(3, 3);
+
+        await SaveLookAsync(SAVED);
+
+        _avatar.Figure.Should().Be(SAVED);
+
+        await WalkToAsync(5, 3);
+        await WalkToAsync(3, 3);
+
+        _avatar.Figure.Should().Be("hr-515-33.hd-600-1.ch-3030-92.lg-3023-92.sh-3068-92");
+    }
+
+    /// <summary>The figures the room was told of, the saved look first.</summary>
+    private List<string> RoomSaw() =>
+        [.. _room.Harness.Fakes.SentToRoom<UserChangeMessageComposer>().Select(x => x.Figure)];
+
+    private Task DressGateAsync(AvatarGenderType gender, string figure) =>
+        _gate.Logic.OnInteractAsync(
+            ActionContext.CreateForSystem(1),
+            new SetClothingChangeInteraction { Gender = gender, Figure = figure },
+            Ct
+        );
+
+    /// <summary>The player's saved look reaches the room, as it does from the avatar editor.</summary>
+    private Task SaveLookAsync(string figure) =>
+        _room
+            .Harness.Module<RoomAvatarModule>()
+            .UpdateAvatarWithPlayerAsync(
+                new PlayerSummarySnapshot
+                {
+                    PlayerId = PLAYER,
+                    Name = "striker",
+                    Motto = "",
+                    Figure = figure,
+                    Gender = AvatarGenderType.Male,
+                    AchievementScore = 0,
+                    BadgesRank = 0,
+                    IsOnline = true,
+                    CreatedAt = new DateTime(2025, 3, 4, 5, 6, 0, DateTimeKind.Utc),
+                    LastUpdated = new DateTime(2026, 9, 30, 8, 0, 0, DateTimeKind.Utc),
+                    RespectPoints = 0,
+                    RespectsLeft = 0,
+                    PetRespectsLeft = 0,
+                    RespectReplenishesLeft = 0,
+                },
+                Ct
+            );
+
+    private async Task WalkToAsync(int x, int y)
+    {
+        (await _room.Harness.Room.WalkAvatarToAsync(_room.ContextFor(_avatar), x, y, Ct))
+            .Should()
+            .BeTrue();
+
+        for (var tick = 0; tick < 30 && _avatar.IsWalking; tick++)
+        {
+            _avatarNow += 10_000;
+            await _room.Harness.Room.AvatarTickSystem.ProcessAvatarsAsync(_avatarNow, Ct);
+        }
+    }
+}

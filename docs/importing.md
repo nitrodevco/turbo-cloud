@@ -141,8 +141,8 @@ crackable rewards (`items_crackable`) as a `crackable` section. If its sprite id
 given the next free one.
 
 The logic an item's state is written for is the one its room will run: the definition's logic,
-or what the room makes of it by classname, category or custom params (Turbo's own `bb_counter`
-is plain furniture by its logic and a game timer in a room). The import asks the server's own
+or what the room makes of it by classname, category or custom params (a `bb_counter` left on
+the default logic is a game timer in a room). The import asks the server's own
 rules (`RoomObjectLogics`), with the logic core registers; plugins are not loaded for an import,
 so a plugin's furni logic is not known to it.
 

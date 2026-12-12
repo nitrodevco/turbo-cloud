@@ -6,9 +6,9 @@ using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Wired;
 using Turbo.Rooms.Grains.Modules;
 using Turbo.Rooms.Grains.Systems;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Counters;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
-using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Counters;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 using Turbo.Tests.Support;
 using Xunit;
@@ -208,17 +208,17 @@ public sealed class WiredTimersLabTests
         again.GetState().Should().Be(10);
     }
 
-    private static FurnitureGameCounter1Logic AddCounter(
+    private static FurnitureGameCounterLogic AddCounter(
         WiredRoom room,
         int id,
         string? extraData = null
     ) =>
-        (FurnitureGameCounter1Logic)
+        (FurnitureGameCounterLogic)
             room.AddFloorItem(id, 3, 3, "wf_game_upcounter1", createLogic: (factory, ctx) =>
             {
                 ctx.RoomObject.SetExtraData(extraData);
 
-                return new FurnitureGameCounter1Logic(factory, ctx);
+                return new FurnitureGameCounterLogic(factory, ctx);
             }).Logic;
 
     /// <summary>Runs the room's clocks for <paramref name="halfSeconds"/> half seconds.</summary>

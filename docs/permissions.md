@@ -279,6 +279,7 @@ client gates from §2. Each names the one place that reads it.
 | `chat.furni_chooser` | `:furni` | 2 | |
 | `role.ambassador` | `UserRights.IsAmbassador`, ambassador mutes, `ChatStyles.CanSpeakWith` `isAmbassador` | — | hardcoded `false` |
 | `chat.style.staff` | `ChatStyles.CanSpeakWith` `isStaff` (staff bubbles; also meets the ambassador flag) | — | |
+| `chat.flood.bypass` | `RoomChatSystem.IsFloodingAsync`: the room's flood limit neither mutes the holder's chat nor drops their commands | — | server-only; no seeded group names it, so only `admin` holds it (through `*`) |
 | `trade` | trading, server-enforced | — (perk `TRADE`) | sent `true`, enforced nowhere |
 | `perk.camera`, `perk.mouse_zoom`, `perk.citizen`, `perk.navigator.thumbnail_camera`, `perk.navigator.phase_two`, `perk.navigator.phase_one`, `perk.guide_tool`, `perk.judge_chat_reviews`, `perk.call_on_helpers`, `perk.vote_in_competitions`, `perk.habbo_club_offer_beta` | `PerkAllowances` only | — | the hardcoded block in `SSOTicketMessageHandler` |
 | `permissions.manage` | the admin panel's permission editor, `:group` | — | the console needs no node |

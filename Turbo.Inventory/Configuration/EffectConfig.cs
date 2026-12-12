@@ -41,8 +41,12 @@ public class EffectConfig
     /// <list type="bullet">
     /// <item>28, 29, 30, 184, 185: water. The client animates the splash and opens its swim menu
     /// from them (<c>AvatarLogic</c>, <c>AvatarInfoWidget</c>).</item>
-    /// <item>33 to 36, 38, 39: game teams, which the client draws with their own frames
-    /// (<c>AvatarImage</c>).</item>
+    /// <item>33 to 36, 38, 39: game teams and ice skates, which the client draws with their own
+    /// frames (<c>AvatarImage</c>).</item>
+    /// <item>40 to 43, 49 to 52: the Freeze teams and their shielded players, which the room puts
+    /// on and takes off by id (<c>RoomFreezeSystem</c>).</item>
+    /// <item>38, 39, 45, 46, 55 to 58, 68: the skaters and taggers of the tag games, which the
+    /// room puts on and takes off by id (<c>RoomTagSystem</c>).</item>
     /// <item>77: a rider (<see cref="PetRiding.RIDER_EFFECT_ID"/>).</item>
     /// <item>95, 96, 98: snow war, which the client applies itself in the arena.</item>
     /// <item>97, 218: a snowboard and a freeze, which the client draws without a shadow.</item>
@@ -63,6 +67,21 @@ public class EffectConfig
         36,
         38,
         39,
+        40,
+        41,
+        42,
+        43,
+        45,
+        46,
+        49,
+        50,
+        51,
+        52,
+        55,
+        56,
+        57,
+        58,
+        68,
         PetRiding.RIDER_EFFECT_ID,
         95,
         96,

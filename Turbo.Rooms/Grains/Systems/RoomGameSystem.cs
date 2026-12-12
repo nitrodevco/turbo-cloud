@@ -20,6 +20,7 @@ using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Highscore;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired;
 
 namespace Turbo.Rooms.Grains.Systems;
 
@@ -58,10 +59,30 @@ public sealed partial class RoomGameSystem(RoomGrain roomGrain)
     private readonly Dictionary<(RoomObjectId sourceId, RoomObjectId avatarId), int> _scoreGrants =
     [];
 
+    /// <summary>A game is on, held or not: the gates stay shut and the scores stand.</summary>
     public bool IsGameRunning { get; private set; }
+
+    /// <summary>The counter that owns the running game holds it: nothing is played until it goes on.</summary>
+    public bool IsGamePaused { get; private set; }
+
+    /// <summary>A game is on and not held: a step colours a tile and a point counts.</summary>
+    public bool IsGameInPlay => IsGameRunning && !IsGamePaused;
+
+    /// <summary>
+    /// The counter that started the running game last; none for a game no counter started (a
+    /// plugin's). Only it holds the game and ends it (<c>docs/room-games.md</c>, checked on Habbo
+    /// by hand 2026-12-11).
+    /// </summary>
+    private RoomObjectId? _ownerId;
 
     /// <summary>When the running game started, which the time highscore boards measure from.</summary>
     private DateTimeOffset _startedAt;
+
+    /// <summary>When the running game was held; null while it is played.</summary>
+    private DateTimeOffset? _pausedAt;
+
+    /// <summary>How long the running game was held, which is not time played. Inference.</summary>
+    private TimeSpan _pausedFor;
 
     public Task OnRoomEventAsync(RoomEvent evt, CancellationToken ct)
     {
@@ -281,7 +302,7 @@ public sealed partial class RoomGameSystem(RoomGrain roomGrain)
         if (!IsTeam(team))
             return false;
 
-        if (!IsGameRunning)
+        if (!IsGameInPlay)
             return false;
 
         if (timesPerGame > 0)
@@ -318,8 +339,81 @@ public sealed partial class RoomGameSystem(RoomGrain roomGrain)
         return true;
     }
 
-    /// <summary>Starts a game; scores and per-game score limits reset. Whoever starts it times it.</summary>
-    public async Task StartGameAsync(CancellationToken ct)
+    /// <summary>
+    /// Starts a game no counter owns (a plugin's arena): scores and per-game score limits reset,
+    /// and <see cref="EndGameAsync(CancellationToken)"/> ends it.
+    /// </summary>
+    public Task StartGameAsync(CancellationToken ct) => StartGameAsync(null, ct);
+
+    /// <summary>
+    /// A counter starts a game and owns it from here. A game already running is not ended or
+    /// scored: its scores and its field go back to the start and it goes on under this counter,
+    /// while the counter that owned it counts on for nothing. Inference: Game Starts fires for it
+    /// as for any start.
+    /// </summary>
+    public Task StartGameAsync(RoomObjectId clockId, CancellationToken ct) =>
+        StartGameAsync((RoomObjectId?)clockId, ct);
+
+    /// <summary>Whether <paramref name="clockId"/> is the counter that owns the running game.</summary>
+    public bool IsOwnedBy(RoomObjectId clockId) => IsGameRunning && _ownerId == clockId;
+
+    /// <summary>
+    /// The owning counter holds the game: nothing is played and nothing is scored until it goes
+    /// on. False for any other counter, whose hold is its own.
+    /// </summary>
+    public async Task<bool> PauseGameAsync(RoomObjectId clockId, CancellationToken ct)
+    {
+        if (!IsOwnedBy(clockId) || IsGamePaused)
+            return false;
+
+        IsGamePaused = true;
+        _pausedAt = UtcNow;
+
+        await UpdateGameFurniAsync(RoomGameChange.Held, ct);
+
+        return true;
+    }
+
+    /// <summary>The owning counter goes on with the game it held.</summary>
+    public async Task<bool> ResumeGameAsync(RoomObjectId clockId, CancellationToken ct)
+    {
+        if (!IsOwnedBy(clockId) || !IsGamePaused)
+            return false;
+
+        EndPause();
+
+        await UpdateGameFurniAsync(RoomGameChange.Held, ct);
+
+        return true;
+    }
+
+    /// <summary>
+    /// The owning counter ran out, was reset or was picked up: the game ends and is scored. False
+    /// for any other counter, which ends nothing.
+    /// </summary>
+    public async Task<bool> EndGameAsync(RoomObjectId clockId, CancellationToken ct)
+    {
+        if (!IsOwnedBy(clockId))
+            return false;
+
+        await EndGameAsync(ct);
+
+        return true;
+    }
+
+    private void EndPause()
+    {
+        if (_pausedAt is { } pausedAt)
+            _pausedFor += UtcNow - pausedAt;
+
+        _pausedAt = null;
+        IsGamePaused = false;
+    }
+
+    /// <summary>How long the game was played, the time it was held left out.</summary>
+    private TimeSpan PlayedTime() => UtcNow - _startedAt - _pausedFor;
+
+    private async Task StartGameAsync(RoomObjectId? ownerId, CancellationToken ct)
     {
         Array.Clear(_teamScores);
         Array.Clear(_teamScoredAt);
@@ -327,7 +421,11 @@ public sealed partial class RoomGameSystem(RoomGrain roomGrain)
         ResetFinish();
 
         IsGameRunning = true;
+        IsGamePaused = false;
+        _ownerId = ownerId;
         _startedAt = UtcNow;
+        _pausedAt = null;
+        _pausedFor = TimeSpan.Zero;
 
         await UpdateGameFurniAsync(RoomGameChange.Started, ct);
 
@@ -341,23 +439,29 @@ public sealed partial class RoomGameSystem(RoomGrain roomGrain)
         );
     }
 
+    /// <summary>Ends the running game and scores it, whoever owns it.</summary>
     public async Task EndGameAsync(CancellationToken ct)
     {
         if (!IsGameRunning)
             return;
 
+        EndPause();
+
+        var ownerId = _ownerId;
+
         IsGameRunning = false;
+        _ownerId = null;
 
         await RecordHighscoresAsync(ct);
 
-        // The counters that go with the game hold (the official Banzai counter shows Paused).
-        foreach (
-            var clock in FurniModule
-                .Items.Select(item => item.Logic)
-                .OfType<Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Counters.IWiredClock>()
-                .ToList()
+        // The counter that owned the game holds (the official Banzai counter shows Paused). Any
+        // other counter counts on: the game was no longer its own.
+        if (
+            ownerId is { } id
+            && FurniModule.Items.FirstOrDefault(item => item.ObjectId == id)?.Logic
+                is IWiredClock owner
         )
-            await clock.OnGameEndedAsync(ct);
+            await owner.OnGameEndedAsync(ct);
 
         await UpdateGameFurniAsync(RoomGameChange.Ended, ct);
 
@@ -450,7 +554,7 @@ public sealed partial class RoomGameSystem(RoomGrain roomGrain)
         }
 
         var now = UtcNow;
-        var seconds = (int)Math.Max(0, (now - _startedAt).TotalSeconds);
+        var seconds = (int)Math.Max(0, PlayedTime().TotalSeconds);
 
         foreach (var board in boards)
             await board.RecordGameAsync(teams, seconds, now, ct);

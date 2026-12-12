@@ -48,11 +48,38 @@ public sealed class RoomPlayerAvatar
 
     public bool IsModerator => Permissions.Has(PermissionNodes.Room.MODERATE_ANY);
 
+    /// <summary>
+    /// The player's own look while they wear another in this room only (a football gate's kit),
+    /// or null. Nothing of the kit is saved: leaving the room leaves it behind.
+    /// </summary>
+    public string? OwnFigure { get; private set; }
+
+    /// <summary>Puts a look on the avatar for this room only, the player's own kept under it.</summary>
+    public void WearInRoom(string figure)
+    {
+        OwnFigure ??= Figure;
+        Figure = figure;
+    }
+
+    /// <summary>Back to the player's own look; false when they wore no other.</summary>
+    public bool TakeOffInRoom()
+    {
+        if (OwnFigure is null)
+            return false;
+
+        Figure = OwnFigure;
+        OwnFigure = null;
+
+        return true;
+    }
+
     public bool UpdateWithPlayer(PlayerSummarySnapshot snapshot)
     {
         Name = snapshot.Name;
         Motto = snapshot.Motto;
         Figure = snapshot.Figure;
+        // A look the player saved is the one they wear: it takes a room's kit off.
+        OwnFigure = null;
         Gender = snapshot.Gender;
         BadgesRank = snapshot.BadgesRank;
         Collectibles = snapshot.Collectibles;

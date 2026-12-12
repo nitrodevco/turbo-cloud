@@ -38,7 +38,7 @@ public class AchievementDefaultsTests
         Assert.Equal(expectedPrefixes.Keys.Order(), definitions.Select(x => x.Key).Order());
         // the 18 hotel sources, the two crackable furni record, the Banzai tiles locked, the room
         // game points, and the placeholder nothing records
-        Assert.Equal(23, CoreAchievementSources.All.Length);
+        Assert.Equal(25, CoreAchievementSources.All.Length);
         Assert.Contains(CoreAchievementSources.All, x => x.Key == AchievementSources.UNHOOKED);
 
         foreach (var definition in definitions)

@@ -12,6 +12,9 @@ public enum RoomGameChange
     /// <summary>The running game ended.</summary>
     Ended,
 
+    /// <summary>The counter that owns the game held it, or went on with it.</summary>
+    Held,
+
     /// <summary>Someone joined or left a team.</summary>
     Teams,
 

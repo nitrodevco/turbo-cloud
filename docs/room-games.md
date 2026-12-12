@@ -1,0 +1,224 @@
+# Room Games
+
+The games a room's furni plays: Battle Banzai, Freeze, Football, and the tag games (ice tag,
+roller skating, bunny run). This page says how they fit together and what is built. The game
+centre's plugin games are a different system ([Games](plugin-games.md)).
+
+## How the games relate
+
+- **Battle Banzai and Freeze share one game.** A room has one `RoomGameSystem`: one set of team
+  colours, one score per colour, one running game. A player who joins green through the Freeze
+  gate is counted on the Banzai green gate too, and both games' scoreboards show the colour's one
+  score. There is no game instance per game type, and none is to be added.
+- **Football is on its own.** A ball through a team-coloured goal raises the football scoreboards
+  of that colour and nothing else. Those boards are counters a player clicks up, down or back to
+  0; no game counter starts, ends or resets them.
+- **The tag games are on their own.** No teams, no score, no counter.
+
+Checked on Habbo by hand (2026-12-11): the shared game, the counter rules below and football's
+independence. Everything else about Freeze, Football and tag comes from Arcturus Morningstar's
+source, and is marked as inference where it is written.
+
+## Counters and the game they own
+
+There are three kinds of counter (`GameCounterKindsTests`):
+
+| Kind | Logic | Furni | Runs the room's game |
+|---|---|---|---|
+| Counts down | `game_timer` | `bb_counter`, `es_counter`, `fball_counter`, `fball_c26_standlesscounter` | yes |
+| Counts up | `game_up_counter` | `wf_game_upcounter1`, `wf_game_upcounter2`, `fball_c26_counterup`, `fball_c26_standlesscounterup` | yes |
+| Counts up | `up_counter` | `wf_upcounter1`, `wf_upcounter2` | no |
+
+To the client they are all one thing, `furniture_counter_clock`. The furni of a kind share one
+logic, so their start, hold and reset are the same. Which logic a furni runs is its
+definition's `logic` column: the `ConsolidateCounterLogics` migration sets it for the
+definitions a hotel has, and `StockFurnitureLogics` names it for one imported later. A counter
+that counts down goes through the times its definition's custom params list
+(`30,60,120,180,300,600` in Sulake's furni data); with none it has the one time
+`GameDefaultDurationSeconds`. A football counter does nothing to football; it runs the room's
+game like the others.
+
+Every counter that runs the game works the same:
+
+- **The counter that started the game last owns it.**
+- **Using the owner while it runs pauses the game**, without scoring it; using it again resumes.
+  A paused game takes no play: no tile is coloured, no point is given.
+- **Only the owner ends the game**, and the game is scored then: when the owner runs out, is
+  reset or is picked up.
+- **Starting another counter takes the game over.** Scores and the field go back to the start,
+  the game goes on, and the new counter owns it. The old one keeps counting and no longer means
+  anything to the game.
+
+## Banzai's pyramid and sphere
+
+Two Banzai furni take no part in the scoring (`BattleBanzaiSceneryTests`):
+
+- **The pyramid** (`bb_pyramid`), and Freeze's geyser (`es_geysir`), which is the same furni
+  under another look, is a gate nobody opens: closed at 0, open and walkable at 1. It
+  changes by itself, whether a game runs or not, after a time picked at random each time
+  between `BanzaiPyramidMinMs` and `BanzaiPyramidMaxMs` (1 to 18 seconds). Like a gate it does
+  not change while someone stands in it. Inference: the times are Arcturus Morningstar's from
+  memory; nothing says what the furni data's `10,8,20,12` mean.
+- **The sphere** (`bb_apparatus` and its rare ones) shows the game: 0 with none running, 1
+  while one runs, 3 while the owning counter holds it (as Habbo shows them, told by hand
+  2026-12-11). A game furni hears of a hold and of going on as `RoomGameChange.Held`.
+
+## Build plan
+
+| Phase | What | State |
+|---|---|---|
+| 0 | Counter ownership and pause, with the wired tests for Banzai scoring | Built (`GameCounterOwnershipTests`) |
+| 1 | Base additions | Built, each with the game that needed it |
+| 2 | Football | Built (`FootballTests`, `FootballGateTests`) |
+| 3 | Tag games | Built (`TagGameTests`) |
+| 4 | Freeze | Built (`FreezeGameTests`) |
+| 5 | Wired tests for Freeze and the mixed room | Built (`FreezeGameTests`) |
+
+### Phase 1: base additions
+
+- A value per avatar in the game, sent with `GamePlayerValueMessage` (Freeze's lives).
+- One mover for a rolling furni, lifted from the Banzai puck, for the football. Built:
+  `FurnitureRollingLogic`.
+- Win records and achievements by the kind of gate an avatar joined through, since the two games
+  share one game (`RoomGameSystem.Finish`'s `GameRecords` has Banzai only).
+- Classname and Morningstar import mappings for the new furni.
+
+### Phase 2: Football
+
+- **Kick, 6 tiles:** a walk that ends on the ball (of any length; Arcturus kicks only from one
+  tile away and otherwise leaves the ball under the player), or stepping off it in one step
+  (the ball goes behind the player).
+- **Click, 4 tiles:** from a tile beside it, the way the player faces.
+- **Dribble, 1 tile:** walking through it; a dribble never bounces.
+- **Timing:** a move of more than 4 tiles waits 125 ms after each of its first four steps and
+  500 ms after the rest. The furni state is the client's (`FurniturePushableLogic.as`): its tens
+  are how many times faster than 500 ms a tile the ball slides, its ones the frame. Arcturus
+  sends 6 down to 1, which that client reads as speed 0, so a step sends the speed that matches
+  its delay (4 or 1) with Arcturus's count as the frame, then 0 when the ball lies still.
+- **What stops it:** a wall, furni nothing stacks on, a surface more than 1.65 above the ball.
+  A player in the way stops it 7 times in 10.
+- **Bounce:** a straight move turns round; a diagonal tries its mirrored directions in order. A
+  ball closed in gives up (Arcturus recurses without end).
+- **Goals:** entered only from the front. A goal waves the kicker, counts `FootballGoalScored`
+  for them and `FootballGoalScoredInRoom` for the room's owner, and adds 1 to the scoreboards of
+  the goal's colour.
+- **Ice hockey puck** (`es_puck`): the football to the client (`furniture_pushable`), so it is
+  played as one, goals included. Inference: a kick sends it 9 tiles, the first number of its
+  furni data (`9,0,0.2,0.8`) where the football's is 6; its other numbers are not read.
+- **Hockey scoreboard** (`hockey_score`, `HockeyScoreTests`): a board counted by hand, no part
+  of any game or team. It is on (0 to 99) or off (-1). The same three clicks as a football
+  scoreboard: 2 adds, 1 takes away, 3 (a double click) turns it on or off, and turned on it
+  shows 0. Each is done from a tile beside it; from further away the avatar walks there first,
+  as to a floor switch, and a player who walks elsewhere on the way drops the click.
+  It goes round as a football scoreboard does: 99 and one more shows 0. Inference: a board
+  that is off counts nothing.
+- **Scoreboards:** 0 to 99, wrapping. The client's clicks (`FurnitureHockeyScoreLogic.as`): 2
+  adds, 1 takes away, 3 resets. Arcturus reads 1 and 2 the other way round; the client's own
+  names (`inc`, `dec`) are followed.
+- **Gate:** keeps a male and a female kit (the existing `clothing_change` logic, which is the
+  client's `furniture_clothing_change`, a logic only `fball_gate` has). Walking in swaps the
+  parts its furni data names (`ca-cc-ch-lg-sh-wa`; head and hair stay); the next pass takes the
+  kit off. The kit is worn in the room only and never saved, so leaving the room or
+  disconnecting ends it with nothing to restore. Arcturus saves the kit and restores the old
+  look on those events. The player's own session (me menu) keeps showing their saved look.
+
+### Phase 3: tag games
+
+One field logic (`tag_field`) and one pole logic (`tag_pole`), played by the room's
+`RoomTagSystem`. The games are told apart by their furni data, not by code: a field's
+`customparams` are its four effects and the game's number, a pole's the number.
+
+| Game | Skater effect (M / F) | Tagger effect (M / F) | Pole |
+|---|---|---|---|
+| Ice tag | 38 / 39 | 45 / 46 | yes |
+| Roller skating | 55 / 56 | 57 / 58 | no: the first skater is it |
+| Bunny run | none | 68 / 68 | yes |
+
+- Stepping on the field puts the effect on; stepping off takes it off.
+- **A tag:** the tagger stands still and clicks a tile beside them with a skater on it. Walking
+  beside someone does nothing, and there is no wait between tags.
+- Each pole is one tagger, so two poles make two. The pole shows state 1 for a second on a tag.
+- When a tagger leaves, the skater longest in the game is it at once. Arcturus gives the place
+  to the next skater to take a step; a furni here hears of a step only when it comes from other
+  furni, so on a field of one piece nobody would be it.
+- A tag fills a free place before it swaps: with two poles and one tagger, the tagged skater is
+  a second tagger.
+- A tag publishes a room event of its own, `TagHandedEvent`. It does **not** fire wired trigger 11
+  (`wf_trg_collision`), which stays "a furni wired moved caught a user".
+- Achievements, not built: `TagA` / `RbTagA` / `RbBunnyTag` for placing fields, `TagC` /
+  `RbTagC` for minutes skated.
+- Snowboarding is no tag game: its slope is an effect tile (effect 97).
+
+### Phase 4: Freeze
+
+On the game it shares with Banzai.
+
+- **Start:** every player has the starting lives and one snowball; the blocks are whole again;
+  anyone on the field who is in no team goes to an exit tile.
+- **Throw:** a click on the tile the player stands on or one beside it. After the fuse the blast
+  runs one tile each way in four directions, further with boosts, 100 ms a tile.
+- **Hit:** a life lost, frozen for a time, snowballs and range lost. The thrower gains points for
+  an enemy and loses them for a teammate or themselves.
+- **Blocks:** broken for points, and sometimes leave a power-up: range, snowball, diagonal, mega,
+  life, shield. Walking on it takes it.
+- **Out of lives:** to an exit tile and out of the team.
+- **Effects:** team 40 to 43, shielded 49 to 52, frozen 12.
+- **Unlike Arcturus:** a whole block and the field's edge stop the blast, the frozen and shield
+  effects show (there an effect is dropped for anyone in a game), and the game ends when one
+  Freeze team is left of several, unless someone still plays Banzai on the same game. A game
+  one Freeze team started alone runs until its counter ends it.
+- **Held:** a game its counter holds takes no throw, and the snowballs that lie, the thaws and
+  the shields wait with it.
+- **Lives** go to the room with `GamePlayerValueMessage` (the avatar's room index, the lives).
+
+`RoomFreezeSystem` plays it; the furni are `freeze_tile` (`es_tile`), `freeze_block` (`es_box`)
+and `freeze_exit` (`es_exit`). Every number is a `Freeze...` option on `RoomConfig`
+(`Turbo:Rooms`). The defaults are remembered from Arcturus's settings, not read from one of its
+databases; `es_tile`'s furni data ("...:10,-5:100:3") suggests 5 points lost for a teammate,
+where the default here is 10.
+
+| Option | Default |
+|---|---|
+| Starting lives / most lives | 3 / 3 |
+| Starting snowballs / most snowballs | 1 / 5 |
+| Most extra blast range | 5 tiles |
+| Fuse | 2 s |
+| Time frozen | 5 s |
+| Snowballs and range lost on a hit | all |
+| Shield | 10 s, does not stack |
+| Chance a block leaves a power-up | 33% |
+| Points for freezing an enemy (lost for a teammate or yourself) | 10 |
+| Points for breaking a block | 1 |
+| Points for taking a power-up | 3 |
+
+### Achievements
+
+All inferences from the badge texts and Arcturus Morningstar, with no official capture
+(`docs/achievement-coverage.csv` has each row).
+
+| Record | Counts |
+|---|---|
+| `FreezePlayer`, `FreezeWinner` | as Banzai's: seconds played, and the winners' points; a player out of lives still played |
+| `EsA` | an enemy frozen, for the thrower (Arcturus gives it to the frozen player) |
+| `FreezePowerUp` | a power-up taken |
+| `FootballGoalScored`, `FootballGoalScoredInRoom` | a goal, for the kicker and for the room's owner |
+| `TagB` | a tag taken on the ice (Arcturus never feeds it) |
+| `TagC`, `RbTagC` | whole minutes of each stay on the ice or the rink |
+| `TagA`, `RbTagA`, `RbBunnyTag` | the most field furni of the game a room of the owner's held when one was put down |
+
+Not fed: `BattleBallQuestCompleted` and `FreezeQuestCompleted` (quests), and the Snow War,
+snowboard and skateboard records, which belong to games that are not built.
+
+### Phase 5: wired
+
+No new boxes: the client has none the server lacks. Each rule gets a test for both games.
+
+| Rule | Banzai | Freeze |
+|---|---|---|
+| A score in the game fires Score Achieved | locking a tile | freezing an enemy, breaking a block |
+| It moves `@team.score` and the team conditions | yes | yes, the points lost for a teammate too |
+| Game Starts and Game Ends follow the owning counter | yes | yes |
+| A paused game scores nothing and fires nothing | stepping on a tile | throwing a snowball |
+| A point from either game shows on both games' scoreboards | one test, both games in one room | |
+
+The Banzai column is written in phase 0.

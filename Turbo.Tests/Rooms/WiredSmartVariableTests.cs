@@ -7,7 +7,7 @@ using Turbo.Primitives.Rooms.Wired.Variable;
 using Turbo.Primitives.WiredTrading;
 using Turbo.Primitives.WiredTrading.Snapshots;
 using Turbo.Rooms.Object.Logic.Furniture.Floor;
-using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Counters;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Counters;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.WiredTrading;
 using Turbo.Rooms.Wired.Variables;
 using Turbo.Rooms.Wired.Variables.Furniture.Smart;

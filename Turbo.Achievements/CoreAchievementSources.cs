@@ -41,6 +41,8 @@ public static class CoreAchievementSources
         new(AchievementSources.CRACKABLE_CRACKED, 1, AchievementReducer.Counter),
         new(AchievementSources.BATTLEBALL_TILE_LOCKED, 1, AchievementReducer.Counter),
         new(AchievementSources.ROOM_GAME_POINTS, 1, AchievementReducer.Counter),
+        new(AchievementSources.ROOM_GAME_ACTION, 1, AchievementReducer.Counter),
+        new(AchievementSources.ROOM_GAME_FURNI, 1, AchievementReducer.Maximum),
         // Nothing records it, so any reducer may be chosen until the definition is pointed at a
         // source something does.
         new(

@@ -552,13 +552,23 @@ out of pulling it apart; they hold for any system that grows the same way.
     `canReadWired` themselves.
 - **What wired drives is not wired's.** Teams, scores and the running game are
   `RoomGameSystem` (`GameTeamType`, `GameStartedEvent`, `GameEndedEvent`,
-  `GameScoreChangedEvent`, `GameTeamChangedEvent`): a counter furni starts a game, wired boxes
+  `GameScoreChangedEvent`, `GameTeamChangedEvent`; the tag games' `TagHandedEvent` is no part of it and fires no wired): a counter furni starts a game, wired boxes
   join teams and give points, wired triggers listen, and banzai or freeze furni will use the
   same system. Joining or leaving a team is also what tells the client it is playing
   (`YouArePlayingGame`), so that is sent from the game system and nowhere else; the variable fx
   system learns of team changes from the event, not from whoever moved the player. Frozen is
   avatar state (`IRoomAvatar.SetFrozen(isFrozen, thawsOnTeleport)`), not a set kept by whoever
   froze it; that set was never cleared when the avatar left.
+- **A game-aware counter speaks to the game with its own id.** The counter that started the
+  game last owns it ([Room Games](../room-games.md)), and the game system decides what that
+  means: `StartGameAsync(clockId)` takes the game over, and `PauseGame(clockId)`,
+  `ResumeGame(clockId)` and `EndGameAsync(clockId)` do nothing for a counter that is not the
+  owner. A counter never asks
+  `IsGameRunning` to decide whether its stop ends the game, and never ends it with the ownerless
+  `EndGameAsync(ct)`, which is for a game no counter started (a plugin's arena). Every counter
+  used to end the game it had not started, a use of a running one ended it where Habbo holds
+  it, and a game's end held every counter in the room. Game furni play only while
+  `IsGameInPlay`: a held game is still running (the gates stay shut), and takes no step.
 - **A wired action asks the owning module; it does not redo the module's work.** A box picks
   the targets and the parameters, then makes one call: `RoomModerationModule.KickPlayerBySystemAsync`
   / `MutePlayerBySystemAsync`, `RoomChatSystem.WhisperToPlayerAsync`,
