@@ -2,7 +2,7 @@ using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
 
-namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Counters;
+namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Counters;
 
 /// <summary>
 /// The counters that count up and run the room's game (wf_game_upcounter1, wf_game_upcounter2,

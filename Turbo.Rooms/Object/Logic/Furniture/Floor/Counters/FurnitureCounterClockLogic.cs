@@ -10,8 +10,9 @@ using Turbo.Primitives.Rooms.Events.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Primitives.Rooms.Wired;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired;
 
-namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Counters;
+namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Counters;
 
 /// <summary>
 /// The counters that count up and run no game (wf_upcounter1, wf_upcounter2), and the base of

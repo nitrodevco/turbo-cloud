@@ -2,7 +2,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Rooms.Enums.Wired;
 
-namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Counters;
+namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired;
 
 /// <summary>
 /// Where a counter is, as the official client's Creator Tools show it (<c>~clock.state</c>):

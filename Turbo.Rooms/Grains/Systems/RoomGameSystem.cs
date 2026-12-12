@@ -20,7 +20,7 @@ using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Highscore;
-using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Counters;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired;
 
 namespace Turbo.Rooms.Grains.Systems;
 

@@ -9,8 +9,9 @@ using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired;
 
-namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Counters;
+namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Counters;
 
 /// <summary>
 /// The game timers (the Battle Banzai, Football and Freeze counters: bb_counter, fball_counter,

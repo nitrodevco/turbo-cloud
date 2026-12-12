@@ -8,8 +8,8 @@ using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Avatars.Player;
 using Turbo.Rooms.Object.Logic.Furniture.Floor;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Counters;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
-using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Counters;
 using Turbo.Tests.Support;
 using Xunit;
 
