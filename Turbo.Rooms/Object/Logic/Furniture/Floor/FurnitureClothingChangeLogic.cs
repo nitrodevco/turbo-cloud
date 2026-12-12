@@ -15,14 +15,16 @@ using Turbo.Primitives.Rooms.Object.Logic;
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 
 /// <summary>
-/// The football gate (<c>fball_gate</c>, the one furni of the client's
-/// <c>furniture_clothing_change</c>): it holds one kit per gender. Whoever may edit furniture
+/// A furni of the client's <c>furniture_clothing_change</c> (the football gate,
+/// <c>fball_gate</c>, is Habbo's one): it holds one kit per gender. A definition gets this logic
+/// from that client logic (<c>FurnitureDrafts.LogicOf</c>). Whoever may edit furniture
 /// here dresses it from the avatar editor, one gender at a time
 /// (<see cref="SetClothingChangeInteraction"/>); the kits live in the legacy data the client
 /// reads (<see cref="ClothingChangeData"/>).
 /// A player who walks into it puts the kit's clothes on over their own look, head and hair left
-/// as they are, and one who already wears a kit takes it off. The parts swapped are the furni
-/// data's <c>customparams</c> ("ca-cc-ch-lg-sh-wa"). The kit is worn in this room only
+/// as they are, and one who already wears a kit takes it off. The parts swapped are the set types
+/// the definition's custom params name (the gate's are "ca-cc-ch-lg-sh-wa"); a definition that
+/// names none dresses nobody. The kit is worn in this room only
 /// (<c>RoomAvatarModule.DressPlayerInRoom</c>) and never saved, so leaving the room or
 /// disconnecting ends it; Arcturus Morningstar saves the kit and puts the old look back on
 /// those events, which leaves a player in the kit when it misses one. Saving a look in the
@@ -35,10 +37,6 @@ public class FurnitureClothingChangeLogic(
 ) : FurnitureFloorLogic(stuffDataFactory, ctx)
 {
     public const string LOGIC_NAME = "clothing_change";
-    public const string CLASSNAME = "fball_gate";
-
-    /// <summary>The set types a kit swaps when the furni data names none.</summary>
-    private static readonly string[] KIT_SET_TYPES = ["ca", "cc", "ch", "lg", "sh", "wa"];
 
     private const char SET_TYPE_SEPARATOR = '-';
 
@@ -68,13 +66,12 @@ public class FurnitureClothingChangeLogic(
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
         );
 
+        if (setTypes is not { Length: > 0 })
+            return;
+
         AvatarModule.DressPlayerInRoom(
             player.PlayerId,
-            FigureString.WithPartsFrom(
-                player.Figure,
-                kit,
-                setTypes is { Length: > 0 } ? setTypes : KIT_SET_TYPES
-            )
+            FigureString.WithPartsFrom(player.Figure, kit, setTypes)
         );
     }
 

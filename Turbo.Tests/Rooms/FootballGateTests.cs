@@ -1,5 +1,7 @@
 using FluentAssertions;
+using Turbo.Gamedata.Furniture;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Interactions;
 using Turbo.Primitives.Messages.Outgoing.Room.Engine;
 using Turbo.Primitives.Players;
@@ -8,6 +10,7 @@ using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Rooms.Grains.Modules;
 using Turbo.Rooms.Object.Avatars.Player;
+using Turbo.Rooms.Object.Logic;
 using Turbo.Rooms.Object.Logic.Furniture.Floor;
 using Turbo.Tests.Support;
 using Xunit;
@@ -38,16 +41,19 @@ public sealed class FootballGateTests
     public FootballGateTests()
     {
         _avatar = _room.Enter(AVATAR, 1, 3, playerId: PLAYER);
-        _gate = _room.AddFloorItem(
-            GATE,
-            3,
-            3,
+        _gate = AddGate(GATE, 3, 3, customParams: "ca-cc-ch-lg-sh-wa");
+    }
+
+    private IRoomFloorItem AddGate(int id, int x, int y, string? customParams) =>
+        _room.AddFloorItem(
+            id,
+            x,
+            y,
             FurnitureClothingChangeLogic.LOGIC_NAME,
-            className: FurnitureClothingChangeLogic.CLASSNAME,
-            customParams: "ca-cc-ch-lg-sh-wa",
+            className: "fball_gate",
+            customParams: customParams,
             createLogic: (factory, ctx) => new FurnitureClothingChangeLogic(factory, ctx)
         );
-    }
 
     [Fact]
     public async Task A_walk_into_the_gate_puts_the_kits_clothes_on_and_the_next_takes_them_off()
@@ -67,6 +73,45 @@ public sealed class FootballGateTests
         _avatar.Figure.Should().Be(OWN);
         RoomSaw().Should().Equal(OWN, KITTED, OWN);
     }
+
+    // The parts a kit swaps are the definition's custom params alone; a list in the logic
+    // dressed a furni that names none as a football gate.
+    [Fact]
+    public async Task The_set_types_come_from_the_definitions_custom_params()
+    {
+        var shirtOnly = AddGate(GATE + 1, 1, 7, customParams: "ch");
+        var unnamed = AddGate(GATE + 2, 1, 5, customParams: null);
+
+        await SaveLookAsync(OWN);
+        await DressGateAsync(shirtOnly, AvatarGenderType.Male, KIT);
+        await DressGateAsync(unnamed, AvatarGenderType.Male, KIT);
+
+        await WalkToAsync(1, 5);
+
+        _avatar.Figure.Should().Be(OWN, "a definition that names no set types swaps none");
+        RoomSaw().Should().Equal(OWN);
+
+        await WalkToAsync(1, 7);
+
+        _avatar.Figure.Should().Be("hr-100-61.hd-180-1.lg-270-62.cc-260-62.ch-3030-92");
+    }
+
+    // The client's furniture_clothing_change names the logic, whatever the furni is called.
+    [Fact]
+    public void A_furni_of_the_clients_clothing_change_logic_gets_this_logic() =>
+        FurnitureDrafts
+            .LogicOf(
+                ProductType.Floor,
+                "my_changing_booth",
+                "furniture_clothing_change",
+                clientCategory: null,
+                RoomObjectLogics
+                    .In(typeof(FurnitureClothingChangeLogic).Assembly)
+                    .Select(x => x.Key)
+                    .ToHashSet(StringComparer.Ordinal)
+            )
+            .Should()
+            .Be(FurnitureClothingChangeLogic.LOGIC_NAME);
 
     [Fact]
     public async Task A_gate_with_no_kit_for_the_players_gender_changes_nothing()
@@ -104,7 +149,14 @@ public sealed class FootballGateTests
         [.. _room.Harness.Fakes.SentToRoom<UserChangeMessageComposer>().Select(x => x.Figure)];
 
     private Task DressGateAsync(AvatarGenderType gender, string figure) =>
-        _gate.Logic.OnInteractAsync(
+        DressGateAsync(_gate, gender, figure);
+
+    private static Task DressGateAsync(
+        IRoomFloorItem gate,
+        AvatarGenderType gender,
+        string figure
+    ) =>
+        gate.Logic.OnInteractAsync(
             ActionContext.CreateForSystem(1),
             new SetClothingChangeInteraction { Gender = gender, Figure = figure },
             Ct

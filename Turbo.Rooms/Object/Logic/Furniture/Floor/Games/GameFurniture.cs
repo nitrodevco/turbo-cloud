@@ -15,7 +15,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
 /// <c>_g</c> "2,34", <c>_b</c> "3,35", <c>_y</c> "4,36"; <c>bb_score_r</c> "1" to <c>_y</c> "4").
 /// Football's furni are known the same way: the balls (<c>fball_ball</c>, <c>fball_ball2</c> to
 /// <c>6</c>), the goals (<c>fball_goal_*</c>, "1" to "4") and the scoreboards
-/// (<c>fball_score_*</c>, "1,99" to "4,99") and the gate (<c>fball_gate</c>).
+/// (<c>fball_score_*</c>, "1,99" to "4,99"). The football gate is not here: its logic comes
+/// from its client logic, <c>furniture_clothing_change</c>.
 /// </summary>
 public static class GameFurniture
 {
@@ -58,9 +59,6 @@ public static class GameFurniture
 
         if (TAG_POLES.Contains(className))
             return FurnitureTagPoleLogic.LOGIC_NAME;
-
-        if (className == FurnitureClothingChangeLogic.CLASSNAME)
-            return FurnitureClothingChangeLogic.LOGIC_NAME;
 
         if (IsFootball(className))
             return FurnitureFootballLogic.LOGIC_NAME;

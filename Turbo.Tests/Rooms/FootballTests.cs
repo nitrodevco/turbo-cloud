@@ -253,7 +253,7 @@ public sealed class FootballTests
     [InlineData("fball_goal_g", FurnitureFootballGoalLogic.LOGIC_NAME)]
     [InlineData("fball_score_y", FurnitureFootballScoreLogic.LOGIC_NAME)]
     [InlineData("fball_bench", null)]
-    [InlineData("fball_gate", FurnitureClothingChangeLogic.LOGIC_NAME)]
+    [InlineData("fball_gate", null)]
     public void Football_furni_have_the_logic_of_their_class(string className, string? logic) =>
         GameFurniture.LogicOf(className).Should().Be(logic);
 

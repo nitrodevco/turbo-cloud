@@ -116,8 +116,9 @@ Two Banzai furni take no part in the scoring (`BattleBanzaiSceneryTests`):
   adds, 1 takes away, 3 resets. Arcturus reads 1 and 2 the other way round; the client's own
   names (`inc`, `dec`) are followed.
 - **Gate:** keeps a male and a female kit (the existing `clothing_change` logic, which is the
-  client's `furniture_clothing_change`, a logic only `fball_gate` has). Walking in swaps the
-  parts its furni data names (`ca-cc-ch-lg-sh-wa`; head and hair stay); the next pass takes the
+  client's `furniture_clothing_change`; any furni of that client logic gets it, and Habbo's
+  only one is `fball_gate`). Walking in swaps the parts its definition's custom params name
+  (`ca-cc-ch-lg-sh-wa`; head and hair stay; a definition naming none swaps nothing); the next pass takes the
   kit off. The kit is worn in the room only and never saved, so leaving the room or
   disconnecting ends it with nothing to restore. Arcturus saves the kit and restores the old
   look on those events. The player's own session (me menu) keeps showing their saved look.
