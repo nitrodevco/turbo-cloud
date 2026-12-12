@@ -93,6 +93,11 @@ plugin authors.
   and `avatar.X`/`Y` the tile it leaves. The step set it only after both, so the football read
   -1 at walk-off and was kicked the wrong way; a test of a furni that reads where an avatar is
   going walks the avatar, it does not call the hook.
+  It is -1 when the avatar leaves without a step (a wired teleport, a bot picked up), and
+  `OnWalkOffAsync` still runs: the ball read -1 as the room's corner and was kicked from it.
+- **A state a room timer puts back is put back on pickup and on attach too.** The timer goes
+  with the pickup, and with the room when it unloads; the pet toy stayed stored as "played
+  with". Furni whose state means nothing outside a live room are `RoomActive` instead.
 
 ## Furni that gives, rents or plays something
 - `clothing_change` (a booth that dresses whoever walks in), `rentable_space` and `youtube` (a

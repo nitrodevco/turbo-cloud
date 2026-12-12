@@ -193,6 +193,11 @@ public class FurniturePushableLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
             return;
 
         var next = avatar.NextTileId;
+
+        // Moved off without a step (a wired teleport, a bot picked up): nothing kicks the ball.
+        if (next < 0)
+            return;
+
         var direction = (
             Math.Sign(_ctx.RoomObject.X - MapModule.GetX(next)),
             Math.Sign(_ctx.RoomObject.Y - MapModule.GetY(next))

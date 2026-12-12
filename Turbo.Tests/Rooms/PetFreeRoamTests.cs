@@ -209,6 +209,46 @@ public sealed class PetFreeRoamTests
             .NotBe("1", "the ball rests again after the play");
     }
 
+    // The timer that rests the toy again goes with the room: a toy picked up mid-play, or in a
+    // room that unloaded then, kept showing "played with" wherever it was put down next.
+    [Fact]
+    public async Task A_toy_picked_up_while_played_with_rests_again()
+    {
+        NoDrinkWanted();
+        var toy = _room.AddFloorItem(TOY, 5, 5, "pet_toy", createLogic: (factory, ctx) =>
+            new FurniturePetToyLogic(factory, ctx)
+        );
+        await PlaceFreeAsync();
+
+        await DecideAsync(new ScriptedRandom(step: 1));
+        await SetOffAsync();
+        await WalkAsync();
+        await DecideAsync(new ScriptedRandom(step: 1, chance: 99));
+
+        toy.Logic.StuffData.GetLegacyString().Should().Be("1");
+
+        await toy.Logic.OnPickupAsync(ActionContext.CreateForSystem(1), Ct);
+
+        toy.Logic.StuffData.GetLegacyString().Should().NotBe("1");
+        toy.ExtraData.GetJsonString().Should().NotContain("\"Data\":\"1\"");
+    }
+
+    [Fact]
+    public async Task A_toy_stored_as_played_with_rests_when_its_room_loads()
+    {
+        var toy = _room.AddFloorItem(TOY, 5, 5, "pet_toy", createLogic: (factory, ctx) =>
+            new FurniturePetToyLogic(factory, ctx)
+        );
+        await ((FurniturePetToyLogic)toy.Logic).SetLegacyDataAsync("1");
+
+        toy.ExtraData.GetJsonString().Should().Contain("\"Data\":\"1\"");
+
+        await toy.Logic.OnAttachAsync(Ct);
+
+        toy.Logic.StuffData.GetLegacyString().Should().NotBe("1");
+        toy.ExtraData.GetJsonString().Should().NotContain("\"Data\":\"1\"");
+    }
+
     [Fact]
     public async Task A_horse_drinks_from_a_trough_it_cannot_stand_on_from_the_side_facing_it()
     {

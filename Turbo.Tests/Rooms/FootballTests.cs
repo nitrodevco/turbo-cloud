@@ -9,6 +9,7 @@ using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
+using Turbo.Rooms.Grains.Modules;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Avatars.Player;
 using Turbo.Rooms.Object.Logic;
@@ -154,6 +155,24 @@ public sealed class FootballTests
         await RunAsync(3_000);
 
         (avatar.X, Ball.X, Ball.Y).Should().Be((4, 11, 3), "six tiles east of 5");
+    }
+
+    // Moved off the ball without a step (a wired teleport, a bot picked up) there is no tile
+    // the avatar steps to; the ball read "no tile" as the room's corner and was kicked away
+    // from it.
+    [Fact]
+    public async Task A_player_moved_off_the_ball_without_a_step_leaves_it_where_it_is()
+    {
+        var avatar = _room.Enter(PLAYER, 5, 3);
+        AddBall(5, 3);
+        var map = _room.Harness.Module<RoomMapModule>();
+
+        await _room
+            .Harness.Module<RoomAvatarModule>()
+            .RelocateAvatarAsync(avatar, map.ToIdx(2, 7), Ct);
+        await RunAsync(3_000);
+
+        (avatar.X, avatar.Y, Ball.X, Ball.Y).Should().Be((2, 7, 5, 3));
     }
 
     // Seven rolls in ten stop at an avatar in the way (Arcturus's 70%); the rest go on.
