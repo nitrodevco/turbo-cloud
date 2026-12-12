@@ -363,6 +363,10 @@ public sealed class CorePermissionNodeSource : IPermissionNodeSource
             "Speak with staff chat bubbles.",
             SecurityLevelType.Employee
         ),
+        new(
+            PermissionNodes.Chat.FLOOD_BYPASS,
+            "Chat and run commands without the room's flood limit."
+        ),
         new(PermissionNodes.Role.AMBASSADOR, "Be an ambassador."),
         new(PermissionNodes.Permissions.MANAGE, "Edit groups and other players' permissions."),
         new(

@@ -411,7 +411,7 @@ commands.
 #### Where it runs in the chat pipeline
 
 1. truncate;
-2. mute checks (decision 3), then the flood check. A command counts against the flood window, but one over the limit is dropped rather than muting chat (decision 4);
+2. mute checks (decision 3), then the flood check. A command counts against the flood window, but one over the limit is dropped rather than muting chat (decision 4). A holder of `chat.flood.bypass` is never counted;
 3. **if the line is said or shouted, and its first word is `:` and a registered name the executor
    may use here, bind and run the command on the unfiltered text, and stop** (decisions 1 and 2). A known command the executor may not use here is swallowed with a refusal whisper (decision 5);
 4. otherwise as today: filter, style, `PlayerChatEvent`, broadcast and the rest.

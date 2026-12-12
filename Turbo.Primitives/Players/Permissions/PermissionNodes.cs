@@ -183,6 +183,12 @@ public static class PermissionNodes
         public const string SPEAK = "chat.speak";
         public const string FURNI_CHOOSER = "chat.furni_chooser";
         public const string STYLE_STAFF = "chat.style.staff";
+
+        /// <summary>
+        /// Speak and run commands as fast as one likes: the room's flood limit neither mutes
+        /// the holder's chat nor drops their commands.
+        /// </summary>
+        public const string FLOOD_BYPASS = "chat.flood.bypass";
     }
 
     /// <summary>

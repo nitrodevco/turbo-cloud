@@ -1,6 +1,7 @@
 using FluentAssertions;
 using Turbo.Primitives.Commands;
 using Turbo.Primitives.Commands.Events;
+using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Rooms.Enums;
 using Xunit;
 
@@ -299,5 +300,24 @@ public class ChatCommandTests
 
         _room.SaidToRoom().Should().HaveCount(limit);
         _room.FloodNoticesTo(2).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task AHolderOfTheFloodBypass_IsNeitherMutedNorHasCommandsDropped()
+    {
+        Install(_probe);
+        _room.AddPlayer(2, "command.probe", PermissionNodes.Chat.FLOOD_BYPASS);
+        var limit = _room.FloodLimit;
+
+        for (var i = 0; i < limit + 3; i++)
+            await _room.SayAsync(2, "hello");
+
+        for (var i = 0; i < limit + 3; i++)
+            await _room.SayAsync(2, ":probe");
+
+        _room.SaidToRoom().Should().HaveCount(limit + 3);
+        _probe.Texts.Should().HaveCount(limit + 3);
+        _room.WhispersTo(2).Should().NotContain(CommandReplyKeys.Defaults[CommandReplyKeys.FLOOD]);
+        _room.FloodNoticesTo(2).Should().BeEmpty();
     }
 }
