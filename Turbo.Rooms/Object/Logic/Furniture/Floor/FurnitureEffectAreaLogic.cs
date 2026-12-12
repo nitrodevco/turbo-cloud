@@ -106,7 +106,7 @@ public class FurnitureEffectAreaLogic(IStuffDataFactory stuffDataFactory, IRoomF
 
         return AvatarModule.Avatars.Where(avatar =>
         {
-            var (x, y) = MapModule.GetTileXY(TileOf(avatar));
+            var (x, y) = MapModule.GetTileXY(MapModule.TileOf(avatar));
 
             return footprint.DistanceTo(x, y) == 0;
         });
@@ -122,7 +122,7 @@ public class FurnitureEffectAreaLogic(IStuffDataFactory stuffDataFactory, IRoomF
                 _effectId is not > 0
                 || !AvatarModule.TryGetAvatar(objectId, out var avatar)
                 || avatar.EffectId != _effectId
-                || GivesSameEffect(TileOf(avatar))
+                || GivesSameEffect(MapModule.TileOf(avatar))
             )
                 continue;
 
@@ -136,8 +136,4 @@ public class FurnitureEffectAreaLogic(IStuffDataFactory stuffDataFactory, IRoomF
         MapModule.TryGetHighestFloorItem(tileIdx, out var item)
         && item.Logic is FurnitureEffectAreaLogic area
         && area._effectId == _effectId;
-
-    // Mid-step an avatar is already on the tile it steps onto, though its position is not.
-    private int TileOf(IRoomAvatar avatar) =>
-        avatar.NextTileId >= 0 ? avatar.NextTileId : MapModule.ToIdx(avatar.X, avatar.Y);
 }

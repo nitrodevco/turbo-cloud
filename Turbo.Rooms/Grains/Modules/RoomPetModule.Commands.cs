@@ -62,7 +62,7 @@ public sealed partial class RoomPetModule
 
     private ImmutableArray<PetCommandType> AllCommandsFor(IRoomPet pet) =>
         [
-            .. Config
+            .. PetConfig
                 .CommandUnlockLevels.Keys.Where(x =>
                     x != PetCommandType.Breed || PetTypes.CanNestBreed(pet.TypeId)
                 )
@@ -73,7 +73,7 @@ public sealed partial class RoomPetModule
         [.. AllCommandsFor(pet).Where(x => IsCommandEnabled(pet, x))];
 
     internal bool IsCommandEnabled(IRoomPet pet, PetCommandType command) =>
-        Config.CommandUnlockLevels.TryGetValue(command, out var level) && pet.Level >= level;
+        PetConfig.CommandUnlockLevels.TryGetValue(command, out var level) && pet.Level >= level;
 
     /// <summary>
     /// Chat of the form "&lt;pet name&gt; &lt;command word&gt;" addressed to one of the speaker's
@@ -113,7 +113,7 @@ public sealed partial class RoomPetModule
 
         var word = text[(name.Length + 1)..].Trim();
 
-        foreach (var (candidate, words) in Config.CommandWords)
+        foreach (var (candidate, words) in PetConfig.CommandWords)
         {
             if (words.Any(x => string.Equals(x, word, StringComparison.OrdinalIgnoreCase)))
             {
@@ -140,7 +140,10 @@ public sealed partial class RoomPetModule
         if (pet.IsMonsterplant || pet.IsRiding)
             return false;
 
-        if (pet.Energy < Config.CommandEnergyCost || pet.Nutrition < Config.CommandNutritionCost)
+        if (
+            pet.Energy < PetConfig.CommandEnergyCost
+            || pet.Nutrition < PetConfig.CommandNutritionCost
+        )
         {
             Logger.LogDebug(
                 "Pet {PetId} in room {RoomId} is too tired for {Command}",
@@ -186,10 +189,10 @@ public sealed partial class RoomPetModule
                     await WalkNextToAsync(pet, owner, ct);
                 break;
             case PetCommandType.Beg:
-                SetTimedStatus(pet, AvatarStatusType.Beg, Config.ActionDurationMs);
+                SetTimedStatus(pet, AvatarStatusType.Beg, PetConfig.ActionDurationMs);
                 break;
             case PetCommandType.PlayDead:
-                SetTimedStatus(pet, AvatarStatusType.Dead, Config.ActionDurationMs);
+                SetTimedStatus(pet, AvatarStatusType.Dead, PetConfig.ActionDurationMs);
                 break;
             case PetCommandType.Stay:
                 pet.Sit(false);
@@ -213,7 +216,7 @@ public sealed partial class RoomPetModule
                 pet.Lay(false);
                 break;
             case PetCommandType.Jump:
-                SetTimedStatus(pet, AvatarStatusType.Jump, Config.ActionDurationMs);
+                SetTimedStatus(pet, AvatarStatusType.Jump, PetConfig.ActionDurationMs);
                 break;
             case PetCommandType.Speak:
                 await SpeakAsync(pet, ct);
@@ -223,7 +226,7 @@ public sealed partial class RoomPetModule
                 // with no toy to go to it plays where it stands. It played on the spot even
                 // beside a ball, looking wherever it had looked before.
                 if (!await WalkToSupplyAsync(pet, PetSupplyType.Toy, ct))
-                    SetTimedStatus(pet, AvatarStatusType.Play, Config.ActionDurationMs);
+                    SetTimedStatus(pet, AvatarStatusType.Play, PetConfig.ActionDurationMs);
                 break;
             case PetCommandType.Silent:
                 pet.IsSilenced = true;
@@ -237,7 +240,7 @@ public sealed partial class RoomPetModule
                     return false;
                 break;
             case PetCommandType.PlayFootball:
-                SetTimedStatus(pet, AvatarStatusType.Kick, Config.ActionDurationMs);
+                SetTimedStatus(pet, AvatarStatusType.Kick, PetConfig.ActionDurationMs);
                 break;
             case PetCommandType.Breed:
                 if (!await GoToBreedingNestAsync(ctx, pet, ct))
@@ -247,11 +250,11 @@ public sealed partial class RoomPetModule
                 return false;
         }
 
-        pet.SetEnergy(pet.Energy - Config.CommandEnergyCost);
-        pet.SetNutrition(pet.Nutrition - Config.CommandNutritionCost);
+        pet.SetEnergy(pet.Energy - PetConfig.CommandEnergyCost);
+        pet.SetNutrition(pet.Nutrition - PetConfig.CommandNutritionCost);
         pet.MarkDirty();
 
-        await AddExperienceAsync(pet, Config.CommandExperience, ct);
+        await AddExperienceAsync(pet, PetConfig.CommandExperience, ct);
 
         return true;
     }
@@ -289,7 +292,7 @@ public sealed partial class RoomPetModule
         var line = lines[NextRandom(0, lines.Length)];
 
         pet.AddStatus(AvatarStatusType.Gesture, AvatarStatusType.Speak.ToLegacyString());
-        pet.ActionExpiresAtMs = NowMs() + Config.SpeakDurationMs;
+        pet.ActionExpiresAtMs = NowMs() + PetConfig.SpeakDurationMs;
 
         await ChatSystem.SayAsAvatarAsync(pet, line, new AvatarSpeech(), ct);
     }
@@ -301,7 +304,7 @@ public sealed partial class RoomPetModule
     /// </summary>
     internal async Task SayVocalAsync(IRoomPet pet, string vocal, CancellationToken ct)
     {
-        if (pet.IsSilenced || !Chance(Config.VocalChancePercent))
+        if (pet.IsSilenced || !Chance(PetConfig.VocalChancePercent))
             return;
 
         var prefix = $"pet.vocals.{pet.TypeId}.{vocal}.";

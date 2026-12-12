@@ -77,7 +77,7 @@ public class WiredActionGiveReward(
         var unknown = ParseRewards(update.StringParam)
             .Where(x =>
                 x.Type == WiredRewardType.Product
-                && _roomGrain._definitionProvider.TryGetDefinitionByName(x.Code) is null
+                && DefinitionProvider.TryGetDefinitionByName(x.Code) is null
             )
             .Select(x => x.Code)
             .Distinct()
@@ -258,9 +258,7 @@ public class WiredActionGiveReward(
                         : WiredRewardResultType.RewardAlreadyReceived;
                 case WiredRewardType.Product:
                 {
-                    var definition = _roomGrain._definitionProvider.TryGetDefinitionByName(
-                        reward.Code
-                    );
+                    var definition = DefinitionProvider.TryGetDefinitionByName(reward.Code);
 
                     if (definition is null)
                         return WiredRewardResultType.RewardNotFound;

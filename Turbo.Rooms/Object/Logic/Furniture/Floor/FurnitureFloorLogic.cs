@@ -34,16 +34,8 @@ public class FurnitureFloorLogic(IStuffDataFactory stuffDataFactory, IRoomFloorI
 
     public override bool CanRoll() => true;
 
-    public virtual Altitude GetPostureOffset()
-    {
-        if (CanSit())
-            return GetStackHeight();
-
-        if (CanLay())
-            return GetStackHeight();
-
-        return Altitude.Zero;
-    }
+    public virtual Altitude GetPostureOffset() =>
+        CanSit() || CanLay() ? GetStackHeight() : Altitude.Zero;
 
     public override Altitude GetStackHeight() => _ctx.Definition.StackHeight;
 

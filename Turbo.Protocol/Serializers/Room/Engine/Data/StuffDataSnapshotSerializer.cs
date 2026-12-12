@@ -17,8 +17,8 @@ internal class StuffDataSnapshotSerializer
             case HighscoreStuffSnapshot highscore:
                 packet
                     .WriteString(highscore.Data)
-                    .WriteInteger(highscore.ScoreType)
-                    .WriteInteger(highscore.ClearType)
+                    .WriteInteger((int)highscore.ScoreType)
+                    .WriteInteger((int)highscore.ClearType)
                     .WriteInteger(highscore.Entries.Length);
 
                 foreach (var entry in highscore.Entries)

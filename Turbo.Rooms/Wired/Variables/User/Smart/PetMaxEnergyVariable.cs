@@ -9,6 +9,5 @@ public sealed class PetMaxEnergyVariable(RoomGrain roomGrain) : PetStatSmartVari
 {
     protected override string VariableName => "~pet.max_energy";
 
-    protected override WiredVariableValue GetValueForAvatar(IRoomPet pet) =>
-        _roomGrain._petConfig.MaxEnergy;
+    protected override WiredVariableValue GetValueForAvatar(IRoomPet pet) => PetConfig.MaxEnergy;
 }

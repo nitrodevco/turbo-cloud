@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
@@ -36,7 +37,6 @@ public class FurnitureCounterClockLogic(
 {
     public const string LOGIC_NAME = "up_counter";
 
-    private const int USE_RESET = 2;
     private const string RUNNING_SECTION = "clockRunning";
 
     private int _halfSeconds;
@@ -67,8 +67,6 @@ public class FurnitureCounterClockLogic(
     public int HalfSeconds => _halfSeconds;
 
     public override FurnitureUsageType GetUsagePolicy() => FurnitureUsageType.Controller;
-
-    public override bool CanToggle() => false;
 
     public override Task OnAttachAsync(CancellationToken ct)
     {
@@ -102,7 +100,7 @@ public class FurnitureCounterClockLogic(
 
         switch (param)
         {
-            case USE_RESET:
+            case CounterClockUses.RESET:
                 await ControlAsync(WiredClockControlType.Reset, ct);
                 break;
             default:

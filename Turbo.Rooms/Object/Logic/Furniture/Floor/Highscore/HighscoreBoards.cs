@@ -2,55 +2,49 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.StuffData;
 
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Highscore;
 
 /// <summary>
-/// The wired highscore boards and how a game's result is written to one. The kinds and their
-/// numbers are Flash's <c>HighScoreDisplayWidget</c>: score type 0 best teams (one row per team,
-/// its best score), 1 most wins, 2 best scores (a new row every game), 3 fastest and 4 longest
-/// time; clear type 0 all time, 1 daily, 2 weekly, 3 monthly. Sulake's furni data names them
-/// <c>highscore_&lt;kind&gt;*&lt;clear type + 1&gt;</c>.
+/// The wired highscore boards and how a game's result is written to one. The kinds are
+/// <see cref="HighscoreScoreType"/> and the periods <see cref="HighscoreClearType"/>; Sulake's
+/// furni data names a board <c>highscore_&lt;kind&gt;*&lt;clear type + 1&gt;</c>.
 /// </summary>
 public static class HighscoreBoards
 {
     public const string LOGIC_NAME = "highscore";
 
-    public const int PER_TEAM = 0;
-    public const int MOST_WINS = 1;
-    public const int CLASSIC = 2;
-    public const int FASTEST_TIME = 3;
-    public const int LONGEST_TIME = 4;
-
-    public const int CLEAR_NEVER = 0;
-    public const int CLEAR_DAILY = 1;
-    public const int CLEAR_WEEKLY = 2;
-    public const int CLEAR_MONTHLY = 3;
-
     /// <summary>The rows a board keeps.</summary>
     public const int MAX_ENTRIES = 50;
 
-    private static readonly Dictionary<string, int> SCORE_TYPE_BY_KIND = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, HighscoreScoreType> SCORE_TYPE_BY_KIND = new(
+        StringComparer.Ordinal
+    )
     {
-        ["highscore_perteam"] = PER_TEAM,
-        ["highscore_mostwin"] = MOST_WINS,
-        ["highscore_classic"] = CLASSIC,
-        ["highscore_fastesttime"] = FASTEST_TIME,
-        ["highscore_longesttime"] = LONGEST_TIME,
+        ["highscore_perteam"] = HighscoreScoreType.PerTeam,
+        ["highscore_mostwin"] = HighscoreScoreType.MostWins,
+        ["highscore_classic"] = HighscoreScoreType.Classic,
+        ["highscore_fastesttime"] = HighscoreScoreType.FastestTime,
+        ["highscore_longesttime"] = HighscoreScoreType.LongestTime,
     };
 
     /// <summary>The kind and clear type a classname names, such as <c>highscore_perteam*2</c>.</summary>
-    public static bool TryParse(string classname, out int scoreType, out int clearType)
+    public static bool TryParse(
+        string classname,
+        out HighscoreScoreType scoreType,
+        out HighscoreClearType clearType
+    )
     {
-        clearType = CLEAR_NEVER;
+        clearType = HighscoreClearType.Never;
 
         var star = classname.IndexOf('*');
         var kind = star < 0 ? classname : classname[..star];
 
         if (!SCORE_TYPE_BY_KIND.TryGetValue(kind, out scoreType))
         {
-            scoreType = -1;
+            scoreType = HighscoreScoreType.None;
 
             return false;
         }
@@ -64,21 +58,27 @@ public static class HighscoreBoards
                 out var variant
             )
         )
-            clearType = Math.Clamp(variant - 1, CLEAR_NEVER, CLEAR_MONTHLY);
+            clearType = (HighscoreClearType)
+                Math.Clamp(
+                    variant - 1,
+                    (int)HighscoreClearType.Never,
+                    (int)HighscoreClearType.Monthly
+                );
 
         return true;
     }
 
     /// <summary>When the period a board of this clear type is in at <paramref name="now"/> began.</summary>
-    public static long PeriodStart(int clearType, DateTimeOffset now)
+    public static long PeriodStart(HighscoreClearType clearType, DateTimeOffset now)
     {
         var day = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
 
         return clearType switch
         {
-            CLEAR_DAILY => day.ToUnixTimeSeconds(),
-            CLEAR_WEEKLY => day.AddDays(-(((int)day.DayOfWeek + 6) % 7)).ToUnixTimeSeconds(),
-            CLEAR_MONTHLY => new DateTimeOffset(
+            HighscoreClearType.Daily => day.ToUnixTimeSeconds(),
+            HighscoreClearType.Weekly => day.AddDays(-(((int)day.DayOfWeek + 6) % 7))
+                .ToUnixTimeSeconds(),
+            HighscoreClearType.Monthly => new DateTimeOffset(
                 day.Year,
                 day.Month,
                 1,
@@ -97,7 +97,7 @@ public static class HighscoreBoards
     /// players, so the same players on another team colour share it.
     /// </summary>
     public static List<HighscoreEntry> Record(
-        int scoreType,
+        HighscoreScoreType scoreType,
         IReadOnlyList<HighscoreEntry> rows,
         IReadOnlyList<(int Score, IReadOnlyList<string> Users)> teams,
         int seconds
@@ -117,7 +117,7 @@ public static class HighscoreBoards
 
         switch (scoreType)
         {
-            case PER_TEAM:
+            case HighscoreScoreType.PerTeam:
                 foreach (var (score, users) in played.Where(team => team.Score > 0))
                 {
                     if (Find(result, users) is { } row)
@@ -127,7 +127,7 @@ public static class HighscoreBoards
                 }
 
                 break;
-            case MOST_WINS:
+            case HighscoreScoreType.MostWins:
                 foreach (var (_, users) in winners)
                 {
                     if (Find(result, users) is { } row)
@@ -137,18 +137,18 @@ public static class HighscoreBoards
                 }
 
                 break;
-            case CLASSIC:
+            case HighscoreScoreType.Classic:
                 foreach (var (score, users) in played.Where(team => team.Score > 0))
                     result.Add(new HighscoreEntry { Score = score, Users = users });
 
                 break;
-            case FASTEST_TIME:
-            case LONGEST_TIME:
+            case HighscoreScoreType.FastestTime:
+            case HighscoreScoreType.LongestTime:
                 foreach (var (_, users) in winners)
                 {
                     if (Find(result, users) is not { } row)
                         result.Add(new HighscoreEntry { Score = seconds, Users = users });
-                    else if (scoreType == FASTEST_TIME)
+                    else if (scoreType == HighscoreScoreType.FastestTime)
                         row.Score = Math.Min(row.Score, seconds);
                     else
                         row.Score = Math.Max(row.Score, seconds);
@@ -158,7 +158,7 @@ public static class HighscoreBoards
         }
 
         var ordered =
-            scoreType == FASTEST_TIME
+            scoreType == HighscoreScoreType.FastestTime
                 ? result.OrderBy(row => row.Score)
                 : result.OrderByDescending(row => row.Score);
 

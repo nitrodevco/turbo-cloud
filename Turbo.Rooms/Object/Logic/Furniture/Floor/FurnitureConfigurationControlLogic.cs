@@ -2,6 +2,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Messages.Outgoing.Room.Session;
 using Turbo.Primitives.Rooms.Enums;
@@ -23,9 +24,7 @@ public abstract class FurnitureConfigurationControlLogic(
     IRoomFloorItemContext ctx
 ) : FurnitureFloorLogic(stuffDataFactory, ctx)
 {
-    private const int ON = 1;
-
-    public bool IsOn => GetState() == ON;
+    public bool IsOn => GetState() == SwitchStates.ON;
 
     public override FurnitureUsageType GetUsagePolicy() => FurnitureUsageType.Controller;
 

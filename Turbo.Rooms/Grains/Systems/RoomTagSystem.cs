@@ -349,8 +349,7 @@ public sealed class RoomTagSystem(RoomGrain roomGrain)
     private bool IsOnField(IRoomAvatar avatar, int gameId, RoomObjectId? withoutFieldId)
     {
         // Mid-step an avatar is already on the tile it steps onto, though its position is not.
-        var tileIdx =
-            avatar.NextTileId >= 0 ? avatar.NextTileId : MapModule.ToIdx(avatar.X, avatar.Y);
+        var tileIdx = MapModule.TileOf(avatar);
 
         return MapModule.TryGetHighestFloorItem(tileIdx, out var item)
             && item.ObjectId != withoutFieldId

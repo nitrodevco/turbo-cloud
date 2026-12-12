@@ -270,7 +270,7 @@ public abstract class FurnitureWiredGiveFromChestLogic(
                             }),
                         ],
                     },
-                    RewardText = _roomGrain._wordFilter.Filter(GetStringParam()),
+                    RewardText = WordFilter.Filter(GetStringParam()),
                     OpenByDefault = GetIntParamOrDefault(PARAM_SHOW_POPUP, true),
                 },
             },

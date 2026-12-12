@@ -9,6 +9,5 @@ public sealed class PetMaxHappinessVariable(RoomGrain roomGrain) : PetStatSmartV
 {
     protected override string VariableName => "~pet.max_happiness";
 
-    protected override WiredVariableValue GetValueForAvatar(IRoomPet pet) =>
-        _roomGrain._petConfig.MaxNutrition;
+    protected override WiredVariableValue GetValueForAvatar(IRoomPet pet) => PetConfig.MaxNutrition;
 }

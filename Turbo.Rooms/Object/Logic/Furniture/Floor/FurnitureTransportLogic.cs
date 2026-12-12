@@ -260,13 +260,8 @@ public abstract class FurnitureTransportLogic(
 
         // Told, not awaited: this runs in the room turn. The presence records how they arrive,
         // which names the furni they arrive in.
-        _roomGrain
-            ._grainFactory.ForwardPlayerToRoomAsync(
-                player.PlayerId,
-                roomId,
-                entry,
-                CancellationToken.None
-            )
+        GrainFactory
+            .ForwardPlayerToRoomAsync(player.PlayerId, roomId, entry, CancellationToken.None)
             .LogAndForget(
                 Logger,
                 "send player {PlayerId} on to room {RoomId}",

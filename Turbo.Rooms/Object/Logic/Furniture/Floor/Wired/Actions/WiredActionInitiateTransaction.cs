@@ -82,8 +82,8 @@ public class WiredActionInitiateTransaction(
             new WiredEnumParamRule<TradeRequirementRulesType>(TradeRequirementRulesType.Single),
             new WiredRangeParamRule(
                 1,
-                _roomGrain._wiredChestConfig.MaxTransactionMultiplier,
-                Math.Min(DEFAULT_MULTIPLIER, _roomGrain._wiredChestConfig.MaxTransactionMultiplier)
+                WiredChestConfig.MaxTransactionMultiplier,
+                Math.Min(DEFAULT_MULTIPLIER, WiredChestConfig.MaxTransactionMultiplier)
             ),
             new WiredBoolParamRule(false),
             WiredRules.VariableTarget(WiredVariableTargetType.Context),
@@ -301,6 +301,6 @@ public class WiredActionInitiateTransaction(
                 value = 1;
         }
 
-        return (int)Math.Clamp(value, 1, _roomGrain._wiredChestConfig.MaxTransactionMultiplier);
+        return (int)Math.Clamp(value, 1, WiredChestConfig.MaxTransactionMultiplier);
     }
 }

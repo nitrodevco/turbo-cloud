@@ -2,6 +2,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Interactions;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Furniture.StuffData;
@@ -28,17 +29,6 @@ public class FurnitureAreaHideLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
     : FurnitureFloorLogic(stuffDataFactory, ctx),
         IIndexedValueLogic
 {
-    private const int OFF = 0;
-    private const int ON = 1;
-    private const int STATE_INDEX = 0;
-    private const int ROOT_X_INDEX = 1;
-    private const int ROOT_Y_INDEX = 2;
-    private const int WIDTH_INDEX = 3;
-    private const int LENGTH_INDEX = 4;
-    private const int INVISIBILITY_INDEX = 5;
-    private const int WALL_ITEMS_INDEX = 6;
-    private const int INVERT_INDEX = 7;
-
     // Picked up: it hides nothing any more, though it is still on.
     private bool _detached;
 
@@ -52,7 +42,7 @@ public class FurnitureAreaHideLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
     /// "Make this furniture invisible": the hider itself goes out of sight while an Invisible
     /// Furni Controller is on, whether it is on or off.
     /// </summary>
-    public bool IsInvisible => ValueAt(INVISIBILITY_INDEX) == 1;
+    public bool IsInvisible => ValueAt(AreaHideValues.INVISIBILITY) == 1;
 
     /// <summary>Changes one int data value, as a smart variable write does, and announces it.</summary>
     public async Task SetValueAtAsync(int index, int value)
@@ -60,7 +50,7 @@ public class FurnitureAreaHideLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
         if (StuffData is not INumberStuffData numbers)
             return;
 
-        var values = Enumerable.Range(0, INVERT_INDEX + 1).Select(numbers.ValueAt).ToArray();
+        var values = Values(numbers);
 
         values[index] = value;
 
@@ -83,9 +73,10 @@ public class FurnitureAreaHideLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
             return;
         }
 
-        var values = Enumerable.Range(0, INVERT_INDEX + 1).Select(numbers.ValueAt).ToArray();
+        var values = Values(numbers);
 
-        values[STATE_INDEX] = state == ON ? ON : OFF;
+        values[AreaHideValues.STATE] =
+            state == SwitchStates.ON ? SwitchStates.ON : SwitchStates.OFF;
 
         await ApplyAsync(values, refresh);
     }
@@ -116,19 +107,16 @@ public class FurnitureAreaHideLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
         if (StuffData is not INumberStuffData numbers || !await HasRightsAsync(ctx))
             return;
 
-        var next = numbers.ValueAt(STATE_INDEX) == ON ? OFF : ON;
-
-        await ApplyAsync([
-            next,
-            numbers.ValueAt(ROOT_X_INDEX),
-            numbers.ValueAt(ROOT_Y_INDEX),
-            numbers.ValueAt(WIDTH_INDEX),
-            numbers.ValueAt(LENGTH_INDEX),
-            numbers.ValueAt(INVISIBILITY_INDEX),
-            numbers.ValueAt(WALL_ITEMS_INDEX),
-            numbers.ValueAt(INVERT_INDEX),
-        ]);
+        await SetStateAsync(
+            numbers.ValueAt(AreaHideValues.STATE) == SwitchStates.ON
+                ? SwitchStates.OFF
+                : SwitchStates.ON
+        );
     }
+
+    /// <summary>All of its int data values, in the order the client reads them.</summary>
+    private static int[] Values(INumberStuffData numbers) =>
+        Enumerable.Range(0, AreaHideValues.COUNT).Select(numbers.ValueAt).ToArray();
 
     public override async Task<bool> OnInteractAsync(
         ActionContext ctx,
@@ -157,7 +145,7 @@ public class FurnitureAreaHideLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
             return Reject(ctx, interaction, "area out of range");
 
         await ApplyAsync([
-            numbers.ValueAt(STATE_INDEX),
+            numbers.ValueAt(AreaHideValues.STATE),
             area.RootX,
             area.RootY,
             area.Width,
@@ -216,12 +204,12 @@ public class FurnitureAreaHideLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
             ? new AreaHideDataSnapshot
             {
                 FurniId = _ctx.ObjectId,
-                On = numbers.ValueAt(STATE_INDEX) == ON,
-                RootX = numbers.ValueAt(ROOT_X_INDEX),
-                RootY = numbers.ValueAt(ROOT_Y_INDEX),
-                Width = numbers.ValueAt(WIDTH_INDEX),
-                Length = numbers.ValueAt(LENGTH_INDEX),
-                Invert = numbers.ValueAt(INVERT_INDEX) == 1,
+                On = numbers.ValueAt(AreaHideValues.STATE) == SwitchStates.ON,
+                RootX = numbers.ValueAt(AreaHideValues.ROOT_X),
+                RootY = numbers.ValueAt(AreaHideValues.ROOT_Y),
+                Width = numbers.ValueAt(AreaHideValues.WIDTH),
+                Length = numbers.ValueAt(AreaHideValues.LENGTH),
+                Invert = numbers.ValueAt(AreaHideValues.INVERT) == 1,
             }
             : null;
 
@@ -236,7 +224,7 @@ public class FurnitureAreaHideLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
         if (item.ObjectId == _ctx.ObjectId)
             return false;
 
-        if (item is IRoomWallItem && ValueAt(WALL_ITEMS_INDEX) != 1)
+        if (item is IRoomWallItem && ValueAt(AreaHideValues.WALL_ITEMS) != 1)
             return false;
 
         return HidesTile(item.X, item.Y);

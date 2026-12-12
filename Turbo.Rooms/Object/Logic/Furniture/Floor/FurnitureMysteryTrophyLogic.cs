@@ -46,7 +46,7 @@ public class FurnitureMysteryTrophyLogic(
         if (inscription.Length > maxLength)
             return Reject(ctx, interaction, "inscription length");
 
-        inscription = _roomGrain._wordFilter.FilterAndTruncate(inscription, maxLength);
+        inscription = WordFilter.FilterAndTruncate(inscription, maxLength);
 
         var owner = await GrainFactory.GetPlayerGrain(ctx.PlayerId).GetSummaryAsync(ct);
         var date = UtcNow.UtcDateTime.ToString(

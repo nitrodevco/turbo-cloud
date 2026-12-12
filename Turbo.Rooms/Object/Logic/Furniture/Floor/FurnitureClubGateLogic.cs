@@ -35,8 +35,6 @@ public class FurnitureClubGateLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
     /// <summary>Its classname, which the gamedata import gives a new definition of it as its logic.</summary>
     public const string LOGIC_NAME = "vip_gate";
 
-    private static int CloseDelayMs => (int)GateStates.CLOSE_DELAY.TotalMilliseconds;
-
     protected override StuffPersistanceType _stuffPersistanceType =>
         StuffPersistanceType.RoomActive;
 
@@ -88,7 +86,7 @@ public class FurnitureClubGateLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
 
         // A member steps in: it opens, and shuts once nobody stands in it. That is set now, not
         // only when they step off, since one who leaves the room from it never steps off.
-        TimerSystem.Schedule(_ctx.ObjectId, CloseDelayMs, CloseAsync);
+        TimerSystem.Schedule(_ctx.ObjectId, GateStates.CLOSE_DELAY, CloseAsync);
 
         if (GetState() != GateStates.OPEN)
             await SetStateAsync(GateStates.OPEN);
@@ -99,7 +97,7 @@ public class FurnitureClubGateLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
         await base.OnWalkOffAsync(ctx, ct);
 
         if (GetState() == GateStates.OPEN)
-            TimerSystem.Schedule(_ctx.ObjectId, CloseDelayMs, CloseAsync);
+            TimerSystem.Schedule(_ctx.ObjectId, GateStates.CLOSE_DELAY, CloseAsync);
     }
 
     private async Task CloseAsync(CancellationToken ct)
@@ -107,7 +105,7 @@ public class FurnitureClubGateLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
         // Never on top of someone still in it; try again shortly.
         if (IsStoodOn())
         {
-            TimerSystem.Schedule(_ctx.ObjectId, CloseDelayMs, CloseAsync);
+            TimerSystem.Schedule(_ctx.ObjectId, GateStates.CLOSE_DELAY, CloseAsync);
 
             return;
         }

@@ -66,10 +66,6 @@ public class FurnitureDiceLogic(IStuffDataFactory stuffDataFactory, IRoomFloorIt
         return base.OnPickupAsync(ctx, ct);
     }
 
-    private async Task LandAsync(CancellationToken ct)
-    {
-        var value = Random.Shared.Next(DiceStates.MIN_VALUE, DiceStates.MAX_VALUE + 1);
-
-        await SetStateAsync(value);
-    }
+    private Task LandAsync(CancellationToken ct) =>
+        SetStateAsync(Random.Shared.Next(DiceStates.MIN_VALUE, DiceStates.MAX_VALUE + 1));
 }

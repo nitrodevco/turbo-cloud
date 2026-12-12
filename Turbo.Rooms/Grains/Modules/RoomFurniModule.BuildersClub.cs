@@ -226,8 +226,7 @@ public sealed partial class RoomFurniModule
 
         if (
             product is null
-            || _roomGrain._definitionProvider.TryGetDefinition(product.FurniDefinitionId)
-                is not { } definition
+            || DefinitionProvider.TryGetDefinition(product.FurniDefinitionId) is not { } definition
         )
             return Refuse(ctx, offerId, $"it lends no {productType} furni");
 

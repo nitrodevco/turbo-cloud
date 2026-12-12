@@ -565,7 +565,7 @@ public sealed partial class RoomActionModule(RoomGrain roomGrain) : RoomGrainCom
             return false;
         }
 
-        text = _roomGrain._wordFilter.FilterAndTruncate(text, config.StickieTextMaxLength);
+        text = WordFilter.FilterAndTruncate(text, config.StickieTextMaxLength);
 
         await item.Logic.SetLegacyDataAsync(StickieColors.Compose(color.ToUpperInvariant(), text));
 

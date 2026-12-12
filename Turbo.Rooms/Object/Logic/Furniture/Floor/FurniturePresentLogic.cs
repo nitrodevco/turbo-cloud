@@ -99,9 +99,7 @@ public class FurniturePresentLogic : FurnitureFloorLogic
 
         try
         {
-            await _roomGrain
-                ._grainFactory.GetPlayerBadgeGrain(ctx.PlayerId)
-                .GiveBadgeAsync(badgeCode, ct);
+            await GrainFactory.GetPlayerBadgeGrain(ctx.PlayerId).GiveBadgeAsync(badgeCode, ct);
         }
         catch (Exception ex)
         {
@@ -121,8 +119,8 @@ public class FurniturePresentLogic : FurnitureFloorLogic
     {
         // Released before the wrapping goes: deleting a present that still holds its item would
         // drop the item back to whoever it was first given to, behind this inventory's back.
-        var wrapped = await _roomGrain
-            ._grainFactory.GetInventoryGrain(ctx.PlayerId)
+        var wrapped = await GrainFactory
+            .GetInventoryGrain(ctx.PlayerId)
             .UnwrapPresentAsync(
                 _ctx.ObjectId,
                 MovementCause.New(

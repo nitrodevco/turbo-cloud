@@ -16,7 +16,7 @@ public class FurniturePetFertilizerLogic(
 {
     protected override string? GetRefusal(IRoomPet pet) =>
         !pet.IsMonsterplant ? "not a monsterplant"
-        : pet.CanRevive || pet.Level >= _roomGrain._petConfig.MonsterplantMaxLevel
+        : pet.CanRevive || pet.Level >= PetConfig.MonsterplantMaxLevel
             ? "the plant is dead or fully grown"
         : null;
 

@@ -31,7 +31,7 @@ public class FurniturePetFoodLogic(IStuffDataFactory stuffDataFactory, IRoomFloo
 
     protected override async Task ServeAsync(IRoomPet pet, int left, CancellationToken ct)
     {
-        var config = _roomGrain._petConfig;
+        var config = PetConfig;
 
         // The meal is taken from the food before the pet is fed by it.
         await SetStateAsync(GetState() + 1);

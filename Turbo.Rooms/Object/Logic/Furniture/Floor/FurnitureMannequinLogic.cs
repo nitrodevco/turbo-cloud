@@ -42,9 +42,7 @@ public class FurnitureMannequinLogic(IStuffDataFactory stuffDataFactory, IRoomFl
         if (figure.Length == 0 || gender.Length == 0)
             return;
 
-        var wearer = await _roomGrain
-            ._grainFactory.GetPlayerGrain(ctx.PlayerId)
-            .GetSummaryAsync(ct);
+        var wearer = await GrainFactory.GetPlayerGrain(ctx.PlayerId).GetSummaryAsync(ct);
 
         if (
             !string.Equals(
@@ -81,10 +79,7 @@ public class FurnitureMannequinLogic(IStuffDataFactory stuffDataFactory, IRoomFl
             if (name.Length == 0 || name.Length > RoomConfig.MannequinNameMaxLength)
                 return Reject(ctx, interaction, "name length");
 
-            name = _roomGrain._wordFilter.FilterAndTruncate(
-                name,
-                RoomConfig.MannequinNameMaxLength
-            );
+            name = WordFilter.FilterAndTruncate(name, RoomConfig.MannequinNameMaxLength);
 
             return await SetMapDataAsync(
                 new Dictionary<string, string> { [MannequinData.OUTFIT_NAME] = name }

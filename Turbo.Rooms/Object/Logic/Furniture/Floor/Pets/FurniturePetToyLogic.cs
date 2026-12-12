@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Providers;
+using Turbo.Primitives.Pets;
 using Turbo.Primitives.Pets.Enums;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object.Avatars;
@@ -27,10 +28,10 @@ public class FurniturePetToyLogic(IStuffDataFactory stuffDataFactory, IRoomFloor
 
     protected override async Task ServeAsync(IRoomPet pet, int left, CancellationToken ct)
     {
-        var config = _roomGrain._petConfig;
+        var config = PetConfig;
 
         pet.AddStatus(PlayPosture(config, pet.TypeId), string.Empty);
-        pet.AddStatus(AvatarStatusType.Gesture, "sml");
+        pet.AddStatus(AvatarStatusType.Gesture, PetGestures.SMILE);
         pet.ActionExpiresAtMs = NowMs() + config.ToyPlayDurationMs;
 
         await SetLegacyDataAsync(PLAYED_WITH);

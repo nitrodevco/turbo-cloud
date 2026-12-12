@@ -58,8 +58,8 @@ public class FurnitureExchangeLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
             return false;
 
         // Under the furni's own reference, so the value is paid once whatever retries it.
-        var credited = await _roomGrain
-            ._grainFactory.GetPlayerWalletGrain(ctx.PlayerId)
+        var credited = await GrainFactory
+            .GetPlayerWalletGrain(ctx.PlayerId)
             .CreditAsync(
                 CurrencyKind.Credits,
                 credits,

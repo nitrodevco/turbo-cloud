@@ -1,4 +1,10 @@
+using System.Text.Json;
 using FluentAssertions;
+using Microsoft.Extensions.Logging.Abstractions;
+using Turbo.Furniture;
+using Turbo.Furniture.Providers;
+using Turbo.Primitives.Furniture.Enums;
+using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Furniture.Snapshots.StuffData;
 using Turbo.Primitives.Furniture.StuffData;
 using Turbo.Primitives.Rooms.Enums;
@@ -21,23 +27,23 @@ public sealed class HighscoreBoardTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Theory]
-    [InlineData("highscore_perteam*1", HighscoreBoards.PER_TEAM, HighscoreBoards.CLEAR_NEVER)]
-    [InlineData("highscore_mostwin*2", HighscoreBoards.MOST_WINS, HighscoreBoards.CLEAR_DAILY)]
-    [InlineData("highscore_classic*3", HighscoreBoards.CLASSIC, HighscoreBoards.CLEAR_WEEKLY)]
+    [InlineData("highscore_perteam*1", HighscoreScoreType.PerTeam, HighscoreClearType.Never)]
+    [InlineData("highscore_mostwin*2", HighscoreScoreType.MostWins, HighscoreClearType.Daily)]
+    [InlineData("highscore_classic*3", HighscoreScoreType.Classic, HighscoreClearType.Weekly)]
     [InlineData(
         "highscore_fastesttime*4",
-        HighscoreBoards.FASTEST_TIME,
-        HighscoreBoards.CLEAR_MONTHLY
+        HighscoreScoreType.FastestTime,
+        HighscoreClearType.Monthly
     )]
     [InlineData(
         "highscore_longesttime*1",
-        HighscoreBoards.LONGEST_TIME,
-        HighscoreBoards.CLEAR_NEVER
+        HighscoreScoreType.LongestTime,
+        HighscoreClearType.Never
     )]
     public void A_boards_classname_names_its_kind_and_period(
         string classname,
-        int scoreType,
-        int clearType
+        HighscoreScoreType scoreType,
+        HighscoreClearType clearType
     )
     {
         HighscoreBoards
@@ -61,20 +67,20 @@ public sealed class HighscoreBoardTests
             (40, ["carol"]),
         ];
 
-        Rows(HighscoreBoards.PER_TEAM, game1, 100, game2, 50)
+        Rows(HighscoreScoreType.PerTeam, game1, 100, game2, 50)
             .Should()
             .Equal("40 carol", "30 alice,bob");
-        Rows(HighscoreBoards.MOST_WINS, game1, 100, game2, 50)
+        Rows(HighscoreScoreType.MostWins, game1, 100, game2, 50)
             .Should()
             .Equal("1 alice,bob", "1 carol");
-        Rows(HighscoreBoards.CLASSIC, game1, 100, game2, 50)
+        Rows(HighscoreScoreType.Classic, game1, 100, game2, 50)
             .Should()
             .Equal("40 carol", "30 alice,bob", "20 alice,bob", "10 carol");
         // The time boards time the winners, fastest first.
-        Rows(HighscoreBoards.FASTEST_TIME, game1, 100, game2, 50)
+        Rows(HighscoreScoreType.FastestTime, game1, 100, game2, 50)
             .Should()
             .Equal("50 carol", "100 alice,bob");
-        Rows(HighscoreBoards.LONGEST_TIME, game1, 100, game1, 70).Should().Equal("100 alice,bob");
+        Rows(HighscoreScoreType.LongestTime, game1, 100, game1, 70).Should().Equal("100 alice,bob");
     }
 
     [Fact]
@@ -102,8 +108,36 @@ public sealed class HighscoreBoardTests
 
         (snapshot.ScoreType, snapshot.ClearType)
             .Should()
-            .Be((HighscoreBoards.PER_TEAM, HighscoreBoards.CLEAR_NEVER));
+            .Be((HighscoreScoreType.PerTeam, HighscoreClearType.Never));
         snapshot.Entries.Select(x => x.Score).Should().Equal(40, 25);
+    }
+
+    [Fact]
+    public void A_stored_boards_types_are_the_numbers_the_client_reads()
+    {
+        var factory = new StuffDataFactory(NullLogger<IStuffDataFactory>.Instance);
+        var stored = (IHighscoreStuffData)
+            factory.CreateStuffDataFromExtraData(
+                StuffDataType.HighscoreKey,
+                new ExtraData(
+                    """{"stuff":{"Data":"0","ScoreType":3,"ClearType":2,"Entries":[],"PeriodStartedAt":0}}"""
+                )
+            );
+
+        (stored.ScoreType, stored.ClearType)
+            .Should()
+            .Be((HighscoreScoreType.FastestTime, HighscoreClearType.Weekly));
+        JsonSerializer
+            .Serialize(stored, stored.GetType())
+            .Should()
+            .Contain("\"ScoreType\":3,\"ClearType\":2");
+
+        var unplaced = (HighscoreStuffSnapshot)
+            factory.CreateStuffData(StuffDataType.HighscoreKey).GetSnapshot();
+
+        ((int)unplaced.ScoreType, (int)unplaced.ClearType)
+            .Should()
+            .Be((-1, -1), "the client shows no caption for -1");
     }
 
     [Fact]
@@ -126,7 +160,7 @@ public sealed class HighscoreBoardTests
     }
 
     private static List<string> Rows(
-        int scoreType,
+        HighscoreScoreType scoreType,
         IReadOnlyList<(int, IReadOnlyList<string>)> first,
         int firstSeconds,
         IReadOnlyList<(int, IReadOnlyList<string>)> second,

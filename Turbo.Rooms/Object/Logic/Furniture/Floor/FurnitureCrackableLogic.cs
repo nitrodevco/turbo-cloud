@@ -128,8 +128,7 @@ public class FurnitureCrackableLogic : FurnitureFloorLogic
                 continue;
             }
 
-            var tile =
-                avatar.NextTileId >= 0 ? avatar.NextTileId : MapModule.ToIdx(avatar.X, avatar.Y);
+            var tile = MapModule.TileOf(avatar);
 
             if (tile == tileIdx)
             {
@@ -159,7 +158,7 @@ public class FurnitureCrackableLogic : FurnitureFloorLogic
         var hitter = ActionContext.CreateForPlayer(player.PlayerId, _ctx.RoomId);
 
         // The use path asks this of every use; a walk-on has to ask it here.
-        if (!await SecurityModule.CanUseFurniAsync(hitter, GetUsagePolicy()))
+        if (!await CanUseAsync(hitter))
             return;
 
         await HitAsync(hitter, player, ct);
@@ -278,7 +277,6 @@ public class FurnitureCrackableLogic : FurnitureFloorLogic
         );
     }
 
-    /// <summary>One of the rewards, drawn by weight; null when it holds none.</summary>
     /// <summary>What it gives: one draw from its rewards, or each of its draws.</summary>
     private IEnumerable<CrackableReward> DrawRewards()
     {
@@ -300,6 +298,7 @@ public class FurnitureCrackableLogic : FurnitureFloorLogic
         }
     }
 
+    /// <summary>One of the rewards, drawn by weight; null when it holds none.</summary>
     private static CrackableReward? Draw(ImmutableArray<CrackableReward> pool)
     {
         if (pool.IsDefaultOrEmpty)
@@ -338,8 +337,8 @@ public class FurnitureCrackableLogic : FurnitureFloorLogic
     )
     {
         if (reward is { Subscription: { } subscription, SubscriptionDays: > 0 })
-            await _roomGrain
-                ._grainFactory.GetPlayerSubscriptionGrain(recipient)
+            await GrainFactory
+                .GetPlayerSubscriptionGrain(recipient)
                 .ExtendAsync(subscription, reward.SubscriptionDays, ct);
 
         // One operation for the whole prize: the credits first, then each furni.
@@ -350,8 +349,8 @@ public class FurnitureCrackableLogic : FurnitureFloorLogic
         );
 
         if (reward.Credits > 0)
-            await _roomGrain
-                ._grainFactory.GetPlayerWalletGrain(recipient)
+            await GrainFactory
+                .GetPlayerWalletGrain(recipient)
                 .CreditAsync(CurrencyKind.Credits, reward.Credits, cause, ct);
 
         if (string.IsNullOrWhiteSpace(reward.Furni))
@@ -382,7 +381,7 @@ public class FurnitureCrackableLogic : FurnitureFloorLogic
         CancellationToken ct
     )
     {
-        if (_roomGrain._definitionProvider.TryGetDefinitionByName(name) is not { } definition)
+        if (DefinitionProvider.TryGetDefinitionByName(name) is not { } definition)
         {
             Logger.LogWarning(
                 "Crackable {ItemId} ({Definition}) names reward {Reward}, which is no furni definition",
@@ -394,8 +393,8 @@ public class FurnitureCrackableLogic : FurnitureFloorLogic
             return;
         }
 
-        var item = await _roomGrain
-            ._grainFactory.GetInventoryGrain(recipient)
+        var item = await GrainFactory
+            .GetInventoryGrain(recipient)
             .GrantFurnitureAsync(definition.Id, null, cause, ct);
 
         if (

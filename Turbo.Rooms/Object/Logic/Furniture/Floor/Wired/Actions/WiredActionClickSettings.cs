@@ -53,8 +53,8 @@ public class WiredActionClickSettings(
 
         // Told, not awaited: this runs in the room tick, and a presence may be waiting on the
         // room.
-        _roomGrain
-            ._grainFactory.SendComposerToPlayersAsync(
+        GrainFactory
+            .SendComposerToPlayersAsync(
                 players.Select(x => x.PlayerId),
                 new WiredClickSettingsMessageComposer
                 {

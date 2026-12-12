@@ -28,10 +28,11 @@ public readonly record struct TagEffects(int Male, int Female, int MaleTagger, i
         tagGameId = 0;
 
         var fields = (customParams ?? string.Empty).Split(',');
-        var numbers = new int[FIELDS];
 
         if (fields.Length != FIELDS)
             return false;
+
+        var numbers = new int[FIELDS];
 
         for (var i = 0; i < FIELDS; i++)
         {

@@ -197,9 +197,9 @@ public sealed partial class RoomPetModule
 
         var status = PetNames.Validate(
             name,
-            Config.NameMinLength,
-            Config.NameMaxLength,
-            _roomGrain._wordFilter
+            PetConfig.NameMinLength,
+            PetConfig.NameMaxLength,
+            WordFilter
         );
 
         if (status != PetNameValidationType.Ok)
@@ -511,8 +511,8 @@ public sealed partial class RoomPetModule
     }
 
     private int ChanceForRarity(int rarityLevel) =>
-        rarityLevel >= 0 && rarityLevel < Config.BreedingRarityChances.Length
-            ? Config.BreedingRarityChances[rarityLevel]
+        rarityLevel >= 0 && rarityLevel < PetConfig.BreedingRarityChances.Length
+            ? PetConfig.BreedingRarityChances[rarityLevel]
             : 0;
 
     /// <summary>Rolls a rarity by its chance, then a palette within it; a parent's look when no table exists.</summary>
@@ -696,15 +696,15 @@ public sealed partial class RoomPetModule
         if (request is null || request.OtherOwnerId != ctx.PlayerId)
             return false;
 
-        var definition = _roomGrain._definitionProvider.TryGetDefinitionByName(
-            Config.MonsterplantSeedDefinitionName
+        var definition = DefinitionProvider.TryGetDefinitionByName(
+            PetConfig.MonsterplantSeedDefinitionName
         );
 
         if (definition is null)
         {
             Logger.LogError(
                 "Seed definition {Name} is missing; monsterplants {PetId} and {OtherPetId} cannot breed",
-                Config.MonsterplantSeedDefinitionName,
+                PetConfig.MonsterplantSeedDefinitionName,
                 pet.PetId,
                 other.PetId
             );

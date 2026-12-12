@@ -97,7 +97,7 @@ public sealed partial class RoomActionModule
         )
             return RejectPostIt(ctx, padId, "colour, text or location invalid");
 
-        text = _roomGrain._wordFilter.FilterAndTruncate(text, config.StickieTextMaxLength);
+        text = WordFilter.FilterAndTruncate(text, config.StickieTextMaxLength);
 
         return await StickPostItSheetAsync(
             ctx,

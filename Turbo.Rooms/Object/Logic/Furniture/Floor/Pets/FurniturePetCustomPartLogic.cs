@@ -43,13 +43,13 @@ public class FurniturePetCustomPartLogic(
     }
 
     protected override string? GetRefusal(IRoomPet pet) =>
-        _part is not null
-            ? _part.PetTypeIds.Length > 0 && !_part.PetTypeIds.Contains(pet.TypeId)
-                ? "the part does not fit this pet type"
-                : null
-            : _paramsPetType != pet.TypeId
-                ? "the part does not fit this pet type"
-                : null;
+        (
+            _part is not null
+                ? _part.PetTypeIds.Length > 0 && !_part.PetTypeIds.Contains(pet.TypeId)
+                : _paramsPetType != pet.TypeId
+        )
+            ? "the part does not fit this pet type"
+            : null;
 
     protected override async Task<bool> ApplyAsync(IRoomPet pet, CancellationToken ct)
     {

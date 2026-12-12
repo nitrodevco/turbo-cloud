@@ -1,3 +1,4 @@
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Furniture.Providers;
@@ -39,7 +40,7 @@ public abstract class FurniturePetSupplyLogic(
     /// <summary>A pet is still being served here; the next waits until it is done.</summary>
     protected virtual bool IsBusy => false;
 
-    private int FullState => System.Math.Max(0, _ctx.Definition.TotalStates - 1);
+    private int FullState => Math.Max(0, _ctx.Definition.TotalStates - 1);
 
     private bool IsRefillDue
     {
@@ -48,7 +49,7 @@ public abstract class FurniturePetSupplyLogic(
             if (_lastServedAtMs is not { } servedAt)
                 return true;
 
-            var refillMs = _roomGrain._petConfig.SupplyRefillMs;
+            var refillMs = PetConfig.SupplyRefillMs;
 
             return refillMs > 0 && NowMs() - servedAt >= refillMs;
         }
@@ -82,5 +83,5 @@ public abstract class FurniturePetSupplyLogic(
     protected abstract Task ServeAsync(IRoomPet pet, int left, CancellationToken ct);
 
     protected Task ShowLeftAsync(int left) =>
-        left < 0 ? Task.CompletedTask : SetStateAsync(System.Math.Max(0, left));
+        left < 0 ? Task.CompletedTask : SetStateAsync(Math.Max(0, left));
 }

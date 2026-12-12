@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Orleans;
+using Turbo.Primitives.Furniture.Enums;
 
 namespace Turbo.Primitives.Furniture.Snapshots.StuffData;
 
@@ -14,10 +15,10 @@ public sealed record HighscoreStuffSnapshot : StuffDataSnapshot
     public required string Data { get; init; }
 
     [Id(1)]
-    public required int ScoreType { get; init; }
+    public required HighscoreScoreType ScoreType { get; init; }
 
     [Id(2)]
-    public required int ClearType { get; init; }
+    public required HighscoreClearType ClearType { get; init; }
 
     [Id(3)]
     public required ImmutableArray<HighscoreEntrySnapshot> Entries { get; init; }

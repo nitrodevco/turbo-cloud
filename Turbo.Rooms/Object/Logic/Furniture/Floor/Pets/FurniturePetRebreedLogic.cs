@@ -38,7 +38,7 @@ public class FurniturePetRebreedLogic(IStuffDataFactory stuffDataFactory, IRoomF
 
         PetModule.RefreshFlags(pet);
 
-        return pet.CanRevive || pet.Level < _roomGrain._petConfig.MonsterplantMaxLevel
+        return pet.CanRevive || pet.Level < PetConfig.MonsterplantMaxLevel
                 ? "the plant is dead or still growing"
             : !pet.HasBred ? "the plant can still breed"
             : pet.RarityLevel < _band.MinRarityLevel || pet.RarityLevel > _band.MaxRarityLevel

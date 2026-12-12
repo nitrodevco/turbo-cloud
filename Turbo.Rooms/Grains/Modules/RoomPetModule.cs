@@ -34,8 +34,6 @@ public sealed partial class RoomPetModule(RoomGrain roomGrain) : RoomGrainCompon
     private readonly Dictionary<int, int> _lastPersistedTileByPetId = [];
     private readonly Random _random = new();
 
-    private PetConfig Config => _roomGrain._petConfig;
-
     public IReadOnlyList<IRoomPet> Pets => State.Pets;
 
     internal async Task EnsurePetsLoadedAsync(CancellationToken ct)
@@ -120,7 +118,7 @@ public sealed partial class RoomPetModule(RoomGrain roomGrain) : RoomGrainCompon
             return false;
         }
 
-        if (Pets.Count >= Config.MaxPetsPerRoom)
+        if (Pets.Count >= PetConfig.MaxPetsPerRoom)
         {
             await SendPlacingErrorAsync(ctx, PetPlacingErrorType.MaxPetsInRoom, ct);
 
@@ -322,15 +320,15 @@ public sealed partial class RoomPetModule(RoomGrain roomGrain) : RoomGrainCompon
 
         if (
             name is not null
-            && (name.Length < Config.NameMinLength || name.Length > Config.NameMaxLength)
+            && (name.Length < PetConfig.NameMinLength || name.Length > PetConfig.NameMaxLength)
         )
             return false;
 
         if (edit.Energy is { } energy)
-            pet.SetEnergy(Math.Clamp(energy, 0, Config.MaxEnergy));
+            pet.SetEnergy(Math.Clamp(energy, 0, PetConfig.MaxEnergy));
 
         if (edit.Nutrition is { } nutrition)
-            pet.SetNutrition(Math.Clamp(nutrition, 0, Config.MaxNutrition));
+            pet.SetNutrition(Math.Clamp(nutrition, 0, PetConfig.MaxNutrition));
 
         if (edit.AnyoneCanRide is { } anyoneCanRide)
             pet.SetAnyoneCanRide(anyoneCanRide);
@@ -401,9 +399,9 @@ public sealed partial class RoomPetModule(RoomGrain roomGrain) : RoomGrainCompon
 
         var status = PetNames.Validate(
             name,
-            Config.NameMinLength,
-            Config.NameMaxLength,
-            _roomGrain._wordFilter
+            PetConfig.NameMinLength,
+            PetConfig.NameMaxLength,
+            WordFilter
         );
 
         if (status != PetNameValidationType.Ok)
@@ -721,7 +719,7 @@ public sealed partial class RoomPetModule(RoomGrain roomGrain) : RoomGrainCompon
     }
 
     /// <summary>Whether the pet may sit or lie down: a saddled one stays on its feet.</summary>
-    internal bool CanRest(IRoomPet pet) => Config.SaddledPetsRest || !pet.HasSaddle;
+    internal bool CanRest(IRoomPet pet) => PetConfig.SaddledPetsRest || !pet.HasSaddle;
 
     /// <summary>
     /// A tile a free pet may wander to: any tile an NPC may stand on, and a free seat for a pet
@@ -822,7 +820,7 @@ public sealed partial class RoomPetModule(RoomGrain roomGrain) : RoomGrainCompon
 
         if (furni.Logic.CanSit())
         {
-            height = Config.PetSeatHeight;
+            height = PetConfig.PetSeatHeight;
 
             return true;
         }
@@ -846,7 +844,7 @@ public sealed partial class RoomPetModule(RoomGrain roomGrain) : RoomGrainCompon
         {
             pet.SetFlags(
                 canBreed: PetTypes.CanNestBreed(pet.TypeId)
-                    && pet.Level >= Config.NestBreedingMinLevel,
+                    && pet.Level >= PetConfig.NestBreedingMinLevel,
                 canHarvest: false,
                 canRevive: false
             );
@@ -854,7 +852,7 @@ public sealed partial class RoomPetModule(RoomGrain roomGrain) : RoomGrainCompon
             return;
         }
 
-        var grown = pet.Level >= Config.MonsterplantMaxLevel;
+        var grown = pet.Level >= PetConfig.MonsterplantMaxLevel;
         var dead = RemainingWellBeingSeconds(pet) <= 0;
         var harvestable =
             grown
@@ -862,7 +860,7 @@ public sealed partial class RoomPetModule(RoomGrain roomGrain) : RoomGrainCompon
             && (
                 pet.HarvestedAtUtc is null
                 || (UtcNow.UtcDateTime - pet.HarvestedAtUtc.Value).TotalSeconds
-                    >= Config.MonsterplantHarvestIntervalSeconds
+                    >= PetConfig.MonsterplantHarvestIntervalSeconds
             );
 
         // A plant breeds once ("Plants can be bred only once!", breedpets.widget.info) until a
@@ -1001,9 +999,9 @@ public sealed partial class RoomPetModule(RoomGrain roomGrain) : RoomGrainCompon
             Experience = pet.Experience,
             ExperienceRequiredToLevel = ExperienceToLevel(pet.Level),
             Energy = pet.Energy,
-            MaxEnergy = Config.MaxEnergy,
+            MaxEnergy = PetConfig.MaxEnergy,
             Nutrition = pet.Nutrition,
-            MaxNutrition = Config.MaxNutrition,
+            MaxNutrition = PetConfig.MaxNutrition,
             Respect = pet.Respect,
             OwnerId = pet.OwnerId,
             AgeDays = Math.Max(0, (int)(UtcNow.UtcDateTime - pet.CreatedAtUtc).TotalDays),
@@ -1011,7 +1009,7 @@ public sealed partial class RoomPetModule(RoomGrain roomGrain) : RoomGrainCompon
             BreedId = pet.PetFigure.BreedId,
             HasFreeSaddle = pet.HasSaddle,
             IsRiding = pet.IsRiding,
-            SkillThresholds = [.. Config.SkillThresholdLevels.OrderBy(x => x)],
+            SkillThresholds = [.. PetConfig.SkillThresholdLevels.OrderBy(x => x)],
             AccessRights = pet.AnyoneCanRide ? PetRiding.ACCESS_ANYONE : PetRiding.ACCESS_OWNER,
             CanBreed = pet.CanBreed,
             CanHarvest = pet.CanHarvest,
@@ -1024,12 +1022,12 @@ public sealed partial class RoomPetModule(RoomGrain roomGrain) : RoomGrainCompon
         };
 
     internal int MaxLevelFor(IRoomPet pet) =>
-        pet.IsMonsterplant ? Config.MonsterplantMaxLevel : Config.MaxLevel;
+        pet.IsMonsterplant ? PetConfig.MonsterplantMaxLevel : PetConfig.MaxLevel;
 
     /// <summary>Experience needed to leave <paramref name="level"/>; the top level never fills.</summary>
     internal int ExperienceToLevel(int level)
     {
-        var thresholds = Config.LevelExperienceThresholds;
+        var thresholds = PetConfig.LevelExperienceThresholds;
 
         if (thresholds.Length == 0)
             return int.MaxValue;
@@ -1041,9 +1039,9 @@ public sealed partial class RoomPetModule(RoomGrain roomGrain) : RoomGrainCompon
 
     /// <summary>The wellbeing a watered monsterplant has: less while it is still growing.</summary>
     internal int MaxWellBeingSeconds(IRoomPet pet) =>
-        pet.Level >= Config.MonsterplantMaxLevel
-            ? Config.MonsterplantWellBeingSeconds
-            : Config.MonsterplantBabyWellBeingSeconds;
+        pet.Level >= PetConfig.MonsterplantMaxLevel
+            ? PetConfig.MonsterplantWellBeingSeconds
+            : PetConfig.MonsterplantBabyWellBeingSeconds;
 
     internal int RemainingWellBeingSeconds(IRoomPet pet)
     {
@@ -1057,17 +1055,19 @@ public sealed partial class RoomPetModule(RoomGrain roomGrain) : RoomGrainCompon
     /// <c>~plant.remaining_growing_seconds</c> count it: from two days down to 0.
     /// </summary>
     internal int RemainingGrowingSeconds(IRoomPet pet) =>
-        pet.Level >= Config.MonsterplantMaxLevel
+        pet.Level >= PetConfig.MonsterplantMaxLevel
             ? 0
-            : SecondsUntilLevel(pet, Config.MonsterplantMaxLevel - 1);
+            : SecondsUntilLevel(pet, PetConfig.MonsterplantMaxLevel - 1);
 
     /// <summary>Seconds until the monsterplant grows its next level.</summary>
     internal int SecondsToNextLevel(IRoomPet pet) =>
-        pet.Level >= Config.MonsterplantMaxLevel ? 0 : SecondsUntilLevel(pet, pet.Level);
+        pet.Level >= PetConfig.MonsterplantMaxLevel ? 0 : SecondsUntilLevel(pet, pet.Level);
 
     private int SecondsUntilLevel(IRoomPet pet, int levelUps)
     {
-        var at = pet.CreatedAtUtc.AddSeconds((double)levelUps * Config.MonsterplantGrowthSeconds);
+        var at = pet.CreatedAtUtc.AddSeconds(
+            (double)levelUps * PetConfig.MonsterplantGrowthSeconds
+        );
 
         return (int)Math.Max(0, (at - UtcNow.UtcDateTime).TotalSeconds);
     }

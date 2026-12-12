@@ -74,8 +74,8 @@ public class FurnitureCraftingLogic : FurnitureFloorLogic
         switch (interaction)
         {
             case GetCraftableProductsInteraction:
-                await SendAsync(
-                    ctx,
+                await GrainFactory.SendComposerToPlayerAsync(
+                    ctx.PlayerId,
                     new CraftableProductsMessageComposer
                     {
                         Products = [.. _data.Recipes.Where(x => !x.Secret).Select(Product)],
@@ -112,9 +112,7 @@ public class FurnitureCraftingLogic : FurnitureFloorLogic
         if (FindListedRecipe(craft.RecipeCode) is not { } recipe)
             return await FailAsync(ctx, craft, $"no recipe {craft.RecipeCode}", ct);
 
-        var held = await _roomGrain
-            ._grainFactory.GetInventoryGrain(ctx.PlayerId)
-            .GetAllItemSnapshotsAsync(ct);
+        var held = await GrainFactory.GetInventoryGrain(ctx.PlayerId).GetAllItemSnapshotsAsync(ct);
         var used = new List<FurnitureItemSnapshot>();
 
         foreach (var ingredient in recipe.Ingredients)
@@ -140,8 +138,8 @@ public class FurnitureCraftingLogic : FurnitureFloorLogic
     )
     {
         var ids = mixer.ItemIds.Distinct().ToImmutableArray();
-        var items = await _roomGrain
-            ._grainFactory.GetInventoryGrain(ctx.PlayerId)
+        var items = await GrainFactory
+            .GetInventoryGrain(ctx.PlayerId)
             .GetItemSnapshotsAsync(ids, ct);
 
         if (items.Length != ids.Length || items.Any(x => x.IsRented))
@@ -163,8 +161,8 @@ public class FurnitureCraftingLogic : FurnitureFloorLogic
                 ? 0
                 : secrets.Count(x => x != exact && Contains(Counts(Ingredients(x)), mixed));
 
-            await SendAsync(
-                ctx,
+            await GrainFactory.SendComposerToPlayerAsync(
+                ctx.PlayerId,
                 new CraftingRecipesAvailableMessageComposer
                 {
                     Count = others,
@@ -193,9 +191,7 @@ public class FurnitureCraftingLogic : FurnitureFloorLogic
         CancellationToken ct
     )
     {
-        if (
-            _roomGrain._definitionProvider.TryGetDefinitionByName(recipe.Product) is not { } product
-        )
+        if (DefinitionProvider.TryGetDefinitionByName(recipe.Product) is not { } product)
             return await FailAsync(ctx, interaction, $"no furni {recipe.Product}", ct);
 
         var inventory = GrainFactory.GetInventoryGrain(ctx.PlayerId);
@@ -260,15 +256,19 @@ public class FurnitureCraftingLogic : FurnitureFloorLogic
             return await FailAsync(ctx, interaction, "the product could not be given", ct);
         }
 
-        await SendAsync(
-            ctx,
+        await GrainFactory.SendComposerToPlayerAsync(
+            ctx.PlayerId,
             new CraftingResultMessageComposer { Success = true, Product = Product(recipe) },
             ct
         );
         // The widget waits for the inventory to call its list stale after a craft
         // (CraftingWidgetHandler.registerForFurniListInvalidate), then asks for the list and the
         // table again; until then its inventory and mixer take no presses (inventoryDirty).
-        await SendAsync(ctx, new FurniListInvalidateEventMessageComposer(), ct);
+        await GrainFactory.SendComposerToPlayerAsync(
+            ctx.PlayerId,
+            new FurniListInvalidateEventMessageComposer(),
+            ct
+        );
 
         return true;
     }
@@ -282,13 +282,14 @@ public class FurnitureCraftingLogic : FurnitureFloorLogic
     {
         // Flash's CraftingWidgetHandler.onCraftingResultMessage clears the mixer and shows the
         // table again on a failed craft; unanswered, the widget waits on its progress bar.
-        await SendAsync(ctx, new CraftingResultMessageComposer { Success = false }, ct);
+        await GrainFactory.SendComposerToPlayerAsync(
+            ctx.PlayerId,
+            new CraftingResultMessageComposer { Success = false },
+            ct
+        );
 
         return Reject(ctx, interaction, reason);
     }
-
-    private Task SendAsync(ActionContext ctx, IComposer composer, CancellationToken ct) =>
-        GrainFactory.SendComposerToPlayerAsync(ctx.PlayerId, composer, ct);
 
     private static CraftableProductSnapshot Product(CraftingRecipeData recipe) =>
         new()

@@ -26,8 +26,6 @@ public sealed class RoomPetTickSystem(RoomGrain roomGrain) : RoomGrainComponent(
     // copy; the list is kept rather than made again every boundary.
     private readonly List<IRoomPet> _pets = [];
 
-    private PetConfig Config => _roomGrain._petConfig;
-
     /// <summary>Statuses by the code the client knows them by, for the configured idle actions.</summary>
     private static readonly Dictionary<string, AvatarStatusType> STATUS_BY_CODE =
         Enum.GetValues<AvatarStatusType>()
@@ -107,35 +105,40 @@ public sealed class RoomPetTickSystem(RoomGrain roomGrain) : RoomGrainComponent(
             return;
 
         pet.NextActionAtMs =
-            now + module.NextRandom(Config.IdleActionMinMs, Config.IdleActionMaxMs);
+            now + module.NextRandom(PetConfig.IdleActionMinMs, PetConfig.IdleActionMaxMs);
 
         if (!pet.IsFreeRoaming)
         {
             if (pet.HasStatus(AvatarStatusType.Lay))
-                pet.SetEnergy(Math.Min(Config.MaxEnergy, pet.Energy + Config.RestEnergyPerTick));
+                pet.SetEnergy(
+                    Math.Min(PetConfig.MaxEnergy, pet.Energy + PetConfig.RestEnergyPerTick)
+                );
 
             return;
         }
 
         if (
-            pet.Nutrition < Config.HungryNutrition
+            pet.Nutrition < PetConfig.HungryNutrition
             && await GoToSupplyAsync(pet, PetSupplyType.Food, ct)
         )
             return;
 
         if (
-            pet.Energy < Config.TiredEnergy
+            pet.Energy < PetConfig.TiredEnergy
             && module.CanRest(pet)
             && await GoToSupplyAsync(pet, PetSupplyType.Nest, ct)
         )
             return;
 
-        if (pet.Energy < Config.TiredEnergy && await GoToSupplyAsync(pet, PetSupplyType.Drink, ct))
+        if (
+            pet.Energy < PetConfig.TiredEnergy
+            && await GoToSupplyAsync(pet, PetSupplyType.Drink, ct)
+        )
             return;
 
         // Official pets go for a drink and play with a toy in the room on their own now and then,
         // whether or not they are tired; with none in the room they show they would like one.
-        if (module.Chance(Config.DrinkChancePercent))
+        if (module.Chance(PetConfig.DrinkChancePercent))
         {
             if (
                 await GoToSupplyAsync(pet, PetSupplyType.Drink, ct)
@@ -144,13 +147,13 @@ public sealed class RoomPetTickSystem(RoomGrain roomGrain) : RoomGrainComponent(
                 return;
         }
 
-        if (module.Chance(Config.ToyPlayChancePercent))
+        if (module.Chance(PetConfig.ToyPlayChancePercent))
         {
             if (await GoToSupplyAsync(pet, PetSupplyType.Toy, ct) || ShowNeed(pet, PetNeed.Playful))
                 return;
         }
 
-        if (module.Chance(Config.FreeRoamWalkChancePercent))
+        if (module.Chance(PetConfig.FreeRoamWalkChancePercent))
         {
             await WanderAsync(pet, ct);
 
@@ -171,8 +174,8 @@ public sealed class RoomPetTickSystem(RoomGrain roomGrain) : RoomGrainComponent(
         var energyDue = pet.EnergyDecayDueUtc;
         var nutritionDue = pet.NutritionDecayDueUtc;
 
-        var energyLost = TakeElapsedPeriods(ref energyDue, Config.EnergyDecayMs);
-        var nutritionLost = TakeElapsedPeriods(ref nutritionDue, Config.NutritionDecayMs);
+        var energyLost = TakeElapsedPeriods(ref energyDue, PetConfig.EnergyDecayMs);
+        var nutritionLost = TakeElapsedPeriods(ref nutritionDue, PetConfig.NutritionDecayMs);
 
         if (energyDue == pet.EnergyDecayDueUtc && nutritionDue == pet.NutritionDecayDueUtc)
             return;
@@ -223,10 +226,10 @@ public sealed class RoomPetTickSystem(RoomGrain roomGrain) : RoomGrainComponent(
         if (now < pet.NextActionAtMs)
             return;
 
-        pet.NextActionAtMs = now + Config.IdleActionMaxMs;
+        pet.NextActionAtMs = now + PetConfig.IdleActionMaxMs;
 
         if (
-            pet.Level < Config.MonsterplantMaxLevel
+            pet.Level < PetConfig.MonsterplantMaxLevel
             && module.RemainingWellBeingSeconds(pet) > 0
             && module.SecondsToNextLevel(pet) == 0
         )
@@ -279,7 +282,7 @@ public sealed class RoomPetTickSystem(RoomGrain roomGrain) : RoomGrainComponent(
     /// </summary>
     private async Task<bool> GoToSupplyAsync(IRoomPet pet, PetSupplyType type, CancellationToken ct)
     {
-        if (!Config.SmileOnTheWayTo.Contains(type))
+        if (!PetConfig.SmileOnTheWayTo.Contains(type))
             return await PetModule.WalkToSupplyAsync(pet, type, ct);
 
         var item = PetModule.FindSupplyItem(type);
@@ -291,14 +294,14 @@ public sealed class RoomPetTickSystem(RoomGrain roomGrain) : RoomGrainComponent(
         PetModule.StandOrStaySeated(pet);
         pet.AddStatus(AvatarStatusType.Gesture, PetGestures.SMILE);
 
-        if (Config.SetOffLeadInMs <= 0)
+        if (PetConfig.SetOffLeadInMs <= 0)
             return await SetOffAsync(pet, item, ct);
 
         // It smiles where it stands, turns to the item halfway through and then sets off; the
         // timer is the pet's own, so a command or a pickup in between stops it (see IsLeadingIn).
         pet.MarkDirty();
 
-        TimerSystem.Schedule(pet.ObjectId, Config.SetOffLeadInMs / 2, turnCt =>
+        TimerSystem.Schedule(pet.ObjectId, PetConfig.SetOffLeadInMs / 2, turnCt =>
         {
             // One seated sets off facing its seat's way; its first step turns it.
             if (IsLeadingIn(pet) && PetModule.TurnTo(pet, item.X, item.Y))
@@ -306,7 +309,7 @@ public sealed class RoomPetTickSystem(RoomGrain roomGrain) : RoomGrainComponent(
 
             TimerSystem.Schedule(
                 pet.ObjectId,
-                Config.SetOffLeadInMs - Config.SetOffLeadInMs / 2,
+                PetConfig.SetOffLeadInMs - PetConfig.SetOffLeadInMs / 2,
                 setOffCt =>
                     IsLeadingIn(pet) && FurniModule.TryGetItem(item.ObjectId, out _)
                         ? SetOffAsync(pet, item, setOffCt)
@@ -358,7 +361,7 @@ public sealed class RoomPetTickSystem(RoomGrain roomGrain) : RoomGrainComponent(
         PetModule.ClearActionStatuses(pet);
         PetModule.StandOrStaySeated(pet);
         pet.AddStatus(AvatarStatusType.Gesture, gesture);
-        pet.ActionExpiresAtMs = NowMs() + Config.IdlePostureDurationMs;
+        pet.ActionExpiresAtMs = NowMs() + PetConfig.IdlePostureDurationMs;
 
         return true;
     }
@@ -395,7 +398,7 @@ public sealed class RoomPetTickSystem(RoomGrain roomGrain) : RoomGrainComponent(
     {
         var module = PetModule;
         var map = MapModule;
-        var range = Config.FreeRoamMaxDistance;
+        var range = PetConfig.FreeRoamMaxDistance;
 
         for (var attempt = 0; attempt < 5; attempt++)
         {
@@ -420,7 +423,10 @@ public sealed class RoomPetTickSystem(RoomGrain roomGrain) : RoomGrainComponent(
     {
         var module = PetModule;
 
-        if (Config.IdleActionsByType.TryGetValue(pet.TypeId, out var actions) && actions.Length > 0)
+        if (
+            PetConfig.IdleActionsByType.TryGetValue(pet.TypeId, out var actions)
+            && actions.Length > 0
+        )
         {
             ShowIdleAction(pet, PickWeighted(actions));
 
@@ -438,7 +444,7 @@ public sealed class RoomPetTickSystem(RoomGrain roomGrain) : RoomGrainComponent(
             case 2:
                 module.StandOrStaySeated(pet);
                 pet.AddStatus(AvatarStatusType.WagTail, string.Empty);
-                pet.ActionExpiresAtMs = NowMs() + Config.ActionDurationMs;
+                pet.ActionExpiresAtMs = NowMs() + PetConfig.ActionDurationMs;
                 break;
             case 3:
                 await module.SpeakAsync(pet, ct);
@@ -536,7 +542,7 @@ public sealed class RoomPetTickSystem(RoomGrain roomGrain) : RoomGrainComponent(
             value = need;
 
         pet.AddStatus(status, value);
-        pet.ActionExpiresAtMs = NowMs() + Config.IdlePostureDurationMs;
+        pet.ActionExpiresAtMs = NowMs() + PetConfig.IdlePostureDurationMs;
     }
 
     /// <summary>
@@ -545,11 +551,11 @@ public sealed class RoomPetTickSystem(RoomGrain roomGrain) : RoomGrainComponent(
     /// </summary>
     private bool TryGetUnmetNeedGesture(IRoomPet pet, out string gesture)
     {
-        if (pet.Energy < Config.TiredEnergy && TryGetNeedGesture(PetNeed.Tired, out gesture))
+        if (pet.Energy < PetConfig.TiredEnergy && TryGetNeedGesture(PetNeed.Tired, out gesture))
             return true;
 
         if (
-            pet.Nutrition < Config.HungryNutrition
+            pet.Nutrition < PetConfig.HungryNutrition
             && TryGetNeedGesture(PetNeed.Hungry, out gesture)
         )
             return true;
@@ -560,5 +566,5 @@ public sealed class RoomPetTickSystem(RoomGrain roomGrain) : RoomGrainComponent(
     }
 
     private bool TryGetNeedGesture(PetNeed need, out string gesture) =>
-        Config.NeedGestures.TryGetValue(need, out gesture!) && !string.IsNullOrEmpty(gesture);
+        PetConfig.NeedGestures.TryGetValue(need, out gesture!) && !string.IsNullOrEmpty(gesture);
 }

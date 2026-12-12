@@ -740,7 +740,7 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
             return false;
 
         var goalTileId = map.ToIdx(targetX, targetY);
-        var currentTileId = CurrentTileId(avatar);
+        var currentTileId = MapModule.TileOf(avatar);
 
         if (goalTileId == currentTileId)
             return false;
@@ -756,13 +756,6 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
     }
 
     /// <summary>
-    /// Where a walk is planned from: the tile the avatar is stepping onto, or the one it stands
-    /// on. <c>NextTileId</c> is -1 for none; tile 0, the map's corner, is a tile like any other.
-    /// </summary>
-    private int CurrentTileId(IRoomAvatar avatar) =>
-        avatar.NextTileId >= 0 ? avatar.NextTileId : MapModule.ToIdx(avatar.X, avatar.Y);
-
-    /// <summary>
     /// Finds a new way to the walk's goal when a step on the way was blocked: someone stepped
     /// in front, or furni was put down. Each walk gets a few of these, so an avatar boxed in
     /// stops instead of re-planning every tick. False when the walk should stop.
@@ -772,7 +765,7 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
         if (avatar.IsFrozen || !avatar.TryRerouteGoal())
             return false;
 
-        var currentTileId = CurrentTileId(avatar);
+        var currentTileId = MapModule.TileOf(avatar);
 
         return avatar.GoalTileId != currentTileId
             && PathingSystem.TryFindPath(avatar, currentTileId, avatar.GoalTileId, avatar.TilePath);
@@ -940,7 +933,7 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
     public async Task PushWalkingAvatarAsync(IRoomAvatar avatar, int tileIdx, CancellationToken ct)
     {
         var map = MapModule;
-        var steppingTo = avatar.NextTileId >= 0 ? avatar.NextTileId : map.ToIdx(avatar.X, avatar.Y);
+        var steppingTo = map.TileOf(avatar);
         var (fromX, fromY) = (avatar.X, avatar.Y);
         var lastStep = avatar.TilePath.Count == 0;
 

@@ -1,4 +1,3 @@
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Guilds;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -13,8 +12,5 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// <c>groupforum/&lt;group id&gt;</c> it makes from the group id (FurnitureGroupForumTerminalLogic.as).
 /// </summary>
 [RoomObjectLogic(GuildFurnitureLogicNames.FORUM)]
-public class FurnitureGuildForumLogic(
-    IStuffDataFactory stuffDataFactory,
-    IGrainFactory grainFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureGuildCustomizedLogic(stuffDataFactory, grainFactory, ctx);
+public class FurnitureGuildForumLogic(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureGuildCustomizedLogic(stuffDataFactory, ctx);

@@ -12,7 +12,6 @@ using Turbo.Primitives.Furniture.StuffData;
 using Turbo.Primitives.Messages.Outgoing.Userdefinedroomevents;
 using Turbo.Primitives.Messages.Outgoing.Vault;
 using Turbo.Primitives.Moderation;
-using Turbo.Primitives.Networking;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums;
@@ -72,7 +71,7 @@ public abstract class FurnitureWiredChestLogic(
 
     public bool IsStarter =>
         _ctx.Definition.Name.Contains(
-            _roomGrain._wiredChestConfig.StarterInfix,
+            WiredChestConfig.StarterInfix,
             StringComparison.OrdinalIgnoreCase
         );
 
@@ -176,8 +175,8 @@ public abstract class FurnitureWiredChestLogic(
                 }
 
                 // A tell: the trade grain awaits this room when the deposit is confirmed.
-                _roomGrain
-                    ._grainFactory.GetWiredTradeGrain(ctx.PlayerId)
+                GrainFactory
+                    .GetWiredTradeGrain(ctx.PlayerId)
                     .StartChestDepositAsync(_ctx.RoomId, _ctx.ObjectId, Kind, FreeCapacity, ct)
                     .LogAndForget(
                         Logger,
@@ -224,33 +223,14 @@ public abstract class FurnitureWiredChestLogic(
                 Summary
             );
 
-        var before = AvailableAmount;
-        var result = await Chest.DepositAsync(
-            new WiredChestDepositRequest
-            {
-                Chest = Settings,
-                DepositorId = ctx.PlayerId,
-                DepositorName = player.Name,
-                ItemIds = itemIds,
-                Capacity = Capacity,
-                Type = WiredTransactionType.Manual,
-                DefinitionInfo = string.Empty,
-            },
-            ct
-        );
-
-        await ApplySummaryAsync(result.Summary, refresh: true);
-        await NotifyOwnerAsync(
-            result,
-            before,
-            deposit: true,
-            WiredTransactionType.Manual,
+        return await TakePaymentAsync(
             ctx.PlayerId,
             player.Name,
+            itemIds,
+            WiredTransactionType.Manual,
+            string.Empty,
             ct
         );
-
-        return result;
     }
 
     /// <summary>
@@ -368,7 +348,7 @@ public abstract class FurnitureWiredChestLogic(
 
         await ApplySummaryAsync(result.Summary, refresh: true);
 
-        if (_roomGrain._wiredChestConfig.NotificationsEnabled)
+        if (WiredChestConfig.NotificationsEnabled)
             await _roomGrain._playerNoticeService.SendPersistentAsync(
                 ownerId,
                 WiredChestNotices.EARNINGS,
@@ -380,12 +360,11 @@ public abstract class FurnitureWiredChestLogic(
     }
 
     /// <summary>How much more the chest takes before it is full: items, or credits.</summary>
-    public int FreeCapacity =>
-        Math.Max(0, Capacity - (Kind == WiredChestKind.Coins ? Summary.Coins : Summary.ItemCount));
+    public int FreeCapacity => Math.Max(0, Capacity - AvailableAmount);
 
     /// <summary>Locks or unlocks from the wired menu, which acts on many chests at once.</summary>
     public Task SetLockedAsync(bool locked) =>
-        Flag(WiredChestData.LOCKED) == locked
+        IsLocked == locked
             ? Task.CompletedTask
             : SetMapDataAsync(
                 new Dictionary<string, string>
@@ -418,33 +397,18 @@ public abstract class FurnitureWiredChestLogic(
         if (!AvatarModule.TryGetPlayer(ctx.PlayerId, out var player))
             return Reject(ctx, withdraw, "not in the room");
 
-        var before = AvailableAmount;
-        var result = await Chest.WithdrawAsync(
-            new WiredChestWithdrawRequest
-            {
-                Chest = Settings,
-                ReceiverId = ctx.PlayerId,
-                ReceiverName = player.Name,
-                Amount = withdraw.Amount,
-                ItemType = withdraw.ItemType,
-                Order = WiredChestIterationMode.FirstInFirstOut,
-                Type = WiredTransactionType.Manual,
-                DefinitionInfo = string.Empty,
-            },
-            ct
-        );
-
-        await ApplySummaryAsync(result.Summary, refresh: true);
-        await NotifyOwnerAsync(
-            result,
-            before,
-            deposit: false,
-            WiredTransactionType.Manual,
+        var result = await GiveAsync(
             ctx.PlayerId,
             player.Name,
+            withdraw.Amount,
+            withdraw.ItemType,
+            WiredChestIterationMode.FirstInFirstOut,
+            WiredTransactionType.Manual,
+            string.Empty,
+            earningsCategory: null,
             ct
         );
-        await SendAsync(
+        await GrainFactory.SendComposerToPlayerAsync(
             ctx.PlayerId,
             result.Failure is { } failure
                 ? new WiredTransactionFailMessageComposer { FailureType = failure }
@@ -486,8 +450,9 @@ public abstract class FurnitureWiredChestLogic(
             {
                 [WiredChestData.LOCKED] = WiredChestData.Flag(options.Locked),
                 [WiredChestData.AUTO_LOCK] = WiredChestData.Flag(options.AutoLock),
-                [WiredChestData.CAPACITY] = Math.Clamp(options.Capacity, 0, Summary.MaxCapacity)
-                    .ToString(CultureInfo.InvariantCulture),
+                [WiredChestData.CAPACITY] = Format(
+                    Math.Clamp(options.Capacity, 0, Summary.MaxCapacity)
+                ),
             },
             refresh: true
         );
@@ -501,7 +466,7 @@ public abstract class FurnitureWiredChestLogic(
         CancellationToken ct
     )
     {
-        var config = _roomGrain._wiredChestConfig;
+        var config = WiredChestConfig;
 
         if (!IsItemOwner(ctx))
             return Reject(ctx, preferences, "not the chest's owner");
@@ -516,7 +481,7 @@ public abstract class FurnitureWiredChestLogic(
         {
             // The client shows it as "Update failed" over the settings, which stay open: they
             // close on the success message only (ChestSettingsUI.as:127-132).
-            await SendAsync(
+            await GrainFactory.SendComposerToPlayerAsync(
                 ctx.PlayerId,
                 new WiredValidationErrorEventMessageComposer
                 {
@@ -553,11 +518,11 @@ public abstract class FurnitureWiredChestLogic(
         await SetMapDataAsync(
             new Dictionary<string, string>
             {
-                [WiredChestData.NAME] = _roomGrain._wordFilter.FilterAndTruncate(
+                [WiredChestData.NAME] = WordFilter.FilterAndTruncate(
                     preferences.Name,
                     config.NameMaxLength
                 ),
-                [WiredChestData.DESCRIPTION] = _roomGrain._wordFilter.FilterAndTruncate(
+                [WiredChestData.DESCRIPTION] = WordFilter.FilterAndTruncate(
                     preferences.Description,
                     config.DescriptionMaxLength
                 ),
@@ -579,7 +544,7 @@ public abstract class FurnitureWiredChestLogic(
 
         // The preview depends on the settings just saved.
         await ApplySummaryAsync(await Chest.GetSummaryAsync(Settings, ct), refresh: true);
-        await SendAsync(
+        await GrainFactory.SendComposerToPlayerAsync(
             ctx.PlayerId,
             new ChestPreferencesUpdateSuccessMessageComposer
             {
@@ -627,7 +592,7 @@ public abstract class FurnitureWiredChestLogic(
             refresh: true
         );
 
-        await SendAsync(
+        await GrainFactory.SendComposerToPlayerAsync(
             ctx.PlayerId,
             new ChestPreferencesUpdateSuccessMessageComposer
             {
@@ -654,7 +619,7 @@ public abstract class FurnitureWiredChestLogic(
         );
 
         await ApplySummaryAsync(summary, refresh: true);
-        await SendAsync(
+        await GrainFactory.SendComposerToPlayerAsync(
             ctx.PlayerId,
             new UpgradeChestResultMessageComposer { ChestId = _ctx.ObjectId, Result = result },
             ct
@@ -681,7 +646,7 @@ public abstract class FurnitureWiredChestLogic(
 
     private async Task<bool> CanOpenAsync(ActionContext ctx)
     {
-        if (IsItemOwner(ctx) || Flag(WiredChestData.EVERYONE_CAN_OPEN))
+        if (IsItemOwner(ctx) || EveryoneCanOpen)
             return true;
 
         var (_, canRead) = WiredSystem.GetPermissions(
@@ -695,7 +660,7 @@ public abstract class FurnitureWiredChestLogic(
         (IsItemOwner(ctx) || !IsLocked) && await CanEditAsync(ctx);
 
     private async Task<bool> CanDepositAsync(ActionContext ctx) =>
-        Flag(WiredChestData.EVERYONE_CAN_DONATE) || await CanWithdrawAsync(ctx);
+        EveryoneCanDonate || await CanWithdrawAsync(ctx);
 
     private Task SetViewerCountAsync(int viewerCount)
     {
@@ -729,9 +694,7 @@ public abstract class FurnitureWiredChestLogic(
 
         var entries = new Dictionary<string, string>
         {
-            [WiredChestData.CONTENTS_COUNT] = Format(
-                Kind == WiredChestKind.Coins ? summary.Coins : summary.ItemCount
-            ),
+            [WiredChestData.CONTENTS_COUNT] = Format(AvailableAmount),
             [WiredChestData.CAPACITY_LEVEL] = Format(summary.CapacityLevel),
             [WiredChestData.VISUALS] = WiredChestData.FormatVisuals(summary.Preview),
         };
@@ -739,14 +702,9 @@ public abstract class FurnitureWiredChestLogic(
         if (StuffData is IMapStuffData map && map.ValueOf(WiredChestData.CAPACITY).Length == 0)
             entries[WiredChestData.CAPACITY] = Format(summary.MaxCapacity);
 
-        if (!Changes(entries))
-        {
-            await ApplyStateAsync();
+        if (Changes(entries))
+            await SetMapDataAsync(entries, refresh);
 
-            return;
-        }
-
-        await SetMapDataAsync(entries, refresh);
         await ApplyStateAsync();
     }
 
@@ -766,7 +724,7 @@ public abstract class FurnitureWiredChestLogic(
         CancellationToken ct
     )
     {
-        if (!result.Succeeded || !_roomGrain._wiredChestConfig.NotificationsEnabled)
+        if (!result.Succeeded || !WiredChestConfig.NotificationsEnabled)
             return;
 
         var ownerId = _ctx.RoomObject.OwnerId;
@@ -802,7 +760,7 @@ public abstract class FurnitureWiredChestLogic(
             if (WiredChestNotices.NamesTheUser(kind))
                 parameters = parameters.Add(WiredChestNotices.PARAM_USER_NAME, actorName);
 
-            var link = _roomGrain._wiredChestConfig.NotificationLink;
+            var link = WiredChestConfig.NotificationLink;
 
             if (link.Length > 0)
                 parameters = parameters.Add(
@@ -825,8 +783,8 @@ public abstract class FurnitureWiredChestLogic(
     /// <summary>The chest's name in a notification: an unnamed one is "your ... Chest", as Habbo's.</summary>
     private string NoticeName =>
         ChestName is { Length: > 0 } name ? name
-        : Kind == WiredChestKind.Coins ? _roomGrain._wiredChestConfig.UnnamedCreditChestName
-        : _roomGrain._wiredChestConfig.UnnamedFurniChestName;
+        : Kind == WiredChestKind.Coins ? WiredChestConfig.UnnamedCreditChestName
+        : WiredChestConfig.UnnamedFurniChestName;
 
     private bool Changes(IReadOnlyDictionary<string, string> entries)
     {
@@ -864,11 +822,7 @@ public abstract class FurnitureWiredChestLogic(
     /// <c>unacceptable_chest_desc</c>), or null when both are clean.
     /// </summary>
     private string? UnacceptableTextError(SetChestPreferencesInteraction preferences) =>
-        !_roomGrain._wordFilter.IsClean(preferences.Name) ? WiredSaveErrors.UNACCEPTABLE_CHEST_NAME
-        : !_roomGrain._wordFilter.IsClean(preferences.Description)
-            ? WiredSaveErrors.UNACCEPTABLE_CHEST_DESC
+        !WordFilter.IsClean(preferences.Name) ? WiredSaveErrors.UNACCEPTABLE_CHEST_NAME
+        : !WordFilter.IsClean(preferences.Description) ? WiredSaveErrors.UNACCEPTABLE_CHEST_DESC
         : null;
-
-    private Task SendAsync(PlayerId playerId, IComposer composer, CancellationToken ct) =>
-        GrainFactory.SendComposerToPlayerAsync(playerId, composer, ct);
 }

@@ -89,7 +89,7 @@ public class FurnitureRandomTeleportLogic(
 
             if (
                 !AvatarModule.TryGetAvatar(objectId, out var avatar)
-                || TileOf(avatar) != tileIdx
+                || MapModule.TileOf(avatar) != tileIdx
                 || PickDestination(avatar) is not { } destination
             )
                 continue;
@@ -107,8 +107,8 @@ public class FurnitureRandomTeleportLogic(
 
     private FurnitureRandomTeleportLogic? PickDestination(IRoomAvatar avatar)
     {
-        var destinations = _roomGrain
-            ._state.ItemsById.Values.OfType<IRoomFloorItem>()
+        var destinations = FurniModule
+            .Items.OfType<IRoomFloorItem>()
             .Select(item => item.Logic)
             .OfType<FurnitureRandomTeleportLogic>()
             .Where(other =>
@@ -132,8 +132,4 @@ public class FurnitureRandomTeleportLogic(
         _flashUntilMs = NowMs() + RoomConfig.RandomTeleportFlashMs;
         TimerSystem.Schedule(_ctx.ObjectId, RoomConfig.AvatarTickMs, TickAsync);
     }
-
-    // Mid-step an avatar is already on the tile it steps onto, though its position is not.
-    private int TileOf(IRoomAvatar avatar) =>
-        avatar.NextTileId >= 0 ? avatar.NextTileId : MapModule.ToIdx(avatar.X, avatar.Y);
 }

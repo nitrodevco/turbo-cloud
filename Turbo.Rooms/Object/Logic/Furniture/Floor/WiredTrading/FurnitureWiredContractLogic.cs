@@ -121,7 +121,7 @@ public abstract class FurnitureWiredContractLogic(
     /// </summary>
     private WiredContractSnapshot? Normalize(WiredContractSnapshot proposed)
     {
-        var config = _roomGrain._wiredChestConfig;
+        var config = WiredChestConfig;
 
         if (proposed.Type != ContractType)
             return null;
@@ -170,7 +170,7 @@ public abstract class FurnitureWiredContractLogic(
 
     private bool IsValid(TradeRequirementRuleSnapshot rule)
     {
-        var config = _roomGrain._wiredChestConfig;
+        var config = WiredChestConfig;
 
         if (rule.Nodes.IsDefaultOrEmpty || rule.Nodes.Length > config.MaxContractNodes)
             return false;
@@ -187,7 +187,7 @@ public abstract class FurnitureWiredContractLogic(
 
     private bool IsTradeable(ChestItemTypeSnapshot? type) =>
         type is not null
-        && _roomGrain._definitionProvider.TryGetDefinitionBySprite(
+        && DefinitionProvider.TryGetDefinitionBySprite(
             type.IsWallItem
                 ? Primitives.Furniture.Enums.ProductType.Wall
                 : Primitives.Furniture.Enums.ProductType.Floor,

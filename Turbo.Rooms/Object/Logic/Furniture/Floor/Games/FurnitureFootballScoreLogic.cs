@@ -1,6 +1,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -27,11 +28,6 @@ public class FurnitureFootballScoreLogic(
 {
     public const string LOGIC_NAME = "football_score";
 
-    public const int MAX_SCORE = 99;
-
-    private const int USE_DECREASE = 1;
-    private const int USE_INCREASE = 2;
-
     public GameTeamType Team =>
         GameFurniture.TryParseFootballScore(_ctx.Definition.Name, out var team)
             ? team
@@ -39,13 +35,11 @@ public class FurnitureFootballScoreLogic(
 
     public override FurnitureUsageType GetUsagePolicy() => FurnitureUsageType.Everybody;
 
-    public override bool CanToggle() => false;
-
     public override Task OnUseAsync(ActionContext ctx, int param, CancellationToken ct) =>
         param switch
         {
-            USE_INCREASE => ShowAsync(GetState() + 1),
-            USE_DECREASE => ShowAsync(GetState() - 1),
+            ScoreboardStates.USE_INCREASE => ShowAsync(GetState() + 1),
+            ScoreboardStates.USE_DECREASE => ShowAsync(GetState() - 1),
             _ => ShowAsync(0),
         };
 
@@ -54,8 +48,8 @@ public class FurnitureFootballScoreLogic(
 
     private Task ShowAsync(int score) =>
         SetStateAsync(
-            score > MAX_SCORE ? 0
-            : score < 0 ? MAX_SCORE
+            score > ScoreboardStates.MAX_SCORE ? 0
+            : score < 0 ? ScoreboardStates.MAX_SCORE
             : score
         );
 }

@@ -34,8 +34,6 @@ public class FurnitureFreezeTileLogic(IStuffDataFactory stuffDataFactory, IRoomF
 
     public override FurnitureUsageType GetUsagePolicy() => FurnitureUsageType.Everybody;
 
-    public override bool CanToggle() => false;
-
     public override async Task OnUseAsync(ActionContext ctx, int param, CancellationToken ct)
     {
         if (AvatarModule.TryGetPlayer(ctx.PlayerId, out var player))

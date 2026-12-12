@@ -474,8 +474,7 @@ public sealed class WiredExecutionContext(RoomGrain roomGrain)
         if (!avatar.IsWalking)
             return await ProcessUserMovementAsync(avatar, tileIdx, SlideAvatarMoveType.Slide);
 
-        var steppingTo =
-            avatar.NextTileId >= 0 ? avatar.NextTileId : MapModule.ToIdx(avatar.X, avatar.Y);
+        var steppingTo = MapModule.TileOf(avatar);
 
         if (
             tileIdx != steppingTo

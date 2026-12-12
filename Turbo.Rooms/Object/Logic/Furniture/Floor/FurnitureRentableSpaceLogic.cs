@@ -43,8 +43,7 @@ public class FurnitureRentableSpaceLogic(
 
         // A rent that ran out while the room was asleep ends as soon as the room ticks: by then
         // the furni standing on the space has loaded too.
-        if (ReadRent() is not null)
-            ScheduleExpiry();
+        ScheduleExpiry();
     }
 
     public override Task OnPickupAsync(ActionContext ctx, CancellationToken ct)
@@ -103,8 +102,8 @@ public class FurnitureRentableSpaceLogic(
 
         if (refusal != RentableSpaceRentFailedType.None)
         {
-            await SendAsync(
-                ctx,
+            await GrainFactory.SendComposerToPlayerAsync(
+                ctx.PlayerId,
                 new RentableSpaceRentFailedMessageComposer { Reason = refusal },
                 ct
             );
@@ -118,9 +117,7 @@ public class FurnitureRentableSpaceLogic(
         // back, and the failure still surfaces.
         try
         {
-            var renter = await _roomGrain
-                ._grainFactory.GetPlayerGrain(ctx.PlayerId)
-                .GetSummaryAsync(ct);
+            var renter = await GrainFactory.GetPlayerGrain(ctx.PlayerId).GetSummaryAsync(ct);
 
             expiresAt = UtcNow.ToUnixTimeSeconds() + RoomConfig.RentableSpaceDurationSeconds;
 
@@ -151,8 +148,8 @@ public class FurnitureRentableSpaceLogic(
         ScheduleExpiry();
 
         await SetStateAsync(RentableSpaceStates.RENTED);
-        await SendAsync(
-            ctx,
+        await GrainFactory.SendComposerToPlayerAsync(
+            ctx.PlayerId,
             // Unix seconds. The client only takes it as the sign that the rent went through and
             // asks for the status again.
             new RentableSpaceRentOkMessageComposer { ExpiryTime = (int)expiresAt },
@@ -188,8 +185,8 @@ public class FurnitureRentableSpaceLogic(
 
         if (refusal != RentableSpaceRentFailedType.None)
         {
-            await SendAsync(
-                ctx,
+            await GrainFactory.SendComposerToPlayerAsync(
+                ctx.PlayerId,
                 new RentableSpaceRentFailedMessageComposer { Reason = refusal },
                 ct
             );
@@ -220,8 +217,8 @@ public class FurnitureRentableSpaceLogic(
         if (price <= 0)
             return RentableSpaceRentFailedType.None;
 
-        var credits = await _roomGrain
-            ._grainFactory.GetPlayerWalletGrain(ctx.PlayerId)
+        var credits = await GrainFactory
+            .GetPlayerWalletGrain(ctx.PlayerId)
             .GetAmountForCurrencyAsync(CurrencyKind.Credits, ct);
 
         return credits < price
@@ -253,8 +250,8 @@ public class FurnitureRentableSpaceLogic(
             new WalletDebitRequest { CurrencyKind = CurrencyKind.Credits, Amount = price },
         ];
 
-        var result = await _roomGrain
-            ._grainFactory.GetPlayerWalletGrain(ctx.PlayerId)
+        var result = await GrainFactory
+            .GetPlayerWalletGrain(ctx.PlayerId)
             .TryDebitAsync(debits, cause, ct);
 
         return result.Succeeded ? debits : null;
@@ -307,8 +304,8 @@ public class FurnitureRentableSpaceLogic(
     {
         var rent = GetActiveRent();
 
-        await SendAsync(
-            ctx,
+        await GrainFactory.SendComposerToPlayerAsync(
+            ctx.PlayerId,
             new RentableSpaceStatusMessageComposer
             {
                 Rented = rent is not null,
@@ -323,9 +320,6 @@ public class FurnitureRentableSpaceLogic(
             ct
         );
     }
-
-    private Task SendAsync(ActionContext ctx, IComposer composer, CancellationToken ct) =>
-        GrainFactory.SendComposerToPlayerAsync(ctx.PlayerId, composer, ct);
 
     /// <summary>The rent while it lasts; a rent whose time is up reads as none even before it is cleared.</summary>
     private RentableSpaceData? GetActiveRent() =>

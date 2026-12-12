@@ -30,7 +30,7 @@ public class FurniturePetDrinkLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
 
     protected override async Task ServeAsync(IRoomPet pet, int left, CancellationToken ct)
     {
-        var config = _roomGrain._petConfig;
+        var config = PetConfig;
 
         await PetModule.SupplyNutritionAsync(
             pet,

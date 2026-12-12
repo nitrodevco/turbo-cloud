@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
@@ -41,7 +42,6 @@ public class FurnitureGameTimerLogic(IStuffDataFactory stuffDataFactory, IRoomFl
     public const string LOGIC_NAME = "game_timer";
 
     private const int TICK_MS = 1000;
-    private const int USE_RESET = 2;
 
     /// <summary>The times a reset goes through, in seconds, shortest first; read once.</summary>
     private int[]? _durations;
@@ -53,7 +53,10 @@ public class FurnitureGameTimerLogic(IStuffDataFactory stuffDataFactory, IRoomFl
     private bool _isRunning;
     private bool _started;
 
-    public int HalfSeconds => (_isRunning || _started ? _remainingSeconds : GetState()) * 2;
+    public int HalfSeconds => CurrentSeconds * 2;
+
+    /// <summary>The seconds it shows: what is left of a run, or what it is set to.</summary>
+    private int CurrentSeconds => _isRunning || _started ? _remainingSeconds : GetState();
 
     public WiredClockState ClockState =>
         _isRunning ? WiredClockState.Running
@@ -86,7 +89,7 @@ public class FurnitureGameTimerLogic(IStuffDataFactory stuffDataFactory, IRoomFl
 
     public async Task AdjustAsync(WiredOperatorType op, int halfSeconds, CancellationToken ct)
     {
-        var current = _isRunning || _started ? _remainingSeconds : GetState();
+        var current = CurrentSeconds;
         var seconds = halfSeconds / 2;
         var next = op switch
         {
@@ -113,14 +116,12 @@ public class FurnitureGameTimerLogic(IStuffDataFactory stuffDataFactory, IRoomFl
 
     public override FurnitureUsageType GetUsagePolicy() => FurnitureUsageType.Controller;
 
-    public override bool CanToggle() => false;
-
     public override async Task OnUseAsync(ActionContext ctx, int param, CancellationToken ct)
     {
         if (!await HasRightsAsync(ctx))
             return;
 
-        if (param == USE_RESET)
+        if (param == CounterClockUses.RESET)
         {
             await ResetAsync(ct);
 

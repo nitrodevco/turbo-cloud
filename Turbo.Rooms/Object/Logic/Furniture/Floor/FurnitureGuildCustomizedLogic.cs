@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using Orleans;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Furniture.StuffData;
@@ -31,12 +30,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 [RoomObjectLogic(GuildFurnitureLogicNames.CUSTOMIZED)]
 public class FurnitureGuildCustomizedLogic(
     IStuffDataFactory stuffDataFactory,
-    IGrainFactory grainFactory,
     IRoomFloorItemContext ctx
 ) : FurnitureFloorLogic(stuffDataFactory, ctx)
 {
-    private readonly IGrainFactory _grainFactory = grainFactory;
-
     protected override StuffDataType _stuffDataType => StuffDataType.StringKey;
 
     /// <summary>
@@ -46,14 +42,7 @@ public class FurnitureGuildCustomizedLogic(
     public override FurnitureUsageType GetUsagePolicy() => FurnitureUsageType.Nobody;
 
     public GuildId GuildId =>
-        StuffData is IStringStuffData data
-        && data.Data.Count > GuildFurnitureData.GUILD_ID_SLOT
-        && int.TryParse(
-            data.Data[GuildFurnitureData.GUILD_ID_SLOT],
-            NumberStyles.Integer,
-            CultureInfo.InvariantCulture,
-            out var guildId
-        )
+        NumberAt(GuildFurnitureData.GUILD_ID_SLOT) is { } guildId
             ? GuildId.Parse(guildId)
             : GuildId.Invalid;
 
@@ -86,7 +75,7 @@ public class FurnitureGuildCustomizedLogic(
 
         try
         {
-            var guild = await _grainFactory.GetGuildDirectoryGrain().GetSummaryAsync(guildId, ct);
+            var guild = await GrainFactory.GetGuildDirectoryGrain().GetSummaryAsync(guildId, ct);
 
             await ApplyGuildAsync(guild, ct, show);
         }
@@ -138,15 +127,18 @@ public class FurnitureGuildCustomizedLogic(
     }
 
     /// <summary>The state slot, which the client animates from like any other furni.</summary>
-    public override int GetState() =>
+    public override int GetState() => NumberAt(GuildFurnitureData.STATE_SLOT) ?? 0;
+
+    /// <summary>The number one of its slots holds, or null when the slot is missing or no number.</summary>
+    private int? NumberAt(int slot) =>
         StuffData is IStringStuffData data
-        && data.Data.Count > GuildFurnitureData.STATE_SLOT
+        && data.Data.Count > slot
         && int.TryParse(
-            data.Data[GuildFurnitureData.STATE_SLOT],
+            data.Data[slot],
             NumberStyles.Integer,
             CultureInfo.InvariantCulture,
-            out var state
+            out var number
         )
-            ? state
-            : 0;
+            ? number
+            : null;
 }

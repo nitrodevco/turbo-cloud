@@ -27,18 +27,18 @@ public sealed partial class RoomPetModule
 
         var playerGrain = GrainFactory.GetPlayerGrain(ctx.PlayerId);
 
-        if (Config.RespectMinAccountAgeDays > 0)
+        if (PetConfig.RespectMinAccountAgeDays > 0)
         {
             var summary = await playerGrain.GetSummaryAsync(ct);
             var ageDays = (int)(UtcNow.UtcDateTime - summary.CreatedAt).TotalDays;
 
-            if (ageDays < Config.RespectMinAccountAgeDays)
+            if (ageDays < PetConfig.RespectMinAccountAgeDays)
             {
                 await GrainFactory.SendComposerToPlayerAsync(
                     ctx.PlayerId,
                     new PetRespectFailedMessageComposer
                     {
-                        RequiredDays = Config.RespectMinAccountAgeDays,
+                        RequiredDays = PetConfig.RespectMinAccountAgeDays,
                         AvatarAgeDays = ageDays,
                     },
                     ct
@@ -68,7 +68,7 @@ public sealed partial class RoomPetModule
         {
             // "Treat" in the plant menu is a scratch; it also perks the plant up.
             pet.SetEnergy(
-                Math.Min(Config.MaxEnergy, pet.Energy + Config.MonsterplantSupplementEnergy)
+                Math.Min(PetConfig.MaxEnergy, pet.Energy + PetConfig.MonsterplantSupplementEnergy)
             );
             GrainFactory.CountRewardTrackAction(
                 ctx.PlayerId,
@@ -79,7 +79,7 @@ public sealed partial class RoomPetModule
         else if (!pet.IsRiding)
         {
             pet.AddStatus(AvatarStatusType.Gesture, PetGestures.SMILE);
-            pet.ActionExpiresAtMs = NowMs() + Config.ActionDurationMs;
+            pet.ActionExpiresAtMs = NowMs() + PetConfig.ActionDurationMs;
         }
 
         await _roomGrain.SendComposerToRoomAsync(
@@ -92,7 +92,7 @@ public sealed partial class RoomPetModule
             ct
         );
 
-        await AddExperienceAsync(pet, Config.RespectExperience, ct);
+        await AddExperienceAsync(pet, PetConfig.RespectExperience, ct);
         Persist(pet);
 
         if (pet.IsMonsterplant)
@@ -118,7 +118,7 @@ public sealed partial class RoomPetModule
                 supplierId,
                 pet.Nutrition,
                 requestedNutrition,
-                Config.MaxNutrition,
+                PetConfig.MaxNutrition,
                 ct
             );
 
@@ -145,7 +145,10 @@ public sealed partial class RoomPetModule
                 break;
             case PetSupplementType.Light:
                 pet.SetEnergy(
-                    Math.Min(Config.MaxEnergy, pet.Energy + Config.MonsterplantSupplementEnergy)
+                    Math.Min(
+                        PetConfig.MaxEnergy,
+                        pet.Energy + PetConfig.MonsterplantSupplementEnergy
+                    )
                 );
                 break;
             default:
@@ -180,15 +183,15 @@ public sealed partial class RoomPetModule
         if (!pet.CanHarvest)
             return false;
 
-        var definition = _roomGrain._definitionProvider.TryGetDefinitionByName(
-            Config.MonsterplantSeedDefinitionName
+        var definition = DefinitionProvider.TryGetDefinitionByName(
+            PetConfig.MonsterplantSeedDefinitionName
         );
 
         if (definition is null)
         {
             Logger.LogError(
                 "Seed definition {Name} is missing; monsterplant {PetId} cannot be harvested",
-                Config.MonsterplantSeedDefinitionName,
+                PetConfig.MonsterplantSeedDefinitionName,
                 petId
             );
 
@@ -289,15 +292,15 @@ public sealed partial class RoomPetModule
             return false;
 
         var operationId = Guid.NewGuid().ToString("N");
-        await SupplyNutritionAsync(pet, ctx.PlayerId, operationId, Config.HandItemNutrition, ct);
-        pet.SetEnergy(Math.Min(Config.MaxEnergy, pet.Energy + Config.HandItemEnergy));
+        await SupplyNutritionAsync(pet, ctx.PlayerId, operationId, PetConfig.HandItemNutrition, ct);
+        pet.SetEnergy(Math.Min(PetConfig.MaxEnergy, pet.Energy + PetConfig.HandItemEnergy));
 
         ClearActionStatuses(pet);
 
         // It eats from the hand facing whoever holds it out, and stays until it has eaten.
         TurnTo(pet, player.X, player.Y);
         pet.AddStatus(AvatarStatusType.Eat, string.Empty);
-        pet.ActionExpiresAtMs = NowMs() + Config.HandItemEatDurationMs;
+        pet.ActionExpiresAtMs = NowMs() + PetConfig.HandItemEatDurationMs;
         StayUntilActionEnds(pet);
 
         await AvatarModule.SetHandItemAsync(player, 0, ct);

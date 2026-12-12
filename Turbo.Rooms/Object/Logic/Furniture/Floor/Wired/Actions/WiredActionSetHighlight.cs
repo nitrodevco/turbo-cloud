@@ -177,8 +177,8 @@ public class WiredActionSetHighlight(
 
         // Told, not awaited: this runs in the room tick, and a presence may be waiting on the
         // room.
-        _roomGrain
-            ._grainFactory.SendComposerToPlayersAsync(
+        GrainFactory
+            .SendComposerToPlayersAsync(
                 audience.Select(x => x.PlayerId),
                 composer,
                 CancellationToken.None

@@ -181,7 +181,7 @@ public class FurnitureJukeboxLogic(IStuffDataFactory stuffDataFactory, IRoomFloo
         if (result.Result != JukeboxChangeResultType.Done)
             return Reject(ctx, interaction, result.Result.ToString());
 
-        var previous = _disks.IsDefault ? [] : _disks;
+        var previous = Disks;
         var playing = IsPlaying ? previous[_position] : null;
 
         await SetDisksAsync(result.Disks, ct);
@@ -292,6 +292,9 @@ public class FurnitureJukeboxLogic(IStuffDataFactory stuffDataFactory, IRoomFloo
         await _roomGrain.SendComposerToRoomAsync(NowPlayingMessageComposer.Nothing(), ct);
     }
 
+    /// <summary>Its disks, none before they are read.</summary>
+    private ImmutableArray<SongDiskSnapshot> Disks => _disks.IsDefault ? [] : _disks;
+
     private async Task EnsureLoadedAsync(CancellationToken ct)
     {
         if (!_disks.IsDefault)
@@ -311,9 +314,7 @@ public class FurnitureJukeboxLogic(IStuffDataFactory stuffDataFactory, IRoomFloo
 
         if (!missing.IsEmpty)
             foreach (
-                var song in await _roomGrain
-                    ._grainFactory.GetSongDirectoryGrain()
-                    .GetSongsAsync(missing, ct)
+                var song in await GrainFactory.GetSongDirectoryGrain().GetSongsAsync(missing, ct)
             )
                 _songsById[song.Id] = song;
 
@@ -328,7 +329,7 @@ public class FurnitureJukeboxLogic(IStuffDataFactory stuffDataFactory, IRoomFloo
     private int ElapsedMs() => (int)Math.Max(0, NowMs() - _startedAtMs);
 
     private JukeboxSongDisksMessageComposer ComposePlaylist() =>
-        new() { MaxLength = RoomConfig.JukeboxMaxDisks, Disks = _disks.IsDefault ? [] : _disks };
+        new() { MaxLength = RoomConfig.JukeboxMaxDisks, Disks = Disks };
 
     private NowPlayingMessageComposer ComposeNowPlaying()
     {
@@ -353,7 +354,7 @@ public class FurnitureJukeboxLogic(IStuffDataFactory stuffDataFactory, IRoomFloo
     /// </summary>
     protected PlayListMessageComposer ComposeSoundMachinePlaylist()
     {
-        var disks = _disks.IsDefault ? [] : _disks;
+        var disks = Disks;
         var before = IsPlaying ? disks.Take(_position).Sum(LengthMs) : 0;
 
         return new()

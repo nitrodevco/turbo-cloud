@@ -56,13 +56,8 @@ public class WiredActionTeleportToRoom(
 
         // Told, not awaited: this runs in the room tick.
         foreach (var player in players)
-            _roomGrain
-                ._grainFactory.ForwardPlayerToRoomAsync(
-                    player.PlayerId,
-                    roomId,
-                    entry,
-                    CancellationToken.None
-                )
+            GrainFactory
+                .ForwardPlayerToRoomAsync(player.PlayerId, roomId, entry, CancellationToken.None)
                 .LogAndForget(
                     Logger,
                     "forward player {PlayerId} to room {RoomId}",

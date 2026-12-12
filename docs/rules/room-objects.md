@@ -48,7 +48,8 @@ plugin authors.
   the item, and cancelled in `OnPickupAsync`. Never `Task.Delay` inside a grain turn.
 - A table of protocol state values the client interprets lives as a static class under
   `Turbo.Primitives/Furniture/` (`DiceStates`, `WheelStates`, `DimmerStates`, `StickieColors`,
-  `RentableSpaceStates`, `GateStates`), never as `private const int STATE_*` in the logic class.
+  `RentableSpaceStates`, `GateStates`, `SwitchStates`, `ScoreboardStates`, `AreaHideValues`),
+  never as `private const int STATE_*` in the logic class.
   What makes it a table rather than a local constant is that a second reader exists or could:
   `GateStates` was two private copies of the same `CLOSED = 0 / OPEN = 1` in the gate and the
   one-way gate, which is how a table announces itself. A single logic's own field offsets and
@@ -83,6 +84,11 @@ plugin authors.
   of the definition's extra data (`PushableData`): the Banzai puck is the pushable whose
   section says it plays Banzai, with the step time Habbo's own was seen to have.
   Do not tell a pushable by its classname in room code.
+- **The tile an avatar is on is `MapModule.TileOf(avatar)`**: the one it is stepping onto, or the
+  one it stands on. The expression was written out in nine places, under four names. A component
+  reads the grain through `RoomGrainComponent`'s shorthands (`GrainFactory`, `State`, `PetConfig`,
+  `WiredChestConfig`...), not `_roomGrain._grainFactory`; a delay that is a `TimeSpan` goes to
+  `TimerSystem.Schedule` as one.
 - **In `OnWalkOffAsync` and `OnWalkOnAsync`, `avatar.NextTileId` is the tile the step goes onto**
   and `avatar.X`/`Y` the tile it leaves. The step set it only after both, so the football read
   -1 at walk-off and was kicked the wrong way; a test of a furni that reads where an avatar is

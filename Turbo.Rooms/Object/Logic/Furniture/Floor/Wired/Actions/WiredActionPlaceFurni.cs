@@ -253,8 +253,7 @@ public class WiredActionPlaceFurni(
             // A box saved before the snapshot kept the furni's type copies the picked furni as it
             // is now, while it is still in the room.
             var definition =
-                source.DefinitionId > 0
-                    ? _roomGrain._definitionProvider.TryGetDefinition(source.DefinitionId)
+                source.DefinitionId > 0 ? DefinitionProvider.TryGetDefinition(source.DefinitionId)
                 : TryGetFloorItem(sourceId, out var picked) ? picked.Definition
                 : null;
 

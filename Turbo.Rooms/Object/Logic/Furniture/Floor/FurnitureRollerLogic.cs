@@ -21,44 +21,32 @@ public class FurnitureRollerLogic(IStuffDataFactory stuffDataFactory, IRoomFloor
     {
         await base.OnAttachAsync(ct);
 
-        await _ctx.PublishRoomEventAsync(
-            new RoomRollerChangedEvent
-            {
-                RoomId = _ctx.RoomId,
-                CausedBy = ActionContext.CreateForSystem(_ctx.RoomId),
-                ObjectId = _ctx.ObjectId,
-            },
-            ct
-        );
+        await AnnounceAsync(ActionContext.CreateForSystem(_ctx.RoomId), ct);
     }
 
     public override async Task OnDetachAsync(CancellationToken ct)
     {
         await base.OnDetachAsync(ct);
 
-        await _ctx.PublishRoomEventAsync(
-            new RoomRollerChangedEvent
-            {
-                RoomId = _ctx.RoomId,
-                CausedBy = ActionContext.CreateForSystem(_ctx.RoomId),
-                ObjectId = _ctx.ObjectId,
-            },
-            ct
-        );
+        await AnnounceAsync(ActionContext.CreateForSystem(_ctx.RoomId), ct);
     }
 
     public override async Task OnMoveAsync(ActionContext ctx, int prevIdx, CancellationToken ct)
     {
         await base.OnMoveAsync(ctx, prevIdx, ct);
 
-        await _ctx.PublishRoomEventAsync(
+        await AnnounceAsync(ctx, ct);
+    }
+
+    // The roller system looks for its rollers and controllers again.
+    private Task AnnounceAsync(ActionContext causedBy, CancellationToken ct) =>
+        _ctx.PublishRoomEventAsync(
             new RoomRollerChangedEvent
             {
                 RoomId = _ctx.RoomId,
-                CausedBy = ctx,
+                CausedBy = causedBy,
                 ObjectId = _ctx.ObjectId,
             },
             ct
         );
-    }
 }

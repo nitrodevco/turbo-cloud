@@ -486,7 +486,7 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
             var text = FilterWords.Apply(
                 evt.Text,
                 listener.CustomFilterWords,
-                _roomGrain._wordFilter.Replacement
+                WordFilter.Replacement
             );
 
             if (!string.Equals(text, evt.Text, StringComparison.Ordinal))

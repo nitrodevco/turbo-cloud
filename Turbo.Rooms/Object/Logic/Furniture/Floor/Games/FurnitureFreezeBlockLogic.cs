@@ -54,17 +54,11 @@ public class FurnitureFreezeBlockLogic(
 
     public override FurnitureUsageType GetUsagePolicy() => FurnitureUsageType.Everybody;
 
-    public override bool CanToggle() => false;
-
     public override bool CanWalk() => !IsWhole;
 
     /// <summary>A blast broke it, leaving <paramref name="powerUp"/>.</summary>
-    public async Task BreakAsync(FreezePowerUpType powerUp, int delayMs)
-    {
-        await SetStateAsync((int)powerUp * STATE_PER_POWER_UP + delayMs);
-
-        _ctx.RefreshTile();
-    }
+    public Task BreakAsync(FreezePowerUpType powerUp, int delayMs) =>
+        SetStateAsync((int)powerUp * STATE_PER_POWER_UP + delayMs);
 
     public override async Task OnWalkOnAsync(IRoomAvatarContext ctx, CancellationToken ct)
     {
@@ -82,7 +76,7 @@ public class FurnitureFreezeBlockLogic(
     public override async Task OnUseAsync(ActionContext ctx, int param, CancellationToken ct)
     {
         var tile = FurniModule
-            .GetFloorItemsOnTile(MapModule.ToIdx(_ctx.RoomObject.X, _ctx.RoomObject.Y))
+            .GetFloorItemsOnTile(_ctx.GetTileIdx())
             .Select(item => item.Logic)
             .OfType<FurnitureFreezeTileLogic>()
             .FirstOrDefault();

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Furniture.StuffData;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -22,14 +23,14 @@ public class FurnitureHighscoreLogic : FurnitureFloorLogic
 {
     protected override StuffDataType _stuffDataType => StuffDataType.HighscoreKey;
 
-    private readonly int _scoreType;
-    private readonly int _clearType;
+    private readonly HighscoreScoreType _scoreType;
+    private readonly HighscoreClearType _clearType;
 
     public FurnitureHighscoreLogic(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
         : base(stuffDataFactory, ctx)
     {
         if (!HighscoreBoards.TryParse(ctx.Definition.Name, out _scoreType, out _clearType))
-            (_scoreType, _clearType) = (HighscoreBoards.CLASSIC, HighscoreBoards.CLEAR_NEVER);
+            (_scoreType, _clearType) = (HighscoreScoreType.Classic, HighscoreClearType.Never);
 
         if (StuffData is IHighscoreStuffData board)
         {

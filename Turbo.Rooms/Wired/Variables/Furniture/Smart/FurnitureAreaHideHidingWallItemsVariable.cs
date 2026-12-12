@@ -1,3 +1,4 @@
+using Turbo.Primitives.Furniture;
 using Turbo.Rooms.Grains;
 
 namespace Turbo.Rooms.Wired.Variables.Furniture.Smart;
@@ -8,5 +9,5 @@ public sealed class FurnitureAreaHideHidingWallItemsVariable(RoomGrain roomGrain
 {
     protected override string VariableName => "~area_hide.hiding_wallitems";
 
-    protected override int Index => 6;
+    protected override int Index => AreaHideValues.WALL_ITEMS;
 }

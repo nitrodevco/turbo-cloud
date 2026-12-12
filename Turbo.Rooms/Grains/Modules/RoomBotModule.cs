@@ -507,7 +507,7 @@ public sealed partial class RoomBotModule(RoomGrain roomGrain) : RoomGrainCompon
             return false;
         }
 
-        text = _roomGrain._wordFilter.FilterAndTruncate(text, Config.ChatTextMaxLength);
+        text = WordFilter.FilterAndTruncate(text, Config.ChatTextMaxLength);
 
         var lines = BotChatLines.Split(text);
 
@@ -551,7 +551,7 @@ public sealed partial class RoomBotModule(RoomGrain roomGrain) : RoomGrainCompon
             name,
             Config.NameMinLength,
             Config.NameMaxLength,
-            _roomGrain._wordFilter
+            WordFilter
         );
 
         if (status != PetNameValidationType.Ok)

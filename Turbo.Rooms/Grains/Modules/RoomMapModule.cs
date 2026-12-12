@@ -11,6 +11,7 @@ using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Events.Player;
 using Turbo.Primitives.Rooms.Object;
+using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Object.Furniture;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Furniture.Wall;
@@ -39,6 +40,14 @@ public sealed partial class RoomMapModule(RoomGrain roomGrain)
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int ToIdx(int x, int y) => y * Width + x;
+
+    /// <summary>
+    /// The tile an avatar is on: the one it is stepping onto, or the one it stands on. Mid-step
+    /// it is already on the tile it steps onto, though its position is not. <c>NextTileId</c> is
+    /// -1 for none; tile 0, the map's corner, is a tile like any other.
+    /// </summary>
+    public int TileOf(IRoomAvatar avatar) =>
+        avatar.NextTileId >= 0 ? avatar.NextTileId : ToIdx(avatar.X, avatar.Y);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int GetX(int idx) => idx % Width;

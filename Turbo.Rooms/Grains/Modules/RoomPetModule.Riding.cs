@@ -158,7 +158,7 @@ public sealed partial class RoomPetModule
 
     /// <summary>How far <paramref name="avatar"/> stands above the floor for riding a pet: zero when not riding.</summary>
     internal Altitude GetRiderLift(IRoomAvatar avatar) =>
-        IsRiding(avatar) ? Config.RiderHeight : Altitude.Zero;
+        IsRiding(avatar) ? PetConfig.RiderHeight : Altitude.Zero;
 
     /// <summary>Whether <paramref name="avatar"/> sits on a pet's back.</summary>
     internal bool IsRiding(IRoomAvatar avatar)
@@ -253,8 +253,8 @@ public sealed partial class RoomPetModule
     /// </summary>
     private FurnitureDefinitionSnapshot? GetSaddleDefinition(IRoomPet pet) =>
         pet.SaddleDefinitionId is { } id
-            ? _roomGrain._definitionProvider.TryGetDefinition(id)
-            : _roomGrain._definitionProvider.TryGetDefinitionByName(Config.SaddleDefinitionName);
+            ? DefinitionProvider.TryGetDefinition(id)
+            : DefinitionProvider.TryGetDefinitionByName(PetConfig.SaddleDefinitionName);
 
     public async Task<bool> RemovePetSaddleAsync(ActionContext ctx, int petId, CancellationToken ct)
     {
@@ -268,7 +268,7 @@ public sealed partial class RoomPetModule
             Logger.LogError(
                 "Saddle definition {Id} ({Name}) is missing; the saddle of pet {PetId} stays on",
                 pet.SaddleDefinitionId,
-                Config.SaddleDefinitionName,
+                PetConfig.SaddleDefinitionName,
                 petId
             );
 

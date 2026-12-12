@@ -577,8 +577,7 @@ public sealed class RoomModerationModule(
     /// <summary>
     /// The text with the hotel's filtered words and this room's replaced (<see cref="FilterWords"/>).
     /// </summary>
-    public string ApplyFilter(string text) =>
-        _roomGrain._wordFilter.Filter(text, State.FilterWords);
+    public string ApplyFilter(string text) => WordFilter.Filter(text, State.FilterWords);
 
     internal async Task EnsureFilterLoadedAsync(CancellationToken ct)
     {

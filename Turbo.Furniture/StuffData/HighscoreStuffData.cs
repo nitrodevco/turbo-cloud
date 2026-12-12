@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Text.Json.Serialization;
+using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Snapshots.StuffData;
 using Turbo.Primitives.Furniture.StuffData;
 
@@ -13,8 +14,8 @@ internal sealed class HighscoreStuffData : StuffDataBase, IHighscoreStuffData
     public override StuffDataType StuffType => StuffDataType.HighscoreKey;
 
     public string Data { get; set; } = DEFAULT_STATE;
-    public int ScoreType { get; set; } = -1;
-    public int ClearType { get; set; } = -1;
+    public HighscoreScoreType ScoreType { get; set; } = HighscoreScoreType.None;
+    public HighscoreClearType ClearType { get; set; } = HighscoreClearType.None;
     public List<HighscoreEntry> Entries { get; set; } = [];
     public long PeriodStartedAt { get; set; }
 
@@ -30,7 +31,7 @@ internal sealed class HighscoreStuffData : StuffDataBase, IHighscoreStuffData
         MarkDirty();
     }
 
-    public void SetTypes(int scoreType, int clearType)
+    public void SetTypes(HighscoreScoreType scoreType, HighscoreClearType clearType)
     {
         if (ScoreType == scoreType && ClearType == clearType)
             return;

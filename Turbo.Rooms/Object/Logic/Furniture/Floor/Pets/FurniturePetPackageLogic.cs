@@ -65,12 +65,12 @@ public class FurniturePetPackageLogic(IStuffDataFactory stuffDataFactory, IRoomF
         if (contents is null)
             return Reject(ctx, interaction, "package holds no pet");
 
-        var config = _roomGrain._petConfig;
+        var config = PetConfig;
         var status = PetNames.Validate(
             open.Name,
             config.NameMinLength,
             config.NameMaxLength,
-            _roomGrain._wordFilter
+            WordFilter
         );
 
         if (status != PetNameValidationType.Ok)
@@ -96,8 +96,8 @@ public class FurniturePetPackageLogic(IStuffDataFactory stuffDataFactory, IRoomF
 
         await ActionModule.DeleteItemByIdAsync(ctx, _ctx.ObjectId, cause, ct);
 
-        var pet = await _roomGrain
-            ._grainFactory.GetInventoryGrain(ctx.PlayerId)
+        var pet = await GrainFactory
+            .GetInventoryGrain(ctx.PlayerId)
             .CreatePetAsync(
                 open.Name.Trim(),
                 contents.TypeId,

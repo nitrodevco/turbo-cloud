@@ -49,15 +49,13 @@ public class FurnitureFriendFurniLogic(
         if (pending.ContainsKey(_ctx.ObjectId))
             return;
 
-        var partner = AdjacentPartner(ctx.PlayerId);
-
-        if (partner is null)
+        if (AdjacentPartner(ctx.PlayerId) is not { } partner)
             return;
 
         pending[_ctx.ObjectId] = new FriendFurniLockRequest
         {
             InitiatorId = ctx.PlayerId,
-            PartnerId = partner.Value,
+            PartnerId = partner,
         };
 
         await GrainFactory.SendComposerToPlayerAsync(
@@ -70,7 +68,7 @@ public class FurnitureFriendFurniLogic(
             ct
         );
         await GrainFactory.SendComposerToPlayerAsync(
-            partner.Value,
+            partner,
             new FriendFurniStartConfirmationMessageComposer
             {
                 ItemId = _ctx.ObjectId,
@@ -138,12 +136,8 @@ public class FurnitureFriendFurniLogic(
         TimerSystem.Cancel(_ctx.ObjectId);
         State.PendingFriendFurniLocks.Remove(_ctx.ObjectId);
 
-        var left = await _roomGrain
-            ._grainFactory.GetPlayerGrain(request.InitiatorId)
-            .GetSummaryAsync(ct);
-        var right = await _roomGrain
-            ._grainFactory.GetPlayerGrain(request.PartnerId)
-            .GetSummaryAsync(ct);
+        var left = await GrainFactory.GetPlayerGrain(request.InitiatorId).GetSummaryAsync(ct);
+        var right = await GrainFactory.GetPlayerGrain(request.PartnerId).GetSummaryAsync(ct);
         var date = UtcNow.UtcDateTime.ToString(
             FriendFurniData.DATE_FORMAT,
             CultureInfo.InvariantCulture

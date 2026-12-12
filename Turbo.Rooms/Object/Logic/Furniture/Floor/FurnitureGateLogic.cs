@@ -24,15 +24,7 @@ public class FurnitureGateLogic(IStuffDataFactory stuffDataFactory, IRoomFloorIt
 {
     public override FurnitureUsageType GetUsagePolicy() => FurnitureUsageType.Controller;
 
-    public override bool CanWalk()
-    {
-        var state = StuffData.GetState();
-
-        if (state == GateStates.OPEN)
-            return true;
-
-        return false;
-    }
+    public override bool CanWalk() => StuffData.GetState() == GateStates.OPEN;
 
     public override bool CanChangeState() => !IsStoodOn();
 

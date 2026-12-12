@@ -52,8 +52,7 @@ public class WiredActionMoveRotateUser(
             {
                 // A walking user is pushed from the tile it is stepping onto (official client
                 // capture, 2026-10-14: stepping from (10,3) to (9,4), pushed east, ends on (10,4)).
-                var idx =
-                    player.NextTileId >= 0 ? player.NextTileId : map.ToIdx(player.X, player.Y);
+                var idx = map.TileOf(player);
 
                 if (map.TryGetTileInFront(idx, (Rotation)moveDirection, out var nextIdx))
                     affected |= await ctx.ProcessUserPushAsync(player, nextIdx);

@@ -1,3 +1,4 @@
+using Turbo.Primitives.Furniture;
 using Turbo.Rooms.Grains;
 using Turbo.Rooms.Object.Logic.Furniture.Floor;
 
@@ -11,5 +12,5 @@ public sealed class FurnitureAreaHideRootXVariable(RoomGrain roomGrain)
 
     protected override ushort Order => 4;
 
-    protected override int Index => 1;
+    protected override int Index => AreaHideValues.ROOT_X;
 }

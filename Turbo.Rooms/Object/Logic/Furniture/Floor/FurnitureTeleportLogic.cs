@@ -124,7 +124,7 @@ public class FurnitureTeleportLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
         CancellationToken ct
     )
     {
-        var partnerId = GetPartnerId();
+        var partnerId = PartnerItemId;
 
         if (partnerId <= 0 || partnerId == newPartner._ctx.ObjectId.Value)
             return (null, null);
@@ -133,7 +133,7 @@ public class FurnitureTeleportLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
         {
             if (
                 partnerItem.Logic is not FurnitureTeleportLogic partner
-                || partner.GetPartnerId() != _ctx.ObjectId.Value
+                || partner.PartnerItemId != _ctx.ObjectId.Value
             )
                 return (null, null);
 
@@ -161,8 +161,8 @@ public class FurnitureTeleportLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
     /// on another room, and that room may have to load first.
     /// </summary>
     private void TellRoomToRelease(RoomId farRoomId, int partnerId) =>
-        _roomGrain
-            ._grainFactory.GetRoomGrain(farRoomId)
+        GrainFactory
+            .GetRoomGrain(farRoomId)
             .InteractWithItemRemotelyAsync(
                 partnerId,
                 new ReleaseTeleportLinkInteraction { FormerPartnerId = _ctx.ObjectId },
@@ -181,8 +181,8 @@ public class FurnitureTeleportLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
     /// awaited, as the room is: that inventory may have thousands of furni to load first.
     /// </summary>
     private void TellInventoryToRelease(PlayerId ownerId, int partnerId) =>
-        _roomGrain
-            ._grainFactory.GetInventoryGrain(ownerId)
+        GrainFactory
+            .GetInventoryGrain(ownerId)
             .ReleaseTeleportLinkAsync(partnerId, _ctx.ObjectId, CancellationToken.None)
             .LogAndForget(
                 Logger,
@@ -205,7 +205,7 @@ public class FurnitureTeleportLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
 
         var formerPartnerId = release.FormerPartnerId.Value;
 
-        if (formerPartnerId <= 0 || GetPartnerId() != formerPartnerId)
+        if (formerPartnerId <= 0 || PartnerItemId != formerPartnerId)
             return false;
 
         if (IsBusy)
@@ -249,7 +249,7 @@ public class FurnitureTeleportLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
 
         await ShowAsync(TeleportStates.ACTIVE);
 
-        var partnerId = GetPartnerId();
+        var partnerId = PartnerItemId;
         var partnerRoomId =
             partnerId > 0 ? await FurniModule.GetRoomIdOfItemAsync(partnerId, ct) : null;
 
@@ -324,14 +324,23 @@ public class FurnitureTeleportLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
         if (_letGoOfWhenFree == 0)
             return;
 
-        if (GetPartnerId() == _letGoOfWhenFree)
+        if (PartnerItemId == _letGoOfWhenFree)
             LinkTo(0);
 
         _letGoOfWhenFree = 0;
     }
 
     /// <summary>The item this half leads to (<c>~teleport.target_id</c>); 0 when it leads nowhere.</summary>
-    public int PartnerItemId => GetPartnerId();
+    public int PartnerItemId =>
+        FurnitureExtraDataSections
+            .Read<RoomLinkerData>(
+                _ctx.RoomObject.ExtraData,
+                _ctx.Definition.ExtraData,
+                RoomLinkerData.SECTION,
+                Logger
+            )
+            ?.ItemId
+        ?? 0;
 
     /// <summary>
     /// Points this half at another item - what writing <c>~teleport.target_id</c> does (to another
@@ -342,15 +351,4 @@ public class FurnitureTeleportLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
             RoomLinkerData.SECTION,
             new RoomLinkerData { ItemId = itemId }
         );
-
-    private int GetPartnerId() =>
-        FurnitureExtraDataSections
-            .Read<RoomLinkerData>(
-                _ctx.RoomObject.ExtraData,
-                _ctx.Definition.ExtraData,
-                RoomLinkerData.SECTION,
-                Logger
-            )
-            ?.ItemId
-        ?? 0;
 }

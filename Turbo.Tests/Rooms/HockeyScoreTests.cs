@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Rooms.Grains.Systems;
@@ -44,11 +45,11 @@ public sealed class HockeyScoreTests
         board.Logic.GetState().Should().Be(2);
 
         await UseAsync(TOGGLE);
-        board.Logic.GetState().Should().Be(FurnitureHockeyScoreLogic.OFF_STATE);
+        board.Logic.GetState().Should().Be(ScoreboardStates.OFF);
 
         await UseAsync(INC);
         await UseAsync(DEC);
-        board.Logic.GetState().Should().Be(FurnitureHockeyScoreLogic.OFF_STATE, "it is off");
+        board.Logic.GetState().Should().Be(ScoreboardStates.OFF, "it is off");
 
         await UseAsync(TOGGLE);
         board.Logic.GetState().Should().Be(0, "turned on, it starts at 0");
@@ -61,7 +62,7 @@ public sealed class HockeyScoreTests
         var board = AddBoard(6, 9);
 
         await UseAsync(DEC);
-        board.Logic.GetState().Should().Be(FurnitureHockeyScoreLogic.MAX_SCORE);
+        board.Logic.GetState().Should().Be(ScoreboardStates.MAX_SCORE);
 
         await UseAsync(INC);
         board.Logic.GetState().Should().Be(0, "99 and one more shows 0");
@@ -69,7 +70,7 @@ public sealed class HockeyScoreTests
 
     [Theory]
     [InlineData(INC, 1)]
-    [InlineData(TOGGLE, FurnitureHockeyScoreLogic.OFF_STATE)]
+    [InlineData(TOGGLE, ScoreboardStates.OFF)]
     public async Task A_click_from_afar_walks_the_avatar_beside_it_and_counts_on_arrival(
         int click,
         int state

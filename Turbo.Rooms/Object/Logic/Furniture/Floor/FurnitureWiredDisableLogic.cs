@@ -1,6 +1,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -22,10 +23,7 @@ public class FurnitureWiredDisableLogic(
     IRoomFloorItemContext ctx
 ) : FurnitureFloorLogic(stuffDataFactory, ctx)
 {
-    private const int OFF = 0;
-    private const int ON = 1;
-
-    public bool IsOn => GetState() == ON;
+    public bool IsOn => GetState() == SwitchStates.ON;
 
     public override FurnitureUsageType GetUsagePolicy() => FurnitureUsageType.Controller;
 
@@ -37,7 +35,7 @@ public class FurnitureWiredDisableLogic(
         var wasOn = IsOn;
 
         // Two states whatever the definition counts: it is a switch.
-        await SetStateAsync(wasOn ? OFF : ON);
+        await SetStateAsync(wasOn ? SwitchStates.OFF : SwitchStates.ON);
 
         // Switched off, the timers start over; picked up while on, they keep their schedule.
         if (wasOn)
@@ -49,7 +47,7 @@ public class FurnitureWiredDisableLogic(
         // Placed off, whatever it was when picked up (official client capture, 2026-10-18: one
         // picked up while on came back "0", 1/1), before the room is told of it. It was
         // attached first, with the state it was picked up in.
-        StuffData.SetState(OFF.ToString());
+        StuffData.SetState(SwitchStates.OFF.ToString());
         PersistStuffData(false);
         WiredSystem.SetDisabledBy(_ctx.ObjectId, false);
 

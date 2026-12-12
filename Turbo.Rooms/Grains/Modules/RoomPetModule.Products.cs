@@ -36,7 +36,7 @@ public sealed partial class RoomPetModule
         CancellationToken ct
     )
     {
-        if (Pets.Count >= Config.MaxPetsPerRoom)
+        if (Pets.Count >= PetConfig.MaxPetsPerRoom)
         {
             Logger.LogDebug(
                 "Seed {ItemId} in room {RoomId} not planted: the room holds its maximum of pets",
@@ -77,7 +77,7 @@ public sealed partial class RoomPetModule
         var plant = await _roomGrain
             ._grainFactory.GetInventoryGrain(ctx.PlayerId)
             .CreatePetAsync(
-                Config.MonsterplantDefaultName,
+                PetConfig.MonsterplantDefaultName,
                 PetTypes.MONSTERPLANT,
                 palette.PaletteId,
                 palette.BreedId,

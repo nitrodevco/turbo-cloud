@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Interactions;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Furniture.StuffData;
@@ -23,8 +24,6 @@ public class FurnitureBackgroundTonerLogic(
     IRoomFloorItemContext ctx
 ) : FurnitureFloorLogic(stuffDataFactory, ctx), IIndexedValueLogic
 {
-    private const int OFF = 0;
-    private const int ON = 1;
     private const int MIN_CHANNEL = 0;
     private const int MAX_CHANNEL = 255;
     private const int STATE_INDEX = 0;
@@ -59,7 +58,8 @@ public class FurnitureBackgroundTonerLogic(
             return;
 
         var (hue, saturation, lightness) = Channels(numbers);
-        var next = numbers.ValueAt(STATE_INDEX) == ON ? OFF : ON;
+        var next =
+            numbers.ValueAt(STATE_INDEX) == SwitchStates.ON ? SwitchStates.OFF : SwitchStates.ON;
 
         await SetNumberDataAsync([next, hue, saturation, lightness]);
     }

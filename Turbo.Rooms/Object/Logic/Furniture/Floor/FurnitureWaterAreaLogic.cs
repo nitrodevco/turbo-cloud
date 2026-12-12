@@ -27,8 +27,6 @@ public sealed class FurnitureWaterAreaLogic(
 
     public override FurnitureUsageType GetUsagePolicy() => FurnitureUsageType.Nobody;
 
-    public override bool CanToggle() => false;
-
     public override Task OnAttachAsync(CancellationToken ct)
     {
         if (!_capturedOriginalState)

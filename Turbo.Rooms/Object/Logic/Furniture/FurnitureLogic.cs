@@ -52,8 +52,6 @@ public abstract class FurnitureLogic<TObject, TSelf, TContext>
     {
         _stuffDataFactory = stuffDataFactory;
 
-        // A stateless item (no states in its definition) that never stored any data sends empty
-        // data, as Habbo does (hhus, 2026-10-12: floors, modules, chairs); anything else "0".
         StuffData = _emptyUntilStored
             ? _stuffDataFactory.CreateStuffDataFromExtraData(
                 _stuffDataType,
@@ -119,20 +117,14 @@ public abstract class FurnitureLogic<TObject, TSelf, TContext>
     {
         var totalStates = _ctx.RoomObject.Definition.TotalStates;
 
-        if (totalStates == 0 || StuffData is null)
-            return 0;
-
-        return (StuffData.GetState() + 1) % totalStates;
+        return totalStates == 0 ? 0 : (StuffData.GetState() + 1) % totalStates;
     }
 
     public virtual int GetPrevToggleableState()
     {
         var totalStates = _ctx.RoomObject.Definition.TotalStates;
 
-        if (totalStates == 0 || StuffData is null)
-            return 0;
-
-        return (StuffData.GetState() - 1 + totalStates) % totalStates;
+        return totalStates == 0 ? 0 : (StuffData.GetState() - 1 + totalStates) % totalStates;
     }
 
     public virtual async Task SetStateAsync(int state, bool refresh = true)
@@ -364,12 +356,8 @@ public abstract class FurnitureLogic<TObject, TSelf, TContext>
             ct
         );
 
-    public virtual async Task OnUseAsync(ActionContext ctx, int param, CancellationToken ct)
-    {
-        param = GetNextToggleableState();
-
-        await SetStateAsync(param);
-    }
+    public virtual Task OnUseAsync(ActionContext ctx, int param, CancellationToken ct) =>
+        SetStateAsync(GetNextToggleableState());
 
     public virtual Task OnClickAsync(ActionContext ctx, int param, CancellationToken ct) =>
         _ctx.PublishRoomEventAsync(

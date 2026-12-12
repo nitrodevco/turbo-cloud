@@ -43,8 +43,8 @@ public class FurnitureWiredLinkLogic(IStuffDataFactory stuffDataFactory, IRoomFl
     {
         await base.OnPickupAsync(ctx, ct);
 
-        await _roomGrain
-            ._grainFactory.GetWiredLinkOwnerGrain(_ctx.RoomObject.OwnerId)
+        await GrainFactory
+            .GetWiredLinkOwnerGrain(_ctx.RoomObject.OwnerId)
             .DisconnectAsync(new WiredLinkEndpoint(_ctx.RoomId, _ctx.ObjectId.Value), ct);
     }
 }

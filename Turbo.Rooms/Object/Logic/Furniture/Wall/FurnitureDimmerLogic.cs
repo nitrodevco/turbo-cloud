@@ -34,7 +34,6 @@ public class FurnitureDimmerLogic(IStuffDataFactory stuffDataFactory, IRoomWallI
     private const int COLOR_FIELD = 3;
     private const int BRIGHTNESS_FIELD = 4;
 
-    // Extra data sections are written camel-cased (ExtraDataWriter); read them back the same way.
     public override FurnitureUsageType GetUsagePolicy() => FurnitureUsageType.Controller;
 
     // The client opens its editor on double-click and switches through ToggleDimmer.

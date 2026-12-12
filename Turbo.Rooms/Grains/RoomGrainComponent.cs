@@ -1,6 +1,8 @@
 using System;
 using Microsoft.Extensions.Logging;
 using Orleans;
+using Turbo.Primitives.Furniture.Providers;
+using Turbo.Primitives.Moderation;
 using Turbo.Primitives.Rooms.Grains;
 using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Grains.Modules;
@@ -15,7 +17,7 @@ namespace Turbo.Rooms.Grains;
 /// systems, and every object logic. It names the siblings the way the grain's own partials do,
 /// so a call reads <c>ObjectModule.RemoveObjectAsync(...)</c> rather than
 /// <c>_roomGrain.ObjectModule.RemoveObjectAsync(...)</c>. The grain's live state, logger, grain
-/// factory, room and wired configs and clock are named the same way (<see cref="State"/>,
+/// factory, word filter, furniture definitions, room, wired and pet configs and clock are named the same way (<see cref="State"/>,
 /// <see cref="Logger"/>, <see cref="NowMs"/>, ...); the grain itself stays reachable as
 /// <see cref="_roomGrain"/> for its other services.
 /// <para>
@@ -33,6 +35,11 @@ public abstract class RoomGrainComponent(RoomGrain roomGrain)
     private protected IGrainFactory GrainFactory => _roomGrain._grainFactory;
     private protected RoomConfig RoomConfig => _roomGrain._roomConfig;
     private protected WiredConfig WiredConfig => _roomGrain._wiredConfig;
+    private protected WiredChestConfig WiredChestConfig => _roomGrain._wiredChestConfig;
+    private protected PetConfig PetConfig => _roomGrain._petConfig;
+    private protected IWordFilter WordFilter => _roomGrain._wordFilter;
+    private protected IFurnitureDefinitionProvider DefinitionProvider =>
+        _roomGrain._definitionProvider;
 
     /// <summary>The room's monotonic clock in milliseconds (<see cref="RoomGrain.NowMs"/>).</summary>
     protected long NowMs() => _roomGrain.NowMs();

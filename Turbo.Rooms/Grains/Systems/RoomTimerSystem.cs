@@ -30,6 +30,13 @@ public sealed class RoomTimerSystem(RoomGrain roomGrain) : RoomGrainComponent(ro
         Func<CancellationToken, Task> callback
     ) => ScheduleAt(objectId, NowMs() + Math.Max(0, delayMs), callback);
 
+    /// <inheritdoc cref="Schedule(RoomObjectId, int, Func{CancellationToken, Task})"/>
+    public void Schedule(
+        RoomObjectId objectId,
+        TimeSpan delay,
+        Func<CancellationToken, Task> callback
+    ) => ScheduleAt(objectId, NowMs() + Math.Max(0, (long)delay.TotalMilliseconds), callback);
+
     /// <summary>
     /// Runs <paramref name="callback"/> once on the first pass at or after <paramref name="dueAtMs"/>
     /// (room clock). A timer already pending for the same object is replaced.

@@ -30,8 +30,7 @@ public class FurnitureFootballGoalLogic(
     public override FurnitureUsageType GetUsagePolicy() => FurnitureUsageType.Nobody;
 
     /// <summary>Whether the goal stands on a tile.</summary>
-    public bool Covers(int x, int y) =>
-        FloorFootprint.Of((IRoomFloorItem)_ctx.RoomObject).DistanceTo(x, y) == 0;
+    public bool Covers(int x, int y) => FloorFootprint.Of(_ctx.RoomObject).DistanceTo(x, y) == 0;
 
     /// <summary>Whether a ball going <paramref name="direction"/> comes in by the front.</summary>
     public bool Admits((int X, int Y) direction) =>

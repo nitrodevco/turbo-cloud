@@ -94,6 +94,7 @@ public class FurniturePushableLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
     private const string GOAL_SCORED = "footballgoalscored";
     private const string GOAL_SCORED_IN_ROOM = "footballgoalscoredinroom";
 
+    // A field, so a test can script the roll (RoomSetup.UseRandom).
     private readonly Random _random = Random.Shared;
 
     /// <summary>How its definition says it is played; read once.</summary>
@@ -142,8 +143,6 @@ public class FurniturePushableLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
     public override FurnitureUsageType GetUsagePolicy() =>
         Data.PlaysBanzai ? FurnitureUsageType.Nobody : FurnitureUsageType.Everybody;
 
-    public override bool CanToggle() => false;
-
     public override async Task OnWalkOnAsync(IRoomAvatarContext ctx, CancellationToken ct)
     {
         await base.OnWalkOnAsync(ctx, ct);
@@ -177,7 +176,7 @@ public class FurniturePushableLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
         if (direction == (0, 0))
             return;
 
-        var endsHere = avatar.GoalTileId == MapModule.ToIdx(_ctx.RoomObject.X, _ctx.RoomObject.Y);
+        var endsHere = avatar.GoalTileId == _ctx.GetTileIdx();
 
         Roll(ctx.ObjectId, direction, endsHere ? KickTiles : DRIBBLE_STEPS);
     }
@@ -247,7 +246,7 @@ public class FurniturePushableLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
     /// <summary>Whether it may roll onto a tile, going <paramref name="direction"/>.</summary>
     private bool CanRollTo(int x, int y, (int X, int Y) direction)
     {
-        var ball = (IRoomFloorItem)_ctx.RoomObject;
+        var ball = _ctx.RoomObject;
 
         // The puck rolls over the field, whose tiles take nothing stacked on them (bb_patch1 is
         // not stackable), and an avatar is a wall to it.
@@ -340,7 +339,7 @@ public class FurniturePushableLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
         if (
             !await FurniModule.MoveFloorItemAsync(
                 ActionContext.System,
-                (IRoomFloorItem)_ctx.RoomObject,
+                _ctx.RoomObject,
                 MapModule.ToIdx(x, y),
                 null,
                 null,
