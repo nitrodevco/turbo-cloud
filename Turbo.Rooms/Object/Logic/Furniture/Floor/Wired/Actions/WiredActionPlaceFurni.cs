@@ -16,7 +16,6 @@ using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object;
-using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Object.Furniture;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
@@ -349,14 +348,8 @@ public class WiredActionPlaceFurni(
         )
             notified.Remove(playerId);
 
-        foreach (var avatarId in ctx.Selected.SelectedAvatarIds)
+        foreach (var player in GetPlayers(ctx.Selected))
         {
-            if (
-                !AvatarModule.TryGetAvatar(avatarId, out var avatar)
-                || avatar is not IRoomPlayer player
-            )
-                continue;
-
             if (notified.TryGetValue(player.PlayerId, out var last) && now - last < cooldown)
                 continue;
 

@@ -79,7 +79,7 @@ public abstract class FurnitureWiredSelectorLogic(
 
         // Straight to the saver, so the save's answer that follows reaches them after it.
         await _roomGrain.SendComposerToRoomExceptAsync(composer, [ctx.PlayerId], ct);
-        await _grainFactory.SendComposerToPlayerAsync(ctx.PlayerId, composer, ct);
+        await GrainFactory.SendComposerToPlayerAsync(ctx.PlayerId, composer, ct);
 
         return true;
     }

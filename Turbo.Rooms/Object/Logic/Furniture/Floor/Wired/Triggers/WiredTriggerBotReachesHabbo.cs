@@ -46,13 +46,8 @@ public class WiredTriggerBotReachesHabbo(
 
     public override Task<bool> MatchesEventAsync(RoomEvent evt, CancellationToken ct) =>
         Task.FromResult(
-            evt is BotReachedAvatarEvent reached && (!IsBotByName() || NamesBot(reached.BotName))
+            evt is BotReachedAvatarEvent reached && (!IsBotByName(0) || NamesBot(reached.BotName))
         );
-
-    // A selector's bots are not known before the stack runs, so that source does not narrow
-    // which bot fires the trigger here; only a name does.
-    private bool IsBotByName() =>
-        GetPlayerSources() is not [var slot, ..] || slot.Contains(WiredPlayerSourceType.BotByName);
 
     public override Task<bool> CanTriggerAsync(IWiredProcessingContext ctx, CancellationToken ct) =>
         Task.FromResult(ctx.Event is BotReachedAvatarEvent);

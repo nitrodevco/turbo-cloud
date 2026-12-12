@@ -112,12 +112,7 @@ public class WiredActionGiveVariable(
 
         // A user variable is keyed by the avatar, not by the player; a context variable has
         // one holder, the wired execution running this box.
-        var targetIds =
-            targetType == WiredVariableTargetType.Context
-                ? [0]
-                : GetTargetIds(targetType, selection);
-
-        foreach (var targetId in targetIds)
+        foreach (var targetId in GetTargetIds(targetType, selection))
         {
             var value = initial;
 

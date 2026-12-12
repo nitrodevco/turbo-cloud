@@ -28,13 +28,7 @@ public class WiredVariableUser(
     // canReadLastUpdateTime equal to hasValue (official client capture, 2026-10-13..10-25), and the
     // Variable Age editor greys "Last update time" out without it (conditions/VariableAge.as:91-105).
     protected override WiredVariableFlags Flags =>
-        (
-            _wiredData.GetIntParam<bool>(1)
-                ? WiredVariableFlags.HasValue
-                    | WiredVariableFlags.CanWriteValue
-                    | WiredVariableFlags.CanReadLastUpdateTime
-                : WiredVariableFlags.None
-        )
+        ValueFlags(_wiredData.GetIntParam<bool>(1))
         | WiredVariableFlags.CanCreateAndDelete
         | WiredVariableFlags.CanInterceptChanges
         | WiredVariableFlags.CanReadCreationTime;

@@ -65,7 +65,7 @@ public class WiredAddonVariableTimeUtil(
     public override List<IWiredParamRule> GetIntParamRules() =>
         // A fresh box reads the creation time on the official server (defaults [0,1],
         // 2026-10-20T17-35-39-Open-wait).
-        [WiredRules.AnyInt(), new WiredRangeParamRule(0, 2, MODE_CREATED)];
+        [WiredRules.AnyInt(), new WiredRangeParamRule(MODE_VALUE, MODE_UPDATED, MODE_CREATED)];
 
     protected override IEnumerable<IWiredVariable> BuildSubVariables(
         FurnitureWiredVariableLogic parent,
@@ -106,7 +106,9 @@ public class WiredAddonVariableTimeUtil(
 
     private DateTimeOffset? ResolveInstant(IWiredVariable parent, WiredVariableKey key)
     {
-        switch (GetIntParamOrDefault(1, MODE_CREATED))
+        var mode = GetIntParamOrDefault(1, MODE_CREATED);
+
+        switch (mode)
         {
             case MODE_CREATED:
             case MODE_UPDATED:
@@ -114,7 +116,7 @@ public class WiredAddonVariableTimeUtil(
                 if (!parent.TryGetTimestamps(key, out var created, out var updated))
                     return null;
 
-                var ms = GetIntParamOrDefault(1, MODE_CREATED) == MODE_CREATED ? created : updated;
+                var ms = mode == MODE_CREATED ? created : updated;
 
                 return ms <= 0 ? null : DateTimeOffset.FromUnixTimeMilliseconds(ms);
             }

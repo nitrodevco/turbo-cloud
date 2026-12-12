@@ -240,7 +240,7 @@ public abstract class FurnitureWiredGiveFromChestLogic(
             return false;
         }
 
-        await _grainFactory.SendComposerToPlayerAsync(
+        await GrainFactory.SendComposerToPlayerAsync(
             receiver.PlayerId,
             new WiredTransactionSuccessMessageComposer
             {
@@ -286,10 +286,7 @@ public abstract class FurnitureWiredGiveFromChestLogic(
         if (!GetIntParamOrDefault(PARAM_AMOUNT_IS_VARIABLE, false))
             return GetIntParamOrDefault(PARAM_AMOUNT, 1);
 
-        var reference = new WiredSelectionSet();
-
-        reference.UnionWith(WiredSlotSelection.ForSlot(this, ctx, SLOT_REFERENCE));
-        reference.UnionWith(WiredSlotSelection.ForUserSlot(this, ctx, SLOT_REFERENCE));
+        var reference = GetMergedSelection(ctx, SLOT_REFERENCE);
 
         if (!TryReadVariableOperand(VARIABLE_AMOUNT, PARAM_AMOUNT_TARGET, reference, out var value))
         {

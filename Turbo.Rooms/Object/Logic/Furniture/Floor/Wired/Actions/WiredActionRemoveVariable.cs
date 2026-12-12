@@ -51,13 +51,12 @@ public class WiredActionRemoveVariable(
 
         var targetType = GetTargetType(variable, 0);
         var selection = ctx.GetSelection(this);
+        var id = variable.GetVarSnapshot().VariableId;
         var removed = false;
 
         foreach (var targetId in GetTargetIds(targetType, selection))
         {
-            removed |= variable.RemoveValue(
-                new WiredVariableKey(variable.GetVarSnapshot().VariableId, targetType, targetId)
-            );
+            removed |= variable.RemoveValue(new WiredVariableKey(id, targetType, targetId));
         }
 
         return Task.FromResult(removed);

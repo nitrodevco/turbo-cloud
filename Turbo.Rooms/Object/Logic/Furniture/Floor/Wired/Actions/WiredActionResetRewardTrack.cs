@@ -55,7 +55,7 @@ public class WiredActionResetRewardTrack(
     {
         try
         {
-            return await _grainFactory
+            return await GrainFactory
                 .GetPlayerRewardTrackGrain(playerId)
                 .ResetTrackAsync(trackId, ct);
         }

@@ -60,7 +60,19 @@ public abstract partial class FurnitureWiredLogic
             .ForSlot(this, ctx, slot)
             .UnionWith(WiredSlotSelection.ForUserSlot(this, ctx, slot));
 
-    /// <summary>The ids a target type binds to within a selection.</summary>
+    /// <summary>
+    /// The same for a box whose reference holders sit in a furni slot and a user slot of
+    /// different indices.
+    /// </summary>
+    protected IWiredSelectionSet GetMergedSelection(
+        IWiredContext ctx,
+        int furniSlot,
+        int userSlot
+    ) =>
+        WiredSlotSelection
+            .ForSlot(this, ctx, furniSlot)
+            .UnionWith(WiredSlotSelection.ForUserSlot(this, ctx, userSlot));
+
     /// <summary>The ids a variable of this target type is keyed by within a selection.</summary>
     protected static IEnumerable<int> GetTargetIds(
         WiredVariableTargetType targetType,
@@ -129,12 +141,7 @@ public abstract partial class FurnitureWiredLogic
 
         foreach (var targetId in GetTargetIds(targetType, selection))
         {
-            if (
-                operand.TryGetValue(
-                    new WiredVariableKey(operand.GetVarSnapshot().VariableId, targetType, targetId),
-                    out var found
-                )
-            )
+            if (ReadVariable(operand, targetType, targetId) is { } found)
             {
                 value = found;
 

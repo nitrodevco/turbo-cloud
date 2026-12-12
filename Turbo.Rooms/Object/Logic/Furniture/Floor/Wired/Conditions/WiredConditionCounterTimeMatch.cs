@@ -54,12 +54,11 @@ public class WiredConditionCounterTimeMatch(
             + GetIntParamOrDefault(2, 0);
         var comparison = GetIntParamOrDefault(3, 0);
         var clocks = GetFloorItems(ctx.GetSelection(this))
-            .Select(x => x.Logic as IWiredClock)
-            .Where(x => x is not null)
-            .ToList();
+            .Select(x => x.Logic)
+            .OfType<IWiredClock>();
 
         return Quantify(
-            clocks.Select(c => WiredComparison.CompareThreeWay(comparison, c!.HalfSeconds, target)),
+            clocks.Select(c => WiredComparison.CompareThreeWay(comparison, c.HalfSeconds, target)),
             QuantifierRequiresAll
         );
     }

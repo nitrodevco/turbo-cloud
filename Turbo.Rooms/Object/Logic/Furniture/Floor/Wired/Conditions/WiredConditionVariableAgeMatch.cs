@@ -104,16 +104,13 @@ public class WiredConditionVariableAgeMatch(
             GetIntParamOrDefault(5, WiredTimeUnitType.Seconds)
         );
         var now = UtcNow.ToUnixTimeMilliseconds();
-        var targets = GetTargetIds(targetType, GetMergedSelection(ctx, 0)).ToList();
+        var targets = GetTargetIds(targetType, GetMergedSelection(ctx, 0));
+        var variableId = variable.GetVarSnapshot().VariableId;
 
         return Quantify(
             targets.Select(id =>
             {
-                var key = new WiredVariableKey(
-                    variable.GetVarSnapshot().VariableId,
-                    targetType,
-                    id
-                );
+                var key = new WiredVariableKey(variableId, targetType, id);
 
                 if (!variable.TryGetTimestamps(key, out var createdAt, out var updatedAt))
                     return false;

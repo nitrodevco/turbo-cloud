@@ -232,7 +232,7 @@ public class WiredVariableReference(
         if (Reference is not { } reference || SourceVariableId is not { } id)
             return;
 
-        var state = await _grainFactory
+        var state = await GrainFactory
             .GetRoomGrain((RoomId)reference.RoomId)
             .SubscribeSharedWiredVariableAsync(id, _ctx.RoomId, ct);
 
@@ -507,7 +507,7 @@ public class WiredVariableReference(
         if (Reference is not { } reference || SourceVariableId is not { } id)
             return;
 
-        _grainFactory
+        GrainFactory
             .GetRoomGrain((RoomId)reference.RoomId)
             .ChangeSharedWiredVariableAsync(
                 id,

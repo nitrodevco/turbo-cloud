@@ -22,11 +22,6 @@ public class WiredTriggerHabboCollision(
     public override int WiredCode => (int)WiredTriggerType.AVATAR_CAUGHT;
     public override List<Type> SupportedEventTypes { get; } = [typeof(RoomItemCollisionEvent)];
 
-    public override Task<bool> CanTriggerAsync(IWiredProcessingContext ctx, CancellationToken ct)
-    {
-        if (ctx.Event is not RoomItemCollisionEvent evt)
-            return Task.FromResult(false);
-
-        return Task.FromResult(true);
-    }
+    public override Task<bool> CanTriggerAsync(IWiredProcessingContext ctx, CancellationToken ct) =>
+        Task.FromResult(ctx.Event is RoomItemCollisionEvent);
 }

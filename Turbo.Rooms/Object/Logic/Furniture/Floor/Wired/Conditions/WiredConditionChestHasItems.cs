@@ -96,10 +96,7 @@ public class WiredConditionChestHasItems(
 
         if (GetIntParamOrDefault(PARAM_VALUE_IS_VARIABLE, false))
         {
-            var selection = new WiredSelectionSet();
-
-            selection.UnionWith(WiredSlotSelection.ForSlot(this, ctx, ChestSlot + 1));
-            selection.UnionWith(WiredSlotSelection.ForUserSlot(this, ctx, USER_SLOT_REFERENCE));
+            var selection = GetMergedSelection(ctx, ChestSlot + 1, USER_SLOT_REFERENCE);
 
             if (
                 !TryReadVariableOperand(

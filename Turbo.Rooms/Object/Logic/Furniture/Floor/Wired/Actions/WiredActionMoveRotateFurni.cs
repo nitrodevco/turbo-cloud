@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading;
-using System.Threading.Tasks;
 using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums;
@@ -24,9 +22,6 @@ public class WiredActionMoveRotateFurni(
     public override int WiredCode => (int)WiredActionType.MOVE_AND_ROTATE_FURNI;
 
     protected override bool AllowsWallFurni => true;
-
-    private int _movementType = 0;
-    private int _rotationType = 0;
 
     public override List<IWiredParamRule> GetIntParamRules() =>
         [
@@ -59,13 +54,15 @@ public class WiredActionMoveRotateFurni(
     /// </summary>
     protected override void PlanMoves(IWiredContext ctx, WiredMovePlan plan)
     {
+        var movementType = GetIntParamOrDefault(0, 0);
+        var rotationType = GetIntParamOrDefault(1, 0);
         var picks = GetFloorPicksInRandomOrder(ctx.GetSelection(this));
 
         foreach (var floorItem in picks)
         {
             var at = plan.Where(floorItem);
-            var moveDirection = GetMoveDirection(_movementType);
-            var moveRotation = GetMoveRotation(at.Rotation, _rotationType);
+            var moveDirection = GetMoveDirection(movementType);
+            var moveRotation = GetMoveRotation(at.Rotation, rotationType);
 
             // Off the edge of the room is a move that cannot be made.
             if (
@@ -97,22 +94,14 @@ public class WiredActionMoveRotateFurni(
 
         // A wall pick moves along its wall, a rotation turning it onto the other side (W1 lab
         // action.4.B11: [4,1,1], 2/2; action.4.X11: [4,0,0] and [5,0,0], 2/2 each).
-        var (dx, dy) = MapModule.GetDirectionOffset(GetMoveDirection(_movementType));
-        var turn = _rotationType != 0;
+        var (dx, dy) = MapModule.GetDirectionOffset(GetMoveDirection(movementType));
+        var turn = rotationType != 0;
 
         if (dx != 0 || dy != 0 || turn)
             PlanWallItemSteps(ctx.GetSelection(this), plan, dx, dy, turn);
     }
 
-    protected override async Task FillInternalDataAsync(CancellationToken ct)
-    {
-        await base.FillInternalDataAsync(ct);
-
-        _movementType = GetIntParamOrDefault(0, 0);
-        _rotationType = GetIntParamOrDefault(1, 0);
-    }
-
-    public static Rotation GetMoveDirection(int movementType) =>
+    private static Rotation GetMoveDirection(int movementType) =>
         movementType switch
         {
             // Any of the eight ways, diagonals included (official client capture
@@ -132,7 +121,7 @@ public class WiredActionMoveRotateFurni(
             _ => Rotation.None,
         };
 
-    public static Rotation GetMoveRotation(Rotation currentRotation, int rotationType) =>
+    private static Rotation GetMoveRotation(Rotation currentRotation, int rotationType) =>
         rotationType switch
         {
             1 => currentRotation.Rotate(+2),

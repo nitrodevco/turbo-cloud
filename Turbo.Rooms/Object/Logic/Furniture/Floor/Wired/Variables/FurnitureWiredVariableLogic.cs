@@ -141,6 +141,22 @@ public abstract class FurnitureWiredVariableLogic
         );
 
     protected virtual WiredVariableFlags Flags => WiredVariableFlags.None;
+
+    /// <summary>
+    /// What a variable a box makes gains by carrying a value: it can be written, and it tells
+    /// when it was last written (the flags of one without a value say only when it was made).
+    /// </summary>
+    protected static WiredVariableFlags ValueFlags(bool hasValue) =>
+        hasValue
+            ? WiredVariableFlags.HasValue
+                | WiredVariableFlags.CanWriteValue
+                | WiredVariableFlags.CanReadLastUpdateTime
+            : WiredVariableFlags.None;
+
+    private void Flash(int first, int second) =>
+        FlashWithinAsync(first, second)
+            .LogAndForget(Logger, "flash a wired box in room {RoomId}", _roomGrain.RoomId);
+
     protected KeyValueStore? _storage = null;
     protected WiredVariableSnapshot? _varSnapshot;
 
@@ -199,8 +215,7 @@ public abstract class FurnitureWiredVariableLogic
             && !WiredSystem.TryGetAvatarOrLeaver(RoomObjectId.Parse(key.TargetId), out _)
         )
         {
-            FlashWithinAsync(6, 7)
-                .LogAndForget(Logger, "flash a wired box in room {RoomId}", _roomGrain.RoomId);
+            Flash(6, 7);
 
             return Task.FromResult(false);
         }
@@ -553,18 +568,15 @@ public abstract class FurnitureWiredVariableLogic
         {
             var resting = value.Value > previous.Value ? 2 : 4;
 
-            FlashWithinAsync(resting, resting + 1)
-                .LogAndForget(Logger, "flash a wired box in room {RoomId}", _roomGrain.RoomId);
+            Flash(resting, resting + 1);
         }
         else if (changeType == WiredVariableChangeType.Created)
         {
-            FlashWithinAsync(6, 7)
-                .LogAndForget(Logger, "flash a wired box in room {RoomId}", _roomGrain.RoomId);
+            Flash(6, 7);
         }
         else if (changeType == WiredVariableChangeType.Removed)
         {
-            FlashWithinAsync(8, 9)
-                .LogAndForget(Logger, "flash a wired box in room {RoomId}", _roomGrain.RoomId);
+            Flash(8, 9);
         }
 
         _ctx.PublishRoomEventAsync(

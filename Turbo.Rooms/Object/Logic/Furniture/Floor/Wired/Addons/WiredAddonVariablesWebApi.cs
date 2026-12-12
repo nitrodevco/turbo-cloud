@@ -39,8 +39,6 @@ public class WiredAddonVariablesWebApi(
     /// <summary>Random bytes per key (inference: Habbo's key format is not documented).</summary>
     private const int KEY_BYTES = 32;
 
-    private const char KEY_SEPARATOR = '\t';
-
     // The key the editor got last for each field; a Generate replaces the one before, which the
     // editor no longer shows, so pressing it again and again holds no more than two keys.
     private string? _issuedReadKey;

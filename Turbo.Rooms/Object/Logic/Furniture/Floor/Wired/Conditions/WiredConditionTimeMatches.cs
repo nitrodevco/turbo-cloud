@@ -63,6 +63,6 @@ public class WiredConditionTimeMatches(
         var min = GetIntParamOrDefault(minIndex, 0);
         var max = GetIntParamOrDefault(minIndex + 1, 0);
 
-        return min <= max ? value >= min && value <= max : value >= min || value <= max;
+        return WiredComparison.InWrappingRange(value, min, max);
     }
 }

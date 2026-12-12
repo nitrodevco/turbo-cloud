@@ -77,7 +77,7 @@ public class WiredAddonLinkSpeaker(
 
         foreach (var viewer in AvatarModule.Players.ToList())
         {
-            await _grainFactory.SendComposerToPlayerAsync(
+            await GrainFactory.SendComposerToPlayerAsync(
                 viewer.PlayerId,
                 new ChatMessageComposer
                 {

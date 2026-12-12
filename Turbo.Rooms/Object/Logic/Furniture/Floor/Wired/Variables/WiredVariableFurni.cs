@@ -25,13 +25,7 @@ public class WiredVariableFurni(
 
     // Last update time with a value only, as the user variable's (WiredVariableUser.Flags).
     protected override WiredVariableFlags Flags =>
-        (
-            _wiredData.GetIntParam<bool>(0)
-                ? WiredVariableFlags.HasValue
-                    | WiredVariableFlags.CanWriteValue
-                    | WiredVariableFlags.CanReadLastUpdateTime
-                : WiredVariableFlags.None
-        )
+        ValueFlags(_wiredData.GetIntParam<bool>(0))
         | WiredVariableFlags.CanCreateAndDelete
         | WiredVariableFlags.CanInterceptChanges
         | WiredVariableFlags.CanReadCreationTime;

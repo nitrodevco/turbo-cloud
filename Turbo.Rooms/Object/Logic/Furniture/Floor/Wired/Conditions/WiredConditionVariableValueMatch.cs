@@ -87,7 +87,7 @@ public class WiredConditionVariableValueMatch(
 
         var targetType = GetTargetType(variable, 0);
         var comparison = GetIntParamOrDefault(1, WiredComparisonType.GreaterThan);
-        var targets = GetTargetIds(targetType, selection).ToList();
+        var targets = GetTargetIds(targetType, selection);
         var holderOperand = sameHolder ? GetVariable(1) : null;
 
         return Quantify(

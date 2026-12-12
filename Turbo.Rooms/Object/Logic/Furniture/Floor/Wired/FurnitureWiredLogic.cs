@@ -706,6 +706,18 @@ public abstract partial class FurnitureWiredLogic(
     protected bool NamesBot(string? botName) =>
         _wiredData.StringParam is { Length: > 0 } name && NamesMatch(botName, name);
 
+    /// <summary>
+    /// Whether the bots of user slot <paramref name="slot"/> are the one named in the box. A
+    /// selector's bots are not known before the stack runs, so for a trigger that source does
+    /// not narrow which bot fires it; only a name does.
+    /// </summary>
+    protected bool IsBotByName(int slot)
+    {
+        var sources = GetPlayerSources();
+
+        return slot >= sources.Count || sources[slot].Contains(WiredPlayerSourceType.BotByName);
+    }
+
     private static object CreateDefaultSpecific(Type specType) =>
         specType == typeof(string) ? string.Empty : Activator.CreateInstance(specType)!;
 
@@ -1331,7 +1343,7 @@ public abstract partial class FurnitureWiredLogic(
 
         await FlashActivationStateAsync(ct);
 
-        await _grainFactory.SendComposerToPlayerAsync(
+        await GrainFactory.SendComposerToPlayerAsync(
             ctx.PlayerId,
             new OpenEventMessageComposer { ItemId = _ctx.ObjectId },
             ct
@@ -1356,7 +1368,6 @@ public abstract partial class FurnitureWiredLogic(
     protected bool TryGetPlayer(int playerId, [NotNullWhen(true)] out IRoomPlayer? player) =>
         AvatarModule.TryGetPlayer(playerId, out player);
 
-    /// <summary>The players of a selection that are still in the room.</summary>
     /// <summary>Every avatar a selection picked: players, pets and bots alike.</summary>
     protected List<IRoomAvatar> GetAvatars(IWiredSelectionSet selection)
     {

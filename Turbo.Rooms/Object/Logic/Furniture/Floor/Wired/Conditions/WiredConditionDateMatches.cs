@@ -62,10 +62,7 @@ public class WiredConditionDateMatches(
         {
             var min = GetIntParamOrDefault(3, 1);
             var max = GetIntParamOrDefault(4, 31);
-            var inRange =
-                min <= max ? now.Day >= min && now.Day <= max : now.Day >= min || now.Day <= max;
-
-            if (!inRange)
+            if (!WiredComparison.InWrappingRange(now.Day, min, max))
                 return false;
         }
 

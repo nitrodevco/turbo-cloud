@@ -56,7 +56,8 @@ public class WiredActionCancelTransaction(
         if (players.Count == 0)
             return Task.FromResult(false);
 
-        ImmutableArray<RoomObjectId> contracts = GetIntParamOrDefault(PARAM_ANY_TRANSACTION, false)
+        var anyTransaction = GetIntParamOrDefault(PARAM_ANY_TRANSACTION, false);
+        ImmutableArray<RoomObjectId> contracts = anyTransaction
             ? []
             :
             [
@@ -66,12 +67,12 @@ public class WiredActionCancelTransaction(
             ];
 
         // Picked contracts, none of which stand here: nothing to cancel.
-        if (!GetIntParamOrDefault(PARAM_ANY_TRANSACTION, false) && contracts.IsEmpty)
+        if (!anyTransaction && contracts.IsEmpty)
             return Task.FromResult(false);
 
         // Told, not awaited: the trade grain awaits this room when it ends the trade.
         foreach (var player in players)
-            _grainFactory
+            GrainFactory
                 .GetWiredTradeGrain(player.PlayerId)
                 .CancelByWiredAsync(contracts, CancellationToken.None)
                 .LogAndForget(Logger, "cancel a wired trade in room {RoomId}", _roomGrain.RoomId);

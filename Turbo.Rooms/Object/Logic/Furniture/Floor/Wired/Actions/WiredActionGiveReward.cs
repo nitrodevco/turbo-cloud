@@ -201,9 +201,9 @@ public class WiredActionGiveReward(
 
         var window = interval switch
         {
-            WiredRewardIntervalType.PerDays => count * 86400L,
-            WiredRewardIntervalType.PerHours => count * 3600L,
-            WiredRewardIntervalType.PerMinutes => count * 60L,
+            WiredRewardIntervalType.PerDays => (long)TimeSpan.FromDays(count).TotalSeconds,
+            WiredRewardIntervalType.PerHours => (long)TimeSpan.FromHours(count).TotalSeconds,
+            WiredRewardIntervalType.PerMinutes => (long)TimeSpan.FromMinutes(count).TotalSeconds,
             _ => long.MaxValue,
         };
 
@@ -251,7 +251,7 @@ public class WiredActionGiveReward(
             switch (reward.Type)
             {
                 case WiredRewardType.Badge:
-                    return await _grainFactory
+                    return await GrainFactory
                         .GetPlayerBadgeGrain(player.PlayerId)
                         .GiveBadgeAsync(reward.Code, ct)
                         ? WiredRewardResultType.RewardReceivedBadge
@@ -263,7 +263,7 @@ public class WiredActionGiveReward(
                     if (definition is null)
                         return WiredRewardResultType.RewardNotFound;
 
-                    var granted = await _grainFactory
+                    var granted = await GrainFactory
                         .GetInventoryGrain(player.PlayerId)
                         .GrantFurnitureAsync(
                             definition.Id,
@@ -373,7 +373,7 @@ public class WiredActionGiveReward(
     {
         SaveClaims(claims);
 
-        var persistence = _grainFactory.GetRoomPersistenceGrain(_roomGrain.RoomId);
+        var persistence = GrainFactory.GetRoomPersistenceGrain(_roomGrain.RoomId);
 
         await persistence.EnqueueDirtyItemAsync(
             _roomGrain.RoomId,

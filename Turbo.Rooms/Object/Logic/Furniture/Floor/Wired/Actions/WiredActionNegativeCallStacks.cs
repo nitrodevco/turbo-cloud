@@ -21,6 +21,4 @@ public class WiredActionNegativeCallStacks(
     public override int WiredCode => (int)WiredActionType.NEG_CALL_ANOTHER_STACK;
 
     public override bool IsNegative => true;
-
-    protected override bool IsNegativeCall => true;
 }

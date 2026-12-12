@@ -97,8 +97,7 @@ public abstract partial class FurnitureWiredLogic
             box.ActsOnUsers ? [.. GetAvatars(selection).Select(PluginRoomViews.User)] : [],
             box.ActsOnFurni ? [.. GetFloorItems(selection).Select(PluginRoomViews.Furni)] : [],
             () => [.. AvatarModule.Avatars.Select(PluginRoomViews.User)],
-            () =>
-                [.. State.ItemsById.Values.OfType<IRoomFloorItem>().Select(PluginRoomViews.Furni)],
+            () => [.. FurniModule.Items.OfType<IRoomFloorItem>().Select(PluginRoomViews.Furni)],
             execution,
             SayForPluginAsync
         );

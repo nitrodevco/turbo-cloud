@@ -46,7 +46,7 @@ public class WiredTriggerBotReachesItem(
         if (evt is not BotReachedItemEvent reached)
             return Task.FromResult(false);
 
-        if (IsBotByName() && !NamesBot(reached.BotName))
+        if (IsBotByName(0) && !NamesBot(reached.BotName))
             return Task.FromResult(false);
 
         // The furni of a selector are not known yet either: CanTriggerAsync asks them.
@@ -57,11 +57,6 @@ public class WiredTriggerBotReachesItem(
 
         return Task.FromResult(stuffIds.Count == 0 || stuffIds.Contains(reached.FurniId));
     }
-
-    // A selector's bots are not known before the stack runs, so that source does not narrow
-    // which bot fires the trigger here; only a name does.
-    private bool IsBotByName() =>
-        GetPlayerSources() is not [var slot, ..] || slot.Contains(WiredPlayerSourceType.BotByName);
 
     public override Task<bool> CanTriggerAsync(IWiredProcessingContext ctx, CancellationToken ct)
     {

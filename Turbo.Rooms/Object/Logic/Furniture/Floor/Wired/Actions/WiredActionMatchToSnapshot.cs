@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using Orleans;
-using Turbo.Primitives.Furniture.ExtraData;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;

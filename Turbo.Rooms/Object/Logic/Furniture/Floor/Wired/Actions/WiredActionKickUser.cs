@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Orleans;
@@ -45,14 +44,13 @@ public class WiredActionKickUser(
 
     public override async Task<bool> ExecuteAsync(IWiredExecutionContext ctx, CancellationToken ct)
     {
-        var message = GetStringParam();
-        message = await ctx.FormatTextAsync(message, ct);
+        var message = await ctx.FormatTextAsync(GetStringParam(), ct);
 
         var kicked = false;
 
         // Who may be kicked, and how a kicked player's session is closed, is the moderation
         // module's business; this box only chooses the players and the parting words.
-        foreach (var player in GetPlayers(ctx.GetSelection(this)).ToList())
+        foreach (var player in GetPlayers(ctx.GetSelection(this)))
         {
             if (await ModerationModule.IsKeptFromSystemKickAsync(player.PlayerId))
             {

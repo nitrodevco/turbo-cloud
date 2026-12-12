@@ -105,7 +105,7 @@ public class WiredActionProgressRewardTrack(
     {
         try
         {
-            return await _grainFactory
+            return await GrainFactory
                 .GetPlayerRewardTrackGrain(playerId)
                 .ProgressTaskAsync(trackId, taskId, score, add, ct);
         }
@@ -130,10 +130,7 @@ public class WiredActionProgressRewardTrack(
 
         if (GetIntParamOrDefault(PARAM_IS_VARIABLE, false))
         {
-            var reference = new WiredSelectionSet();
-
-            reference.UnionWith(WiredSlotSelection.ForSlot(this, ctx, SLOT_REFERENCE_FURNI));
-            reference.UnionWith(WiredSlotSelection.ForUserSlot(this, ctx, SLOT_REFERENCE_USERS));
+            var reference = GetMergedSelection(ctx, SLOT_REFERENCE_FURNI, SLOT_REFERENCE_USERS);
 
             if (!TryReadVariableOperand(VARIABLE_VALUE, PARAM_TARGET, reference, out value))
                 return 0;

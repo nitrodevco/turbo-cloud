@@ -45,19 +45,21 @@ public class WiredActionBotTalk(
     {
         var (botName, text) = SplitParam();
 
-        if (text.Length == 0 || ResolveBots(ctx, 0, botName) is not { Count: > 0 } bots)
+        if (text.Length == 0 || ResolveBots(ctx, SLOT_BOTS, botName) is not { Count: > 0 } bots)
             return false;
 
+        var shout = GetIntParamOrDefault(0, false);
         var width = GetIntParamOrDefault(1, -1);
+        var hideName = GetIntParamOrDefault(2, false);
         var formatted = await ctx.FormatTextAsync(text, ct);
 
         foreach (var bot in bots)
             await BotModule.TalkAsync(
                 bot,
                 formatted,
-                GetIntParamOrDefault(0, false),
+                shout,
                 width < 0 ? null : width,
-                GetIntParamOrDefault(2, false),
+                hideName,
                 ct
             );
 

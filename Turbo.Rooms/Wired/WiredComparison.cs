@@ -26,4 +26,11 @@ public static class WiredComparison
             2 => value > reference,
             _ => false,
         };
+
+    /// <summary>
+    /// Whether a value lies between two ends of a range that may wrap round (22 to 3 on a
+    /// clock, the 28th to the 2nd of a month): both ends count.
+    /// </summary>
+    public static bool InWrappingRange(int value, int min, int max) =>
+        min <= max ? value >= min && value <= max : value >= min || value <= max;
 }

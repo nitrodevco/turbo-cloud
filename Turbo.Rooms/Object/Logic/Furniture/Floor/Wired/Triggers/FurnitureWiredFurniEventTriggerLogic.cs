@@ -16,7 +16,7 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 /// <summary>
 /// A trigger that fires when something happens to one of the furni it picked: walked on or
 /// off, clicked, used, changed state. The furni is the subject, so a box with none picked
-/// never fires. The five boxes were written out in full and differed only in the event.
+/// never fires. The six boxes were written out in full and differed only in the event.
 /// (The "bot reaches furni" trigger is not one of these: its subject is the bot, and picked
 /// furni only narrow where it may arrive, so an empty pick there means anywhere.)
 /// </summary>

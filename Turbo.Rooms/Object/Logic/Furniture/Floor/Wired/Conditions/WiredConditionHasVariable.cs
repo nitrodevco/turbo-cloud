@@ -48,7 +48,7 @@ public class WiredConditionHasVariable(
             return false;
 
         var targetType = GetTargetType(variable, 0);
-        var targets = GetTargetIds(targetType, ctx.GetSelection(this)).ToList();
+        var targets = GetTargetIds(targetType, ctx.GetSelection(this));
 
         return Quantify(
             targets.Select(id => ReadVariable(variable, targetType, id) is not null),

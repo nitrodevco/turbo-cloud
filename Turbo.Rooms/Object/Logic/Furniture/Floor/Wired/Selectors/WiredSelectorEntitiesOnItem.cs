@@ -45,14 +45,8 @@ public class WiredSelectorEntitiesOnItem(
 
         foreach (var item in GetFloorItems(ctx.GetSelection(this)))
         {
-            if (!FurniModule.GetTileIdForFloorItem(item, out var tileIds))
-                continue;
-
-            foreach (var tileIdx in tileIds)
-            {
-                foreach (var avatar in AvatarModule.GetAvatarsOnTile(tileIdx))
-                    output.SelectedAvatarIds.Add(avatar.ObjectId);
-            }
+            foreach (var avatar in AvatarModule.GetAvatarsOnItem(item))
+                output.SelectedAvatarIds.Add(avatar.ObjectId);
         }
 
         return Task.FromResult<IWiredSelectionSet>(output);

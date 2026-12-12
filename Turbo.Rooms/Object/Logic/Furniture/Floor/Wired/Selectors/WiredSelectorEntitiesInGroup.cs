@@ -42,10 +42,7 @@ public class WiredSelectorEntitiesInGroup(
 
         foreach (var avatar in AvatarModule.Avatars)
         {
-            if (avatar is not RoomPlayerAvatar player || player.GuildId <= 0)
-                continue;
-
-            if (player.GuildId == wantedGroupId)
+            if (avatar is RoomPlayerAvatar player && player.GuildId == wantedGroupId)
                 output.SelectedAvatarIds.Add(player.ObjectId);
         }
 

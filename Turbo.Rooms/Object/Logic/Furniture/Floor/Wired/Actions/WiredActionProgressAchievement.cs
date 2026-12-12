@@ -131,7 +131,7 @@ public class WiredActionProgressAchievement(
     {
         try
         {
-            var grain = _grainFactory.GetPlayerAchievementGrain(playerId);
+            var grain = GrainFactory.GetPlayerAchievementGrain(playerId);
             var achievement = (await grain.GetAchievementsAsync(ct)).FirstOrDefault(x =>
                 CodeOf(x.BadgeId) == code
             );
@@ -180,10 +180,7 @@ public class WiredActionProgressAchievement(
         if (!GetIntParamOrDefault(PARAM_IS_VARIABLE, false))
             return value;
 
-        var reference = new WiredSelectionSet();
-
-        reference.UnionWith(WiredSlotSelection.ForSlot(this, ctx, SLOT_REFERENCE_FURNI));
-        reference.UnionWith(WiredSlotSelection.ForUserSlot(this, ctx, SLOT_REFERENCE_USERS));
+        var reference = GetMergedSelection(ctx, SLOT_REFERENCE_FURNI, SLOT_REFERENCE_USERS);
 
         return TryReadVariableOperand(VARIABLE_VALUE, PARAM_TARGET, reference, out value)
             ? Math.Max(0, value)

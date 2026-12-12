@@ -142,10 +142,7 @@ public class WiredAddonCustomContract(
 
         if (GetIntParamOrDefault(offset + IS_VARIABLE, false))
         {
-            var reference = new WiredSelectionSet();
-
-            reference.UnionWith(WiredSlotSelection.ForSlot(this, ctx, side + 2));
-            reference.UnionWith(WiredSlotSelection.ForUserSlot(this, ctx, side));
+            var reference = GetMergedSelection(ctx, side + 2, side);
 
             if (!TryReadVariableOperand(side, offset + TARGET, reference, out amount))
                 return null;

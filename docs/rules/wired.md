@@ -88,7 +88,10 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   is every slot of the box together, furni and users. Place Furni took its custom target user
   and the holders of its value variable from it, so with nobody triggering the target was a
   user of the reference slot, and the value was read off a furni to place. A slot is read with
-  `WiredSlotSelection.ForSlot` / `ForUserSlot`, which answer with their own kind only.
+  `WiredSlotSelection.ForSlot` / `ForUserSlot`, which answer with their own kind only. A
+  furni slot and a user slot read together (a variable's reference holders) are
+  `GetMergedSelection(ctx, slot)`, or `(ctx, furniSlot, userSlot)` when the two indices differ;
+  six boxes built that union by hand.
 - **`GetFurniSources()` / `GetPlayerSources()` and `GetStuffIds()` hand out a shared list.**
   They are worked out once per saved configuration and read on every selection; a caller that
   wants another list builds its own. A save, a load and a held configuration store a new
@@ -169,9 +172,9 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   and renumbering one loses every reference to it. The furni and user lists are numbered to a
   layout given in full, and the slots of the variables below are reserved and deliberately
   empty.
-- **A variable with nothing behind it is not declared.** These have no system yet and are
-  reserved rather than written: user `@level` (the avatar level, which this hotel does not
-  have).
+- **A variable with nothing behind it is not declared.** Its slot in the layout is reserved
+  rather than written, as user `@level` was until the account level existed
+  (`UserLevelVariable`).
 - **What a variable reads is on the avatar before it is asked for.** A variable is
   synchronous and must never await a grain, so anything an account owns is put on the avatar
   when it enters (`RoomAvatarModule.LoadBadgesAsync`, `LoadHabboClubAsync`) and pushed again
@@ -329,7 +332,7 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
     `JsonElement`, never as the `int` or `bool` that was saved; the base class used to index
     and cast inside a `catch`, which logged an exception for every freshly placed action,
     condition and selector and dropped every delay, quantifier and invert switch on the first
-    room load after a save. Sources are read through `StoredOrDefault` for the same reason.
+    room load after a save. Sources are read through `ResolvedSources` for the same reason.
     A new kind of stored list gets its normaliser in the base class, not a `try` at each
     reader.
 - A box that creates value outside the room (`wf_act_give_reward`: badges, furniture) raises
@@ -475,11 +478,9 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
 ## Variable fx
 - A variable fx draws a wired variable over whoever holds it: a bar, hearts, a level badge or a
   number over avatars (user fx) or floor furni (furni fx). One addon per category
-  (`wf_xtra_var_fx_health`, `_progress`, `_level`, `_status`, `_boss`, `_number`; wired codes
-  1200 to 1205), all deriving from `FurnitureWiredVariableFxLogic`. The logic names are this
-  server's and differ from the furnidata names (`wf_xtra_varfx_hp`, `_prog`, `_levelling`,
-  `_status`, `_boss`, `_number`), unlike every other wired box, whose logic is its furni name;
-  the `logic` column of those six `furniture_definitions` rows has to be set to match.
+  (`wf_xtra_varfx_hp`, `_prog`, `_levelling`, `_status`, `_boss`, `_number`; wired codes
+  1200 to 1205), all deriving from `FurnitureWiredVariableFxLogic`. Like every wired box, each
+  is registered under its furnidata name (`WiredLogicNamesTests`).
 - An fx shows nothing until three things hold, and none of them is a packet: a variable box
   stands on the fx box's own tile, the box's source (user or furni) is what that variable
   hangs on, and someone in the room actually holds the variable. An fx stacked on a trigger,

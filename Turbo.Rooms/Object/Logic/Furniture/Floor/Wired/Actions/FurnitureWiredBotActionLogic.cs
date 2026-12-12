@@ -114,12 +114,4 @@ public abstract class FurnitureWiredBotActionLogic(
 
         return [.. BotModule.Bots.Where(bot => users.Contains(bot.ObjectId))];
     }
-
-    /// <summary>Whether the bots of <paramref name="slot"/> are the one named in the box.</summary>
-    protected bool IsBotByName(int slot)
-    {
-        var sources = GetPlayerSources();
-
-        return slot >= sources.Count || sources[slot].Contains(WiredPlayerSourceType.BotByName);
-    }
 }

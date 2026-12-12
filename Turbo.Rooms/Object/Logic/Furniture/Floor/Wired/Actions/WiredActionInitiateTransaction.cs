@@ -238,7 +238,7 @@ public class WiredActionInitiateTransaction(
 
         // Told, not awaited: the trade grain awaits this room when the trade is confirmed.
         foreach (var player in players)
-            _grainFactory
+            GrainFactory
                 .GetWiredTradeGrain(player.PlayerId)
                 .StartContractAsync(request, CancellationToken.None)
                 .LogAndForget(Logger, "offer contract {SourceId} to a player", sourceId.Value);
@@ -285,10 +285,7 @@ public class WiredActionInitiateTransaction(
 
         if (GetIntParamOrDefault(PARAM_MULTIPLIER_IS_VARIABLE, false))
         {
-            var reference = new WiredSelectionSet();
-
-            reference.UnionWith(WiredSlotSelection.ForSlot(this, ctx, SLOT_REFERENCE_FURNI));
-            reference.UnionWith(WiredSlotSelection.ForUserSlot(this, ctx, SLOT_REFERENCE_USERS));
+            var reference = GetMergedSelection(ctx, SLOT_REFERENCE_FURNI, SLOT_REFERENCE_USERS);
 
             if (
                 !TryReadVariableOperand(

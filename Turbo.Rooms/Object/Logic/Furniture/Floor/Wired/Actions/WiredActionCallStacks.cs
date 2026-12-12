@@ -68,7 +68,7 @@ public class WiredActionCallStacks(
             FurniIds = [.. ctx.Selected.SelectedFurniIds],
             AvatarIds = [.. ctx.Selected.SelectedAvatarIds],
             Depth = ctx.Depth + 1,
-            IsNegative = IsNegativeCall,
+            IsNegative = IsNegative,
             DelayMs = delayMs,
         };
 
@@ -84,6 +84,4 @@ public class WiredActionCallStacks(
 
         return true;
     }
-
-    protected virtual bool IsNegativeCall => false;
 }

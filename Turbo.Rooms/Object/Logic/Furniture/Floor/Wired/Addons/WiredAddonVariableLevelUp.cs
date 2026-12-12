@@ -251,7 +251,6 @@ public class WiredAddonVariableLevelUp(
         return true;
     }
 
-    /// <summary>XP needed to reach each level, index 0 being level 1 (always zero).</summary>
     /// <summary>
     /// The level <paramref name="xp"/> reaches: the first whose next threshold it has not. Read
     /// for every sub-variable, fx status and leaderboard row of every holder, over up to
