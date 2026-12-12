@@ -104,7 +104,8 @@ Two Banzai furni take no part in the scoring (`BattleBanzaiSceneryTests`):
   scoreboard: 2 adds, 1 takes away, 3 (a double click) turns it on or off, and turned on it
   shows 0. Each is done from a tile beside it; from further away the avatar walks there first,
   as to a floor switch, and a player who walks elsewhere on the way drops the click.
-  Inference: the score stops at 0 and 99, and a board that is off counts nothing.
+  It goes round as a football scoreboard does: 99 and one more shows 0. Inference: a board
+  that is off counts nothing.
 - **Scoreboards:** 0 to 99, wrapping. The client's clicks (`FurnitureHockeyScoreLogic.as`): 2
   adds, 1 takes away, 3 resets. Arcturus reads 1 and 2 the other way round; the client's own
   names (`inc`, `dec`) are followed.

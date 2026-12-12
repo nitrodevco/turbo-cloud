@@ -18,8 +18,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
 /// or off. Turned on, it shows 0.
 /// Every one of them is done from a tile beside it: from further away the avatar walks there
 /// first, as to a floor switch, and walking off elsewhere on the way drops the click.
-/// Inference: the score stays at 99 and at 0 rather than going round, and a board that is off
-/// counts nothing.
+/// Like a football scoreboard it goes round: past 99 it shows 0, and below 0 it shows 99.
+/// Inference: a board that is off counts nothing.
 /// </summary>
 [RoomObjectLogic(LOGIC_NAME)]
 public class FurnitureHockeyScoreLogic(
@@ -69,8 +69,12 @@ public class FurnitureHockeyScoreLogic(
 
         var next = param switch
         {
-            USE_INCREASE => isOff ? state : int.Min(state + 1, MAX_SCORE),
-            USE_DECREASE => isOff ? state : int.Max(state - 1, 0),
+            USE_INCREASE => isOff ? state
+            : state == MAX_SCORE ? 0
+            : state + 1,
+            USE_DECREASE => isOff ? state
+            : state == 0 ? MAX_SCORE
+            : state - 1,
             _ => isOff ? 0 : OFF_STATE,
         };
 

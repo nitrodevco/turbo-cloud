@@ -55,17 +55,16 @@ public sealed class HockeyScoreTests
     }
 
     [Fact]
-    public async Task The_score_stays_within_0_and_99()
+    public async Task The_score_goes_round_past_99_and_below_0_as_a_football_scoreboard_does()
     {
         _room.Enter(AVATAR, 7, 8);
         var board = AddBoard(6, 9);
 
         await UseAsync(DEC);
-        board.Logic.GetState().Should().Be(0);
-
-        await board.Logic.SetStateAsync(FurnitureHockeyScoreLogic.MAX_SCORE);
-        await UseAsync(INC);
         board.Logic.GetState().Should().Be(FurnitureHockeyScoreLogic.MAX_SCORE);
+
+        await UseAsync(INC);
+        board.Logic.GetState().Should().Be(0, "99 and one more shows 0");
     }
 
     [Theory]
