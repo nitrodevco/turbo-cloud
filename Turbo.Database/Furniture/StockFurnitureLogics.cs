@@ -102,8 +102,7 @@ public static class StockFurnitureLogics
     /// The Banzai puck's extra data: what Habbo's own was seen to do (a step every 150 ms)
     /// where a pushable is otherwise played as a football.
     /// </summary>
-    public const string BANZAI_PUCK =
-        """{"pushable":{"PlaysBanzai":true,"StepMs":150}}""";
+    public const string BANZAI_PUCK = """{"pushable":{"PlaysBanzai":true,"StepMs":150}}""";
 
     private static readonly (string Name, string ExtraData)[] EXTRA_DATA =
     [

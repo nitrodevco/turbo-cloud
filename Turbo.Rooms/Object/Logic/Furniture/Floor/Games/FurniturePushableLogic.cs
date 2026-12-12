@@ -137,7 +137,7 @@ public class FurniturePushableLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
             )
             && listed > 0
                 ? listed
-            : DEFAULT_KICK_TILES;
+                : DEFAULT_KICK_TILES;
 
     public override FurnitureUsageType GetUsagePolicy() =>
         Data.PlaysBanzai ? FurnitureUsageType.Nobody : FurnitureUsageType.Everybody;
