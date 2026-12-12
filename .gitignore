@@ -45,6 +45,9 @@ plugins-shadow/*
 .env
 .deploy/
 
+.postman/
+postman
+
 assets/*
 # Documentation site (docs-site/): its build, the plugin changelog it assembles, and nitro-next's docs copied in at build time
 docs-site/dist/
