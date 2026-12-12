@@ -72,7 +72,7 @@ public sealed class WiredSaveErrorKeysTests
     {
         _room.AddBox<WiredActionControlClock>(BOX, 0, 0, "wf_act_control_clock");
         _room.AddFloorItem(COUNTER, 1, 0, "wf_upcounter1", createLogic: (factory, ctx) =>
-            new FurnitureCounterClock1Logic(factory, ctx)
+            new FurnitureCounterClockLogic(factory, ctx)
         );
         _room.AddFloorItem(LAMP, 2, 0);
 

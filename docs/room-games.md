@@ -23,14 +23,20 @@ source, and is marked as inference where it is written.
 
 There are three kinds of counter (`GameCounterKindsTests`):
 
-| Kind | Furni | Runs the room's game |
-|---|---|---|
-| Counts down | `bb_counter`, `es_counter`, `fball_counter`, `fball_c26_standlesscounter` | yes |
-| Counts up | `wf_game_upcounter1`, `wf_game_upcounter2`, `fball_c26_counterup`, `fball_c26_standlesscounterup` | yes |
-| Counts up | `wf_upcounter1`, `wf_upcounter2` | no |
+| Kind | Logic | Furni | Runs the room's game |
+|---|---|---|---|
+| Counts down | `game_timer` | `bb_counter`, `es_counter`, `fball_counter`, `fball_c26_standlesscounter` | yes |
+| Counts up | `game_up_counter` | `wf_game_upcounter1`, `wf_game_upcounter2`, `fball_c26_counterup`, `fball_c26_standlesscounterup` | yes |
+| Counts up | `up_counter` | `wf_upcounter1`, `wf_upcounter2` | no |
 
-The furni of a kind share one logic, so their start, hold, reset and times are the same. A
-football counter does nothing to football; it runs the room's game like the others.
+To the client they are all one thing, `furniture_counter_clock`. The furni of a kind share one
+logic, so their start, hold and reset are the same. Which logic a furni runs is its
+definition's `logic` column: the `ConsolidateCounterLogics` migration sets it for the
+definitions a hotel has, and `StockFurnitureLogics` names it for one imported later. A counter
+that counts down goes through the times its definition's custom params list
+(`30,60,120,180,300,600` in Sulake's furni data); with none it has the one time
+`GameDefaultDurationSeconds`. A football counter does nothing to football; it runs the room's
+game like the others.
 
 Every counter that runs the game works the same:
 

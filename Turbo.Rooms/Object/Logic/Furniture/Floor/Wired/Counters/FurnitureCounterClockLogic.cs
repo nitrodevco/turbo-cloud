@@ -8,12 +8,16 @@ using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
+using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Primitives.Rooms.Wired;
 
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Counters;
 
 /// <summary>
-/// The wired counters (wf_upcounter, and the game counters on top of it), which count up: the
+/// The counters that count up and run no game (wf_upcounter1, wf_upcounter2), and the base of
+/// the ones that run it (<see cref="FurnitureGameCounterLogic"/>). To the client every counter
+/// is one thing, <c>furniture_counter_clock</c>; which of the server's three logics a furni runs
+/// is its definition's <c>logic</c> column (<c>StockFurnitureLogics</c> names them by class). The
 /// official client shows a Wired Game Counter going 00:00, 00:01, 00:10 just as a Small Wired
 /// Counter does. The item state is the elapsed time in seconds, which the client renders as
 /// MM:SS. A use runs and holds it in turn (Initial, Running, Paused); the client "reset" tag
@@ -23,11 +27,14 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Counters;
 /// (<see cref="FurnitureGameTimerLogic"/>, <c>docs/room-games.md</c>): holding it holds the game,
 /// and only its stop, reset or pickup ends the game.
 /// </summary>
+[RoomObjectLogic(LOGIC_NAME)]
 public class FurnitureCounterClockLogic(
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
 ) : FurnitureFloorLogic(stuffDataFactory, ctx), IWiredClock
 {
+    public const string LOGIC_NAME = "up_counter";
+
     private const int USE_RESET = 2;
     private const string RUNNING_SECTION = "clockRunning";
 

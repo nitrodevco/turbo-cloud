@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -23,9 +24,10 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Counters;
 /// the game ends, and is scored, only when the owner runs out, is reset or is picked up. A
 /// counter that does not own the game holds, runs out and resets for itself alone, and starting
 /// it takes the game over.
-/// Its reset ("2", the counter's reset sprite) picks the game's time: each one the next of
-/// 30, 60, 120, 180, 300 and 600 seconds and round again (Sulake's furni data
-/// <c>CountDownClockFurniture</c> "30,60,120,180,300,600"); once a game ran down, the first reset
+/// Its reset ("2", the counter's reset sprite) picks the game's time: each one the next of the
+/// times its definition's custom params list, in seconds, and round again (Sulake's furni data
+/// <c>CountDownClockFurniture</c> "30,60,120,180,300,600"; a definition that lists none has
+/// the one time <c>GameDefaultDurationSeconds</c>); once a game ran down, the first reset
 /// shows the chosen time again without moving on, and a start from 0 starts it (official client
 /// capture 2026-10-26, session 012541 t 250.3-263.1, 315-318, 1806.3-1821.0: 13/13 moves on,
 /// 1/1 back to the chosen time; start from 0, t 1444.7).
@@ -37,20 +39,11 @@ public class FurnitureGameTimerLogic(IStuffDataFactory stuffDataFactory, IRoomFl
 {
     public const string LOGIC_NAME = "game_timer";
 
-    /// <summary>The classnames of Sulake's game timers.</summary>
-    public static readonly string[] CLASSNAMES =
-    [
-        "bb_counter",
-        "fball_counter",
-        "es_counter",
-        "fball_c26_standlesscounter",
-    ];
-
     private const int TICK_MS = 1000;
     private const int USE_RESET = 2;
 
-    /// <summary>The times a reset goes through, in seconds.</summary>
-    public static readonly int[] DURATIONS = [30, 60, 120, 180, 300, 600];
+    /// <summary>The times a reset goes through, in seconds, shortest first; read once.</summary>
+    private int[]? _durations;
 
     private int _remainingSeconds;
 
@@ -192,8 +185,32 @@ public class FurnitureGameTimerLogic(IStuffDataFactory stuffDataFactory, IRoomFl
         : GetState() > 0 ? GetState()
         : RoomConfig.GameDefaultDurationSeconds;
 
-    private static int NextDuration(int seconds) =>
-        DURATIONS.FirstOrDefault(x => x > seconds) is var next && next > 0 ? next : DURATIONS[0];
+    private int NextDuration(int seconds)
+    {
+        var durations = Durations();
+
+        return durations.FirstOrDefault(x => x > seconds) is var next && next > 0
+            ? next
+            : durations[0];
+    }
+
+    /// <summary>
+    /// The times the definition's custom params list ("30,60,120"), whatever is no whole number
+    /// above 0 left out; with none, the hotel's default time alone.
+    /// </summary>
+    private int[] Durations() =>
+        _durations ??= (_ctx.Definition.CustomParams ?? string.Empty)
+            .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(x =>
+                int.TryParse(x, NumberStyles.None, CultureInfo.InvariantCulture, out var s) ? s : 0
+            )
+            .Where(x => x > 0)
+            .Distinct()
+            .Order()
+            .ToArray()
+            is { Length: > 0 } listed
+            ? listed
+            : [RoomConfig.GameDefaultDurationSeconds];
 
     private async Task StartAsync(CancellationToken ct)
     {

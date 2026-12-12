@@ -1,10 +1,13 @@
 using FluentAssertions;
+using Microsoft.Data.Sqlite;
+using Turbo.Database.Migrations;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
+using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Logic;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
@@ -20,7 +23,9 @@ namespace Turbo.Tests.Rooms;
 /// <c>fball_c26_standlesscounter</c>), the ones that count up and run it
 /// (<c>wf_game_upcounter1</c> and <c>2</c>, <c>fball_c26_counterup</c>,
 /// <c>fball_c26_standlesscounterup</c>), and the one that counts up and runs no game
-/// (<c>wf_upcounter1</c>). The three <c>fball_c26</c> ones were plain furniture before.
+/// (<c>wf_upcounter1</c> and <c>2</c>). There is one logic a kind (before, eight classes and a
+/// list of classnames in the room code), and a counter that counts down takes its times from its
+/// definition's custom params (before, they were written in the server).
 /// </summary>
 public sealed class GameCounterKindsTests
 {
@@ -44,11 +49,12 @@ public sealed class GameCounterKindsTests
     [InlineData("es_counter", FurnitureGameTimerLogic.LOGIC_NAME)]
     [InlineData("fball_counter", FurnitureGameTimerLogic.LOGIC_NAME)]
     [InlineData("fball_c26_standlesscounter", FurnitureGameTimerLogic.LOGIC_NAME)]
-    [InlineData("fball_c26_counterup", FurnitureGameUpCounterLogic.LOGIC_NAME)]
-    [InlineData("fball_c26_standlesscounterup", FurnitureGameUpCounterLogic.LOGIC_NAME)]
-    [InlineData("wf_game_upcounter1", "wf_game_upcounter1")]
-    [InlineData("wf_game_upcounter2", "wf_game_upcounter2")]
-    [InlineData("wf_upcounter1", "wf_upcounter1")]
+    [InlineData("fball_c26_counterup", FurnitureGameCounterLogic.LOGIC_NAME)]
+    [InlineData("fball_c26_standlesscounterup", FurnitureGameCounterLogic.LOGIC_NAME)]
+    [InlineData("wf_game_upcounter1", FurnitureGameCounterLogic.LOGIC_NAME)]
+    [InlineData("wf_game_upcounter2", FurnitureGameCounterLogic.LOGIC_NAME)]
+    [InlineData("wf_upcounter1", FurnitureCounterClockLogic.LOGIC_NAME)]
+    [InlineData("wf_upcounter2", FurnitureCounterClockLogic.LOGIC_NAME)]
     [InlineData("hockey_score", FurnitureHockeyScoreLogic.LOGIC_NAME)]
     public void A_counter_of_plain_furniture_runs_the_logic_of_its_class(
         string className,
@@ -100,7 +106,7 @@ public sealed class GameCounterKindsTests
     [InlineData("fball_c26_standlesscounterup")]
     public async Task A_counter_that_counts_up_runs_holds_and_ends_the_game(string className)
     {
-        var counter = Add(className, (s, c) => new FurnitureGameUpCounterLogic(s, c));
+        var counter = Add(className, (s, c) => new FurnitureGameCounterLogic(s, c));
 
         counter.IsGameAware.Should().BeTrue();
 
@@ -127,10 +133,108 @@ public sealed class GameCounterKindsTests
         (counter.GetState(), Game.IsGameRunning).Should().Be((0, false), "its reset ends the game");
     }
 
+    [Theory]
+    [InlineData("30,60,120,180,300,600", new[] { 60, 120, 180, 300, 600, 30 })]
+    [InlineData("15, 45", new[] { 45, 15, 45 })]
+    [InlineData("90,x,,-5,20", new[] { 20, 90, 20 })]
+    public async Task A_reset_goes_through_the_times_its_definition_lists(
+        string customParams,
+        int[] shown
+    )
+    {
+        var counter = Add("bb_counter", (s, c) => new FurnitureGameTimerLogic(s, c), customParams);
+        var first = customParams
+            .Split(',')
+            .Select(x => x.Trim())
+            .First(x => int.TryParse(x, out _));
+        await counter.SetStateAsync(int.Parse(first));
+
+        List<int> states = [];
+        foreach (var _ in shown)
+        {
+            await counter.OnUseAsync(Owner, 2, Ct);
+            states.Add(counter.GetState());
+        }
+
+        states.Should().Equal(shown);
+    }
+
+    [Fact]
+    public async Task A_timer_whose_definition_lists_no_times_has_the_default_one()
+    {
+        var counter = Add("bb_counter", (s, c) => new FurnitureGameTimerLogic(s, c));
+
+        await counter.OnUseAsync(Owner, 2, Ct);
+        await counter.OnUseAsync(Owner, 2, Ct);
+
+        counter.GetState().Should().Be(new RoomConfig().GameDefaultDurationSeconds);
+    }
+
+    // Up: a definition on the default logic, on the one it had, or on its own gets its kind's;
+    // one staff put on something else is left. A timer with no times gets Sulake's.
+    [Fact]
+    public void The_migration_gives_each_counter_its_kinds_logic_and_a_timer_its_times()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        DataMigrations.Exec(
+            connection,
+            "CREATE TABLE furniture_definitions (name TEXT, logic TEXT, custom_params TEXT);"
+                + "INSERT INTO furniture_definitions VALUES "
+                + "('wf_upcounter1', 'wf_upcounter1', NULL), ('wf_upcounter2', 'default_floor', NULL), "
+                + "('wf_game_upcounter1', 'wf_game_upcounter1', NULL), "
+                + "('wf_game_upcounter2', 'dice', NULL), "
+                + "('fball_c26_counterup', 'game_upcounter', NULL), "
+                + "('fball_c26_standlesscounterup', 'default_floor', NULL), "
+                + "('bb_counter', 'default_floor', NULL), ('es_counter', 'game_timer', ''), "
+                + "('fball_counter', 'default_floor', '10,20'), "
+                + "('fball_c26_standlesscounter', 'default_floor', NULL), "
+                + "('bbXcounter', 'default_floor', NULL), ('shop_counter', 'default_floor', NULL);"
+        );
+
+        DataMigrations.Run(connection, new ConsolidateCounterLogics(), up: true);
+
+        Rows(connection)
+            .Should()
+            .Equal(
+                "bbXcounter=default_floor|",
+                "bb_counter=game_timer|30,60,120,180,300,600",
+                "es_counter=game_timer|30,60,120,180,300,600",
+                "fball_c26_counterup=game_up_counter|",
+                "fball_c26_standlesscounter=game_timer|30,60,120,180,300,600",
+                "fball_c26_standlesscounterup=game_up_counter|",
+                "fball_counter=game_timer|10,20",
+                "shop_counter=default_floor|",
+                "wf_game_upcounter1=game_up_counter|",
+                "wf_game_upcounter2=dice|",
+                "wf_upcounter1=up_counter|",
+                "wf_upcounter2=up_counter|"
+            );
+
+        DataMigrations.Run(connection, new ConsolidateCounterLogics(), up: false);
+
+        Rows(connection)
+            .Should()
+            .Contain([
+                "wf_upcounter1=wf_upcounter1|",
+                "wf_game_upcounter1=wf_game_upcounter1|",
+                "fball_c26_counterup=game_upcounter|",
+                "bb_counter=default_floor|30,60,120,180,300,600",
+                "wf_game_upcounter2=dice|",
+            ]);
+    }
+
+    private static List<string> Rows(SqliteConnection connection) =>
+        DataMigrations.Column(
+            connection,
+            "SELECT name || '=' || logic || '|' || COALESCE(custom_params, '') "
+                + "FROM furniture_definitions ORDER BY name;"
+        );
+
     [Fact]
     public async Task The_small_wired_counter_counts_up_and_runs_no_game()
     {
-        var counter = Add("wf_upcounter1", (s, c) => new FurnitureCounterClock1Logic(s, c));
+        var counter = Add("wf_upcounter1", (s, c) => new FurnitureCounterClockLogic(s, c));
 
         counter.IsGameAware.Should().BeFalse();
 
@@ -141,12 +245,22 @@ public sealed class GameCounterKindsTests
         Game.IsGameRunning.Should().BeFalse();
     }
 
-    private T Add<T>(string className, Func<IStuffDataFactory, IRoomFloorItemContext, T> create)
+    private T Add<T>(
+        string className,
+        Func<IStuffDataFactory, IRoomFloorItemContext, T> create,
+        string? customParams = null
+    )
         where T : IRoomObjectLogic =>
         (T)
             _room
-                .AddFloorItem(COUNTER, 8, 2, className, className: className, createLogic: (s, c) =>
-                    create(s, c)
+                .AddFloorItem(
+                    COUNTER,
+                    8,
+                    2,
+                    className,
+                    customParams: customParams,
+                    className: className,
+                    createLogic: (s, c) => create(s, c)
                 )
                 .Logic;
 

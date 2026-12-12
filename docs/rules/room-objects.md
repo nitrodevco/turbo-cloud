@@ -63,6 +63,15 @@ plugin authors.
 - Validate client data in the action module before the logic sees it: colour must be in the
   palette, text within `StickieTextMaxLength`, map entries within the `ObjectData*` limits.
   Reject with a `LogWarning` naming the item, room and player.
+- **Furni the client knows as one thing share a logic, named in the definition's `logic`
+  column.** The ten counters are one `furniture_counter_clock` to the client and three logics
+  here (`up_counter`, `game_up_counter`, `game_timer`); they had been eight classes, four of
+  them empty subclasses registered under a classname, plus two classname lists in
+  `RoomObjectLogics`. A new furni of a kind is a line in `StockFurnitureLogics` and a data
+  migration, not a class. What differs between furni of one logic comes from the definition
+  (a timer's times are its custom params), not from a constant. Do not name a logic after the
+  client's (`counter_clock`): the gamedata import gives a definition the logic registered under
+  its client logic's name, so every counter would have become the one that runs no game.
 - **A furni a kick rolls derives `FurnitureRollingLogic`.** The Banzai puck and the football
   share the one loop (a step on the room's timers, a turn when the way is shut, a stop when none
   is open); the kind says what it may roll onto, how it turns, how long a step takes and what a

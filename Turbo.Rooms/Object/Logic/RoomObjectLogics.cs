@@ -9,7 +9,6 @@ using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Rooms.Object.Logic.Furniture.Floor;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Highscore;
-using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Counters;
 using Turbo.Runtime.AssemblyProcessing;
 
 namespace Turbo.Rooms.Object.Logic;
@@ -37,9 +36,9 @@ public static class RoomObjectLogics
     /// (<paramref name="logicType"/>), unless the definition says more. Plain furniture becomes a
     /// water area named in <paramref name="waterLogicByDefinition"/>, a recolorable block by its
     /// class, or a multi-height block by its custom params. Plain furniture, or a logic nothing
-    /// registered (<paramref name="isRegistered"/>), becomes a game timer, game furni (team gates,
+    /// registered (<paramref name="isRegistered"/>), becomes game furni (team gates,
     /// scoreboards, Banzai tiles), clothing, a highscore board, a stock furni whose logic has another
-    /// name (a pet product, a wired chest or contract, a badge display, an Ancient box:
+    /// name (a pet product, a wired chest or contract, a badge display, an Ancient box, a counter:
     /// <see cref="StockFurnitureLogics"/>) or a registered wired box, by its classname or furnidata
     /// category. Each step sees what the step before it chose.
     /// </summary>
@@ -73,21 +72,7 @@ public static class RoomObjectLogics
         )
             logicType = MultiHeightFurniture.LOGIC_NAME;
 
-        // The game timers (Banzai, Football, Freeze counters) are known by their classnames.
-        if (
-            Replaceable(logicType, isRegistered)
-            && Array.IndexOf(FurnitureGameTimerLogic.CLASSNAMES, definition.Name) >= 0
-        )
-            logicType = FurnitureGameTimerLogic.LOGIC_NAME;
-
-        // And the counters that count up and are no wired furni.
-        if (
-            Replaceable(logicType, isRegistered)
-            && Array.IndexOf(FurnitureGameUpCounterLogic.CLASSNAMES, definition.Name) >= 0
-        )
-            logicType = FurnitureGameUpCounterLogic.LOGIC_NAME;
-
-        // So are the team gates, team scoreboards and Banzai tiles (GameFurniture).
+        // The team gates, team scoreboards and Banzai tiles are known by their classnames (GameFurniture).
         if (
             Replaceable(logicType, isRegistered)
             && GameFurniture.LogicOf(definition.Name) is { } game

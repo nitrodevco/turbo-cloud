@@ -11,7 +11,7 @@ namespace Turbo.Database.Furniture;
 /// The logics Habbo's stock furni are known by from their classnames, where the name is not the
 /// logic's own: the pet products (<c>MapPetFurnitureLogic</c>, <c>AddPetHasBred</c>), the wired
 /// chests and contracts (<c>AddWiredChests</c>) and the badge displays
-/// (<c>MapBadgeDisplayLogic</c>), each by the SQL <c>LIKE</c> patterns its migration matched
+/// (<c>MapBadgeDisplayLogic</c>) and the counters (<c>ConsolidateCounterLogics</c>), each by the SQL <c>LIKE</c> patterns its migration matched
 /// (<c>%</c> any run, <c>_</c> any one character, <c>\_</c> an underscore), and the Ancient boxes,
 /// LTD copies of a wired box, by the box's. Those migrations gave the logic to the definitions a
 /// hotel had when they ran, which on a new hotel is none: its furniture is imported from Habbo
@@ -52,6 +52,23 @@ public static class StockFurnitureLogics
         ("wf_trg_at_given_time", ["wf_proto_trg_at_given_time"], []),
         ("wf_cnd_trggrer_on_frn", ["wf_proto_cnd_trggrer_on_frn"], []),
         ("wf_act_toggle_state", ["wf_ltdproto_act_toggle_state"], []),
+        // The counters, one furniture_counter_clock to the client (ConsolidateCounterLogics).
+        ("up_counter", ["wf\\_upcounter1", "wf\\_upcounter2"], []),
+        (
+            "game_up_counter",
+            [
+                "wf\\_game\\_upcounter1",
+                "wf\\_game\\_upcounter2",
+                "fball\\_c26\\_counterup",
+                "fball\\_c26\\_standlesscounterup",
+            ],
+            []
+        ),
+        (
+            "game_timer",
+            ["bb\\_counter", "es\\_counter", "fball\\_counter", "fball\\_c26\\_standlesscounter"],
+            []
+        ),
     ];
 
     /// <summary>

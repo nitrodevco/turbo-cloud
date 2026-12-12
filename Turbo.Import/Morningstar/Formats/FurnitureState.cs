@@ -204,11 +204,7 @@ internal static class FurnitureState
                         : "0";
                 break;
             }
-            case "game_timer"
-            or "wf_upcounter1"
-            or "wf_upcounter2"
-            or "wf_game_upcounter1"
-            or "wf_game_upcounter2":
+            case "game_timer" or "up_counter" or "game_up_counter":
             {
                 // now\tbase, in seconds; an older single number is the base.
                 var parts = raw.Split('\t');
