@@ -14,6 +14,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// the use gets no answer, and Toggle Furni State leaves it out of the state update while the
 /// box still flashes (official client capture 2026-10-24, WIN63-202610201032, bc_gothic: empty it
 /// toggled on every fire 3/3, with a user standing in it 0/2; action.0.B2, trigger.4.B2).
+/// The Glass Door (<c>wf_glassdoor</c>) and the Wall Of Flame (<c>wf_firegate</c>) are gates:
+/// shut in state 0, pane up or fire burning, and floor at their own height in state 1 (official
+/// client capture 2026-10-17).
 /// </summary>
 [RoomObjectLogic("gate")]
 public class FurnitureGateLogic(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)

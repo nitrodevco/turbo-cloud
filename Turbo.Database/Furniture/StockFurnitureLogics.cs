@@ -11,8 +11,9 @@ namespace Turbo.Database.Furniture;
 /// The logics Habbo's stock furni are known by from their classnames, where the name is not the
 /// logic's own: the pet products (<c>MapPetFurnitureLogic</c>, <c>AddPetHasBred</c>), the wired
 /// chests and contracts (<c>AddWiredChests</c>) and the badge displays
-/// (<c>MapBadgeDisplayLogic</c>), the counters (<c>ConsolidateCounterLogics</c>) and the furni a
-/// kick rolls (<c>ConsolidatePushableLogics</c>), each by the SQL <c>LIKE</c> patterns its migration matched
+/// (<c>MapBadgeDisplayLogic</c>), the counters (<c>ConsolidateCounterLogics</c>), the furni a
+/// kick rolls (<c>ConsolidatePushableLogics</c>) and the wired doors and floor switches
+/// (<c>ConsolidateGateAndFloorSwitchLogics</c>), each by the SQL <c>LIKE</c> patterns its migration matched
 /// (<c>%</c> any run, <c>_</c> any one character, <c>\_</c> an underscore), and the Ancient boxes,
 /// LTD copies of a wired box, by the box's. Those migrations gave the logic to the definitions a
 /// hotel had when they ran, which on a new hotel is none: its furniture is imported from Habbo
@@ -70,6 +71,10 @@ public static class StockFurnitureLogics
             ["bb\\_counter", "es\\_counter", "fball\\_counter", "fball\\_c26\\_standlesscounter"],
             []
         ),
+        // The Glass Door and the Wall Of Flame are gates, and the two floor switches one switch
+        // (ConsolidateGateAndFloorSwitchLogics).
+        ("gate", ["wf\\_glassdoor", "wf\\_firegate"], []),
+        ("wf_floor_switch", ["wf\\_floor\\_switch1", "wf\\_floor\\_switch2"], []),
         // The furni a kick rolls, one furniture_pushable to the client (ConsolidatePushableLogics).
         (
             "pushable",
@@ -102,8 +107,7 @@ public static class StockFurnitureLogics
     /// The Banzai puck's extra data: what Habbo's own was seen to do (a step every 150 ms)
     /// where a pushable is otherwise played as a football.
     /// </summary>
-    public const string BANZAI_PUCK =
-        """{"pushable":{"PlaysBanzai":true,"StepMs":150}}""";
+    public const string BANZAI_PUCK = """{"pushable":{"PlaysBanzai":true,"StepMs":150}}""";
 
     private static readonly (string Name, string ExtraData)[] EXTRA_DATA =
     [

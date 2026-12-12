@@ -1,4 +1,7 @@
 using FluentAssertions;
+using Microsoft.Data.Sqlite;
+using Turbo.Database.Furniture;
+using Turbo.Database.Migrations;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Snapshots;
@@ -19,10 +22,12 @@ namespace Turbo.Tests.Rooms;
 /// The Glass Door and the Wall Of Flame through the room's use, walk and wired paths, as the
 /// official client capture of 2026-10-17 has them: state 0 blocks the tile (a walk onto it is
 /// refused, one across goes round), state 1 is floor at the door's own height, and neither a use
-/// nor wired changes a door someone stands in.
+/// nor wired changes a door someone stands in. Both are the <c>gate</c> logic, by their
+/// definition's logic column; each was a class under its own classname.
 /// </summary>
 public sealed class WiredDoorTests
 {
+    private const string GATE_LOGIC = "gate";
     private const int DOOR = 90;
     private const int OTHER_DOOR = 91;
     private const int OWNER_AVATAR = 1;
@@ -41,21 +46,99 @@ public sealed class WiredDoorTests
         };
     }
 
+    // A definition still on the default logic, or on the logic of its classname that no class
+    // answers to any more, is a gate in the room.
     [Theory]
-    [InlineData("wf_glassdoor", typeof(FurnitureWiredDoorLogic))]
-    [InlineData("wf_firegate", typeof(FurnitureFireGateLogic))]
-    public void Each_door_gets_the_door_logic_by_its_name(string name, Type logic)
+    [InlineData("wf_glassdoor", "default_floor")]
+    [InlineData("wf_firegate", "default_floor")]
+    [InlineData("wf_glassdoor", "wf_glassdoor")]
+    [InlineData("wf_firegate", "wf_firegate")]
+    [InlineData("wf_glassdoor*2", "default_floor")]
+    public void Each_door_gets_the_gate_logic_by_its_name(string name, string logic)
     {
-        var item = _room.AddFloorItem(40, 1, 1, name);
+        var item = _room.AddFloorItem(40, 1, 1, logic, className: name);
 
         _room
             .Harness.LogicProvider.CreateLogicInstance(
-                name,
+                logic,
                 new RoomFloorItemContext(_room.Harness.Room, item)
             )
             .Should()
-            .BeOfType(logic);
+            .BeOfType<FurnitureGateLogic>();
     }
+
+    [Theory]
+    [InlineData("wf_floor_switch1", "default_floor")]
+    [InlineData("wf_floor_switch2", "default_floor")]
+    [InlineData("wf_floor_switch1", "wf_floor_switch1")]
+    [InlineData("wf_floor_switch2", "wf_floor_switch2")]
+    public void Each_floor_switch_gets_the_one_switch_logic_by_its_name(string name, string logic)
+    {
+        var item = _room.AddFloorItem(40, 1, 1, logic, className: name);
+
+        _room
+            .Harness.LogicProvider.CreateLogicInstance(
+                logic,
+                new RoomFloorItemContext(_room.Harness.Room, item)
+            )
+            .Should()
+            .BeOfType<FurnitureFloorSwitchLogic>();
+        StockFurnitureLogics.LogicOf(name).Should().Be(FurnitureFloorSwitchLogic.LOGIC_NAME);
+    }
+
+    // Up: a definition on the default logic or on its classname's gets its new one; one staff
+    // put on something else is left as it is.
+    [Fact]
+    public void The_migration_makes_the_doors_gates_and_the_switches_one_switch()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        DataMigrations.Exec(
+            connection,
+            "CREATE TABLE furniture_definitions (name TEXT, logic TEXT);"
+                + "INSERT INTO furniture_definitions VALUES "
+                + "('wf_glassdoor', 'wf_glassdoor'), ('wf_firegate', 'default_floor'), "
+                + "('wf_glassdoor*2', 'dice'), ('wf_glassdoorX', 'default_floor'), "
+                + "('wf_floor_switch1', 'wf_floor_switch1'), "
+                + "('wf_floor_switch2', 'wf_floor_switch2'), "
+                + "('wf_floor_switch3', 'default_floor');"
+        );
+
+        DataMigrations.Run(connection, new ConsolidateGateAndFloorSwitchLogics(), up: true);
+        DataMigrations.Run(connection, new ConsolidateGateAndFloorSwitchLogics(), up: true);
+
+        Rows(connection)
+            .Should()
+            .Equal(
+                "wf_firegate=gate",
+                "wf_floor_switch1=wf_floor_switch",
+                "wf_floor_switch2=wf_floor_switch",
+                "wf_floor_switch3=default_floor",
+                "wf_glassdoor=gate",
+                "wf_glassdoor*2=dice",
+                "wf_glassdoorX=default_floor"
+            );
+
+        DataMigrations.Run(connection, new ConsolidateGateAndFloorSwitchLogics(), up: false);
+
+        Rows(connection)
+            .Should()
+            .Equal(
+                "wf_firegate=wf_firegate",
+                "wf_floor_switch1=wf_floor_switch1",
+                "wf_floor_switch2=wf_floor_switch2",
+                "wf_floor_switch3=default_floor",
+                "wf_glassdoor=wf_glassdoor",
+                "wf_glassdoor*2=dice",
+                "wf_glassdoorX=default_floor"
+            );
+    }
+
+    private static List<string> Rows(SqliteConnection connection) =>
+        DataMigrations.Column(
+            connection,
+            "SELECT name || '=' || logic FROM furniture_definitions ORDER BY name;"
+        );
 
     [Theory]
     [InlineData("wf_glassdoor", 0.2)]
@@ -83,9 +166,9 @@ public sealed class WiredDoorTests
     }
 
     [Fact]
-    public async Task A_use_switches_between_two_states_whatever_the_definition_counts()
+    public async Task A_use_switches_between_its_two_states()
     {
-        var door = AddDoor(DOOR, 3, 3, "wf_glassdoor", 0.2, totalStates: 3);
+        var door = AddDoor(DOOR, 3, 3, "wf_glassdoor", 0.2);
 
         await UseAsync(DOOR);
         door.Logic.GetState().Should().Be(1);
@@ -153,14 +236,7 @@ public sealed class WiredDoorTests
         }
     }
 
-    private IRoomFloorItem AddDoor(
-        int objectId,
-        int x,
-        int y,
-        string name,
-        double stackHeight,
-        int totalStates = 2
-    )
+    private IRoomFloorItem AddDoor(int objectId, int x, int y, string name, double stackHeight)
     {
         var item = new RoomFloorItem
         {
@@ -174,8 +250,8 @@ public sealed class WiredDoorTests
                 Name = name,
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.Default,
-                LogicName = name,
-                TotalStates = totalStates,
+                LogicName = GATE_LOGIC,
+                TotalStates = 2,
                 Width = 1,
                 Length = 1,
                 StackHeight = Altitude.FromValue(stackHeight),
@@ -200,11 +276,7 @@ public sealed class WiredDoorTests
 
         var context = new RoomFloorItemContext(_room.Harness.Room, item);
 
-        item.SetLogic(
-            name == "wf_firegate"
-                ? new FurnitureFireGateLogic(_room.StuffData, context)
-                : new FurnitureWiredDoorLogic(_room.StuffData, context)
-        );
+        item.SetLogic(_room.Harness.LogicProvider.CreateLogicInstance(GATE_LOGIC, context));
 
         _room.Harness.State.ItemsById.Add((RoomObjectId)objectId, item);
         _room.Map.AddItem(item);

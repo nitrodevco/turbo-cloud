@@ -9,7 +9,8 @@ using Turbo.Primitives.Rooms.Object.Logic;
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 
 /// <summary>
-/// Floor Switch 1 (<c>wf_floor_switch1</c>), a switch players flip ("Can only be operated from an
+/// The floor switches (<c>wf_floor_switch1</c>, and <c>wf_floor_switch2</c>, which steps through
+/// four states where the first has two), switches players flip ("Can only be operated from an
 /// adjacent tile"). A use from a tile touching it (diagonals too) flips it at once; a use from
 /// further away walks the avatar to the free tile beside it nearest to the avatar, and it flips
 /// when the avatar is there. The avatar does not turn to face it. Habbo did exactly that for a
@@ -29,12 +30,14 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// 2026-10-18, build WIN63-202610151745).
 /// </para>
 /// </summary>
-[RoomObjectLogic("wf_floor_switch1")]
+[RoomObjectLogic(LOGIC_NAME)]
 public class FurnitureFloorSwitchLogic(
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
 ) : FurnitureWalkToUseLogic(stuffDataFactory, ctx)
 {
+    public const string LOGIC_NAME = "wf_floor_switch";
+
     public override bool CanWiredToggle() => false;
 
     protected override int WalkTimeoutMs => RoomConfig.FloorSwitchWalkTimeoutMs;

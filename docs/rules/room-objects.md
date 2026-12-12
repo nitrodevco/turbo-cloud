@@ -67,7 +67,9 @@ plugin authors.
   column.** The ten counters are one `furniture_counter_clock` to the client and three logics
   here (`up_counter`, `game_up_counter`, `game_timer`); they had been eight classes, four of
   them empty subclasses registered under a classname, plus two classname lists in
-  `RoomObjectLogics`. A new furni of a kind is a line in `StockFurnitureLogics` and a data
+  `RoomObjectLogics`. The Glass Door and the Wall Of Flame are `gate` (they were a class of
+  their own that did what a gate does), and the two floor switches one `wf_floor_switch`
+  (`ConsolidateGateAndFloorSwitchLogics`). A new furni of a kind is a line in `StockFurnitureLogics` and a data
   migration, not a class. What differs between furni of one logic comes from the definition
   (a timer's times are its custom params), not from a constant. Name a logic after the
   client's only when every furni of the client's logic runs it: the gamedata import gives a
