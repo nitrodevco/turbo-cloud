@@ -9,7 +9,7 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
 /// <summary>
 /// A football goal (<c>fball_goal_r</c>, <c>_g</c>, <c>_b</c>, <c>_y</c>; its furni data's
 /// <c>customparams</c> the team, 1 to 4). It does nothing itself: the ball
-/// (<see cref="FurnitureFootballLogic"/>) asks whether it may roll in and whose goal it rolled
+/// (<see cref="FurniturePushableLogic"/>) asks whether it may roll in and whose goal it rolled
 /// into. A ball comes in by the front only, as in Arcturus Morningstar
 /// (<c>InteractionFootball.validMove</c>): a goal turned north takes a ball going south, south
 /// east or south west, and so round. Inference: no official capture of a goal.

@@ -168,6 +168,7 @@ public sealed class WiredRoom
         string? publicName = null,
         int width = 1,
         int length = 1,
+        string? definitionExtraData = null,
         bool canStack = true
     )
     {
@@ -187,6 +188,7 @@ public sealed class WiredRoom
             publicName: publicName,
             width: width,
             length: length,
+            definitionExtraData: definitionExtraData,
             canStack: canStack
         );
 
@@ -227,6 +229,7 @@ public sealed class WiredRoom
         string? publicName = null,
         int width = 1,
         int length = 1,
+        string? definitionExtraData = null,
         bool canStack = true
     )
     {
@@ -256,7 +259,7 @@ public sealed class WiredRoom
                 CanGroup = true,
                 CanSell = true,
                 UsagePolicy = usagePolicy,
-                ExtraData = null,
+                ExtraData = definitionExtraData,
                 CustomParams = customParams,
                 PublicName = publicName,
             },
