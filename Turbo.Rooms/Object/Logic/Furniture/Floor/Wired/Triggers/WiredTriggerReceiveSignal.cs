@@ -54,7 +54,7 @@ public class WiredTriggerReceiveSignal(
         if (evt is not WiredSignalEvent signal)
             return Task.FromResult(false);
 
-        if (!ListensOnPicksOnly())
+        if (!TakesOnlyPickedFurni())
             return Task.FromResult(true);
 
         return Task.FromResult(GetStuffIds().Any(signal.AntennaIds.Contains));
@@ -65,8 +65,4 @@ public class WiredTriggerReceiveSignal(
             ctx.Event is WiredSignalEvent signal
                 && ctx.GetSelection(this).SelectedFurniIds.Any(signal.AntennaIds.Contains)
         );
-
-    private bool ListensOnPicksOnly() =>
-        GetFurniSources()
-            .All(slot => slot.All(source => source == WiredFurniSourceType.SelectedItems));
 }

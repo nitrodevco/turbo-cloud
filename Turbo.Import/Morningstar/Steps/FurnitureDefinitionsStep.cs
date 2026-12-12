@@ -35,6 +35,8 @@ internal sealed class FurnitureDefinitionsStep : IImportStep
 {
     public const string TABLE = "furniture_definitions";
 
+    private const string BANZAI_PUCK_INTERACTION = "battlebanzai_puck";
+
     public string Name => "furniture definitions";
 
     public async Task RunAsync(ImportContext ctx, CancellationToken ct)
@@ -194,6 +196,19 @@ internal sealed class FurnitureDefinitionsStep : IImportStep
                     new VendingMachineData { HandItems = [.. handItems] }
                 );
         }
+
+        // Morningstar's Banzai puck is an interaction of its own; here it is the pushable its
+        // extra data says plays Banzai.
+        if (
+            string.Equals(
+                item.Interaction,
+                BANZAI_PUCK_INTERACTION,
+                StringComparison.OrdinalIgnoreCase
+            )
+        )
+            sections[PushableData.SECTION] = JsonNode.Parse(StockFurnitureLogics.BANZAI_PUCK)![
+                PushableData.SECTION
+            ]!.DeepClone();
 
         // Written as Turbo's own crackable defaults are: only what differs from the record's.
         if (

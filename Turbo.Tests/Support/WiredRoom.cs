@@ -167,7 +167,9 @@ public sealed class WiredRoom
         string? className = null,
         string? publicName = null,
         int width = 1,
-        int length = 1
+        int length = 1,
+        string? definitionExtraData = null,
+        bool canStack = true
     )
     {
         var item = NewFloorItem(
@@ -185,7 +187,9 @@ public sealed class WiredRoom
             className,
             publicName: publicName,
             width: width,
-            length: length
+            length: length,
+            definitionExtraData: definitionExtraData,
+            canStack: canStack
         );
 
         var context = new RoomFloorItemContext(Harness.Room, item);
@@ -224,7 +228,9 @@ public sealed class WiredRoom
         string? extraData = null,
         string? publicName = null,
         int width = 1,
-        int length = 1
+        int length = 1,
+        string? definitionExtraData = null,
+        bool canStack = true
     )
     {
         var item = new RoomFloorItem
@@ -244,7 +250,7 @@ public sealed class WiredRoom
                 Width = width,
                 Length = length,
                 StackHeight = Altitude.FromInt(100),
-                CanStack = true,
+                CanStack = canStack,
                 CanWalk = canWalk,
                 CanSit = canSit,
                 CanLay = canLay,
@@ -253,7 +259,7 @@ public sealed class WiredRoom
                 CanGroup = true,
                 CanSell = true,
                 UsagePolicy = usagePolicy,
-                ExtraData = null,
+                ExtraData = definitionExtraData,
                 CustomParams = customParams,
                 PublicName = publicName,
             },

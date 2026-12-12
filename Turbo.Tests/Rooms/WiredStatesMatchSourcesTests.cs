@@ -166,4 +166,55 @@ public sealed class WiredStatesMatchSourcesTests
 
         condition.Evaluate(ctx).Should().Be(passes);
     }
+
+    // A picked furni that left the room was still held to its entry and never matched, so the
+    // condition failed for good; it has left the picks and is no longer asked.
+    [Fact]
+    public async Task A_picked_furni_taken_out_of_the_room_is_no_longer_compared()
+    {
+        _room.AddFloorItem(30, 3, 3);
+        var gone = _room.AddFloorItem(31, 4, 4);
+
+        var condition = _room.AddBox<WiredConditionItemMatches>(1, 0, 0, "wf_cnd_match_snapshot");
+
+        // Position only, all must match.
+        (
+            await _room.SaveAsync<UpdateConditionMessage>(
+                1,
+                intParams: [0, 0, 1, 0],
+                stuffIds: [30, 31],
+                furniSources:
+                [
+                    [WiredFurniSourceType.SelectedItems],
+                ]
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        (
+            await _room
+                .Harness.Module<Turbo.Rooms.Grains.Modules.RoomObjectModule>()
+                .RemoveObjectAsync(
+                    Turbo.Primitives.Action.ActionContext.CreateForSystem(1),
+                    gone,
+                    TestContext.Current.CancellationToken
+                )
+        )
+            .Should()
+            .BeTrue();
+
+        var ctx = new WiredProcessingContext(_room.Harness.Room)
+        {
+            Event = new RoomWiredStackChangedEvent
+            {
+                RoomId = 1,
+                CausedBy = Turbo.Primitives.Action.ActionContext.CreateForSystem(1),
+                StackIds = [],
+            },
+            Stack = _room.Harness.Fakes.Create<IWiredStack>(),
+        };
+
+        condition.Evaluate(ctx).Should().BeTrue();
+    }
 }

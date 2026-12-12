@@ -26,4 +26,32 @@ public abstract class FurnitureWiredTriggerLogic(
 
     public virtual Task<bool> CanTriggerAsync(IWiredProcessingContext ctx, CancellationToken ct) =>
         Task.FromResult(false);
+
+    /// <summary>
+    /// Whether every furni slot of the box reads its own pick lists and nothing else. Only then
+    /// can <see cref="MatchesEventAsync"/> turn an event about another furni away: the furni of a
+    /// selector or a signal are known once the stack's selectors have run, so a box reading
+    /// those lets the event through and asks its resolved selection in
+    /// <see cref="CanTriggerAsync"/>.
+    /// </summary>
+    protected bool TakesOnlyPickedFurni()
+    {
+        foreach (var slot in GetFurniSources())
+        {
+            foreach (var source in slot)
+            {
+                if (
+                    source
+                    is not (
+                        WiredFurniSourceType.SelectedItems
+                        or WiredFurniSourceType.SnapshotItems
+                        or WiredFurniSourceType.SecondaryItems
+                    )
+                )
+                    return false;
+            }
+        }
+
+        return true;
+    }
 }

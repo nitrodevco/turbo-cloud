@@ -185,18 +185,16 @@ public class WiredActionPlaceFurni(
     /// <summary>
     /// What is copied: the box's snapshot of the picked furni for "Use the snapshot", otherwise
     /// the furni of slot 0 as they stand now (picked, secondary picks, triggering, selector or
-    /// signal furni). A snapshot entry whose furni was picked up places nothing and says nothing
-    /// (official client capture 2026-10-24: the box flashed, no copy, no notification, though its
-    /// text still held the entry). Inference: the other entries of a group are still copied.
+    /// signal furni). A furni that was picked up places nothing and says nothing (official
+    /// client capture 2026-10-24: the box flashed, no copy, no notification): it has left the
+    /// picks and its snapshot entry went with it, which Habbo's box text still held. Inference:
+    /// the other entries of a group are still copied.
     /// </summary>
     private List<(int Id, WiredFurniSnapshotEntry Entry)> FurniToPlace(IWiredContext ctx)
     {
         if (GetFurniSources()[0].Contains(WiredFurniSourceType.SnapshotItems))
         {
-            var snapshot = GetFurniSnapshot().Select(x => (x.Key, x.Value));
-            var picked = GetStuffIds().ToHashSet();
-
-            return [.. snapshot.Where(x => picked.Contains(x.Key))];
+            return [.. GetFurniSnapshot().Select(x => (x.Key, x.Value))];
         }
 
         return

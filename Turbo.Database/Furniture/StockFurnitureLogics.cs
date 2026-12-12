@@ -11,7 +11,8 @@ namespace Turbo.Database.Furniture;
 /// The logics Habbo's stock furni are known by from their classnames, where the name is not the
 /// logic's own: the pet products (<c>MapPetFurnitureLogic</c>, <c>AddPetHasBred</c>), the wired
 /// chests and contracts (<c>AddWiredChests</c>) and the badge displays
-/// (<c>MapBadgeDisplayLogic</c>) and the counters (<c>ConsolidateCounterLogics</c>), each by the SQL <c>LIKE</c> patterns its migration matched
+/// (<c>MapBadgeDisplayLogic</c>), the counters (<c>ConsolidateCounterLogics</c>) and the furni a
+/// kick rolls (<c>ConsolidatePushableLogics</c>), each by the SQL <c>LIKE</c> patterns its migration matched
 /// (<c>%</c> any run, <c>_</c> any one character, <c>\_</c> an underscore), and the Ancient boxes,
 /// LTD copies of a wired box, by the box's. Those migrations gave the logic to the definitions a
 /// hotel had when they ran, which on a new hotel is none: its furniture is imported from Habbo
@@ -69,18 +70,48 @@ public static class StockFurnitureLogics
             ["bb\\_counter", "es\\_counter", "fball\\_counter", "fball\\_c26\\_standlesscounter"],
             []
         ),
+        // The furni a kick rolls, one furniture_pushable to the client (ConsolidatePushableLogics).
+        (
+            "pushable",
+            [
+                "fball\\_ball",
+                "fball\\_ball2",
+                "fball\\_ball3",
+                "fball\\_ball4",
+                "fball\\_ball5",
+                "fball\\_ball6",
+                "es\\_puck",
+                "bb\\_puck",
+                "bw\\_bball",
+                "yarn",
+                "wildwest\\_weed",
+                "xmas\\_c18\\_snowfootball",
+                "wisp\\_c23\\_lilwisp",
+                "disco\\_c26\\_glitterball",
+            ],
+            []
+        ),
     ];
 
     /// <summary>
     /// The extra data a definition starts with when it has none, by name: the rare seed and the
-    /// rebreed products reach only some rarities (<c>MapPetFurnitureLogic</c>, <c>AddPetHasBred</c>).
+    /// rebreed products reach only some rarities (<c>MapPetFurnitureLogic</c>, <c>AddPetHasBred</c>),
+    /// and the Banzai puck is the pushable that plays Banzai (<c>ConsolidatePushableLogics</c>).
     /// </summary>
+    /// <summary>
+    /// The Banzai puck's extra data: what Habbo's own was seen to do (a step every 150 ms)
+    /// where a pushable is otherwise played as a football.
+    /// </summary>
+    public const string BANZAI_PUCK =
+        """{"pushable":{"PlaysBanzai":true,"StepMs":150}}""";
+
     private static readonly (string Name, string ExtraData)[] EXTRA_DATA =
     [
         ("mnstr_seed_rare", """{"monsterplant_seed":{"MinRarityLevel":1}}"""),
         ("mnstr_rebreed", """{"pet_rebreed":{"MaxRarityLevel":5}}"""),
         ("mnstr_rebreed_2", """{"pet_rebreed":{"MinRarityLevel":6,"MaxRarityLevel":8}}"""),
         ("mnstr_rebreed_3", """{"pet_rebreed":{"MinRarityLevel":9}}"""),
+        ("bb_puck", BANZAI_PUCK),
     ];
 
     private static readonly (string Logic, Regex[] Like, Regex[] NotLike)[] PATTERNS =

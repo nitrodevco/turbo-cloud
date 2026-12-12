@@ -44,27 +44,78 @@ public abstract partial class FurnitureWiredLogic
     private Dictionary<int, List<WiredFurniSnapshotEntry>>? _furniSnapshotByDefinition;
     private Dictionary<int, List<WiredWallSnapshotEntry>>? _wallSnapshotByDefinition;
 
+    // The room's furni version the snapshots were last checked against the picks at.
+    private long _snapshotItemsVersion = -1;
+
     private void ForgetReadSnapshots()
     {
         _furniSnapshot = null;
+        _wallSnapshot = null;
         _furniSnapshotByDefinition = null;
         _wallSnapshotByDefinition = null;
-        _wallSnapshot = null;
+        _snapshotItemsVersion = -1;
     }
 
     /// <summary>The wall snapshot. Read-only: the dictionary is shared between reads.</summary>
-    protected Dictionary<int, WiredWallSnapshotEntry> GetWallSnapshot() =>
-        _wallSnapshot ??= FurnitureExtraDataSections.Read<Dictionary<int, WiredWallSnapshotEntry>>(
-            _ctx.RoomObject.ExtraData,
-            WiredWallSnapshotEntry.SECTION,
-            Logger
-        ) ?? [];
+    protected Dictionary<int, WiredWallSnapshotEntry> GetWallSnapshot()
+    {
+        DropEntriesOfFurniNoLongerPicked();
+
+        return _wallSnapshot ??= FurnitureExtraDataSections.Read<
+            Dictionary<int, WiredWallSnapshotEntry>
+        >(_ctx.RoomObject.ExtraData, WiredWallSnapshotEntry.SECTION, Logger) ?? [];
+    }
 
     /// <summary>The furni snapshot. Read-only: the dictionary is shared between reads.</summary>
-    protected Dictionary<int, WiredFurniSnapshotEntry> GetFurniSnapshot() =>
-        _furniSnapshot ??= FurnitureExtraDataSections.Read<
+    protected Dictionary<int, WiredFurniSnapshotEntry> GetFurniSnapshot()
+    {
+        DropEntriesOfFurniNoLongerPicked();
+
+        return _furniSnapshot ??= FurnitureExtraDataSections.Read<
             Dictionary<int, WiredFurniSnapshotEntry>
         >(_ctx.RoomObject.ExtraData, WiredFurniSnapshotEntry.SECTION, Logger) ?? [];
+    }
+
+    /// <summary>
+    /// A furni that leaves the room leaves the box's picks (<see cref="GetStuffIds"/>), and its
+    /// snapshot entry goes with it: what it was saved as no longer counts for the furni of its
+    /// type either. Asked before every snapshot read and worked out only when the room's furni
+    /// have changed since; the stored sections are rewritten, so the entry is gone for good.
+    /// </summary>
+    private void DropEntriesOfFurniNoLongerPicked()
+    {
+        var itemsVersion = FurniModule.ItemsVersion;
+
+        if (itemsVersion == _snapshotItemsVersion)
+            return;
+
+        var picks = GetStuffIds();
+
+        DropEntriesOutside<WiredFurniSnapshotEntry>(WiredFurniSnapshotEntry.SECTION, picks);
+
+        if (KeepsWallSnapshot)
+            DropEntriesOutside<WiredWallSnapshotEntry>(WiredWallSnapshotEntry.SECTION, picks);
+
+        _snapshotItemsVersion = itemsVersion;
+    }
+
+    private void DropEntriesOutside<TEntry>(string section, List<int> picks)
+    {
+        var stored = FurnitureExtraDataSections.Read<Dictionary<int, TEntry>>(
+            _ctx.RoomObject.ExtraData,
+            section,
+            Logger
+        );
+
+        if (stored is null || stored.Keys.All(picks.Contains))
+            return;
+
+        _ctx.RoomObject.ExtraData.UpdateSection(
+            section,
+            stored.Where(x => picks.Contains(x.Key)).ToDictionary()
+        );
+        ForgetReadSnapshots();
+    }
 
     /// <summary>
     /// The furni snapshot by furni type: for each definition id, the entries of every picked

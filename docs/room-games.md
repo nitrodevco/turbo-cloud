@@ -77,15 +77,16 @@ Two Banzai furni take no part in the scoring (`BattleBanzaiSceneryTests`):
 ### Phase 1: base additions
 
 - A value per avatar in the game, sent with `GamePlayerValueMessage` (Freeze's lives).
-- One mover for a rolling furni, lifted from the Banzai puck, for the football. Built:
-  `FurnitureRollingLogic`.
+- One mover for a rolling furni, lifted from the Banzai puck, for the football. Built, and
+  since made the one logic of every such furni: `FurniturePushableLogic` (*Pushable furni*
+  below).
 - Win records and achievements by the kind of gate an avatar joined through, since the two games
   share one game (`RoomGameSystem.Finish`'s `GameRecords` has Banzai only).
 - Classname and Morningstar import mappings for the new furni.
 
 ### Phase 2: Football
 
-- **Kick, 6 tiles:** a walk that ends on the ball (of any length; Arcturus kicks only from one
+- **Kick, 6 tiles** (the first number of the ball's custom params): a walk that ends on the ball (of any length; Arcturus kicks only from one
   tile away and otherwise leaves the ball under the player), or stepping off it in one step
   (the ball goes behind the player).
 - **Click, 4 tiles:** from a tile beside it, the way the player faces.
@@ -103,8 +104,7 @@ Two Banzai furni take no part in the scoring (`BattleBanzaiSceneryTests`):
   for them and `FootballGoalScoredInRoom` for the room's owner, and adds 1 to the scoreboards of
   the goal's colour.
 - **Ice hockey puck** (`es_puck`): the football to the client (`furniture_pushable`), so it is
-  played as one, goals included. Inference: a kick sends it 9 tiles, the first number of its
-  furni data (`9,0,0.2,0.8`) where the football's is 6; its other numbers are not read.
+  played as one, goals included, and kicked 9 tiles (*Pushable furni* below).
 - **Hockey scoreboard** (`hockey_score`, `HockeyScoreTests`): a board counted by hand, no part
   of any game or team. It is on (0 to 99) or off (-1). The same three clicks as a football
   scoreboard: 2 adds, 1 takes away, 3 (a double click) turns it on or off, and turned on it
@@ -122,6 +122,34 @@ Two Banzai furni take no part in the scoring (`BattleBanzaiSceneryTests`):
   kit off. The kit is worn in the room only and never saved, so leaving the room or
   disconnecting ends it with nothing to restore. Arcturus saves the kit and restores the old
   look on those events. The player's own session (me menu) keeps showing their saved look.
+
+### Pushable furni
+
+To the client the footballs, the pucks and a few others are one thing, `furniture_pushable`,
+and they run one logic, `pushable` (`FurniturePushableLogic`). Which furni runs it is its
+definition's `logic` column: the `ConsolidatePushableLogics` migration sets it for the
+definitions a hotel has (the old `football`, `hockey_puck` and `battlebanzai_puck` too, a
+hotel's own balls included), `StockFurnitureLogics` names it for one imported later, and the
+gamedata import gives it to anything whose asset says `furniture_pushable`.
+
+| Furni | Custom params | Kick |
+|---|---|---|
+| `fball_ball`, `fball_ball2` to `6`, `yarn`, `wildwest_weed`, `xmas_c18_snowfootball`, `wisp_c23_lilwisp`, `disco_c26_glitterball` | `6,1,0.5,0.5` | 6 tiles |
+| `bw_bball` | `4,1,0.5,0.1` | 4 tiles |
+| `es_puck` | `9,0,0.2,0.8` | 9 tiles |
+| `bb_puck` | `6,1,0.5,0.0,0.8` | 6 tiles |
+
+- **A kick goes the tiles the custom params start with**; a definition that names none has 6.
+  Inference: the football's 6 is Arcturus's kick, and the others follow it. What the other
+  numbers mean is not known, and they are not read.
+- **All but the Banzai puck are played as a football** (phase 2 above), goals included.
+- **The Banzai puck** is told by its definition's extra data,
+  `{"pushable":{"PlaysBanzai":true,"StepMs":150}}`, which the migration and the
+  imports give it. As Habbo plays it (official capture, on `FurniturePushableLogic`): every walk
+  onto it kicks it, nobody uses or dribbles it, it rolls over the field and each tile it lands
+  on is a step of the kicker's team, a wall or an avatar sends it straight back, and its state
+  stays 0. Its 150 ms a step is what was seen. Its kick is the 6 its custom params start
+  with, like any pushable's; the three captured kicks went 5, 5 and 4 tiles.
 
 ### Phase 3: tag games
 

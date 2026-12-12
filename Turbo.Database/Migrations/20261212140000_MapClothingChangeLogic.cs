@@ -20,7 +20,7 @@ namespace Turbo.Database.Migrations
     /// </para>
     /// </summary>
     [DbContext(typeof(TurboDbContext))]
-    [Migration("20261212130000_MapClothingChangeLogic")]
+    [Migration("20261212140000_MapClothingChangeLogic")]
     public partial class MapClothingChangeLogic : Migration
     {
         private const string DEFAULT_LOGIC = "default_floor";

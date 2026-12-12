@@ -103,8 +103,8 @@ internal static class RoomSetup
     public static void UseRandom(this RoomPetModule pets, Random random) =>
         Replace(pets, "_random", random);
 
-    /// <summary>The random a football draws from, for a test that scripts whether an avatar stops it.</summary>
-    public static void UseRandom(this FurnitureFootballLogic ball, Random random) =>
+    /// <summary>The random a pushable draws from, for a test that scripts whether an avatar stops it.</summary>
+    public static void UseRandom(this FurniturePushableLogic ball, Random random) =>
         Replace(ball, "_random", random);
 
     /// <summary>The wall clock the wired system reads, in milliseconds.</summary>

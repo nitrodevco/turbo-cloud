@@ -109,6 +109,21 @@ public class WiredActionMatchToSnapshot(
             )
                 continue;
 
+            // A furni that only changes altitude stays on its tile, and the altitude is the
+            // snapshot's to set: no placement is asked, so a tile under a lamp nothing may be
+            // stacked on rises all the same (seen on Habbo, 2026-12-12).
+            if (
+                targetZ is { } altitude
+                && targetX == at.X
+                && targetY == at.Y
+                && targetRotation == at.Rotation
+            )
+            {
+                plan.SetAltitude(item, altitude);
+
+                continue;
+            }
+
             if (IsBlockedByUser(ctx, item, at, targetX, targetY, targetRotation))
             {
                 plan.Block();
