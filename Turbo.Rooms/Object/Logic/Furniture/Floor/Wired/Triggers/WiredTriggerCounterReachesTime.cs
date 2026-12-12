@@ -11,6 +11,7 @@ using Turbo.Primitives.Rooms.Object.Furniture;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Primitives.Rooms.Wired;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Counters;
 using Turbo.Rooms.Wired;
 using Turbo.Rooms.Wired.Rules;
 
