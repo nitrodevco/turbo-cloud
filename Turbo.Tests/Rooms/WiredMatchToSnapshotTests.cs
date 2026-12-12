@@ -198,6 +198,42 @@ public sealed class WiredMatchToSnapshotTests
         }
     }
 
+    // The tile's own place is not asked again when only its altitude changes: under a lamp
+    // nothing may be stacked on, the placement check refused it and the tile stayed down.
+    [Fact]
+    public async Task A_tile_under_a_furni_nothing_stacks_on_still_takes_the_saved_altitude()
+    {
+        const int NON_STACKABLE_LAMP = 44;
+
+        var reference = _room.AddFloorItem(REFERENCE, 6, 6, definitionId: TILE_TYPE);
+        var under = _room.AddFloorItem(TILE_A, 2, 2, definitionId: TILE_TYPE);
+        var open = _room.AddFloorItem(TILE_B, 3, 2, definitionId: TILE_TYPE);
+        (
+            await Furni.MoveFloorItemAsync(
+                ActionContext.CreateForSystem(1),
+                reference,
+                _room.Map.ToIdx(6, 6),
+                Altitude.FromInt(150),
+                null,
+                true,
+                Ct
+            )
+        )
+            .Should()
+            .BeTrue();
+        _room.AddFloorItem(NON_STACKABLE_LAMP, 2, 2, canStack: false);
+
+        await BuildWithSelectorAsync(
+            [REFERENCE],
+            WiredFurniSourceType.SelectorItems,
+            intParams: [0, 0, 0, 1]
+        );
+        await ClickAsync();
+
+        open.Z.Should().Be(Altitude.FromInt(150));
+        under.Z.Should().Be(Altitude.FromInt(150));
+    }
+
     [Fact]
     public async Task A_wall_item_a_selector_picks_takes_the_state_of_a_picked_one_of_its_type()
     {
@@ -277,7 +313,11 @@ public sealed class WiredMatchToSnapshotTests
     /// A click trigger, an area selector over (2,2)-(3,2) and the box saved for state only with
     /// <paramref name="picks"/> and <paramref name="source"/>.
     /// </summary>
-    private async Task BuildWithSelectorAsync(int[] picks, WiredFurniSourceType source)
+    private async Task BuildWithSelectorAsync(
+        int[] picks,
+        WiredFurniSourceType source,
+        int[]? intParams = null
+    )
     {
         _room.Enter(5, 7, 7);
         _room.AddFloorItem(CLICK_ME, 7, 4);
@@ -309,7 +349,7 @@ public sealed class WiredMatchToSnapshotTests
         (
             await _room.SaveAsync<UpdateActionMessage>(
                 2,
-                intParams: [1, 0, 0, 0],
+                intParams: intParams ?? [1, 0, 0, 0],
                 stuffIds: picks,
                 furniSources:
                 [

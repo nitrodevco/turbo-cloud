@@ -435,6 +435,10 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   when it stands as any picked furni of its type was saved. Match Snapshot
   looked the selector's furni up by id, so they found nothing unless exactly one furni was
   picked, whose state then went to furni of every type.
+- **An altitude a box sets on a furni where it stands is not a placement.** Match Snapshot
+  restoring only the altitude goes through `plan.SetAltitude`, as Set Furni Altitude does. Sent
+  through `plan.Move` it was asked whether the furni may be stacked on its own tile, and a tile
+  under a lamp nothing stacks on stayed down while Habbo raises it.
 - "Users" in a box is `GetUsers` (players and bots) or `GetAvatars` (pets too), whichever the
   official box means; `GetPlayers` is for what only a player has (a session, an inventory).
   With bots dropped, an "all users" quantifier passed with nobody asked.
