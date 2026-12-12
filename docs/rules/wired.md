@@ -435,6 +435,24 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   when it stands as any picked furni of its type was saved. Match Snapshot
   looked the selector's furni up by id, so they found nothing unless exactly one furni was
   picked, whose state then went to furni of every type.
+- **An altitude a box sets on a furni where it stands is not a placement.** Match Snapshot
+  restoring only the altitude goes through `plan.SetAltitude`, as Set Furni Altitude does. Sent
+  through `plan.Move` it was asked whether the furni may be stacked on its own tile, and a tile
+  under a lamp nothing stacks on stayed down while Habbo raises it.
+- **A furni that leaves the room leaves every box that picked it, at once and for good.**
+  `GetStuffIds` drops it from the picks on the next read, and what a box keeps per picked
+  furni goes with it: the snapshot sections are cut to the picks before every read
+  (`DropEntriesOfFurniNoLongerPicked`). A removed furni's entry stayed, so furni of its type
+  still took what it had been saved as and Furni Matches failed on it for good. Anything new
+  a box stores by picked furni id is dropped the same way.
+- **A trigger that offers a furni source listens on that source.** `MatchesEventAsync` may ask
+  the box's own picks only when `TakesOnlyPickedFurni()` holds; otherwise it lets the event
+  through and `CanTriggerAsync` asks `ctx.GetSelection(this)`, the selectors having run by
+  then. Counter Reaches Time, the transaction triggers and Bot Reaches Furni asked
+  `GetStuffIds()` whatever the source, so a selector's counter or contract never fired them.
+  Counter Reaches Time picks only the counters that count up (`FurnitureCounterClockLogic`): a
+  game timer counts down and never reaches an elapsed time. Control Counter and Adjust Counter
+  take every `IWiredClock`.
 - "Users" in a box is `GetUsers` (players and bots) or `GetAvatars` (pets too), whichever the
   official box means; `GetPlayers` is for what only a player has (a session, an inventory).
   With bots dropped, an "all users" quantifier passed with nobody asked.

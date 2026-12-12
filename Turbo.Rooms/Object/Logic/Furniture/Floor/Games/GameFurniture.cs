@@ -13,10 +13,12 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
 /// <c>BattleBallFloorFurniture</c> (<c>bb_patch1</c>). The colour is the classname's last letter;
 /// the team numbers in that data's <c>customparams</c> agree (<c>bb_gate_r</c> "1,33",
 /// <c>_g</c> "2,34", <c>_b</c> "3,35", <c>_y</c> "4,36"; <c>bb_score_r</c> "1" to <c>_y</c> "4").
-/// Football's furni are known the same way: the goals (<c>fball_goal_*</c>, "1" to "4"), the
-/// scoreboards (<c>fball_score_*</c>, "1,99" to "4,99") and the gate (<c>fball_gate</c>). The
-/// balls and the pucks are not named here: they are one <c>pushable</c> logic, named in their
-/// definition's <c>logic</c> column (<c>StockFurnitureLogics</c>).
+/// Football's furni are known the same way: the goals (<c>fball_goal_*</c>, "1" to "4") and the
+/// scoreboards (<c>fball_score_*</c>, "1,99" to "4,99"). The balls and the pucks are not named
+/// here: they are one <c>pushable</c> logic, named in their definition's <c>logic</c> column
+/// (<c>StockFurnitureLogics</c>). Nor is the football gate: its logic comes from its client
+/// logic, <c>furniture_clothing_change</c> (a definition a hotel had:
+/// <c>MapClothingChangeLogic</c>).
 /// </summary>
 public static class GameFurniture
 {
@@ -56,9 +58,6 @@ public static class GameFurniture
 
         if (TAG_POLES.Contains(className))
             return FurnitureTagPoleLogic.LOGIC_NAME;
-
-        if (className == FurnitureClothingChangeLogic.CLASSNAME)
-            return FurnitureClothingChangeLogic.LOGIC_NAME;
 
         if (className == FurnitureHockeyScoreLogic.CLASSNAME)
             return FurnitureHockeyScoreLogic.LOGIC_NAME;

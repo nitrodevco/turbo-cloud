@@ -49,6 +49,10 @@ public class WiredTriggerBotReachesItem(
         if (IsBotByName() && !NamesBot(reached.BotName))
             return Task.FromResult(false);
 
+        // The furni of a selector are not known yet either: CanTriggerAsync asks them.
+        if (!TakesOnlyPickedFurni())
+            return Task.FromResult(true);
+
         var stuffIds = GetStuffIds();
 
         return Task.FromResult(stuffIds.Count == 0 || stuffIds.Contains(reached.FurniId));

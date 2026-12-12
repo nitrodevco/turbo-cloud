@@ -121,8 +121,8 @@ public class WiredConditionItemMatches(
 
     /// <summary>
     /// One answer per furni compared. A picked furni, when the box takes the furni it picked
-    /// (<paramref name="ownEntries"/>), is held to its own entry, and one no longer in the room
-    /// does not match. Any other furni is held to the picked furni of its type and matches when
+    /// (<paramref name="ownEntries"/>), is held to its own entry; one that has left the room has
+    /// left the picks and the snapshot and is not asked. Any other furni is held to the picked furni of its type and matches when
     /// it stands as any of them was saved; a furni of a type nobody picked has nothing to be
     /// compared with and is left out.
     /// </summary>
@@ -141,15 +141,6 @@ public class WiredConditionItemMatches(
                 yield return matches(item, own);
             else if (byDefinition.TryGetValue(item.Definition.Id, out var options))
                 yield return options.Exists(x => matches(item, x));
-        }
-
-        if (!ownEntries)
-            yield break;
-
-        foreach (var itemId in snapshot.Keys)
-        {
-            if (!FurniModule.TryGetItem(itemId, out _))
-                yield return false;
         }
     }
 }

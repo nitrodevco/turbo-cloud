@@ -17,8 +17,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 
 /// <summary>
 /// The two transaction triggers: they fire for the user whose transaction it was, when it was
-/// for one of the picked contracts (custom contract addons too), or, for those that do, for any
-/// transaction when nothing is picked (<see cref="FiresWithoutPicks"/>).
+/// for one of the contracts of the box's source (picked or a selector's; custom contract addons
+/// too), or, for those that do, for any transaction when the source names none
+/// (<see cref="FiresWithoutPicks"/>).
 /// </summary>
 public abstract class FurnitureWiredTransactionTriggerLogic<TEvent>(
     IGrainFactory grainFactory,
@@ -46,20 +47,29 @@ public abstract class FurnitureWiredTransactionTriggerLogic<TEvent>(
     /// <summary>Whether the trigger fires for any transaction while it picks no contract.</summary>
     protected virtual bool FiresWithoutPicks => true;
 
-    public override Task<bool> MatchesEventAsync(RoomEvent evt, CancellationToken ct)
-    {
-        var picked = GetStuffIds();
-
-        return Task.FromResult(
+    /// <summary>
+    /// A box listening on its own picks decides here; one reading a selector's or a signal's
+    /// contracts is left to <see cref="CanTriggerAsync"/>, where those are known.
+    /// </summary>
+    public override Task<bool> MatchesEventAsync(RoomEvent evt, CancellationToken ct) =>
+        Task.FromResult(
             evt is TEvent transaction
                 && (
-                    picked.Count == 0
-                        ? FiresWithoutPicks
-                        : picked.Contains(SourceOf(transaction).Value)
+                    !TakesOnlyPickedFurni()
+                    || IsFor(GetStuffIds().Count > 0, GetStuffIds(), transaction)
                 )
         );
+
+    public override Task<bool> CanTriggerAsync(IWiredProcessingContext ctx, CancellationToken ct)
+    {
+        if (ctx.Event is not TEvent transaction)
+            return Task.FromResult(false);
+
+        var selection = ctx.GetSelection(this);
+
+        return Task.FromResult(IsFor(selection.HasFurni, selection.SelectedFurniIds, transaction));
     }
 
-    public override Task<bool> CanTriggerAsync(IWiredProcessingContext ctx, CancellationToken ct) =>
-        Task.FromResult(ctx.Event is TEvent);
+    private bool IsFor(bool hasContracts, ICollection<int> contracts, TEvent transaction) =>
+        hasContracts ? contracts.Contains(SourceOf(transaction).Value) : FiresWithoutPicks;
 }
