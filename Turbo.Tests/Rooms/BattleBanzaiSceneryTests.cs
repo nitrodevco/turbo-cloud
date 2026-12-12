@@ -112,12 +112,21 @@ public sealed class BattleBanzaiSceneryTests
         sphere.GetState().Should().Be(3, "the counter holds the game");
 
         await counter.OnUseAsync(Owner, 0, Ct);
-        sphere.GetState().Should().Be(1, "the game goes on");
+        sphere.GetState().Should().Be(2, "the game goes on, it does not start again");
+
+        await counter.OnUseAsync(Owner, 0, Ct);
+        sphere.GetState().Should().Be(3, "held a second time");
+
+        await counter.OnUseAsync(Owner, 0, Ct);
+        sphere.GetState().Should().Be(2);
 
         await counter.OnUseAsync(Owner, 2, Ct);
         sphere.GetState().Should().Be(0, "the game is over");
 
-        SphereUpdates().Should().Equal("1", "3", "1", "0");
+        SphereUpdates().Should().Equal("1", "3", "2", "3", "2", "0");
+
+        await Game.StartGameAsync(Ct);
+        sphere.GetState().Should().Be(1, "a new game starts the sphere anew");
     }
 
     [Fact]
