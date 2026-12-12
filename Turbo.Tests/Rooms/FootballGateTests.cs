@@ -1,4 +1,6 @@
 using FluentAssertions;
+using Microsoft.Data.Sqlite;
+using Turbo.Database.Migrations;
 using Turbo.Gamedata.Furniture;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Enums;
@@ -112,6 +114,51 @@ public sealed class FootballGateTests
             )
             .Should()
             .Be(FurnitureClothingChangeLogic.LOGIC_NAME);
+
+    // A gate a hotel had on the default logic was a gate by its classname alone.
+    [Fact]
+    public void The_migration_gives_a_gate_on_the_default_logic_this_logic()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        DataMigrations.Exec(
+            connection,
+            "CREATE TABLE furniture_definitions (name TEXT, logic TEXT);"
+                + "INSERT INTO furniture_definitions VALUES ('fball_gate', 'default_floor'), "
+                + "('fball_gate*2', 'default_floor'), ('fball_gate2', 'default_floor'), "
+                + "('fballXgate*1', 'default_floor'), ('fball_gate*3', 'gate');"
+        );
+
+        DataMigrations.Run(connection, new MapClothingChangeLogic(), up: true);
+
+        Logics(connection)
+            .Should()
+            .Equal(
+                "fballXgate*1=default_floor",
+                "fball_gate=clothing_change",
+                "fball_gate*2=clothing_change",
+                "fball_gate*3=gate",
+                "fball_gate2=default_floor"
+            );
+
+        DataMigrations.Run(connection, new MapClothingChangeLogic(), up: false);
+
+        Logics(connection)
+            .Should()
+            .Equal(
+                "fballXgate*1=default_floor",
+                "fball_gate=default_floor",
+                "fball_gate*2=default_floor",
+                "fball_gate*3=gate",
+                "fball_gate2=default_floor"
+            );
+    }
+
+    private static List<string> Logics(SqliteConnection connection) =>
+        DataMigrations.Column(
+            connection,
+            "SELECT name || '=' || logic FROM furniture_definitions ORDER BY name;"
+        );
 
     [Fact]
     public async Task A_gate_with_no_kit_for_the_players_gender_changes_nothing()
