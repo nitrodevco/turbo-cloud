@@ -60,8 +60,8 @@ Two Banzai furni take no part in the scoring (`BattleBanzaiSceneryTests`):
   not change while someone stands in it. Inference: the times are Arcturus Morningstar's from
   memory; nothing says what the furni data's `10,8,20,12` mean.
 - **The sphere** (`bb_apparatus` and its rare ones) shows the game: 0 with none running, 1
-  while one runs, 3 while the owning counter holds it (as Habbo shows them, told by hand
-  2026-12-11). A game furni hears of a hold and of going on as `RoomGameChange.Held`.
+  from a game's start, 3 while the owning counter holds it and 2 once a held game goes on (1
+  would play its start again; as Habbo shows them, told by hand 2026-12-11 and 12). A game furni hears of a hold and of going on as `RoomGameChange.Held`.
 
 ## Build plan
 
