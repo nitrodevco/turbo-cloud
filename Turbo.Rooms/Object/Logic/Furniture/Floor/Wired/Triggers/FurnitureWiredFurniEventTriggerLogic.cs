@@ -56,27 +56,6 @@ public abstract class FurnitureWiredFurniEventTriggerLogic<TEvent>(
         return GetStuffIds().Contains(furniId) || GetStuffIds2().Contains(furniId);
     }
 
-    private bool TakesOnlyPickedFurni()
-    {
-        foreach (var slot in GetFurniSources())
-        {
-            foreach (var source in slot)
-            {
-                if (
-                    source
-                    is not (
-                        WiredFurniSourceType.SelectedItems
-                        or WiredFurniSourceType.SnapshotItems
-                        or WiredFurniSourceType.SecondaryItems
-                    )
-                )
-                    return false;
-            }
-        }
-
-        return true;
-    }
-
     public override Task<bool> CanTriggerAsync(IWiredProcessingContext ctx, CancellationToken ct) =>
         Task.FromResult(
             ctx.Event is TEvent evt

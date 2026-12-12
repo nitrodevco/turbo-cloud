@@ -445,6 +445,14 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   (`DropEntriesOfFurniNoLongerPicked`). A removed furni's entry stayed, so furni of its type
   still took what it had been saved as and Furni Matches failed on it for good. Anything new
   a box stores by picked furni id is dropped the same way.
+- **A trigger that offers a furni source listens on that source.** `MatchesEventAsync` may ask
+  the box's own picks only when `TakesOnlyPickedFurni()` holds; otherwise it lets the event
+  through and `CanTriggerAsync` asks `ctx.GetSelection(this)`, the selectors having run by
+  then. Counter Reaches Time, the transaction triggers and Bot Reaches Furni asked
+  `GetStuffIds()` whatever the source, so a selector's counter or contract never fired them.
+  Counter Reaches Time picks only the counters that count up (`FurnitureCounterClockLogic`): a
+  game timer counts down and never reaches an elapsed time. Control Counter and Adjust Counter
+  take every `IWiredClock`.
 - "Users" in a box is `GetUsers` (players and bots) or `GetAvatars` (pets too), whichever the
   official box means; `GetPlayers` is for what only a player has (a session, an inventory).
   With bots dropped, an "all users" quantifier passed with nobody asked.
