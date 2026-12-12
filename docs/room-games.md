@@ -21,8 +21,18 @@ source, and is marked as inference where it is written.
 
 ## Counters and the game they own
 
-Every game-aware counter works the same: the game timers (`bb_counter`, `es_counter`,
-`fball_counter`, which does nothing to football) and the wired game counters.
+There are three kinds of counter (`GameCounterKindsTests`):
+
+| Kind | Furni | Runs the room's game |
+|---|---|---|
+| Counts down | `bb_counter`, `es_counter`, `fball_counter`, `fball_c26_standlesscounter` | yes |
+| Counts up | `wf_game_upcounter1`, `wf_game_upcounter2`, `fball_c26_counterup`, `fball_c26_standlesscounterup` | yes |
+| Counts up | `wf_upcounter1`, `wf_upcounter2` | no |
+
+The furni of a kind share one logic, so their start, hold, reset and times are the same. A
+football counter does nothing to football; it runs the room's game like the others.
+
+Every counter that runs the game works the same:
 
 - **The counter that started the game last owns it.**
 - **Using the owner while it runs pauses the game**, without scoring it; using it again resumes.
@@ -89,6 +99,12 @@ Two Banzai furni take no part in the scoring (`BattleBanzaiSceneryTests`):
 - **Ice hockey puck** (`es_puck`): the football to the client (`furniture_pushable`), so it is
   played as one, goals included. Inference: a kick sends it 9 tiles, the first number of its
   furni data (`9,0,0.2,0.8`) where the football's is 6; its other numbers are not read.
+- **Hockey scoreboard** (`hockey_score`, `HockeyScoreTests`): a board counted by hand, no part
+  of any game or team. It is on (0 to 99) or off (-1). The same three clicks as a football
+  scoreboard: 2 adds, 1 takes away, 3 (a double click) turns it on or off, and turned on it
+  shows 0. Each is done from a tile beside it; from further away the avatar walks there first,
+  as to a floor switch, and a player who walks elsewhere on the way drops the click.
+  Inference: the score stops at 0 and 99, and a board that is off counts nothing.
 - **Scoreboards:** 0 to 99, wrapping. The client's clicks (`FurnitureHockeyScoreLogic.as`): 2
   adds, 1 takes away, 3 resets. Arcturus reads 1 and 2 the other way round; the client's own
   names (`inc`, `dec`) are followed.

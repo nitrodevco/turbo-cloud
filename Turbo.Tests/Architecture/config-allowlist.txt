@@ -172,6 +172,7 @@ PresentOpenMs = legacy
 VendingDispenseMs = legacy
 VendingWalkTimeoutMs = engine
 FloorSwitchWalkTimeoutMs = engine
+HockeyScoreWalkTimeoutMs = engine
 FloorSwitchUseAfterLastStepMs = legacy
 RandomTeleportFlashMs = legacy
 WheelSpinMs = legacy

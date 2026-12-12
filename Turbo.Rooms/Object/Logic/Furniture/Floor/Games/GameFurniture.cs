@@ -68,6 +68,9 @@ public static class GameFurniture
         if (className == FurnitureHockeyPuckLogic.CLASSNAME)
             return FurnitureHockeyPuckLogic.LOGIC_NAME;
 
+        if (className == FurnitureHockeyScoreLogic.CLASSNAME)
+            return FurnitureHockeyScoreLogic.LOGIC_NAME;
+
         if (TryParseFootballGoal(className, out _))
             return FurnitureFootballGoalLogic.LOGIC_NAME;
 

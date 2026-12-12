@@ -194,6 +194,12 @@ public class RoomConfig
     public int FloorSwitchWalkTimeoutMs { get; init; } = 15000;
 
     /// <summary>
+    /// How long a hockey scoreboard clicked from afar waits for the avatar it sent to a tile
+    /// beside it to arrive before it forgets the click.
+    /// </summary>
+    public int HockeyScoreWalkTimeoutMs { get; init; } = 15000;
+
+    /// <summary>
     /// How long after an avatar sent to a floor switch takes its last step onto the tile beside
     /// it the switch flips; at most <see cref="AvatarTickMs"/>, which is when the avatar stops.
     /// Habbo flipped ~300 ms after the last step update, 4 of 4 (official client capture,

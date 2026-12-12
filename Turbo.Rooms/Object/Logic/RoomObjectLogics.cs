@@ -80,6 +80,13 @@ public static class RoomObjectLogics
         )
             logicType = FurnitureGameTimerLogic.LOGIC_NAME;
 
+        // And the counters that count up and are no wired furni.
+        if (
+            Replaceable(logicType, isRegistered)
+            && Array.IndexOf(FurnitureGameUpCounterLogic.CLASSNAMES, definition.Name) >= 0
+        )
+            logicType = FurnitureGameUpCounterLogic.LOGIC_NAME;
+
         // So are the team gates, team scoreboards and Banzai tiles (GameFurniture).
         if (
             Replaceable(logicType, isRegistered)

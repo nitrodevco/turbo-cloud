@@ -13,7 +13,7 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Counters;
 
 /// <summary>
 /// The game timers (the Battle Banzai, Football and Freeze counters: bb_counter, fball_counter,
-/// es_counter). Its state is the remaining seconds. A use by someone with rights starts a game
+/// es_counter, and the standless fball_c26_standlesscounter). Its state is the remaining seconds. A use by someone with rights starts a game
 /// with the room wired: scores reset, the "game starts" trigger fires, the timer counts down and
 /// "game ends" fires at zero. The official client shows a Banzai counter with
 /// <c>~clock.is_game_aware</c>, <c>~clock.state</c> Running while it counts and Paused once the
@@ -38,7 +38,13 @@ public class FurnitureGameTimerLogic(IStuffDataFactory stuffDataFactory, IRoomFl
     public const string LOGIC_NAME = "game_timer";
 
     /// <summary>The classnames of Sulake's game timers.</summary>
-    public static readonly string[] CLASSNAMES = ["bb_counter", "fball_counter", "es_counter"];
+    public static readonly string[] CLASSNAMES =
+    [
+        "bb_counter",
+        "fball_counter",
+        "es_counter",
+        "fball_c26_standlesscounter",
+    ];
 
     private const int TICK_MS = 1000;
     private const int USE_RESET = 2;
