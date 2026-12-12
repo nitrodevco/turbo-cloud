@@ -234,6 +234,42 @@ public sealed class WiredMatchToSnapshotTests
         under.Z.Should().Be(Altitude.FromInt(150));
     }
 
+    // A picked furni taken out of the room kept its entry, so furni of its type still took
+    // what it had been saved as.
+    [Fact]
+    public async Task A_picked_furni_taken_out_of_the_room_no_longer_counts_for_its_type()
+    {
+        const int REFERENCE_B = 43;
+
+        _room.AddFloorItem(REFERENCE, 6, 6, definitionId: TILE_TYPE, totalStates: 4);
+        _room.AddFloorItem(REFERENCE_B, 6, 5, definitionId: TILE_TYPE, totalStates: 4);
+        _room.AddFloorItem(TILE_A, 2, 2, definitionId: TILE_TYPE, totalStates: 4);
+        await _room.FloorItem(REFERENCE).Logic.SetStateAsync(1);
+        await _room.FloorItem(REFERENCE_B).Logic.SetStateAsync(2);
+
+        await BuildWithSelectorAsync([REFERENCE, REFERENCE_B], WiredFurniSourceType.SelectorItems);
+        (
+            await _room
+                .Harness.Module<RoomObjectModule>()
+                .RemoveObjectAsync(
+                    ActionContext.CreateForSystem(1),
+                    _room.FloorItem(REFERENCE_B),
+                    Ct
+                )
+        )
+            .Should()
+            .BeTrue();
+
+        // Often enough that the removed furni's entry being rolled would show.
+        for (var i = 0; i < 8; i++)
+        {
+            await _room.FloorItem(TILE_A).Logic.SetStateAsync(3);
+            await ClickAsync();
+
+            _room.FloorItem(TILE_A).Logic.GetState().Should().Be(1);
+        }
+    }
+
     [Fact]
     public async Task A_wall_item_a_selector_picks_takes_the_state_of_a_picked_one_of_its_type()
     {
