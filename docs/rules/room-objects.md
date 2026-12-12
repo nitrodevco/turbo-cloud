@@ -69,13 +69,18 @@ plugin authors.
   them empty subclasses registered under a classname, plus two classname lists in
   `RoomObjectLogics`. A new furni of a kind is a line in `StockFurnitureLogics` and a data
   migration, not a class. What differs between furni of one logic comes from the definition
-  (a timer's times are its custom params), not from a constant. Do not name a logic after the
-  client's (`counter_clock`): the gamedata import gives a definition the logic registered under
-  its client logic's name, so every counter would have become the one that runs no game.
-- **A furni a kick rolls derives `FurnitureRollingLogic`.** The Banzai puck and the football
-  share the one loop (a step on the room's timers, a turn when the way is shut, a stop when none
-  is open); the kind says what it may roll onto, how it turns, how long a step takes and what a
-  step does. The football was about to be a second copy of the puck's `MoveAsync`.
+  (a timer's times are its custom params), not from a constant. Name a logic after the
+  client's only when every furni of the client's logic runs it: the gamedata import gives a
+  definition the logic registered under its client logic's name, so a `counter_clock` would
+  have made every counter the one that runs no game, while `pushable` is given to every
+  `furniture_pushable` and is meant to be.
+- **A furni a kick rolls is the one `pushable` logic (`FurniturePushableLogic`).** The
+  footballs, the two pucks, the beach ball and the footballs under another look were three
+  classes, a base class and three classname checks in `GameFurniture`. How far a kick goes is
+  the first number of the definition's custom params. What cannot come from them is a section
+  of the definition's extra data (`PushableData`): the Banzai puck is the pushable whose
+  section says it plays Banzai, with the step time Habbo's own was seen to have.
+  Do not tell a pushable by its classname in room code.
 - **In `OnWalkOffAsync` and `OnWalkOnAsync`, `avatar.NextTileId` is the tile the step goes onto**
   and `avatar.X`/`Y` the tile it leaves. The step set it only after both, so the football read
   -1 at walk-off and was kicked the wrong way; a test of a furni that reads where an avatar is

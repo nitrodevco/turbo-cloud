@@ -38,7 +38,7 @@ public static class RoomObjectLogics
     /// class, or a multi-height block by its custom params. Plain furniture, or a logic nothing
     /// registered (<paramref name="isRegistered"/>), becomes game furni (team gates,
     /// scoreboards, Banzai tiles), clothing, a highscore board, a stock furni whose logic has another
-    /// name (a pet product, a wired chest or contract, a badge display, an Ancient box, a counter:
+    /// name (a pet product, a wired chest or contract, a badge display, an Ancient box, a counter, a ball or puck:
     /// <see cref="StockFurnitureLogics"/>) or a registered wired box, by its classname or furnidata
     /// category. Each step sees what the step before it chose.
     /// </summary>

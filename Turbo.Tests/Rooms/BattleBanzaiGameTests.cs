@@ -136,7 +136,6 @@ public sealed class BattleBanzaiGameTests
             .. new (string Name, string Logic)[]
             {
                 ("bb_patch1", FurnitureBattleBanzaiTileLogic.LOGIC_NAME),
-                ("bb_puck", FurnitureBattleBanzaiPuckLogic.LOGIC_NAME),
                 ("bb_gate_r", FurnitureTeamGateLogic.LOGIC_NAME),
                 ("bb_gate_y", FurnitureTeamGateLogic.LOGIC_NAME),
                 ("es_gate_b", FurnitureTeamGateLogic.LOGIC_NAME),
@@ -387,6 +386,7 @@ public sealed class BattleBanzaiGameTests
     // back east 6,5 .. 10,5, an ObjectUpdate a tile, each field tile one red step (6,5 red-locked
     // kept), sent on the 500 ms beats, the puck's state never changed (official client capture
     // 2026-10-26, session 012541 t 1546.6-1547.6; 3/3 kicks bounced or went on the same way).
+    // The puck is the one pushable logic, told from a football by its definition's extra data.
     [Fact]
     public async Task A_kicked_puck_goes_the_way_its_kicker_walks_back_off_a_wall_and_colours_the_tiles_it_passes()
     {
@@ -395,10 +395,12 @@ public sealed class BattleBanzaiGameTests
             60,
             0,
             2,
-            FurnitureBattleBanzaiPuckLogic.LOGIC_NAME,
-            className: FurnitureBattleBanzaiPuckLogic.CLASSNAME,
+            FurniturePushableLogic.LOGIC_NAME,
+            customParams: "6,1,0.5,0.0,0.8",
+            className: "bb_puck",
             totalStates: 5,
-            createLogic: (s, c) => new FurnitureBattleBanzaiPuckLogic(s, c)
+            createLogic: (s, c) => new FurniturePushableLogic(s, c),
+            definitionExtraData: StockFurnitureLogics.ExtraDataOf("bb_puck")
         );
         AddTile(30, 2, 2);
         AddTile(31, 3, 2);
@@ -421,8 +423,9 @@ public sealed class BattleBanzaiGameTests
             path.Add(puck.X);
         }
 
-        path.Distinct().Should().Equal(1, 2, 3, 4, 5);
-        (puck.X, puck.Y).Should().Be((5, 2));
+        // Six tiles, the number its custom params start with.
+        path.Distinct().Should().Equal(1, 2, 3, 4, 5, 6);
+        (puck.X, puck.Y).Should().Be((6, 2));
         (StateOf(30), StateOf(31), StateOf(60)).Should().Be(("3", "3", "0"));
         UpdateLines()
             .Skip(before)
