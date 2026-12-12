@@ -12,7 +12,8 @@ using Turbo.Primitives.Rooms.Object.Logic;
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
 
 /// <summary>
-/// The Banzai pyramid (<c>bb_pyramid</c>): a gate nobody opens. It is closed at 0 and open, and
+/// The Banzai pyramid (<c>bb_pyramid</c>) and the Freeze geyser (<c>es_geysir</c>, the same furni
+/// by Sulake's furni data: both carry "10,8,20,12"): a gate nobody opens. It is closed at 0 and open, and
 /// walkable, at 1, and changes by itself, after a time picked at random between
 /// <c>BanzaiPyramidMinMs</c> and <c>BanzaiPyramidMaxMs</c> each time, whether a game runs or
 /// not. Like a gate it does not change while someone stands in it; it waits for its next time.
@@ -27,6 +28,7 @@ public class FurnitureBattleBanzaiPyramidLogic(
 {
     public const string LOGIC_NAME = "battlebanzai_pyramid";
     public const string CLASSNAME = "bb_pyramid";
+    public const string GEYSER_CLASSNAME = "es_geysir";
 
     // It changes all the time: what it shows is not worth a write.
     protected override StuffPersistanceType _stuffPersistanceType =>

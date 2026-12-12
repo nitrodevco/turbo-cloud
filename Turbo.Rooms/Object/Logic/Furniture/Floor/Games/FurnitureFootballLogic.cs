@@ -53,6 +53,9 @@ public class FurnitureFootballLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
     public const int SLOW_STEP_MS = 500;
     public const double MAX_RISE = 1.65;
 
+    /// <summary>How many tiles a kick sends it.</summary>
+    protected virtual int KickSteps => KICK_STEPS;
+
     /// <summary>The steps of a roll that come fast, when it has more than these.</summary>
     private const int FAST_STEPS = 4;
 
@@ -89,7 +92,7 @@ public class FurnitureFootballLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
 
         var endsHere = avatar.GoalTileId == MapModule.ToIdx(_ctx.RoomObject.X, _ctx.RoomObject.Y);
 
-        Kick(ctx.ObjectId, direction, endsHere ? KICK_STEPS : DRIBBLE_STEPS);
+        Kick(ctx.ObjectId, direction, endsHere ? KickSteps : DRIBBLE_STEPS);
     }
 
     public override async Task OnWalkOffAsync(IRoomAvatarContext ctx, CancellationToken ct)
@@ -105,7 +108,7 @@ public class FurnitureFootballLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
             Math.Sign(_ctx.RoomObject.Y - MapModule.GetY(next))
         );
 
-        Kick(ctx.ObjectId, direction, avatar.GoalTileId == next ? KICK_STEPS : DRIBBLE_STEPS);
+        Kick(ctx.ObjectId, direction, avatar.GoalTileId == next ? KickSteps : DRIBBLE_STEPS);
     }
 
     public override Task OnUseAsync(ActionContext ctx, int param, CancellationToken ct)

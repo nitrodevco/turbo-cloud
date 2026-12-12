@@ -221,7 +221,33 @@ public sealed class FootballTests
         StateOf(BOARD).Should().Be("2", "football has no part in the room's game");
     }
 
+    // The ice hockey puck is the football to the client (furniture_pushable); only its kick is
+    // longer. It was plain furniture before.
+    [Fact]
+    public async Task A_kicked_hockey_puck_goes_nine_tiles_and_a_use_rolls_it_four()
+    {
+        var avatar = _room.Enter(PLAYER, 1, 3);
+        AddPuck(2, 3);
+
+        await WalkToAsync(avatar, 2, 3);
+        await RunAsync(400);
+
+        (Ball.X, Ball.Y, StateOf(BALL)).Should().Be((6, 3, "46"), "four fast steps of nine");
+
+        await RunAsync(4_000);
+
+        (Ball.X, Ball.Y, StateOf(BALL)).Should().Be((11, 3, "0"), "nine tiles, then it lies still");
+
+        _room.Enter(2, 11, 4, rotation: Rotation.North);
+        await Ball.Logic.OnUseAsync(_room.ContextFor(2), 0, Ct);
+        await RunAsync(3_000);
+
+        (Ball.X, Ball.Y).Should().Be((11, 1), "four tiles: three to the wall and one back");
+    }
+
     [Theory]
+    [InlineData("es_puck", FurnitureHockeyPuckLogic.LOGIC_NAME)]
+    [InlineData("es_geysir", FurnitureBattleBanzaiPyramidLogic.LOGIC_NAME)]
     [InlineData("fball_ball", FurnitureFootballLogic.LOGIC_NAME)]
     [InlineData("fball_ball6", FurnitureFootballLogic.LOGIC_NAME)]
     [InlineData("fball_goal_g", FurnitureFootballGoalLogic.LOGIC_NAME)]
@@ -240,6 +266,17 @@ public sealed class FootballTests
             className: "fball_ball",
             totalStates: 7,
             createLogic: (s, c) => new FurnitureFootballLogic(s, c)
+        );
+
+    private void AddPuck(int x, int y) =>
+        _room.AddFloorItem(
+            BALL,
+            x,
+            y,
+            FurnitureHockeyPuckLogic.LOGIC_NAME,
+            className: FurnitureHockeyPuckLogic.CLASSNAME,
+            totalStates: 1,
+            createLogic: (s, c) => new FurnitureHockeyPuckLogic(s, c)
         );
 
     private void AddGoal(int id, int x, int y, string className) =>

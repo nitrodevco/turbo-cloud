@@ -37,7 +37,8 @@ Every game-aware counter works the same: the game timers (`bb_counter`, `es_coun
 
 Two Banzai furni take no part in the scoring (`BattleBanzaiSceneryTests`):
 
-- **The pyramid** (`bb_pyramid`) is a gate nobody opens: closed at 0, open and walkable at 1. It
+- **The pyramid** (`bb_pyramid`), and Freeze's geyser (`es_geysir`), which is the same furni
+  under another look, is a gate nobody opens: closed at 0, open and walkable at 1. It
   changes by itself, whether a game runs or not, after a time picked at random each time
   between `BanzaiPyramidMinMs` and `BanzaiPyramidMaxMs` (1 to 18 seconds). Like a gate it does
   not change while someone stands in it. Inference: the times are Arcturus Morningstar's from
@@ -85,6 +86,9 @@ Two Banzai furni take no part in the scoring (`BattleBanzaiSceneryTests`):
 - **Goals:** entered only from the front. A goal waves the kicker, counts `FootballGoalScored`
   for them and `FootballGoalScoredInRoom` for the room's owner, and adds 1 to the scoreboards of
   the goal's colour.
+- **Ice hockey puck** (`es_puck`): the football to the client (`furniture_pushable`), so it is
+  played as one, goals included. Inference: a kick sends it 9 tiles, the first number of its
+  furni data (`9,0,0.2,0.8`) where the football's is 6; its other numbers are not read.
 - **Scoreboards:** 0 to 99, wrapping. The client's clicks (`FurnitureHockeyScoreLogic.as`): 2
   adds, 1 takes away, 3 resets. Arcturus reads 1 and 2 the other way round; the client's own
   names (`inc`, `dec`) are followed.

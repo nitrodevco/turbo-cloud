@@ -28,7 +28,11 @@ public static class GameFurniture
         if (className == FurnitureBattleBanzaiPuckLogic.CLASSNAME)
             return FurnitureBattleBanzaiPuckLogic.LOGIC_NAME;
 
-        if (className == FurnitureBattleBanzaiPyramidLogic.CLASSNAME)
+        if (
+            className
+            is FurnitureBattleBanzaiPyramidLogic.CLASSNAME
+                or FurnitureBattleBanzaiPyramidLogic.GEYSER_CLASSNAME
+        )
             return FurnitureBattleBanzaiPyramidLogic.LOGIC_NAME;
 
         if (FurnitureBattleBanzaiSphereLogic.CLASSNAMES.Contains(className))
@@ -60,6 +64,9 @@ public static class GameFurniture
 
         if (IsFootball(className))
             return FurnitureFootballLogic.LOGIC_NAME;
+
+        if (className == FurnitureHockeyPuckLogic.CLASSNAME)
+            return FurnitureHockeyPuckLogic.LOGIC_NAME;
 
         if (TryParseFootballGoal(className, out _))
             return FurnitureFootballGoalLogic.LOGIC_NAME;
