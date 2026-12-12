@@ -73,7 +73,7 @@ public class FurnitureGameTimerLogic(IStuffDataFactory stuffDataFactory, IRoomFl
                     await RunAsync(ct);
                 break;
             case WiredClockControlType.Pause:
-                Hold();
+                await HoldAsync(ct);
                 break;
             case WiredClockControlType.Stop:
                 await StopAsync(ct);
@@ -129,7 +129,7 @@ public class FurnitureGameTimerLogic(IStuffDataFactory stuffDataFactory, IRoomFl
 
         if (_isRunning)
         {
-            Hold();
+            await HoldAsync(ct);
 
             return;
         }
@@ -138,7 +138,7 @@ public class FurnitureGameTimerLogic(IStuffDataFactory stuffDataFactory, IRoomFl
     }
 
     /// <summary>Stops counting where it is. The game is held with it when this timer owns it.</summary>
-    private void Hold()
+    private async Task HoldAsync(CancellationToken ct)
     {
         if (!_isRunning)
             return;
@@ -146,13 +146,14 @@ public class FurnitureGameTimerLogic(IStuffDataFactory stuffDataFactory, IRoomFl
         _isRunning = false;
 
         TimerSystem.Cancel(_ctx.ObjectId);
-        GameSystem.PauseGame(_ctx.ObjectId);
+
+        await GameSystem.PauseGameAsync(_ctx.ObjectId, ct);
     }
 
     /// <summary>Goes on with the game this timer holds, or starts one with the time it shows.</summary>
     private async Task RunAsync(CancellationToken ct)
     {
-        if (!GameSystem.ResumeGame(_ctx.ObjectId))
+        if (!await GameSystem.ResumeGameAsync(_ctx.ObjectId, ct))
         {
             await StartAsync(ct);
 

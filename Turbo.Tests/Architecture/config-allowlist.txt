@@ -252,6 +252,9 @@ FreezeHitPoints = policy
 FreezeFriendlyHitPoints = policy
 FreezeBlockPoints = policy
 FreezePowerUpPoints = policy
+# Arcturus Morningstar's times from memory; no official capture.
+BanzaiPyramidMinMs = policy
+BanzaiPyramidMaxMs = policy
 RaidProtectionEnabled = policy
 RaidProtectionManageLevel = policy
 RaidBanDurationsSeconds = client

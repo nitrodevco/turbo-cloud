@@ -98,7 +98,7 @@ public class FurnitureCounterClockLogic(
                 await ControlAsync(WiredClockControlType.Reset, ct);
                 break;
             default:
-                await (_isRunning ? PauseAsync() : StartAsync(ct));
+                await (_isRunning ? PauseAsync(ct) : StartAsync(ct));
                 break;
         }
     }
@@ -120,7 +120,7 @@ public class FurnitureCounterClockLogic(
             WiredClockControlType.Stop => StopForGoodAsync(ct),
             WiredClockControlType.Reset => ResetAsync(ct),
             // Pause holds the time and Resume runs on from it.
-            WiredClockControlType.Pause => PauseAsync(),
+            WiredClockControlType.Pause => PauseAsync(ct),
             WiredClockControlType.Resume => StartAsync(ct),
             _ => Task.CompletedTask,
         };
@@ -215,17 +215,17 @@ public class FurnitureCounterClockLogic(
 
         // Starting the Wired Game Counter fired Game Starts (official client capture 2026-10-24,
         // action.6.R1). It goes on with the game it held, and takes over any other.
-        if (IsGameAware && !GameSystem.ResumeGame(_ctx.ObjectId))
+        if (IsGameAware && !await GameSystem.ResumeGameAsync(_ctx.ObjectId, ct))
             await GameSystem.StartGameAsync(_ctx.ObjectId, ct);
     }
 
     /// <summary>Holds the time, and with it the game this counter owns.</summary>
-    private Task PauseAsync()
+    private async Task PauseAsync(CancellationToken ct)
     {
         if (IsGameAware)
-            GameSystem.PauseGame(_ctx.ObjectId);
+            await GameSystem.PauseGameAsync(_ctx.ObjectId, ct);
 
-        return StopAsync();
+        await StopAsync();
     }
 
     private Task StopAsync()

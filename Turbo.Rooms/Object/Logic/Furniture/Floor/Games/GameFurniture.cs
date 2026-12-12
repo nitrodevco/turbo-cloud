@@ -28,6 +28,12 @@ public static class GameFurniture
         if (className == FurnitureBattleBanzaiPuckLogic.CLASSNAME)
             return FurnitureBattleBanzaiPuckLogic.LOGIC_NAME;
 
+        if (className == FurnitureBattleBanzaiPyramidLogic.CLASSNAME)
+            return FurnitureBattleBanzaiPyramidLogic.LOGIC_NAME;
+
+        if (FurnitureBattleBanzaiSphereLogic.CLASSNAMES.Contains(className))
+            return FurnitureBattleBanzaiSphereLogic.LOGIC_NAME;
+
         if (TryParseGate(className, out _, out _))
             return FurnitureTeamGateLogic.LOGIC_NAME;
 

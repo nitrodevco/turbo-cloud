@@ -361,7 +361,7 @@ public sealed partial class RoomGameSystem(RoomGrain roomGrain)
     /// The owning counter holds the game: nothing is played and nothing is scored until it goes
     /// on. False for any other counter, whose hold is its own.
     /// </summary>
-    public bool PauseGame(RoomObjectId clockId)
+    public async Task<bool> PauseGameAsync(RoomObjectId clockId, CancellationToken ct)
     {
         if (!IsOwnedBy(clockId) || IsGamePaused)
             return false;
@@ -369,16 +369,20 @@ public sealed partial class RoomGameSystem(RoomGrain roomGrain)
         IsGamePaused = true;
         _pausedAt = UtcNow;
 
+        await UpdateGameFurniAsync(RoomGameChange.Held, ct);
+
         return true;
     }
 
     /// <summary>The owning counter goes on with the game it held.</summary>
-    public bool ResumeGame(RoomObjectId clockId)
+    public async Task<bool> ResumeGameAsync(RoomObjectId clockId, CancellationToken ct)
     {
         if (!IsOwnedBy(clockId) || !IsGamePaused)
             return false;
 
         EndPause();
+
+        await UpdateGameFurniAsync(RoomGameChange.Held, ct);
 
         return true;
     }

@@ -525,6 +525,12 @@ public class RoomConfig
     /// <summary>The points for taking a power-up.</summary>
     public int FreezePowerUpPoints { get; init; } = 3;
 
+    /// <summary>The shortest time a Banzai pyramid stays open or closed before it changes.</summary>
+    public int BanzaiPyramidMinMs { get; init; } = 1000;
+
+    /// <summary>The longest time a Banzai pyramid stays open or closed before it changes.</summary>
+    public int BanzaiPyramidMaxMs { get; init; } = 18000;
+
     /// <summary>
     /// Whether owners may manage raid protection. Off, nobody is told they can and a save is
     /// refused with "Raid protection is currently disabled".

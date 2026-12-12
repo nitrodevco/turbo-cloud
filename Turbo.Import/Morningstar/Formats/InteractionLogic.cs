@@ -19,7 +19,7 @@ internal static class InteractionLogic
     private static readonly Dictionary<string, string> FLOOR = new(StringComparer.OrdinalIgnoreCase)
     {
         ["gate"] = "gate",
-        ["pyramid"] = "gate",
+        ["pyramid"] = "battlebanzai_pyramid",
         ["blackhole"] = "floor_hole",
         ["teleport"] = TeleportFurniture.LOGIC_NAME,
         ["teleporttile"] = TeleportFurniture.LOGIC_NAME,
@@ -69,6 +69,7 @@ internal static class InteractionLogic
         ["game_timer"] = "game_timer",
         ["battlebanzai_tile"] = "battlebanzai_tile",
         ["battlebanzai_puck"] = "battlebanzai_puck",
+        ["battlebanzai_sphere"] = "battlebanzai_sphere",
         ["freeze_tile"] = "freeze_tile",
         ["freeze_block"] = "freeze_block",
         ["freeze_exit"] = "freeze_exit",

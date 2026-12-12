@@ -33,6 +33,19 @@ Every game-aware counter works the same: the game timers (`bb_counter`, `es_coun
   the game goes on, and the new counter owns it. The old one keeps counting and no longer means
   anything to the game.
 
+## Banzai's pyramid and sphere
+
+Two Banzai furni take no part in the scoring (`BattleBanzaiSceneryTests`):
+
+- **The pyramid** (`bb_pyramid`) is a gate nobody opens: closed at 0, open and walkable at 1. It
+  changes by itself, whether a game runs or not, after a time picked at random each time
+  between `BanzaiPyramidMinMs` and `BanzaiPyramidMaxMs` (1 to 18 seconds). Like a gate it does
+  not change while someone stands in it. Inference: the times are Arcturus Morningstar's from
+  memory; nothing says what the furni data's `10,8,20,12` mean.
+- **The sphere** (`bb_apparatus` and its rare ones) shows the game: 0 with none running, 1
+  while one runs, 3 while the owning counter holds it (as Habbo shows them, told by hand
+  2026-12-11). A game furni hears of a hold and of going on as `RoomGameChange.Held`.
+
 ## Build plan
 
 | Phase | What | State |
