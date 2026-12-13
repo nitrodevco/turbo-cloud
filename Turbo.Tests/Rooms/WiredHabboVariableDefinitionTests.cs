@@ -1,14 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
 using FluentAssertions;
-using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Snapshots.Wired.Variables;
-using Turbo.Primitives.Rooms.Wired.Variable;
-using Turbo.Rooms.Grains.Systems;
-using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 using Turbo.Rooms.Wired.Variables;
-using Turbo.Rooms.Wired.Variables.Furniture;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -35,8 +30,6 @@ public sealed class WiredHabboVariableDefinitionTests
     private static readonly HashSet<string> NotBuiltYet = [];
 
     private readonly WiredRoom _room = new(8, 8);
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
     public void Every_built_in_variable_has_Habbos_id_name_availability_and_labels()
@@ -85,38 +78,6 @@ public sealed class WiredHabboVariableDefinitionTests
         ours.Keys.Where(x => !official.Any(o => ((WiredVariableTargetType)o.Target, o.Name) == x))
             .Should()
             .BeEmpty("every built-in variable is one Habbo has, under Habbo's name");
-    }
-
-    [Fact]
-    public async Task A_box_saved_with_a_variables_old_hashed_id_reopens_with_Habbos_id()
-    {
-        var positionX = new FurniturePositionXVariable(_room.Harness.Room);
-        _room.Harness.Fakes.Handlers["BuildVariablesForRoom"] = _ =>
-            new IWiredVariable[] { positionX };
-        await _room.Harness.Module<RoomWiredSystem>().ProcessWiredAsync(11_000, false, Ct);
-        var change = _room.AddBox<WiredActionChangeVariable>(2, 0, 0, "wf_act_change_var_val");
-
-        (
-            await _room.SaveAsync<UpdateActionMessage>(
-                2,
-                intParams:
-                [
-                    (int)WiredVariableTargetType.Furni,
-                    (int)WiredVariableOperationType.Add,
-                    0,
-                    0,
-                    1,
-                    (int)WiredVariableTargetType.Global,
-                    0,
-                ],
-                definitionSpecifics: [0],
-                variableIds: [positionX.LegacyVariableId.ToString(), "0"]
-            )
-        )
-            .Should()
-            .BeTrue();
-
-        change.GetSnapshot().VariableIds.Select(x => x.ToString()).Should().Equal("-120", "0");
     }
 
     private List<WiredVariableSnapshot> Ours() =>

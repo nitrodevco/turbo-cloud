@@ -12,10 +12,8 @@ namespace Turbo.Rooms.Wired.Variables.User.Smart;
 public sealed class PlantRemainingGrowthSecondsVariable(RoomGrain roomGrain)
     : PlantSmartVariable(roomGrain)
 {
-    // Habbo's name (hhus, WIN63-202610121709); the id was once hashed from the old one.
+    // Habbo's name (hhus, WIN63-202610121709).
     protected override string VariableName => "~plant.remaining_growing_seconds";
-
-    protected override string LegacyVariableName => "~plant.remaining_growth_seconds";
 
     protected override WiredVariableValue GetValueForAvatar(IRoomPet pet) =>
         PetModule.RemainingGrowingSeconds(pet);

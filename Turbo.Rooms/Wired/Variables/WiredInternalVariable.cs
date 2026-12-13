@@ -15,21 +15,6 @@ public abstract class WiredInternalVariable(RoomGrain roomGrain)
 {
     protected abstract string VariableName { get; }
 
-    /// <summary>The name the variable had when its id was hashed from it, if it changed since.</summary>
-    protected virtual string? LegacyVariableName => null;
-
-    /// <summary>
-    /// The hashed id the variable had before it took Habbo's fixed one; boxes saved with it still
-    /// find the variable through it.
-    /// </summary>
-    public WiredVariableId LegacyVariableId =>
-        WiredVariableIdBuilder.CreateInternalOrdered(
-            TargetType,
-            LegacyVariableName ?? VariableName,
-            SubBandType,
-            Order
-        );
-
     protected virtual WiredVariableGroupSubBandType SubBandType =>
         WiredVariableGroupSubBandType.Base;
     protected virtual ushort Order => 10;
@@ -106,7 +91,12 @@ public abstract class WiredInternalVariable(RoomGrain roomGrain)
 
         var variableId = HabboVariableIds.TryGet(TargetType, VariableName, out var habboId)
             ? habboId
-            : LegacyVariableId;
+            : WiredVariableIdBuilder.CreateInternalOrdered(
+                TargetType,
+                VariableName,
+                SubBandType,
+                Order
+            );
 
         return new()
         {

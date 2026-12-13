@@ -21,10 +21,6 @@ public sealed partial class RoomWiredSystem
     private readonly HashSet<int> _dirtyVariableBoxIds = [];
     private readonly Dictionary<int, WiredVariableId> _variableIdBoxId = [];
     private readonly Dictionary<WiredVariableId, IWiredVariable> _variableById = [];
-
-    // The hashed ids built-in variables had before they took Habbo's fixed ones, for boxes saved
-    // with them.
-    private readonly Dictionary<WiredVariableId, WiredVariableId> _legacyVariableIds = [];
     private readonly Dictionary<int, List<WiredVariableId>> _subVariableIdsByBoxId = [];
     private readonly FurnitureActiveStore _furnitureActiveStore = new(roomGrain._time);
     private readonly PlayerActiveStore _playerActiveStore = new(roomGrain._time);
@@ -38,19 +34,8 @@ public sealed partial class RoomWiredSystem
     /// </summary>
     public WiredVariableHash AllVariablesHash => CurrentVariablesSnapshot().AllVariablesHash;
 
-    public IWiredVariable? GetVariableById(WiredVariableId id)
-    {
-        if (_variableById.TryGetValue(id, out var variable))
-            return variable;
-
-        if (
-            _legacyVariableIds.TryGetValue(id, out var currentId)
-            && _variableById.TryGetValue(currentId, out variable)
-        )
-            return variable;
-
-        return null;
-    }
+    public IWiredVariable? GetVariableById(WiredVariableId id) =>
+        _variableById.GetValueOrDefault(id);
 
     public IEnumerable<IWiredVariable> GetAllVariables() => _variableById.Values;
 
@@ -681,14 +666,6 @@ public sealed partial class RoomWiredSystem
             return false;
 
         _variableById[snapshot.VariableId] = variable;
-
-        if (variable is WiredInternalVariable internalVariable)
-        {
-            var legacyId = internalVariable.LegacyVariableId;
-
-            if (legacyId != snapshot.VariableId)
-                _legacyVariableIds[legacyId] = snapshot.VariableId;
-        }
 
         return true;
     }
