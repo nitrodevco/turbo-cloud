@@ -88,11 +88,11 @@ public sealed class PublicApiTests : IAsyncDisposable
             }
         );
 
-        _server = WebApiHost.Build(
+        _server = PublicApiHost.Build(
+            $"http://127.0.0.1:{_port}",
             new WebConfig
             {
                 Enabled = true,
-                Url = $"http://127.0.0.1:{_port}",
                 PublicApi = new PublicApiConfig { MarketplaceBatchLimit = 3 },
             },
             _db,

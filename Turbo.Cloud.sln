@@ -71,6 +71,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Turbo.Ai", "Turbo.Ai\Turbo.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Turbo.Import", "Turbo.Import\Turbo.Import.csproj", "{7DC6678B-F7C1-42DC-8D13-6D2EF62B0BCD}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Turbo.WebApi", "Turbo.WebApi\Turbo.WebApi.csproj", "{258EB0DA-39C9-4D67-B86B-E5EE28DFD629}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -489,6 +491,18 @@ Global
 		{7DC6678B-F7C1-42DC-8D13-6D2EF62B0BCD}.Release|x64.Build.0 = Release|Any CPU
 		{7DC6678B-F7C1-42DC-8D13-6D2EF62B0BCD}.Release|x86.ActiveCfg = Release|Any CPU
 		{7DC6678B-F7C1-42DC-8D13-6D2EF62B0BCD}.Release|x86.Build.0 = Release|Any CPU
+		{258EB0DA-39C9-4D67-B86B-E5EE28DFD629}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{258EB0DA-39C9-4D67-B86B-E5EE28DFD629}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{258EB0DA-39C9-4D67-B86B-E5EE28DFD629}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{258EB0DA-39C9-4D67-B86B-E5EE28DFD629}.Debug|x64.Build.0 = Debug|Any CPU
+		{258EB0DA-39C9-4D67-B86B-E5EE28DFD629}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{258EB0DA-39C9-4D67-B86B-E5EE28DFD629}.Debug|x86.Build.0 = Debug|Any CPU
+		{258EB0DA-39C9-4D67-B86B-E5EE28DFD629}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{258EB0DA-39C9-4D67-B86B-E5EE28DFD629}.Release|Any CPU.Build.0 = Release|Any CPU
+		{258EB0DA-39C9-4D67-B86B-E5EE28DFD629}.Release|x64.ActiveCfg = Release|Any CPU
+		{258EB0DA-39C9-4D67-B86B-E5EE28DFD629}.Release|x64.Build.0 = Release|Any CPU
+		{258EB0DA-39C9-4D67-B86B-E5EE28DFD629}.Release|x86.ActiveCfg = Release|Any CPU
+		{258EB0DA-39C9-4D67-B86B-E5EE28DFD629}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

@@ -76,7 +76,6 @@ public sealed class WiredWebApiTests : IAsyncDisposable
         _config = new WebConfig
         {
             Enabled = true,
-            Url = $"http://127.0.0.1:{_port}",
             WiredApi = wiredApi,
             PublicApi = publicApi ?? new PublicApiConfig(),
         };
@@ -1517,7 +1516,14 @@ public sealed class WiredWebApiTests : IAsyncDisposable
         };
 
     private IHostedService Build() =>
-        WebApiHost.Build(_config, _db, _room.Grains, _clock, new Fakes());
+        PublicApiHost.Build(
+            $"http://127.0.0.1:{_port}",
+            _config,
+            _db,
+            _room.Grains,
+            _clock,
+            new Fakes()
+        );
 
     public async ValueTask DisposeAsync()
     {

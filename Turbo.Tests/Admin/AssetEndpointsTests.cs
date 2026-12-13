@@ -23,7 +23,7 @@ using Xunit;
 namespace Turbo.Tests.Admin;
 
 /// <summary>
-/// The panel's Assets page (<c>/api/assets</c>): staff who may see the gamedata list, open and
+/// The panel's Assets page (<c>/api/admin/assets</c>): staff who may see the gamedata list, open and
 /// download bundles and read the checks, in the words the spec names; only those who may change it
 /// upload, delete and sync. A Habbo check from the panel goes on to a sync.
 /// </summary>
@@ -109,7 +109,7 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
 
         var uploaded = await SendAsync(
             HttpMethod.Post,
-            "/api/assets/bundles",
+            "/api/admin/assets/bundles",
             Upload("lamp.swf", "furniture")
         );
 
@@ -124,7 +124,10 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
         var hash = bundle.GetProperty("hash").GetString();
 
         var unused = await JsonAsync(
-            await SendAsync(HttpMethod.Get, "/api/assets/bundles?kind=furniture&status=unused")
+            await SendAsync(
+                HttpMethod.Get,
+                "/api/admin/assets/bundles?kind=furniture&status=unused"
+            )
         );
         unused.GetProperty("total").GetInt32().Should().Be(2);
         unused.GetProperty("pageSize").GetInt32().Should().Be(60);
@@ -135,12 +138,12 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
             .Should()
             .Equal("broken", "lamp");
         var failed = await JsonAsync(
-            await SendAsync(HttpMethod.Get, "/api/assets/bundles?status=failed")
+            await SendAsync(HttpMethod.Get, "/api/admin/assets/bundles?status=failed")
         );
         failed.GetProperty("items")[0].GetProperty("error").GetString().Should().Contain("no file");
 
         var detail = await JsonAsync(
-            await SendAsync(HttpMethod.Get, "/api/assets/bundles/furniture/lamp")
+            await SendAsync(HttpMethod.Get, "/api/admin/assets/bundles/furniture/lamp")
         );
         detail.GetProperty("path").GetString().Should().Be("bundled/furniture/lamp.nitro");
         detail.GetProperty("hash").GetString().Should().Be(hash);
@@ -151,11 +154,11 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
             .Should()
             .Contain("test_box.json");
 
-        var file = await SendAsync(HttpMethod.Get, "/api/assets/bundles/furniture/lamp/file");
+        var file = await SendAsync(HttpMethod.Get, "/api/admin/assets/bundles/furniture/lamp/file");
         file.StatusCode.Should().Be(HttpStatusCode.OK);
         GamedataBytes.Hash(await file.Content.ReadAsByteArrayAsync(Ct)).Should().Be(hash);
 
-        var checks = (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/assets/checks")))
+        var checks = (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/assets/checks")))
             .GetProperty("items")
             .EnumerateArray()
             .ToDictionary(x => x.GetProperty("id").GetString()!);
@@ -166,7 +169,7 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
         checks["furniture-unused"].GetProperty("count").GetInt32().Should().Be(2);
         checks["furniture-missing"].GetProperty("severity").GetString().Should().Be("error");
 
-        var overview = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/assets"));
+        var overview = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/assets"));
         overview.GetProperty("canManage").GetBoolean().Should().BeTrue();
         overview.GetProperty("targets").GetInt32().Should().Be(1);
         overview.GetProperty("job").ValueKind.Should().Be(JsonValueKind.Null);
@@ -191,16 +194,16 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
                 "library-image"
             );
 
-        (await SendAsync(HttpMethod.Delete, "/api/assets/bundles/furniture/lamp"))
+        (await SendAsync(HttpMethod.Delete, "/api/admin/assets/bundles/furniture/lamp"))
             .StatusCode.Should()
             .Be(HttpStatusCode.NoContent);
-        (await SendAsync(HttpMethod.Get, "/api/assets/bundles/furniture/lamp"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/assets/bundles/furniture/lamp"))
             .StatusCode.Should()
             .Be(HttpStatusCode.NotFound);
-        (await SendAsync(HttpMethod.Get, "/api/assets/bundles/chairs/lamp"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/assets/bundles/chairs/lamp"))
             .StatusCode.Should()
             .Be(HttpStatusCode.BadRequest);
-        (await SendAsync(HttpMethod.Get, "/api/assets/bundles?status=pretty"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/assets/bundles?status=pretty"))
             .StatusCode.Should()
             .Be(HttpStatusCode.BadRequest);
     }
@@ -210,7 +213,9 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
     {
         await _server.StartAsync(Ct);
 
-        var none = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/assets/effect-icons"));
+        var none = await JsonAsync(
+            await SendAsync(HttpMethod.Get, "/api/admin/assets/effect-icons")
+        );
         none.GetProperty("icons").EnumerateObject().Should().BeEmpty();
 
         byte[] icon = [0x89, 0x50, 0x4E, 0x47, 1, 2, 3];
@@ -239,7 +244,9 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
             }
         );
 
-        var icons = (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/assets/effect-icons")))
+        var icons = (
+            await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/assets/effect-icons"))
+        )
             .GetProperty("icons")
             .EnumerateObject()
             .ToDictionary(x => x.Name, x => x.Value.GetString());
@@ -256,13 +263,19 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
 
         var response = await SendAsync(
             HttpMethod.Post,
-            "/api/assets/bundles",
+            "/api/admin/assets/bundles",
             Upload("lamp.txt", "furniture")
         );
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await response.Content.ReadAsStringAsync(Ct)).Should().Contain(".swf, .hab or .nitro");
-        (await SendAsync(HttpMethod.Post, "/api/assets/bundles", Upload("lamp.swf", "chairs")))
+        (
+            await SendAsync(
+                HttpMethod.Post,
+                "/api/admin/assets/bundles",
+                Upload("lamp.swf", "chairs")
+            )
+        )
             .StatusCode.Should()
             .Be(HttpStatusCode.BadRequest);
     }
@@ -273,28 +286,34 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
         await _server.StartAsync(Ct);
         _holds = node => node != PermissionNodes.Gamedata.MANAGE;
 
-        (await SendAsync(HttpMethod.Get, "/api/assets/bundles"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/assets/bundles"))
             .StatusCode.Should()
             .Be(HttpStatusCode.OK);
-        (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/assets")))
+        (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/assets")))
             .GetProperty("canManage")
             .GetBoolean()
             .Should()
             .BeFalse();
-        (await SendAsync(HttpMethod.Post, "/api/assets/bundles", Upload("lamp.swf", "furniture")))
+        (
+            await SendAsync(
+                HttpMethod.Post,
+                "/api/admin/assets/bundles",
+                Upload("lamp.swf", "furniture")
+            )
+        )
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
-        (await SendAsync(HttpMethod.Delete, "/api/assets/bundles/furniture/broken"))
+        (await SendAsync(HttpMethod.Delete, "/api/admin/assets/bundles/furniture/broken"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
-        (await SendAsync(HttpMethod.Post, "/api/assets/sync"))
+        (await SendAsync(HttpMethod.Post, "/api/admin/assets/sync"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
         _fakes.Log.Of("Start").Should().BeEmpty();
 
         _holds = node => node == PermissionNodes.Admin.PANEL;
 
-        (await SendAsync(HttpMethod.Get, "/api/assets/checks"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/assets/checks"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
     }
@@ -305,7 +324,7 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
         await _server.StartAsync(Ct);
         _fakes.Handlers["Start"] = _ => Job();
 
-        var started = await JsonAsync(await SendAsync(HttpMethod.Post, "/api/assets/sync"));
+        var started = await JsonAsync(await SendAsync(HttpMethod.Post, "/api/admin/assets/sync"));
 
         started.GetProperty("kind").GetString().Should().Be("sync");
         started.GetProperty("status").GetString().Should().Be("running");
@@ -313,13 +332,13 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
 
         _fakes.Handlers["Start"] = _ => throw new InvalidOperationException("A sync is running.");
 
-        var refused = await SendAsync(HttpMethod.Post, "/api/assets/sync");
+        var refused = await SendAsync(HttpMethod.Post, "/api/admin/assets/sync");
 
         refused.StatusCode.Should().Be(HttpStatusCode.Conflict);
-        (await SendAsync(HttpMethod.Post, "/api/assets/job/cancel"))
+        (await SendAsync(HttpMethod.Post, "/api/admin/assets/job/cancel"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Conflict);
-        (await SendAsync(HttpMethod.Get, "/api/assets/job"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/assets/job"))
             .StatusCode.Should()
             .Be(HttpStatusCode.NoContent);
     }
@@ -343,7 +362,7 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
         _fakes.Handlers["get_PublicUrl"] = _ => "https://files.example.com";
         await _server.StartAsync(Ct);
 
-        var status = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/gamedata"));
+        var status = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/gamedata"));
 
         // The panel links each file's address from it.
         status.GetProperty("publicUrl").GetString().Should().Be("https://files.example.com");
@@ -354,7 +373,7 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
     {
         await _server.StartAsync(Ct);
 
-        (await SendAsync(HttpMethod.Post, "/api/gamedata/habbo/check"))
+        (await SendAsync(HttpMethod.Post, "/api/admin/gamedata/habbo/check"))
             .StatusCode.Should()
             .Be(HttpStatusCode.OK);
         _fakes.Log.Of("StartAfterCheck").Should().ContainSingle();
@@ -362,7 +381,7 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
         _fakes.Handlers["CheckAsync"] = _ =>
             Task.FromException<HabboCheckResult>(new HttpRequestException("Habbo is down."));
 
-        (await SendAsync(HttpMethod.Post, "/api/gamedata/habbo/check"))
+        (await SendAsync(HttpMethod.Post, "/api/admin/gamedata/habbo/check"))
             .StatusCode.Should()
             .Be(HttpStatusCode.BadGateway);
         _fakes.Log.Of("StartAfterCheck").Should().ContainSingle();
@@ -391,7 +410,7 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
 
         var upload = await SendAsync(
             HttpMethod.Post,
-            "/api/assets/upload",
+            "/api/admin/assets/upload",
             Any("old_chest.nitro", LegacyNitroBundleTests.Legacy("old_chest"))
         );
 
@@ -405,7 +424,10 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
         uploaded.GetProperty("name").GetString().Should().Be("old_chest");
 
         // The file kept is the zip the client reads, its spritesheet beside its asset data.
-        var file = await SendAsync(HttpMethod.Get, "/api/assets/bundles/furniture/old_chest/file");
+        var file = await SendAsync(
+            HttpMethod.Get,
+            "/api/admin/assets/bundles/furniture/old_chest/file"
+        );
         var bundle = NitroBundle.Read(await file.Content.ReadAsByteArrayAsync(Ct));
 
         bundle
@@ -423,13 +445,16 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
             },
             { new StringContent("furniture"), "kind" },
         };
-        var kept = await SendAsync(HttpMethod.Post, "/api/assets/bundles", withKind);
+        var kept = await SendAsync(HttpMethod.Post, "/api/admin/assets/bundles", withKind);
 
         kept.StatusCode.Should().Be(HttpStatusCode.OK, await kept.Content.ReadAsStringAsync(Ct));
         NitroBundle
             .IsNitro(
                 await (
-                    await SendAsync(HttpMethod.Get, "/api/assets/bundles/furniture/old_box/file")
+                    await SendAsync(
+                        HttpMethod.Get,
+                        "/api/admin/assets/bundles/furniture/old_box/file"
+                    )
                 ).Content.ReadAsByteArrayAsync(Ct)
             )
             .Should()
@@ -445,7 +470,7 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
         {
             var response = await SendAsync(
                 HttpMethod.Post,
-                "/api/assets/upload",
+                "/api/admin/assets/upload",
                 Any(fileName, data)
             );
 
@@ -502,7 +527,7 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
         (await KindAsync("Duck.swf", Fixture("Duck.swf"))).Should().Be("effect");
 
         // An effect is converted as one: its shadows dropped, as the studio's converter does.
-        var duck = await SendAsync(HttpMethod.Get, "/api/assets/bundles/effect/Duck/file");
+        var duck = await SendAsync(HttpMethod.Get, "/api/admin/assets/bundles/effect/Duck/file");
         NitroBundle
             .Read(await duck.Content.ReadAsByteArrayAsync(Ct))
             .Files["Duck.json"]
@@ -574,7 +599,7 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
         // What says nothing of what it is is refused as unknown, apart from a file it can't take.
         var mystery = await SendAsync(
             HttpMethod.Post,
-            "/api/assets/upload",
+            "/api/admin/assets/upload",
             Any("mystery.nitro", Nitro("mystery", """{ "type": "mystery" }"""))
         );
         mystery.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
@@ -582,7 +607,7 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
         (
             await SendAsync(
                 HttpMethod.Post,
-                "/api/assets/upload",
+                "/api/admin/assets/upload",
                 Any("notes.txt", "just some words"u8.ToArray())
             )
         )
@@ -591,13 +616,13 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
         (
             await SendAsync(
                 HttpMethod.Post,
-                "/api/assets/upload",
+                "/api/admin/assets/upload",
                 Any("bad name.swf", NitroConverterTests.Swf())
             )
         )
             .StatusCode.Should()
             .Be(HttpStatusCode.BadRequest);
-        (await SendAsync(HttpMethod.Get, "/api/assets/bundles/furniture/mystery"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/assets/bundles/furniture/mystery"))
             .StatusCode.Should()
             .Be(HttpStatusCode.NotFound);
 
@@ -605,7 +630,7 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
         (
             await SendAsync(
                 HttpMethod.Post,
-                "/api/assets/upload",
+                "/api/admin/assets/upload",
                 Any("lamp.swf", NitroConverterTests.Swf())
             )
         )

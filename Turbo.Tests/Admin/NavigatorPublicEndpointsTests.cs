@@ -23,7 +23,7 @@ using Xunit;
 namespace Turbo.Tests.Admin;
 
 /// <summary>
-/// The panel's Public tab editor (<c>/api/content/navigator/public</c>): seeing it is the content
+/// The panel's Public tab editor (<c>/api/admin/content/navigator/public</c>): seeing it is the content
 /// view, changing it needs <c>navigator.public.manage</c> on top of <c>content.manage</c>, and
 /// every change, refused ones too, is in the command log.
 /// </summary>
@@ -124,7 +124,7 @@ public sealed class NavigatorPublicEndpointsTests : IAsyncDisposable
         _holds = node => node != PermissionNodes.Navigator.PUBLIC_MANAGE;
         await _server.StartAsync(Ct);
 
-        var seen = await SendAsync(HttpMethod.Get, "/api/content/navigator/public");
+        var seen = await SendAsync(HttpMethod.Get, "/api/admin/content/navigator/public");
 
         seen.StatusCode.Should().Be(HttpStatusCode.OK);
         (await JsonAsync(seen))
@@ -135,7 +135,7 @@ public sealed class NavigatorPublicEndpointsTests : IAsyncDisposable
         (
             await SendAsync(
                 HttpMethod.Post,
-                "/api/content/navigator/public/categories",
+                "/api/admin/content/navigator/public/categories",
                 new { name = "Official Rooms" }
             )
         )
@@ -146,7 +146,7 @@ public sealed class NavigatorPublicEndpointsTests : IAsyncDisposable
 
         var created = await SendAsync(
             HttpMethod.Post,
-            "/api/content/navigator/public/categories",
+            "/api/admin/content/navigator/public/categories",
             new { name = "Official Rooms", forceClosed = true }
         );
         var id = (await JsonAsync(created)).GetProperty("id").GetInt32();
@@ -154,7 +154,7 @@ public sealed class NavigatorPublicEndpointsTests : IAsyncDisposable
         (
             await SendAsync(
                 HttpMethod.Post,
-                $"/api/content/navigator/public/categories/{id}/rooms",
+                $"/api/admin/content/navigator/public/categories/{id}/rooms",
                 new { roomId = 7 }
             )
         )
@@ -163,7 +163,7 @@ public sealed class NavigatorPublicEndpointsTests : IAsyncDisposable
         (
             await SendAsync(
                 HttpMethod.Post,
-                $"/api/content/navigator/public/categories/{id}/rooms",
+                $"/api/admin/content/navigator/public/categories/{id}/rooms",
                 new { roomId = 404 }
             )
         )
@@ -171,7 +171,7 @@ public sealed class NavigatorPublicEndpointsTests : IAsyncDisposable
             .Be(HttpStatusCode.BadRequest);
 
         var list = await JsonAsync(
-            await SendAsync(HttpMethod.Get, "/api/content/navigator/public")
+            await SendAsync(HttpMethod.Get, "/api/admin/content/navigator/public")
         );
 
         list.GetProperty("canManage").GetBoolean().Should().BeTrue();
@@ -268,7 +268,7 @@ public sealed class NavigatorPublicEndpointsTests : IAsyncDisposable
         await _server.StartAsync(Ct);
 
         var preview = await JsonAsync(
-            await SendAsync(HttpMethod.Get, "/api/content/navigator/public/preview")
+            await SendAsync(HttpMethod.Get, "/api/admin/content/navigator/public/preview")
         );
 
         _fakes

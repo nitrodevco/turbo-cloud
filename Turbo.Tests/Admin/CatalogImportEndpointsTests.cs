@@ -13,7 +13,7 @@ using Xunit;
 namespace Turbo.Tests.Admin;
 
 /// <summary>
-/// The panel's catalogue import (<c>/api/catalog/import</c>, and <c>/import/logs</c> for packet
+/// The panel's catalogue import (<c>/api/admin/catalog/import</c>, and <c>/import/logs</c> for packet
 /// logs sent as a form): seeing what a capture would do
 /// takes <c>admin.catalog.import</c>, making it <c>catalog.manage</c> as well; staff without them
 /// are refused before the capture is read.
@@ -63,10 +63,12 @@ public sealed class CatalogImportEndpointsTests : IAsyncDisposable
         _holds = node => node != PermissionNodes.Admin.CATALOG_IMPORT;
         await _server.StartAsync(Ct);
 
-        (await SendAsync("/api/catalog/import/preview"))
+        (await SendAsync("/api/admin/catalog/import/preview"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
-        (await SendAsync("/api/catalog/import")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await SendAsync("/api/admin/catalog/import"))
+            .StatusCode.Should()
+            .Be(HttpStatusCode.Forbidden);
     }
 
     [Fact]
@@ -76,7 +78,7 @@ public sealed class CatalogImportEndpointsTests : IAsyncDisposable
         await _server.StartAsync(Ct);
 
         // Let through, a capture with no index is refused for what it is.
-        var plan = await SendAsync("/api/catalog/import/preview");
+        var plan = await SendAsync("/api/admin/catalog/import/preview");
         plan.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         JsonDocument
             .Parse(await plan.Content.ReadAsStringAsync(Ct))
@@ -85,7 +87,9 @@ public sealed class CatalogImportEndpointsTests : IAsyncDisposable
             .Should()
             .Contain("no Builders Club index");
 
-        (await SendAsync("/api/catalog/import")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await SendAsync("/api/admin/catalog/import"))
+            .StatusCode.Should()
+            .Be(HttpStatusCode.Forbidden);
     }
 
     [Fact]
@@ -95,7 +99,7 @@ public sealed class CatalogImportEndpointsTests : IAsyncDisposable
         await _server.StartAsync(Ct);
 
         // Let through, a normal catalogue log with no index in it is refused for what it is.
-        var plan = await SendLogsAsync("/api/catalog/import/logs/preview");
+        var plan = await SendLogsAsync("/api/admin/catalog/import/logs/preview");
         plan.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         JsonDocument
             .Parse(await plan.Content.ReadAsStringAsync(Ct))
@@ -104,13 +108,13 @@ public sealed class CatalogImportEndpointsTests : IAsyncDisposable
             .Should()
             .Contain("normal catalogue's log has no index of it");
 
-        (await SendLogsAsync("/api/catalog/import/logs"))
+        (await SendLogsAsync("/api/admin/catalog/import/logs"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
 
         _holds = node => node != PermissionNodes.Admin.CATALOG_IMPORT;
 
-        (await SendLogsAsync("/api/catalog/import/logs/preview"))
+        (await SendLogsAsync("/api/admin/catalog/import/logs/preview"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
     }

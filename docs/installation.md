@@ -105,15 +105,17 @@ it loaded, and reloads plugins as their files change.
 
 ### What Listens Where
 
-Out of the box, only the game listens. The web hosts are off until you turn them on:
+Out of the box, only the game listens. The web host listens once any of its three parts is turned
+on:
 
 | What | Address | Setting |
 | --- | --- | --- |
 | Game, TCP (the Flash client) | `127.0.0.1:30000` | `serverOptions:TcpServer` |
 | Game, WebSocket (nitro-next) | `0.0.0.0:9001` | `serverOptions:WebSocketServer` |
-| Admin API, for the [admin panel](admin-panel.md) | `127.0.0.1:8090` | `Turbo:Admin` (`Enabled: false`) |
-| Public site API and plugin web routes | `127.0.0.1:8092` | `Turbo:Web` (`Enabled: false`) |
-| Gamedata: the client's files, plugin modules | `127.0.0.1:8094` | `Turbo:Gamedata` (`Enabled: false`) |
+| Web host: everything below, on one address | `127.0.0.1:8090` | `Turbo:WebApi:Url` |
+| Admin API, for the [admin panel](admin-panel.md) | `/api/admin` on the web host | `Turbo:Admin` (`Enabled: false`) |
+| Public API and plugin web routes | `/api/public` and `/api/plugins` on the web host | `Turbo:Web` (`Enabled: false`) |
+| Gamedata: the client's files, plugin modules | `/gamedata` on the web host | `Turbo:Gamedata` (`Enabled: false`) |
 | Orleans silo and gateway (the server's own) | `127.0.0.1:11111`, `127.0.0.1:30001` | `Turbo:Orleans` |
 
 [Configuration](configuration.md) explains how to change any of them.

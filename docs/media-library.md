@@ -12,7 +12,7 @@
 Gamedata > Media library in the [admin panel](admin-panel.md) is one searchable index of every image
 the hotel can show, wherever it is kept, and where each one is shown. Staff find a picture there by
 name, path or tag instead of typing an address, copy the value a field stores for it, and upload new
-ones. The admin API under `/api/media` serves the same index to the panel's image picker.
+ones. The admin API under `/api/admin/media` serves the same index to the panel's image picker.
 
 The catalog's pictures and icons are in the index, so the picker finds them for a catalog page's
 fields, but the page does not list them (it asks with `catalog=false`): Catalog > Images does, in
@@ -84,9 +84,9 @@ as well, and each change goes to the command log as `media`.
 
 | Call | Answers |
 | --- | --- |
-| `GET /api/media?q=&kind=&source=&shape=&used=all\|used\|unused&minWidth=&maxWidth=&minHeight=&maxHeight=&sort=name\|modified\|size\|used&desc=&page=&size=&catalog=` | `{ total, items, facets: { kinds, sources }, canManage }`; `kind`, `source` and `shape` take comma lists, `shape` keeps images that give that value (`relative`, `catalogpicture`, `catalogicon`, `clientimage`, `plugin`, `url`); `catalog=false` leaves the catalog's pictures and icons out, uncounted; paths sort by the numbers in them (`icon_2` before `icon_10`) |
-| `GET /api/media/item?id=` | one image with `usedOn` |
-| `GET /api/media/file?id=` | its bytes, before any publish |
-| `POST /api/media` (form: `files`, `folder`) | `{ items, refused: [{ file, why }] }`; into the image library only |
-| `PATCH /api/media/item?id=` `{ name?, tags? }` | the image; a rename keeps its folder and type |
-| `DELETE /api/media/item?id=` | 204, or 409 `{ message, usedOn }`; 400 for a catalog picture or icon |
+| `GET /api/admin/media?q=&kind=&source=&shape=&used=all\|used\|unused&minWidth=&maxWidth=&minHeight=&maxHeight=&sort=name\|modified\|size\|used&desc=&page=&size=&catalog=` | `{ total, items, facets: { kinds, sources }, canManage }`; `kind`, `source` and `shape` take comma lists, `shape` keeps images that give that value (`relative`, `catalogpicture`, `catalogicon`, `clientimage`, `plugin`, `url`); `catalog=false` leaves the catalog's pictures and icons out, uncounted; paths sort by the numbers in them (`icon_2` before `icon_10`) |
+| `GET /api/admin/media/item?id=` | one image with `usedOn` |
+| `GET /api/admin/media/file?id=` | its bytes, before any publish |
+| `POST /api/admin/media` (form: `files`, `folder`) | `{ items, refused: [{ file, why }] }`; into the image library only |
+| `PATCH /api/admin/media/item?id=` `{ name?, tags? }` | the image; a rename keeps its folder and type |
+| `DELETE /api/admin/media/item?id=` | 204, or 409 `{ message, usedOn }`; 400 for a catalog picture or icon |

@@ -54,7 +54,7 @@ public sealed class AdminSessionRestartTests : IAsyncDisposable
         var token = (await _panel.Auth.OpenSessionAsync(STAFF, Ct)).SessionToken;
         var other = (await _panel.Auth.OpenSessionAsync(OTHER, Ct)).SessionToken;
 
-        (await _panel.SendAsync(HttpMethod.Post, "/api/auth/logout", token, Ct))
+        (await _panel.SendAsync(HttpMethod.Post, "/api/admin/auth/logout", token, Ct))
             .StatusCode.Should()
             .Be(HttpStatusCode.NoContent);
 
@@ -84,5 +84,5 @@ public sealed class AdminSessionRestartTests : IAsyncDisposable
     }
 
     private Task<HttpResponseMessage> MeAsync(string token) =>
-        _panel.SendAsync(HttpMethod.Get, "/api/me", token, Ct);
+        _panel.SendAsync(HttpMethod.Get, "/api/admin/me", token, Ct);
 }

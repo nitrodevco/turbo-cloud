@@ -25,8 +25,8 @@ using Xunit;
 namespace Turbo.Tests.Admin;
 
 /// <summary>
-/// The hotel's packet ids from the panel (<c>/api/client-update</c>) and from a client build
-/// (<c>/api/client-build</c>), over the real protocol and an in-memory manifest store: rotating
+/// The hotel's packet ids from the panel (<c>/api/admin/client-update</c>) and from a client build
+/// (<c>/api/admin/client-build</c>), over the real protocol and an in-memory manifest store: rotating
 /// stores ids the server does not speak yet, a build reads them with the build token and nothing
 /// else does, and a finished build (or staff) has everyone warned, the new ids spoken and every
 /// connection closed with the reason a client reloads on.
@@ -114,21 +114,21 @@ public sealed class ClientUpdateEndpointsTests : IAsyncDisposable
         await _server.StartAsync(Ct);
 
         var made = await JsonAsync(
-            await SendAsync(HttpMethod.Post, "/api/client-update/build-token")
+            await SendAsync(HttpMethod.Post, "/api/admin/client-update/build-token")
         );
         var token = made.GetProperty("token").GetString()!;
 
         token.Should().MatchRegex("^[0-9a-f]{64}$");
         saved.Should().Equal(("Turbo:ClientUpdate:BuildToken", JsonSerializer.Serialize(token)));
-        (await BuildAsync(HttpMethod.Get, "/api/client-build/manifest", token))
+        (await BuildAsync(HttpMethod.Get, "/api/admin/client-build/manifest", token))
             .StatusCode.Should()
             .Be(HttpStatusCode.OK);
-        (await BuildAsync(HttpMethod.Get, "/api/client-build/manifest", TOKEN))
+        (await BuildAsync(HttpMethod.Get, "/api/admin/client-build/manifest", TOKEN))
             .StatusCode.Should()
             .Be(HttpStatusCode.Unauthorized);
 
         // It is never read out again: the status only says one is set.
-        var status = await SendAsync(HttpMethod.Get, "/api/client-update");
+        var status = await SendAsync(HttpMethod.Get, "/api/admin/client-update");
         var body = await status.Content.ReadAsStringAsync(Ct);
 
         body.Should().NotContain(token);
@@ -140,7 +140,7 @@ public sealed class ClientUpdateEndpointsTests : IAsyncDisposable
             .BeTrue();
 
         var again = await JsonAsync(
-            await SendAsync(HttpMethod.Post, "/api/client-update/build-token")
+            await SendAsync(HttpMethod.Post, "/api/admin/client-update/build-token")
         );
 
         again.GetProperty("token").GetString().Should().NotBe(token);
@@ -156,7 +156,9 @@ public sealed class ClientUpdateEndpointsTests : IAsyncDisposable
         await _server.StartAsync(Ct);
         var spoken = _protocol.Revision;
 
-        var status = await JsonAsync(await SendAsync(HttpMethod.Post, "/api/client-update/rotate"));
+        var status = await JsonAsync(
+            await SendAsync(HttpMethod.Post, "/api/admin/client-update/rotate")
+        );
 
         var pending = status.GetProperty("pendingRevision").GetString();
 
@@ -175,7 +177,7 @@ public sealed class ClientUpdateEndpointsTests : IAsyncDisposable
         await _server.StartAsync(Ct);
         var before = _protocol.Manifest;
 
-        await SendAsync(HttpMethod.Post, "/api/client-update/rotate");
+        await SendAsync(HttpMethod.Post, "/api/admin/client-update/rotate");
 
         var pending = _store.Slots[PacketManifestSlot.Pending];
 
@@ -204,7 +206,7 @@ public sealed class ClientUpdateEndpointsTests : IAsyncDisposable
         _holds = node => node is PermissionNodes.Admin.PANEL or PermissionNodes.Admin.SETTINGS_VIEW;
         await _server.StartAsync(Ct);
 
-        var status = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/client-update"));
+        var status = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/client-update"));
 
         status.GetProperty("canManage").GetBoolean().Should().BeFalse();
         status.GetProperty("buildTokenConfigured").GetBoolean().Should().BeTrue();
@@ -213,11 +215,11 @@ public sealed class ClientUpdateEndpointsTests : IAsyncDisposable
         foreach (
             var (method, path) in new[]
             {
-                (HttpMethod.Post, "/api/client-update/rotate"),
-                (HttpMethod.Post, "/api/client-update/deploy"),
-                (HttpMethod.Post, "/api/client-update/activate"),
-                (HttpMethod.Delete, "/api/client-update/pending"),
-                (HttpMethod.Post, "/api/client-update/build-token"),
+                (HttpMethod.Post, "/api/admin/client-update/rotate"),
+                (HttpMethod.Post, "/api/admin/client-update/deploy"),
+                (HttpMethod.Post, "/api/admin/client-update/activate"),
+                (HttpMethod.Delete, "/api/admin/client-update/pending"),
+                (HttpMethod.Post, "/api/admin/client-update/build-token"),
             }
         )
             (await SendAsync(method, path)).StatusCode.Should().Be(HttpStatusCode.Forbidden, path);
@@ -234,13 +236,13 @@ public sealed class ClientUpdateEndpointsTests : IAsyncDisposable
     {
         await _server.StartAsync(Ct);
 
-        (await BuildAsync(HttpMethod.Get, "/api/client-build/manifest", token))
+        (await BuildAsync(HttpMethod.Get, "/api/admin/client-build/manifest", token))
             .StatusCode.Should()
             .Be(HttpStatusCode.Unauthorized);
         (
             await BuildAsync(
                 HttpMethod.Post,
-                "/api/client-build/finished",
+                "/api/admin/client-build/finished",
                 token,
                 new { revision = _protocol.Revision }
             )
@@ -255,7 +257,7 @@ public sealed class ClientUpdateEndpointsTests : IAsyncDisposable
         _config.Set(new ClientUpdateConfig());
         await _server.StartAsync(Ct);
 
-        (await BuildAsync(HttpMethod.Get, "/api/client-build/manifest", ""))
+        (await BuildAsync(HttpMethod.Get, "/api/admin/client-build/manifest", ""))
             .StatusCode.Should()
             .Be(HttpStatusCode.Unauthorized);
     }
@@ -266,10 +268,10 @@ public sealed class ClientUpdateEndpointsTests : IAsyncDisposable
         _fakes.Handlers["GetSessionAsync"] = _ => Task.FromResult<AdminSessionSnapshot?>(null);
         await _server.StartAsync(Ct);
 
-        (await BuildAsync(HttpMethod.Post, "/api/client-update/rotate", TOKEN))
+        (await BuildAsync(HttpMethod.Post, "/api/admin/client-update/rotate", TOKEN))
             .StatusCode.Should()
             .Be(HttpStatusCode.Unauthorized);
-        (await BuildAsync(HttpMethod.Get, "/api/client-update", TOKEN))
+        (await BuildAsync(HttpMethod.Get, "/api/admin/client-update", TOKEN))
             .StatusCode.Should()
             .Be(HttpStatusCode.Unauthorized);
     }
@@ -280,7 +282,7 @@ public sealed class ClientUpdateEndpointsTests : IAsyncDisposable
         await _server.StartAsync(Ct);
 
         var spoken = await JsonAsync(
-            await BuildAsync(HttpMethod.Get, "/api/client-build/manifest", TOKEN)
+            await BuildAsync(HttpMethod.Get, "/api/admin/client-build/manifest", TOKEN)
         );
 
         spoken.GetProperty("revision").GetString().Should().Be(_protocol.Revision);
@@ -291,10 +293,10 @@ public sealed class ClientUpdateEndpointsTests : IAsyncDisposable
             .Should()
             .Be(_protocol.Manifest.Outgoing["ClientHelloComposer"]);
 
-        await SendAsync(HttpMethod.Post, "/api/client-update/rotate");
+        await SendAsync(HttpMethod.Post, "/api/admin/client-update/rotate");
 
         var pending = await JsonAsync(
-            await BuildAsync(HttpMethod.Get, "/api/client-build/manifest", TOKEN)
+            await BuildAsync(HttpMethod.Get, "/api/admin/client-build/manifest", TOKEN)
         );
 
         pending
@@ -314,13 +316,13 @@ public sealed class ClientUpdateEndpointsTests : IAsyncDisposable
     public async Task A_finished_build_has_everyone_warned_then_the_new_ids_spoken_and_every_connection_closed()
     {
         await _server.StartAsync(Ct);
-        await SendAsync(HttpMethod.Post, "/api/client-update/rotate");
+        await SendAsync(HttpMethod.Post, "/api/admin/client-update/rotate");
         var pending = _store.Slots[PacketManifestSlot.Pending];
 
         var answer = await JsonAsync(
             await BuildAsync(
                 HttpMethod.Post,
-                "/api/client-build/finished",
+                "/api/admin/client-build/finished",
                 TOKEN,
                 new { revision = pending.Revision }
             )
@@ -330,7 +332,7 @@ public sealed class ClientUpdateEndpointsTests : IAsyncDisposable
         answer.GetProperty("reloadNoticeSeconds").GetInt32().Should().Be(1);
         _protocol.Revision.Should().NotBe(pending.Revision, "players are warned first");
 
-        var status = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/client-update"));
+        var status = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/client-update"));
 
         status.GetProperty("activatesAtUtc").ValueKind.Should().Be(JsonValueKind.String);
 
@@ -373,12 +375,12 @@ public sealed class ClientUpdateEndpointsTests : IAsyncDisposable
     public async Task A_build_made_with_other_ids_than_the_pending_ones_brings_nothing_into_use()
     {
         await _server.StartAsync(Ct);
-        await SendAsync(HttpMethod.Post, "/api/client-update/rotate");
+        await SendAsync(HttpMethod.Post, "/api/admin/client-update/rotate");
         var spoken = _protocol.Revision;
 
         var response = await BuildAsync(
             HttpMethod.Post,
-            "/api/client-build/finished",
+            "/api/admin/client-build/finished",
             TOKEN,
             new { revision = "TURBO-0000000000000000" }
         );
@@ -397,7 +399,7 @@ public sealed class ClientUpdateEndpointsTests : IAsyncDisposable
         var answer = await JsonAsync(
             await BuildAsync(
                 HttpMethod.Post,
-                "/api/client-build/finished",
+                "/api/admin/client-build/finished",
                 TOKEN,
                 new { revision = _protocol.Revision }
             )
@@ -414,14 +416,14 @@ public sealed class ClientUpdateEndpointsTests : IAsyncDisposable
         _config.Set(new ClientUpdateConfig { BuildToken = TOKEN, ReloadNoticeSeconds = 0 });
         await _server.StartAsync(Ct);
 
-        (await SendAsync(HttpMethod.Post, "/api/client-update/activate"))
+        (await SendAsync(HttpMethod.Post, "/api/admin/client-update/activate"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Conflict);
 
-        await SendAsync(HttpMethod.Post, "/api/client-update/rotate");
+        await SendAsync(HttpMethod.Post, "/api/admin/client-update/rotate");
         var pending = _store.Slots[PacketManifestSlot.Pending].Revision;
 
-        (await SendAsync(HttpMethod.Post, "/api/client-update/activate"))
+        (await SendAsync(HttpMethod.Post, "/api/admin/client-update/activate"))
             .StatusCode.Should()
             .Be(HttpStatusCode.OK);
 
@@ -443,17 +445,17 @@ public sealed class ClientUpdateEndpointsTests : IAsyncDisposable
     {
         _config.Set(new ClientUpdateConfig { BuildToken = TOKEN, ReloadNoticeSeconds = 600 });
         await _server.StartAsync(Ct);
-        await SendAsync(HttpMethod.Post, "/api/client-update/rotate");
+        await SendAsync(HttpMethod.Post, "/api/admin/client-update/rotate");
         var spoken = _protocol.Revision;
 
-        await SendAsync(HttpMethod.Post, "/api/client-update/activate");
+        await SendAsync(HttpMethod.Post, "/api/admin/client-update/activate");
 
-        (await SendAsync(HttpMethod.Post, "/api/client-update/rotate"))
+        (await SendAsync(HttpMethod.Post, "/api/admin/client-update/rotate"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Conflict, "the ids a countdown runs to do not change under it");
 
         var status = await JsonAsync(
-            await SendAsync(HttpMethod.Delete, "/api/client-update/pending")
+            await SendAsync(HttpMethod.Delete, "/api/admin/client-update/pending")
         );
 
         status.GetProperty("pendingRevision").ValueKind.Should().Be(JsonValueKind.Null);
@@ -468,7 +470,7 @@ public sealed class ClientUpdateEndpointsTests : IAsyncDisposable
     {
         await _server.StartAsync(Ct);
 
-        (await SendAsync(HttpMethod.Post, "/api/client-update/deploy"))
+        (await SendAsync(HttpMethod.Post, "/api/admin/client-update/deploy"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Conflict);
 

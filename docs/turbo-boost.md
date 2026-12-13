@@ -81,7 +81,7 @@ What it writes, for each agent chosen:
 - **Its MCP config**: an entry `turbo` for the dev hotel's MCP server at `<hotel>/api/plugins/mcp/mcp`,
   its token from the environment variable `TURBO_MCP_TOKEN`. The file's other servers are kept (in
   Codex's TOML, everything outside the `# <turbo-boost>` block). The address is `--mcp-url <url>`,
-  else the last one used, else `http://127.0.0.1:8092/api/plugins/mcp/mcp` (the template README's
+  else the last one used, else `http://127.0.0.1:8090/api/plugins/mcp/mcp` (the template README's
   dev hotel).
 
 The choice and the address are kept in `.ai/turbo-boost.json` for `ai:update`. The generated files

@@ -64,11 +64,11 @@ public sealed class AdminPermissionCallsTests : IAsyncDisposable
     }
 
     [Theory]
-    [InlineData("GET", "/api/me", null)]
-    [InlineData("GET", "/api/word-filter", null)]
-    [InlineData("POST", "/api/word-filter/test", "{\"text\":\"hi\"}")]
-    [InlineData("GET", "/api/content/achievements", null)]
-    [InlineData("GET", "/api/settings", null)]
+    [InlineData("GET", "/api/admin/me", null)]
+    [InlineData("GET", "/api/admin/word-filter", null)]
+    [InlineData("POST", "/api/admin/word-filter/test", "{\"text\":\"hi\"}")]
+    [InlineData("GET", "/api/admin/content/achievements", null)]
+    [InlineData("GET", "/api/admin/settings", null)]
     public async Task A_request_reads_the_players_permissions_once(
         string method,
         string path,
@@ -102,7 +102,7 @@ public sealed class AdminPermissionCallsTests : IAsyncDisposable
             );
         await _server.StartAsync(Ct);
 
-        await SendAsync(HttpMethod.Get, "/api/word-filter", null);
+        await SendAsync(HttpMethod.Get, "/api/admin/word-filter", null);
 
         _fakes
             .Log.Of("HasAsync")

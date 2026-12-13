@@ -3,7 +3,8 @@ using Turbo.Primitives.Settings;
 namespace Turbo.Admin.Configuration;
 
 /// <summary>
-/// The admin panel's API (<c>Turbo:Admin</c>). Off unless enabled: it is an HTTP port into the
+/// The admin panel's API (<c>Turbo:Admin</c>), served on the hotel's web host
+/// (<c>Turbo:WebApi</c>) under <c>/api/admin</c>. Off unless enabled: it is a way into the
 /// hotel, so a hotel turns it on knowingly, and puts it behind a TLS proxy the way the game
 /// socket is.
 /// </summary>
@@ -13,10 +14,6 @@ public sealed class AdminConfig
 
     [StartupSetting]
     public bool Enabled { get; init; }
-
-    /// <summary>Where the API listens. Loopback by default, for a reverse proxy in front.</summary>
-    [StartupSetting]
-    public string Url { get; init; } = "http://127.0.0.1:8090";
 
     /// <summary>
     /// Where the panel is served. Setup links point here, passkeys are bound to its domain, and

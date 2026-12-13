@@ -69,7 +69,6 @@ public sealed class PublicSiteTests : IAsyncDisposable
         _options = new SiteOptions(open => new WebConfig
         {
             Enabled = true,
-            Url = $"http://127.0.0.1:{_port}",
             SiteUrl = SITE,
             ClientUrl = "https://play.example.com/?sso={ticket}",
             RegistrationOpen = open,
@@ -126,18 +125,12 @@ public sealed class PublicSiteTests : IAsyncDisposable
         services.AddSingleton<WebAccounts>();
         services.AddSingleton<WebSessions>();
         services.AddSingleton<PendingSignUps>();
-        WebApiHost.AddPublicApi(services, _fakes);
+        PublicApiHost.AddPublicApi(services, _fakes);
 
-        var serverType = typeof(WebConfig).Assembly.GetType("Turbo.Web.Api.WebApiServer")!;
-
-        return (IHostedService)
-            Activator.CreateInstance(
-                serverType,
-                services.BuildServiceProvider(),
-                config,
-                NullLoggerFactory.Instance,
-                Activator.CreateInstance(typeof(NullLogger<>).MakeGenericType(serverType))
-            )!;
+        return TestWebHost.Build(
+            $"http://127.0.0.1:{_port}",
+            new Turbo.Web.Api.PublicApiRoutes(services.BuildServiceProvider(), config)
+        );
     }
 
     public async ValueTask DisposeAsync()
@@ -152,13 +145,13 @@ public sealed class PublicSiteTests : IAsyncDisposable
     {
         await _server.StartAsync(Ct);
 
-        var start = await _browser.GetAsync("/api/auth/discord", Ct);
+        var start = await _browser.GetAsync("/api/public/auth/discord", Ct);
 
         start.StatusCode.Should().Be(HttpStatusCode.Redirect);
 
         var state = HttpUtility.ParseQueryString(start.Headers.Location!.Query)["state"]!;
         var back = await _browser.GetAsync(
-            $"/api/auth/discord/callback?code={code}&state={forgedState ?? state}",
+            $"/api/public/auth/discord/callback?code={code}&state={forgedState ?? state}",
             Ct
         );
 
@@ -168,10 +161,10 @@ public sealed class PublicSiteTests : IAsyncDisposable
     }
 
     private async Task<JsonElement> MeAsync() =>
-        JsonDocument.Parse(await _browser.GetStringAsync("/api/me", Ct)).RootElement;
+        JsonDocument.Parse(await _browser.GetStringAsync("/api/public/me", Ct)).RootElement;
 
     private Task<HttpResponseMessage> SignUpAsync(string name) =>
-        _browser.PostAsJsonAsync("/api/sign-up", new { name, gender = "female" }, Ct);
+        _browser.PostAsJsonAsync("/api/public/sign-up", new { name, gender = "female" }, Ct);
 
     private async Task<int> PlayersAsync()
     {
@@ -200,7 +193,7 @@ public sealed class PublicSiteTests : IAsyncDisposable
 
         player.GetProperty("name").GetString().Should().Be("cool.user_");
 
-        var play = await _browser.PostAsync("/api/play", null, Ct);
+        var play = await _browser.PostAsync("/api/public/play", null, Ct);
         var clientUrl = JsonDocument
             .Parse(await play.Content.ReadAsStringAsync(Ct))
             .RootElement.GetProperty("clientUrl")
@@ -221,7 +214,7 @@ public sealed class PublicSiteTests : IAsyncDisposable
         await SignUpAsync("cool.user_");
         var id = (await MeAsync()).GetProperty("player").GetProperty("id").GetInt32();
 
-        (await _browser.PostAsync("/api/sign-out", null, Ct))
+        (await _browser.PostAsync("/api/public/sign-out", null, Ct))
             .StatusCode.Should()
             .Be(HttpStatusCode.NoContent);
         (await MeAsync()).GetProperty("player").ValueKind.Should().Be(JsonValueKind.Null);
@@ -249,7 +242,7 @@ public sealed class PublicSiteTests : IAsyncDisposable
     {
         await SignInWithDiscordAsync("cool");
         await SignUpAsync("cool.user_");
-        await _browser.PostAsync("/api/sign-out", null, Ct);
+        await _browser.PostAsync("/api/public/sign-out", null, Ct);
 
         // Someone else whose Discord name is the same is offered another.
         _discord.Users["twin"] = new("456", "cool.user_", null);
@@ -285,7 +278,7 @@ public sealed class PublicSiteTests : IAsyncDisposable
 
         (await MeAsync()).GetProperty("ban").GetProperty("reason").GetString().Should().Be("spam");
 
-        var play = await _browser.PostAsync("/api/play", null, Ct);
+        var play = await _browser.PostAsync("/api/public/play", null, Ct);
 
         play.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await play.Content.ReadAsStringAsync(Ct)).Should().Contain("spam");
@@ -301,7 +294,7 @@ public sealed class PublicSiteTests : IAsyncDisposable
 
         _policies.Register("votes", new RefuseFirst(r => asked = r));
 
-        var play = await _browser.PostAsync("/api/play", null, Ct);
+        var play = await _browser.PostAsync("/api/public/play", null, Ct);
 
         play.StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
@@ -334,7 +327,9 @@ public sealed class PublicSiteTests : IAsyncDisposable
         await SignInWithDiscordAsync("cool");
         (await SignUpAsync("cool.user_")).StatusCode.Should().Be(HttpStatusCode.OK);
 
-        (await _browser.PostAsync("/api/play", null, Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await _browser.PostAsync("/api/public/play", null, Ct))
+            .StatusCode.Should()
+            .Be(HttpStatusCode.OK);
 
         asked
             .Select(x => (x.Name, x.Source, x.RemoteAddress))
@@ -361,7 +356,7 @@ public sealed class PublicSiteTests : IAsyncDisposable
     {
         await _server.StartAsync(Ct);
 
-        (await _browser.PostAsync("/api/play", null, Ct))
+        (await _browser.PostAsync("/api/public/play", null, Ct))
             .StatusCode.Should()
             .Be(HttpStatusCode.Unauthorized);
     }
@@ -392,6 +387,30 @@ public sealed class PublicSiteTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task TheSitesRoutes_AreUnderApiPublic_AndNoTwoRoutesThereShareAnAddress()
+    {
+        await _server.StartAsync(Ct);
+
+        // Where the site's routes were while the public API had an address of its own.
+        (await _browser.GetAsync("/api/me", Ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await _browser.GetAsync("/api/public/me", Ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // The site's routes and the ones any site may read share /api/public: a new one of either
+        // kind must not take an address the other has.
+        var routes = ((Turbo.WebApi.WebApiHost)_server)
+            .Endpoints.SelectMany(x =>
+                (
+                    x.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.HttpMethodMetadata>()?.HttpMethods
+                    ?? ["ANY"]
+                ).Select(method => $"{method} {x.RoutePattern.RawText}")
+            )
+            .ToList();
+
+        routes.Should().Contain("GET /api/public/me").And.Contain("GET /api/public/users/{id}");
+        routes.Should().OnlyHaveUniqueItems();
+    }
+
+    [Fact]
     public async Task Version_NamesTheCommitTheServerWasBuiltFrom()
     {
         await _server.StartAsync(Ct);
@@ -399,7 +418,7 @@ public sealed class PublicSiteTests : IAsyncDisposable
         var built = typeof(WebConfig)
             .Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!
             .InformationalVersion;
-        var version = await _browser.GetFromJsonAsync<JsonElement>("/api/version", Ct);
+        var version = await _browser.GetFromJsonAsync<JsonElement>("/api/public/version", Ct);
 
         // Stamped like a deploy's build, 1.0.0+<the checkout's commit>, when built in a checkout.
         var plus = built.IndexOf('+');
@@ -419,7 +438,7 @@ public sealed class PublicSiteTests : IAsyncDisposable
 
         await hidden._server.StartAsync(Ct);
 
-        (await hidden._browser.GetAsync("/api/version", Ct))
+        (await hidden._browser.GetAsync("/api/public/version", Ct))
             .StatusCode.Should()
             .Be(HttpStatusCode.NotFound);
     }

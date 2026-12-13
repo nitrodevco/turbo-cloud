@@ -13,7 +13,7 @@ public sealed record DatabaseTablesResponse(DatabaseTableItem[] Tables);
 
 /// <summary>
 /// A backup built in the panel, kept to download until <see cref="KeptUntilUtc"/>:
-/// <c>GET /api/database/backups/{id}/file</c>.
+/// <c>GET /api/admin/database/backups/{id}/file</c>.
 /// </summary>
 public sealed record DatabaseBackupItem(
     Guid Id,

@@ -242,7 +242,7 @@ What the hotel takes from the followed release:
   bundle yet, a bundle whose library is gone) is not built from: the sync, the build after a
   download and Build now all leave the templates as they are and say so, because a published
   template is what players and the theme studio see. **Sync & publish** > **From Habbo** >
-  **Window templates** lists those libraries (`GET /api/gamedata/habbo/client/templates`), and
+  **Window templates** lists those libraries (`GET /api/admin/gamedata/habbo/client/templates`), and
   **Take them in** builds them as an asset job (`POST` the same address); they then go out with
   the next publish. The libraries the templates were built from are kept with their hashes in
   `.habbo-client/build.json`; a hotel whose build predates that sees every library with a bundle
@@ -406,7 +406,7 @@ Each lists how many, and up to `CheckSampleLimit` of them.
 
 ## Admin API
 
-Under `/api/assets`. Reading needs `admin.gamedata.view`; changing needs `gamedata.manage` as well.
+Under `/api/admin/assets`. Reading needs `admin.gamedata.view`; changing needs `gamedata.manage` as well.
 Kinds are `furniture`, `effect`, `pet`, `figure`, `template`, `room`, `furni-icon`, `catalog-icon`,
 `badge`, `catalog-image` and `sound`; protocols `folder`, `ftp`, `ftps`, `sftp`. Times are UTC.
 A refusal is the panel's usual `{ "message": "..." }` (`AdminResults.Error`) with 400, 404 or 409.

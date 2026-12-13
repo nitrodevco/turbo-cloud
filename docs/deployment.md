@@ -26,7 +26,7 @@ and restart a process will do.
 | The database | MySQL 8 or MariaDB 10.6+ | [Database](database.md) |
 | The admin panel | the `turbo-admin` repository, its own site | [Admin Panel](admin-panel.md) |
 | The public site | `turbo-web`, its own site | [Public Site](public-site.md) |
-| The client's files | the server's gamedata host, served under `/gamedata/` | [Gamedata](gamedata.md) |
+| The client's files | the server's web host, served under `/gamedata/` | [Gamedata](gamedata.md) |
 | The client | nitro-next, built to static files | [Client Development](https://github.com/nitrodevco/nitro-next/blob/main/docs/development.md) |
 
 ## Deploying With Ploi

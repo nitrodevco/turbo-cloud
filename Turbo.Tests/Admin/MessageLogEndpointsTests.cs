@@ -17,7 +17,7 @@ using Xunit;
 namespace Turbo.Tests.Admin;
 
 /// <summary>
-/// The panel's private messages (<c>/api/messages</c>): staff with <c>admin.messages.view</c> read
+/// The panel's private messages (<c>/api/admin/messages</c>): staff with <c>admin.messages.view</c> read
 /// one player's messages, sent and received, or the conversation between two, newest first and a
 /// page at a time; nobody else reads them.
 /// </summary>
@@ -63,12 +63,7 @@ public sealed class MessageLogEndpointsTests : IAsyncDisposable
             $"http://127.0.0.1:{_port}",
             _fakes,
             NullLoggerFactory.Instance,
-            new AdminConfig
-            {
-                Enabled = true,
-                Url = $"http://127.0.0.1:{_port}",
-                MessagesPageSize = 2,
-            }
+            new AdminConfig { Enabled = true, MessagesPageSize = 2 }
         );
     }
 
@@ -86,7 +81,7 @@ public sealed class MessageLogEndpointsTests : IAsyncDisposable
     {
         await _server.StartAsync(Ct);
 
-        var newest = await GetAsync("/api/messages?player=alice&with=Bob");
+        var newest = await GetAsync("/api/admin/messages?player=alice&with=Bob");
 
         Ids(newest).Should().Equal(5, 2);
         newest.GetProperty("total").GetInt32().Should().Be(3);
@@ -99,8 +94,8 @@ public sealed class MessageLogEndpointsTests : IAsyncDisposable
         icon.GetProperty("habbiconId").GetInt32().Should().Be(7);
         icon.GetProperty("delivered").GetBoolean().Should().BeFalse();
 
-        Ids(await GetAsync("/api/messages?player=alice&with=Bob&page=2")).Should().Equal(1);
-        Ids(await GetAsync("/api/messages?player=alice&with=Bob&sort=when&dir=asc"))
+        Ids(await GetAsync("/api/admin/messages?player=alice&with=Bob&page=2")).Should().Equal(1);
+        Ids(await GetAsync("/api/admin/messages?player=alice&with=Bob&sort=when&dir=asc"))
             .Should()
             .Equal(1, 2);
     }
@@ -110,9 +105,9 @@ public sealed class MessageLogEndpointsTests : IAsyncDisposable
     {
         await _server.StartAsync(Ct);
 
-        Ids(await GetAsync($"/api/messages?player={CAROL}")).Should().Equal(4, 3);
-        Ids(await GetAsync("/api/messages?player=bob&text=THRONE")).Should().Equal(3);
-        Ids(await GetAsync("/api/messages?player=nobody")).Should().BeEmpty();
+        Ids(await GetAsync($"/api/admin/messages?player={CAROL}")).Should().Equal(4, 3);
+        Ids(await GetAsync("/api/admin/messages?player=bob&text=THRONE")).Should().Equal(3);
+        Ids(await GetAsync("/api/admin/messages?player=nobody")).Should().BeEmpty();
     }
 
     [Fact]
@@ -121,8 +116,12 @@ public sealed class MessageLogEndpointsTests : IAsyncDisposable
         _holds = node => node != PermissionNodes.Admin.MESSAGES_VIEW;
         await _server.StartAsync(Ct);
 
-        (await SendAsync("/api/messages")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await GetAsync("/api/me")).GetProperty("canViewMessages").GetBoolean().Should().BeFalse();
+        (await SendAsync("/api/admin/messages")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await GetAsync("/api/admin/me"))
+            .GetProperty("canViewMessages")
+            .GetBoolean()
+            .Should()
+            .BeFalse();
     }
 
     private static int[] Ids(JsonElement page) =>

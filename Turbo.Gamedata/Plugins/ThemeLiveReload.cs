@@ -239,7 +239,7 @@ internal sealed class ThemeLiveReload(
                 new ThemeChanged(
                     look.Theme,
                     look.Revision,
-                    $"{root}{GamedataServer.THEME_LIVE_ROUTE}{look.Revision}"
+                    $"{root}{GamedataRoutes.THEME_LIVE_ROUTE}{look.Revision}"
                 ),
                 CancellationToken.None
             )

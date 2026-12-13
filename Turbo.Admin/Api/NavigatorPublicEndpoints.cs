@@ -18,7 +18,7 @@ using Turbo.Primitives.Rooms;
 namespace Turbo.Admin.Api;
 
 /// <summary>
-/// The navigator's Public tab (<c>/api/content/navigator/public</c>): its categories, each one
+/// The navigator's Public tab (<c>/api/admin/content/navigator/public</c>): its categories, each one
 /// block of Habbo's <c>official_view</c>, and the rooms in them in the order staff set. Seeing it
 /// is the content view; changing it needs <c>content.manage</c> and
 /// <c>navigator.public.manage</c>, and every change is in the command log. Players see a change

@@ -109,7 +109,7 @@ public sealed class AdminApiServerTests : IDisposable
             using var client = new HttpClient();
             using var request = new HttpRequestMessage(
                 HttpMethod.Get,
-                $"http://127.0.0.1:{port}/api/me"
+                $"http://127.0.0.1:{port}/api/admin/me"
             );
             using var gone = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
@@ -136,6 +136,77 @@ public sealed class AdminApiServerTests : IDisposable
             .Where(x => x.Level >= LogLevel.Warning || x.Exception is OperationCanceledException)
             .Should()
             .BeEmpty();
+    }
+
+    [Fact]
+    public async Task ThePanelsRoutes_AreUnderApiAdmin_AndAnswerThePanelsOriginOnly()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var port = ((IPEndPoint)_taken.LocalEndpoint).Port;
+
+        _taken.Stop(); // The port, free for the server.
+
+        var panel = new AdminConfig().PanelUrl;
+        var (server, _, _) = Build(
+            $"http://127.0.0.1:{port}",
+            new Fakes(),
+            NullLoggerFactory.Instance
+        );
+
+        await server.StartAsync(ct);
+
+        try
+        {
+            using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
+
+            async Task<(HttpStatusCode Status, string? Allowed)> AskAsync(
+                HttpMethod method,
+                string path,
+                string origin
+            )
+            {
+                using var request = new HttpRequestMessage(method, path);
+
+                request.Headers.Add("Origin", origin);
+
+                if (method == HttpMethod.Options)
+                {
+                    request.Headers.Add("Access-Control-Request-Method", "GET");
+                    request.Headers.Add("Access-Control-Request-Headers", "authorization");
+                }
+
+                using var response = await client.SendAsync(request, ct);
+
+                return (
+                    response.StatusCode,
+                    response.Headers.TryGetValues("Access-Control-Allow-Origin", out var values)
+                        ? values.Single()
+                        : null
+                );
+            }
+
+            // No session: refused, but as the panel's own route, which says so to the panel.
+            (await AskAsync(HttpMethod.Get, "/api/admin/me", panel))
+                .Should()
+                .Be((HttpStatusCode.Unauthorized, panel));
+            (await AskAsync(HttpMethod.Get, "/api/admin/me", "https://evil.example"))
+                .Allowed.Should()
+                .BeNull("the panel is the one origin a browser may call from");
+
+            // The browser's question before a call that carries the session.
+            (await AskAsync(HttpMethod.Options, "/api/admin/me", panel))
+                .Should()
+                .Be((HttpStatusCode.NoContent, panel));
+
+            // Where the panel's routes were while the admin API had an address of its own.
+            (await AskAsync(HttpMethod.Get, "/api/me", panel))
+                .Status.Should()
+                .Be(HttpStatusCode.NotFound);
+        }
+        finally
+        {
+            await server.StopAsync(ct);
+        }
     }
 
     /// <summary>
@@ -178,8 +249,8 @@ public sealed class AdminApiServerTests : IDisposable
 
     /// <summary>
     /// The server as the host builds it, over fakes of the hotel it reaches, and the services it
-    /// was built from (the live feed among them). <paramref name="options"/>, when given, is the
-    /// whole config, its address included. <paramref name="pluginRoutes"/> are the plugins' admin
+    /// was built from (the live feed among them), listening on <paramref name="url"/>.
+    /// <paramref name="options"/>, when given, is the whole config. <paramref name="pluginRoutes"/> are the plugins' admin
     /// endpoints and pages: none, unless given. <paramref name="configure"/> registers more, over
     /// the fakes.
     /// </summary>
@@ -196,7 +267,7 @@ public sealed class AdminApiServerTests : IDisposable
         Action<IServiceCollection>? configure = null
     )
     {
-        var config = Options.Create(options ?? new AdminConfig { Enabled = true, Url = url });
+        var config = Options.Create(options ?? new AdminConfig { Enabled = true });
         var services = new ServiceCollection();
 
         ResolveFromHasAsync(fakes);
@@ -347,20 +418,16 @@ public sealed class AdminApiServerTests : IDisposable
         services.AddSingleton<Turbo.Admin.ClientUpdates.ClientUpdateService>();
         configure?.Invoke(services);
 
-        // Internal to Turbo.Admin, as the host knows it.
-        var serverType = typeof(AdminConfig).Assembly.GetType("Turbo.Admin.Api.AdminApiServer")!;
-        var logger = Activator.CreateInstance(
-            typeof(CapturingLogger<>).MakeGenericType(serverType)
-        )!;
+        var logger = new CapturingLogger<Turbo.WebApi.WebApiHost>();
         var provider = services.BuildServiceProvider();
-        var server = (IHostedService)
-            Activator.CreateInstance(serverType, provider, config, hostLog, logger)!;
-
-        return (
-            server,
-            (ConcurrentQueue<LogEntry>)logger.GetType().GetProperty("Entries")!.GetValue(logger)!,
-            provider
+        IHostedService server = TestWebHost.Build(
+            url,
+            hostLog,
+            logger,
+            new Turbo.Admin.Api.AdminApiRoutes(provider, config)
         );
+
+        return (server, logger.Entries, provider);
     }
 }
 

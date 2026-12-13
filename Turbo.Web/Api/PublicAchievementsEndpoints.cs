@@ -4,7 +4,9 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
+using Turbo.Web.Api.Contracts;
 using Turbo.Web.Configuration;
+using Turbo.WebApi.Docs;
 
 namespace Turbo.Web.Api;
 
@@ -17,6 +19,8 @@ namespace Turbo.Web.Api;
 /// </summary>
 internal sealed class PublicAchievementsEndpoints(PublicApiReads reads, IOptions<WebConfig> config)
 {
+    private const string TAG = "Achievements";
+
     private PublicApiConfig Api => config.Value.PublicApi;
 
     public void Map(IEndpointRouteBuilder api)
@@ -24,9 +28,27 @@ internal sealed class PublicAchievementsEndpoints(PublicApiReads reads, IOptions
         if (!Api.Enabled)
             return;
 
-        api.MapGet("/public/achievements", All);
-        api.MapGet("/public/achievements/{id}", OfPlayerAsync);
-        api.MapGet("/public/badge/owners/{badgeCode}", BadgeOwnersAsync);
+        api.MapGet("/public/achievements", All)
+            .WithApiDoc(
+                new ApiDoc(TAG, "Every achievement and what each of its levels asks.")
+                {
+                    Response = typeof(PublicApiAchievementLevels[]),
+                }
+            );
+        api.MapGet("/public/achievements/{id}", OfPlayerAsync)
+            .WithApiDoc(
+                new ApiDoc(TAG, "A player's standing in each achievement, by the player's id.")
+                {
+                    Response = typeof(PublicApiPlayerAchievement[]),
+                }
+            );
+        api.MapGet("/public/badge/owners/{badgeCode}", BadgeOwnersAsync)
+            .WithApiDoc(
+                new ApiDoc(TAG, "How many players have a badge, and the hotel's texts for it.")
+                {
+                    Response = typeof(PublicApiBadgeOwners),
+                }
+            );
     }
 
     private IResult All(HttpContext http)

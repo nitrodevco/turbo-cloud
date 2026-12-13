@@ -85,7 +85,7 @@ section can be mended a setting at a time.
 
 If the panel's overrides couldn't be read as the server started (the database unreachable, a value
 that isn't JSON), the server runs without them, logs why, and the Settings page says so above the
-list (`startupError` in `GET /api/settings`) until it restarts and reads them.
+list (`startupError` in `GET /api/admin/settings`) until it restarts and reads them.
 
 **Lists and maps are taken whole.** A list set in the panel replaces the list in
 `appsettings.json`; it is not merged item by item. The binder fills a list on top of the items its
@@ -100,10 +100,10 @@ The Settings page is these calls, which a script can make too (authenticated as
 
 | Call | Body or query | Answers |
 | --- | --- | --- |
-| `GET /api/settings` | | `{ settings: [...], canManage, startupError }`: every setting with its value, default, where it comes from (`source`) and whether a change applies now (`live`) |
-| `PUT /api/settings` | `{ "path": "RareValues:RepriceRate", "value": "0.5" }` | The setting as saved. `value` is the JSON text of the value (`"0.5"`, `"true"`, `"\"text\""`, `"[\"a\"]"`). 400 with the reason when it is refused. |
-| `DELETE /api/settings` | `?path=RareValues:RepriceRate` | 204 put back to the file's or the default value, 404 when there was no override |
-| `GET /api/settings/history` | `?page=0` | Who changed what, newest first |
+| `GET /api/admin/settings` | | `{ settings: [...], canManage, startupError }`: every setting with its value, default, where it comes from (`source`) and whether a change applies now (`live`) |
+| `PUT /api/admin/settings` | `{ "path": "RareValues:RepriceRate", "value": "0.5" }` | The setting as saved. `value` is the JSON text of the value (`"0.5"`, `"true"`, `"\"text\""`, `"[\"a\"]"`). 400 with the reason when it is refused. |
+| `DELETE /api/admin/settings` | `?path=RareValues:RepriceRate` | 204 put back to the file's or the default value, 404 when there was no override |
+| `GET /api/admin/settings/history` | `?page=0` | Who changed what, newest first |
 
 A plugin's settings are under the section its `[PluginSettings("<Section>")]` names.
 

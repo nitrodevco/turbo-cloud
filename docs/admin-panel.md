@@ -69,13 +69,13 @@ It comes in two parts:
 
 | Part | Where | What it is |
 | --- | --- | --- |
-| Admin API | `Turbo.Admin`, in this repository | An HTTP API inside the Turbo server, beside the Orleans silo. It calls grains, the command runner and the session gateway directly. |
+| Admin API | `Turbo.Admin`, in this repository | An HTTP API inside the Turbo server, beside the Orleans silo: its routes are under `/api/admin` on the hotel's web host (`Turbo:WebApi`), which also serves the public API and the gamedata. It calls grains, the command runner and the session gateway directly. |
 | Panel | the `turbo-admin` repository, a submodule at `turbo-admin/` here | A React app (static files) that talks to the API. |
 
 ```
 browser ──https──▶ admin.example.com (nginx)
                       ├─ /        → turbo-admin's built files
-                      └─ /api/*   → Turbo admin API (127.0.0.1:8090)
+                      └─ /api/admin/* → Turbo's web host (127.0.0.1:8090), the admin API
                                        └─ grains, command runner, database
 ```
 
@@ -171,7 +171,8 @@ the tables you edit in place keep that order.
    }
    ```
 
-   The API listens on `http://127.0.0.1:8090`. `PanelUrl` defaults to `http://localhost:5173`,
+   Turbo's web host listens on `http://127.0.0.1:8090` (`Turbo:WebApi:Url`) and serves the admin
+   API under `/api/admin`. `PanelUrl` defaults to `http://localhost:5173`,
    where the panel's dev server runs.
 
 2. **Apply the migrations.** The admin panel adds the `admin_passkeys` table. Turbo migrates its
@@ -196,7 +197,8 @@ the tables you edit in place keep that order.
    yarn dev
    ```
 
-   The dev server proxies `/api` to `127.0.0.1:8090`, just like the deployed site does.
+   The dev server proxies `/api` to `127.0.0.1:8090`; the deployed site passes on `/api/admin`
+   only.
 
 5. **Open the setup link.** It points at `http://localhost:5173/setup#token=...`. Create your
    passkey; you are signed in. Passkeys work on `localhost` without HTTPS.
@@ -215,13 +217,15 @@ TURBO_ADMIN_ENABLED=true
 TURBO_ADMIN_PANEL_URL=https://admin.example.com
 ```
 
-Then deploy. The deploy applies the `admin_passkeys` migration, and Turbo starts the API on
-`127.0.0.1:8090`.
+Then deploy. The deploy applies the `admin_passkeys` migration, and Turbo serves the API under
+`/api/admin` on its web host, `127.0.0.1:8090`.
 
 - `TURBO_ADMIN_PANEL_URL` must be the panel's exact address. Passkeys are bound to its domain,
   setup links point to it, and the API accepts browser requests only from it.
-- Leave the API on loopback (`TURBO_ADMIN_URL`, default `http://127.0.0.1:8090`). Only the
-  panel's nginx should reach it. Don't open port 8090 in the firewall.
+- Leave the web host on loopback (`TURBO_WEBAPI_URL`, default `http://127.0.0.1:8090`), and
+  don't open port 8090 in the firewall. The same host serves the public API and the gamedata,
+  so which domain reaches what is decided by nginx: only the panel's site passes `/api/admin/`
+  on, and the public site passes `/api/public/` and `/api/plugins/` and never all of `/api/`.
 
 ### 2. The panel site
 
@@ -243,8 +247,9 @@ Then deploy. The deploy applies the `admin_passkeys` migration, and Turbo starts
    includes. Replace its `root` line and `location /` block with the contents of
    `turbo-admin/scripts/ploi/nginx.conf`, and set:
    - `root` to the site's `dist` folder, for example `/home/ploi/admin.example.com/dist`;
-   - the `/api/` `proxy_pass` to Turbo's API. Use `http://127.0.0.1:8090` when Turbo runs on the
-     same server; otherwise use its private address, and set `TURBO_ADMIN_URL` to listen there.
+   - the `/api/admin/` `proxy_pass` to Turbo's web host. Use `http://127.0.0.1:8090` when Turbo
+     runs on the same server; otherwise use its private address, and set `TURBO_WEBAPI_URL` to
+     listen there.
    - and leave its `client_max_body_size` and `proxy_request_buffering off` as they are. Turbo caps each
      request itself; a lower nginx limit refuses uploads and large saves first (a catalog picture,
      a hotel view pulled from Habbo), and the panel says "That is too large to send" or, before
@@ -337,7 +342,7 @@ A session lasts 12 hours. Signing out, a server restart, or losing `admin.panel`
 
 ## Calling the admin API
 
-Every route but sign-in takes the session a passkey sign-in gives: `POST /api/auth/passkey`
+Every route but sign-in takes the session a passkey sign-in gives: `POST /api/admin/auth/passkey`
 answers `{ sessionToken, expiresAtUtc, player }`, and each call sends
 `Authorization: Bearer <sessionToken>`. A call without it, or with an expired one, is a 401. The
 session is the staff member's, so a call may do what they hold and no more, and it ends as a
@@ -348,8 +353,8 @@ take the token from the browser's local storage (`turbo-admin-session`, its `sta
 and send it:
 
 ```bash
-curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8090/api/plugins/schedule
-curl -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json"   -d '{"path":"RareValues:RepriceRate","value":"0.5"}' http://127.0.0.1:8090/api/settings
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8090/api/admin/plugins/schedule
+curl -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json"   -d '{"path":"RareValues:RepriceRate","value":"0.5"}' http://127.0.0.1:8090/api/admin/settings
 ```
 
 A browser lets only a page at `PanelUrl` call it (CORS); curl and other scripts are not asked.
@@ -407,7 +412,7 @@ reason you type is shown to players and is flattened to one line.
 
 ### Restarting the server
 
-**Restart** is not a command: the panel calls `POST /api/server/restart` (`{ "minutes": 5,
+**Restart** is not a command: the panel calls `POST /api/admin/server/restart` (`{ "minutes": 5,
 "message": "..." }`; `DELETE` calls it off, `GET` says whether one is under way and whether you
 may). Players are warned as for a shutdown (the closing notice at each reminder, the reason as a
 broadcast), then sent home with `hotel.restarting` (a hotel text; "The hotel is restarting.
@@ -577,7 +582,7 @@ so; on: it stays the group's home room, whose rights are the group's). Furni, pe
 room keep their owners. Every request, given or not, is in the [command log](#command-log) as
 `room owner <room id> <player id>`.
 
-A room's **Furniture** tab lists every item standing in it (`GET /api/rooms/<id>/furniture`, read
+A room's **Furniture** tab lists every item standing in it (`GET /api/admin/rooms/<id>/furniture`, read
 from the database, so looking never loads the room): found by classname, name, owner or id, each
 opened to its owner, definition (linked to the library), server logic, position and data. Taking
 one out goes through the room grain (`StaffPickupItemAsync`) as a moderator picking it up in the
@@ -846,9 +851,9 @@ other page takes the deleted one's place. Their other offers go to the end of th
 pages under them go under it, and they are deleted. The page kept is shown in each catalogue one
 of them was, but a tab, which the Builders Club never shows. A page can't be merged into one under
 it. Before merging, the dialog lists what moves and each thing sold twice, with the price that
-stays and those that go. `GET /api/catalog/audit/duplicate-pages`,
-`POST /api/catalog/pages/{id}/merge/preview` (changes nothing) and
-`POST /api/catalog/pages/{id}/merge` (`{ pageIds, priorityPageId }`; the page kept when null).
+stays and those that go. `GET /api/admin/catalog/audit/duplicate-pages`,
+`POST /api/admin/catalog/pages/{id}/merge/preview` (changes nothing) and
+`POST /api/admin/catalog/pages/{id}/merge` (`{ pageIds, priorityPageId }`; the page kept when null).
 
 **Front page.** **Make a front page** adds a `frontpage4` tab named `front_page`, first among the
 tabs, set up as Habbo's: the shop banner header, icon 213 and the voucher box's line, and opens its
@@ -880,16 +885,16 @@ it to leave it out. Then:
 New offers cost what you set. Rares made new start on hidden pages, to be priced first. It is one
 step to undo, and nothing goes live until you publish.
 
-Behind these: `GET /api/catalog/history`, `POST /api/catalog/undo`, `/redo` and `/discard`;
-`GET` and `POST /api/catalog/backups` (a `name`), `POST /api/catalog/backups/{id}/rollback` and
-`DELETE /api/catalog/backups/{id}`; `POST /api/catalog/reset` (`removeLimited`);
-`GET /api/catalog/audit/unoffered` (`scope` = `missing` or `hidden`, `q`, `line`, `category`,
-`page`, `size`), `GET /api/catalog/audit/unoffered/ids` (the same less `page` and `size`: every
-id that matches) and `GET /api/catalog/audit/duplicates`; `POST /api/catalog/pages/{id}/furni`
-(definition ids, one price and `sortBy`: `kind`, `colour` or `kindColour`), `POST /api/catalog/pages/{id}/furni/preview` (the pages
-they would go on; changes nothing), `POST /api/catalog/pages/{id}/resort` (`sortBy`) and its
-`/preview`, and `POST /api/catalog/offers/delete`; `POST /api/catalog/frontpage`;
-and `POST /api/catalog/generate/preview` (changes nothing) and `POST /api/catalog/generate`.
+Behind these: `GET /api/admin/catalog/history`, `POST /api/admin/catalog/undo`, `/redo` and `/discard`;
+`GET` and `POST /api/admin/catalog/backups` (a `name`), `POST /api/admin/catalog/backups/{id}/rollback` and
+`DELETE /api/admin/catalog/backups/{id}`; `POST /api/admin/catalog/reset` (`removeLimited`);
+`GET /api/admin/catalog/audit/unoffered` (`scope` = `missing` or `hidden`, `q`, `line`, `category`,
+`page`, `size`), `GET /api/admin/catalog/audit/unoffered/ids` (the same less `page` and `size`: every
+id that matches) and `GET /api/admin/catalog/audit/duplicates`; `POST /api/admin/catalog/pages/{id}/furni`
+(definition ids, one price and `sortBy`: `kind`, `colour` or `kindColour`), `POST /api/admin/catalog/pages/{id}/furni/preview` (the pages
+they would go on; changes nothing), `POST /api/admin/catalog/pages/{id}/resort` (`sortBy`) and its
+`/preview`, and `POST /api/admin/catalog/offers/delete`; `POST /api/admin/catalog/frontpage`;
+and `POST /api/admin/catalog/generate/preview` (changes nothing) and `POST /api/admin/catalog/generate`.
 Reading needs `admin.catalog.view`; changing needs `catalog.manage` as well.
 
 **Hidden means hidden.** A hidden offer isn't on its page and can't be bought or raffled, even by
@@ -971,7 +976,7 @@ A `recolorable_furniture` page (Builders Club) has no buy button: builders place
 the Builders Club in the colour they pick from its palette, which the server applies on placing
 (the palettes are `Turbo:Rooms:RecolorablePaletteToFurni` and `RecolorablePalettes`). Its preview draws the picked offer's palette, warns while the page isn't
 in the Builders Club catalog, and names the offers whose furni takes no colour.
-`GET /api/catalog/recolorable-palettes?names=a,b` (`admin.catalog.view`) answers each named furni
+`GET /api/admin/catalog/recolorable-palettes?names=a,b` (`admin.catalog.view`) answers each named furni
 that is recolorable (by its logic or its `*_recolorable` class) with its colours as `RRGGBB`.
 
 ### Catalog pictures
@@ -984,23 +989,23 @@ PNG (at most 4 MB), named as typed or as its file, written into the folder as `<
 the client asks for; replace one; or delete one. An upload is also recorded in `asset_bundles`, so a
 publish sends it, and players see it once the assets are published. In a page's settings each
 picture is picked by typing, among the same list, drawn beside their names, or uploaded from there.
-`GET /api/catalog/images?q=&show=all|unused&page=&size=`
-and `GET /api/catalog/images/{name}/file` need `admin.catalog.view`; `POST /api/catalog/images`
-(a form with `file` and `name`) and `DELETE /api/catalog/images/{name}` need `catalog.manage`.
+`GET /api/admin/catalog/images?q=&show=all|unused&page=&size=`
+and `GET /api/admin/catalog/images/{name}/file` need `admin.catalog.view`; `POST /api/admin/catalog/images`
+(a form with `file` and `name`) and `DELETE /api/admin/catalog/images/{name}` need `catalog.manage`.
 
 Icons are the pictures beside the pages' names, the files in `images/catalog-icons`, each by the
 number a page stores for it (`icon_<n>.png`) and with the pages that show it; staff with
 `catalog.manage` upload a PNG under a number, replace one, or delete one no page shows.
-`GET /api/catalog/icons?q=&show=all|unused&page=&size=` (the media library's images,
-[media-library.md](media-library.md)) and `GET /api/catalog/icons/{number}/file` need
-`admin.catalog.view`; `POST /api/catalog/icons` (a form with `file` and `number`) and
-`DELETE /api/catalog/icons/{number}` (409 with the pages while one shows it) need `catalog.manage`.
+`GET /api/admin/catalog/icons?q=&show=all|unused&page=&size=` (the media library's images,
+[media-library.md](media-library.md)) and `GET /api/admin/catalog/icons/{number}/file` need
+`admin.catalog.view`; `POST /api/admin/catalog/icons` (a form with `file` and `number`) and
+`DELETE /api/admin/catalog/icons/{number}` (409 with the pages while one shows it) need `catalog.manage`.
 
 An import's plan names the headers and teasers its pages show that the hotel has no file of: the
 client shows nothing there until they are taken in. **Fetch from Habbo** takes just those in, as
 an asset job on the Assets page (409 while another runs), recorded as Habbo's as a sync records
 them; a picture staff uploaded is left alone. Players see them once the assets are published.
-`POST /api/catalog/images/habbo` (`{ names }`, as the pages give them) needs `catalog.manage`.
+`POST /api/admin/catalog/images/habbo` (`{ names }`, as the pages give them) needs `catalog.manage`.
 
 ### Page builders
 
@@ -1010,8 +1015,8 @@ page** - titled, with an icon, under any page and shown where you pick - made wi
 layout (the pet builder's page gets `pets2`, its pets their own pages under it). Page and offers
 are one step to undo. Sending `newPageTitle` (and `newPageIcon`) with the build does the same: the
 page in the address is then the one the new page goes under, and the answer's `pageId` is the new
-page. `POST /api/catalog/pages/{id}/build/preview` (`admin.catalog.view`) returns the plan and
-changes nothing; `POST /api/catalog/pages/{id}/build` (`catalog.manage`) works the plan out again
+page. `POST /api/admin/catalog/pages/{id}/build/preview` (`admin.catalog.view`) returns the plan and
+changes nothing; `POST /api/admin/catalog/pages/{id}/build` (`catalog.manage`) works the plan out again
 on the server and makes only the items whose keys are sent, each through the same checks as an
 edit by hand. An item that is refused is listed with why, and the rest go on. Each new offer gets
 the price, club level, gift and shown flags sent, and is bought in bulk where it can be.
@@ -1026,7 +1031,7 @@ the price, club level, gift and shown flags sent, and is bought in bulk where it
   hidden unless a display is sent.
 - **Colours** (`default_3x3_color_grouping`): a family, `<base>*1` on, in number order.
 - **Furni line** (`default_3x3`): a furni line, or the class names that start with a prefix (3
-  characters at least). `GET /api/catalog/builders/furni-lines` lists the lines.
+  characters at least). `GET /api/admin/catalog/builders/furni-lines` lists the lines.
 - **Pet customisation** (`petcustomization`): shampoos, parts and saddles, by the pet type their
   custom parameters start with, optionally one type.
 - **Effects** (`pixeleffects`): every effect with a name in the product data (`avatar_effect<n>`)
@@ -1105,7 +1110,7 @@ logins race with it.
 ### System accounts
 
 An account the hotel or a plugin acts as (a host, a bot that owns rooms) is a **system account**:
-staff with `admin.players.system` mark it on its page (`PUT /api/players/{id}/system-account`),
+staff with `admin.players.system` mark it on its page (`PUT /api/admin/players/{id}/system-account`),
 for a player whose every permission they hold, and every change is in the
 [command log](#command-log) as `player system <id> on|off`. A system account is left out of what
 players are shown of other players: the online count (the hotel view's concurrent users goal),
@@ -1278,7 +1283,7 @@ indexes keep in order. A player or room that is gone shows by its id.
 ## Sanctions log
 
 Staff with `admin.players.view` get a **Sanctions** page under Logs (`/logs/sanctions`): every ban
-and caution the hotel has given, newest first, from `player_sanctions` (`GET /api/sanctions`). Each
+and caution the hotel has given, newest first, from `player_sanctions` (`GET /api/admin/sanctions`). Each
 says on whom, why, who gave it (or the console), until when or for good, whether it was lifted and
 by whom, and whether it holds now. Narrow it to one player (exact name or id), to bans or cautions,
 and to those in force now or those that are over. A player's overview links to theirs. A mute and a
@@ -1483,7 +1488,7 @@ The **Content** page is the game's content, each change made at once and on reco
   the navigator's categories and drops the listings kept under a renamed or removed category, so
   players see it the next time they open the navigator. A category rooms are in, or an event
   category events are in, can't be removed. Staff picks stay on each room's page.
-- **Public rooms** (`/api/content/navigator/public`): the navigator's Public tab. As on Habbo
+- **Public rooms** (`/api/admin/content/navigator/public`): the navigator's Public tab. As on Habbo
   (official client capture 2026-10-13 .. 10-18), the tab is a list of categories, each one block
   (`official_<id>`) titled by its name, with its own "opens closed" and list or thumbnails, and
   the rooms staff put in it in the order they set, doorbell and invisible rooms included. A room
@@ -1506,7 +1511,7 @@ The **Content** page is the game's content, each change made at once and on reco
   (`hotel.Navigator.Public`, `docs/hotel-api.md`) shows "from plugin X" and stays editable; its
   changes are in the command log with source `plugin`. A plugin may order a category's rooms its
   own way with an `IPublicRoomOrder` policy (`docs/plugin-policies.md`).
-- **Room models** (`/api/content/room-models`; in the panel a tab of the Rooms page, not of
+- **Room models** (`/api/admin/content/room-models`; in the panel a tab of the Rooms page, not of
   Content): the floor plans rooms are built on, the `room_models` table. The list shows the hotel's models (the ones players pick from when they
   create a room), each with its size, its door, how many rooms are built on it and, for one the
   hotel leaves out because it does not read, why; **Rooms' own** lists the floor plans rooms drew
@@ -1537,7 +1542,7 @@ The **Content** page is the game's content, each change made at once and on reco
   `content.manage`, and every delete, refused ones too, is in the command log as `group delete
   <id>`. A group with a forum shows it (threads, messages, the last post) and who may read it, post,
   start threads and moderate; the settings are saved through the forum (`PUT
-  /api/content/groups/<id>/forum`) under its settings window's own rules (posting allows no more
+  /api/admin/content/groups/<id>/forum`) under its settings window's own rules (posting allows no more
   than reading, starting threads no more than posting, moderating starts at admins), which takes
   `moderation.tool` as it does in the game. A group without one says its owner opens one by buying
   a forum terminal. The deletion setting and the member cap are left out on purpose: in the client
@@ -1550,7 +1555,7 @@ The **Content** page is the game's content, each change made at once and on reco
   body the info stand names, the rarity breeding weighs, whether the catalogue sells it), the
   lines it says (and the ones every type without lines of its own says), and its bundle. A type
   with palettes or lines and no bundle is listed over the bundles. The routes are still
-  `/api/content/pets`, so seeing them takes `admin.content.view` and changing them
+  `/api/admin/content/pets`, so seeing them takes `admin.content.view` and changing them
   `content.manage`; staff with the library alone see the bundle only. A change reloads the pet
   providers, so pets in rooms use it at once.
 - **Bots**: found by name, owner, bot or room id. A bot standing in a room is set as its owner's
@@ -1616,11 +1621,11 @@ loads from `asset.bundles.templates`. The looks come in from Habbo's client - th
 from: `chatstyles_xml`, each style's `style_<assetId>_regpoints` and bitmaps, and the library's own
 bitmaps (its tray and scrollbar) - or from a bundle file, and both are taken in on **Sync &
 publish**, under **From Habbo** > **Chat styles**, not on Chat bubbles. That category counts what
-taking in the client's styles would do (`GET /api/content/chat-styles/import-client`, which writes
+taking in the client's styles would do (`GET /api/admin/content/chat-styles/import-client`, which writes
 nothing): the styles the hotel lacks, those whose look differs, and those changed here that Habbo
 has drawn anew since, each listed with what of its look differs; **Take in** takes them, and **Take
 in a bundle file** takes another hotel's (or one built elsewhere), and **Reset to Habbo's**
-(`POST /api/content/chat-styles/reset-client`) puts every style the client has back to the
+(`POST /api/admin/content/chat-styles/reset-client`) puts every style the client has back to the
 client's own - its look, the hotel's changes replaced, and who may speak with it - leaving the
 styles the hotel added itself. Each style taken in is given its
 look, and one the hotel lacks is added, but who may speak with a style the hotel has stays as the
@@ -1820,8 +1825,8 @@ last seconds) is not in it, as it would not be in `mysqldump`'s. For a backup of
 before an upgrade, your host's database backups or `mysqldump` work as well and need no panel.
 
 Every backup built (with its tables), downloaded or deleted is in the command log as `database`,
-from the panel. The routes are `GET /api/database/tables`, `GET` and `POST /api/database/backups`
-(`tables`), `GET /api/database/backups/{id}/file` and `DELETE /api/database/backups/{id}`.
+from the panel. The routes are `GET /api/admin/database/tables`, `GET` and `POST /api/admin/database/backups`
+(`tables`), `GET /api/admin/database/backups/{id}/file` and `DELETE /api/admin/database/backups/{id}`.
 
 ## Commands
 
@@ -1838,7 +1843,6 @@ them.
 | Setting | Default | Ploi `.env` | Meaning |
 | --- | --- | --- | --- |
 | `Enabled` | `false` | `TURBO_ADMIN_ENABLED` | Turns the API on. |
-| `Url` | `http://127.0.0.1:8090` | `TURBO_ADMIN_URL` | Where the API listens. Keep it on loopback behind nginx. |
 | `PanelUrl` | `http://localhost:5173` | `TURBO_ADMIN_PANEL_URL` | The panel's address: passkey domain, setup links, allowed browser origin. |
 | `PasskeyRpId` | the `PanelUrl` host | `TURBO_ADMIN_PASSKEY_RP_ID` | Binds passkeys to a parent domain (`example.com`) instead. Every subdomain could then ask for them; leave it empty unless you need that. |
 | `SetupLinkHours` | `24` | | How long a setup link works. |
@@ -1857,7 +1861,7 @@ them.
 | `RoomVisitsPageSize` | `100` | | Visits per page on the Room visits page. |
 | `SanctionsPageSize` | `50` | | Bans and cautions per page on the Sanctions page. |
 | `ReportsPageSize` | `50` | | Reports per page on the Reports page. |
-| `JobWaitSeconds` | `3` | | How long a request for long work (a catalog reset, rollback, import, generate or publish) waits before it answers `202` and the panel asks after it at `GET /api/jobs/{id}`. Keep it well under the proxy's timeout. |
+| `JobWaitSeconds` | `3` | | How long a request for long work (a catalog reset, rollback, import, generate or publish) waits before it answers `202` and the panel asks after it at `GET /api/admin/jobs/{id}`. Keep it well under the proxy's timeout. |
 | `JobKeepMinutes` | `30` | | How long a finished job's answer is kept for whoever started it. |
 | `DatabaseBackupDirectory` | the system's temporary folder, `turbo-backups` | | Where the Database page writes a backup before it is downloaded. A relative path is under the server's own folder. Point it at a disk with room for the tables you back up. |
 | `DatabaseBackupKeepMinutes` | `60` | | How long a backup is kept on the server to download, then deleted. |
@@ -1878,13 +1882,16 @@ them.
 | `LiveBatchMs` | `1000` | | How long the live stream gathers changes before sending them. |
 | `LiveHeartbeatSeconds` | `25` | | How often a quiet live stream sends a keep-alive and checks the session. Keep it under your proxy's read timeout (nginx 60s, Cloudflare 100s). |
 
-The panel itself has one build setting, `VITE_API_URL`. Leave it unset, so the panel calls `/api`
-on its own address. Set it only if the API is on a different origin; `PanelUrl` must then still
-be the panel's address.
+Where the API listens is the web host's setting, `Turbo:WebApi:Url` (`TURBO_WEBAPI_URL`, default
+`http://127.0.0.1:8090`), shared with the public API and the gamedata.
+
+The panel itself has one build setting, `VITE_API_URL`. Leave it unset, so the panel calls
+`/api/admin` on its own address. Set it only if Turbo's web host is on a different origin (the
+panel adds `/api/admin` itself); `PanelUrl` must then still be the panel's address.
 
 ## Live updates
 
-The panel keeps one stream open to the API (`/api/live`, server-sent events) and fetches a page's
+The panel keeps one stream open to the API (`/api/admin/live`, server-sent events) and fetches a page's
 data again when the hotel says it changed, instead of asking every few seconds:
 
 | What happens in the hotel | What the panel fetches again |
@@ -1908,25 +1915,25 @@ seconds and reconnects on its own. When it is back, it fetches what is on screen
 A stream is checked at every keep-alive (`LiveHeartbeatSeconds`): signing out, the session
 expiring or losing `admin.panel` ends it.
 
-The stream turns nginx's buffering off itself (`X-Accel-Buffering: no`), so the `/api/` block
-needs nothing extra. Its keep-alive comes well inside nginx's 60-second `proxy_read_timeout` and
+The stream turns nginx's buffering off itself (`X-Accel-Buffering: no`), so the `/api/admin/`
+block needs nothing extra. Its keep-alive comes well inside nginx's 60-second `proxy_read_timeout` and
 Cloudflare's 100-second limit. The hotel runs as one server today; the stream only hears about
 players connected to the server the panel talks to.
 
 ## Songs
 
 The trax songs that song disks play (see [sound.md](sound.md)) are the hotel's own data: there is
-no stock list, so a hotel adds the songs it sells. The API is under `/api/songs`. Reading needs
+no stock list, so a hotel adds the songs it sells. The API is under `/api/admin/songs`. Reading needs
 `admin.catalog.view`; adding, changing and removing need `catalog.manage` as well, since songs are
 what the catalog's song disk offers sell.
 
 | Request | Answer |
 | --- | --- |
-| `GET /api/songs` | `{ "songs": [ { "id", "name", "author", "length", "official", "discs", "code" } ] }`, by id |
-| `GET /api/songs/{id}` | one song, the same fields and `"track"`; 404 when there is none |
-| `POST /api/songs` | adds a song from `{ "name", "author", "track", "length", "official", "code" }`; answers it as `GET /api/songs/{id}` does |
-| `PUT /api/songs/{id}` | replaces a song's fields with the same body; 404 when there is none |
-| `DELETE /api/songs/{id}` | 204; refused (400) while any disk carries the song |
+| `GET /api/admin/songs` | `{ "songs": [ { "id", "name", "author", "length", "official", "discs", "code" } ] }`, by id |
+| `GET /api/admin/songs/{id}` | one song, the same fields and `"track"`; 404 when there is none |
+| `POST /api/admin/songs` | adds a song from `{ "name", "author", "track", "length", "official", "code" }`; answers it as `GET /api/admin/songs/{id}` does |
+| `PUT /api/admin/songs/{id}` | replaces a song's fields with the same body; 404 when there is none |
+| `DELETE /api/admin/songs/{id}` | 204; refused (400) while any disk carries the song |
 
 - `length` is in seconds. The client is sent milliseconds, and a jukebox moves on to its next
   disk when a song's length is up, so it has to match the track.
@@ -1951,17 +1958,17 @@ credits, another currency, furniture and a badge, in any mix. A player redeems a
 **Uses in all** limits how many players may, and it is never exceeded, even with two silos redeeming
 at the same moment. **Make many** makes a batch that gives the same, each with its own random code
 after a prefix, and lists the codes to copy or download. Opening a voucher shows who redeemed it.
-The API is under `/api/vouchers`. Reading needs `admin.catalog.view`; adding, changing and removing
+The API is under `/api/admin/vouchers`. Reading needs `admin.catalog.view`; adding, changing and removing
 need `catalog.manage` as well.
 
 | Request | Answer |
 | --- | --- |
-| `GET /api/vouchers?q=&page=` | `{ "vouchers": [ { "voucher", "furnitureName" } ], "total", "pageSize", "canManage" }`, newest first; `q` matches the code or note |
-| `POST /api/vouchers` | adds a voucher from `{ "code", "credits", "currencyTypeId", "currencyAmount", "furnitureDefinitionId", "furnitureQuantity", "badgeCode", "maxUses", "expiresAt", "enabled", "note" }` |
-| `PUT /api/vouchers/{id}` | replaces a voucher's fields with the same body |
-| `POST /api/vouchers/generate` | `{ "count", "prefix", "voucher" }` makes `count` vouchers; answers `{ "vouchers" }` |
-| `DELETE /api/vouchers/{id}` | 204, and its redemptions go with it; 404 when there is none |
-| `GET /api/vouchers/{id}/redemptions` | `{ "redemptions": [ { "playerId", "playerName", "redeemedAt" } ] }`, newest first |
+| `GET /api/admin/vouchers?q=&page=` | `{ "vouchers": [ { "voucher", "furnitureName" } ], "total", "pageSize", "canManage" }`, newest first; `q` matches the code or note |
+| `POST /api/admin/vouchers` | adds a voucher from `{ "code", "credits", "currencyTypeId", "currencyAmount", "furnitureDefinitionId", "furnitureQuantity", "badgeCode", "maxUses", "expiresAt", "enabled", "note" }` |
+| `PUT /api/admin/vouchers/{id}` | replaces a voucher's fields with the same body |
+| `POST /api/admin/vouchers/generate` | `{ "count", "prefix", "voucher" }` makes `count` vouchers; answers `{ "vouchers" }` |
+| `DELETE /api/admin/vouchers/{id}` | 204, and its redemptions go with it; 404 when there is none |
+| `GET /api/admin/vouchers/{id}/redemptions` | `{ "redemptions": [ { "playerId", "playerName", "redeemedAt" } ] }`, newest first |
 
 - Codes are letters, digits, `-` and `_`, kept in capitals. Players can type one in any case and
   with spaces. Generated codes never hold I, L, O or W (nor 0 and 1), as the client's voucher box
@@ -2005,7 +2012,7 @@ need `catalog.manage` as well.
 | --- | --- |
 | Opening `/login` (or any page but `/`) directly gives a 404 | Ploi's own `location /` block is still in the site's nginx config, or `nginx -t` fails and nginx is running the old config. See step 5 of the Ploi setup. Behind Cloudflare, a 404 cached from earlier: purge it ([cloudflare.md](cloudflare.md)). |
 | The panel can still be reached at the server's own address | The site doesn't include the Cloudflare-only rule, or the reload failed. See [cloudflare.md](cloudflare.md). |
-| "Cannot reach the admin API" | The API is off or unreachable. Check `TURBO_ADMIN_ENABLED=true`, that Turbo is running, and the nginx `/api/` `proxy_pass` address. If Turbo's log says **"Admin API could not listen on ..."**, something else holds that port: the hotel kept running without the panel. Free the port or change `TURBO_ADMIN_URL`, then restart Turbo. |
+| "Cannot reach the admin API" | The API is off or unreachable. Check `TURBO_ADMIN_ENABLED=true`, that Turbo is running, and the nginx `/api/admin/` `proxy_pass` address. If Turbo's log says **"Web host could not listen on ..."**, something else holds that port: the hotel kept running without the panel. Free the port or change `TURBO_WEBAPI_URL`, then restart Turbo. |
 | The passkey prompt fails with a security or domain error | The panel is opened at an address other than `TURBO_ADMIN_PANEL_URL`, or without HTTPS. Use the exact panel address, over HTTPS (or `localhost`). |
 | "You do not have access to the admin panel" | The passkey works, but the player lacks `admin.panel`. Grant it. |
 | "That setup link has expired or was already used" | Links work once, for 24 hours, and a restart voids them. Make a new one. |

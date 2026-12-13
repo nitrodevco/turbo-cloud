@@ -17,7 +17,7 @@ using Turbo.Primitives.Players.Permissions;
 namespace Turbo.Admin.Api;
 
 /// <summary>
-/// Where the hotel's asset bundles are published (<c>/api/assets/targets</c>): a folder on this
+/// Where the hotel's asset bundles are published (<c>/api/admin/assets/targets</c>): a folder on this
 /// server, or an FTP, FTPS or SFTP server, each optionally purging its Cloudflare zone after a publish. Staff with <c>admin.gamedata.view</c> see the targets,
 /// their history and what each has pending; adding, changing, testing, comparing with what a target holds (read
 /// through it with its stored credentials) and publishing need <c>gamedata.manage</c> as well.

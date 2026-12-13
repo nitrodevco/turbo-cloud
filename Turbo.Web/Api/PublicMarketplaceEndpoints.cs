@@ -15,6 +15,7 @@ using Turbo.Primitives.Catalog.Marketplace;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Web.Api.Contracts;
 using Turbo.Web.Configuration;
+using Turbo.WebApi.Docs;
 
 namespace Turbo.Web.Api;
 
@@ -30,6 +31,8 @@ internal sealed class PublicMarketplaceEndpoints(
     IOptions<WebConfig> config
 )
 {
+    private const string TAG = "Marketplace";
+
     private const string BATCH = "/public/marketplace/stats/batch";
 
     private PublicApiConfig Api => config.Value.PublicApi;
@@ -39,7 +42,17 @@ internal sealed class PublicMarketplaceEndpoints(
         if (!Api.Enabled)
             return;
 
-        api.MapPost(BATCH, BatchAsync);
+        api.MapPost(BATCH, BatchAsync)
+            .WithApiDoc(
+                new ApiDoc(TAG, "The marketplace's figures for the furni a call names.")
+                {
+                    Response = typeof(PublicApiMarketplaceStats),
+                    Description =
+                        "The body is {\"roomItems\":[{\"item\":\"<furni name>\"}],\"wallItems\":[...]}; "
+                        + "either list may be left out. A call that names more furni than the hotel "
+                        + "allows in one batch is answered 400.",
+                }
+            );
         // A browser asks before a JSON POST from another site (a CORS preflight).
         api.MapMethods(BATCH, [HttpMethods.Options], Preflight);
     }

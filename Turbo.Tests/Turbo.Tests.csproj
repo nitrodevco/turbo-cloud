@@ -80,6 +80,7 @@
     <ProjectReference Include="..\Turbo.Commands\Turbo.Commands.csproj" />
     <ProjectReference Include="..\Turbo.Assets\Turbo.Assets.csproj" />
     <ProjectReference Include="..\Turbo.Gamedata\Turbo.Gamedata.csproj" />
+    <ProjectReference Include="..\Turbo.WebApi\Turbo.WebApi.csproj" />
     <ProjectReference Include="..\Turbo.Operations\Turbo.Operations.csproj" />
     <!-- The fake hotel, whose contract tests run beside the host's. -->
     <ProjectReference Include="..\Turbo.Testing\Turbo.Testing.csproj" />

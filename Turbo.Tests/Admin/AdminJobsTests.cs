@@ -56,19 +56,14 @@ public sealed class AdminJobsTests : IAsyncDisposable
             $"http://127.0.0.1:{_port}",
             _fakes,
             NullLoggerFactory.Instance,
-            new AdminConfig
-            {
-                Enabled = true,
-                Url = $"http://127.0.0.1:{_port}",
-                JobWaitSeconds = waitSeconds,
-            }
+            new AdminConfig { Enabled = true, JobWaitSeconds = waitSeconds }
         );
         await _server.StartAsync(Ct);
     }
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path)
     {
-        var request = new HttpRequestMessage(method, $"http://127.0.0.1:{_port}/api{path}");
+        var request = new HttpRequestMessage(method, $"http://127.0.0.1:{_port}/api/admin{path}");
 
         if (method == HttpMethod.Post)
             request.Content = JsonContent.Create(new { removeLimited = false });

@@ -42,11 +42,11 @@ environment variables (`Turbo__Gamedata__Enabled=true`, ...):
 {
   "Turbo": {
     "Plugin": { "DevPluginPaths": [ "<this folder>/dist/skills" ] },
-    "Gamedata": { "Enabled": true, "PublicUrl": "http://127.0.0.1:8094" },
+    "Gamedata": { "Enabled": true, "PublicUrl": "http://127.0.0.1:8090" },
     "Web": {
       "Enabled": true,
       "ClientUrl": "http://localhost:5173/?sso={ticket}",
-      "PluginRoutes": { "PublicUrl": "http://127.0.0.1:8092" }
+      "PluginRoutes": { "PublicUrl": "http://127.0.0.1:8090" }
     },
     "Admin": { "Enabled": true, "PanelUrl": "http://localhost:5174" },
     "Owner": { "Name": "<your player name>" }
@@ -63,7 +63,7 @@ environment variables (`Turbo__Gamedata__Enabled=true`, ...):
 | `Owner:Name` | Your player becomes the hotel's owner: the `admin` group, and at the next start a setup link for your panel passkey in the server log (turbo-cloud `docs/admin-panel.md`, "The first admin"). |
 
 The client (nitro-next) loads a module from another origin only when its configuration names it:
-`"client.modules.hosts": [ "127.0.0.1:8094" ]` beside its `socket.url` (nitro-next
+`"client.modules.hosts": [ "127.0.0.1:8090" ]` beside its `socket.url` (nitro-next
 `docs/client-modules.md`). The admin API takes `Authorization: Bearer <session token>`, the token
 a panel sign-in gives (turbo-cloud `docs/admin-panel.md`, "Calling the admin API").
 

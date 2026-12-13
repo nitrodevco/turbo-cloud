@@ -1,59 +1,50 @@
 using System;
-using System.IO;
-using System.Threading;
 using System.Threading.RateLimiting;
-using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Orleans;
 using Turbo.Admin.Configuration;
+using Turbo.WebApi;
 
 namespace Turbo.Admin.Api;
 
 /// <summary>
-/// The admin panel's HTTP API, hosted beside the silo the way the game sockets are
-/// (<c>NetworkManager</c>): its own small web host, whose handlers are built from the silo's
-/// service provider. So an endpoint reaches grains, the command runner and the session gateway
-/// in process, as the game does, rather than through an Orleans client from outside.
+/// The admin panel's routes on the hotel's web host, all under <c>/api/admin</c>. Their handlers
+/// are built from the silo's service provider, so an endpoint reaches grains, the command runner
+/// and the session gateway in process, as the game does, rather than through an Orleans client
+/// from outside. The panel's address (<see cref="AdminConfig.PanelUrl"/>) is the one origin a
+/// browser may call them from.
 /// </summary>
-internal sealed class AdminApiServer(
-    IServiceProvider services,
-    IOptions<AdminConfig> config,
-    ILoggerFactory loggerFactory,
-    ILogger<AdminApiServer> logger
-) : IHostedService, IAsyncDisposable
+internal sealed class AdminApiRoutes(IServiceProvider services, IOptions<AdminConfig> config)
+    : IWebApiRoutes
 {
-    private WebApplication? _app;
+    private const string PREFIX = "/api/admin";
+    private const string CORS_POLICY = "admin";
 
-    public async Task StartAsync(CancellationToken ct)
+    public string Name => "admin API";
+
+    public bool Enabled => config.Value.Enabled;
+
+    public bool Documented => false;
+
+    public void AddServices(IServiceCollection web)
     {
         var options = config.Value;
 
-        if (!options.Enabled)
-            return;
-
-        var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
-
-        builder.WebHost.UseKestrelCore().UseUrls(options.Url);
-        builder.Services.AddRoutingCore();
-        builder.Services.AddCors(cors =>
-            cors.AddDefaultPolicy(policy =>
+        web.AddCors(cors =>
+            cors.AddPolicy(CORS_POLICY, policy =>
                 policy
                     .WithOrigins(options.PanelUrl.TrimEnd('/'))
                     .WithHeaders("Authorization", "Content-Type")
                     .WithMethods("GET", "POST", "PUT", "DELETE")
             )
         );
-        // Signing in is open to anyone, so each address gets a few tries a minute.
-        builder.Services.AddRateLimiter(limiter =>
+        web.AddRateLimiter(limiter =>
         {
-            limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            // Signing in is open to anyone, so each address gets a few tries a minute.
             limiter.AddPolicy(AdminResults.SIGN_IN_POLICY, http =>
                 RateLimitPartition.GetFixedWindowLimiter(
                     http.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
@@ -80,26 +71,13 @@ internal sealed class AdminApiServer(
                 )
             );
         });
-        // The web host logs through the hotel's own loggers, not a second set.
-        builder.Services.AddSingleton(loggerFactory);
-        builder.Services.AddSingleton(typeof(ILogger<>), typeof(Logger<>));
+    }
 
-        var app = builder.Build();
-
-        // Behind the panel's reverse proxy every request comes from loopback; the proxy's
-        // X-Forwarded-For gives the real address, and only a loopback proxy is believed.
-        app.UseForwardedHeaders(
-            new ForwardedHeadersOptions
-            {
-                ForwardedHeaders =
-                    ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
-            }
-        );
-        app.UseCors();
-        app.UseRateLimiter();
-        app.Use(HandleFailureAsync);
-
-        var secured = app.MapGroup("/api")
+    public void Map(IEndpointRouteBuilder root)
+    {
+        // Everything of the panel's, a session behind it or not, answers the panel's origin only.
+        var open = root.MapGroup(PREFIX).RequireCors(CORS_POLICY);
+        var secured = open.MapGroup(string.Empty)
             .AddEndpointFilter(new AdminSessionFilter(services.GetRequiredService<IGrainFactory>()))
             .WithMetadata(new AdminSessionRequired());
 
@@ -108,7 +86,7 @@ internal sealed class AdminApiServer(
         ActivatorUtilities.CreateInstance<AuthEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<PreviewEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<JobEndpoints>(services).Map(secured);
-        ActivatorUtilities.CreateInstance<SignInEndpoints>(services, passkeys).Map(app);
+        ActivatorUtilities.CreateInstance<SignInEndpoints>(services, passkeys).Map(open);
         ActivatorUtilities.CreateInstance<AccountEndpoints>(services, passkeys).Map(secured);
         ActivatorUtilities.CreateInstance<StaffEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<RoomEndpoints>(services).Map(secured);
@@ -152,7 +130,7 @@ internal sealed class AdminApiServer(
         ActivatorUtilities.CreateInstance<RewardTrackEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<CampaignCalendarEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<SettingsEndpoints>(services).Map(secured);
-        ActivatorUtilities.CreateInstance<ClientUpdateEndpoints>(services).Map(secured, app);
+        ActivatorUtilities.CreateInstance<ClientUpdateEndpoints>(services).Map(secured, open);
         ActivatorUtilities.CreateInstance<SongEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<ClientAssetEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<ClientWindowEndpoints>(services).Map(secured);
@@ -165,73 +143,5 @@ internal sealed class AdminApiServer(
         ActivatorUtilities.CreateInstance<PluginScheduleEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<PluginAiEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<PluginAdminEndpoints>(services).Map(secured);
-
-        // The panel is a convenience: an address it cannot have (the port taken, or not this
-        // machine's) leaves the hotel running without it rather than taking the hotel down.
-        try
-        {
-            await app.StartAsync(ct).ConfigureAwait(false);
-        }
-        catch (IOException ex)
-        {
-            logger.LogError(
-                ex,
-                "Admin API could not listen on {Url}, so the admin panel is unavailable; the hotel runs on without it. Free the port or set Turbo:Admin:Url, then restart.",
-                options.Url
-            );
-
-            await app.DisposeAsync().ConfigureAwait(false);
-
-            return;
-        }
-
-        _app = app;
-
-        logger.LogInformation(
-            "Admin API listening on {Url} for the panel at {PanelUrl}",
-            options.Url,
-            options.PanelUrl
-        );
-    }
-
-    public async Task StopAsync(CancellationToken ct)
-    {
-        if (_app is { } app)
-            await app.StopAsync(ct).ConfigureAwait(false);
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_app is { } app)
-            await app.DisposeAsync().ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// A failure is logged here with the request, and the panel gets a bare 500: the exception
-    /// can name tables, grains and players, and the browser is no place for it.
-    /// </summary>
-    private async Task HandleFailureAsync(HttpContext http, RequestDelegate next)
-    {
-        try
-        {
-            await next(http).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested)
-        {
-            // The browser went away (a page change, a refresh, a query it no longer needs): the
-            // grain calls gave up with it. Nobody is waiting for an answer, and nothing failed.
-        }
-        catch (Exception ex)
-            when (!http.Response.HasStarted && !http.RequestAborted.IsCancellationRequested)
-        {
-            logger.LogError(
-                ex,
-                "Admin API request {Method} {Path} failed",
-                http.Request.Method,
-                http.Request.Path
-            );
-
-            http.Response.StatusCode = StatusCodes.Status500InternalServerError;
-        }
     }
 }

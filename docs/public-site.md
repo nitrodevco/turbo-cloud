@@ -24,15 +24,16 @@ from the admin panel. People:
 It has two parts:
 
 - **`turbo-web`**, a React app built to static files;
-- **the public site API** inside the Turbo server (`Turbo:Web`). This is a small web host of its
-  own, on its own address (`127.0.0.1:8092` by default), apart from the admin API. The public
-  domain can reach nothing of the panel.
+- **the public API** inside the Turbo server (`Turbo:Web`). Its routes are under `/api/public`
+  on the hotel's web host (`Turbo:WebApi`, `127.0.0.1:8090` by default), which also serves the
+  admin API under `/api/admin`. The public domain's nginx passes on `/api/public/` and
+  `/api/plugins/` only, so it can reach nothing of the panel.
 
 ## How it works
 
-- **Signing in.** `/api/auth/discord` sends the browser to Discord. The request asks for the
+- **Signing in.** `/api/public/auth/discord` sends the browser to Discord. The request asks for the
   `identify` scope only (id and username, no email). A random state goes along and is also kept
-  in a cookie. Discord sends the person back to `/api/auth/discord/callback`, where the server
+  in a cookie. Discord sends the person back to `/api/public/auth/discord/callback`, where the server
   checks that the two match, so no other site can finish a sign-in in someone's browser.
   - **Discord account already linked to a player:** they are signed in.
   - **Otherwise:** they go to `/welcome` to choose a name. They have `SignUpMinutes` to do it.
@@ -64,7 +65,7 @@ taken, a number is added to it, and `Player` is the last resort. People can alwa
 2. **Make a Discord application** at <https://discord.com/developers/applications>. Under
    **OAuth2**:
    - copy the **Client ID** and reset the **Client Secret**;
-   - add the redirect `http://localhost:5175/api/auth/discord/callback`.
+   - add the redirect `http://localhost:5175/api/public/auth/discord/callback`.
 3. **Configure Turbo** in `appsettings.Development.json`:
 
    ```json
@@ -82,7 +83,7 @@ taken, a number is added to it, and `Player` is the last resort. People can alwa
    ```bash
    cd turbo-web
    yarn install
-   yarn dev        # http://localhost:5175, /api proxied to 127.0.0.1:8092
+   yarn dev        # http://localhost:5175, /api proxied to 127.0.0.1:8090
    ```
 
 ## Setting it up in production (Ploi)
@@ -101,16 +102,18 @@ site.
    TURBO_DISCORD_CLIENT_SECRET=...
    ```
 
-   The Discord application's redirect must be `https://example.com/api/auth/discord/callback`.
-   That is `TURBO_WEB_SITE_URL` plus `/api/auth/discord/callback`, exactly. Apply the migrations
+   The Discord application's redirect must be `https://example.com/api/public/auth/discord/callback`.
+   That is `TURBO_WEB_SITE_URL` plus `/api/public/auth/discord/callback`, exactly. Apply the migrations
    before the first sign-in.
 2. **The site** is created in Ploi for `example.com`, from the `turbo-web` repository. Set it up
    like the panel site ([admin-panel.md](admin-panel.md#2-the-panel-site)):
    - a certificate;
    - Node 22;
    - the deploy script `bash scripts/ploi/deploy.sh`;
-   - nginx from `turbo-web/scripts/ploi/nginx.conf`, with the `root`, the `/api/` `proxy_pass`
-     (`http://127.0.0.1:8092`) and the hosts in its `Content-Security-Policy` set to yours.
+   - nginx from `turbo-web/scripts/ploi/nginx.conf`, with the `root`, the `proxy_pass` of its
+     `/api/(public|plugins)/` block (`http://127.0.0.1:8090`, the web host's `TURBO_WEBAPI_URL`)
+     and the hosts in its `Content-Security-Policy` set to yours. Keep that block to those two
+     prefixes: `/api/admin` on the same host is the panel's.
    Delete Ploi's own `location /` block here too.
 3. **The client's host must allow being framed by the site.** Its nginx sends
    `Content-Security-Policy: frame-ancestors https://example.com` and no
@@ -151,7 +154,6 @@ All settings live under `Turbo:Web`.
 | Setting | Default | Ploi `.env` | Meaning |
 | --- | --- | --- | --- |
 | `Enabled` | `false` | `TURBO_WEB_ENABLED` | Turns the API on. |
-| `Url` | `http://127.0.0.1:8092` | `TURBO_WEB_URL` | Where the API listens. Keep it on loopback behind nginx. |
 | `SiteUrl` | `http://localhost:5175` | `TURBO_WEB_SITE_URL` | The site's address. Discord sends people back to it, sign-ins end on it, and cookies are marked secure when it is https. |
 | `HotelName` | `Turbo` | `TURBO_WEB_HOTEL_NAME` | The hotel's name, shown on the site. |
 | `ClientUrl` | empty | `TURBO_WEB_CLIENT_URL` | The client's address with `{ticket}` where the ticket goes. Empty, Play says the hotel can't be opened. |
@@ -162,11 +164,12 @@ All settings live under `Turbo:Web`.
 | `SignUpMinutes` | `15` | | How long someone has to choose a name after their first Discord sign-in. |
 | `SignInAttemptsPerMinute` | `20` | | Sign-in and sign-up requests per address per minute. |
 | `PluginRoutes:*` | | | Plugins' player-facing routes at `/api/plugins/<key>/...` on this API, their limits and the token clients get for them: `docs/plugin-web-routes.md` §4. |
-| `ShowVersion` | `true` | | Whether `/api/version` answers `{"version":"1.0.0","commit":"<sha>"}`: the commit the server was built from, so a deploy can be checked from outside. Off, there is no such endpoint. |
+| `ShowVersion` | `true` | | Whether `/api/public/version` answers `{"version":"1.0.0","commit":"<sha>"}`: the commit the server was built from, so a deploy can be checked from outside. Off, there is no such endpoint. |
 | `PublicApi:Enabled` | `true` | | Whether the public API's endpoints answer: see [The public API](#the-public-api). |
 | `PublicApi:RoomThumbnailUrl`, `PublicApi:RoomImageUrl` | empty | | A room's thumbnail and full-size picture, with `{roomId}`. Empty leaves `thumbnailUrl` / `imageUrl` out. |
 | `PublicApi:GroupMembersLimit` | `1000` | | The most members `groups/{id}/members` lists. |
 | `PublicApi:MarketplaceBatchLimit` | `100` | | The most furni one `marketplace/stats/batch` call may name; a longer one is refused. |
+| `PublicApi:DocsFile` | `api-docs.json` | | The file `api-docs` answers: a name in the server's folder, or a full path. |
 | `PublicApi:MaxBodyBytes` | `65536` | | The longest body a marketplace batch call may send. |
 | `PublicApi:HotLooksImagingUrl` | `/habbo-imaging/avatar/` | | The `url` the hot looks list names for drawing its looks. |
 | `PublicApi:AllowedOrigins` | `*` | | Sites whose pages may read the public API from a browser. |
@@ -190,6 +193,7 @@ works with this hotel's address. Its *origins* routes are not served.
 | `GET rooms/{roomId}` | A room the navigator lists to anyone. |
 | `GET lists/hotlooks` | The avatar editor's hot looks (`Turbo:Players:HotLooks`), as XML. |
 | `GET ping` | An empty 200 while the API is up. |
+| `GET api-docs` | This API as an OpenAPI 3.1 document: every route in this table with its parameters, the fields of its answer and the key it asks for. |
 | `rooms/{roomId}/variables...`, `variables_profile...` | The Wired Variables endpoints, opened per room by a "Variable Global Add-on: Web API" and its keys. |
 
 Where this hotel differs from Habbo:
@@ -202,6 +206,12 @@ Where this hotel differs from Habbo:
   otherwise: the hotel keeps no day an achievement was made on.
 - **A hot look's `hash`** is the hotel's own; how Habbo makes its hash is not documented.
 
+The document at `api-docs` is a file, `api-docs.json` beside the server. The server's build
+writes it from the routes themselves (`Turbo.Main api-docs --out <file>` writes it by hand; it
+needs no database), so it describes the routes of the build that serves it, as the options ship:
+a route a hotel has turned off is still listed. A server without the file answers 404. The site's
+own routes, the panel's and plugins' are not in it.
+
 A JSON answer carries a weak `ETag`; sent back in `If-None-Match`, the answer is a 304.
 
 ## Things to know
@@ -210,7 +220,8 @@ A JSON answer carries a weak `ETag`; sent back in `If-None-Match`, the answer is
   choosing a name, they sign in with Discord again.
 - **One Discord account, one player.** The site never asks for an email or password. Losing
   the Discord account means losing the way in; staff can still issue a ticket from the panel.
-- **The API answers only `/api`.** The site calls it on its own origin through nginx, the same as
-  the panel. Only the Wired Variables and public API endpoints answer other sites' pages
+- **The API answers only `/api/public`.** The site calls it on its own origin through nginx, as
+  the panel calls `/api/admin` on its own. Where the web host listens is `Turbo:WebApi:Url`
+  (`TURBO_WEBAPI_URL`). Only the Wired Variables and public API endpoints answer other sites' pages
   (CORS), as Habbo's do: any site by default, never with credentials; `WiredApi:AllowedOrigins`
   and `PublicApi:AllowedOrigins` narrow that to a list (empty for none).

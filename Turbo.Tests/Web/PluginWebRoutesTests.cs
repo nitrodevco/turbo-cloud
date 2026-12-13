@@ -1091,7 +1091,6 @@ public sealed class PluginWebRoutesTests : IAsyncDisposable
             new WebConfig
             {
                 Enabled = true,
-                Url = $"http://127.0.0.1:{_port}",
                 SiteUrl = SITE,
                 ClientUrl = CLIENT + "/?sso={ticket}",
                 PluginRoutes = routes ?? new PluginRoutesConfig(),
@@ -1125,7 +1124,7 @@ public sealed class PluginWebRoutesTests : IAsyncDisposable
         services.AddSingleton<WebAccounts>();
         services.AddSingleton<WebSessions>();
         services.AddSingleton<PendingSignUps>();
-        WebApiHost.AddPublicApi(services, _fakes);
+        PublicApiHost.AddPublicApi(services, _fakes);
         services.AddSingleton<PlayerWebTokens>();
         services.AddSingleton<IPlayerWebTokens>(sp => sp.GetRequiredService<PlayerWebTokens>());
         services.AddSingleton<IPluginWebRoutes>(_routes);
@@ -1134,7 +1133,10 @@ public sealed class PluginWebRoutesTests : IAsyncDisposable
 
         _tokens = provider.GetRequiredService<PlayerWebTokens>();
         _sessions = provider.GetRequiredService<WebSessions>();
-        _server = ActivatorUtilities.CreateInstance<Turbo.Web.Api.WebApiServer>(provider);
+        _server = TestWebHost.Build(
+            $"http://127.0.0.1:{_port}",
+            new Turbo.Web.Api.PublicApiRoutes(provider, config)
+        );
         await _server.StartAsync(Ct);
         _http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{_port}") };
     }

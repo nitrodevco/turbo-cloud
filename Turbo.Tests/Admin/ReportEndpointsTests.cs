@@ -28,7 +28,7 @@ using Xunit;
 namespace Turbo.Tests.Admin;
 
 /// <summary>
-/// The panel's reports (<c>/api/reports</c>): staff with the mod tool's node list the calls for
+/// The panel's reports (<c>/api/admin/reports</c>): staff with the mod tool's node list the calls for
 /// help and read one with its chat lines; closing one there is the mod tool's own close, so the
 /// report is closed and its sender told, and a report another moderator holds stays theirs.
 /// </summary>
@@ -118,7 +118,7 @@ public sealed class ReportEndpointsTests : IAsyncDisposable
         _db.Insert(Line(1, 1, REPORTER, "please stop"));
         await _server.StartAsync(Ct);
 
-        var list = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/reports"));
+        var list = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/reports"));
         list.GetProperty("open").GetInt32().Should().Be(1);
         var listed = list.GetProperty("entries").EnumerateArray().Single();
         listed.GetProperty("state").GetString().Should().Be("open");
@@ -126,7 +126,7 @@ public sealed class ReportEndpointsTests : IAsyncDisposable
         listed.GetProperty("reportedName").GetString().Should().Be("Rude");
         listed.GetProperty("topic").GetString().Should().Be("bullying");
 
-        var detail = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/reports/1"));
+        var detail = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/reports/1"));
         detail
             .GetProperty("lines")
             .EnumerateArray()
@@ -136,7 +136,11 @@ public sealed class ReportEndpointsTests : IAsyncDisposable
             .Should()
             .Equal(("you are awful", true), ("please stop", false));
 
-        var closed = await SendAsync(HttpMethod.Post, "/api/reports/1/close", Close("resolved"));
+        var closed = await SendAsync(
+            HttpMethod.Post,
+            "/api/admin/reports/1/close",
+            Close("resolved")
+        );
 
         closed.StatusCode.Should().Be(HttpStatusCode.OK);
         var report = (await JsonAsync(closed)).GetProperty("report");
@@ -154,7 +158,7 @@ public sealed class ReportEndpointsTests : IAsyncDisposable
         // The panel's own stream hears of it, as it does of a close in the hotel.
         await _events.WhenPublishedAsync<CallForHelpChangedEvent>(2);
         _events.Of<CallForHelpChangedEvent>().Select(x => x.IssueIds.Single()).Should().Equal(1, 1);
-        (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/reports")))
+        (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/reports")))
             .GetProperty("entries")
             .GetArrayLength()
             .Should()
@@ -167,12 +171,16 @@ public sealed class ReportEndpointsTests : IAsyncDisposable
         Report(1, REPORTED, "Spam", picker: OTHER_MODERATOR);
         await _server.StartAsync(Ct);
 
-        var refused = await SendAsync(HttpMethod.Post, "/api/reports/1/close", Close("useless"));
+        var refused = await SendAsync(
+            HttpMethod.Post,
+            "/api/admin/reports/1/close",
+            Close("useless")
+        );
 
         refused.StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await JsonAsync(refused)).GetProperty("message").GetString().Should().Contain("Moderator");
         var report = (
-            await JsonAsync(await SendAsync(HttpMethod.Get, "/api/reports/1"))
+            await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/reports/1"))
         ).GetProperty("report");
         report.GetProperty("state").GetString().Should().Be("picked");
         report.GetProperty("pickerId").GetInt32().Should().Be(OTHER_MODERATOR);
@@ -190,7 +198,7 @@ public sealed class ReportEndpointsTests : IAsyncDisposable
         (
             await SendAsync(
                 HttpMethod.Post,
-                "/api/reports/1/close",
+                "/api/admin/reports/1/close",
                 Close("resolved", related: true)
             )
         )
@@ -206,7 +214,13 @@ public sealed class ReportEndpointsTests : IAsyncDisposable
             await db.SaveChangesAsync(Ct);
         }
 
-        (await SendAsync(HttpMethod.Post, "/api/reports/1/close", Close("resolved", related: true)))
+        (
+            await SendAsync(
+                HttpMethod.Post,
+                "/api/admin/reports/1/close",
+                Close("resolved", related: true)
+            )
+        )
             .StatusCode.Should()
             .Be(HttpStatusCode.OK);
         (await StatesAsync()).Should().AllSatisfy(x => x.State.Should().Be("closed"));
@@ -221,17 +235,26 @@ public sealed class ReportEndpointsTests : IAsyncDisposable
         Report(4, REPORTED, "Done", closedAt: DateTime.UtcNow);
         await _server.StartAsync(Ct);
 
-        var newest = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/reports?state=all"));
+        var newest = await JsonAsync(
+            await SendAsync(HttpMethod.Get, "/api/admin/reports?state=all")
+        );
 
         Ids(newest).Should().Equal(4, 3, 2, 1);
         newest.GetProperty("total").GetInt32().Should().Be(4);
         newest.GetProperty("order").GetProperty("sort").GetString().Should().Be("sent");
-        Ids(await JsonAsync(await SendAsync(HttpMethod.Get, "/api/reports?state=all&sort=state")))
+        Ids(
+                await JsonAsync(
+                    await SendAsync(HttpMethod.Get, "/api/admin/reports?state=all&sort=state")
+                )
+            )
             .Should()
             .Equal(1, 3, 2, 4);
         Ids(
                 await JsonAsync(
-                    await SendAsync(HttpMethod.Get, "/api/reports?state=all&sort=state&dir=desc")
+                    await SendAsync(
+                        HttpMethod.Get,
+                        "/api/admin/reports?state=all&sort=state&dir=desc"
+                    )
                 )
             )
             .Should()
@@ -245,13 +268,13 @@ public sealed class ReportEndpointsTests : IAsyncDisposable
         Report(1, REPORTED, "Hello");
         await _server.StartAsync(Ct);
 
-        (await SendAsync(HttpMethod.Get, "/api/reports"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/reports"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
-        (await SendAsync(HttpMethod.Post, "/api/reports/1/close", Close("resolved")))
+        (await SendAsync(HttpMethod.Post, "/api/admin/reports/1/close", Close("resolved")))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
-        (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/me")))
+        (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/me")))
             .GetProperty("canHandleReports")
             .GetBoolean()
             .Should()
@@ -267,7 +290,7 @@ public sealed class ReportEndpointsTests : IAsyncDisposable
 
     private async Task<List<(string? State, int Picker)>> StatesAsync() =>
         [
-            .. (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/reports?state=all")))
+            .. (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/reports?state=all")))
                 .GetProperty("entries")
                 .EnumerateArray()
                 .OrderBy(x => x.GetProperty("id").GetInt32())

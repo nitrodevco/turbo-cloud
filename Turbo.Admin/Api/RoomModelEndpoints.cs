@@ -14,7 +14,7 @@ using Turbo.Primitives.Players.Permissions;
 namespace Turbo.Admin.Api;
 
 /// <summary>
-/// The room models (<c>/api/content/room-models</c>): the floor plans rooms are built on. Seeing
+/// The room models (<c>/api/admin/content/room-models</c>): the floor plans rooms are built on. Seeing
 /// them is the content view and changing them needs <c>content.manage</c>, as the rest of the
 /// game's content does; every change, a refused one too, is in the command log.
 /// </summary>

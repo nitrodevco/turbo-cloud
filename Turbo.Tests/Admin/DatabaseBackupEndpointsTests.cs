@@ -20,7 +20,7 @@ using Xunit;
 namespace Turbo.Tests.Admin;
 
 /// <summary>
-/// The panel's database backup (<c>/api/database</c>) over the real admin API and a relational
+/// The panel's database backup (<c>/api/admin/database</c>) over the real admin API and a relational
 /// database: staff with <c>admin.database.backup</c> see the tables, build a backup of those they
 /// choose and download it as SQL that puts those tables back as they were and touches no other;
 /// a backup is kept to download for <c>DatabaseBackupKeepMinutes</c> and then deleted with its
@@ -68,12 +68,7 @@ public sealed class DatabaseBackupEndpointsTests : IAsyncDisposable
             url,
             _fakes,
             NullLoggerFactory.Instance,
-            new AdminConfig
-            {
-                Enabled = true,
-                Url = url,
-                DatabaseBackupDirectory = _folder,
-            },
+            new AdminConfig { Enabled = true, DatabaseBackupDirectory = _folder },
             configure: services => services.AddSingleton<TimeProvider>(_time)
         );
     }
@@ -96,7 +91,7 @@ public sealed class DatabaseBackupEndpointsTests : IAsyncDisposable
         _holds = node => node != PermissionNodes.Admin.DATABASE_BACKUP;
         await _server.StartAsync(Ct);
 
-        var tables = await SendAsync(HttpMethod.Get, "/api/database/tables");
+        var tables = await SendAsync(HttpMethod.Get, "/api/admin/database/tables");
         var build = await BuildAsync("players");
 
         tables.StatusCode.Should().Be(HttpStatusCode.Forbidden);
@@ -110,7 +105,9 @@ public sealed class DatabaseBackupEndpointsTests : IAsyncDisposable
     {
         await _server.StartAsync(Ct);
 
-        var tables = (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/database/tables")))
+        var tables = (
+            await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/database/tables"))
+        )
             .GetProperty("tables")
             .EnumerateArray()
             .ToDictionary(x => x.GetProperty("name").GetString()!);
@@ -140,7 +137,7 @@ public sealed class DatabaseBackupEndpointsTests : IAsyncDisposable
 
         var download = await SendAsync(
             HttpMethod.Get,
-            $"/api/database/backups/{backup.GetProperty("id").GetString()}/file"
+            $"/api/admin/database/backups/{backup.GetProperty("id").GetString()}/file"
         );
         var sql = await download.Content.ReadAsStringAsync(Ct);
 
@@ -226,14 +223,14 @@ public sealed class DatabaseBackupEndpointsTests : IAsyncDisposable
 
         (await ListAsync()).Should().Equal(id);
 
-        (await SendAsync(HttpMethod.Get, $"/api/database/backups/{id}/file"))
+        (await SendAsync(HttpMethod.Get, $"/api/admin/database/backups/{id}/file"))
             .StatusCode.Should()
             .Be(HttpStatusCode.OK);
-        (await SendAsync(HttpMethod.Delete, $"/api/database/backups/{id}"))
+        (await SendAsync(HttpMethod.Delete, $"/api/admin/database/backups/{id}"))
             .StatusCode.Should()
             .Be(HttpStatusCode.NoContent);
 
-        (await SendAsync(HttpMethod.Get, $"/api/database/backups/{id}/file"))
+        (await SendAsync(HttpMethod.Get, $"/api/admin/database/backups/{id}/file"))
             .StatusCode.Should()
             .Be(HttpStatusCode.NotFound);
         (await ListAsync()).Should().BeEmpty();
@@ -259,7 +256,7 @@ public sealed class DatabaseBackupEndpointsTests : IAsyncDisposable
         _time.Advance(TimeSpan.FromMinutes(new AdminConfig().DatabaseBackupKeepMinutes + 1));
 
         (await ListAsync()).Should().BeEmpty();
-        (await SendAsync(HttpMethod.Get, $"/api/database/backups/{id}/file"))
+        (await SendAsync(HttpMethod.Get, $"/api/admin/database/backups/{id}/file"))
             .StatusCode.Should()
             .Be(HttpStatusCode.NotFound);
         Files().Should().BeEmpty();
@@ -307,7 +304,7 @@ public sealed class DatabaseBackupEndpointsTests : IAsyncDisposable
 
     private async Task<string?[]> ListAsync() =>
         [
-            .. (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/database/backups")))
+            .. (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/database/backups")))
                 .GetProperty("items")
                 .EnumerateArray()
                 .Select(x => x.GetProperty("id").GetString()),
@@ -317,7 +314,7 @@ public sealed class DatabaseBackupEndpointsTests : IAsyncDisposable
     {
         var request = new HttpRequestMessage(
             HttpMethod.Post,
-            $"http://127.0.0.1:{_port}/api/database/backups"
+            $"http://127.0.0.1:{_port}/api/admin/database/backups"
         )
         {
             Content = new StringContent(

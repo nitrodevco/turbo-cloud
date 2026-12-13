@@ -49,7 +49,7 @@ new definition that logic. A definition running the default logic, or a logic th
 registered, where it has a matching one is tagged `logic-mismatch`: definitions made before
 matching by classname existed (a group forum terminal sold as plain furniture opens no forum),
 or whose logic a plugin later registered. A registered logic staff chose over the matching
-one is left alone. The panel's Overview counts them, and `POST /api/gamedata/furniture/logic`
+one is left alone. The panel's Overview counts them, and `POST /api/admin/gamedata/furniture/logic`
 fixes them: `{}` gives every tagged definition its matching logic, `{ "ids": [...] }` those
 definitions theirs, and `{ "ids": [...], "logic": "..." }` those definitions one registered logic
 (the panel's picked rows). Each call is one change set in the history, rolled back as a whole;
@@ -83,17 +83,17 @@ changed, was removed or is no longer eligible, the entire batch is rejected; ref
 it again. Repairs and their history commit together, and roll back through the existing history.
 Loaded rooms pick up definition changes when they reload. There is no automatic startup repair.
 
-`GET /api/gamedata/furniture/vending-repair?page=0` lists the preview in pages of at most 100.
+`GET /api/admin/gamedata/furniture/vending-repair?page=0` lists the preview in pages of at most 100.
 `POST` to the same path accepts at most 100 distinct `{id, version, useDefaultUsagePolicy}`
 selections under `items`. The preview requires `admin.gamedata.view`; apply also requires
 `gamedata.manage`. Stale selections return 409 and invalid selections return 400.
 
-`GET /api/gamedata/hand-items` returns the local catalogue and its revision, whole: what a vending
-furni's hand items are picked from. `GET /api/gamedata/hand-items/list?q=&page=0` is the Library's
+`GET /api/admin/gamedata/hand-items` returns the local catalogue and its revision, whole: what a vending
+furni's hand items are picked from. `GET /api/admin/gamedata/hand-items/list?q=&page=0` is the Library's
 list: a page of the hand items whose id, name or figure library holds the words, with the count of
-all it found. `GET /api/gamedata/hand-items/{id}/preview` returns an item's PNG, or 404 when
+all it found. `GET /api/admin/gamedata/hand-items/{id}/preview` returns an item's PNG, or 404 when
 unavailable. All three require `admin.gamedata.view`. Saving configuration uses
-`PUT /api/gamedata/furniture/{id}` and additionally
+`PUT /api/admin/gamedata/furniture/{id}` and additionally
 requires `gamedata.manage`.
 
 A definition opened from the list edits every column it has: the furnidata fields, and the
@@ -102,7 +102,7 @@ server's own (`logic`, `usagepolicy`, `cangroup`, `cansell`, `extradata`, and it
 item says anything of them, so an import never compares or writes them, while edits to them are
 change sets that roll back like any other. A classname another definition of the kind has, and a
 sprite id another has with the same special type, are refused; extra data must be a JSON object.
-The logic offered is every one the server has registered (`GET /api/gamedata/furniture/logics`),
+The logic offered is every one the server has registered (`GET /api/admin/gamedata/furniture/logics`),
 plugins' included; a name none registered is kept, and the furniture behaves as plain furniture.
 Whether it is floor or wall furniture is not edited: that changes which fields it has.
 
@@ -180,7 +180,7 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   that rolls back as one. The hotel's own furniture and the fields not chosen are left alone.
   The editor also offers **Use Habbo's** beside each field of one definition that differs.
 - **Furniture of the hotel's own** is made from its bundle. Once a furniture bundle is uploaded
-  (see `docs/asset-bundles.md`), `GET /api/gamedata/furniture/draft/{bundle}` reads what its own
+  (see `docs/asset-bundles.md`), `GET /api/admin/gamedata/furniture/draft/{bundle}` reads what its own
   asset data says (`FurnitureAssetReader`) and prefills a definition: the classname is the
   bundle's name; `xdim`, `ydim` and `height` are its logic's dimensions; `states` counts its
   state animations as an import does; it is a wall item when its logic or visualization is one
@@ -189,7 +189,7 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   registers under its classname, else the server's logic its client logic names
   (`furniture_dice` is `dice`), else plain furniture. Whether it is a seat, a bed or a surface is
   not in a bundle and is left for staff. The draft lists its colours and the definitions already
-  drawn from it. `POST /api/gamedata/furniture` (`type` `floor` or `wall`, the `fields` by
+  drawn from it. `POST /api/admin/gamedata/furniture` (`type` `floor` or `wall`, the `fields` by
   furnidata and server key, `colors`) makes the definition and one `classname*N` for each colour
   chosen, each under the sprite id above every one the hotel's definitions and Habbo's items of
   its kind use (or the `id` given), as one change set that rolls back as a whole. Its fields are
@@ -231,7 +231,7 @@ Each check of Habbo also downloads its `productdata_json`, and keeps a new versi
 - **Editing:** staff search products by code, name or description, edit them, add the hotel's
   own, and remove them. Every change is in the history and rolls back.
 - **In the catalog:** the offer editor suggests codes as the name key is typed, and shows what
-  the client will show for it. That lookup (`/api/product-data`) is open to anyone who sees the
+  the client will show for it. That lookup (`/api/admin/product-data`) is open to anyone who sees the
   catalog.
 - **The file** is `{"productdata":{"product":[{code,name,description}]}}` by code, served at
   `/gamedata/productdata_json/0`; point the client's `productdata.url` there.
@@ -380,8 +380,8 @@ the client does not see.
 
 ## Serving the files
 
-The gamedata host is a small web host beside the silo, like the admin and site APIs. It serves
-the files the way Habbo serves its own:
+The gamedata files are routes on the hotel's web host (`Turbo:WebApi`), beside the admin and
+public APIs. It serves the files the way Habbo serves its own:
 
 | Address | What it is |
 | --- | --- |
@@ -457,7 +457,7 @@ longer publishes them.
 - **A file's client setting can be changed** on **Gamedata > Overview**, under **Files the client
   loads**, for a client that reads its address under another key: the key chosen follows the file
   (added if the hotel lacks it), and the key that did before is unlinked, keeping the file's `/0`
-  address. One change set, rolled back as one (`PUT /api/gamedata/files/<file>/key`).
+  address. One change set, rolled back as one (`PUT /api/admin/gamedata/files/<file>/key`).
 - **Following stops** when a variable is given a value of its own, or on **Unlink**, which keeps
   what it was: a setting's value, or a file's `/0` address (it redirects to the current build; an
   address by hash is pruned in time). An import leaves a variable that follows something alone.
@@ -497,7 +497,7 @@ client reads them (nitro-react's `HotelViewWidgets.ts`, after Flash's `WidgetCon
 - **Pictures** are addresses, shown beside the field as the client would load them;
   `${image.library.url}` is the client's image library. The panel doesn't host pictures.
 - **Saving.** Changes stay in the panel until **Save**, then go together as one change set
-  (`IHotelViewService`, `PUT /api/gamedata/hotel-view`), variables and texts alike, and roll back
+  (`IHotelViewService`, `PUT /api/admin/gamedata/hotel-view`), variables and texts alike, and roll back
   as one from the history. Only `landing.view.*` variables can be saved there. Players see the
   change when they next load the client.
 - **Widgets the server answers** besides the tabs above:
@@ -516,7 +516,7 @@ client reads them (nitro-react's `HotelViewWidgets.ts`, after Flash's `WidgetCon
 
 The files are served under `/gamedata/` on a site that already has a domain and a certificate,
 such as the public site (`https://example.com/gamedata/...`). No new Ploi site is needed: that
-site's nginx sends `/gamedata/` to the gamedata host on loopback. The host's paths start with
+site's nginx sends `/gamedata/` to the hotel's web host on loopback. The host's paths start with
 `/gamedata/` and its redirect is relative, so nothing is rewritten.
 
 1. **On the Turbo site,** add to the **Environment** tab, then deploy:
@@ -526,13 +526,13 @@ site's nginx sends `/gamedata/` to the gamedata host on loopback. The host's pat
    TURBO_GAMEDATA_PUBLIC_URL=https://example.com
    ```
 
-   `TURBO_GAMEDATA_PUBLIC_URL` is the site's address without `/gamedata`. The host listens on
-   `http://127.0.0.1:8094` (`TURBO_GAMEDATA_URL`). The log says `Gamedata host listening on ...`
-   when it starts.
+   `TURBO_GAMEDATA_PUBLIC_URL` is the site's address without `/gamedata`. The files are served by
+   the hotel's web host, on `http://127.0.0.1:8090` (`TURBO_WEBAPI_URL`). The log says
+   `Web host listening on ..., serving the gamedata files` when it starts.
 2. **On the site that serves them,** add the `location /gamedata/` block from
    `scripts/ploi/nginx-gamedata.conf` to its NGINX configuration (Site > Manage > Edit NGINX
    configuration), beside its other `location` blocks. On the public site, put it next to
-   `location /api/`. Its `location /` stays: the longer prefix takes `/gamedata/`. Check with
+   its `location` for `/api/`. Its `location /` stays: the longer prefix takes `/gamedata/`. Check with
    `sudo nginx -t`, then save.
 3. **Check it** from anywhere:
 
@@ -569,8 +569,7 @@ loading the old build after a change.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `Enabled` | `false` | Whether the gamedata host listens. The files are built and Habbo is checked either way. |
-| `Url` | `http://127.0.0.1:8094` | Where the host listens. Keep it on loopback, behind a reverse proxy. |
+| `Enabled` | `false` | Whether the gamedata files are served, under `/gamedata` on the hotel's web host (`Turbo:WebApi:Url`, default `http://127.0.0.1:8090`; keep it on loopback, behind a reverse proxy). The files are built and Habbo is checked either way. |
 | `PublicUrl` | empty | Where clients reach the host, for the addresses `/gamedata/hashes` lists and those written into the external variables. Empty takes the address a request came to, and writes none into the variables. |
 | `HabboDomain` | `com` | The Habbo hotel updates come from. |
 | `ReleaseCheckMinutes` | `30` | How often Habbo is checked. `0` checks only when staff ask. |

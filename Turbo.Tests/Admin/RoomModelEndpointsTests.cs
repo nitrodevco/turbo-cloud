@@ -16,13 +16,13 @@ using Xunit;
 namespace Turbo.Tests.Admin;
 
 /// <summary>
-/// The panel's room models (<c>/api/content/room-models</c>): seeing them is the content view,
+/// The panel's room models (<c>/api/admin/content/room-models</c>): seeing them is the content view,
 /// changing them needs <c>content.manage</c>, and every change, a refused one too, is in the
 /// command log.
 /// </summary>
 public sealed class RoomModelEndpointsTests : IAsyncDisposable
 {
-    private const string PATH = "/api/content/room-models";
+    private const string PATH = "/api/admin/content/room-models";
 
     private readonly Fakes _fakes = new();
     private readonly SqliteDb _db = new();

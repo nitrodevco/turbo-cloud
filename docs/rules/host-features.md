@@ -3,11 +3,12 @@
 - [Hand items and vending](#hand-items-and-vending)
 - [Assets](#assets)
 - [Shared host pieces](#shared-host-pieces)
+- [Web routes](#web-routes)
 - [Themes](#themes)
 - [AI continuations](#ai-continuations)
 
 Rules for host-side features an operator drives from the admin panel: hand items and vending
-configuration, asset discovery and jobs, themes, and AI continuations.
+configuration, asset discovery and jobs, the web host's routes, themes, and AI continuations.
 [`CONTEXT.md`](../../CONTEXT.md) says which type owns each of them.
 
 ## Hand items and vending
@@ -69,6 +70,43 @@ one of these uses it, and does not copy a neighbour.
 - **GitHub is asked through `GitHubClient`** (`Turbo.Runtime/GitHub`): a release by tag or the
   newest, the commit a branch is at, and the source archive of either. It takes the API address
   from the caller's config class and holds nothing plugin-specific.
+
+## Web routes
+
+The hotel has one web host, `WebApiHost` in `Turbo.WebApi`, on one address (`Turbo:WebApi:Url`).
+There were three (the panel's API, the public API and the gamedata files), each a copy of the same
+Kestrel set-up, failure handler and forwarded-header rules on a port of its own, and a hotel
+needed a proxy rule per port.
+
+- **A project adds routes by registering an `IWebApiRoutes`**
+  (`services.AddSingleton<IWebApiRoutes, XRoutes>()` in its module); the route classes stay in
+  the project's own `Api` folder. Nothing builds a `WebApplication` or listens on a port of its
+  own, and no project gets a `Url` option.
+- **Every set maps under its own prefix**: `/api/admin` (the panel), `/api/public` (the public
+  API and the site's own routes), `/api/plugins/<key>` (plugins' routes, through
+  `IPluginWebRoutes`: `docs/plugin-web-routes.md`), `/gamedata` (the client's files). A new set
+  takes a new prefix under `/api`; it does not map onto another set's.
+- **What applies to one set goes on its group, never on the host.** A CORS policy or rate limit
+  is added in `AddServices` under a name that says whose it is (`admin`, `gamedata`,
+  `web-sign-in`) and put on the set's group with `RequireCors` / `RequireRateLimiting`; a session
+  check is an endpoint filter on the group. The host has only what every set shares: forwarded
+  headers, the failure handler, `UseCors()` and `UseRateLimiter()` with no default policy.
+- **Being on one address is not being reachable from one place.** Which domain reaches which
+  prefix is the proxy's decision (`scripts/ploi/`, and each site's `nginx.conf`): the panel's
+  domain forwards `/api/admin/`, the public site's `/api/public/` and `/api/plugins/`. A route
+  is never safe because "only the panel's domain reaches it"; an admin route still declares who
+  may call it (`AGENTS.md`, *Admin API routes*).
+- **A public route says what it answers where it is mapped**, with
+  `.WithApiDoc(new ApiDoc(tag, summary) { Response = typeof(...) })`. The server's build writes
+  `api-docs.json` from those (`Turbo.Main api-docs`, the `TurboApiDocs` target) and
+  `/api/public/api-docs` serves the file. `ApiDocumentTests` fails on a route under `/api/public`
+  that is neither documented nor on its list of the site's own routes.
+- **Mapping a route reads options and nothing else.** The document is written without a hotel:
+  the route classes are constructed over `DescribeOnlyServices`, where an options class is its
+  defaults and every other service refuses to be called. An endpoint class that queries the
+  database or calls a grain in its constructor or in `Map` breaks the build's document step. A
+  route that exists only when an option is on is in the document only when the option's default
+  is on.
 
 ## Themes
 

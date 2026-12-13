@@ -24,7 +24,7 @@ namespace Turbo.Tests.Admin;
 /// <summary>
 /// What a plugin adds to the panel, over the real admin API, the real plugin manager and a real
 /// plugin assembly: its pages go to staff holding their node; its endpoints under
-/// <c>/api/plugins/&lt;key&gt;/api/</c> are guarded by its own nodes (registered while it is
+/// <c>/api/admin/plugins/&lt;key&gt;/api/</c> are guarded by its own nodes (registered while it is
 /// loaded, granted to no one), capped in body size and time, audited when they change something,
 /// and an exception in one is an error answer that leaves the host serving. Off, gone, reloading
 /// and unknown plugins each say so; a plugin that maps a route twice or guards one with a node
@@ -91,7 +91,6 @@ public sealed class PluginAdminEndpointsTests : IAsyncDisposable
             new AdminConfig
             {
                 Enabled = true,
-                Url = $"http://127.0.0.1:{_port}",
                 PluginMaxBodyBytes = 64,
                 PluginTimeoutSeconds = 1,
             },
@@ -126,17 +125,17 @@ public sealed class PluginAdminEndpointsTests : IAsyncDisposable
 
         _holds = node => node == PermissionNodes.Admin.PANEL;
 
-        (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/plugins/pages")))
+        (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/plugins/pages")))
             .GetArrayLength()
             .Should()
             .Be(0);
-        (await SendAsync(HttpMethod.Get, "/api/plugins/sample/api/items"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/plugins/sample/api/items"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
 
         _holds = node => node is PermissionNodes.Admin.PANEL or VIEW;
 
-        var plugin = (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/plugins/pages")))
+        var plugin = (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/plugins/pages")))
             .EnumerateArray()
             .Single();
 
@@ -152,7 +151,7 @@ public sealed class PluginAdminEndpointsTests : IAsyncDisposable
         page.GetProperty("id").GetString().Should().Be("items");
         page.GetProperty("blocks")[0].GetProperty("type").GetString().Should().Be("table");
 
-        var items = await SendAsync(HttpMethod.Get, "/api/plugins/sample/api/items?page=2");
+        var items = await SendAsync(HttpMethod.Get, "/api/admin/plugins/sample/api/items?page=2");
 
         items.StatusCode.Should().Be(HttpStatusCode.OK);
         (await JsonAsync(items)).GetProperty("page").GetString().Should().Be("2");
@@ -161,7 +160,7 @@ public sealed class PluginAdminEndpointsTests : IAsyncDisposable
         (
             await SendJsonAsync(
                 HttpMethod.Post,
-                "/api/plugins/sample/api/items/7/echo",
+                "/api/admin/plugins/sample/api/items/7/echo",
                 new { a = 1 }
             )
         )
@@ -177,7 +176,7 @@ public sealed class PluginAdminEndpointsTests : IAsyncDisposable
 
         var echo = await SendJsonAsync(
             HttpMethod.Post,
-            "/api/plugins/sample/api/items/7/echo",
+            "/api/admin/plugins/sample/api/items/7/echo",
             new { a = 1 }
         );
 
@@ -190,7 +189,7 @@ public sealed class PluginAdminEndpointsTests : IAsyncDisposable
         (
             await SendJsonAsync(
                 HttpMethod.Post,
-                "/api/plugins/sample/api/items/7/echo",
+                "/api/admin/plugins/sample/api/items/7/echo",
                 new { text = new string('x', 100) }
             )
         )
@@ -199,7 +198,7 @@ public sealed class PluginAdminEndpointsTests : IAsyncDisposable
 
         var broken = new HttpRequestMessage(
             HttpMethod.Post,
-            $"http://127.0.0.1:{_port}/api/plugins/sample/api/items/7/echo"
+            $"http://127.0.0.1:{_port}/api/admin/plugins/sample/api/items/7/echo"
         )
         {
             Content = new StringContent("{not json", Encoding.UTF8, "application/json"),
@@ -221,16 +220,16 @@ public sealed class PluginAdminEndpointsTests : IAsyncDisposable
     {
         await LoadAsync();
 
-        var boom = await SendAsync(HttpMethod.Delete, "/api/plugins/sample/api/items/7");
+        var boom = await SendAsync(HttpMethod.Delete, "/api/admin/plugins/sample/api/items/7");
 
         boom.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
         (await JsonAsync(boom)).GetProperty("message").GetString().Should().Contain("kaboom");
 
-        (await SendAsync(HttpMethod.Get, "/api/plugins/sample/api/slow"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/plugins/sample/api/slow"))
             .StatusCode.Should()
             .Be(HttpStatusCode.GatewayTimeout);
 
-        (await SendAsync(HttpMethod.Get, "/api/plugins/sample/api/items"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/plugins/sample/api/items"))
             .StatusCode.Should()
             .Be(HttpStatusCode.OK);
         Log().Should().Equal(("call sample DELETE /items/7 500", "error"));
@@ -241,27 +240,27 @@ public sealed class PluginAdminEndpointsTests : IAsyncDisposable
     {
         await LoadAsync();
 
-        (await SendAsync(HttpMethod.Get, "/api/plugins/nothing/api/items"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/plugins/nothing/api/items"))
             .StatusCode.Should()
             .Be(HttpStatusCode.NotFound);
-        (await SendAsync(HttpMethod.Get, "/api/plugins/sample/api/nowhere"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/plugins/sample/api/nowhere"))
             .StatusCode.Should()
             .Be(HttpStatusCode.NotFound);
 
         _routes.Reloading("sample");
-        (await SendAsync(HttpMethod.Get, "/api/plugins/sample/api/items"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/plugins/sample/api/items"))
             .StatusCode.Should()
             .Be(HttpStatusCode.ServiceUnavailable);
 
         await _manager.ReloadAsync("sample", Ct);
-        (await SendAsync(HttpMethod.Get, "/api/plugins/sample/api/items"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/plugins/sample/api/items"))
             .StatusCode.Should()
             .Be(HttpStatusCode.OK);
 
         Directory.Move(Path.Combine(_folder, "sample"), Path.Combine(_folder, ".away"));
         await _manager.ReloadAsync("sample", Ct);
 
-        var gone = await SendAsync(HttpMethod.Get, "/api/plugins/sample/api/items");
+        var gone = await SendAsync(HttpMethod.Get, "/api/admin/plugins/sample/api/items");
 
         gone.StatusCode.Should().Be(HttpStatusCode.Gone);
         (await JsonAsync(gone))
@@ -269,7 +268,7 @@ public sealed class PluginAdminEndpointsTests : IAsyncDisposable
             .GetString()
             .Should()
             .Contain("Reload the page");
-        (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/plugins/pages")))
+        (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/plugins/pages")))
             .GetArrayLength()
             .Should()
             .Be(0);
@@ -294,7 +293,7 @@ public sealed class PluginAdminEndpointsTests : IAsyncDisposable
         _permissions.Current.IsRegistered(VIEW).Should().BeFalse();
         await _server.StartAsync(Ct);
         // Never live, so nothing of it is served.
-        (await SendAsync(HttpMethod.Get, "/api/plugins/sample/api/items"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/plugins/sample/api/items"))
             .StatusCode.Should()
             .Be(HttpStatusCode.NotFound);
     }

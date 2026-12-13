@@ -33,9 +33,9 @@ internal sealed class DiscordEndpoints(
 
     public void Map(IEndpointRouteBuilder api)
     {
-        api.MapGet("/auth/discord", Start).RequireRateLimiting(WebApiServer.SIGN_IN_POLICY);
+        api.MapGet("/auth/discord", Start).RequireRateLimiting(PublicApiRoutes.SIGN_IN_POLICY);
         api.MapGet("/auth/discord/callback", CallbackAsync)
-            .RequireRateLimiting(WebApiServer.SIGN_IN_POLICY);
+            .RequireRateLimiting(PublicApiRoutes.SIGN_IN_POLICY);
     }
 
     private IResult Start(HttpContext http)

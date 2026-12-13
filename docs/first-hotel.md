@@ -88,7 +88,7 @@ twenty minutes; the others take seconds. The same from the API, with a panel ses
 ([Calling the admin API](admin-panel.md#calling-the-admin-api)):
 
 ```bash
-B=http://127.0.0.1:8090/api/gamedata; A="Authorization: Bearer $TOKEN"
+B=http://127.0.0.1:8090/api/admin/gamedata; A="Authorization: Bearer $TOKEN"
 curl -s -H "$A" $B                            # latestRelease.id, latestTexts.id, ... and importedAt
 curl -s -X POST -H "$A" $B/habbo/import/1     # the furniture; then poll $B/habbo/import/job
 curl -s -X POST -H "$A" $B/texts/import/1
@@ -149,7 +149,7 @@ Trading, Games, Chat & Discussion, Fansites, Help & Support, Role Play, Builds &
 Events, Agencies. From the API:
 
 ```bash
-B=http://127.0.0.1:8090/api/content/navigator; J="Content-Type: application/json"
+B=http://127.0.0.1:8090/api/admin/content/navigator; J="Content-Type: application/json"
 curl -s -X POST -H "$A" -H "$J" -d '{"searchCode":"hotel_view","visible":true,"orderNum":2}' $B/tabs
 curl -s -X POST -H "$A" -H "$J" -d '{"name":"Habbo Life","visible":true,"orderNum":1}' $B/categories
 ```
@@ -160,7 +160,7 @@ categories ([Public rooms](admin-panel.md#content)); a new hotel has none, which
 ## The Catalog
 
 The catalog is a tree of pages under one root, and the editor makes every page under another
-(`POST /api/catalog/pages` answers "Say which page to put it under" without a parent). The root
+(`POST /api/admin/catalog/pages` answers "Say which page to put it under" without a parent). The root
 itself is made by hand, once:
 
 ```sql
@@ -178,7 +178,7 @@ price for the new offers and **Replace this catalog**; on an empty catalog there
 move aside. Then **Publish**: nothing goes live before it. From the API:
 
 ```bash
-B=http://127.0.0.1:8090/api/catalog
+B=http://127.0.0.1:8090/api/admin/catalog
 curl -s -X POST -H "$A" -H "$J" \
   -d '{"mode":"replace","reuseOffers":true,"maxPerPage":100,"costCredits":3,"costCurrency":0}' $B/generate
 curl -s -X POST -H "$A" $B/publish
@@ -223,7 +223,7 @@ Three groups it cannot place, because nothing in Habbo's data says what they are
 
 A hotel that imported before the import read the category or the behaviours (before 2026-10-29)
 has its fridges and gates on `default_floor`: the furniture list's **logic-mismatch** filter
-flags them and one call fixes them (`POST /api/gamedata/furniture/logic` with `{}`), and
+flags them and one call fixes them (`POST /api/admin/gamedata/furniture/logic` with `{}`), and
 **Repair vending** gives the known machines their items ([Gamedata](gamedata.md)). Rooms load the
 new logic as they load again.
 

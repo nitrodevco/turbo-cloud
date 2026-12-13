@@ -340,13 +340,16 @@ public sealed class ServerSettingsTests : IDisposable
         var harness = Harness("{}", (services, configuration) =>
         {
             services.Configure<AdminConfig>(configuration.GetSection(AdminConfig.SECTION_NAME));
+            services.Configure<Turbo.WebApi.Configuration.WebApiConfig>(
+                configuration.GetSection(Turbo.WebApi.Configuration.WebApiConfig.SECTION_NAME)
+            );
             services.Configure<Turbo.Database.Configuration.DatabaseConfig>(
                 configuration.GetSection(Turbo.Database.Configuration.DatabaseConfig.SECTION_NAME)
             );
         });
         var settings = harness.Settings;
 
-        settings.Get("Turbo:Admin:Url")!.Startup.Should().BeTrue();
+        settings.Get("Turbo:WebApi:Url")!.Startup.Should().BeTrue();
         settings.Get("Turbo:Admin:PanelUrl")!.Startup.Should().BeTrue();
         settings.Get("Turbo:Admin:SessionHours")!.Startup.Should().BeFalse();
         settings.Get("Turbo:Admin:CatalogLayouts")!.Kind.Should().Be("list");

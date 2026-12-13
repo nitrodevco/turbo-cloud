@@ -71,7 +71,7 @@ policy, not a replacement: several plugins' run in turn (`docs/plugin-policies.m
 The slot is a stack. When two live plugins replace one contract, the one that loaded last is used,
 and the other's comes back when it unloads (not the hotel's). The server logs it as a conflict
 (`Conflict: second replaces ICampaignCalendarService, which first replaced too; ...`), and the
-extension inspector (`GET /api/plugins/{key}/contributions`) lists the replacement under kind
+extension inspector (`GET /api/admin/plugins/{key}/contributions`) lists the replacement under kind
 `service` on each plugin and the clash in its conflicts. A plugin that reloads goes on top again.
 
 ## Adding to the One Replaced

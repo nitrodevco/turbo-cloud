@@ -162,7 +162,7 @@ internal static class ExternalVariablesFile
 
     /// <summary>The theme route on the gamedata host, under the public address when there is one.</summary>
     public static string ThemeSessionAddress(Addresses addresses) =>
-        Text($"{addresses.Root}{Api.GamedataServer.THEME_ROUTE}");
+        Text($"{addresses.Root}{Api.GamedataRoutes.THEME_ROUTE}");
 
     public static bool IsLinkable(string file) => LINKABLE.Contains(file, StringComparer.Ordinal);
 

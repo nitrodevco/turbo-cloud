@@ -38,7 +38,7 @@ public sealed class AdminSessionListTests : IAsyncDisposable
         var someoneElses = await _panel.Auth.OpenSessionAsync(OTHER, Ct);
         await _panel.StartAsync(Ct);
 
-        var account = await _panel.SendAsync(HttpMethod.Get, "/api/account", mine, Ct);
+        var account = await _panel.SendAsync(HttpMethod.Get, "/api/admin/account", mine, Ct);
         var sessions = JsonDocument
             .Parse(await account.Content.ReadAsStringAsync(Ct))
             .RootElement.GetProperty("sessions")
@@ -96,8 +96,8 @@ public sealed class AdminSessionListTests : IAsyncDisposable
     }
 
     private Task<HttpResponseMessage> MeAsync(string token) =>
-        _panel.SendAsync(HttpMethod.Get, "/api/me", token, Ct);
+        _panel.SendAsync(HttpMethod.Get, "/api/admin/me", token, Ct);
 
     private Task<HttpResponseMessage> DeleteAsync(int id, string token) =>
-        _panel.SendAsync(HttpMethod.Delete, $"/api/account/sessions/{id}", token, Ct);
+        _panel.SendAsync(HttpMethod.Delete, $"/api/admin/account/sessions/{id}", token, Ct);
 }

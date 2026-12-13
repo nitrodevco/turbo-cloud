@@ -22,7 +22,7 @@ using Xunit;
 namespace Turbo.Tests.Admin;
 
 /// <summary>
-/// The panel's room polls (<c>/api/polls</c>): a poll saved there is offered in its room and
+/// The panel's room polls (<c>/api/admin/polls</c>): a poll saved there is offered in its room and
 /// answered as any poll is, and the panel counts what players answered; saving again keeps the
 /// answers of the questions kept; a poll players couldn't answer is refused with why; only staff
 /// who may change content change polls.
@@ -127,7 +127,7 @@ public sealed class PollEndpointsTests : IAsyncDisposable
         await _server.StartAsync(Ct);
 
         var id = await SaveAsync(null, Poll(Choice(null, "Like it?"), Text(null, "Why?")));
-        var detail = await GetAsync($"/api/polls/{id}");
+        var detail = await GetAsync($"/api/admin/polls/{id}");
         var choiceQuestion = detail.GetProperty("questions")[0].GetProperty("id").GetInt32();
         var textQuestion = detail.GetProperty("questions")[1].GetProperty("id").GetInt32();
         var grain = Grain();
@@ -138,7 +138,7 @@ public sealed class PollEndpointsTests : IAsyncDisposable
         (await grain.AnswerAsync(id, choiceQuestion, ["yes"], Ct)).Should().BeTrue();
         (await grain.AnswerAsync(id, textQuestion, ["it is fun"], Ct)).Should().BeTrue();
 
-        var results = (await GetAsync($"/api/polls/{id}")).GetProperty("results");
+        var results = (await GetAsync($"/api/admin/polls/{id}")).GetProperty("results");
         results[0]
             .GetProperty("choices")
             .EnumerateArray()
@@ -148,7 +148,7 @@ public sealed class PollEndpointsTests : IAsyncDisposable
         var text = results[1].GetProperty("texts").EnumerateArray().Single();
         text.GetProperty("text").GetString().Should().Be("it is fun");
         text.GetProperty("playerName").GetString().Should().Be("voter");
-        (await GetAsync("/api/polls"))
+        (await GetAsync("/api/admin/polls"))
             .GetProperty("polls")[0]
             .GetProperty("finished")
             .GetInt32()
@@ -162,7 +162,7 @@ public sealed class PollEndpointsTests : IAsyncDisposable
         await _server.StartAsync(Ct);
 
         var id = await SaveAsync(null, Poll(Choice(null, "Like it?"), Text(null, "Why?")));
-        var questions = (await GetAsync($"/api/polls/{id}")).GetProperty("questions");
+        var questions = (await GetAsync($"/api/admin/polls/{id}")).GetProperty("questions");
         var kept = questions[0].GetProperty("id").GetInt32();
         var dropped = questions[1].GetProperty("id").GetInt32();
         var grain = Grain();
@@ -173,7 +173,7 @@ public sealed class PollEndpointsTests : IAsyncDisposable
 
         (await SaveAsync(id, Poll(Choice(kept, "Do you like it?")))).Should().Be(id);
 
-        var detail = await GetAsync($"/api/polls/{id}");
+        var detail = await GetAsync($"/api/admin/polls/{id}");
         detail
             .GetProperty("questions")
             .EnumerateArray()
@@ -250,8 +250,12 @@ public sealed class PollEndpointsTests : IAsyncDisposable
         _holds = node => node != PermissionNodes.Content.MANAGE;
         await _server.StartAsync(Ct);
 
-        (await GetAsync("/api/polls")).GetProperty("canManage").GetBoolean().Should().BeFalse();
-        (await SendAsync(HttpMethod.Post, "/api/polls", Poll(Choice(null, "Like it?"))))
+        (await GetAsync("/api/admin/polls"))
+            .GetProperty("canManage")
+            .GetBoolean()
+            .Should()
+            .BeFalse();
+        (await SendAsync(HttpMethod.Post, "/api/admin/polls", Poll(Choice(null, "Like it?"))))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
     }
@@ -317,7 +321,7 @@ public sealed class PollEndpointsTests : IAsyncDisposable
     {
         var saved = await SendAsync(
             id is null ? HttpMethod.Post : HttpMethod.Put,
-            id is null ? "/api/polls" : $"/api/polls/{id}",
+            id is null ? "/api/admin/polls" : $"/api/admin/polls/{id}",
             body
         );
 
@@ -328,7 +332,7 @@ public sealed class PollEndpointsTests : IAsyncDisposable
 
     private async Task<string?> MessageAsync(PollBody body)
     {
-        var refused = await SendAsync(HttpMethod.Post, "/api/polls", body);
+        var refused = await SendAsync(HttpMethod.Post, "/api/admin/polls", body);
 
         refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 

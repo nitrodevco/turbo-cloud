@@ -93,7 +93,7 @@ public sealed class RecolorableCatalogTests : IAsyncDisposable
 
         var request = new HttpRequestMessage(
             HttpMethod.Get,
-            $"http://127.0.0.1:{_port}/api/catalog/recolorable-palettes?names=bc_block_0_recolorable*3,bc_wood_recolorable,chair_basic,custom_block"
+            $"http://127.0.0.1:{_port}/api/admin/catalog/recolorable-palettes?names=bc_block_0_recolorable*3,bc_wood_recolorable,chair_basic,custom_block"
         );
         request.Headers.Authorization = new("Bearer", "a-session");
 

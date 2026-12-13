@@ -9,7 +9,7 @@ These scripts run Turbo on a Ploi-managed Ubuntu server:
 | `lib.sh` | Shared helpers. Loads `.env` and maps it onto Turbo's configuration keys. |
 | `turbo.env.example` | Every setting, with defaults. Paste it into the site's Environment tab. |
 | `nginx-websocket.conf` | nginx block that proxies `wss://` to the WebSocket server. |
-| `nginx-gamedata.conf` | nginx block that serves `/gamedata/` from the gamedata host on another site. |
+| `nginx-gamedata.conf` | nginx block that serves `/gamedata/` from Turbo's web host on another site. |
 
 ## Layout on the server
 

@@ -22,6 +22,7 @@ using Turbo.Admin.Rooms;
 using Turbo.Admin.Search;
 using Turbo.Admin.Telemetry;
 using Turbo.Contracts.Plugins;
+using Turbo.WebApi;
 
 namespace Turbo.Admin;
 
@@ -99,6 +100,6 @@ public sealed class AdminModule : IHostPluginModule
         services.AddHostedService(sp => sp.GetRequiredService<AdminLiveFeed>());
         services.AddSingleton<AdminPerformanceRecorder>();
         services.AddHostedService(sp => sp.GetRequiredService<AdminPerformanceRecorder>());
-        services.AddHostedService<AdminApiServer>();
+        services.AddSingleton<IWebApiRoutes, AdminApiRoutes>();
     }
 }

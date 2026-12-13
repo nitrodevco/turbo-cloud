@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
 using Turbo.Web.Api.Contracts;
 using Turbo.Web.Configuration;
+using Turbo.WebApi.Docs;
 
 namespace Turbo.Web.Api;
 
@@ -21,6 +22,8 @@ namespace Turbo.Web.Api;
 /// </summary>
 internal sealed class PublicUsersEndpoints(PublicApiReads reads, IOptions<WebConfig> config)
 {
+    private const string TAG = "Users";
+
     private PublicApiConfig Api => config.Value.PublicApi;
 
     public void Map(IEndpointRouteBuilder api)
@@ -28,23 +31,52 @@ internal sealed class PublicUsersEndpoints(PublicApiReads reads, IOptions<WebCon
         if (!Api.Enabled)
             return;
 
-        api.MapGet("/public/users", ByNameAsync);
-        api.MapGet("/public/users/{id}", ByIdAsync);
+        api.MapGet("/public/users", ByNameAsync)
+            .WithApiDoc(
+                new ApiDoc(TAG, "A player by name.")
+                {
+                    Response = typeof(PublicApiUser),
+                    Parameters =
+                    [
+                        new("name", ApiDocParameterIn.Query, "The player's name.", Required: true),
+                    ],
+                }
+            );
+        api.MapGet("/public/users/{id}", ByIdAsync)
+            .WithApiDoc(new ApiDoc(TAG, "A player by id.") { Response = typeof(PublicApiUser) });
         api.MapGet(
-            "/public/users/{id}/friends",
-            List((player, ct) => reads.FriendsAsync(player.Id, ct))
-        );
+                "/public/users/{id}/friends",
+                List((player, ct) => reads.FriendsAsync(player.Id, ct))
+            )
+            .WithApiDoc(Listed("A player's friends.", typeof(PublicApiFriend[])));
         api.MapGet(
-            "/public/users/{id}/groups",
-            List((player, ct) => reads.GroupsOfAsync(player.Id, ct))
-        );
+                "/public/users/{id}/groups",
+                List((player, ct) => reads.GroupsOfAsync(player.Id, ct))
+            )
+            .WithApiDoc(Listed("The groups a player is in.", typeof(PublicApiGroup[])));
         api.MapGet(
-            "/public/users/{id}/badges",
-            List((player, ct) => reads.BadgesAsync(player.Id, ct))
-        );
-        api.MapGet("/public/users/{id}/rooms", List(RoomsOfAsync));
-        api.MapGet("/public/users/{id}/profile", List(ProfileAsync));
+                "/public/users/{id}/badges",
+                List((player, ct) => reads.BadgesAsync(player.Id, ct))
+            )
+            .WithApiDoc(Listed("The badges a player has.", typeof(PublicApiBadge[])));
+        api.MapGet("/public/users/{id}/rooms", List(RoomsOfAsync))
+            .WithApiDoc(Listed("The rooms a player owns.", typeof(PublicApiRoom[])));
+        api.MapGet("/public/users/{id}/profile", List(ProfileAsync))
+            .WithApiDoc(
+                Listed(
+                    "A player with their friends, groups, badges and rooms.",
+                    typeof(PublicApiProfile)
+                )
+            );
     }
+
+    /// <summary>The document's entry for what a player's page lists: a 404, not an empty list, for a hidden profile.</summary>
+    private static ApiDoc Listed(string summary, Type response) =>
+        new(TAG, summary)
+        {
+            Response = response,
+            Description = "404 for no such player and for one whose profile is hidden.",
+        };
 
     private async Task<IResult> ByNameAsync(HttpContext http, string? name, CancellationToken ct)
     {

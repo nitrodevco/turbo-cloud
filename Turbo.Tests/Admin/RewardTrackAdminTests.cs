@@ -283,7 +283,7 @@ public sealed class RewardTrackAdminTests : IDisposable
         {
             using var request = new HttpRequestMessage(
                 HttpMethod.Get,
-                $"http://127.0.0.1:{port}/api/me"
+                $"http://127.0.0.1:{port}/api/admin/me"
             );
             request.Headers.Authorization = new("Bearer", "a-session");
 
@@ -330,11 +330,11 @@ public sealed class RewardTrackAdminTests : IDisposable
                 {
                     new HttpRequestMessage(
                         HttpMethod.Get,
-                        $"http://127.0.0.1:{port}/api/reward-tracks"
+                        $"http://127.0.0.1:{port}/api/admin/reward-tracks"
                     ),
                     new HttpRequestMessage(
                         HttpMethod.Post,
-                        $"http://127.0.0.1:{port}/api/reward-tracks/import"
+                        $"http://127.0.0.1:{port}/api/admin/reward-tracks/import"
                     )
                     {
                         Content = JsonContent.Create(
@@ -343,7 +343,7 @@ public sealed class RewardTrackAdminTests : IDisposable
                     },
                     new HttpRequestMessage(
                         HttpMethod.Post,
-                        $"http://127.0.0.1:{port}/api/reward-tracks/order"
+                        $"http://127.0.0.1:{port}/api/admin/reward-tracks/order"
                     )
                     {
                         Content = JsonContent.Create(new { trackIds = new[] { "introduction" } }),

@@ -19,7 +19,7 @@ using Xunit;
 namespace Turbo.Tests.Admin;
 
 /// <summary>
-/// The panel's daily tasks and quests (<c>/api/quests</c>): a daily task the hotel could not
+/// The panel's daily tasks and quests (<c>/api/admin/quests</c>): a daily task the hotel could not
 /// give is refused with why unless it is saved off, a saved change has the players online read
 /// the tasks again, and taking one away takes the players' tasks of it; quests and campaigns are
 /// saved and listed with whether the server counts their type; only staff who may change content
@@ -88,7 +88,7 @@ public sealed class QuestEndpointsTests : IAsyncDisposable
 
         var refused = await SendAsync(
             HttpMethod.Post,
-            "/api/quests/daily-tasks",
+            "/api/admin/quests/daily-tasks",
             DailyTask("find_furni", target: "", enabled: true)
         );
 
@@ -101,12 +101,14 @@ public sealed class QuestEndpointsTests : IAsyncDisposable
 
         var kept = await SendAsync(
             HttpMethod.Post,
-            "/api/quests/daily-tasks",
+            "/api/admin/quests/daily-tasks",
             DailyTask("find_furni", target: "", enabled: false)
         );
 
         kept.StatusCode.Should().Be(HttpStatusCode.OK);
-        var listed = (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/quests/daily-tasks")))
+        var listed = (
+            await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/quests/daily-tasks"))
+        )
             .GetProperty("tasks")
             .EnumerateArray()
             .Single();
@@ -123,7 +125,7 @@ public sealed class QuestEndpointsTests : IAsyncDisposable
             await JsonAsync(
                 await SendAsync(
                     HttpMethod.Post,
-                    "/api/quests/daily-tasks",
+                    "/api/admin/quests/daily-tasks",
                     DailyTask("explore", target: "", enabled: true)
                 )
             )
@@ -143,14 +145,16 @@ public sealed class QuestEndpointsTests : IAsyncDisposable
             }
         );
 
-        var listed = (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/quests/daily-tasks")))
+        var listed = (
+            await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/quests/daily-tasks"))
+        )
             .GetProperty("tasks")
             .EnumerateArray()
             .Single();
         listed.GetProperty("given").GetInt32().Should().Be(1);
         listed.GetProperty("problem").ValueKind.Should().Be(JsonValueKind.Null);
 
-        (await SendAsync(HttpMethod.Delete, $"/api/quests/daily-tasks/{id}"))
+        (await SendAsync(HttpMethod.Delete, $"/api/admin/quests/daily-tasks/{id}"))
             .StatusCode.Should()
             .Be(HttpStatusCode.NoContent);
 
@@ -168,7 +172,7 @@ public sealed class QuestEndpointsTests : IAsyncDisposable
             await JsonAsync(
                 await SendAsync(
                     HttpMethod.Post,
-                    "/api/quests/campaigns",
+                    "/api/admin/quests/campaigns",
                     new
                     {
                         code = "autumn",
@@ -185,7 +189,7 @@ public sealed class QuestEndpointsTests : IAsyncDisposable
         (
             await SendAsync(
                 HttpMethod.Post,
-                "/api/quests/quests",
+                "/api/admin/quests/quests",
                 Quest(campaign, "wear", QuestTypes.WEAR_BADGE)
             )
         )
@@ -194,7 +198,7 @@ public sealed class QuestEndpointsTests : IAsyncDisposable
         (
             await SendAsync(
                 HttpMethod.Post,
-                "/api/quests/quests",
+                "/api/admin/quests/quests",
                 Quest(campaign, "dots", "CONNECT_DOTS_1")
             )
         )
@@ -203,14 +207,14 @@ public sealed class QuestEndpointsTests : IAsyncDisposable
         (
             await SendAsync(
                 HttpMethod.Post,
-                "/api/quests/quests",
+                "/api/admin/quests/quests",
                 Quest(campaign, "wear", QuestTypes.PET_EAT)
             )
         )
             .StatusCode.Should()
             .Be(HttpStatusCode.BadRequest);
 
-        var listed = (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/quests")))
+        var listed = (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/quests")))
             .GetProperty("campaigns")
             .EnumerateArray()
             .Single();
@@ -234,7 +238,7 @@ public sealed class QuestEndpointsTests : IAsyncDisposable
         _holds = node => node != PermissionNodes.Content.MANAGE;
         await _server.StartAsync(Ct);
 
-        (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/quests/daily-tasks")))
+        (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/quests/daily-tasks")))
             .GetProperty("canManage")
             .GetBoolean()
             .Should()
@@ -242,7 +246,7 @@ public sealed class QuestEndpointsTests : IAsyncDisposable
         (
             await SendAsync(
                 HttpMethod.Post,
-                "/api/quests/daily-tasks",
+                "/api/admin/quests/daily-tasks",
                 DailyTask("explore", "", true)
             )
         )
@@ -251,7 +255,7 @@ public sealed class QuestEndpointsTests : IAsyncDisposable
         (
             await SendAsync(
                 HttpMethod.Post,
-                "/api/quests/campaigns",
+                "/api/admin/quests/campaigns",
                 new
                 {
                     code = "x",
@@ -265,7 +269,7 @@ public sealed class QuestEndpointsTests : IAsyncDisposable
 
         _holds = node => node != PermissionNodes.Admin.CONTENT_VIEW;
 
-        (await SendAsync(HttpMethod.Get, "/api/quests"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/quests"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
     }

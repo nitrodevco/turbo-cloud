@@ -26,7 +26,7 @@ using Xunit;
 namespace Turbo.Tests.Admin;
 
 /// <summary>
-/// A room's bots and pets on its page (<c>/api/rooms/{id}/bots</c>, <c>/pets</c>): any staff member
+/// A room's bots and pets on its page (<c>/api/admin/rooms/{id}/bots</c>, <c>/pets</c>): any staff member
 /// who may look up rooms sees the ones standing in it, and no other room's; setting one or taking it
 /// out needs what the room's settings need - owning the room or <c>room.control.any</c> - and goes
 /// through that room. Its furniture (<c>/furniture</c>, 2026-10-26) likewise, taking an item out
@@ -292,7 +292,7 @@ public sealed class RoomBotAndPetEndpointTests : IAsyncDisposable
         object? body = null
     )
     {
-        var request = new HttpRequestMessage(method, $"http://127.0.0.1:{_port}/api/{path}");
+        var request = new HttpRequestMessage(method, $"http://127.0.0.1:{_port}/api/admin/{path}");
 
         if (body is not null)
             request.Content = new StringContent(

@@ -64,6 +64,7 @@
     <ProjectReference Include="..\Turbo.Operations\Turbo.Operations.csproj" />
     <ProjectReference Include="..\Turbo.Admin\Turbo.Admin.csproj" />
     <ProjectReference Include="..\Turbo.Web\Turbo.Web.csproj" />
+    <ProjectReference Include="..\Turbo.WebApi\Turbo.WebApi.csproj" />
     <ProjectReference Include="..\Turbo.Networking\Turbo.Networking.csproj" />
     <ProjectReference Include="..\Turbo.PacketHandlers\Turbo.PacketHandlers.csproj" />
     <ProjectReference Include="..\Turbo.Pipeline\Turbo.Pipeline.csproj" />
@@ -77,6 +78,37 @@
     <ProjectReference Include="..\Turbo.Testing\Turbo.Testing.csproj" />
     <ProjectReference Include="..\Turbo.Commands\Turbo.Commands.csproj" />
   </ItemGroup>
+  <!--
+    api-docs.json: the public API's OpenAPI document, which /api/public/api-docs serves
+    (docs/public-site.md). Written by the server just built, from its own routes, without a
+    database. Skipped with -p:TurboSkipApiDocs=true, and when building for another runtime than
+    the one that is building, which cannot run what it built.
+  -->
+  <PropertyGroup>
+    <TurboApiDocsFile>$(OutDir)api-docs.json</TurboApiDocsFile>
+  </PropertyGroup>
+  <Target
+    Name="TurboApiDocs"
+    AfterTargets="Build"
+    Condition="'$(TurboSkipApiDocs)' != 'true' And ('$(RuntimeIdentifier)' == '' Or '$(RuntimeIdentifier)' == '$(NETCoreSdkRuntimeIdentifier)')"
+    Inputs="@(IntermediateAssembly);@(ReferencePath)"
+    Outputs="$(TurboApiDocsFile)"
+  >
+    <Exec
+      Command="dotnet &quot;$(TargetPath)&quot; api-docs --out &quot;$(TurboApiDocsFile)&quot;"
+      WorkingDirectory="$(OutDir)"
+      StandardOutputImportance="low"
+    />
+    <!-- The command leaves an unchanged document alone; the stamp says it was checked. -->
+    <Touch Files="$(TurboApiDocsFile)" />
+  </Target>
+  <Target
+    Name="TurboPublishApiDocs"
+    AfterTargets="Publish"
+    Condition="Exists('$(TurboApiDocsFile)')"
+  >
+    <Copy SourceFiles="$(TurboApiDocsFile)" DestinationFolder="$(PublishDir)" />
+  </Target>
   <!-- plugin-sdk/: what the server compiles plugins with (docs/plugin-loading.md). -->
   <Import Project="..\Turbo.Plugins\Sdk\PluginSdk.targets" />
 </Project>

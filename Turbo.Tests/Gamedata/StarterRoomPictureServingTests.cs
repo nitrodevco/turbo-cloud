@@ -35,7 +35,7 @@ public sealed class StarterRoomPictureServingTests : IAsyncDisposable
         "turbo-tests",
         Path.GetRandomFileName() + ".png"
     );
-    private readonly GamedataServer _server;
+    private readonly Turbo.WebApi.WebApiHost _server;
     private readonly HttpClient _http;
 
     public StarterRoomPictureServingTests()
@@ -49,11 +49,9 @@ public sealed class StarterRoomPictureServingTests : IAsyncDisposable
             .AddSingleton<IStarterRoomDirectory>(new OnePicture(new RoomId(ROOM), _picture))
             .BuildServiceProvider();
 
-        _server = new GamedataServer(
-            services,
-            Options.Create(new GamedataConfig { Enabled = true, Url = $"http://127.0.0.1:{port}" }),
-            NullLoggerFactory.Instance,
-            NullLogger<GamedataServer>.Instance
+        _server = TestWebHost.Build(
+            $"http://127.0.0.1:{port}",
+            new GamedataRoutes(services, Options.Create(new GamedataConfig { Enabled = true }))
         );
         _http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
     }

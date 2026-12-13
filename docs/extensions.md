@@ -105,7 +105,7 @@ each forces on an author.
    unbound; a plugin overriding a core logic key leaves no logic behind on unload. (The first three
    are being fixed in the plugin isolation work.)
 9. **A plugin cannot serve players over HTTP.** It has static `wwwroot/src/` files and the staff-only
-   admin API (`/api/plugins/{key}/api/...`, panel sign-in). Anything a player's client or a hotel's
+   admin API (`/api/admin/plugins/{key}/api/...`, panel sign-in). Anything a player's client or a hotel's
    site asks a plugin for over the web - rare values, toplists, profiles, news, a shop page, a game's
    leaderboard - needs the plugin to host its own web server beside Turbo's, with its own auth.
    (Closed by plugin web routes, §4.8.)
@@ -352,8 +352,8 @@ A plugin registers **player-facing HTTP routes** the way it registers commands: 
 implementing `IPluginWebRoute` (`Turbo.Contracts.Plugins.Web`) is found by the scan and removed on
 unload. The host owns everything around the handler, as the admin API already does for staff:
 
-- **Address**: `/api/plugins/{key}/...` on the hotel's public web host (beside the gamedata host and
-  the site API), so the reverse proxy that serves the hotel serves plugins too; a plugin cannot
+- **Address**: `/api/plugins/{key}/...` on the hotel's web host (beside the gamedata files and
+  the public API), so the reverse proxy that serves the hotel serves plugins too; a plugin cannot
   claim another's prefix or a core path.
 - **Who is asking**: the hotel's own player session - the client's token (given over the game
   socket, `web.session`) or the site's session cookie, resolved by the host to a `PlayerId` - or
@@ -423,7 +423,7 @@ noted.
    (modules, patches, overrides, messages, commands, listeners, settings) with conflicts and
    failures; the client's patch report feeds it. Done: every registry notes what a plugin's load
    registers in its container (`IPluginContributionLog`, `services.Contributes(kind, name)`, so a
-   registry a plugin adds for others lists too), `GET /api/plugins/{key}/contributions` lists it
+   registry a plugin adds for others lists too), `GET /api/admin/plugins/{key}/contributions` lists it
    with the protocol it added, names another live plugin registers too and what clients report
    (`TurboClientExtensionReportMessage`, `docs/client-modules.md` §2); the panel's plugin row has
    Contributions and Client reports tabs. A refused client module is logged naming

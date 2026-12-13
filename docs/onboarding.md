@@ -31,7 +31,7 @@ behaviour as the default.
 | How long a player counts as new | `Turbo:Onboarding:NewUserHours` | 24 |
 | The new user lobbies | `:nooblobby` in the hotel (below) | none |
 | The new user gifts and how long they are offered | `Turbo:Onboarding:Gifts`, `GiftDays` (below) | none, 7 days |
-| The reward tracks (Introduction, Habboween 2026) | the panel's Reward Tracks (`/api/reward-tracks`, docs/reward-tracks.md) | Habbo's two |
+| The reward tracks (Introduction, Habboween 2026) | the panel's Reward Tracks (`/api/admin/reward-tracks`, docs/reward-tracks.md) | Habbo's two |
 | Suggestions for a taken name | `Turbo:Onboarding:NameSuggestions`, `SuggestionWords` | 3, Turbo's words |
 | Room types, pictures and names in the client | written by `:starterroom` (client `new.user.flow.roomTypes`, `new.user.flow.room.image.url`, texts `room.name.<type>` / `room.description.<type>`) | Habbo's |
 | The looks the dice rolls | client `new.user.flow.figures.male`, `.female` (comma-separated) | Habbo's 25 each |

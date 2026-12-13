@@ -19,7 +19,7 @@ using Xunit;
 namespace Turbo.Tests.Admin;
 
 /// <summary>
-/// The panel's song list (<c>/api/songs</c>): staff who may see the catalog list the songs with
+/// The panel's song list (<c>/api/admin/songs</c>): staff who may see the catalog list the songs with
 /// how many disks carry each; only those who may change the catalog add, edit and remove them,
 /// and a refused change says why.
 /// </summary>
@@ -82,12 +82,16 @@ public sealed class SongEndpointsTests : IAsyncDisposable
     {
         await _server.StartAsync(Ct);
 
-        var created = await SendAsync(HttpMethod.Post, "/api/songs", Song("Theme", "theme_1"));
+        var created = await SendAsync(
+            HttpMethod.Post,
+            "/api/admin/songs",
+            Song("Theme", "theme_1")
+        );
 
         created.StatusCode.Should().Be(HttpStatusCode.OK);
         var id = (await JsonAsync(created)).GetProperty("id").GetInt32();
 
-        var list = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/songs"));
+        var list = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/songs"));
         var song = list.GetProperty("songs").EnumerateArray().Single();
         song.GetProperty("id").GetInt32().Should().Be(id);
         song.GetProperty("name").GetString().Should().Be("Theme");
@@ -97,13 +101,13 @@ public sealed class SongEndpointsTests : IAsyncDisposable
         song.GetProperty("discs").GetInt32().Should().Be(0);
         song.GetProperty("code").GetString().Should().Be("theme_1");
 
-        var detail = await JsonAsync(await SendAsync(HttpMethod.Get, $"/api/songs/{id}"));
+        var detail = await JsonAsync(await SendAsync(HttpMethod.Get, $"/api/admin/songs/{id}"));
         detail.GetProperty("track").GetString().Should().Be("1:0,4;2:0,4");
 
-        (await SendAsync(HttpMethod.Delete, $"/api/songs/{id}"))
+        (await SendAsync(HttpMethod.Delete, $"/api/admin/songs/{id}"))
             .StatusCode.Should()
             .Be(HttpStatusCode.NoContent);
-        (await SendAsync(HttpMethod.Get, $"/api/songs/{id}"))
+        (await SendAsync(HttpMethod.Get, $"/api/admin/songs/{id}"))
             .StatusCode.Should()
             .Be(HttpStatusCode.NotFound);
     }
@@ -113,7 +117,7 @@ public sealed class SongEndpointsTests : IAsyncDisposable
     {
         await _server.StartAsync(Ct);
 
-        var refused = await SendAsync(HttpMethod.Post, "/api/songs", Song("", null));
+        var refused = await SendAsync(HttpMethod.Post, "/api/admin/songs", Song("", null));
 
         refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await JsonAsync(refused)).GetProperty("message").GetString().Should().NotBeNullOrEmpty();
@@ -125,14 +129,16 @@ public sealed class SongEndpointsTests : IAsyncDisposable
         _holds = node => node != PermissionNodes.Catalog.MANAGE;
         await _server.StartAsync(Ct);
 
-        (await SendAsync(HttpMethod.Get, "/api/songs")).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await SendAsync(HttpMethod.Post, "/api/songs", Song("Theme", null)))
+        (await SendAsync(HttpMethod.Get, "/api/admin/songs"))
+            .StatusCode.Should()
+            .Be(HttpStatusCode.OK);
+        (await SendAsync(HttpMethod.Post, "/api/admin/songs", Song("Theme", null)))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
 
         _holds = node => node == PermissionNodes.Admin.PANEL;
 
-        (await SendAsync(HttpMethod.Get, "/api/songs"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/songs"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
     }

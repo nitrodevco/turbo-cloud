@@ -161,8 +161,8 @@ Authenticated as [admin-panel.md](admin-panel.md#calling-the-admin-api) says (`A
 
 | Endpoint | Needs | Answers |
 | --- | --- | --- |
-| `GET /api/plugins/schedule` | `admin.plugins.view` | `{ tasks: [{ key, plugin, schedule, description, scheduleError, nextRunAt, lastRunAt, lastDurationMs, lastOutcome, lastError, lastManual, runningSince, skipped, servers, perServer }], canManage }` (times UTC) |
-| `POST /api/plugins/schedule/{key}/run` | `admin.plugins.manage` | 200 started, 409 already running, 404 no such task, 503 no server could run it. Written to the command log. |
+| `GET /api/admin/plugins/schedule` | `admin.plugins.view` | `{ tasks: [{ key, plugin, schedule, description, scheduleError, nextRunAt, lastRunAt, lastDurationMs, lastOutcome, lastError, lastManual, runningSince, skipped, servers, perServer }], canManage }` (times UTC) |
+| `POST /api/admin/plugins/schedule/{key}/run` | `admin.plugins.manage` | 200 started, 409 already running, 404 no such task, 503 no server could run it. Written to the command log. |
 
 ## Not in this
 

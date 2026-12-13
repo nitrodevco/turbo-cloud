@@ -83,7 +83,7 @@ internal sealed class ClientUpdateEndpoints(
         group.MapPost("/build-token", MakeBuildTokenAsync);
 
         // Not behind a staff session: the build token is the whole of what these two ask for.
-        var build = open.MapGroup("/api/client-build")
+        var build = open.MapGroup("/client-build")
             .RequireRateLimiting(AdminResults.CLIENT_BUILD_POLICY);
 
         build.MapGet("/manifest", ManifestAsync);

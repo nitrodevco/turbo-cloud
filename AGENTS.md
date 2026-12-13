@@ -31,7 +31,7 @@ Before editing, read the page for what you touch:
 | Inventory sections, unseen items, badges, trading | `docs/rules/inventory.md` |
 | A new snapshot, enum, DTO, extra data section, entity mapping or constant | `docs/rules/types-and-constants.md` |
 | Logic two or more packet handlers share | `docs/rules/handlers.md` |
-| Hand items, vending, asset discovery or jobs, themes, AI continuations, a panel job, sealed secret or GitHub download | `docs/rules/host-features.md` |
+| Hand items, vending, asset discovery or jobs, themes, AI continuations, a panel job, sealed secret or GitHub download, a web route set (`Turbo.WebApi/**`, a project's `Api/*Routes.cs`) or a public API route | `docs/rules/host-features.md` |
 | A test (`Turbo.Tests/**`) | `docs/rules/testing.md` |
 | Packet parsers and serializers (`Turbo.Protocol/**`) | the packet addition checklist in `Turbo.Protocol/README.md` |
 | A feature with a page of its own (groups, permissions, Builders Club, settings...) | that page, listed in `docs/documentation.md` |

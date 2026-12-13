@@ -20,7 +20,7 @@ using Xunit;
 namespace Turbo.Tests.Admin;
 
 /// <summary>
-/// The panel's player permissions (<c>/api/permissions/players</c>) for the signed-in player's own
+/// The panel's player permissions (<c>/api/admin/permissions/players</c>) for the signed-in player's own
 /// account: only a holder of <c>permissions.superuser</c> may change their own nodes, meta and
 /// groups, never so that they lose <c>permissions.superuser</c>, and the change is made with them
 /// as the actor, so the log marks it a self-edit. Anyone else is refused as before, and changes to
@@ -146,7 +146,7 @@ public sealed class PermissionPlayerEndpointsTests : IAsyncDisposable
 
         var response = await SendAsync(
             HttpMethod.Put,
-            $"/api/permissions/players/{ME}/nodes",
+            $"/api/admin/permissions/players/{ME}/nodes",
             Node(PermissionNodes.Admin.PLUGINS_INSTALL, true)
         );
 
@@ -167,7 +167,7 @@ public sealed class PermissionPlayerEndpointsTests : IAsyncDisposable
         (
             await SendAsync(
                 HttpMethod.Put,
-                $"/api/permissions/players/{ME}/meta",
+                $"/api/admin/permissions/players/{ME}/meta",
                 new { key = "max.rooms", value = "50" }
             )
         )
@@ -176,13 +176,13 @@ public sealed class PermissionPlayerEndpointsTests : IAsyncDisposable
         (
             await SendAsync(
                 HttpMethod.Post,
-                $"/api/permissions/players/{ME}/groups",
+                $"/api/admin/permissions/players/{ME}/groups",
                 new { group = "helper" }
             )
         )
             .StatusCode.Should()
             .Be(HttpStatusCode.OK);
-        (await SendAsync(HttpMethod.Delete, $"/api/permissions/players/{ME}/groups/helper"))
+        (await SendAsync(HttpMethod.Delete, $"/api/admin/permissions/players/{ME}/groups/helper"))
             .StatusCode.Should()
             .Be(HttpStatusCode.OK);
 
@@ -198,19 +198,22 @@ public sealed class PermissionPlayerEndpointsTests : IAsyncDisposable
 
         var deny = await SendAsync(
             HttpMethod.Put,
-            $"/api/permissions/players/{ME}/nodes",
+            $"/api/admin/permissions/players/{ME}/nodes",
             Node(PermissionNodes.Permissions.SUPERUSER, false)
         );
         var denyManage = await SendAsync(
             HttpMethod.Put,
-            $"/api/permissions/players/{ME}/nodes",
+            $"/api/admin/permissions/players/{ME}/nodes",
             Node(PermissionNodes.Permissions.MANAGE, false)
         );
         var unsetManage = await SendAsync(
             HttpMethod.Delete,
-            $"/api/permissions/players/{ME}/nodes?node={PermissionNodes.Permissions.MANAGE}"
+            $"/api/admin/permissions/players/{ME}/nodes?node={PermissionNodes.Permissions.MANAGE}"
         );
-        var leave = await SendAsync(HttpMethod.Delete, $"/api/permissions/players/{ME}/groups/ops");
+        var leave = await SendAsync(
+            HttpMethod.Delete,
+            $"/api/admin/permissions/players/{ME}/groups/ops"
+        );
 
         foreach (var refused in new[] { deny, denyManage, unsetManage, leave })
         {
@@ -238,17 +241,17 @@ public sealed class PermissionPlayerEndpointsTests : IAsyncDisposable
             {
                 await SendAsync(
                     HttpMethod.Put,
-                    $"/api/permissions/players/{ME}/nodes",
+                    $"/api/admin/permissions/players/{ME}/nodes",
                     Node(PermissionNodes.Admin.PLUGINS_INSTALL, true)
                 ),
                 await SendAsync(
                     HttpMethod.Put,
-                    $"/api/permissions/players/{ME}/meta",
+                    $"/api/admin/permissions/players/{ME}/meta",
                     new { key = "max.rooms", value = "50" }
                 ),
                 await SendAsync(
                     HttpMethod.Post,
-                    $"/api/permissions/players/{ME}/groups",
+                    $"/api/admin/permissions/players/{ME}/groups",
                     new { group = "helper" }
                 ),
             }
@@ -278,7 +281,7 @@ public sealed class PermissionPlayerEndpointsTests : IAsyncDisposable
         (
             await SendAsync(
                 HttpMethod.Put,
-                $"/api/permissions/players/{HELPER}/nodes",
+                $"/api/admin/permissions/players/{HELPER}/nodes",
                 Node(PermissionNodes.Permissions.MANAGE, true)
             )
         )
@@ -300,7 +303,9 @@ public sealed class PermissionPlayerEndpointsTests : IAsyncDisposable
         await _server.StartAsync(Ct);
 
         var rows = (
-            await JsonAsync(await SendAsync(HttpMethod.Get, $"/api/permissions/players/{ME}/audit"))
+            await JsonAsync(
+                await SendAsync(HttpMethod.Get, $"/api/admin/permissions/players/{ME}/audit")
+            )
         )
             .EnumerateArray()
             .Select(x => x.GetProperty("self").GetBoolean())

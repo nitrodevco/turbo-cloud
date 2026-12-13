@@ -53,7 +53,7 @@ internal sealed class AccountEndpoints(
         );
         api.MapGet("/me", MeAsync);
         api.MapGet("/names/{name}", NameAsync);
-        api.MapPost("/sign-up", SignUpAsync).RequireRateLimiting(WebApiServer.SIGN_IN_POLICY);
+        api.MapPost("/sign-up", SignUpAsync).RequireRateLimiting(PublicApiRoutes.SIGN_IN_POLICY);
         api.MapPost("/play", PlayAsync);
         api.MapPost("/sign-out", SignOutAsync);
     }
@@ -253,7 +253,7 @@ internal sealed class AccountEndpoints(
     }
 
     /// <summary>
-    /// The visitor's address, through the site's proxy (<see cref="WebApiServer"/> believes its
+    /// The visitor's address, through the site's proxy (the web host believes its
     /// <c>X-Forwarded-For</c>), an IPv4 one as such; empty when not known. Never logged.
     /// </summary>
     private static string AddressOf(HttpContext http) =>

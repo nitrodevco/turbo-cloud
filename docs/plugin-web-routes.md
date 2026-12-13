@@ -15,7 +15,7 @@
 
 A plugin can serve **players** over HTTP: a hotel's site page or a client module asks the plugin
 for something (a leaderboard, a player's notes, a shop page's data) at
-`/api/plugins/<key>/...` on the hotel's public web host, signed in as the player. The host owns
+`/api/plugins/<key>/...` on the hotel's web host, signed in as the player. The host owns
 everything around the plugin's handler: who is calling, permissions, limits, CORS, errors and the
 plugin's lifecycle. It is the **registry** kind of `docs/extensions.md` (§3, §4.8).
 
@@ -25,8 +25,9 @@ send them to ("vote for the hotel first", an address check). It is the **pipelin
 (§4.2).
 
 The staff side is separate: the admin panel's plugin endpoints (`IPluginAdmin`,
-`docs/admin-panel.md`) are on the panel's own host with the panel's sign-in, at
-`/api/plugins/<key>/api/...` there. Nothing of the panel is reachable from the public host.
+`docs/admin-panel.md`) are under the panel's prefix with the panel's sign-in, at
+`/api/admin/plugins/<key>/api/...`. The public domain's proxy passes on `/api/public/` and
+`/api/plugins/` only, so nothing of the panel is reachable from it.
 
 ## 1. A route
 
@@ -229,7 +230,7 @@ public sealed class VoteFirst(VoteBook votes) : IPlayPolicy
 ```
 
 - **Where it runs.** `PlayRequest.Source` says which:
-  - `Site`: the site's Play (`POST /api/play`), after the sign-in and ban checks and before a ticket
+  - `Site`: the site's Play (`POST /api/public/play`), after the sign-in and ban checks and before a ticket
     is issued. A refusal answers 403 `{"message": "...", "redirectUrl": "..."}` and issues no
     ticket; the site shows the message and offers the address.
   - `Login`: the client's login with a ticket (`SSOTicketMessage`), after the ban and maintenance
@@ -261,7 +262,7 @@ public sealed class VoteFirst(VoteBook votes) : IPlayPolicy
 
 The limits count at the web host: behind the site's reverse proxy the address is the one in
 `X-Forwarded-For` (`docs/public-site.md`). A hotel whose client is on another domain than its site
-sets `PublicUrl` to an address that reaches this host and is listed by nginx's `/api/` location.
+sets `PublicUrl` to an address that reaches this host and is passed on by nginx's `/api/(public|plugins)/` location.
 
 ## 5. Example
 

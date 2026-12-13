@@ -623,7 +623,7 @@ public sealed class ReplaceableServiceTests : IAsyncDisposable
 
     private async Task<HttpStatusCode> DeleteAsync(string token) =>
         (
-            await _panel.SendAsync(HttpMethod.Delete, "/api/campaign-calendars/5", token, Ct)
+            await _panel.SendAsync(HttpMethod.Delete, "/api/admin/campaign-calendars/5", token, Ct)
         ).StatusCode;
 
     /// <summary>The host's own calendar: named "host", with no calendar to remove.</summary>

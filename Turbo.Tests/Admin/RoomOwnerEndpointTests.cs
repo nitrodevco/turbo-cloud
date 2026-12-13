@@ -23,7 +23,7 @@ using Xunit;
 namespace Turbo.Tests.Admin;
 
 /// <summary>
-/// Giving a room to another player from the panel (<c>PUT /api/rooms/{id}/owner</c>): it needs
+/// Giving a room to another player from the panel (<c>PUT /api/admin/rooms/{id}/owner</c>): it needs
 /// <c>admin.rooms.transfer</c>, goes through the room ownership service, and every request is in
 /// the command log. The panel had no way to do it; plugins wrote the room row themselves.
 /// </summary>
@@ -181,7 +181,7 @@ public sealed class RoomOwnerEndpointTests : IAsyncDisposable
     {
         var request = new HttpRequestMessage(
             HttpMethod.Put,
-            $"http://127.0.0.1:{_port}/api/rooms/{ROOM}/owner"
+            $"http://127.0.0.1:{_port}/api/admin/rooms/{ROOM}/owner"
         )
         {
             Content = new StringContent(

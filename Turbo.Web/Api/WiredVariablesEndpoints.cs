@@ -19,6 +19,7 @@ using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Wired.WebApi;
 using Turbo.Web.Configuration;
+using Turbo.WebApi.Docs;
 
 namespace Turbo.Web.Api;
 
@@ -37,6 +38,19 @@ internal sealed class WiredVariablesEndpoints(
 {
     private const string READ_KEY_HEADER = "X-Wired-Read-Key";
     private const string WRITE_KEY_HEADER = "X-Wired-Write-Key";
+    private const string TAG = "Wired variables";
+
+    private static readonly ApiDocKey READ_KEY = new(
+        "WiredReadKey",
+        READ_KEY_HEADER,
+        "The room's read key, made in its Variables Web API wired add-on: it opens the calls that read."
+    );
+
+    private static readonly ApiDocKey WRITE_KEY = new(
+        "WiredWriteKey",
+        WRITE_KEY_HEADER,
+        "The room's write key, made in its Variables Web API wired add-on: it opens the calls that change."
+    );
 
     private readonly WiredApiRateLimits _limits = new(config.Value.WiredApi, timeProvider);
 
@@ -49,53 +63,86 @@ internal sealed class WiredVariablesEndpoints(
 
         var rooms = api.MapGroup("/public/rooms/{roomId:int}");
 
-        rooms.MapGet("/variables", Handle(WiredWebApiOperation.ListVariables));
-        rooms.MapPost("/variables/bulk-delete", Handle(WiredWebApiOperation.BulkDelete));
-        rooms.MapGet("/variables/global/{variableName}", Handle(WiredWebApiOperation.GetGlobal));
-        rooms.MapPatch(
-            "/variables/global/{variableName}",
-            Handle(WiredWebApiOperation.PatchGlobal)
-        );
-        rooms.MapPost(
-            "/variables/{scope}/{variableName}/batch",
-            Handle(WiredWebApiOperation.Batch)
-        );
-        rooms.MapGet(
-            "/variables/{scope}/{variableName}/{targetKind}",
-            Handle(WiredWebApiOperation.ListValues)
-        );
-        rooms.MapGet(
-            "/variables/{scope}/{variableName}/{targetKind}/count",
-            Handle(WiredWebApiOperation.CountValues)
-        );
+        rooms
+            .MapGet("/variables", Handle(WiredWebApiOperation.ListVariables))
+            .WithApiDoc(Reads("The room's variables."));
+        rooms
+            .MapPost("/variables/bulk-delete", Handle(WiredWebApiOperation.BulkDelete))
+            .WithApiDoc(Changes("Removes many values of the room's variables in one call."));
+        rooms
+            .MapGet("/variables/global/{variableName}", Handle(WiredWebApiOperation.GetGlobal))
+            .WithApiDoc(Reads("A room variable's value."));
+        rooms
+            .MapPatch("/variables/global/{variableName}", Handle(WiredWebApiOperation.PatchGlobal))
+            .WithApiDoc(Changes("Changes a room variable's value."));
+        rooms
+            .MapPost("/variables/{scope}/{variableName}/batch", Handle(WiredWebApiOperation.Batch))
+            .WithApiDoc(Changes("Changes a variable's value on many users or furni in one call."));
+        rooms
+            .MapGet(
+                "/variables/{scope}/{variableName}/{targetKind}",
+                Handle(WiredWebApiOperation.ListValues)
+            )
+            .WithApiDoc(Reads("A variable's value on each user or furni that has it."));
+        rooms
+            .MapGet(
+                "/variables/{scope}/{variableName}/{targetKind}/count",
+                Handle(WiredWebApiOperation.CountValues)
+            )
+            .WithApiDoc(Reads("How many users or furni have a variable."));
 
         const string VALUE = "/variables/{scope}/{variableName}/{targetKind}/{entityId}";
 
-        rooms.MapGet(VALUE, Handle(WiredWebApiOperation.GetValue));
-        rooms.MapPut(VALUE, Handle(WiredWebApiOperation.PutValue));
-        rooms.MapPatch(VALUE, Handle(WiredWebApiOperation.PatchValue));
-        rooms.MapDelete(VALUE, Handle(WiredWebApiOperation.DeleteValue));
+        rooms
+            .MapGet(VALUE, Handle(WiredWebApiOperation.GetValue))
+            .WithApiDoc(Reads("A variable's value on one user or furni."));
+        rooms
+            .MapPut(VALUE, Handle(WiredWebApiOperation.PutValue))
+            .WithApiDoc(Changes("Sets a variable's value on one user or furni."));
+        rooms
+            .MapPatch(VALUE, Handle(WiredWebApiOperation.PatchValue))
+            .WithApiDoc(Changes("Changes a variable's value on one user or furni."));
+        rooms
+            .MapDelete(VALUE, Handle(WiredWebApiOperation.DeleteValue))
+            .WithApiDoc(Changes("Removes a variable from one user or furni."));
 
-        rooms.MapGet("/variables_profile/global", Handle(WiredWebApiOperation.GetGlobalProfile));
-        rooms.MapPatch(
-            "/variables_profile/global",
-            Handle(WiredWebApiOperation.PatchGlobalProfile)
-        );
-        rooms.MapGet("/variables_profile/user/users", Handle(WiredWebApiOperation.FindUserProfile));
+        rooms
+            .MapGet("/variables_profile/global", Handle(WiredWebApiOperation.GetGlobalProfile))
+            .WithApiDoc(Reads("Every room variable with its value."));
+        rooms
+            .MapPatch("/variables_profile/global", Handle(WiredWebApiOperation.PatchGlobalProfile))
+            .WithApiDoc(Changes("Changes several room variables in one call."));
+        rooms
+            .MapGet("/variables_profile/user/users", Handle(WiredWebApiOperation.FindUserProfile))
+            .WithApiDoc(Reads("The users that have any variable."));
 
         const string USER_PROFILE = "/variables_profile/user/{targetKind}/{entityId}";
         const string FURNI_PROFILE = "/variables_profile/furni/{targetKind}/{entityId}";
 
-        rooms.MapGet(USER_PROFILE, Handle(WiredWebApiOperation.GetUserProfile));
-        rooms.MapPatch(USER_PROFILE, Handle(WiredWebApiOperation.PatchUserProfile));
-        rooms.MapDelete(USER_PROFILE, Handle(WiredWebApiOperation.DeleteUserProfile));
-        rooms.MapGet(FURNI_PROFILE, Handle(WiredWebApiOperation.GetFurniProfile));
-        rooms.MapPatch(FURNI_PROFILE, Handle(WiredWebApiOperation.PatchFurniProfile));
+        rooms
+            .MapGet(USER_PROFILE, Handle(WiredWebApiOperation.GetUserProfile))
+            .WithApiDoc(Reads("Every variable one user has, with its value."));
+        rooms
+            .MapPatch(USER_PROFILE, Handle(WiredWebApiOperation.PatchUserProfile))
+            .WithApiDoc(Changes("Changes several of one user's variables in one call."));
+        rooms
+            .MapDelete(USER_PROFILE, Handle(WiredWebApiOperation.DeleteUserProfile))
+            .WithApiDoc(Changes("Removes every variable from one user."));
+        rooms
+            .MapGet(FURNI_PROFILE, Handle(WiredWebApiOperation.GetFurniProfile))
+            .WithApiDoc(Reads("Every variable one furni has, with its value."));
+        rooms
+            .MapPatch(FURNI_PROFILE, Handle(WiredWebApiOperation.PatchFurniProfile))
+            .WithApiDoc(Changes("Changes several of one furni's variables in one call."));
 
         // A browser asks before a call with key headers from another site (a CORS preflight).
         rooms.MapMethods("/variables/{**path}", [HttpMethods.Options], PreflightAsync);
         rooms.MapMethods("/variables_profile/{**path}", [HttpMethods.Options], PreflightAsync);
     }
+
+    private static ApiDoc Reads(string summary) => new(TAG, summary) { Keys = [READ_KEY] };
+
+    private static ApiDoc Changes(string summary) => new(TAG, summary) { Keys = [WRITE_KEY] };
 
     private RequestDelegate Handle(WiredWebApiOperation operation) =>
         http =>

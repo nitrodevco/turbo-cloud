@@ -27,13 +27,14 @@ using Turbo.Web.Sessions;
 namespace Turbo.Tests.Support;
 
 /// <summary>
-/// The public site's API (<c>Turbo.Web.Api.WebApiServer</c>) for a test to start and call over
-/// real HTTP: the real server over the given database, grains and clock, with stand-ins from
+/// The public API's routes (<c>Turbo.Web.Api.PublicApiRoutes</c>) on the hotel's web host, for a
+/// test to start and call over real HTTP at <c>url</c>: over the given database, grains and clock, with stand-ins from
 /// the test's <see cref="Fakes"/> for whatever of the hotel the test does not register itself.
 /// </summary>
-public static class WebApiHost
+public static class PublicApiHost
 {
     public static IHostedService Build(
+        string url,
         WebConfig webConfig,
         IDbContextFactory<TurboDbContext> db,
         IGrainFactory grains,
@@ -73,16 +74,10 @@ public static class WebApiHost
         services.AddSingleton<PendingSignUps>();
         AddPublicApi(services, fakes);
 
-        var serverType = typeof(WebConfig).Assembly.GetType("Turbo.Web.Api.WebApiServer")!;
-
-        return (IHostedService)
-            Activator.CreateInstance(
-                serverType,
-                services.BuildServiceProvider(),
-                config,
-                NullLoggerFactory.Instance,
-                Activator.CreateInstance(typeof(NullLogger<>).MakeGenericType(serverType))
-            )!;
+        return TestWebHost.Build(
+            url,
+            new Turbo.Web.Api.PublicApiRoutes(services.BuildServiceProvider(), config)
+        );
     }
 
     /// <summary>

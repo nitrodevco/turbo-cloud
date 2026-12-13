@@ -39,7 +39,7 @@ internal sealed class SignInEndpoints(
 
     public void Map(IEndpointRouteBuilder open)
     {
-        var signIn = open.MapGroup("/api").RequireRateLimiting(AdminResults.SIGN_IN_POLICY);
+        var signIn = open.MapGroup(string.Empty).RequireRateLimiting(AdminResults.SIGN_IN_POLICY);
 
         signIn.MapPost("/auth/options", SignInOptionsAsync);
         signIn.MapPost("/auth/passkey", PasskeyAsync);

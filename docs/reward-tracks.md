@@ -49,24 +49,24 @@ are sent again: a new track's item goes last, a removed track's goes; a new orde
 next login. Each item's red count is the prizes of its track that can be claimed now, and the
 toolbar icon's count is those of every track plus the daily tasks done and not claimed
 (`HabboToolbar.onUnseenRewardTrackRewardsCountUpdate`, `BottomBarLeft.unseenProgMenuCount`).
-The order is `sort_order`, set with `POST /api/reward-tracks/order` (the panel's arrows).
+The order is `sort_order`, set with `POST /api/admin/reward-tracks/order` (the panel's arrows).
 
 ## Panel API
 
-Every route needs `admin.rewardtracks.manage` (`/api/me` says whether the player holds it, as `canManageRewardTracks`). Every change is written to the command log as
+Every route needs `admin.rewardtracks.manage` (`/api/admin/me` says whether the player holds it, as `canManageRewardTracks`). Every change is written to the command log as
 `rewardtracks <save|delete|import|order|reload> <track ids>` from `panel`, and sends the tracks again
 to the players online.
 
 | Route | Does |
 | --- | --- |
-| `GET /api/reward-tracks` | `{ tracks: [{ id, theme, enabled, startsAt, endsAt, live, hasPremium, tasks, levels, prizes, maxPoints }], actionTypes }`; `actionTypes` are the types the server counts |
-| `GET /api/reward-tracks/{id}` | `{ track, warnings, furni }`: the whole track (below), what this hotel cannot do of it, and the furni each furni prize gives here (`prizeId`, `definitionId`, `name`) |
-| `PUT /api/reward-tracks/{id}` | saves the track in the body (added, or replaced whole) and answers as `GET` does; 400 with the reason when it is invalid |
-| `DELETE /api/reward-tracks/{id}` | removes it (204, or 404) |
-| `POST /api/reward-tracks/import/preview` | the plan of an import, nothing changed |
-| `POST /api/reward-tracks/import` | makes it: every added or changed track saved in one transaction |
-| `POST /api/reward-tracks/order` | `{ trackIds }`: the tracks in this order, any not named after them in the order they had; answers `{ tracks }` as the list; 400 for an id no track has or named twice |
-| `POST /api/reward-tracks/reload` | reads the tables again (after an edit by hand) |
+| `GET /api/admin/reward-tracks` | `{ tracks: [{ id, theme, enabled, startsAt, endsAt, live, hasPremium, tasks, levels, prizes, maxPoints }], actionTypes }`; `actionTypes` are the types the server counts |
+| `GET /api/admin/reward-tracks/{id}` | `{ track, warnings, furni }`: the whole track (below), what this hotel cannot do of it, and the furni each furni prize gives here (`prizeId`, `definitionId`, `name`) |
+| `PUT /api/admin/reward-tracks/{id}` | saves the track in the body (added, or replaced whole) and answers as `GET` does; 400 with the reason when it is invalid |
+| `DELETE /api/admin/reward-tracks/{id}` | removes it (204, or 404) |
+| `POST /api/admin/reward-tracks/import/preview` | the plan of an import, nothing changed |
+| `POST /api/admin/reward-tracks/import` | makes it: every added or changed track saved in one transaction |
+| `POST /api/admin/reward-tracks/order` | `{ trackIds }`: the tracks in this order, any not named after them in the order they had; answers `{ tracks }` as the list; 400 for an id no track has or named twice |
+| `POST /api/admin/reward-tracks/reload` | reads the tables again (after an edit by hand) |
 
 A track, as `GET` returns it and `PUT` takes it (`productType` is the client's product item type:
 0 wall, 1 floor, 2 effect, 4 badge, 6 bot, 8 activity points, 9 chat style, 10 pet, 12 Habbicon):

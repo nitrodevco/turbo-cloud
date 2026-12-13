@@ -63,7 +63,7 @@ has to be set up for a hotel that never rotates.
    copy it for the client's host then, as it is never shown again. Generating another replaces
    it, and builds that still have the old one are refused until they are given the new one.
 2. **Make sure the client's build can reach the admin API**: the two build routes are on the same
-   host and port as the panel's API (`/api/client-build/...`). If that is behind a firewall, let
+   host and port as the panel's API (`/api/admin/client-build/...`). If that is behind a firewall, let
    the build host through to those two paths; they accept nothing but the build token.
 3. **Optional, the deploy address**: if the client's host has a deploy hook (an address that
    builds and publishes the site when called), save it under **Deploy address**
@@ -78,7 +78,7 @@ In the environment of wherever the client (nitro-next) is built, or the `.env` a
 root:
 
 ```ini
-TURBO_MANIFEST_URL=https://admin.example.com/api/client-build/manifest
+TURBO_MANIFEST_URL=https://admin.example.com/api/admin/client-build/manifest
 TURBO_BUILD_TOKEN=<the build token>
 ```
 
@@ -131,7 +131,7 @@ current ids. Rotating again replaces the pending ids; **Discard** forgets them.
 A client build reads the manifest from the hotel:
 
 ```bash
-curl -H "Authorization: Bearer $BUILD_TOKEN" https://admin.example.com/api/client-build/manifest
+curl -H "Authorization: Bearer $BUILD_TOKEN" https://admin.example.com/api/admin/client-build/manifest
 ```
 
 It answers with the pending manifest while one waits, and the current one otherwise, so a build
@@ -150,7 +150,7 @@ When the build is published it tells the hotel, with the revision it was built w
 
 ```bash
 curl -X POST -H "Authorization: Bearer $BUILD_TOKEN" -H "Content-Type: application/json" \
-  -d '{"revision":"TURBO-2612111504-5f0c1d2e"}' https://admin.example.com/api/client-build/finished
+  -d '{"revision":"TURBO-2612111504-5f0c1d2e"}' https://admin.example.com/api/admin/client-build/finished
 ```
 
 The client's build sends this itself as it finishes. A host that publishes some time after the
@@ -185,21 +185,21 @@ turned away at their hello until it is.
 | `ReloadNoticeSeconds` | `30` | How long players are warned before the new ids are spoken. `0`: at once, with no alert. |
 | `BuildRequestsPerMinute` | `30` | Requests one address may make to the two build routes a minute. |
 
-The build token opens the two `/api/client-build` routes and nothing else. Keep it in the client's
+The build token opens the two `/api/admin/client-build` routes and nothing else. Keep it in the client's
 `.env` under a name that does not start with `VITE_`, so it is never part of what a browser loads.
 
 ## The routes
 
 | Route | Who | What |
 | --- | --- | --- |
-| `GET /api/client-update` | `admin.settings.view` | The revision spoken, the pending revision, when it comes into use, whether a deploy address and a build token are set. |
-| `POST /api/client-update/rotate` | `settings.manage` | New pending ids. 409 while a countdown runs. |
-| `POST /api/client-update/deploy` | `settings.manage` | Calls the deploy address. 409 without one, 502 when it refuses or cannot be reached. |
-| `POST /api/client-update/activate` | `settings.manage` | Starts the warning and the switch. 409 when nothing is pending. |
-| `DELETE /api/client-update/pending` | `settings.manage` | Forgets the pending ids and calls a countdown off. |
-| `POST /api/client-update/build-token` | `settings.manage` | Makes a new build token, saves it and answers with it, this once. 409 when the environment sets the token. |
-| `GET /api/client-build/manifest` | the build token | The manifest to build with. |
-| `POST /api/client-build/finished` | the build token | `{ "revision": "..." }`: the build is published. |
+| `GET /api/admin/client-update` | `admin.settings.view` | The revision spoken, the pending revision, when it comes into use, whether a deploy address and a build token are set. |
+| `POST /api/admin/client-update/rotate` | `settings.manage` | New pending ids. 409 while a countdown runs. |
+| `POST /api/admin/client-update/deploy` | `settings.manage` | Calls the deploy address. 409 without one, 502 when it refuses or cannot be reached. |
+| `POST /api/admin/client-update/activate` | `settings.manage` | Starts the warning and the switch. 409 when nothing is pending. |
+| `DELETE /api/admin/client-update/pending` | `settings.manage` | Forgets the pending ids and calls a countdown off. |
+| `POST /api/admin/client-update/build-token` | `settings.manage` | Makes a new build token, saves it and answers with it, this once. 409 when the environment sets the token. |
+| `GET /api/admin/client-build/manifest` | the build token | The manifest to build with. |
+| `POST /api/admin/client-build/finished` | the build token | `{ "revision": "..." }`: the build is published. |
 
 ## Things to know
 
@@ -234,4 +234,4 @@ What a hotel that ran an earlier version has to do, once:
   the headers of plugins' packets through it. The stock client asks for it; a hotel that set
   `turbo.extensions.disabled` in the client's configuration gets no plugin packets.
 - **Anything that named a packet by number** (a script, a proxy rule, a custom client) has to read
-  the manifest instead: `GET /api/client-build/manifest` with the build token.
+  the manifest instead: `GET /api/admin/client-build/manifest` with the build token.

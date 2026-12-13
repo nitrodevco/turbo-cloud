@@ -48,18 +48,18 @@ public sealed class AdminPreviewTests : IAsyncDisposable
         _panel.Fakes.Handlers["GetStandingAsync"] = _ =>
             Task.FromResult(ResolvedPermissionsSnapshot.EMPTY with { Granted = [.. _panel.Holds] });
 
-        var me = await _panel.SendAsync(HttpMethod.Get, "/api/me", token, Ct);
+        var me = await _panel.SendAsync(HttpMethod.Get, "/api/admin/me", token, Ct);
 
         me.StatusCode.Should().Be(HttpStatusCode.OK);
         var body = JsonDocument.Parse(await me.Content.ReadAsStringAsync(Ct)).RootElement;
         body.GetProperty("canViewPermissions").GetBoolean().Should().BeFalse("VIPs can't");
         body.GetProperty("preview").GetProperty("group").GetString().Should().Be("vip");
-        (await _panel.SendAsync(HttpMethod.Get, "/api/permissions/groups", token, Ct))
+        (await _panel.SendAsync(HttpMethod.Get, "/api/admin/permissions/groups", token, Ct))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden, "what the group may not see, the preview may not");
 
         // Stopping is the caller's own, so it needs nothing the group lacks.
-        (await _panel.SendAsync(HttpMethod.Delete, "/api/me/preview", token, Ct))
+        (await _panel.SendAsync(HttpMethod.Delete, "/api/admin/me/preview", token, Ct))
             .StatusCode.Should()
             .Be(HttpStatusCode.NoContent);
         _panel
@@ -69,7 +69,7 @@ public sealed class AdminPreviewTests : IAsyncDisposable
         _panel.Fakes.Handlers["GetResolvedAsync"] = _ =>
             Task.FromResult(ResolvedPermissionsSnapshot.EMPTY with { Granted = [.. _panel.Holds] });
 
-        var after = await _panel.SendAsync(HttpMethod.Get, "/api/me", token, Ct);
+        var after = await _panel.SendAsync(HttpMethod.Get, "/api/admin/me", token, Ct);
 
         after.StatusCode.Should().Be(HttpStatusCode.OK, "the preview did not end the session");
         JsonDocument
@@ -119,5 +119,5 @@ public sealed class AdminPreviewTests : IAsyncDisposable
         };
 
     private Task<HttpResponseMessage> MeAsync(string token) =>
-        _panel.SendAsync(HttpMethod.Get, "/api/me", token, Ct);
+        _panel.SendAsync(HttpMethod.Get, "/api/admin/me", token, Ct);
 }

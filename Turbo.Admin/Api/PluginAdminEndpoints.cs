@@ -21,7 +21,7 @@ namespace Turbo.Admin.Api;
 /// <summary>
 /// What plugins add to the panel (<see cref="IPluginAdminRoutes"/>): the pages of the live ones,
 /// each shown to staff holding its node, and their endpoints under
-/// <c>/api/plugins/&lt;key&gt;/api/</c>. The host stands between the panel and the plugin: the
+/// <c>/api/admin/plugins/&lt;key&gt;/api/</c>. The host stands between the panel and the plugin: the
 /// session is checked, then the plugin's state (404 unknown, 410 off or removed, 503 reloading),
 /// the endpoint's node (403), the body's size (413) and the time it takes (504); an exception is
 /// an error answer (500), never the host's. Every call but a GET goes to the command log as

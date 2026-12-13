@@ -40,7 +40,7 @@ public sealed class GamedataVariableTests : IAsyncDisposable
     private static readonly PlayerId STAFF = new(7);
 
     private readonly CatalogFixture _catalog = new();
-    private readonly List<GamedataServer> _servers = [];
+    private readonly List<Turbo.WebApi.WebApiHost> _servers = [];
     private readonly SettingsHarness _settings;
 
     private int _seeded;
@@ -852,13 +852,14 @@ public sealed class GamedataVariableTests : IAsyncDisposable
 
         port = TestPorts.Free();
 
-        var server = new GamedataServer(
-            new ServiceCollection()
-                .AddSingleton<IGamedataFileService>(hotel.Files)
-                .BuildServiceProvider(),
-            Options.Create(new GamedataConfig { Enabled = true, Url = $"http://127.0.0.1:{port}" }),
-            NullLoggerFactory.Instance,
-            NullLogger<GamedataServer>.Instance
+        var server = TestWebHost.Build(
+            $"http://127.0.0.1:{port}",
+            new GamedataRoutes(
+                new ServiceCollection()
+                    .AddSingleton<IGamedataFileService>(hotel.Files)
+                    .BuildServiceProvider(),
+                Options.Create(new GamedataConfig { Enabled = true })
+            )
         );
 
         _servers.Add(server);

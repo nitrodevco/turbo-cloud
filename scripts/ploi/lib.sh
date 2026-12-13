@@ -189,8 +189,9 @@ turbo_export_app_env() {
   turbo_map TURBO_OWNER_NAME Turbo__Owner__Name
   turbo_map TURBO_OWNER_DISCORD_ID Turbo__Owner__DiscordId
 
+  turbo_map TURBO_WEBAPI_URL Turbo__WebApi__Url
+
   turbo_map TURBO_ADMIN_ENABLED Turbo__Admin__Enabled
-  turbo_map TURBO_ADMIN_URL Turbo__Admin__Url
   turbo_map TURBO_ADMIN_PANEL_URL Turbo__Admin__PanelUrl
   turbo_map TURBO_ADMIN_PASSKEY_RP_ID Turbo__Admin__PasskeyRpId
   turbo_map TURBO_ADMIN_CLIENT_LOGIN_URL Turbo__Admin__ClientLoginUrl
@@ -198,7 +199,6 @@ turbo_export_app_env() {
   turbo_map TURBO_ADMIN_IMAGER_URL Turbo__Admin__ImagerUrl
 
   turbo_map TURBO_WEB_ENABLED Turbo__Web__Enabled
-  turbo_map TURBO_WEB_URL Turbo__Web__Url
   turbo_map TURBO_WEB_SITE_URL Turbo__Web__SiteUrl
   turbo_map TURBO_WEB_HOTEL_NAME Turbo__Web__HotelName
   turbo_map TURBO_WEB_CLIENT_URL Turbo__Web__ClientUrl
@@ -208,7 +208,6 @@ turbo_export_app_env() {
   turbo_map TURBO_DISCORD_CLIENT_SECRET Turbo__Web__Discord__ClientSecret
 
   turbo_map TURBO_GAMEDATA_ENABLED Turbo__Gamedata__Enabled
-  turbo_map TURBO_GAMEDATA_URL Turbo__Gamedata__Url
   turbo_map TURBO_GAMEDATA_PUBLIC_URL Turbo__Gamedata__PublicUrl
   turbo_map TURBO_GAMEDATA_HABBO_DOMAIN Turbo__Gamedata__HabboDomain
   turbo_map TURBO_GAMEDATA_RELEASE_CHECK_MINUTES Turbo__Gamedata__ReleaseCheckMinutes

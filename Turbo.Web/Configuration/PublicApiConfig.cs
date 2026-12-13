@@ -40,6 +40,14 @@ public sealed class PublicApiConfig
     /// </summary>
     public int MarketplaceBatchLimit { get; init; } = 100;
 
+    /// <summary>
+    /// The file <c>/api/public/api-docs</c> answers: the API's OpenAPI document, which the
+    /// server's build writes beside the server (<c>Turbo.Main api-docs</c>). A name alone is a
+    /// file in the server's folder; a hotel that writes its own gives a full path. With no such
+    /// file the address answers 404.
+    /// </summary>
+    public string DocsFile { get; init; } = "api-docs.json";
+
     /// <summary>The longest body, in bytes, a marketplace batch call may send.</summary>
     public int MaxBodyBytes { get; init; } = 65536;
 

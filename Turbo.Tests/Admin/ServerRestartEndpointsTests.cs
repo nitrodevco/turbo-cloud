@@ -20,7 +20,7 @@ using Xunit;
 namespace Turbo.Tests.Admin;
 
 /// <summary>
-/// Restarting the server from the panel (<c>/api/server/restart</c>) over the real availability
+/// Restarting the server from the panel (<c>/api/admin/server/restart</c>) over the real availability
 /// service: only staff with <c>admin.server.restart</c> may start or call off a restart, which
 /// counts down as a shutdown does, warns the hotel, and ends the process with the restart exit
 /// code; it does not overrule a shutdown. Every request, refused ones too, is in the command log.
@@ -107,13 +107,13 @@ public sealed class ServerRestartEndpointsTests : IAsyncDisposable
         _holds = node => node == PermissionNodes.Admin.PANEL;
         await _server.StartAsync(Ct);
 
-        var status = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/server/restart"));
+        var status = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/server/restart"));
 
         status.GetProperty("canRestart").GetBoolean().Should().BeFalse();
-        (await SendAsync(HttpMethod.Post, "/api/server/restart", new { minutes = 1 }))
+        (await SendAsync(HttpMethod.Post, "/api/admin/server/restart", new { minutes = 1 }))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
-        (await SendAsync(HttpMethod.Delete, "/api/server/restart"))
+        (await SendAsync(HttpMethod.Delete, "/api/admin/server/restart"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
 
@@ -128,7 +128,7 @@ public sealed class ServerRestartEndpointsTests : IAsyncDisposable
 
         var response = await SendAsync(
             HttpMethod.Post,
-            "/api/server/restart",
+            "/api/admin/server/restart",
             new { minutes = 2, message = "Applying settings" }
         );
 
@@ -156,7 +156,7 @@ public sealed class ServerRestartEndpointsTests : IAsyncDisposable
         _fakes.Log.Of("DisconnectPlayerAsync").Should().ContainSingle();
         _fakes.Log.Of("StopApplication").Should().ContainSingle();
         _availability.ExitCode.Should().Be(75);
-        (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/server/restart")))
+        (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/server/restart")))
             .GetProperty("restarting")
             .GetBoolean()
             .Should()
@@ -171,7 +171,7 @@ public sealed class ServerRestartEndpointsTests : IAsyncDisposable
         _fakes.Handlers["DefaultLink"] = _ => "https://hotel.example/news";
         await _server.StartAsync(Ct);
 
-        var before = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/server/restart"));
+        var before = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/server/restart"));
 
         before.GetProperty("notice").GetBoolean().Should().BeTrue();
         before.GetProperty("noticeLink").GetString().Should().Be("https://hotel.example/news");
@@ -179,7 +179,7 @@ public sealed class ServerRestartEndpointsTests : IAsyncDisposable
         (
             await SendAsync(
                 HttpMethod.Post,
-                "/api/server/restart",
+                "/api/admin/server/restart",
                 new { minutes = 3, link = "javascript:alert(1)" }
             )
         )
@@ -190,7 +190,7 @@ public sealed class ServerRestartEndpointsTests : IAsyncDisposable
         var status = await JsonAsync(
             await SendAsync(
                 HttpMethod.Post,
-                "/api/server/restart",
+                "/api/admin/server/restart",
                 new { minutes = 3, link = " habbopages/changelog " }
             )
         );
@@ -205,18 +205,18 @@ public sealed class ServerRestartEndpointsTests : IAsyncDisposable
     {
         await _server.StartAsync(Ct);
 
-        await SendAsync(HttpMethod.Post, "/api/server/restart", new { minutes = 5 });
-        (await SendAsync(HttpMethod.Delete, "/api/server/restart"))
+        await SendAsync(HttpMethod.Post, "/api/admin/server/restart", new { minutes = 5 });
+        (await SendAsync(HttpMethod.Delete, "/api/admin/server/restart"))
             .StatusCode.Should()
             .Be(HttpStatusCode.OK);
         _availability.Current.Should().Be(HotelAvailabilitySnapshot.Open);
 
         _availability.ScheduleShutdown(TimeSpan.FromMinutes(5), string.Empty);
 
-        (await SendAsync(HttpMethod.Post, "/api/server/restart", new { minutes = 1 }))
+        (await SendAsync(HttpMethod.Post, "/api/admin/server/restart", new { minutes = 1 }))
             .StatusCode.Should()
             .Be(HttpStatusCode.Conflict);
-        (await SendAsync(HttpMethod.Delete, "/api/server/restart"))
+        (await SendAsync(HttpMethod.Delete, "/api/admin/server/restart"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Conflict);
         _availability.Current.Phase.Should().Be(HotelAvailabilityPhase.ShutdownScheduled);
@@ -237,10 +237,10 @@ public sealed class ServerRestartEndpointsTests : IAsyncDisposable
     {
         await _server.StartAsync(Ct);
 
-        (await SendAsync(HttpMethod.Post, "/api/server/restart", new { minutes = 99999 }))
+        (await SendAsync(HttpMethod.Post, "/api/admin/server/restart", new { minutes = 99999 }))
             .StatusCode.Should()
             .Be(HttpStatusCode.BadRequest);
-        (await SendAsync(HttpMethod.Post, "/api/server/restart", new { message = "soon" }))
+        (await SendAsync(HttpMethod.Post, "/api/admin/server/restart", new { message = "soon" }))
             .StatusCode.Should()
             .Be(HttpStatusCode.BadRequest);
 

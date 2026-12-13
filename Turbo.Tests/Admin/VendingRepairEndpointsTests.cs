@@ -148,7 +148,7 @@ public sealed class VendingRepairEndpointsTests : IAsyncDisposable
     {
         using var request = new HttpRequestMessage(
             method,
-            $"http://127.0.0.1:{_port}/api/gamedata/furniture/vending-repair"
+            $"http://127.0.0.1:{_port}/api/admin/gamedata/furniture/vending-repair"
         );
         request.Headers.Authorization = new("Bearer", "fixture-session");
         if (method == HttpMethod.Post)

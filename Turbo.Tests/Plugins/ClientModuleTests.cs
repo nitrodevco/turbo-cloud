@@ -52,7 +52,7 @@ public sealed class ClientModuleTests : IAsyncDisposable
     private readonly Fakes _fakes = new();
     private readonly TestOptionsMonitor<GamedataConfig> _config = new(new GamedataConfig());
     private readonly ClientModuleRegistry _registry;
-    private GamedataServer? _server;
+    private Turbo.WebApi.WebApiHost? _server;
 
     public ClientModuleTests()
     {
@@ -535,14 +535,15 @@ public sealed class ClientModuleTests : IAsyncDisposable
     {
         var port = TestPorts.Free();
 
-        _server = new GamedataServer(
-            new ServiceCollection()
-                .AddSingleton(_fakes.Create<IGamedataFileService>())
-                .AddSingleton<IClientModuleDirectory>(_registry)
-                .BuildServiceProvider(),
-            Options.Create(new GamedataConfig { Enabled = true, Url = $"http://127.0.0.1:{port}" }),
-            NullLoggerFactory.Instance,
-            NullLogger<GamedataServer>.Instance
+        _server = TestWebHost.Build(
+            $"http://127.0.0.1:{port}",
+            new GamedataRoutes(
+                new ServiceCollection()
+                    .AddSingleton(_fakes.Create<IGamedataFileService>())
+                    .AddSingleton<IClientModuleDirectory>(_registry)
+                    .BuildServiceProvider(),
+                Options.Create(new GamedataConfig { Enabled = true })
+            )
         );
 
         await _server.StartAsync(Ct);

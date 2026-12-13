@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
 using Turbo.Players.Configuration;
 using Turbo.Web.Configuration;
+using Turbo.WebApi.Docs;
 
 namespace Turbo.Web.Api;
 
@@ -24,6 +25,8 @@ internal sealed class PublicListsEndpoints(
     IOptions<WebConfig> config
 )
 {
+    private const string TAG = "Lists";
+
     private PublicApiConfig Api => config.Value.PublicApi;
 
     public void Map(IEndpointRouteBuilder api)
@@ -31,8 +34,15 @@ internal sealed class PublicListsEndpoints(
         if (!Api.Enabled)
             return;
 
-        api.MapGet("/public/ping", Ping);
-        api.MapGet("/public/lists/hotlooks", HotLooks);
+        api.MapGet("/public/ping", Ping)
+            .WithApiDoc(new ApiDoc(TAG, "Whether the public API answers: an empty 200."));
+        api.MapGet("/public/lists/hotlooks", HotLooks)
+            .WithApiDoc(
+                new ApiDoc(TAG, "The hotel's hot looks, as XML.")
+                {
+                    ResponseContentType = "text/xml",
+                }
+            );
     }
 
     private IResult Ping(HttpContext http)

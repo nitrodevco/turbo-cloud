@@ -28,7 +28,7 @@ public sealed class DiscordOAuthClient(
 
     private WebConfig Web => config.Value;
 
-    public string RedirectUri => $"{Web.SiteUrl.TrimEnd('/')}/api/auth/discord/callback";
+    public string RedirectUri => $"{Web.SiteUrl.TrimEnd('/')}/api/public/auth/discord/callback";
 
     public string AuthorizeUrl(string state) =>
         $"{Web.Discord.AuthorizeUrl}?"

@@ -14,7 +14,7 @@ using Xunit;
 namespace Turbo.Tests.Admin;
 
 /// <summary>
-/// The Plugins page's Schedule tab (<c>/api/plugins/schedule</c>, docs/plugin-scheduler.md):
+/// The Plugins page's Schedule tab (<c>/api/admin/plugins/schedule</c>, docs/plugin-scheduler.md):
 /// listed with <c>admin.plugins.view</c>; Run now needs <c>admin.plugins.manage</c>, and every
 /// press, refused ones too, is in the command log.
 /// </summary>
@@ -92,14 +92,14 @@ public sealed class PluginScheduleEndpointsTests : IAsyncDisposable
         _holds = node => node != PermissionNodes.Admin.PLUGINS_MANAGE;
         await _server.StartAsync(Ct);
 
-        var list = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/plugins/schedule"));
+        var list = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/plugins/schedule"));
         list.GetProperty("canManage").GetBoolean().Should().BeFalse();
         var task = list.GetProperty("tasks").EnumerateArray().Single();
         task.GetProperty("key").GetString().Should().Be(KEY);
         task.GetProperty("description").GetString().Should().Be("Mondays 18:00");
         task.GetProperty("lastOutcome").GetString().Should().Be("Failed");
 
-        (await SendAsync(HttpMethod.Post, $"/api/plugins/schedule/{KEY}/run"))
+        (await SendAsync(HttpMethod.Post, $"/api/admin/plugins/schedule/{KEY}/run"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
         _runNow.Should().BeEmpty();
@@ -111,15 +111,15 @@ public sealed class PluginScheduleEndpointsTests : IAsyncDisposable
     {
         await _server.StartAsync(Ct);
 
-        (await SendAsync(HttpMethod.Post, $"/api/plugins/schedule/{KEY}/run"))
+        (await SendAsync(HttpMethod.Post, $"/api/admin/plugins/schedule/{KEY}/run"))
             .StatusCode.Should()
             .Be(HttpStatusCode.OK);
         _answer = ScheduledTaskRunNow.AlreadyRunning;
-        (await SendAsync(HttpMethod.Post, $"/api/plugins/schedule/{KEY}/run"))
+        (await SendAsync(HttpMethod.Post, $"/api/admin/plugins/schedule/{KEY}/run"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Conflict);
         _answer = ScheduledTaskRunNow.Unknown;
-        (await SendAsync(HttpMethod.Post, "/api/plugins/schedule/rares.Gone/run"))
+        (await SendAsync(HttpMethod.Post, "/api/admin/plugins/schedule/rares.Gone/run"))
             .StatusCode.Should()
             .Be(HttpStatusCode.NotFound);
 

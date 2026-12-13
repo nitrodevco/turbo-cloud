@@ -4,7 +4,9 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
+using Turbo.Web.Api.Contracts;
 using Turbo.Web.Configuration;
+using Turbo.WebApi.Docs;
 
 namespace Turbo.Web.Api;
 
@@ -17,6 +19,8 @@ namespace Turbo.Web.Api;
 /// </summary>
 internal sealed class PublicRoomsEndpoints(PublicApiReads reads, IOptions<WebConfig> config)
 {
+    private const string TAG = "Rooms";
+
     private PublicApiConfig Api => config.Value.PublicApi;
 
     public void Map(IEndpointRouteBuilder api)
@@ -24,7 +28,8 @@ internal sealed class PublicRoomsEndpoints(PublicApiReads reads, IOptions<WebCon
         if (!Api.Enabled)
             return;
 
-        api.MapGet("/public/rooms/{roomId:int}", RoomAsync);
+        api.MapGet("/public/rooms/{roomId:int}", RoomAsync)
+            .WithApiDoc(new ApiDoc(TAG, "A room.") { Response = typeof(PublicApiRoom) });
     }
 
     // A plain GET without headers of its own, so a browser asks no preflight; it only needs

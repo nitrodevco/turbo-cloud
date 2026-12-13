@@ -21,7 +21,7 @@ using Xunit;
 namespace Turbo.Tests.Admin;
 
 /// <summary>
-/// Muting a whole room from the panel (<c>PUT /api/rooms/{id}/muted</c>) needs the node the hotel
+/// Muting a whole room from the panel (<c>PUT /api/admin/rooms/{id}/muted</c>) needs the node the hotel
 /// asks for that way: <c>command.roommute</c> to mute, <c>command.roomunmute</c> to lift it. The
 /// panel let either node do both.
 /// </summary>
@@ -161,7 +161,7 @@ public sealed class RoomMuteEndpointTests : IAsyncDisposable
     {
         var request = new HttpRequestMessage(
             HttpMethod.Put,
-            $"http://127.0.0.1:{_port}/api/rooms/{ROOM}/muted"
+            $"http://127.0.0.1:{_port}/api/admin/rooms/{ROOM}/muted"
         )
         {
             Content = new StringContent(

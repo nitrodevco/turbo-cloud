@@ -3,9 +3,10 @@ using Turbo.Primitives.Settings;
 namespace Turbo.Web.Configuration;
 
 /// <summary>
-/// The public site's API (<c>Turbo:Web</c>): where it listens, the site it answers, Discord
-/// sign-in, new accounts, and the client it opens. Off unless enabled, and on its own address,
-/// not the admin API's, so the public domain reaches nothing of the panel.
+/// The public API (<c>Turbo:Web</c>): the site it answers, Discord sign-in, new accounts, and
+/// the client it opens. Off unless enabled. Its routes are served on the hotel's web host
+/// (<c>Turbo:WebApi</c>) under <c>/api/public</c>; the public domain's proxy passes that prefix
+/// and not <c>/api/admin</c>, so it reaches nothing of the panel.
 /// </summary>
 public sealed class WebConfig
 {
@@ -13,12 +14,10 @@ public sealed class WebConfig
 
     public bool Enabled { get; init; }
 
-    /// <summary>Where the API listens. Loopback by default, for the site's reverse proxy.</summary>
-    public string Url { get; init; } = "http://127.0.0.1:8092";
-
     /// <summary>
-    /// The public site's address. Discord sends people back to its <c>/api/auth/discord/callback</c>,
-    /// and sign-ins end on its pages. Cookies are marked secure when it is https.
+    /// The public site's address. Discord sends people back to its
+    /// <c>/api/public/auth/discord/callback</c>, and sign-ins end on its pages. Cookies are marked
+    /// secure when it is https.
     /// </summary>
     [UrlSetting]
     public string SiteUrl { get; init; } = "http://localhost:5175";
@@ -56,7 +55,7 @@ public sealed class WebConfig
     public int SignInAttemptsPerMinute { get; init; } = 20;
 
     /// <summary>
-    /// Whether <c>/api/version</c> names the server's version and the commit it was built from, so
+    /// Whether <c>/api/public/version</c> names the server's version and the commit it was built from, so
     /// a deploy can be checked from outside. Off, the endpoint is not there.
     /// </summary>
     public bool ShowVersion { get; init; } = true;

@@ -3,19 +3,17 @@ using Turbo.Primitives.Settings;
 namespace Turbo.Gamedata.Configuration;
 
 /// <summary>
-/// The hotel's gamedata (<c>Turbo:Gamedata</c>): where Habbo's updates come from, and the small
-/// web host that serves the files the client loads. The files are built and Habbo is checked
-/// whether or not the host is on; the host is off unless enabled, as every port into the hotel is.
+/// The hotel's gamedata (<c>Turbo:Gamedata</c>): where Habbo's updates come from, and the
+/// routes under <c>/gamedata</c> that serve the files the client loads, on the hotel's web host
+/// (<c>Turbo:WebApi</c>). The files are built and Habbo is checked whether or not they are
+/// served; serving them is off unless enabled, as every way into the hotel is.
 /// </summary>
 public sealed class GamedataConfig
 {
     public const string SECTION_NAME = "Turbo:Gamedata";
 
-    /// <summary>Whether the gamedata host listens.</summary>
+    /// <summary>Whether the gamedata files are served.</summary>
     public bool Enabled { get; init; }
-
-    /// <summary>Where the gamedata host listens. Loopback by default, for a reverse proxy in front.</summary>
-    public string Url { get; init; } = "http://127.0.0.1:8094";
 
     /// <summary>
     /// Where clients reach the gamedata host (<c>https://gamedata.example.com</c>), for the

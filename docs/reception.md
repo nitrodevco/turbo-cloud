@@ -24,7 +24,7 @@ Bonus rare** tab; the last one started and not ended runs, and with none the wid
 
 - **Credits bought** count only when recorded with the purchase's own reference
   (`IBonusRareService.RecordPurchaseAsync`): by the hotel's shop, or by staff on the panel
-  (**Record bought credits**, `POST /api/hotel-view/bonus-rare/purchases`). Each reference is kept
+  (**Record bought credits**, `POST /api/admin/hotel-view/bonus-rare/purchases`). Each reference is kept
   in `bonus_rare_receipts` and counts once. Wallet balances and client requests are never taken as
   evidence of a purchase.
 - **Credits spent in the catalogue** are what the server debited for an offer in the normal

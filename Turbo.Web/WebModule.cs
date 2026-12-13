@@ -10,6 +10,7 @@ using Turbo.Web.Configuration;
 using Turbo.Web.Discord;
 using Turbo.Web.Plugins;
 using Turbo.Web.Sessions;
+using Turbo.WebApi;
 
 namespace Turbo.Web;
 
@@ -34,6 +35,6 @@ public sealed class WebModule : IHostPluginModule
         services.AddSingleton<WebSessions>();
         services.AddSingleton<PendingSignUps>();
         services.AddSingleton<IPlayerWebTokens, PlayerWebTokens>();
-        services.AddHostedService<WebApiServer>();
+        services.AddSingleton<IWebApiRoutes, PublicApiRoutes>();
     }
 }

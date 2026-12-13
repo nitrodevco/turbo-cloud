@@ -21,7 +21,7 @@ using Xunit;
 namespace Turbo.Tests.Admin;
 
 /// <summary>
-/// The panel's currency log (<c>/api/currency-log</c>): staff who see players read every change
+/// The panel's currency log (<c>/api/admin/currency-log</c>): staff who see players read every change
 /// to a wallet the ledger kept, named, narrowed to a player, a currency or a cause, with a
 /// player's in and out per currency; the answer says whether the ledger is being kept.
 /// </summary>
@@ -125,7 +125,7 @@ public sealed class CurrencyLogEndpointsTests : IAsyncDisposable
     {
         await _server.StartAsync(Ct);
 
-        var log = await GetAsync("/api/currency-log?player=alice");
+        var log = await GetAsync("/api/admin/currency-log?player=alice");
 
         log.GetProperty("recording").GetBoolean().Should().BeTrue();
         Ids(log).Should().Equal(5, 4, 2, 1);
@@ -155,10 +155,10 @@ public sealed class CurrencyLogEndpointsTests : IAsyncDisposable
     {
         await _server.StartAsync(Ct);
 
-        Ids(await GetAsync("/api/currency-log?cause=market")).Should().Equal(5, 4, 3);
-        Ids(await GetAsync("/api/currency-log?cause=market.redeem")).Should().Equal(4, 3);
-        Ids(await GetAsync($"/api/currency-log?currency={DUCKETS}")).Should().Equal(2);
-        (await GetAsync("/api/currency-log"))
+        Ids(await GetAsync("/api/admin/currency-log?cause=market")).Should().Equal(5, 4, 3);
+        Ids(await GetAsync("/api/admin/currency-log?cause=market.redeem")).Should().Equal(4, 3);
+        Ids(await GetAsync($"/api/admin/currency-log?currency={DUCKETS}")).Should().Equal(2);
+        (await GetAsync("/api/admin/currency-log"))
             .GetProperty("totals")
             .ValueKind.Should()
             .Be(JsonValueKind.Null);
@@ -170,7 +170,7 @@ public sealed class CurrencyLogEndpointsTests : IAsyncDisposable
         _movements.Set(new MovementsConfig { Enabled = false });
         await _server.StartAsync(Ct);
 
-        (await GetAsync("/api/currency-log"))
+        (await GetAsync("/api/admin/currency-log"))
             .GetProperty("recording")
             .GetBoolean()
             .Should()
@@ -178,7 +178,9 @@ public sealed class CurrencyLogEndpointsTests : IAsyncDisposable
 
         _holds = node => node != PermissionNodes.Admin.PLAYERS_VIEW;
 
-        (await SendAsync("/api/currency-log")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await SendAsync("/api/admin/currency-log"))
+            .StatusCode.Should()
+            .Be(HttpStatusCode.Forbidden);
     }
 
     private static long[] Ids(JsonElement page) =>

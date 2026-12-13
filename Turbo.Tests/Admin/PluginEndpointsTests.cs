@@ -29,7 +29,7 @@ using Xunit;
 namespace Turbo.Tests.Admin;
 
 /// <summary>
-/// The panel's Plugins page (<c>/api/plugins</c>) over the real plugin manager and a plugin
+/// The panel's Plugins page (<c>/api/admin/plugins</c>) over the real plugin manager and a plugin
 /// folder on disk: staff with <c>admin.plugins.view</c> list the plugins; reloading, rescanning
 /// and turning one off or on need <c>admin.plugins.manage</c>, and turning one off lasts across a
 /// restart; installing a package needs <c>admin.plugins.install</c> and the upload switch, and a
@@ -143,7 +143,7 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
         _holds = node => node == PermissionNodes.Admin.PANEL;
         await _server.StartAsync(Ct);
 
-        (await SendAsync(HttpMethod.Get, "/api/plugins"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/plugins"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
     }
@@ -155,7 +155,7 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
         await _plugins.RescanAsync(Ct);
         await _server.StartAsync(Ct);
 
-        var list = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/plugins"));
+        var list = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/plugins"));
         var plugin = list.GetProperty("plugins").EnumerateArray().Single();
 
         plugin.GetProperty("key").GetString().Should().Be("sample");
@@ -177,7 +177,7 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
         await _server.StartAsync(Ct);
 
         var inspected = await JsonAsync(
-            await SendAsync(HttpMethod.Get, "/api/plugins/sample/contributions")
+            await SendAsync(HttpMethod.Get, "/api/admin/plugins/sample/contributions")
         );
 
         inspected.GetProperty("key").GetString().Should().Be("sample");
@@ -185,7 +185,7 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
         inspected.GetProperty("error").GetString().Should().NotBeNullOrEmpty();
         inspected.GetProperty("items").ValueKind.Should().Be(JsonValueKind.Array);
         inspected.GetProperty("clientIssues").ValueKind.Should().Be(JsonValueKind.Array);
-        (await SendAsync(HttpMethod.Get, "/api/plugins/nothere/contributions"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/plugins/nothere/contributions"))
             .StatusCode.Should()
             .Be(HttpStatusCode.NotFound);
     }
@@ -198,7 +198,7 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
         await _plugins.RescanAsync(Ct);
         await _server.StartAsync(Ct);
 
-        var plugin = (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/plugins")))
+        var plugin = (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/plugins")))
             .GetProperty("plugins")
             .EnumerateArray()
             .Single();
@@ -215,12 +215,12 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
         _holds = node => node != PermissionNodes.Admin.PLUGINS_MANAGE;
         await _server.StartAsync(Ct);
 
-        var list = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/plugins"));
+        var list = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/plugins"));
         list.GetProperty("canManage").GetBoolean().Should().BeFalse();
         list.GetProperty("canInstall").GetBoolean().Should().BeFalse();
 
         foreach (var path in new[] { "sample/disable", "sample/enable", "sample/reload", "rescan" })
-            (await SendAsync(HttpMethod.Post, $"/api/plugins/{path}"))
+            (await SendAsync(HttpMethod.Post, $"/api/admin/plugins/{path}"))
                 .StatusCode.Should()
                 .Be(HttpStatusCode.Forbidden);
 
@@ -241,7 +241,7 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
         WritePlugin("sample", "Sample Plugin");
         await _server.StartAsync(Ct);
 
-        var off = await SendAsync(HttpMethod.Post, "/api/plugins/sample/disable");
+        var off = await SendAsync(HttpMethod.Post, "/api/admin/plugins/sample/disable");
 
         off.StatusCode.Should().Be(HttpStatusCode.OK);
         (await JsonAsync(off))
@@ -255,19 +255,19 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
         _plugins = Restart();
         await _plugins.RescanAsync(Ct);
 
-        var listed = (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/plugins")))
+        var listed = (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/plugins")))
             .GetProperty("plugins")
             .EnumerateArray()
             .Single();
         listed.GetProperty("state").GetString().Should().Be("disabled");
         listed.GetProperty("error").ValueKind.Should().Be(JsonValueKind.Null);
 
-        var reload = await SendAsync(HttpMethod.Post, "/api/plugins/sample/reload");
+        var reload = await SendAsync(HttpMethod.Post, "/api/admin/plugins/sample/reload");
         reload.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
 
         // Turned on, it is loaded again: this one's assembly is not a real one, so the load fails
         // and says why, but it is no longer off.
-        var on = await SendAsync(HttpMethod.Post, "/api/plugins/sample/enable");
+        var on = await SendAsync(HttpMethod.Post, "/api/admin/plugins/sample/enable");
 
         on.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
         (await JsonAsync(on))
@@ -294,7 +294,7 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
     {
         await _server.StartAsync(Ct);
 
-        (await SendAsync(HttpMethod.Post, "/api/plugins/nothing/disable"))
+        (await SendAsync(HttpMethod.Post, "/api/admin/plugins/nothing/disable"))
             .StatusCode.Should()
             .Be(HttpStatusCode.NotFound);
         File.Exists(Path.Combine(_folder, PluginStateFile.FILE_NAME)).Should().BeFalse();
@@ -423,7 +423,7 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
         _holds = node => node != PermissionNodes.Admin.PLUGINS_INSTALL;
         await _server.StartAsync(Ct);
 
-        (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/plugins")))
+        (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/plugins")))
             .GetProperty("canInstall")
             .GetBoolean()
             .Should()
@@ -519,7 +519,7 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
         WritePlugin("broken", "Broken");
         await _server.StartAsync(Ct);
 
-        var response = await SendAsync(HttpMethod.Post, "/api/plugins/rescan");
+        var response = await SendAsync(HttpMethod.Post, "/api/admin/plugins/rescan");
         var body = await JsonAsync(response);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -540,7 +540,7 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
         _plugins = Restart();
         await _server.StartAsync(Ct);
 
-        var list = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/plugins"));
+        var list = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/plugins"));
         list.GetProperty("uploadEnabled").GetBoolean().Should().BeFalse();
 
         var response = await InstallAsync(
@@ -564,18 +564,18 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
         _holds = node => node != PermissionNodes.Admin.PLUGINS_UNINSTALL;
         await _server.StartAsync(Ct);
 
-        (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/plugins")))
+        (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/plugins")))
             .GetProperty("canUninstall")
             .GetBoolean()
             .Should()
             .BeFalse();
-        (await SendAsync(HttpMethod.Get, "/api/plugins/sample/uninstall"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/plugins/sample/uninstall"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
         (
             await SendJsonAsync(
                 HttpMethod.Post,
-                "/api/plugins/sample/uninstall",
+                "/api/admin/plugins/sample/uninstall",
                 new { mode = "keep-data", confirm = "sample" }
             )
         )
@@ -585,7 +585,7 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
         _holds = _ => true;
 
         var plan = await JsonAsync(
-            await SendAsync(HttpMethod.Get, "/api/plugins/sample/uninstall")
+            await SendAsync(HttpMethod.Get, "/api/admin/plugins/sample/uninstall")
         );
 
         plan.GetProperty("files")
@@ -597,7 +597,7 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
         (
             await SendJsonAsync(
                 HttpMethod.Post,
-                "/api/plugins/sample/uninstall",
+                "/api/admin/plugins/sample/uninstall",
                 new { mode = "keep-data", confirm = "Sample" }
             )
         )
@@ -607,7 +607,7 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
 
         var response = await SendJsonAsync(
             HttpMethod.Post,
-            "/api/plugins/sample/uninstall",
+            "/api/admin/plugins/sample/uninstall",
             new { mode = "keep-data", confirm = "sample" }
         );
 
@@ -630,7 +630,7 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
 
         var response = await SendJsonAsync(
             HttpMethod.Post,
-            "/api/plugins/sources",
+            "/api/admin/plugins/sources",
             new { repository = "Diddyy/turbo-bugreport-plugin", follow = "latest" }
         );
 
@@ -646,7 +646,7 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
 
         var response = await SendJsonAsync(
             HttpMethod.Post,
-            "/api/plugins/sources",
+            "/api/admin/plugins/sources",
             new
             {
                 repository = "https://github.com/Diddyy/turbo-bugreport-plugin",
@@ -662,7 +662,7 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
             await Task.Delay(20, Ct);
 
         var body = await (
-            await SendAsync(HttpMethod.Get, "/api/plugins")
+            await SendAsync(HttpMethod.Get, "/api/admin/plugins")
         ).Content.ReadAsStringAsync(Ct);
         var source = JsonDocument
             .Parse(body)
@@ -803,7 +803,7 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
 
         var request = new HttpRequestMessage(
             HttpMethod.Post,
-            $"http://127.0.0.1:{_port}/api/plugins/install"
+            $"http://127.0.0.1:{_port}/api/admin/plugins/install"
         )
         {
             Content = form,
@@ -864,7 +864,7 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
         {
             using var request = new HttpRequestMessage(
                 HttpMethod.Get,
-                $"http://127.0.0.1:{port}/api/plugins/night/patches"
+                $"http://127.0.0.1:{port}/api/admin/plugins/night/patches"
             );
 
             request.Headers.Authorization = new("Bearer", "a-session");

@@ -18,7 +18,7 @@ using Xunit;
 namespace Turbo.Tests.Admin;
 
 /// <summary>
-/// The panel's Approvals inbox (<c>/api/approvals</c>, docs/approvals.md): seen with
+/// The panel's Approvals inbox (<c>/api/admin/approvals</c>, docs/approvals.md): seen with
 /// <c>admin.approvals.view</c>; a staff member is offered the decision on a request only when they
 /// hold its node and did not ask for it, the hotel refuses it otherwise, and every decision,
 /// refused ones too, is in the command log.
@@ -91,13 +91,15 @@ public sealed class ApprovalEndpointsTests : IAsyncDisposable
         _holds = node => node != PermissionNodes.Approvals.VIEW;
         await _server.StartAsync(Ct);
 
-        (await SendAsync(HttpMethod.Get, "/api/approvals"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/approvals"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
 
         _holds = node => node != BIG;
 
-        var list = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/approvals?state=pending"));
+        var list = await JsonAsync(
+            await SendAsync(HttpMethod.Get, "/api/admin/approvals?state=pending")
+        );
 
         list.GetProperty("pending").GetInt32().Should().Be(3);
         list.GetProperty("entries")
@@ -117,12 +119,12 @@ public sealed class ApprovalEndpointsTests : IAsyncDisposable
 
         var own = await SendAsync(
             HttpMethod.Post,
-            $"/api/approvals/{mine}/approve",
+            $"/api/admin/approvals/{mine}/approve",
             new { note = "me" }
         );
         var done = await SendAsync(
             HttpMethod.Post,
-            $"/api/approvals/{theirs}/approve",
+            $"/api/admin/approvals/{theirs}/approve",
             new { note = "fine" }
         );
 

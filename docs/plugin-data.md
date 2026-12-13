@@ -256,7 +256,7 @@ own by default.
   (or picked from it) replaces it. A window's patches, with what clients report of them and other
   plugins' patches on it, head the studio's Changes tab, over everything else the theme changes. The panel reads the client's windows and skins from its own files: `template-index.json` (the Theme studio's windows) and `skins.json`, which the client's build
   writes beside its page (nitro-next `docs/template-patches.md`, "The skin map"), through
-  `GET /api/client/windows/index` and `/api/client/windows/skins` (`admin.plugins.view`; read beside
+  `GET /api/admin/client/windows/index` and `/api/admin/client/windows/skins` (`admin.plugins.view`; read beside
   `Turbo:Admin:ClientPreviewUrl`, else `ClientLoginUrl`, and kept 10 minutes, `?fresh=true` reads them
   again: the studio's **Sync**). **Upload a set** (Every picture) replaces many sprites at once: pick files,
   a folder or a zip, and each file is matched to a sprite by its name - the sprite's own
@@ -368,7 +368,7 @@ A theme is a plugin with a `theme.json` (the hotel's own `hotel` always is one).
 styles, each has a **status**, may be the hotel's **default**, and may be **chosen by players**;
 nothing of it is a setting, it is the hotel's data (`gamedata_themes`, `player_themes`), changed on
 **Appearance > Themes** (**Who gets it**, `admin.plugins.manage`, audited) or
-`PUT /api/plugins/themes/{key}/audience`.
+`PUT /api/admin/plugins/themes/{key}/audience`.
 
 | Status | Who draws it |
 | --- | --- |
@@ -428,7 +428,7 @@ Habbo's: a Turbo feature, over a Turbo named message.
 - The client reads `url` (`GET /gamedata/theme/live/<revision>`: `{ theme, variables }`, the same
   for good, so cached for good; the newest 64 looks are kept) and draws what changed over what is
   open (nitro-next `docs/template-patches.md`, "Live reload"); its room session is untouched.
-- **Saving** in the panel then asks `GET /api/plugins/themes/live` (`admin.plugins.view`), which sends
+- **Saving** in the panel then asks `GET /api/admin/plugins/themes/live` (`admin.plugins.view`), which sends
   a change not sent yet and answers `{ players, online, at }`: the players the last change was sent
   to, of those online. That is the save line's "live for N players now".
 - **A data plugin's files on disk** (a plugin with no C# source, in the plugins folder or

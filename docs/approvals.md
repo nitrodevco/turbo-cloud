@@ -236,11 +236,11 @@ you hold and that is not your own. The inbox updates live.
 
 | Route | Does |
 | --- | --- |
-| `GET /api/approvals?state=&kind=&plugin=&page=` | a page of requests (50), `pending` the count; `state` is `pending`, `approved`, `executed`, `failed`, `denied`, `expired` or `all`; `plugin=core` for core's own |
-| `GET /api/approvals/count` | `{ "pending": n }` |
-| `GET /api/approvals/{id}` | one request |
-| `POST /api/approvals/{id}/approve` `{ "note": "..." }` | approve and carry it out; 403 for your own or without its node, 409 when decided or expired, 503 when nothing carries its kind out |
-| `POST /api/approvals/{id}/deny` `{ "note": "..." }` | deny |
+| `GET /api/admin/approvals?state=&kind=&plugin=&page=` | a page of requests (50), `pending` the count; `state` is `pending`, `approved`, `executed`, `failed`, `denied`, `expired` or `all`; `plugin=core` for core's own |
+| `GET /api/admin/approvals/count` | `{ "pending": n }` |
+| `GET /api/admin/approvals/{id}` | one request |
+| `POST /api/admin/approvals/{id}/approve` `{ "note": "..." }` | approve and carry it out; 403 for your own or without its node, 409 when decided or expired, 503 when nothing carries its kind out |
+| `POST /api/admin/approvals/{id}/deny` `{ "note": "..." }` | deny |
 
 Each request in an answer says `canDecide` (pending, not yours, and you hold its node) and `own`.
 Every approve and deny, refused ones included, goes to the command log as
@@ -277,4 +277,4 @@ tool's pending call and its approval, a plugin's handler, unloading) and `Approv
 - `Turbo.Database`: the `approvals` table (migration `AddApprovals`).
 - `Turbo.Plugins`: `HotelApprovals`, `ApprovalHandlers` (the scan, one owner per kind),
   `ApprovalExpiry`, `McpToolApprovalHandler`.
-- `Turbo.Admin`: `/api/approvals`, `canViewApprovals` in `/api/me`, `approvals` in the live stream.
+- `Turbo.Admin`: `/api/admin/approvals`, `canViewApprovals` in `/api/admin/me`, `approvals` in the live stream.

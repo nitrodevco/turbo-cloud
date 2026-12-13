@@ -31,7 +31,7 @@ public sealed class RoomThumbnailServingTests : IAsyncDisposable
         Path.GetRandomFileName()
     );
     private readonly RoomThumbnailStore _thumbnails;
-    private readonly GamedataServer _server;
+    private readonly Turbo.WebApi.WebApiHost _server;
     private readonly HttpClient _http;
 
     public RoomThumbnailServingTests()
@@ -49,11 +49,9 @@ public sealed class RoomThumbnailServingTests : IAsyncDisposable
             .AddSingleton<IRoomThumbnailFiles>(_thumbnails)
             .BuildServiceProvider();
 
-        _server = new GamedataServer(
-            services,
-            Options.Create(new GamedataConfig { Enabled = true, Url = $"http://127.0.0.1:{port}" }),
-            NullLoggerFactory.Instance,
-            NullLogger<GamedataServer>.Instance
+        _server = TestWebHost.Build(
+            $"http://127.0.0.1:{port}",
+            new GamedataRoutes(services, Options.Create(new GamedataConfig { Enabled = true }))
         );
         _http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
     }

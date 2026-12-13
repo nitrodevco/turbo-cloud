@@ -21,7 +21,7 @@ using Xunit;
 namespace Turbo.Tests.Admin;
 
 /// <summary>
-/// The panel's word filter (<c>/api/word-filter</c>): a word added there is filtered out of what
+/// The panel's word filter (<c>/api/admin/word-filter</c>): a word added there is filtered out of what
 /// players type at once, and one taken off is not; words that could never match are refused with
 /// why; only staff who may change the filter change it, and each change is in the command log.
 /// </summary>
@@ -98,7 +98,7 @@ public sealed class WordFilterEndpointsTests : IAsyncDisposable
         _filter.Filter("well heck darn").Should().Be("well heck bobba");
 
         var added = await JsonAsync(
-            await SendAsync(HttpMethod.Post, "/api/word-filter", new { words = "Heck, darn" })
+            await SendAsync(HttpMethod.Post, "/api/admin/word-filter", new { words = "Heck, darn" })
         );
 
         added
@@ -115,12 +115,12 @@ public sealed class WordFilterEndpointsTests : IAsyncDisposable
             .Equal("darn");
         _filter.Filter("well HECK darn").Should().Be("well bobba bobba");
 
-        (await SendAsync(HttpMethod.Delete, "/api/word-filter/1"))
+        (await SendAsync(HttpMethod.Delete, "/api/admin/word-filter/1"))
             .StatusCode.Should()
             .Be(HttpStatusCode.NoContent);
         _filter.Filter("well heck darn").Should().Be("well bobba darn");
 
-        var list = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/word-filter"));
+        var list = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/word-filter"));
         list.GetProperty("replacement").GetString().Should().Be("bobba");
         list.GetProperty("canManage").GetBoolean().Should().BeTrue();
         list.GetProperty("words")
@@ -130,7 +130,11 @@ public sealed class WordFilterEndpointsTests : IAsyncDisposable
             .Equal("heck");
 
         var test = await JsonAsync(
-            await SendAsync(HttpMethod.Post, "/api/word-filter/test", new { text = "oh heck" })
+            await SendAsync(
+                HttpMethod.Post,
+                "/api/admin/word-filter/test",
+                new { text = "oh heck" }
+            )
         );
         test.GetProperty("shown").GetString().Should().Be("oh bobba");
         test.GetProperty("filtered").GetBoolean().Should().BeTrue();
@@ -147,7 +151,7 @@ public sealed class WordFilterEndpointsTests : IAsyncDisposable
         await _server.StartAsync(Ct);
 
         var added = await JsonAsync(
-            await SendAsync(HttpMethod.Post, "/api/word-filter", new { words = "f.u ok" })
+            await SendAsync(HttpMethod.Post, "/api/admin/word-filter", new { words = "f.u ok" })
         );
 
         added.GetProperty("added").EnumerateArray().Select(x => x.GetString()).Should().Equal("ok");
@@ -162,12 +166,16 @@ public sealed class WordFilterEndpointsTests : IAsyncDisposable
         _holds = node => node != PermissionNodes.Moderation.FILTER_MANAGE;
         await _server.StartAsync(Ct);
 
-        (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/word-filter")))
+        (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/word-filter")))
             .GetProperty("canManage")
             .GetBoolean()
             .Should()
             .BeFalse();
-        var refused = await SendAsync(HttpMethod.Post, "/api/word-filter", new { words = "heck" });
+        var refused = await SendAsync(
+            HttpMethod.Post,
+            "/api/admin/word-filter",
+            new { words = "heck" }
+        );
         refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await JsonAsync(refused))
             .GetProperty("message")
@@ -175,16 +183,16 @@ public sealed class WordFilterEndpointsTests : IAsyncDisposable
             .Should()
             .Be("You can't change the word filter.");
         // Trying a line is not a GET but changes nothing: reading the filter is enough.
-        (await SendAsync(HttpMethod.Post, "/api/word-filter/test", new { text = "oh heck" }))
+        (await SendAsync(HttpMethod.Post, "/api/admin/word-filter/test", new { text = "oh heck" }))
             .StatusCode.Should()
             .Be(HttpStatusCode.OK);
-        (await SendAsync(HttpMethod.Delete, "/api/word-filter/1"))
+        (await SendAsync(HttpMethod.Delete, "/api/admin/word-filter/1"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
 
         _holds = node => node != PermissionNodes.Moderation.TOOL;
 
-        (await SendAsync(HttpMethod.Get, "/api/word-filter"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/word-filter"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
     }

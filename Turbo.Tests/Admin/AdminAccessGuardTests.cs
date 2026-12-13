@@ -104,18 +104,10 @@ public sealed class AdminAccessGuardTests : IAsyncDisposable
     {
         await _server.StartAsync(TestContext.Current.CancellationToken);
 
-        var app = (IEndpointRouteBuilder)
-            _server
-                .GetType()
-                .GetField("_app", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .GetValue(_server)!;
-
         return
         [
-            .. app
-                .DataSources.SelectMany(x => x.Endpoints)
-                .OfType<RouteEndpoint>()
-                .Where(x => x.Metadata.GetMetadata<AdminSessionRequired>() is not null)
+            .. ((Turbo.WebApi.WebApiHost)_server)
+                .Endpoints.Where(x => x.Metadata.GetMetadata<AdminSessionRequired>() is not null)
                 .SelectMany(x =>
                     (x.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? ["ANY"]).Select(
                         method => new Route(

@@ -19,7 +19,7 @@ using Xunit;
 namespace Turbo.Tests.Admin;
 
 /// <summary>
-/// The panel's live stream: what the hotel announces reaches an open <c>/api/live</c> as one
+/// The panel's live stream: what the hotel announces reaches an open <c>/api/admin/live</c> as one
 /// <c>changes</c> message a beat, with only the ids the viewer may see; and a stream whose
 /// session is gone ends at its next keep-alive rather than staying open on a dead sign-in.
 /// </summary>
@@ -61,7 +61,6 @@ public sealed class AdminLiveStreamTests : IAsyncDisposable
             new AdminConfig
             {
                 Enabled = true,
-                Url = $"http://127.0.0.1:{_port}",
                 LiveBatchMs = 200,
                 LiveHeartbeatSeconds = 1,
             }
@@ -91,7 +90,10 @@ public sealed class AdminLiveStreamTests : IAsyncDisposable
         if (beat)
             await _feed.StartAsync(Ct);
 
-        var request = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{_port}/api/live");
+        var request = new HttpRequestMessage(
+            HttpMethod.Get,
+            $"http://127.0.0.1:{_port}/api/admin/live"
+        );
 
         request.Headers.Authorization = new("Bearer", "a-session");
 

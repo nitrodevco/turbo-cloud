@@ -20,7 +20,7 @@ using Xunit;
 namespace Turbo.Tests.Admin;
 
 /// <summary>
-/// The panel's Client health and Usage pages (<c>/api/telemetry/*</c>): staff with
+/// The panel's Client health and Usage pages (<c>/api/admin/telemetry/*</c>): staff with
 /// <c>admin.telemetry.view</c> read frame rate, memory and latency percentiles by browser, the
 /// rooms with the most chat lag, the login steps and the events clients log, from the rolled-up
 /// days and today's raw rows alike, and drill down to one player's or room's reports.
@@ -121,7 +121,7 @@ public sealed class ClientTelemetryEndpointsTests : IAsyncDisposable
         ).RunAsync(Ct);
         await _server.StartAsync(Ct);
 
-        var health = await GetAsync("/api/telemetry/health");
+        var health = await GetAsync("/api/admin/telemetry/health");
 
         var devices = health.GetProperty("devices").EnumerateArray().ToList();
         var chrome = devices.Single(x => x.GetProperty("browser").GetString() == "Chrome");
@@ -151,7 +151,7 @@ public sealed class ClientTelemetryEndpointsTests : IAsyncDisposable
             .Should()
             .Equal("Chrome", "Firefox");
 
-        var onlyFirefox = await GetAsync("/api/telemetry/health?browser=Firefox");
+        var onlyFirefox = await GetAsync("/api/admin/telemetry/health?browser=Firefox");
         onlyFirefox.GetProperty("devices").GetArrayLength().Should().Be(1);
     }
 
@@ -168,7 +168,7 @@ public sealed class ClientTelemetryEndpointsTests : IAsyncDisposable
         );
         await _server.StartAsync(Ct);
 
-        var usage = await GetAsync("/api/telemetry/usage");
+        var usage = await GetAsync("/api/admin/telemetry/usage");
 
         var top = usage.GetProperty("top")[0];
         (top.GetProperty("category").GetString(), top.GetProperty("count").GetInt64())
@@ -190,7 +190,7 @@ public sealed class ClientTelemetryEndpointsTests : IAsyncDisposable
             .Be(4);
 
         var funnel = await GetArrayAsync(
-            "/api/telemetry/funnel?step=Navigation||go.official&step=Catalog||open"
+            "/api/admin/telemetry/funnel?step=Navigation||go.official&step=Catalog||open"
         );
         funnel.Select(x => x.GetProperty("players").GetInt32()).Should().Equal(2, 1);
     }
@@ -212,14 +212,14 @@ public sealed class ClientTelemetryEndpointsTests : IAsyncDisposable
         );
         await _server.StartAsync(Ct);
 
-        var alice = await GetAsync($"/api/telemetry/players/{ALICE}");
+        var alice = await GetAsync($"/api/admin/telemetry/players/{ALICE}");
         alice.GetProperty("playerName").GetString().Should().Be("Alice");
         var perf = alice.GetProperty("performance")[0];
         perf.GetProperty("fps").GetInt32().Should().Be(25);
         perf.GetProperty("roomId").GetInt32().Should().Be(ROOM);
         alice.GetProperty("events")[0].GetProperty("action").GetString().Should().Be("go.official");
 
-        var room = await GetAsync($"/api/telemetry/rooms/{ROOM}");
+        var room = await GetAsync($"/api/admin/telemetry/rooms/{ROOM}");
         room.GetProperty("lag")[0].GetProperty("playerName").GetString().Should().Be("Bob");
         room.GetProperty("days")
             .EnumerateArray()
@@ -230,8 +230,10 @@ public sealed class ClientTelemetryEndpointsTests : IAsyncDisposable
             .Be(2);
 
         _holds = node => node != PermissionNodes.Admin.TELEMETRY_VIEW;
-        (await SendAsync("/api/telemetry/health")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await SendAsync($"/api/telemetry/players/{ALICE}"))
+        (await SendAsync("/api/admin/telemetry/health"))
+            .StatusCode.Should()
+            .Be(HttpStatusCode.Forbidden);
+        (await SendAsync($"/api/admin/telemetry/players/{ALICE}"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
     }

@@ -23,7 +23,7 @@ using Xunit;
 namespace Turbo.Tests.Admin;
 
 /// <summary>
-/// Marking a player as a system account from the panel (<c>PUT /api/players/{id}/system-account</c>):
+/// Marking a player as a system account from the panel (<c>PUT /api/admin/players/{id}/system-account</c>):
 /// it needs <c>admin.players.system</c>, the directory makes the change, every change is in the
 /// command log. There was no such flag.
 /// </summary>
@@ -161,7 +161,7 @@ public sealed class PlayerSystemAccountEndpointTests : IAsyncDisposable
     {
         var request = new HttpRequestMessage(
             HttpMethod.Put,
-            $"http://127.0.0.1:{_port}/api/players/{playerId}/system-account"
+            $"http://127.0.0.1:{_port}/api/admin/players/{playerId}/system-account"
         )
         {
             Content = new StringContent(

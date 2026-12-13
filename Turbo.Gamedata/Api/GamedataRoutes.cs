@@ -8,13 +8,10 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using Turbo.Gamedata.ClientModules;
@@ -28,6 +25,7 @@ using Turbo.Primitives.Navigator;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Plugins;
 using Turbo.Primitives.Rooms;
+using Turbo.WebApi;
 
 namespace Turbo.Gamedata.Api;
 
@@ -78,15 +76,11 @@ namespace Turbo.Gamedata.Api;
 /// <c>base</c> is <c>../</c>, so the pictures its ops name by a relative path load from the
 /// plugin's files.</item>
 /// </list>
-/// Anyone may load them, from any site: they are what every player's client downloads. Its own
-/// small web host beside the silo, off unless <see cref="GamedataConfig.Enabled"/>.
+/// Anyone may load them, from any site: they are what every player's client downloads. Routes on
+/// the hotel's web host, off unless <see cref="GamedataConfig.Enabled"/>.
 /// </summary>
-internal sealed class GamedataServer(
-    IServiceProvider services,
-    IOptions<GamedataConfig> config,
-    ILoggerFactory loggerFactory,
-    ILogger<GamedataServer> logger
-) : IHostedService, IAsyncDisposable
+internal sealed class GamedataRoutes(IServiceProvider services, IOptions<GamedataConfig> config)
+    : IWebApiRoutes
 {
     private const string CURRENT = "0";
     private const string GZIP = "gzip";
@@ -141,32 +135,27 @@ internal sealed class GamedataServer(
 
     private static readonly FileExtensionContentTypeProvider CONTENT_TYPES = new();
 
-    private WebApplication? _app;
+    private const string CORS_POLICY = "gamedata";
 
-    public async Task StartAsync(CancellationToken ct)
-    {
-        var options = config.Value;
+    public string Name => "gamedata files";
 
-        if (!options.Enabled)
-            return;
+    public bool Enabled => config.Value.Enabled;
 
-        var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
+    public bool Documented => false;
 
-        builder.WebHost.UseKestrelCore().UseUrls(options.Url);
-        builder.Services.AddRoutingCore();
-        builder.Services.AddCors(cors =>
-            cors.AddDefaultPolicy(policy =>
+    public void AddServices(IServiceCollection web) =>
+        web.AddCors(cors =>
+            cors.AddPolicy(CORS_POLICY, policy =>
                 policy
                     .AllowAnyOrigin()
                     .WithMethods("GET", "POST")
                     .WithHeaders(HeaderNames.ContentType)
             )
         );
-        builder.Services.AddSingleton(loggerFactory);
-        builder.Services.AddSingleton(typeof(ILogger<>), typeof(Logger<>));
 
-        var app = builder.Build();
-        var files = services.GetRequiredService<IGamedataFileService>();
+    public void Map(IEndpointRouteBuilder root)
+    {
+        var gamedata = services.GetRequiredService<IGamedataFileService>();
         var photos = services.GetService<ICameraPhotoFiles>();
         var starterRooms = services.GetService<IStarterRoomDirectory>();
         var thumbnails = services.GetService<IRoomThumbnailFiles>();
@@ -175,97 +164,68 @@ internal sealed class GamedataServer(
         var tickets = services.GetService<IAuthenticationService>();
         var live = services.GetService<IThemeLiveReload>();
 
-        // Behind the reverse proxy the request comes from loopback; its forwarded headers give
-        // the scheme and host clients used, which the hashes list's addresses are built on.
-        app.UseForwardedHeaders(
-            new ForwardedHeadersOptions
-            {
-                ForwardedHeaders =
-                    ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost,
-            }
-        );
-        app.UseCors();
-        app.Use(AllowAnyOriginAsync);
-        app.Use(HandleFailureAsync);
-        app.MapGet("/gamedata/hashes", (HttpContext http, CancellationToken ct) =>
-            HashesAsync(http, files, ct)
+        // Each route names its whole address (the constants above), so the group has no prefix.
+        var files = root.MapGroup(string.Empty)
+            .RequireCors(CORS_POLICY)
+            .AddEndpointFilter(AllowAnyOriginAsync);
+
+        files.MapGet("/gamedata/hashes", (HttpContext http, CancellationToken ct) =>
+            HashesAsync(http, gamedata, ct)
         );
         if (photos is not null)
-            app.MapGet(PHOTO_ROUTE + "{name}.png", (HttpContext http, string name) =>
+            files.MapGet(PHOTO_ROUTE + "{name}.png", (HttpContext http, string name) =>
                 Photo(http, photos, name)
             );
         if (photos is not null)
         {
-            app.MapGet(PHOTO_DATA_ROUTE + "{id}", (HttpContext http, string id) =>
+            files.MapGet(PHOTO_DATA_ROUTE + "{id}", (HttpContext http, string id) =>
                 PhotoData(http, photos, id)
             );
-            app.MapPost(PHOTO_DATA_ROUTE, (HttpContext http, CancellationToken ct) =>
+            files.MapPost(PHOTO_DATA_ROUTE, (HttpContext http, CancellationToken ct) =>
                 PhotoDataBatchAsync(http, photos, ct)
             );
         }
         if (starterRooms is not null)
         {
-            app.MapGet(
+            files.MapGet(
                 STARTER_ROOM_PICTURE_ROUTE + "{roomId:int}.png",
                 (HttpContext http, int roomId) => StarterRoomPicture(http, starterRooms, roomId)
             );
-            app.MapGet(
+            files.MapGet(
                 OLD_STARTER_ROOM_PICTURE_ROUTE + "{roomId:int}.png",
                 (HttpContext http, int roomId) => StarterRoomPicture(http, starterRooms, roomId)
             );
         }
         if (thumbnails is not null)
-            app.MapGet(ROOM_THUMBNAIL_ROUTE + "{roomId:int}.png", (HttpContext http, int roomId) =>
-                RoomThumbnail(http, thumbnails, roomId)
+            files.MapGet(
+                ROOM_THUMBNAIL_ROUTE + "{roomId:int}.png",
+                (HttpContext http, int roomId) => RoomThumbnail(http, thumbnails, roomId)
             );
         if (modules is not null)
         {
-            app.MapGet(
+            files.MapGet(
                 PluginFileAddresses.ROUTE + "{key}/" + PluginFileAddresses.PATCHES + "/{hash}",
                 (HttpContext http, string key, string hash) =>
                     PluginPatchesAsync(http, modules, key, hash)
             );
-            app.MapGet(
+            files.MapGet(
                 PluginFileAddresses.ROUTE + "{key}/{**path}",
                 (HttpContext http, string key, string path) => PluginFile(http, modules, key, path)
             );
         }
         if (themes is not null && tickets is not null)
-            app.MapPost(THEME_ROUTE, (HttpContext http, CancellationToken ct) =>
+            files.MapPost(THEME_ROUTE, (HttpContext http, CancellationToken ct) =>
                 ThemeAsync(http, themes, tickets, ct)
             );
         if (live is not null)
-            app.MapGet(THEME_LIVE_ROUTE + "{revision}", (HttpContext http, string revision) =>
+            files.MapGet(THEME_LIVE_ROUTE + "{revision}", (HttpContext http, string revision) =>
                 ThemeLook(http, live, revision)
             );
-        app.MapGet(
+        files.MapGet(
             "/gamedata/{file}/{version}",
             (HttpContext http, string file, string version, CancellationToken ct) =>
-                FileAsync(http, files, file, version, ct)
+                FileAsync(http, gamedata, file, version, ct)
         );
-
-        // The files are a convenience to the hotel's own process; an address it cannot have
-        // leaves the hotel running without them rather than taking it down.
-        try
-        {
-            await app.StartAsync(ct).ConfigureAwait(false);
-        }
-        catch (IOException ex)
-        {
-            logger.LogError(
-                ex,
-                "Gamedata host could not listen on {Url}, so the client's gamedata is unavailable; the hotel runs on without it. Free the port or set Turbo:Gamedata:Url, then restart.",
-                options.Url
-            );
-
-            await app.DisposeAsync().ConfigureAwait(false);
-
-            return;
-        }
-
-        _app = app;
-
-        logger.LogInformation("Gamedata host listening on {Url}", options.Url);
     }
 
     /// <summary>A camera photo, as the renderer drew it; 404 when there is none.</summary>
@@ -555,18 +515,6 @@ internal sealed class GamedataServer(
         return JsonSerializer.SerializeToUtf8Bytes(file);
     }
 
-    public async Task StopAsync(CancellationToken ct)
-    {
-        if (_app is { } app)
-            await app.StopAsync(ct).ConfigureAwait(false);
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_app is { } app)
-            await app.DisposeAsync().ConfigureAwait(false);
-    }
-
     /// <summary>
     /// Each file's current hash, as Habbo lists its own: <c>{ "hashes": [ { name, url, hash } ] }</c>,
     /// the url the file's address without its hash, and cached as briefly as <c>/0</c>.
@@ -678,40 +626,18 @@ internal sealed class GamedataServer(
         && value.All(c => char.IsAsciiHexDigitLower(c) || char.IsAsciiDigit(c));
 
     /// <summary>
-    /// Every response says any site may read it, asked by a site or not. The CORS middleware
+    /// Every answer says any site may read it, asked by a site or not. The CORS middleware
     /// says so only to a request with an <c>Origin</c>, and a build is cached for good: one first
     /// loaded without (opened in a tab) would stay in the browser without the header, and the
     /// client's later fetch of the same address be refused.
     /// </summary>
-    private static Task AllowAnyOriginAsync(HttpContext http, RequestDelegate next)
+    private static ValueTask<object?> AllowAnyOriginAsync(
+        EndpointFilterInvocationContext call,
+        EndpointFilterDelegate next
+    )
     {
-        http.Response.Headers.AccessControlAllowOrigin = "*";
+        call.HttpContext.Response.Headers.AccessControlAllowOrigin = "*";
 
-        return next(http);
-    }
-
-    /// <summary>A failure is logged here with the request; the client gets a bare 500.</summary>
-    private async Task HandleFailureAsync(HttpContext http, RequestDelegate next)
-    {
-        try
-        {
-            await next(http).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested)
-        {
-            // The client went away; nobody is waiting for an answer.
-        }
-        catch (Exception ex)
-            when (!http.Response.HasStarted && !http.RequestAborted.IsCancellationRequested)
-        {
-            logger.LogError(
-                ex,
-                "Gamedata request {Method} {Path} failed",
-                http.Request.Method,
-                http.Request.Path
-            );
-
-            http.Response.StatusCode = StatusCodes.Status500InternalServerError;
-        }
+        return next(call);
     }
 }

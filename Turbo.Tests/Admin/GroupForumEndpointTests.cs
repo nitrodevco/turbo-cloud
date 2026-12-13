@@ -247,7 +247,7 @@ public sealed class GroupForumEndpointTests : IAsyncDisposable
     {
         var request = new HttpRequestMessage(
             method,
-            $"http://127.0.0.1:{_port}/api/content/{path}"
+            $"http://127.0.0.1:{_port}/api/admin/content/{path}"
         );
 
         request.Headers.Authorization = new("Bearer", "a-session");

@@ -19,7 +19,7 @@ using Turbo.Primitives.Players.Permissions;
 namespace Turbo.Admin.Api;
 
 /// <summary>
-/// The broken assets page (<c>/api/assets/broken</c>): every asset players can't load, with the
+/// The broken assets page (<c>/api/admin/assets/broken</c>): every asset players can't load, with the
 /// fixes that apply, for staff with <c>admin.gamedata.view</c>; ignoring some (with a note) and
 /// bringing them back need <c>gamedata.manage</c> as well. The fixes themselves are the asset and
 /// catalog picture endpoints' own (sync, upload, publish), but for a badge's picture, which had no

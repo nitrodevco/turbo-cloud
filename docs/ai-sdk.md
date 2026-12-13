@@ -116,7 +116,7 @@ A plugin declares its use, with what for, in its `manifest.json`:
 
 The hotel's owner allows it by adding its key to `Turbo:Ai:Plugins`. The plugin's inspector lists
 its purpose as an `ai` contribution. The panel's
-`GET /api/plugins/ai` (staff with `admin.plugins.view`) lists the plugins declaring AI with their
+`GET /api/admin/plugins/ai` (staff with `admin.plugins.view`) lists the plugins declaring AI with their
 purpose and whether each is allowed, the providers (whether each has a key and can be asked, never the
 key) and the usage. Until both are so, `IAi.Availability` says why (`NotDeclared`, `NotAllowed`,
 `NoProvider`) and a call stops with `Unavailable` without sending anything.
@@ -469,7 +469,7 @@ their daily tokens back.
 Every model answer, and every failed attempt, is a row of `ai_usage`: the plugin, the agent, the
 provider and model, the player it counted against, the conversation, tokens in and out, the cost by
 the provider's prices, how long it took and its outcome (`ok`, `timeout`, `network`, `http_429`,
-`unreadable`, ...). Never a prompt, an answer or a key. The panel's `GET /api/plugins/ai?days=30`
+`unreadable`, ...). Never a prompt, an answer or a key. The panel's `GET /api/admin/plugins/ai?days=30`
 sums it by UTC day, plugin, provider and model.
 
 The panel's **Plugins → AI** page shows providers, models, failover, declared plugin purposes and
@@ -495,5 +495,5 @@ with the saved configuration and logs its usage under `(panel)`; it does not use
 - `Turbo.Database`: `ai_conversations`, `ai_usage` (migration `AddAiConversationsAndUsage`).
 - `Turbo.Plugins`: `IPluginAiHost`; a plugin's container is given its `IAi`, and a plugin declaring
   AI is live for resumed runs while it runs.
-- `Turbo.Admin`: `GET /api/plugins/ai`.
+- `Turbo.Admin`: `GET /api/admin/plugins/ai`.
 - `Turbo.Testing`: `AiFake`, `TestHotel.Ai`.

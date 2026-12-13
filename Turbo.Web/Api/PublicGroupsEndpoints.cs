@@ -5,7 +5,9 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
+using Turbo.Web.Api.Contracts;
 using Turbo.Web.Configuration;
+using Turbo.WebApi.Docs;
 
 namespace Turbo.Web.Api;
 
@@ -16,6 +18,8 @@ namespace Turbo.Web.Api;
 /// </summary>
 internal sealed class PublicGroupsEndpoints(PublicApiReads reads, IOptions<WebConfig> config)
 {
+    private const string TAG = "Groups";
+
     private PublicApiConfig Api => config.Value.PublicApi;
 
     public void Map(IEndpointRouteBuilder api)
@@ -23,8 +27,12 @@ internal sealed class PublicGroupsEndpoints(PublicApiReads reads, IOptions<WebCo
         if (!Api.Enabled)
             return;
 
-        api.MapGet("/public/groups/{id}", GroupAsync);
-        api.MapGet("/public/groups/{id}/members", MembersAsync);
+        api.MapGet("/public/groups/{id}", GroupAsync)
+            .WithApiDoc(new ApiDoc(TAG, "A group.") { Response = typeof(PublicApiGroup) });
+        api.MapGet("/public/groups/{id}/members", MembersAsync)
+            .WithApiDoc(
+                new ApiDoc(TAG, "A group's members.") { Response = typeof(PublicApiGroupMember[]) }
+            );
     }
 
     private async Task<IResult> GroupAsync(HttpContext http, string id, CancellationToken ct)

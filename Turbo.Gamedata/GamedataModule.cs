@@ -26,6 +26,7 @@ using Turbo.Primitives.Figures;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Plugins;
 using Turbo.Primitives.Texts;
+using Turbo.WebApi;
 
 namespace Turbo.Gamedata;
 
@@ -127,6 +128,6 @@ public sealed class GamedataModule : IHostPluginModule
         services.AddSingleton<ThemeLiveReload>();
         services.AddSingleton<IThemeLiveReload>(sp => sp.GetRequiredService<ThemeLiveReload>());
         services.AddHostedService(sp => sp.GetRequiredService<ThemeLiveReload>());
-        services.AddHostedService<GamedataServer>();
+        services.AddSingleton<IWebApiRoutes, GamedataRoutes>();
     }
 }

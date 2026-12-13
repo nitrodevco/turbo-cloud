@@ -17,7 +17,7 @@ using Xunit;
 namespace Turbo.Tests.Assets;
 
 /// <summary>
-/// The panel's publish targets (<c>/api/assets/targets</c>) over the real publish service: a target
+/// The panel's publish targets (<c>/api/admin/assets/targets</c>) over the real publish service: a target
 /// that could not work is refused with why, a saved one is listed with its protocol by name and
 /// never its password, a publish answers the job as the panel reads it, and its history names who
 /// started it. Only staff who may change the gamedata change anything.
@@ -78,7 +78,7 @@ public sealed class AssetPublishEndpointsTests : IAsyncDisposable
 
         var created = await SendAsync(
             HttpMethod.Post,
-            "/api/assets/targets",
+            "/api/admin/assets/targets",
             Target("Live", "sftp", "files.example.com", "/srv/assets", password: "hunter2")
         );
 
@@ -91,7 +91,7 @@ public sealed class AssetPublishEndpointsTests : IAsyncDisposable
         target.TryGetProperty("password", out _).Should().BeFalse();
         target.GetProperty("lastPublish").ValueKind.Should().Be(JsonValueKind.Null);
 
-        var list = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/assets/targets"));
+        var list = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/assets/targets"));
         var listed = list.GetProperty("items").EnumerateArray().Single();
         listed.GetProperty("name").GetString().Should().Be("Live");
         listed.GetProperty("host").GetString().Should().Be("files.example.com");
@@ -101,20 +101,20 @@ public sealed class AssetPublishEndpointsTests : IAsyncDisposable
         var kept = await JsonAsync(
             await SendAsync(
                 HttpMethod.Put,
-                $"/api/assets/targets/{id}",
+                $"/api/admin/assets/targets/{id}",
                 Target("Live 2", "sftp", "files.example.com", "/srv/assets", password: null)
             )
         );
         kept.GetProperty("name").GetString().Should().Be("Live 2");
         kept.GetProperty("hasPassword").GetBoolean().Should().BeTrue();
 
-        (await SendAsync(HttpMethod.Post, $"/api/assets/targets/{id}/forget-host-key"))
+        (await SendAsync(HttpMethod.Post, $"/api/admin/assets/targets/{id}/forget-host-key"))
             .StatusCode.Should()
             .Be(HttpStatusCode.NoContent);
-        (await SendAsync(HttpMethod.Delete, $"/api/assets/targets/{id}"))
+        (await SendAsync(HttpMethod.Delete, $"/api/admin/assets/targets/{id}"))
             .StatusCode.Should()
             .Be(HttpStatusCode.NoContent);
-        (await SendAsync(HttpMethod.Get, $"/api/assets/targets/{id}/history"))
+        (await SendAsync(HttpMethod.Get, $"/api/admin/assets/targets/{id}/history"))
             .StatusCode.Should()
             .Be(HttpStatusCode.NotFound);
     }
@@ -126,7 +126,7 @@ public sealed class AssetPublishEndpointsTests : IAsyncDisposable
 
         var created = await SendAsync(
             HttpMethod.Post,
-            "/api/assets/targets",
+            "/api/admin/assets/targets",
             new
             {
                 name = "Live",
@@ -150,7 +150,7 @@ public sealed class AssetPublishEndpointsTests : IAsyncDisposable
         target.GetProperty("hasCloudflareToken").GetBoolean().Should().BeTrue();
         target.TryGetProperty("cloudflareToken", out _).Should().BeFalse();
 
-        var list = await SendAsync(HttpMethod.Get, "/api/assets/targets");
+        var list = await SendAsync(HttpMethod.Get, "/api/admin/assets/targets");
 
         (await list.Content.ReadAsStringAsync(Ct)).Should().NotContain("cf-secret-token");
     }
@@ -172,7 +172,7 @@ public sealed class AssetPublishEndpointsTests : IAsyncDisposable
 
         var refused = await SendAsync(
             HttpMethod.Post,
-            "/api/assets/targets",
+            "/api/admin/assets/targets",
             Target(name, protocol, host, remotePath)
         );
 
@@ -189,7 +189,7 @@ public sealed class AssetPublishEndpointsTests : IAsyncDisposable
 
         var started = await SendAsync(
             HttpMethod.Post,
-            $"/api/assets/targets/{target.Id}/publish",
+            $"/api/admin/assets/targets/{target.Id}/publish",
             new { dryRun = false, deleteRemoved = false }
         );
 
@@ -204,7 +204,7 @@ public sealed class AssetPublishEndpointsTests : IAsyncDisposable
         (await _hotel.EndOfJobAsync(Ct)).Result.Should().StartWith("1 sent");
 
         var history = await JsonAsync(
-            await SendAsync(HttpMethod.Get, $"/api/assets/targets/{target.Id}/history")
+            await SendAsync(HttpMethod.Get, $"/api/admin/assets/targets/{target.Id}/history")
         );
         var entry = history.GetProperty("items").EnumerateArray().Single();
         entry.GetProperty("uploaded").GetInt32().Should().Be(1);
@@ -214,7 +214,7 @@ public sealed class AssetPublishEndpointsTests : IAsyncDisposable
             .Should()
             .Be($"staff{AssetPublishHotel.STAFF.Value}");
 
-        var list = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/assets/targets"));
+        var list = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/assets/targets"));
         list.GetProperty("items")[0]
             .GetProperty("lastPublish")
             .GetProperty("id")
@@ -231,7 +231,10 @@ public sealed class AssetPublishEndpointsTests : IAsyncDisposable
         var target = await _hotel.AddFolderTargetAsync(Ct);
 
         var pending = await JsonAsync(
-            await SendAsync(HttpMethod.Get, $"/api/assets/targets/{target.Id}/pending?q=chair")
+            await SendAsync(
+                HttpMethod.Get,
+                $"/api/admin/assets/targets/{target.Id}/pending?q=chair"
+            )
         );
         var item = pending.GetProperty("items").EnumerateArray().Single();
         item.GetProperty("kind").GetString().Should().Be("furniture");
@@ -243,7 +246,7 @@ public sealed class AssetPublishEndpointsTests : IAsyncDisposable
         pending.GetProperty("count").GetInt32().Should().Be(1);
         pending.GetProperty("bytes").GetInt64().Should().Be(3);
 
-        (await SendAsync(HttpMethod.Get, $"/api/assets/targets/{target.Id + 1}/pending"))
+        (await SendAsync(HttpMethod.Get, $"/api/admin/assets/targets/{target.Id + 1}/pending"))
             .StatusCode.Should()
             .Be(HttpStatusCode.NotFound);
     }
@@ -258,7 +261,7 @@ public sealed class AssetPublishEndpointsTests : IAsyncDisposable
         await _hotel.PutBundleAsync("chair", Bundle([4, 5, 6, 7]), Ct);
 
         var compared = await JsonAsync(
-            await SendAsync(HttpMethod.Get, $"/api/assets/targets/{target.Id}/compare")
+            await SendAsync(HttpMethod.Get, $"/api/admin/assets/targets/{target.Id}/compare")
         );
         compared.GetProperty("total").GetInt32().Should().Be(1);
         var item = compared.GetProperty("items").EnumerateArray().Single();
@@ -274,7 +277,7 @@ public sealed class AssetPublishEndpointsTests : IAsyncDisposable
             .Be((3, 4));
 
         var image =
-            $"/api/assets/targets/{target.Id}/compare/image?path=bundled/furniture/chair.nitro&entry=chair.png";
+            $"/api/admin/assets/targets/{target.Id}/compare/image?path=bundled/furniture/chair.nitro&entry=chair.png";
         var before = await SendAsync(HttpMethod.Get, image + "&side=target");
         before.Content.Headers.ContentType!.MediaType.Should().Be("image/png");
         (await before.Content.ReadAsByteArrayAsync(Ct)).Should().Equal(1, 2, 3);
@@ -287,7 +290,7 @@ public sealed class AssetPublishEndpointsTests : IAsyncDisposable
         (
             await SendAsync(
                 HttpMethod.Get,
-                $"/api/assets/targets/{target.Id}/compare?path=bundled/furniture/none.nitro"
+                $"/api/admin/assets/targets/{target.Id}/compare?path=bundled/furniture/none.nitro"
             )
         )
             .StatusCode.Should()
@@ -313,23 +316,29 @@ public sealed class AssetPublishEndpointsTests : IAsyncDisposable
         await _server.StartAsync(Ct);
         var target = await _hotel.AddFolderTargetAsync(Ct);
 
-        (await SendAsync(HttpMethod.Get, "/api/assets/targets"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/assets/targets"))
             .StatusCode.Should()
             .Be(HttpStatusCode.OK);
-        (await SendAsync(HttpMethod.Post, $"/api/assets/targets/{target.Id}/publish", new { }))
+        (
+            await SendAsync(
+                HttpMethod.Post,
+                $"/api/admin/assets/targets/{target.Id}/publish",
+                new { }
+            )
+        )
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
-        (await SendAsync(HttpMethod.Delete, $"/api/assets/targets/{target.Id}"))
+        (await SendAsync(HttpMethod.Delete, $"/api/admin/assets/targets/{target.Id}"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
         // A comparison reads the target with its stored password, as a test does.
-        (await SendAsync(HttpMethod.Get, $"/api/assets/targets/{target.Id}/compare"))
+        (await SendAsync(HttpMethod.Get, $"/api/admin/assets/targets/{target.Id}/compare"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
         (
             await SendAsync(
                 HttpMethod.Get,
-                $"/api/assets/targets/{target.Id}/compare/image?path=bundled/furniture/chair.nitro"
+                $"/api/admin/assets/targets/{target.Id}/compare/image?path=bundled/furniture/chair.nitro"
             )
         )
             .StatusCode.Should()
@@ -338,7 +347,7 @@ public sealed class AssetPublishEndpointsTests : IAsyncDisposable
 
         _holds = node => node == PermissionNodes.Admin.PANEL;
 
-        (await SendAsync(HttpMethod.Get, "/api/assets/targets"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/assets/targets"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
     }

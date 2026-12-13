@@ -36,7 +36,7 @@ const stateFile = path.join(own, 'turbo-boost.json');
 const BEGIN = '<turbo-boost>';
 const END = '</turbo-boost>';
 const TOKEN = 'TURBO_MCP_TOKEN';
-const DEFAULT_MCP_URL = 'http://127.0.0.1:8092/api/plugins/mcp/mcp';
+const DEFAULT_MCP_URL = 'http://127.0.0.1:8090/api/plugins/mcp/mcp';
 
 /**
  * What each agent reads: its instructions file (`front` heads a new one), its skills folder, its

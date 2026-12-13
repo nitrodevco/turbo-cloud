@@ -17,6 +17,8 @@
   - Running the hotel: bans, the maintenance and shutdown countdown, and the operator chat commands (`docs/commands.md` §4.1).
 - `Turbo.Import/`
   - Copying another emulator's hotel (Arcturus Morningstar) into the database: `Turbo.Main import` (`docs/importing.md`).
+- `Turbo.WebApi/`
+  - The hotel's one web host and what a project registers routes on it with (`IWebApiRoutes`); the routes themselves stay in each project's `Api` folder.
 - `Turbo.Database/`
   - EF Core context and persistence infrastructure.
 - `Turbo.Primitives/`
@@ -29,6 +31,10 @@
 - `Turbo.PacketHandlers` has no direct `Turbo.Database` project reference; the architecture check rejects reintroducing it.
 - Keep grain lifecycle/state logic within grain modules; do not bypass grain boundaries with direct cross-layer shortcuts.
 - Keep plugin lifecycle operations inside `Turbo.Plugins`; do not duplicate plugin loading logic in unrelated modules.
+- One web host serves every HTTP route (`WebApiHost`, `Turbo:WebApi:Url`): the panel's under
+  `/api/admin`, the public API's under `/api/public`, plugins' under `/api/plugins/<key>`, the
+  client's files under `/gamedata`. A project registers an `IWebApiRoutes`; it does not start a
+  web application of its own (`docs/rules/host-features.md`, *Web routes*).
 - Theme authoring builds in ignored staging directories on the plugin filesystem. The plugin
   manager publishes complete directories and handles load/rollback under its existing reload gate;
   theme creation and package installation share a case-insensitive key reservation, taken before

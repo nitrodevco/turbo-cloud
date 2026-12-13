@@ -41,6 +41,8 @@ using Turbo.Protocol.Extensions;
 using Turbo.Rooms;
 using Turbo.Runtime.AssemblyProcessing;
 using Turbo.Web;
+using Turbo.WebApi;
+using Turbo.WebApi.Docs;
 
 namespace Turbo.Main;
 
@@ -81,7 +83,22 @@ internal class Program
             return import.Error is null ? DatabaseStartup.EXIT_OK : DatabaseStartup.EXIT_USAGE;
         }
 
-        var command = migrate is not null || import is not null;
+        // `Turbo.Main api-docs ...` writes the public API's document and exits; nothing else starts.
+        var apiDocs = ApiDocsCommandLine.IsApiDocsCommand(args)
+            ? ApiDocsCommandLine.Parse(args)
+            : null;
+
+        if (apiDocs is { Help: true } or { Error: not null })
+        {
+            if (apiDocs.Error is not null)
+                bootstrapLogger.LogError("{Error}", apiDocs.Error);
+
+            bootstrapLogger.LogInformation("{Usage}", ApiDocsCommandLine.USAGE);
+
+            return apiDocs.Error is null ? DatabaseStartup.EXIT_OK : DatabaseStartup.EXIT_USAGE;
+        }
+
+        var command = migrate is not null || import is not null || apiDocs is not null;
 
         if (!command)
             System.Console.WriteLine(
@@ -102,7 +119,9 @@ internal class Program
                 GetProjectVersion()
             );
 
-        var builder = Host.CreateApplicationBuilder(migrate?.HostArgs ?? import?.HostArgs ?? args);
+        var builder = Host.CreateApplicationBuilder(
+            migrate?.HostArgs ?? import?.HostArgs ?? apiDocs?.HostArgs ?? args
+        );
 
         builder.Configuration.AddEnvironmentVariables(prefix: "TURBO__");
         // Above appsettings.json, below every environment variable and the command line.
@@ -162,6 +181,7 @@ internal class Program
         builder.Services.AddHostPlugin<AiModule>(builder);
         builder.Services.AddHostPlugin<AdminModule>(builder);
         builder.Services.AddHostPlugin<WebModule>(builder);
+        builder.Services.AddHostPlugin<WebApiModule>(builder);
         builder.Services.AddHostPlugin<PacketHandlersModule>(builder);
 
         builder.Services.AddTurboHotel();
@@ -173,6 +193,22 @@ internal class Program
         builder.Services.AddSingleton<ConsoleCommandService>();
 
         builder.Services.AddHostedService<TurboEmulator>();
+
+        // Before the host is built: the document is read from the route sets the modules
+        // registered, over stand-ins, so it needs no database and nothing of the hotel.
+        if (apiDocs is not null)
+        {
+            await ApiDocsCommand
+                .WriteAsync(
+                    builder.Services,
+                    GetProjectVersion().ToString(),
+                    apiDocs.OutPath!,
+                    CancellationToken.None
+                )
+                .ConfigureAwait(false);
+
+            return DatabaseStartup.EXIT_OK;
+        }
 
         using var host = builder.Build();
 

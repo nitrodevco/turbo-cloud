@@ -21,7 +21,7 @@ using Xunit;
 namespace Turbo.Tests.Admin;
 
 /// <summary>
-/// The panel's game content (<c>/api/content</c>): achievements published through their catalog as
+/// The panel's game content (<c>/api/admin/content</c>): achievements published through their catalog as
 /// the next revision, on record with a reason, and refused with the catalog's own reason; badges
 /// listed with how many hold them, their rarity pinned, and given and taken through the player's
 /// badge grain. Seeing it needs <c>admin.content.view</c>, changing it <c>content.manage</c>.
@@ -137,14 +137,18 @@ public sealed class ContentEndpointsTests : IAsyncDisposable
     {
         await _server.StartAsync(Ct);
 
-        var list = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/content/achievements"));
+        var list = await JsonAsync(
+            await SendAsync(HttpMethod.Get, "/api/admin/content/achievements")
+        );
         var item = list.GetProperty("achievements").EnumerateArray().Single();
 
         item.GetProperty("key").GetString().Should().Be("ACH_Login");
         item.GetProperty("levels").GetInt32().Should().Be(2);
         item.GetProperty("lastBadge").GetString().Should().Be("ACH_Login2");
 
-        var json = (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/content/achievements/7")))
+        var json = (
+            await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/content/achievements/7"))
+        )
             .GetProperty("definitionJson")
             .GetString()!;
         var edited = JsonSerializer.Deserialize<AchievementDefinition>(json)! with
@@ -154,7 +158,7 @@ public sealed class ContentEndpointsTests : IAsyncDisposable
 
         var published = await SendAsync(
             HttpMethod.Put,
-            "/api/content/achievements/7",
+            "/api/admin/content/achievements/7",
             new { definitionJson = JsonSerializer.Serialize(edited), reason = "moved to social" }
         );
 
@@ -177,7 +181,7 @@ public sealed class ContentEndpointsTests : IAsyncDisposable
         (
             await SendAsync(
                 HttpMethod.Post,
-                "/api/content/achievements/check",
+                "/api/admin/content/achievements/check",
                 new { definitionJson = definition }
             )
         )
@@ -189,7 +193,7 @@ public sealed class ContentEndpointsTests : IAsyncDisposable
 
         var refused = await SendAsync(
             HttpMethod.Put,
-            "/api/content/achievements/7",
+            "/api/admin/content/achievements/7",
             new { definitionJson = definition, reason = "fix" }
         );
 
@@ -209,7 +213,7 @@ public sealed class ContentEndpointsTests : IAsyncDisposable
 
         var refused = await SendAsync(
             HttpMethod.Put,
-            $"/api/content/achievements/{id}",
+            $"/api/admin/content/achievements/{id}",
             new { definitionJson = JsonSerializer.Serialize(Login()), reason }
         );
 
@@ -222,7 +226,7 @@ public sealed class ContentEndpointsTests : IAsyncDisposable
     {
         await _server.StartAsync(Ct);
 
-        var badges = (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/content/badges")))
+        var badges = (await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/content/badges")))
             .GetProperty("badges")
             .EnumerateArray()
             .Select(x => (x.GetProperty("code").GetString(), x.GetProperty("holders").GetInt32()))
@@ -233,7 +237,7 @@ public sealed class ContentEndpointsTests : IAsyncDisposable
         (
             await SendAsync(
                 HttpMethod.Put,
-                "/api/content/badges/XMAS26/rarity",
+                "/api/admin/content/badges/XMAS26/rarity",
                 new { rarity = (int)BadgeRarityType.Rare }
             )
         )
@@ -242,7 +246,7 @@ public sealed class ContentEndpointsTests : IAsyncDisposable
         (
             await SendAsync(
                 HttpMethod.Put,
-                "/api/content/badges/STAFF1/rarity",
+                "/api/admin/content/badges/STAFF1/rarity",
                 new { rarity = (int?)null }
             )
         )
@@ -260,7 +264,7 @@ public sealed class ContentEndpointsTests : IAsyncDisposable
 
         var holders = (
             await JsonAsync(
-                await SendAsync(HttpMethod.Get, "/api/content/badges/ACH_Login1/holders")
+                await SendAsync(HttpMethod.Get, "/api/admin/content/badges/ACH_Login1/holders")
             )
         )
             .GetProperty("holders")
@@ -273,13 +277,13 @@ public sealed class ContentEndpointsTests : IAsyncDisposable
         (
             await SendAsync(
                 HttpMethod.Post,
-                "/api/content/badges/XMAS26/holders",
+                "/api/admin/content/badges/XMAS26/holders",
                 new { playerId = 3 }
             )
         )
             .StatusCode.Should()
             .Be(HttpStatusCode.NoContent);
-        (await SendAsync(HttpMethod.Delete, "/api/content/badges/XMAS26/holders/2"))
+        (await SendAsync(HttpMethod.Delete, "/api/admin/content/badges/XMAS26/holders/2"))
             .StatusCode.Should()
             .Be(HttpStatusCode.NoContent);
 
@@ -299,13 +303,13 @@ public sealed class ContentEndpointsTests : IAsyncDisposable
         (
             await SendAsync(
                 HttpMethod.Post,
-                "/api/content/badges/XMAS26/holders",
+                "/api/admin/content/badges/XMAS26/holders",
                 new { playerId = 3 }
             )
         )
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
-        (await SendAsync(HttpMethod.Delete, "/api/content/badges/XMAS26/holders/2"))
+        (await SendAsync(HttpMethod.Delete, "/api/admin/content/badges/XMAS26/holders/2"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
         _fakes.Log.Of("GiveBadgeAsync").Should().BeEmpty();
@@ -315,10 +319,10 @@ public sealed class ContentEndpointsTests : IAsyncDisposable
 
         await SendAsync(
             HttpMethod.Post,
-            "/api/content/badges/XMAS26/holders",
+            "/api/admin/content/badges/XMAS26/holders",
             new { playerId = 3 }
         );
-        await SendAsync(HttpMethod.Delete, "/api/content/badges/XMAS26/holders/2");
+        await SendAsync(HttpMethod.Delete, "/api/admin/content/badges/XMAS26/holders/2");
 
         await using var db = await _db.CreateDbContextAsync(Ct);
         db.CommandLogs.OrderBy(x => x.Id)
@@ -358,16 +362,16 @@ public sealed class ContentEndpointsTests : IAsyncDisposable
         _holds = node => node != PermissionNodes.Content.MANAGE;
         await _server.StartAsync(Ct);
 
-        (await SendAsync(HttpMethod.Get, "/api/content/badges"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/content/badges"))
             .StatusCode.Should()
             .Be(HttpStatusCode.OK);
-        (await SendAsync(HttpMethod.Delete, "/api/content/badges/XMAS26/holders/2"))
+        (await SendAsync(HttpMethod.Delete, "/api/admin/content/badges/XMAS26/holders/2"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
         (
             await SendAsync(
                 HttpMethod.Put,
-                "/api/content/achievements/7",
+                "/api/admin/content/achievements/7",
                 new { definitionJson = "{}", reason = "x" }
             )
         )
@@ -376,7 +380,7 @@ public sealed class ContentEndpointsTests : IAsyncDisposable
 
         _holds = node => node == PermissionNodes.Admin.PANEL;
 
-        (await SendAsync(HttpMethod.Get, "/api/content/achievements"))
+        (await SendAsync(HttpMethod.Get, "/api/admin/content/achievements"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
         _fakes.Log.Of("RemoveBadgeAsync").Should().BeEmpty();
@@ -391,14 +395,14 @@ public sealed class ContentEndpointsTests : IAsyncDisposable
         _holds = node => node != PermissionNodes.Guild.DELETE_ANY;
         await _server.StartAsync(Ct);
 
-        (await SendAsync(HttpMethod.Delete, "/api/content/groups/10"))
+        (await SendAsync(HttpMethod.Delete, "/api/admin/content/groups/10"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden, "content.manage deletes no group");
         _fakes.Log.Of("StaffDeleteAsync").Should().BeEmpty();
 
         _holds = _ => true;
 
-        (await SendAsync(HttpMethod.Delete, "/api/content/groups/10"))
+        (await SendAsync(HttpMethod.Delete, "/api/admin/content/groups/10"))
             .StatusCode.Should()
             .Be(HttpStatusCode.NoContent);
         _fakes.Log.Of("StaffDeleteAsync").Should().ContainSingle();

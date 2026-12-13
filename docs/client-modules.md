@@ -204,11 +204,11 @@ The hosts a plugin uses are off by default. One block for the server's
 {
   "Turbo": {
     "Plugin": { "DevPluginPaths": [ "<plugin folder>/dist/<key>" ] },
-    "Gamedata": { "Enabled": true, "PublicUrl": "http://127.0.0.1:8094" },
+    "Gamedata": { "Enabled": true, "PublicUrl": "http://127.0.0.1:8090" },
     "Web": {
       "Enabled": true,
       "ClientUrl": "http://localhost:5173/?sso={ticket}",
-      "PluginRoutes": { "PublicUrl": "http://127.0.0.1:8092" }
+      "PluginRoutes": { "PublicUrl": "http://127.0.0.1:8090" }
     },
     "Admin": { "Enabled": true, "PanelUrl": "http://localhost:5174" },
     "Owner": { "Name": "<your player name>" }
@@ -217,8 +217,8 @@ The hosts a plugin uses are off by default. One block for the server's
 ```
 
 - `Gamedata` serves the module, the plugin's `wwwroot/src/` and its texts; with `PublicUrl` the module's
-  address is absolute, so the client (nitro-next's dev server on 5173) can load it from 8094 once its
-  configuration lists the host: `"client.modules.hosts": [ "127.0.0.1:8094" ]` (section 4).
+  address is absolute, so the client (nitro-next's dev server on 5173) can load it from 8090 once its
+  configuration lists the host: `"client.modules.hosts": [ "127.0.0.1:8090" ]` (section 4).
 - `Web` serves the plugin's routes (`docs/plugin-web-routes.md`): clients call them at
   `PluginRoutes:PublicUrl`, and `ClientUrl`'s origin may.
 - `Admin` is the API behind the panel's Settings and Plugins pages; `PanelUrl` is where the panel
@@ -263,7 +263,7 @@ binds that did not load, `<element>:<url>`), `patch.conflict` or `patch.applied`
 owner none of whose ops applied sends none).
 It is never answered. The server keeps
 each distinct line per plugin in memory, counted by player and bounded (100 plugins, 50 lines each,
-subject and reason cut to 300 characters, the message to 1000), lists it under the plugin's `GET /api/plugins/{key}/contributions`,
+subject and reason cut to 300 characters, the message to 1000), lists it under the plugin's `GET /api/admin/plugins/{key}/contributions`,
 and logs a refused module, an unmatched or an ineffective patch once per line and quarter hour, naming what to change:
 
 ```
@@ -429,7 +429,7 @@ plugin is turned off).
 - `Turbo.Database`: `gamedata_plugin_values` (`GamedataPluginValueEntity`), what each plugin gave.
 - `Turbo.Gamedata`: `ClientModuleRegistry` (paths, hashes, addresses), `ClientModuleBroadcast`
   (sends the list to everyone online on a change), the `/gamedata/plugins/` route in
-  `GamedataServer`, `PluginGamedataSeeds` (the seeding and following, and an `IPluginDataOwner` for
+  `GamedataRoutes`, `PluginGamedataSeeds` (the seeding and following, and an `IPluginDataOwner` for
   the uninstall), `LoadedPluginGamedata` (the plugins loaded here), and `GamedataFileService`
   leaving out the own values of a plugin that is not loaded.
 - `Turbo.Plugins`: `PluginClientModules`, the registry bound to one plugin's folder, key and version,
