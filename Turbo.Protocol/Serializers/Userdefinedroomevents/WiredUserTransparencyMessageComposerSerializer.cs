@@ -19,6 +19,6 @@ internal class WiredUserTransparencyMessageComposerSerializer(int header)
         packet
             .WriteInteger(message.Transparency)
             .WriteBoolean(message.AllowClickThrough)
-            .WriteInteger(message.EasingMode);
+            .WriteInteger((int)message.EasingMode);
     }
 }

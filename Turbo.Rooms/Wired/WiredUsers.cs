@@ -1,3 +1,4 @@
+using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Avatars;
 
 namespace Turbo.Rooms.Wired;
@@ -14,4 +15,14 @@ namespace Turbo.Rooms.Wired;
 public static class WiredUsers
 {
     public static bool Counts(IRoomAvatar avatar) => avatar is IRoomPlayer or IRoomBot;
+
+    /// <summary>Which "User type" checkbox an avatar falls under.</summary>
+    public static WiredUserTypeFlags TypeOf(IRoomAvatar avatar) =>
+        avatar switch
+        {
+            IRoomPlayer => WiredUserTypeFlags.Player,
+            IRoomPet => WiredUserTypeFlags.Pet,
+            IRoomBot => WiredUserTypeFlags.Bot,
+            _ => WiredUserTypeFlags.None,
+        };
 }

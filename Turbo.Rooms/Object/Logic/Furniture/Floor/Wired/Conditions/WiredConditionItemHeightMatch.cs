@@ -31,14 +31,14 @@ public class WiredConditionItemHeightMatch(
     protected override WiredQuantifierType QuantifierType => WiredQuantifierType.Furni;
 
     public override List<IWiredParamRule> GetIntParamRules() =>
-        [new WiredRangeParamRule(0, 8000, 0), new WiredRangeParamRule(0, 2, 0)];
+        [new WiredRangeParamRule(0, 8000, 0), WiredRules.ThreeWayComparison()];
 
     public override List<WiredFurniSourceType[]> GetAllowedFurniSources() => [WiredSources.Furni];
 
     protected override bool EvaluateCore(IWiredProcessingContext ctx)
     {
         var altitude = GetIntParamOrDefault(0, 0);
-        var comparison = GetIntParamOrDefault(1, 0);
+        var comparison = GetIntParamOrDefault(1, WiredComparisonType.LessThan);
 
         return Quantify(
             Results(ctx.GetSelection(this).SelectedFurniIds, altitude, comparison),
@@ -49,12 +49,16 @@ public class WiredConditionItemHeightMatch(
     // A picked wall item stays picked but has no altitude: it never matches (official client
     // capture 2026-10-24T17-49-51, wired matrix condition.36.B11, 0/3 with "all" and "any"). A
     // pick no longer in the room counts neither way. Lazy, so the quantifier stops at the answer.
-    private IEnumerable<bool> Results(IEnumerable<int> itemIds, int altitude, int comparison)
+    private IEnumerable<bool> Results(
+        IEnumerable<int> itemIds,
+        int altitude,
+        WiredComparisonType comparison
+    )
     {
         foreach (var itemId in itemIds)
         {
             if (TryGetFloorItem(itemId, out var item))
-                yield return WiredComparison.CompareThreeWay(comparison, item.Z.ToInt(), altitude);
+                yield return WiredComparison.Compare(comparison, item.Z.ToInt(), altitude);
             else if (FurniModule.TryGetItem(itemId, out var other) && other is IRoomWallItem)
                 yield return false;
         }

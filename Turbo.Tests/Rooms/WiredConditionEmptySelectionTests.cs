@@ -135,7 +135,7 @@ public sealed class WiredConditionEmptySelectionTests
         (
             await _room.SaveAsync<UpdateConditionMessage>(
                 BOX,
-                intParams: [FURNI, (int)WiredComparisonType.GreaterTHanOrEquals, 0, 0, 10, FURNI],
+                intParams: [FURNI, (int)WiredComparisonType.GreaterThanOrEquals, 0, 0, 10, FURNI],
                 definitionSpecifics: [quantifier],
                 variableIds: [LevelId]
             )

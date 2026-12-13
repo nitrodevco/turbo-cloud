@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Turbo.Primitives.Rooms.Wired;
 
 namespace Turbo.Rooms.Wired.Link;
 
@@ -17,17 +18,6 @@ public static partial class WiredLinkDataframe
     public const int MAX_TEXT_BYTES = 3000;
     public const int MAX_MESSAGE_BYTES = 200;
     public const int MAX_KEY_LENGTH = 40;
-
-    public const string INVALID_DATAFRAME = "wiredfurni.error.link.invalid_dataframe";
-    public const string KEY_LENGTH = "wiredfurni.error.link.key_length";
-    public const string NAME_SYNTAX = "wiredfurni.error.variables.name_syntax";
-    public const string NAME_UNIQUE = "wiredfurni.error.variables.name_uniq";
-    public const string TOO_LARGE = "wiredfurni.error.link.configuration_too_large";
-    public const string DESTINATION_CONFLICT = "wiredfurni.error.link.destination_conflict";
-    public const string INVALID_CAPTURE_VARIABLE = "wiredfurni.error.link.invalid_capture_variable";
-    public const string PLACEHOLDER_LENGTH = "wiredfurni.error.placeholder.name_length";
-    public const string PLACEHOLDER_SYNTAX = "wiredfurni.error.placeholder.name_syntax";
-    public const string PLACEHOLDER_RESERVED = "wiredfurni.error.placeholder.reserved";
 
     /// <summary>The <paramref name="count"/> rows of <paramref name="text"/>, or null when it does not hold exactly that many.</summary>
     public static List<(string Key, string Text)>? Decode(string? text, int count)
@@ -80,25 +70,25 @@ public static partial class WiredLinkDataframe
         key = NormalizeKey(key);
 
         if (key.Length == 0 || key.Length > MAX_KEY_LENGTH)
-            return KEY_LENGTH;
+            return WiredSaveErrors.LINK_KEY_LENGTH;
 
-        return WordRegex().IsMatch(key) ? null : NAME_SYNTAX;
+        return WordRegex().IsMatch(key) ? null : WiredSaveErrors.VARIABLE_NAME_SYNTAX;
     }
 
     public static string? PlaceholderError(string name)
     {
         if (name.Length == 0 || name.Length > MAX_KEY_LENGTH)
-            return PLACEHOLDER_LENGTH;
+            return WiredSaveErrors.PLACEHOLDER_NAME_LENGTH;
 
         if (!WordRegex().IsMatch(name))
-            return PLACEHOLDER_SYNTAX;
+            return WiredSaveErrors.PLACEHOLDER_NAME_SYNTAX;
 
         return string.Equals(
             name,
             WiredPlaceholderText.TRIGGER_TEXT_NAME,
             StringComparison.OrdinalIgnoreCase
         )
-            ? PLACEHOLDER_RESERVED
+            ? WiredSaveErrors.PLACEHOLDER_RESERVED
             : null;
     }
 
@@ -114,7 +104,7 @@ public static partial class WiredLinkDataframe
         WiredLinkBoxes.Utf8Length(text) > MAX_TEXT_BYTES
         || string.Join("|", ints).Length > 400
         || string.Join("|", ids).Length > 240
-            ? TOO_LARGE
+            ? WiredSaveErrors.LINK_CONFIGURATION_TOO_LARGE
             : null;
 
     /// <summary>The control characters and space the AS3 trims (<c>/^[\x00- ]+|[\x00- ]+$/</c>).</summary>

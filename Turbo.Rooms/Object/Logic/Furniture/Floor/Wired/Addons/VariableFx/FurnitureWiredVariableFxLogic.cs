@@ -84,18 +84,8 @@ public abstract class FurnitureWiredVariableFxLogic(
     private const int SHOW_DURATION_MIN_MS = 1500;
     private const int SHOW_DURATION_MAX_MS = 20000;
     private const int SHOW_DURATION_DEFAULT_MS = 3000;
-    private const int STYLE_MAX = 23;
-    private const int COLOR_NOT_APPLICABLE = -1;
-    private const int COLOR_MAX = 1002;
-    private const int WIDTH_NOT_APPLICABLE = -1;
-    private const int WIDTH_MAX = 100;
-    private const int RENDERER_MAX = 201;
     private const int SEGMENTS_MAX = 100;
     private const int DEFAULT_MAX_VALUE = 100;
-
-    // Colours the client works out per status, from extras the status has to carry.
-    private const int COLOR_DYNAMIC_LEVELLING = 1001;
-    private const int COLOR_DYNAMIC_TEAM = 1002;
 
     protected const string STATUS_CURRENT_LEVEL = "current_level";
     protected const string STATUS_MAX_LEVEL = "max_level";
@@ -155,10 +145,18 @@ public abstract class FurnitureWiredVariableFxLogic(
                 SHOW_DURATION_MAX_MS,
                 SHOW_DURATION_DEFAULT_MS
             ),
-            new WiredRangeParamRule(0, STYLE_MAX, 0),
-            new WiredRangeParamRule(COLOR_NOT_APPLICABLE, COLOR_MAX, COLOR_NOT_APPLICABLE),
-            new WiredRangeParamRule(WIDTH_NOT_APPLICABLE, WIDTH_MAX, WIDTH_NOT_APPLICABLE),
-            new WiredRangeParamRule(-1, RENDERER_MAX, -1),
+            new WiredRangeParamRule(0, VariableFxStyles.STYLE_MAX, 0),
+            new WiredRangeParamRule(
+                VariableFxStyles.COLOR_NOT_APPLICABLE,
+                VariableFxStyles.COLOR_MAX,
+                VariableFxStyles.COLOR_NOT_APPLICABLE
+            ),
+            new WiredRangeParamRule(
+                VariableFxStyles.WIDTH_NOT_APPLICABLE,
+                VariableFxStyles.WIDTH_MAX,
+                VariableFxStyles.WIDTH_NOT_APPLICABLE
+            ),
+            new WiredRangeParamRule(-1, VariableFxStyles.RENDERER_MAX, -1),
             // Default min and max, each a long: the sign word, then the value.
             WiredRules.AnyInt(),
             WiredRules.AnyInt(),
@@ -289,8 +287,12 @@ public abstract class FurnitureWiredVariableFxLogic(
             ShowDurationMs = GetIntParamOrDefault(PARAM_SHOW_DURATION, SHOW_DURATION_DEFAULT_MS),
             Category = Category,
             StyleId = style.StyleId,
-            ColorId = style.ResolveColor(GetIntParamOrDefault(PARAM_COLOR, COLOR_NOT_APPLICABLE)),
-            WidthId = style.ResolveWidth(GetIntParamOrDefault(PARAM_WIDTH, WIDTH_NOT_APPLICABLE)),
+            ColorId = style.ResolveColor(
+                GetIntParamOrDefault(PARAM_COLOR, VariableFxStyles.COLOR_NOT_APPLICABLE)
+            ),
+            WidthId = style.ResolveWidth(
+                GetIntParamOrDefault(PARAM_WIDTH, VariableFxStyles.WIDTH_NOT_APPLICABLE)
+            ),
             RendererId = rendererId,
             DefaultMinValue = defaultMin,
             DefaultMaxValue = defaultMax,
@@ -346,12 +348,12 @@ public abstract class FurnitureWiredVariableFxLogic(
     {
         var colorId = VariableFxStyles
             .Get(Category, GetIntParamOrDefault(PARAM_STYLE, 0))
-            .ResolveColor(GetIntParamOrDefault(PARAM_COLOR, COLOR_NOT_APPLICABLE));
+            .ResolveColor(GetIntParamOrDefault(PARAM_COLOR, VariableFxStyles.COLOR_NOT_APPLICABLE));
 
-        if (colorId == COLOR_DYNAMIC_TEAM && teamColor is not null)
+        if (colorId == VariableFxStyles.COLOR_DYNAMIC_TEAM && teamColor is not null)
             extra[STATUS_DELEGATED_COLOR] = teamColor;
 
-        if (colorId == COLOR_DYNAMIC_LEVELLING)
+        if (colorId == VariableFxStyles.COLOR_DYNAMIC_LEVELLING)
             AddLevelExtra(extra, level: 1, maxLevel: 1, isMaxed: false);
     }
 

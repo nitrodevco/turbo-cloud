@@ -13,17 +13,7 @@ public static class WiredComparison
             WiredComparisonType.GreaterThan => value > reference,
             WiredComparisonType.LessThanOrEquals => value <= reference,
             WiredComparisonType.NotEquals => value != reference,
-            WiredComparisonType.GreaterTHanOrEquals => value >= reference,
-            _ => false,
-        };
-
-    /// <summary>The three-way radio (comparison.0/1/2) used by altitude, clock and score boxes.</summary>
-    public static bool CompareThreeWay(int type, long value, long reference) =>
-        type switch
-        {
-            0 => value < reference,
-            1 => value == reference,
-            2 => value > reference,
+            WiredComparisonType.GreaterThanOrEquals => value >= reference,
             _ => false,
         };
 

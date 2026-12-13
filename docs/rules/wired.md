@@ -211,7 +211,7 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   the trigger or let go of the values.
 - **Wired says "user" and means any avatar.** `IWiredSelectionSet.SelectedAvatarIds` holds
   players, pets and bots alike, by room index, and every selector gathers all three; narrowing
-  to one kind is what `wf_slc_users_bytype` is for, and its mask (1 players, 2 pets, 4 bots, the editor's `usertype.1/.2/.4`)
+  to one kind is what `wf_slc_users_bytype` is for, and its mask (`WiredUserTypeFlags`: 1 players, 2 pets, 4 bots, the editor's `usertype.1/.2/.4`)
   is honoured. A box reads the selection through `GetAvatars` when what it does suits any
   avatar (move, teleport, freeze, direction, hand item, a name in text) and through
   `GetPlayers` when only a player can be the subject (kick, mute, a badge, a team, a score);
@@ -308,10 +308,21 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   stored ints that fail them are replaced by the box defaults. A new box gets this for free as
   long as it declares its inputs honestly:
   - One rule per int param, the narrowest that fits: `WiredEnumParamRule<T>`,
-    `WiredBoolParamRule`, `WiredRangeParamRule`, or a shared one from `WiredRules`
-    (`VariableTarget`, `HandItem`, `Effect`, `TileOffset`, `NonNegative`). `WiredRules.AnyInt`
+    `WiredFlagsParamRule<T>` (a set of checkboxes), `WiredBoolParamRule`, `WiredRangeParamRule`,
+    or a shared one from `WiredRules` (`VariableTarget`, `HandItem`, `TileOffset`,
+    `NonNegative`, `ThreeWayComparison`, `Team`, `UserTypes`). `WiredRules.AnyInt`
     is only for values with no bound at all (half of a 64-bit value, a bit mask, a variable's
-    value). Never cast an unchecked int to an enum, and never use a client int as a loop bound
+    value). A radio or dropdown the editor numbers is an enum in
+    `Turbo.Primitives/Rooms/Enums/Wired/` with an enum rule, read as that enum, not a range
+    rule and `private const int` names in the box: the three-way comparison radio is the first
+    three members of `WiredComparisonType` (six boxes had a `0, 2` range and a second compare
+    method beside `WiredComparison.Compare`), the "User type" mask is `WiredUserTypeFlags`
+    through `WiredUsers.TypeOf` (two boxes each named 1, 2 and 4), the four teams are
+    `GameTeams.All` (three boxes listed them), and easing and the highlight's type and
+    animation are enums the snapshots carry.
+  - The key a refused save answers with is a constant in `WiredSaveErrors`, with the hotel's
+    text as its summary. Twenty-one of them sat in the boxes and the Link helpers, six of
+    those second copies of keys `WiredSaveErrors` already had under another name. Never cast an unchecked int to an enum, and never use a client int as a loop bound
     or an array index; rectangles go through `WiredArea`, which cuts them to the map and to
     `WiredConfig.SelectorMaxAreaSize`.
   - Text is cut to `GetStringParamMaxLength()` and stripped of control characters on save.
@@ -507,7 +518,9 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   exception in the client, not a missing bar. All of it was read from the AS3 (the Christmas 2026
   styles and icons from client build 116) and is kept in
   `VariableFxStyles` / `VariableFxIcons`, the team colours of the "delegated colour" included
-  (`VariableFxStyles.GetTeamColor`); the system and the boxes hold no client table of their own:
+  (`VariableFxStyles.GetTeamColor`) and the bounds of what an fx editor may save
+  (`STYLE_MAX`, `COLOR_MAX`, `WIDTH_MAX`, `RENDERER_MAX`: the fx base box kept its own copies
+  of those and of three colour ids); the system and the boxes hold no client table of their own:
   - a (category, style) pair outside the style table loses the whole config message;
   - a renderer must be one the style registers, a number display needs its `design` extra, an
     icon must be one the client has an asset for;

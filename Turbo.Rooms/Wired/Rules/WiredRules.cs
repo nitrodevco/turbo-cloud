@@ -1,3 +1,5 @@
+using Turbo.Primitives.Rooms;
+using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Wired;
 using Turbo.Rooms.Configuration;
@@ -22,6 +24,28 @@ internal static class WiredRules
         );
 
     /// <summary>
+    /// The three-way comparison radio (<c>wiredfurni.params.comparison.0</c> to <c>.2</c>): lower
+    /// than, equals, higher than. The variable boxes offer all six and take the plain enum rule.
+    /// </summary>
+    public static IWiredParamRule ThreeWayComparison(
+        WiredComparisonType defaultComparison = WiredComparisonType.LessThan
+    ) =>
+        new WiredEnumParamRule<WiredComparisonType>(
+            defaultComparison,
+            WiredComparisonType.LessThan,
+            WiredComparisonType.Equals,
+            WiredComparisonType.GreaterThan
+        );
+
+    /// <summary>One of the four teams: a box that puts a user in a team or scores for one has no "any team".</summary>
+    public static IWiredParamRule Team(GameTeamType defaultTeam = GameTeamType.Red) =>
+        new WiredEnumParamRule<GameTeamType>(defaultTeam, [.. GameTeams.All]);
+
+    /// <summary>The "User type" checkboxes: Habbo, pet, bot, in any combination.</summary>
+    public static IWiredParamRule UserTypes() =>
+        new WiredFlagsParamRule<WiredUserTypeFlags>(WiredUserTypeFlags.Player);
+
+    /// <summary>
     /// A hand item; one past the hotel's last is refused with "Hand item type is not allowed!"
     /// (<c>wiredfurni.error.invalid_handitem_type</c>). Inference: the editors offer a fixed list
     /// plus any captured hand item (<c>ensureOptionExists</c>, actiontypes/_-M2V.as:108,
@@ -32,7 +56,7 @@ internal static class WiredRules
         // (2026-10-20T17-33-23 / 17-37-19 / 17-39-35-Open-wait).
         new WiredRangeParamRule(0, config.MaxHandItemId, 2)
         {
-            ErrorKey = "wiredfurni.error.invalid_handitem_type",
+            ErrorKey = WiredSaveErrors.INVALID_HANDITEM_TYPE,
         };
 
     /// <summary>A tile coordinate or an offset between two tiles, either direction.</summary>

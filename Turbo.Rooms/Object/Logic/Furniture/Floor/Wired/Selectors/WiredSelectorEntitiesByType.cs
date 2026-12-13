@@ -4,7 +4,6 @@ using System.Threading.Tasks;
 using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
-using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Primitives.Rooms.Wired;
@@ -25,17 +24,13 @@ public class WiredSelectorEntitiesByType(
     IRoomFloorItemContext ctx
 ) : FurnitureWiredSelectorLogic(grainFactory, stuffDataFactory, ctx)
 {
-    private const int TYPE_PLAYER = 1;
-    private const int TYPE_PET = 2;
-    private const int TYPE_BOT = 4;
-
     public override int WiredCode => (int)WiredSelectorType.USERS_BY_TYPE;
 
     public override bool SelectsFurni => false;
 
     public override bool SelectsUsers => true;
 
-    public override List<IWiredParamRule> GetIntParamRules() => [new WiredRangeParamRule(0, 7, 1)];
+    public override List<IWiredParamRule> GetIntParamRules() => [WiredRules.UserTypes()];
 
     public override Task<IWiredSelectionSet> SelectAsync(
         IWiredProcessingContext ctx,
@@ -43,19 +38,11 @@ public class WiredSelectorEntitiesByType(
     )
     {
         var output = new WiredSelectionSet();
-        var kinds = GetIntParamOrDefault(0, TYPE_PLAYER);
+        var kinds = GetIntParamOrDefault(0, WiredUserTypeFlags.Player);
 
         foreach (var avatar in AvatarModule.Avatars)
         {
-            var kind = avatar switch
-            {
-                IRoomPlayer => TYPE_PLAYER,
-                IRoomBot => TYPE_BOT,
-                IRoomPet => TYPE_PET,
-                _ => 0,
-            };
-
-            if ((kinds & kind) != 0)
+            if ((kinds & WiredUsers.TypeOf(avatar)) != 0)
                 output.SelectedAvatarIds.Add(avatar.ObjectId);
         }
 

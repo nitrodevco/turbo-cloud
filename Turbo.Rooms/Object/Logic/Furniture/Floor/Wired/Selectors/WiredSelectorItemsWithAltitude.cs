@@ -23,15 +23,7 @@ public class WiredSelectorItemsWithAltitude(
     public override int WiredCode => (int)WiredSelectorType.FURNI_WITH_ALTITUDE;
 
     public override List<IWiredParamRule> GetIntParamRules() =>
-        [
-            new WiredRangeParamRule(0, 8000, 0),
-            new WiredEnumParamRule<WiredComparisonType>(
-                WiredComparisonType.LessThan,
-                WiredComparisonType.LessThan,
-                WiredComparisonType.Equals,
-                WiredComparisonType.GreaterThan
-            ),
-        ];
+        [new WiredRangeParamRule(0, 8000, 0), WiredRules.ThreeWayComparison()];
 
     public override Task<IWiredSelectionSet> SelectAsync(
         IWiredProcessingContext ctx,

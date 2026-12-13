@@ -53,10 +53,6 @@ public class WiredActionSetFurniTransparency(
     private const int PARAM_EASING = 3;
     private const int PARAM_TARGET_USERS = 4;
 
-    // FurniTransparencyEasingMode: a fresh box opens with ease in-out (official client capture
-    // 2026-10-20, ints [0, 100, 0, 4, 0]).
-    private const int EASE_IN_OUT = 4;
-
     private const int SLOT_TARGET_FURNI = 0;
     private const int USER_SLOT_AUDIENCE = 0;
     private const int USER_SLOT_TARGET = 1;
@@ -76,7 +72,9 @@ public class WiredActionSetFurniTransparency(
                 ErrorKey = WiredSaveErrors.SET_FURNI_TRANSPARENCY_INVALID_TRANSPARENCY,
             },
             new WiredBoolParamRule(false),
-            new WiredRangeParamRule(0, 4, EASE_IN_OUT),
+            // A fresh box opens with ease in-out (official client capture 2026-10-20, ints
+            // [0, 100, 0, 4, 0]).
+            new WiredEnumParamRule<WiredEasingModeType>(WiredEasingModeType.EaseInOut),
             new WiredBoolParamRule(false),
         ];
 
@@ -102,7 +100,7 @@ public class WiredActionSetFurniTransparency(
                 WiredFurniTransparencyType.Invisible
             ),
             AllowClickThrough = GetIntParamOrDefault(PARAM_CLICK_THROUGH, false),
-            EasingMode = GetIntParamOrDefault(PARAM_EASING, EASE_IN_OUT),
+            EasingMode = GetIntParamOrDefault(PARAM_EASING, WiredEasingModeType.EaseInOut),
         };
         var targetUsers = GetIntParamOrDefault(PARAM_TARGET_USERS, false);
         ImmutableArray<int> targets = targetUsers

@@ -29,14 +29,14 @@ public class WiredActionFreezeUser(
     /// </summary>
     private const int EFFECT_OPTIONS = 5;
 
-    /// <summary>"Picked an invalid effect!", for an option the editor does not offer (0 to 4, actiontypes/_-Q1s.as:43-47, AS3 WIN63-202610131318).</summary>
-    public const string ERROR_INVALID_EFFECT = "wiredfurni.error.invalid_freeze_effect";
-
     public override int WiredCode => (int)WiredActionType.FREEZE_USER;
 
     public override List<IWiredParamRule> GetIntParamRules() =>
         [
-            new WiredRangeParamRule(0, EFFECT_OPTIONS - 1, 0) { ErrorKey = ERROR_INVALID_EFFECT },
+            new WiredRangeParamRule(0, EFFECT_OPTIONS - 1, 0)
+            {
+                ErrorKey = WiredSaveErrors.INVALID_FREEZE_EFFECT,
+            },
             new WiredBoolParamRule(false),
         ];
 

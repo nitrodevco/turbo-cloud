@@ -26,13 +26,7 @@ public class WiredActionGiveScoreToTeam(
         [
             // Pulled in as Give Score's are (inference: the same two fields).
             .. base.GetIntParamRules(),
-            new WiredEnumParamRule<GameTeamType>(
-                GameTeamType.Red,
-                GameTeamType.Red,
-                GameTeamType.Green,
-                GameTeamType.Blue,
-                GameTeamType.Yellow
-            ),
+            WiredRules.Team(),
         ];
 
     // No user picker: the official server offers this box no user sources (fresh box, users []

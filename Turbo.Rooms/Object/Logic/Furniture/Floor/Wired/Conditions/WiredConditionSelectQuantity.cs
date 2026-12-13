@@ -28,7 +28,7 @@ public class WiredConditionSelectQuantity(
         [
             new WiredBoolParamRule(false),
             new WiredRangeParamRule(0, 100, 5),
-            new WiredRangeParamRule(0, 2, 0),
+            WiredRules.ThreeWayComparison(),
         ];
 
     // The selector's, the signal's or the triggering furni and users: no picks and no whole room
@@ -57,8 +57,8 @@ public class WiredConditionSelectQuantity(
             ? WiredSlotSelection.ForUserSlot(this, ctx, 0).SelectedAvatarIds.Count
             : WiredSlotSelection.ForSlot(this, ctx, 0).SelectedFurniIds.Count;
 
-        return WiredComparison.CompareThreeWay(
-            GetIntParamOrDefault(2, 0),
+        return WiredComparison.Compare(
+            GetIntParamOrDefault(2, WiredComparisonType.LessThan),
             count,
             GetIntParamOrDefault(1, 5)
         );

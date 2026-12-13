@@ -44,18 +44,6 @@ public class WiredVariableReference(
 {
     private const string SECTION = "variable_reference";
 
-    /// <summary>"Only the owner of this wired variable has the permission to make this change."</summary>
-    public const string ERROR_OWNER_ONLY = "wiredfurni.error.variables.permissions.1";
-
-    /// <summary>"Please select a valid reference variable."</summary>
-    public const string ERROR_INVALID = "wiredfurni.error.variables.reference.valid";
-
-    /// <summary>"Referencing to a variable in the same room is not allowed."</summary>
-    public const string ERROR_SAME_ROOM = "wiredfurni.error.variables.reference.same_room";
-
-    /// <summary>"A reference to this variable already exists in this room."</summary>
-    public const string ERROR_ALREADY_EXISTS =
-        "wiredfurni.error.variables.reference.already_exists";
     private const int PARAM_READ_ONLY = 0;
 
     /// <summary>The variable a box refers to, as saved with it.</summary>
@@ -151,7 +139,7 @@ public class WiredVariableReference(
     )
     {
         if (ctx.Origin != ActionOrigin.System && ctx.PlayerId != _ctx.RoomObject.OwnerId)
-            throw new WiredSaveRefusedException(ERROR_OWNER_ONLY);
+            throw new WiredSaveRefusedException(WiredSaveErrors.VARIABLE_OWNER_ONLY);
 
         // The editor sends "n" when no variable is picked (ReferenceVariable.readVariableIdsFromForm,
         // WiredVariable._-I2U, AS3 WIN63-202610131318).
@@ -159,7 +147,7 @@ public class WiredVariableReference(
             update.VariableIds.Count == 0
             || !WiredVariableId.TryParse(update.VariableIds[0], out var id)
         )
-            throw new WiredSaveRefusedException(ERROR_INVALID);
+            throw new WiredSaveRefusedException(WiredSaveErrors.VARIABLE_REFERENCE_INVALID);
 
         var shared = (
             await WiredSystem.GetOwnerSharedVariablesAsync(_ctx.RoomObject.OwnerId, ct)
@@ -171,8 +159,8 @@ public class WiredVariableReference(
                     item.Logic is FurnitureWiredVariableLogic variable
                     && variable.GetVarSnapshot().VariableId == id
                 )
-                    ? ERROR_SAME_ROOM
-                    : ERROR_INVALID
+                    ? WiredSaveErrors.VARIABLE_REFERENCE_SAME_ROOM
+                    : WiredSaveErrors.VARIABLE_REFERENCE_INVALID
             );
 
         if (
@@ -184,7 +172,7 @@ public class WiredVariableReference(
                 && taken.VariableId == id.ToString()
             )
         )
-            throw new WiredSaveRefusedException(ERROR_ALREADY_EXISTS);
+            throw new WiredSaveRefusedException(WiredSaveErrors.VARIABLE_REFERENCE_ALREADY_EXISTS);
 
         var reference = new ReferenceData(
             shared.RoomId,

@@ -77,7 +77,7 @@ public class WiredTriggerReceiveDataframe(
         AllVariablesContext();
 
     protected override string? RefusePickInSlot(int slot, IRoomItem item) =>
-        WiredLinkBoxes.IsLink(item) ? null : WiredLinkBoxes.REQUIRE_LINK_FURNI;
+        WiredLinkBoxes.IsLink(item) ? null : WiredSaveErrors.REQUIRE_LINK_FURNI;
 
     public override Task<bool> ApplyWiredUpdateAsync(
         ActionContext ctx,
@@ -102,7 +102,7 @@ public class WiredTriggerReceiveDataframe(
             || update.VariableIds.Count > WiredLinkBoxes.MAX_ROWS
             || WiredLinkDataframe.Decode(update.StringParam, count) is not { } rows
         )
-            return WiredLinkDataframe.INVALID_DATAFRAME;
+            return WiredSaveErrors.LINK_INVALID_DATAFRAME;
 
         var keys = new HashSet<string>(StringComparer.Ordinal);
         var destinations = new HashSet<string>(StringComparer.Ordinal);
@@ -127,16 +127,16 @@ public class WiredTriggerReceiveDataframe(
             else
             {
                 if (i >= update.VariableIds.Count || !IsCaptureVariable(update.VariableIds[i]))
-                    return WiredLinkDataframe.INVALID_CAPTURE_VARIABLE;
+                    return WiredSaveErrors.LINK_INVALID_CAPTURE_VARIABLE;
 
                 destination = "variable:" + update.VariableIds[i];
             }
 
             if (!keys.Add(WiredLinkDataframe.NormalizeKey(key)))
-                return WiredLinkDataframe.NAME_UNIQUE;
+                return WiredSaveErrors.VARIABLE_NAME_UNIQUE;
 
             if (!destinations.Add(destination))
-                return WiredLinkDataframe.DESTINATION_CONFLICT;
+                return WiredSaveErrors.CAPTURE_DESTINATION_CONFLICT;
         }
 
         return WiredLinkDataframe.StorageError(

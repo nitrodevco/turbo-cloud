@@ -12,11 +12,11 @@ internal static class WiredVisualizationSerializer
 {
     public static void SerializeHighlight(IServerPacket packet, WiredHighlightSnapshot highlight) =>
         packet
-            .WriteInteger(highlight.Type)
+            .WriteInteger((int)highlight.Type)
             .WriteInteger(highlight.Strength)
             .WriteInteger(highlight.Color)
-            .WriteInteger(highlight.AnimationMode)
-            .WriteInteger(highlight.EasingMode);
+            .WriteInteger((int)highlight.AnimationMode)
+            .WriteInteger((int)highlight.EasingMode);
 
     /// <summary>
     /// The transparencies (id, transparency, allow click through, easing), then the highlights
@@ -35,7 +35,7 @@ internal static class WiredVisualizationSerializer
                 .WriteInteger(entry.Id)
                 .WriteInteger(entry.Transparency.Transparency)
                 .WriteBoolean(entry.Transparency.AllowClickThrough)
-                .WriteInteger(entry.Transparency.EasingMode);
+                .WriteInteger((int)entry.Transparency.EasingMode);
 
         packet.WriteInteger(highlights.Length);
 

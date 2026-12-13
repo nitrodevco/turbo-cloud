@@ -67,6 +67,20 @@ public static class WiredSaveErrors
     public const string VARIABLE_OWNER_OR_ROOM_OWNER_ONLY =
         "wiredfurni.error.variables.permissions.2";
 
+    /// <summary>"Only the owner of this wired variable has the permission to make this change."</summary>
+    public const string VARIABLE_OWNER_ONLY = "wiredfurni.error.variables.permissions.1";
+
+    /// <summary>"Please select a valid reference variable."</summary>
+    public const string VARIABLE_REFERENCE_INVALID = "wiredfurni.error.variables.reference.valid";
+
+    /// <summary>"Referencing to a variable in the same room is not allowed."</summary>
+    public const string VARIABLE_REFERENCE_SAME_ROOM =
+        "wiredfurni.error.variables.reference.same_room";
+
+    /// <summary>"A reference to this variable already exists in this room."</summary>
+    public const string VARIABLE_REFERENCE_ALREADY_EXISTS =
+        "wiredfurni.error.variables.reference.already_exists";
+
     /// <summary>"Invalid availability": one the box's editor does not offer.</summary>
     public const string VARIABLE_INVALID_AVAILABILITY =
         "wiredfurni.error.variables.invalid_availability";
@@ -116,6 +130,44 @@ public static class WiredSaveErrors
     /// </summary>
     public const string REQUIRE_CONTRACTS_OR_TRADE_WIRED =
         "wiredfurni.error.require_contracts_or_trade_wired";
+
+    /// <summary>"Select at least one WIRED Link." (refuses a pick that is not a Link: official client capture 2026-10-21).</summary>
+    public const string REQUIRE_LINK_FURNI = "wiredfurni.error.require_link_furni";
+
+    /// <summary>A dataframe the Link boxes cannot read back.</summary>
+    public const string LINK_INVALID_DATAFRAME = "wiredfurni.error.link.invalid_dataframe";
+
+    /// <summary>A dataframe key that is empty or too long.</summary>
+    public const string LINK_KEY_LENGTH = "wiredfurni.error.link.key_length";
+
+    /// <summary>A dataframe whose rows together are over the text limit.</summary>
+    public const string LINK_CONFIGURATION_TOO_LARGE =
+        "wiredfurni.error.link.configuration_too_large";
+
+    /// <summary>A received value captured into a variable that cannot hold it.</summary>
+    public const string LINK_INVALID_CAPTURE_VARIABLE =
+        "wiredfurni.error.link.invalid_capture_variable";
+
+    /// <summary>"Wired texts can be at most %limit% characters."</summary>
+    public const string TOO_MUCH_TEXT = "wiredfurni.error.too_much_text";
+
+    /// <summary>"Picked an invalid effect!", for a Freeze effect the editor does not offer (actiontypes/_-Q1s.as:43-47, AS3 WIN63-202610131318).</summary>
+    public const string INVALID_FREEZE_EFFECT = "wiredfurni.error.invalid_freeze_effect";
+
+    /// <summary>"Hand item type is not allowed!"</summary>
+    public const string INVALID_HANDITEM_TYPE = "wiredfurni.error.invalid_handitem_type";
+
+    /// <summary>A Variable Leaderboard saved with a setting its editor does not offer.</summary>
+    public const string VARIABLE_LEADERBOARD_INVALID_CONFIGURATION =
+        "wiredfurni.error.variable_leaderboard.invalid_configuration";
+
+    /// <summary>One Variable Leaderboard more than a room may hold.</summary>
+    public const string VARIABLE_LEADERBOARD_ROOM_LIMIT =
+        "wiredfurni.error.variable_leaderboard.room_limit";
+
+    /// <summary>A Variable Leaderboard with more choices than it may list.</summary>
+    public const string VARIABLE_LEADERBOARD_TOO_MANY_CHOICES =
+        "wiredfurni.error.variable_leaderboard.too_many_choices";
 
     /// <summary>"Can only select wired room linkers!"</summary>
     public const string REQUIRE_ROOM_LINKER = "wiredfurni.error.require_room_linker";

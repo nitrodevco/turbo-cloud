@@ -28,16 +28,16 @@ public class WiredConditionTeamHasScore(
         [
             new WiredEnumParamRule<GameTeamType>(GameTeamType.None),
             new WiredRangeParamRule(0, 1000, 0),
-            new WiredRangeParamRule(0, 2, 0),
+            WiredRules.ThreeWayComparison(),
         ];
 
     protected override bool EvaluateCore(IWiredProcessingContext ctx)
     {
         var points = GetIntParamOrDefault(1, 0);
-        var comparison = GetIntParamOrDefault(2, 0);
+        var comparison = GetIntParamOrDefault(2, WiredComparisonType.LessThan);
 
         return MatchesTeams(ctx, team =>
-            WiredComparison.CompareThreeWay(comparison, GameSystem.GetScore(team), points)
+            WiredComparison.Compare(comparison, GameSystem.GetScore(team), points)
         );
     }
 }

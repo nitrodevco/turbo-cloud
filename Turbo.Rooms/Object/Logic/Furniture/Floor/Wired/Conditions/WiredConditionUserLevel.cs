@@ -39,14 +39,12 @@ public class WiredConditionUserLevel(
     private const int MIN_LEVEL = 1;
     private const int MAX_LEVEL = 30;
 
-    private const int COMPARISON_EQUALS = 1;
-
     public override int WiredCode => (int)WiredConditionType.USER_LEVEL;
 
     public override List<IWiredParamRule> GetIntParamRules() =>
         [
             new WiredRangeParamRule(MIN_LEVEL, MAX_LEVEL, MIN_LEVEL),
-            new WiredRangeParamRule(0, 2, COMPARISON_EQUALS),
+            WiredRules.ThreeWayComparison(WiredComparisonType.Equals),
         ];
 
     public override List<WiredPlayerSourceType[]> GetAllowedPlayerSources() => [WiredSources.Users];
@@ -54,7 +52,7 @@ public class WiredConditionUserLevel(
     protected override bool EvaluateCore(IWiredProcessingContext ctx)
     {
         var level = GetIntParamOrDefault(0, MIN_LEVEL);
-        var comparison = GetIntParamOrDefault(1, COMPARISON_EQUALS);
+        var comparison = GetIntParamOrDefault(1, WiredComparisonType.Equals);
 
         if (
             !HabboVariableIds.TryGet(WiredVariableTargetType.User, LEVEL_VARIABLE, out var id)
@@ -66,7 +64,7 @@ public class WiredConditionUserLevel(
             GetTargetIds(WiredVariableTargetType.User, ctx.GetSelection(this))
                 .Select(targetId =>
                     ReadVariable(variable, WiredVariableTargetType.User, targetId) is { } value
-                    && WiredComparison.CompareThreeWay(comparison, value, level)
+                    && WiredComparison.Compare(comparison, value, level)
                 ),
             true
         );

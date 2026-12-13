@@ -47,7 +47,7 @@ public class WiredAddonLinkSpeaker(
     // no furni source, AmountFurniSelections 0, the Links in stuffIds).
     protected override bool CanPickFurni(IRoomItem item) => WiredLinkBoxes.IsLink(item);
 
-    protected override string? PickRefusedErrorKey => WiredLinkBoxes.REQUIRE_LINK_FURNI;
+    protected override string? PickRefusedErrorKey => WiredSaveErrors.REQUIRE_LINK_FURNI;
 
     /// <summary>
     /// Says <paramref name="payload"/> when it arrived through one of this speaker's Links and

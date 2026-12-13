@@ -71,11 +71,11 @@ public sealed class WiredSetHighlightTests
 
         var expected = new WiredHighlightSnapshot
         {
-            Type = 1,
+            Type = WiredHighlightType.SoftGlow,
             Strength = 80,
             Color = TEAL,
-            AnimationMode = 1,
-            EasingMode = 0,
+            AnimationMode = WiredHighlightAnimationType.Pulse,
+            EasingMode = WiredEasingModeType.Instant,
         };
         var sent = _room
             .Harness.Fakes.SentToRoom<WiredFurniHighlightMessageComposer>()
@@ -115,7 +115,7 @@ public sealed class WiredSetHighlightTests
     public async Task The_kept_state_rides_in_the_entry_view_not_the_wired_entry_tail()
     {
         // Official client capture (lab60, 3/3): right after the first Users, before Objects.
-        Wired.KeepFurniHighlight([LAMP], new WiredHighlightSnapshot { Type = 0, Strength = 50 });
+        Wired.KeepFurniHighlight([LAMP], new WiredHighlightSnapshot { Strength = 50 });
 
         (await _room.Harness.Room.GetEntryViewAsync((PlayerId)999, Ct))
             .WiredVisualization.Should()
@@ -190,11 +190,8 @@ public sealed class WiredSetHighlightTests
     {
         // Official client capture (lab60): a strength-0 fire stays in the entry state as an entry;
         // picking up the target drops its entry.
-        Wired.KeepFurniHighlight(
-            [LAMP, 21],
-            new WiredHighlightSnapshot { Type = 0, Strength = 50 }
-        );
-        Wired.KeepFurniHighlight([21], new WiredHighlightSnapshot { Type = 0, Strength = 0 });
+        Wired.KeepFurniHighlight([LAMP, 21], new WiredHighlightSnapshot { Strength = 50 });
+        Wired.KeepFurniHighlight([21], new WiredHighlightSnapshot { Strength = 0 });
 
         await Wired.OnRoomEventAsync(
             new RoomItemDetachedEvent
@@ -214,7 +211,7 @@ public sealed class WiredSetHighlightTests
                 new WiredHighlightStateEntry
                 {
                     Id = 21,
-                    Highlight = new WiredHighlightSnapshot { Type = 0, Strength = 0 },
+                    Highlight = new WiredHighlightSnapshot { Strength = 0 },
                 }
             );
     }

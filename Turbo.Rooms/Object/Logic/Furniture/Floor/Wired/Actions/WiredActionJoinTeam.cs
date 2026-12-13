@@ -26,21 +26,10 @@ public class WiredActionJoinTeam(
     IRoomFloorItemContext ctx
 ) : FurnitureWiredActionLogic(grainFactory, stuffDataFactory, ctx)
 {
-    private static readonly GameTeamType[] TEAMS =
-    [
-        GameTeamType.Red,
-        GameTeamType.Green,
-        GameTeamType.Blue,
-        GameTeamType.Yellow,
-    ];
-
     public override int WiredCode => (int)WiredActionType.JOIN_TEAM;
 
     public override List<IWiredParamRule> GetIntParamRules() =>
-        [
-            new WiredEnumParamRule<GameTeamType>(GameTeamType.Red, TEAMS),
-            new WiredEnumParamRule<WiredTeamType>(WiredTeamType.Wired),
-        ];
+        [WiredRules.Team(), new WiredEnumParamRule<WiredTeamType>(WiredTeamType.Wired)];
 
     public override List<WiredPlayerSourceType[]> GetAllowedPlayerSources() => [WiredSources.Users];
 

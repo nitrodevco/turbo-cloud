@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Orleans;
 using Turbo.Primitives.Networking;
+using Turbo.Primitives.Rooms.Enums.Wired;
 
 namespace Turbo.Primitives.Messages.Outgoing.Userdefinedroomevents;
 
@@ -24,5 +25,5 @@ public sealed record WiredFurniTransparencyMessageComposer : IComposer
     public required bool AllowClickThrough { get; init; }
 
     [Id(3)]
-    public required int EasingMode { get; init; }
+    public required WiredEasingModeType EasingMode { get; init; }
 }

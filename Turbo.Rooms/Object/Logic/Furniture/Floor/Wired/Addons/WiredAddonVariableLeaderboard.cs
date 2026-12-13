@@ -34,11 +34,6 @@ public class WiredAddonVariableLeaderboard(
 ) : FurnitureWiredAddonLogic(grainFactory, stuffDataFactory, ctx)
 {
     public const int MAX_CHOICES = 10;
-    public const string ERROR_INVALID =
-        "wiredfurni.error.variable_leaderboard.invalid_configuration";
-    public const string ERROR_ROOM_LIMIT = "wiredfurni.error.variable_leaderboard.room_limit";
-    public const string ERROR_TOO_MANY_CHOICES =
-        "wiredfurni.error.variable_leaderboard.too_many_choices";
 
     private VariableLeaderboardConfig? _config;
     private bool _configRead;
@@ -94,12 +89,16 @@ public class WiredAddonVariableLeaderboard(
         );
 
         if (config is null && invalidReason is not null)
-            throw new WiredSaveRefusedException(ERROR_INVALID);
+            throw new WiredSaveRefusedException(
+                WiredSaveErrors.VARIABLE_LEADERBOARD_INVALID_CONFIGURATION
+            );
 
         if (config is not null)
         {
             if (GetStackedUserVariables().Count > MAX_CHOICES)
-                throw new WiredSaveRefusedException(ERROR_TOO_MANY_CHOICES);
+                throw new WiredSaveRefusedException(
+                    WiredSaveErrors.VARIABLE_LEADERBOARD_TOO_MANY_CHOICES
+                );
 
             var published = FurniModule.Items.Count(item =>
                 item.ObjectId != _ctx.ObjectId.Value
@@ -107,7 +106,9 @@ public class WiredAddonVariableLeaderboard(
             );
 
             if (published >= RoomVariableLeaderboardSystem.MAX_OVERLAYS)
-                throw new WiredSaveRefusedException(ERROR_ROOM_LIMIT);
+                throw new WiredSaveRefusedException(
+                    WiredSaveErrors.VARIABLE_LEADERBOARD_ROOM_LIMIT
+                );
         }
 
         _configRead = false;

@@ -51,7 +51,7 @@ public class WiredConditionVariableAgeMatch(
         [
             WiredRules.VariableTarget(WiredVariableTargetType.User),
             // Fresh boxes open on "less than" (0), as Habbo's do (same capture: [1,0,0,0,0,1,0,-10]).
-            new WiredRangeParamRule(0, 2, 0),
+            WiredRules.ThreeWayComparison(),
             new WiredBoolParamRule(false),
             WiredRules.AnyInt(),
             WiredRules.AnyInt(),
@@ -84,7 +84,7 @@ public class WiredConditionVariableAgeMatch(
             return false;
 
         var targetType = GetTargetType(variable, 0);
-        var comparison = GetIntParamOrDefault(1, 0);
+        var comparison = GetIntParamOrDefault(1, WiredComparisonType.LessThan);
         var useUpdate = GetIntParamOrDefault(2, false);
         var duration = GetLongParam(3);
 
@@ -117,7 +117,7 @@ public class WiredConditionVariableAgeMatch(
 
                 var age = now - (useUpdate ? updatedAt : createdAt);
 
-                return WiredComparison.CompareThreeWay(comparison, age, durationMs);
+                return WiredComparison.Compare(comparison, age, durationMs);
             }),
             QuantifierRequiresAll
         );

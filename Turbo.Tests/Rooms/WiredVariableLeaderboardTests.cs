@@ -6,6 +6,7 @@ using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Wired;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Snapshots.Wired.Variables;
+using Turbo.Primitives.Rooms.Wired;
 using Turbo.Primitives.Rooms.Wired.Variable;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
@@ -551,7 +552,7 @@ public sealed class WiredVariableLeaderboardTests
         );
 
         result.IsSaved.Should().BeFalse();
-        result.ErrorKey.Should().Be(WiredAddonVariableLeaderboard.ERROR_INVALID);
+        result.ErrorKey.Should().Be(WiredSaveErrors.VARIABLE_LEADERBOARD_INVALID_CONFIGURATION);
     }
 
     [Theory]

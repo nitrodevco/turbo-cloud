@@ -3,7 +3,6 @@ using System.Linq;
 using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
-using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Primitives.Rooms.Wired;
@@ -24,13 +23,9 @@ public class WiredConditionExecutorMatches(
     IRoomFloorItemContext ctx
 ) : FurnitureWiredConditionLogic(grainFactory, stuffDataFactory, ctx)
 {
-    private const int USER_TYPE_PLAYER = 1;
-    private const int USER_TYPE_PET = 2;
-    private const int USER_TYPE_BOT = 4;
-
     public override int WiredCode => (int)WiredConditionType.TRIGGERER_MATCHES;
 
-    public override List<IWiredParamRule> GetIntParamRules() => [new WiredRangeParamRule(0, 7, 1)];
+    public override List<IWiredParamRule> GetIntParamRules() => [WiredRules.UserTypes()];
 
     // The users to match, then the users to compare with: the user named in the box by default
     // (sources.users.title.match.0 / .1, AS3 1318 TriggererMatches.as:72-75; official form
@@ -52,7 +47,7 @@ public class WiredConditionExecutorMatches(
 
     protected override bool EvaluateCore(IWiredProcessingContext ctx)
     {
-        var mask = GetIntParamOrDefault(0, USER_TYPE_PLAYER);
+        var mask = GetIntParamOrDefault(0, WiredUserTypeFlags.Player);
         var wantedName = GetStringParam();
 
         // By name, an empty name is any user; otherwise a user matches when it is one of the
@@ -65,7 +60,7 @@ public class WiredConditionExecutorMatches(
         return Quantify(
             GetAvatars(WiredSlotSelection.ForUserSlot(this, ctx, 0))
                 .Select(avatar =>
-                    (mask & KindOf(avatar)) != 0
+                    (mask & WiredUsers.TypeOf(avatar)) != 0
                     && (
                         compareWith?.Contains(avatar.ObjectId)
                         ?? (wantedName.Length == 0 || NamesMatch(avatar.Name, wantedName))
@@ -74,13 +69,4 @@ public class WiredConditionExecutorMatches(
             QuantifierRequiresAll
         );
     }
-
-    private static int KindOf(IRoomAvatar avatar) =>
-        avatar switch
-        {
-            IRoomPlayer => USER_TYPE_PLAYER,
-            IRoomPet => USER_TYPE_PET,
-            IRoomBot => USER_TYPE_BOT,
-            _ => 0,
-        };
 }

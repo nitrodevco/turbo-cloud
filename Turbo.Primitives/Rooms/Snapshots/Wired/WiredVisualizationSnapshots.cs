@@ -1,18 +1,18 @@
 using Orleans;
+using Turbo.Primitives.Rooms.Enums.Wired;
 
 namespace Turbo.Primitives.Rooms.Snapshots.Wired;
 
 /// <summary>
 /// A WIRED Set Highlight as the client draws it (Flash <c>WiredFurnitureHighlightData</c>):
-/// type 0 Outline, 1 Soft glow, 2 Darken, 3 Color tint, 4 Brighten, 5 Neon aura; strength 0
-/// (off) to 100; a 0xRRGGBB colour; animation 0 Steady, 1 Pulse; easing 0 Instant, 1 Linear, 2
-/// Ease in, 3 Ease out, 4 Ease in-out (<c>wiredfurni.params.set_furni_highlight.*</c>).
+/// what it draws, its strength 0 (off) to 100, a 0xRRGGBB colour, whether it pulses and how it
+/// eases in (<c>wiredfurni.params.set_furni_highlight.*</c>).
 /// </summary>
 [GenerateSerializer, Immutable]
 public sealed record WiredHighlightSnapshot
 {
     [Id(0)]
-    public int Type { get; init; }
+    public WiredHighlightType Type { get; init; }
 
     [Id(1)]
     public int Strength { get; init; }
@@ -21,10 +21,10 @@ public sealed record WiredHighlightSnapshot
     public int Color { get; init; }
 
     [Id(3)]
-    public int AnimationMode { get; init; }
+    public WiredHighlightAnimationType AnimationMode { get; init; }
 
     [Id(4)]
-    public int EasingMode { get; init; }
+    public WiredEasingModeType EasingMode { get; init; }
 }
 
 /// <summary>
@@ -41,7 +41,7 @@ public sealed record WiredTransparencySnapshot
     public bool AllowClickThrough { get; init; }
 
     [Id(2)]
-    public int EasingMode { get; init; }
+    public WiredEasingModeType EasingMode { get; init; }
 }
 
 /// <summary>

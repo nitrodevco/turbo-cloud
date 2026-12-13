@@ -102,7 +102,7 @@ public sealed class WiredSetVisibilityTests
         sent.FurniIds.Should().Equal(TARGET);
         sent.Transparency.Should().Be(100);
         sent.AllowClickThrough.Should().BeTrue();
-        sent.EasingMode.Should().Be(2);
+        sent.EasingMode.Should().Be(WiredEasingModeType.EaseIn);
         _room
             .Harness.Fakes.SentToPlayer<WiredFurniTransparencyMessageComposer>(100 + OTHER)
             .Should()
@@ -310,7 +310,7 @@ public sealed class WiredSetVisibilityTests
             .Subject;
 
         sent.RoomIndices.Should().Equal(CLICKER);
-        sent.EasingMode.Should().Be(1);
+        sent.EasingMode.Should().Be(WiredEasingModeType.Linear);
         _room
             .Harness.Fakes.SentToPlayer<WiredFurniTransparencyMessageComposer>(100 + CLICKER)
             .Should()
@@ -385,7 +385,7 @@ public sealed class WiredSetVisibilityTests
             x.Id,
             x.Transparency.Transparency,
             x.Transparency.AllowClickThrough,
-            x.Transparency.EasingMode
+            (int)x.Transparency.EasingMode
         );
 
     private async Task RebuildAsync()

@@ -38,9 +38,6 @@ public class WiredActionSendMessage(
     public const int SOURCE_TRIGGER = 0;
     public const int SOURCE_CUSTOM = 1;
 
-    /// <summary>"Too much text" with its %limit% (a message over the byte limit, recorded with limit 1000).</summary>
-    public const string TOO_MUCH_TEXT = "wiredfurni.error.too_much_text";
-
     /// <summary>What "From WIRED trigger" sends when the trigger carried no text (recorded: a walk-on trigger sent "null").</summary>
     public const string NO_TRIGGER_TEXT = "null";
 
@@ -51,7 +48,7 @@ public class WiredActionSendMessage(
             // Any other source is refused with the dataframe's text (recorded, sic).
             new WiredRangeParamRule(SOURCE_TRIGGER, SOURCE_CUSTOM, SOURCE_TRIGGER)
             {
-                ErrorKey = WiredLinkDataframe.INVALID_DATAFRAME,
+                ErrorKey = WiredSaveErrors.LINK_INVALID_DATAFRAME,
             },
         ];
 
@@ -62,7 +59,7 @@ public class WiredActionSendMessage(
     protected override int GetStringParamMaxLength() => WiredConfig.LinkMessageMaxBytes;
 
     protected override string? RefusePickInSlot(int slot, IRoomItem item) =>
-        WiredLinkBoxes.IsLink(item) ? null : WiredLinkBoxes.REQUIRE_LINK_FURNI;
+        WiredLinkBoxes.IsLink(item) ? null : WiredSaveErrors.REQUIRE_LINK_FURNI;
 
     public override List<WiredVariableContextSnapshot> GetWiredContextSnapshots() =>
         TextPlaceholdersContext();
@@ -78,7 +75,7 @@ public class WiredActionSendMessage(
             > WiredConfig.LinkMessageMaxBytes
         )
             throw new WiredSaveRefusedException(
-                TOO_MUCH_TEXT,
+                WiredSaveErrors.TOO_MUCH_TEXT,
                 ("limit", WiredConfig.LinkMessageMaxBytes.ToString(CultureInfo.InvariantCulture))
             );
 

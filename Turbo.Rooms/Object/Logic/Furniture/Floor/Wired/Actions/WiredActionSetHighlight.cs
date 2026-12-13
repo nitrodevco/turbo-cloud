@@ -49,15 +49,10 @@ public class WiredActionSetHighlight(
     private const int PARAM_EASING = 5;
     private const int PARAM_TARGET_USERS = 6;
 
-    private const int TYPE_DARKEN = 2;
-    private const int TYPE_COLOR_TINT = 3;
-    private const int ANIMATION_STEADY = 0;
-
     // A new box opens as [0, 0, 100, 16771584, 0, 4, 0] on Habbo (official client capture, lab60
     // 2026-10-20); the editor shows the colour as the palette's first, white.
     private const int DEFAULT_STRENGTH = 100;
     private const int DEFAULT_COLOR = 16771584;
-    private const int DEFAULT_EASING = 4;
 
     private const int AUDIENCE_SLOT = 0;
     private const int TARGET_USER_SLOT = 1;
@@ -69,11 +64,11 @@ public class WiredActionSetHighlight(
     public override List<IWiredParamRule> GetIntParamRules() =>
         [
             new WiredBoolParamRule(false),
-            new WiredRangeParamRule(0, 5, 0),
+            new WiredEnumParamRule<WiredHighlightType>(WiredHighlightType.Outline),
             new WiredRangeParamRule(0, 100, DEFAULT_STRENGTH),
             new WiredRangeParamRule(0, 0xFFFFFF, DEFAULT_COLOR),
-            new WiredRangeParamRule(0, 1, ANIMATION_STEADY),
-            new WiredRangeParamRule(0, 4, DEFAULT_EASING),
+            new WiredEnumParamRule<WiredHighlightAnimationType>(WiredHighlightAnimationType.Steady),
+            new WiredEnumParamRule<WiredEasingModeType>(WiredEasingModeType.EaseInOut),
             new WiredBoolParamRule(false),
         ];
 
@@ -96,7 +91,7 @@ public class WiredActionSetHighlight(
     )
     {
         if (
-            ParamAt(update.IntParams, PARAM_TYPE) == TYPE_DARKEN
+            ParamAt(update.IntParams, PARAM_TYPE) == (int)WiredHighlightType.Darken
             && !WiredConfig.FurniHighlightDarkenLevels.Contains(
                 ParamAt(update.IntParams, PARAM_STRENGTH)
             )
@@ -107,8 +102,8 @@ public class WiredActionSetHighlight(
 
         if (
             IsSteadyTint(
-                ParamAt(update.IntParams, PARAM_TYPE),
-                ParamAt(update.IntParams, PARAM_ANIMATION),
+                (WiredHighlightType)ParamAt(update.IntParams, PARAM_TYPE),
+                (WiredHighlightAnimationType)ParamAt(update.IntParams, PARAM_ANIMATION),
                 ParamAt(update.IntParams, PARAM_TARGET_USERS) != 0
             )
         )
@@ -134,11 +129,14 @@ public class WiredActionSetHighlight(
     {
         var highlight = new WiredHighlightSnapshot
         {
-            Type = GetIntParamOrDefault(PARAM_TYPE, 0),
+            Type = GetIntParamOrDefault(PARAM_TYPE, WiredHighlightType.Outline),
             Strength = GetIntParamOrDefault(PARAM_STRENGTH, 0),
             Color = GetIntParamOrDefault(PARAM_COLOR, DEFAULT_COLOR),
-            AnimationMode = GetIntParamOrDefault(PARAM_ANIMATION, ANIMATION_STEADY),
-            EasingMode = GetIntParamOrDefault(PARAM_EASING, 0),
+            AnimationMode = GetIntParamOrDefault(
+                PARAM_ANIMATION,
+                WiredHighlightAnimationType.Steady
+            ),
+            EasingMode = GetIntParamOrDefault(PARAM_EASING, WiredEasingModeType.Instant),
         };
         var targetUsers = GetIntParamOrDefault(PARAM_TARGET_USERS, false);
         var everyone = GetIntParamOrDefault(PARAM_EVERYONE, false);
@@ -208,9 +206,13 @@ public class WiredActionSetHighlight(
         return ids.ToImmutable();
     }
 
-    private bool IsSteadyTint(int type, int animation, bool targetUsers) =>
-        type == TYPE_COLOR_TINT
-        && animation == ANIMATION_STEADY
+    private bool IsSteadyTint(
+        WiredHighlightType type,
+        WiredHighlightAnimationType animation,
+        bool targetUsers
+    ) =>
+        type == WiredHighlightType.ColorTint
+        && animation == WiredHighlightAnimationType.Steady
         && !targetUsers
         && WiredConfig.FurniHighlightSteadyTintBuildersClubOnly;
 

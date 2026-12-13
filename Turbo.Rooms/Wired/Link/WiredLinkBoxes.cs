@@ -19,9 +19,6 @@ namespace Turbo.Rooms.Wired.Link;
 /// <summary>What the WIRED Links send and receive boxes share: their Link picks and the send itself.</summary>
 public static class WiredLinkBoxes
 {
-    /// <summary>"Select at least one WIRED Link." (refuses a pick that is not a Link: official client capture 2026-10-21).</summary>
-    public const string REQUIRE_LINK_FURNI = "wiredfurni.error.require_link_furni";
-
     /// <summary>Most rows a dataframe holds (AS3 <c>LinkDataframeCodec.MAX_ROWS</c>).</summary>
     public const int MAX_ROWS = 12;
 

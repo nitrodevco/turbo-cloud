@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Orleans;
 using Turbo.Primitives.Furniture.Providers;
+using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -38,15 +39,7 @@ public class WiredSelectorEntitiesInTeam(
         var output = new WiredSelectionSet();
         var wanted = GetIntParamOrDefault(0, GameTeamType.None);
 
-        foreach (
-            var team in new[]
-            {
-                GameTeamType.Red,
-                GameTeamType.Green,
-                GameTeamType.Blue,
-                GameTeamType.Yellow,
-            }
-        )
+        foreach (var team in GameTeams.All)
         {
             if (wanted != GameTeamType.None && wanted != team)
                 continue;

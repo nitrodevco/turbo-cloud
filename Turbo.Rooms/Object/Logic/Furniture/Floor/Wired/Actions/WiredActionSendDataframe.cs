@@ -95,7 +95,7 @@ public class WiredActionSendDataframe(
         [.. AllVariablesContext(), .. TextPlaceholdersContext()];
 
     protected override string? RefusePickInSlot(int slot, IRoomItem item) =>
-        slot == 0 && !WiredLinkBoxes.IsLink(item) ? WiredLinkBoxes.REQUIRE_LINK_FURNI : null;
+        slot == 0 && !WiredLinkBoxes.IsLink(item) ? WiredSaveErrors.REQUIRE_LINK_FURNI : null;
 
     public override Task<bool> ApplyWiredUpdateAsync(
         ActionContext ctx,
@@ -120,7 +120,7 @@ public class WiredActionSendDataframe(
             || update.VariableIds.Count > WiredLinkBoxes.MAX_ROWS
             || WiredLinkDataframe.Decode(update.StringParam, count) is not { } rows
         )
-            return (WiredLinkDataframe.INVALID_DATAFRAME, []);
+            return (WiredSaveErrors.LINK_INVALID_DATAFRAME, []);
 
         var keys = new HashSet<string>(StringComparer.Ordinal);
 
@@ -137,7 +137,7 @@ public class WiredActionSendDataframe(
                 && WiredLinkBoxes.Utf8Length(message) > WiredLinkDataframe.MAX_MESSAGE_BYTES
             )
                 return (
-                    WiredActionSendMessage.TOO_MUCH_TEXT,
+                    WiredSaveErrors.TOO_MUCH_TEXT,
                     [
                         (
                             "limit",
@@ -149,7 +149,7 @@ public class WiredActionSendDataframe(
                 );
 
             if (!keys.Add(WiredLinkDataframe.NormalizeKey(key)))
-                return (WiredLinkDataframe.NAME_UNIQUE, []);
+                return (WiredSaveErrors.VARIABLE_NAME_UNIQUE, []);
         }
 
         return

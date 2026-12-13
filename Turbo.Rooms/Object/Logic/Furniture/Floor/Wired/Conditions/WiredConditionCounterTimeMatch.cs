@@ -38,7 +38,7 @@ public class WiredConditionCounterTimeMatch(
             // wired matrix condition.35.B2).
             new WiredClampParamRule(0, 99, 0),
             new WiredRangeParamRule(0, 1, 0),
-            new WiredRangeParamRule(0, 2, 0),
+            WiredRules.ThreeWayComparison(),
         ];
 
     public override List<WiredFurniSourceType[]> GetAllowedFurniSources() => [WiredSources.Furni];
@@ -52,13 +52,13 @@ public class WiredConditionCounterTimeMatch(
         var target =
             (GetIntParamOrDefault(1, 0) * 60 + GetIntParamOrDefault(0, 0)) * 2
             + GetIntParamOrDefault(2, 0);
-        var comparison = GetIntParamOrDefault(3, 0);
+        var comparison = GetIntParamOrDefault(3, WiredComparisonType.LessThan);
         var clocks = GetFloorItems(ctx.GetSelection(this))
             .Select(x => x.Logic)
             .OfType<IWiredClock>();
 
         return Quantify(
-            clocks.Select(c => WiredComparison.CompareThreeWay(comparison, c.HalfSeconds, target)),
+            clocks.Select(c => WiredComparison.Compare(comparison, c.HalfSeconds, target)),
             QuantifierRequiresAll
         );
     }
