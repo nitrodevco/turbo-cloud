@@ -250,8 +250,11 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   avatar is made and drops it. It is kept against one room id, so a forward the player never
   followed cannot colour a later entry, and anything else is `RoomEntryMethodType.Default`.
   `wf_act_teleport_to_room` tells the two apart by the `RoomLinkerData` it followed: a fixed
-  `RoomId` is a room network, a paired `ItemId` is a teleporter and the player arrives at that
-  half, which is what `@room_entry.teleport_id` reports.
+  `RoomId` is a room network, a paired `ItemId` is a teleporter arrival and the player arrives at
+  that half, which is what `@room_entry.teleport_id` reports. It follows room linkers
+  (`wf_room_linker`) only, never a teleporter: a save that picks anything else is refused
+  (`require_room_linker`), and of the furni a source brings when it runs it takes the linkers
+  and follows one at random. It takes no text: with no linker it sends nobody.
 - **A text connector carries a word, not a key.** The editor writes it into its table as
   `12 (Bubble Juice)`, and the client only localises a string that *begins* with `${`, so a key
   would be shown as a key. The hotel's own texts come from the client's `ExternalTexts.json`,

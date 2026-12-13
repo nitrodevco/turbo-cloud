@@ -205,7 +205,9 @@ plugin authors.
   leads back. A former partner that no longer exists, or that was pointed elsewhere since, is
   left alone. Whoever owns the released half, it is released, wherever it is: its owner lost
   nothing they would not lose by the other half being picked up. Wired's
-  `~teleport.target_id` is the other way to change a link and changes one half only.
+  `~teleport.target_id` is the other way to change a link and changes one half only; it takes
+  what the dialog offers and nothing else, another half of the same kind standing in this room
+  (`TryLinkToHalfHere`), because a link is what lets its users past the other room's door.
 - **A released half is released by whoever holds its data, never by the relinking room for
   them.** Where it is kept is read from its row (`RoomFurniModule.FindOutsideRoomAsync`):
   - *In the same room*: the room clears its link there and then.

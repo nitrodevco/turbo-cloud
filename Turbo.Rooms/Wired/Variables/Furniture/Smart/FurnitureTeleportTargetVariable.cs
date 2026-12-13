@@ -9,8 +9,9 @@ namespace Turbo.Rooms.Wired.Variables.Furniture.Smart;
 
 /// <summary>
 /// <c>~teleport.target_id</c> of a teleport or room linker: the item it leads to. Writing it
-/// points the linker at another item, which the Wired Faculty uses to relink room linkers to
-/// others of the same room by their <c>@id</c>; only that half changes.
+/// points it at another of its kind standing in this room, as the relink dialog does, which the
+/// Wired Faculty uses to relink room linkers to others of the same room by their <c>@id</c>; only
+/// that half changes. Any other id is refused.
 /// </summary>
 public sealed class FurnitureTeleportTargetVariable(RoomGrain roomGrain)
     : FurnitureSmartVariable<FurnitureTeleportLogic>(roomGrain)
@@ -36,8 +37,6 @@ public sealed class FurnitureTeleportTargetVariable(RoomGrain roomGrain)
         if (!TryGetLogicForKey(key, out var logic) || value.Value is <= 0 or > int.MaxValue)
             return Task.FromResult(false);
 
-        logic.LinkTo((int)value.Value);
-
-        return Task.FromResult(true);
+        return Task.FromResult(logic.TryLinkToHalfHere((int)value.Value));
     }
 }

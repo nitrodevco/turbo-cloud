@@ -1,5 +1,8 @@
+using System.Text.Json;
 using FluentAssertions;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Furniture;
+using Turbo.Primitives.Furniture.ExtraData;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms;
@@ -12,6 +15,7 @@ using Turbo.Primitives.Rooms.Snapshots;
 using Turbo.Primitives.Rooms.Wired.Variable;
 using Turbo.Primitives.WiredTrading.Enums;
 using Turbo.Rooms.Grains.Systems;
+using Turbo.Rooms.Object.Logic.Furniture.Floor;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables;
@@ -36,6 +40,7 @@ public sealed class WiredContextEventVariableTests
     private const int PLAYER_INDEX = 5;
     private const int ANTENNA = 21;
     private const int CONTRACT = 40;
+    private const int LINKER = 60;
 
     private readonly WiredRoom _room = new(8, 8);
     private long _now = 10_000;
@@ -295,11 +300,31 @@ public sealed class WiredContextEventVariableTests
         var player = _room.Enter(PLAYER_INDEX, 1, 1);
 
         await EnterAsync();
+        _room
+            .AddFloorItem(
+                LINKER,
+                6,
+                6,
+                TeleportFurniture.ROOM_LINKER_CLASSNAME,
+                createLogic: (stuffData, ctx) => new FurnitureRoomLinkerLogic(stuffData, ctx)
+            )
+            .SetExtraData(
+                JsonSerializer.Serialize(
+                    new Dictionary<string, object>
+                    {
+                        [RoomLinkerData.SECTION] = new RoomLinkerData { RoomId = 900 },
+                    }
+                )
+            );
         _room.AddBox<WiredActionTeleportToRoom>(2, 0, 0, "wf_act_teleport_to_room");
         (
             await _room.SaveAsync<UpdateActionMessage>(
                 2,
-                stringParam: "900",
+                stuffIds: [LINKER],
+                furniSources:
+                [
+                    [WiredFurniSourceType.SelectedItems],
+                ],
                 playerSources:
                 [
                     [WiredPlayerSourceType.TriggeredUser],

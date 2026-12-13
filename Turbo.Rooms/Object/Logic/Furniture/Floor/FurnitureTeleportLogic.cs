@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Action;
@@ -74,9 +75,7 @@ public class FurnitureTeleportLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
             return Reject(ctx, relink, "a teleporter cannot be paired with itself");
 
         if (
-            !FurniModule.TryGetFloorItem(relink.TargetItemId, out var targetItem)
-            || targetItem.Logic is not FurnitureTeleportLogic target
-            || !target.IsRelinkableBy(ctx)
+            !TryGetOtherHalfHere(relink.TargetItemId, out var target) || !target.IsRelinkableBy(ctx)
         )
             return Reject(
                 ctx,
@@ -343,9 +342,43 @@ public class FurnitureTeleportLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
         ?? 0;
 
     /// <summary>
-    /// Points this half at another item - what writing <c>~teleport.target_id</c> does (to another
-    /// linker of the room, as the Wired Faculty describes it). Only this half changes.
+    /// The item another half may be: one of this half's kind (a teleporter for a teleporter, a
+    /// room linker for a room linker) standing in this room, and not this half itself. What the
+    /// relink dialog offers, and all <c>~teleport.target_id</c> may name: an id from anywhere
+    /// else would lead its users past the door of whatever room that item stands in.
     /// </summary>
+    private bool TryGetOtherHalfHere(
+        int itemId,
+        [NotNullWhen(true)] out FurnitureTeleportLogic? other
+    )
+    {
+        other =
+            itemId != _ctx.ObjectId.Value
+            && FurniModule.TryGetFloorItem(itemId, out var item)
+            && item.Logic is FurnitureTeleportLogic logic
+            && logic.GetType() == GetType()
+                ? logic
+                : null;
+
+        return other is not null;
+    }
+
+    /// <summary>
+    /// Points this half at another of its kind standing in this room - what writing
+    /// <c>~teleport.target_id</c> does (to another linker of the room, as the Wired Faculty
+    /// describes it). Only this half changes. False, and nothing changes, for any other id.
+    /// </summary>
+    public bool TryLinkToHalfHere(int itemId)
+    {
+        if (!TryGetOtherHalfHere(itemId, out _))
+            return false;
+
+        LinkTo(itemId);
+
+        return true;
+    }
+
+    /// <summary>Stores the item this half leads to; 0 for none. The caller has checked it.</summary>
     public void LinkTo(int itemId) =>
         _ctx.RoomObject.ExtraData.UpdateSection(
             RoomLinkerData.SECTION,

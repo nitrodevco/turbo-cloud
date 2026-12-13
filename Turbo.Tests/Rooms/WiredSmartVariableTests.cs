@@ -25,6 +25,7 @@ namespace Turbo.Tests.Rooms;
 public sealed class WiredSmartVariableTests
 {
     private const int LINKER = 30;
+    private const int OTHER_LINKER = 88;
     private const int CLOCK = 31;
 
     private readonly WiredRoom _room = new(8, 8);
@@ -59,6 +60,7 @@ public sealed class WiredSmartVariableTests
     public async Task Teleport_target_reads_the_pair_and_relinks_when_written()
     {
         var logic = AddLinker();
+        AddLinker(OTHER_LINKER, 3, 1);
         var variable = new FurnitureTeleportTargetVariable(_room.Harness.Room);
         var key = Key(variable, LINKER);
 
@@ -69,12 +71,41 @@ public sealed class WiredSmartVariableTests
             await variable.SetValueAsync(
                 _room.Harness.Fakes.Create<IWiredExecutionContext>(),
                 key,
-                88
+                OTHER_LINKER
             )
         )
             .Should()
             .BeTrue();
-        logic.PartnerItemId.Should().Be(88);
+        logic.PartnerItemId.Should().Be(OTHER_LINKER);
+    }
+
+    // Any id was stored, and a teleporter lets its users past the door of the room its partner
+    // stands in: a guessed furni id walked players into a locked room. Only what the relink
+    // dialog offers is taken: another teleporter standing in this room.
+    [Fact]
+    public async Task Teleport_target_takes_only_another_teleporter_of_this_room()
+    {
+        const int CHAIR = 40;
+        const int ROOM_LINKER = 41;
+
+        var logic = AddLinker();
+        _room.AddFloorItem(CHAIR, 4, 4);
+        _room.AddFloorItem(ROOM_LINKER, 5, 1, createLogic: (stuffData, ctx) =>
+            new FurnitureRoomLinkerLogic(stuffData, ctx)
+        );
+        var variable = new FurnitureTeleportTargetVariable(_room.Harness.Room);
+        var key = Key(variable, LINKER);
+        var execution = _room.Harness.Fakes.Create<IWiredExecutionContext>();
+
+        (await variable.SetValueAsync(execution, key, 999))
+            .Should()
+            .BeFalse("no such item stands in this room");
+        (await variable.SetValueAsync(execution, key, CHAIR)).Should().BeFalse("not a teleporter");
+        (await variable.SetValueAsync(execution, key, LINKER)).Should().BeFalse("itself");
+        (await variable.SetValueAsync(execution, key, ROOM_LINKER))
+            .Should()
+            .BeFalse("a room linker is not stepped out of");
+        logic.PartnerItemId.Should().Be(77);
     }
 
     // A variable's value is 64 bits and an item id or a clock's time is 32: 2^32 + 88 was cast to
@@ -263,12 +294,12 @@ public sealed class WiredSmartVariableTests
                 )
                 .Logic;
 
-    private FurnitureTeleportLogic AddLinker()
+    private FurnitureTeleportLogic AddLinker(int id = LINKER, int x = 1, int y = 1)
     {
         var item = _room.AddFloorItem(
-            LINKER,
-            1,
-            1,
+            id,
+            x,
+            y,
             TeleportFurniture.LOGIC_NAME,
             createLogic: (stuffData, ctx) => new FurnitureTeleportLogic(stuffData, ctx)
         );

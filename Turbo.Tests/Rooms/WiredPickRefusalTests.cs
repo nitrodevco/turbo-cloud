@@ -39,6 +39,7 @@ public sealed class WiredPickRefusalTests
     private const int INIT_BOX = 16;
     private const int CUSTOM_CONTRACT = 17;
     private const int TRADE_CONTRACT = 18;
+    private const int TELEPORTER = 19;
 
     private readonly WiredRoom _room = new(8, 8);
 
@@ -254,6 +255,26 @@ public sealed class WiredPickRefusalTests
             .ErrorKey.Should()
             .Be("wiredfurni.error.require_room_linker");
         (await SaveAsync<UpdateActionMessage>(stuffIds: [LINKER])).Should().BeTrue();
+    }
+
+    // A teleporter was taken too, and its pair lets users past the door of the room it stands
+    // in. Habbo's editor takes room linkers only ("Can only select wired room linkers!").
+    [Fact]
+    public async Task Teleport_to_room_refuses_a_teleporter()
+    {
+        _room.AddFloorItem(
+            TELEPORTER,
+            5,
+            5,
+            TeleportFurniture.LOGIC_NAME,
+            createLogic: (stuffData, ctx) => new FurnitureTeleportLogic(stuffData, ctx)
+        );
+        _room.AddBox<WiredActionTeleportToRoom>(BOX, 0, 0, "wf_act_teleport_to_room");
+
+        var refused = await SaveWithResultAsync<UpdateActionMessage>(stuffIds: [TELEPORTER]);
+
+        refused.IsSaved.Should().BeFalse();
+        refused.ErrorKey.Should().Be("wiredfurni.error.require_room_linker");
     }
 
     [Fact]
