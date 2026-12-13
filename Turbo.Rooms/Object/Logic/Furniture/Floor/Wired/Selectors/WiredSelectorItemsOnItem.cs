@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -13,11 +12,8 @@ using Turbo.Rooms.Wired.Rules;
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Selectors;
 
 [RoomObjectLogic("wf_slc_furni_onfurni")]
-public class WiredSelectorItemsOnItem(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredSelectorLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredSelectorItemsOnItem(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredSelectorLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredSelectorType.FURNI_ON_FURNI;
 

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events;
@@ -21,10 +20,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 /// </summary>
 [RoomObjectLogic("wf_trg_bot_reached_avtr")]
 public class WiredTriggerBotReachesHabbo(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredTriggerLogic(grainFactory, stuffDataFactory, ctx), IWiredUserSourceProvider
+) : FurnitureWiredTriggerLogic(stuffDataFactory, ctx), IWiredUserSourceProvider
 {
     public override int WiredCode => (int)WiredTriggerType.BOT_AVATAR_REACHED;
     public override List<Type> SupportedEventTypes { get; } = [typeof(BotReachedAvatarEvent)];

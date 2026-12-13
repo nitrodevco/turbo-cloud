@@ -1,4 +1,3 @@
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
@@ -11,8 +10,5 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 /// name is still a placeholder, so it is a leftover of an older hotel rather than a product.
 /// </summary>
 [RoomObjectLogic("wf_trg_at_time_long")]
-public class WiredTriggerAtTimeLong(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : WiredTriggerLongPeriodically(grainFactory, stuffDataFactory, ctx);
+public class WiredTriggerAtTimeLong(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : WiredTriggerLongPeriodically(stuffDataFactory, ctx);

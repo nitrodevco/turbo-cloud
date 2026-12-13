@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums.Wired;
@@ -22,11 +21,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// (MessageEditorPreset) lists those placeholders from wired context section 7.
 /// </summary>
 [RoomObjectLogic("wf_act_show_message")]
-public class WiredActionShowMessage(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredActionLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredActionShowMessage(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredActionLogic(stuffDataFactory, ctx)
 {
     // The bubble styles it may be saved with: the editor's style list (NOTIFICATION_STYLES,
     // actiontypes/_-21t.as:22, AS3 WIN63-202610201032). Any other style is refused, so a room

@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -20,10 +19,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Conditions;
 /// </summary>
 [RoomObjectLogic("wf_cnd_stuff_is")]
 public class WiredConditionItemPerType(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredConditionLogic(grainFactory, stuffDataFactory, ctx)
+) : FurnitureWiredConditionLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredConditionType.STUFF_TYPE_MATCHES;
 

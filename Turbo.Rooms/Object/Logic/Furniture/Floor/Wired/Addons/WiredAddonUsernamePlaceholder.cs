@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -16,10 +15,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 /// </summary>
 [RoomObjectLogic("wf_xtra_text_output_username")]
 public class WiredAddonUsernamePlaceholder(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredNamePlaceholderLogic(grainFactory, stuffDataFactory, ctx)
+) : FurnitureWiredNamePlaceholderLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredAddonType.USERNAME_PLACEHOLDER;
 

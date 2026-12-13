@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
@@ -25,11 +24,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// effect off +1.5 s. A furni nobody can stand on puts the user beside it (<see cref="TryGetLandingTile"/>).
 /// </summary>
 [RoomObjectLogic("wf_act_teleport_to")]
-public class WiredActionTeleportTo(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredActionLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredActionTeleportTo(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredActionLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredActionType.TELEPORT;
 

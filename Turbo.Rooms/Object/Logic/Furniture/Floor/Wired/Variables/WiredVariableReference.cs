@@ -4,7 +4,6 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.ExtraData;
 using Turbo.Primitives.Furniture.Providers;
@@ -36,11 +35,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables;
 /// room's "variable changed" triggers as one from another room.
 /// </summary>
 [RoomObjectLogic("wf_var_reference")]
-public class WiredVariableReference(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredVariableLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredVariableReference(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredVariableLogic(stuffDataFactory, ctx)
 {
     private const string SECTION = "variable_reference";
 

@@ -4,7 +4,6 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
@@ -34,10 +33,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 /// </summary>
 [RoomObjectLogic("wf_xtra_var_lvlup_system")]
 public class WiredAddonVariableLevelUp(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredSubVariableAddonLogic(grainFactory, stuffDataFactory, ctx)
+) : FurnitureWiredSubVariableAddonLogic(stuffDataFactory, ctx)
 {
     private const int MODE_MANUAL = 0;
     private const int MODE_LINEAR = 1;

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object;
@@ -41,11 +40,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 /// simulated tile by tile. Their params are kept and ignored.
 /// </summary>
 [RoomObjectLogic("wf_xtra_rotate_to_dir")]
-public class WiredAddonProjectile(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredAddonLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredAddonProjectile(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredAddonLogic(stuffDataFactory, ctx)
 {
     private const int PARAM_ROTATE = 0;
     private const int PARAM_DIRECTIONAL_SYSTEM = 1;

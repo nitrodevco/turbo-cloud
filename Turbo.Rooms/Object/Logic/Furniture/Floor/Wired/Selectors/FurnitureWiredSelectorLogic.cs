@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
@@ -15,10 +14,9 @@ using Turbo.Rooms.Wired;
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Selectors;
 
 public abstract class FurnitureWiredSelectorLogic(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredLogic(grainFactory, stuffDataFactory, ctx), IWiredSelector
+) : FurnitureWiredLogic(stuffDataFactory, ctx), IWiredSelector
 {
     public override WiredType WiredType => WiredType.Selector;
 

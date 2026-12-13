@@ -8,7 +8,6 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using Orleans;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
@@ -32,13 +31,10 @@ using Turbo.Rooms.Wired;
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired;
 
 public abstract partial class FurnitureWiredLogic(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
 ) : FurnitureFloorLogic(stuffDataFactory, ctx), IWiredBox
 {
-    protected readonly IGrainFactory _grainFactory = grainFactory;
-
     public abstract WiredType WiredType { get; }
     public abstract int WiredCode { get; }
 

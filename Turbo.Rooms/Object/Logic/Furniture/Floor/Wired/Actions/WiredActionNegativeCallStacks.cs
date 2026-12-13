@@ -1,4 +1,3 @@
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -13,10 +12,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// </summary>
 [RoomObjectLogic("wf_act_neg_call_stacks")]
 public class WiredActionNegativeCallStacks(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : WiredActionCallStacks(grainFactory, stuffDataFactory, ctx)
+) : WiredActionCallStacks(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredActionType.NEG_CALL_ANOTHER_STACK;
 

@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using Orleans;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Players;
@@ -122,8 +121,7 @@ public class WiredPermanentUserVariableTests
             Altitude.Zero,
             name: "wf_var_user",
             logic: "wf_var_user",
-            createLogic: (stuffDataFactory, ctx) =>
-                new WiredVariableUser(_room.Fakes.Create<IGrainFactory>(), stuffDataFactory, ctx)
+            createLogic: (stuffDataFactory, ctx) => new WiredVariableUser(stuffDataFactory, ctx)
         );
         _room.AddToRoom(item);
 

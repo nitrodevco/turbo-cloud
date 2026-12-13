@@ -4,7 +4,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
@@ -34,10 +33,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// </summary>
 [RoomObjectLogic("wf_act_progress_reward_track")]
 public class WiredActionProgressRewardTrack(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredActionLogic(grainFactory, stuffDataFactory, ctx)
+) : FurnitureWiredActionLogic(stuffDataFactory, ctx)
 {
     private const int PARAM_ADD = 0;
     private const int PARAM_IS_VARIABLE = 1;

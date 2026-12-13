@@ -5,7 +5,6 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
@@ -33,11 +32,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// furni slot n + 1 and user slot n (<c>SendLinkDataframe.mergedSelections</c>).
 /// </summary>
 [RoomObjectLogic("wf_act_send_dataframe")]
-public class WiredActionSendDataframe(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredActionLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredActionSendDataframe(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredActionLogic(stuffDataFactory, ctx)
 {
     public const int MODE_NUMBER = 0;
     public const int MODE_VARIABLE_VALUE = 1;
@@ -190,7 +186,7 @@ public class WiredActionSendDataframe(
             Rows = values.ToImmutable(),
         };
 
-        return await WiredLinkBoxes.SendAsync(_grainFactory, _roomGrain.RoomId, links, payload, ct)
+        return await WiredLinkBoxes.SendAsync(GrainFactory, _roomGrain.RoomId, links, payload, ct)
             > 0;
     }
 

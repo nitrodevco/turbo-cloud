@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
@@ -23,11 +22,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// which sends one signal per forwarded furni or user, in a random order, instead of one for all.
 /// </summary>
 [RoomObjectLogic("wf_act_send_signal")]
-public class WiredActionSendSignal(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredActionLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredActionSendSignal(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredActionLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredActionType.SEND_SIGNAL;
 

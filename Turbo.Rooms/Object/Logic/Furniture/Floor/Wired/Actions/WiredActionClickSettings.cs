@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Messages.Outgoing.Userdefinedroomevents;
 using Turbo.Primitives.Orleans;
@@ -22,11 +21,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// leaves the room; the room only tells it. Params: the user option, the furni option.
 /// </summary>
 [RoomObjectLogic("wf_act_click_conf")]
-public class WiredActionClickSettings(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredActionLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredActionClickSettings(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredActionLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredActionType.CLICK_SETTINGS;
 

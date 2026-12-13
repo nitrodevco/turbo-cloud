@@ -1,7 +1,6 @@
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -11,10 +10,9 @@ using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables;
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 
 public abstract class FurnitureWiredAddonLogic(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredLogic(grainFactory, stuffDataFactory, ctx), IWiredAddon
+) : FurnitureWiredLogic(stuffDataFactory, ctx), IWiredAddon
 {
     public override WiredType WiredType => WiredType.Addon;
 

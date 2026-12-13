@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -19,10 +18,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 /// </summary>
 [RoomObjectLogic("wf_xtra_var_text_connector")]
 public class WiredAddonVariableTextConnector(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredAddonLogic(grainFactory, stuffDataFactory, ctx)
+) : FurnitureWiredAddonLogic(stuffDataFactory, ctx)
 {
     // The editor's text area takes 1000 characters (VariableTextConnectorAddon.buildInputs).
     private const int TEXT_MAX_LENGTH = 1000;

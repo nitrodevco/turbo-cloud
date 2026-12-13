@@ -1,4 +1,3 @@
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -9,10 +8,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Selectors;
 
 [RoomObjectLogic("wf_slc_furni_neighborhood")]
 public class WiredSelectorItemsInNeighborhood(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredNeighborhoodSelectorLogic(grainFactory, stuffDataFactory, ctx)
+) : FurnitureWiredNeighborhoodSelectorLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredSelectorType.FURNI_IN_NEIGHBORHOOD;
 

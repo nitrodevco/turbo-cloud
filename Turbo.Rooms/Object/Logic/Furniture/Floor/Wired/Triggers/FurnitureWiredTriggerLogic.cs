@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events;
@@ -12,10 +11,9 @@ using Turbo.Primitives.Rooms.Wired;
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 
 public abstract class FurnitureWiredTriggerLogic(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredLogic(grainFactory, stuffDataFactory, ctx), IWiredTrigger
+) : FurnitureWiredLogic(stuffDataFactory, ctx), IWiredTrigger
 {
     public override WiredType WiredType => WiredType.Trigger;
 

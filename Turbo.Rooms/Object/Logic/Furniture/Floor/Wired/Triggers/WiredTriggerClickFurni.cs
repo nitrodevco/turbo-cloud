@@ -1,4 +1,3 @@
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.RoomItem;
@@ -9,11 +8,8 @@ using Turbo.Primitives.Rooms.Object.Logic;
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 
 [RoomObjectLogic("wf_trg_click_furni")]
-public class WiredTriggerClickFurni(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredFurniEventTriggerLogic<RoomItemClickedEvent>(grainFactory, stuffDataFactory, ctx)
+public class WiredTriggerClickFurni(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredFurniEventTriggerLogic<RoomItemClickedEvent>(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredTriggerType.AVATAR_CLICKS_FURNI;
 

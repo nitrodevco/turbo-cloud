@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture;
@@ -27,10 +26,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Conditions;
 /// </summary>
 [RoomObjectLogic("wf_cnd_chest_has_items")]
 public class WiredConditionChestHasItems(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredConditionLogic(grainFactory, stuffDataFactory, ctx)
+) : FurnitureWiredConditionLogic(stuffDataFactory, ctx)
 {
     private const int PARAM_VALUE = 0;
     private const int PARAM_VALUE_IS_VARIABLE = 1;

@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
@@ -25,10 +24,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// </summary>
 [RoomObjectLogic("wf_act_match_to_sshot")]
 public class WiredActionMatchToSnapshot(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredMoveActionLogic(grainFactory, stuffDataFactory, ctx)
+) : FurnitureWiredMoveActionLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredActionType.SET_FURNI_STATE;
 

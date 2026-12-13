@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture;
@@ -19,11 +18,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Selectors;
 /// kind, so a stack of gates picks the open ones when an open one is the source.
 /// </summary>
 [RoomObjectLogic("wf_slc_furni_bytype")]
-public class WiredSelectorItemsByType(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredSelectorLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredSelectorItemsByType(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredSelectorLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredSelectorType.FURNI_BY_TYPE;
 

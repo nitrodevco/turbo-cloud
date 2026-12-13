@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -25,11 +24,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 /// (<c>sources.merged.title.variables_reference</c>, AS3 wired_setup/addons/_-Z2Q.as:75-82).
 /// </summary>
 [RoomObjectLogic("wf_xtra_mov_curve")]
-public class WiredAddonJumpStrength(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredAddonLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredAddonJumpStrength(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredAddonLogic(stuffDataFactory, ctx)
 {
     private const int PARAM_USE_VARIABLE = 0;
     private const int PARAM_VALUE = 1;

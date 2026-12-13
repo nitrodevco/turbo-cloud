@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events;
@@ -30,10 +29,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 /// </summary>
 [RoomObjectLogic("wf_trg_var_changed")]
 public class WiredTriggerVariableChanged(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredTriggerLogic(grainFactory, stuffDataFactory, ctx)
+) : FurnitureWiredTriggerLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredTriggerType.VARIABLE_UPDATE;
     public override List<Type> SupportedEventTypes { get; } = [typeof(WiredVariableChangedEvent)];

@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
@@ -17,10 +16,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Selectors;
 /// <summary>Picks the members of a team (param 0), or of every team when zero.</summary>
 [RoomObjectLogic("wf_slc_users_team")]
 public class WiredSelectorEntitiesInTeam(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredSelectorLogic(grainFactory, stuffDataFactory, ctx)
+) : FurnitureWiredSelectorLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredSelectorType.USERS_IN_TEAM;
 

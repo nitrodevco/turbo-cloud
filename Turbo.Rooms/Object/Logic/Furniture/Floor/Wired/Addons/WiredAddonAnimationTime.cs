@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -12,11 +11,8 @@ using Turbo.Rooms.Wired.Rules;
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 
 [RoomObjectLogic("wf_xtra_anim_time")]
-public class WiredAddonAnimationTime(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredAddonLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredAddonAnimationTime(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredAddonLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredAddonType.ANIMATION_TIME;
 

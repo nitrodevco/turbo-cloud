@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -21,10 +20,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Selectors;
 /// The furni and the users selector differ only in what they collect from a tile.
 /// </summary>
 public abstract class FurnitureWiredNeighborhoodSelectorLogic(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredSelectorLogic(grainFactory, stuffDataFactory, ctx)
+) : FurnitureWiredSelectorLogic(stuffDataFactory, ctx)
 {
     private const int PARAM_USERS = 0;
     private const int MASK_START_INDEX = 3;

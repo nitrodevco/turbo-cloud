@@ -1,4 +1,3 @@
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -8,10 +7,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 
 [RoomObjectLogic("wf_xtra_filter_furni")]
 public class WiredAddonFurniSelectorFilter(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : WiredAddonSelectorFilter(grainFactory, stuffDataFactory, ctx)
+) : WiredAddonSelectorFilter(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredAddonType.FURNI_SELECTOR_FILTER;
 

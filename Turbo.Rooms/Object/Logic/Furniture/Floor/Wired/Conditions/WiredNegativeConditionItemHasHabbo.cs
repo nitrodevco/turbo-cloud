@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -11,10 +10,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Conditions;
 
 [RoomObjectLogic("wf_cnd_not_hv_avtrs")]
 public class WiredNegativeConditionItemHasHabbo(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : WiredConditionItemHasHabbo(grainFactory, stuffDataFactory, ctx)
+) : WiredConditionItemHasHabbo(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredConditionType.NOT_FURNIS_HAVE_AVATARS;
 

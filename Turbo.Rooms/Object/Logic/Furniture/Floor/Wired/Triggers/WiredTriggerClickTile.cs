@@ -1,4 +1,3 @@
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Player;
@@ -16,16 +15,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 /// <c>wiredfurni.error.require_click_tiles</c> ("Can only select invisible click furniture.").
 /// </summary>
 [RoomObjectLogic("wf_trg_click_tile")]
-public class WiredTriggerClickTile(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-)
-    : FurnitureWiredFurniEventTriggerLogic<PlayerClickedTileEvent>(
-        grainFactory,
-        stuffDataFactory,
-        ctx
-    )
+public class WiredTriggerClickTile(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredFurniEventTriggerLogic<PlayerClickedTileEvent>(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredTriggerType.USER_CLICKS_TILE;
 

@@ -5,7 +5,6 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
@@ -33,10 +32,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 /// </summary>
 [RoomObjectLogic("wf_trg_says_something")]
 public class WiredTriggerHabboSaysKeyword(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredTriggerLogic(grainFactory, stuffDataFactory, ctx)
+) : FurnitureWiredTriggerLogic(stuffDataFactory, ctx)
 {
     // Flash's order (triggerconfs AvatarSaysSomething.readIntParamsFromForm): the checkbox with
     // id 0 ("only the owner"), the match mode, then the checkbox with id 1 ("hide").

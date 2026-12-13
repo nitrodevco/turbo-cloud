@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -14,10 +13,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// <summary>A named bot starts (param 0 = 1) or stops (0) following the first selected user.</summary>
 [RoomObjectLogic("wf_act_bot_follow_avatar")]
 public class WiredActionBotFollowAvatar(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredBotActionLogic(grainFactory, stuffDataFactory, ctx)
+) : FurnitureWiredBotActionLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredActionType.BOT_FOLLOW_AVATAR;
 

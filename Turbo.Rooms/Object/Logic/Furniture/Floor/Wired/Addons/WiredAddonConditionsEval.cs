@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture;
@@ -31,11 +30,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 /// 2026-10-23T00-04-56 / 00-06-20-UpdateAddon).
 /// </summary>
 [RoomObjectLogic("wf_xtra_or_eval")]
-public class WiredAddonConditionsEval(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredAddonLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredAddonConditionsEval(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredAddonLogic(stuffDataFactory, ctx)
 {
     private const int PARAM_MODE = 0;
     private const int PARAM_COUNTED_MODE = 1;

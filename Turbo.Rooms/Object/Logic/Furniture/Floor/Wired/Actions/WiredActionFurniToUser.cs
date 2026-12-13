@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -14,11 +13,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// (official client capture 2026-10-24, W1 lab action.35.B3: onto bot "frank"'s tile).
 /// </summary>
 [RoomObjectLogic("wf_act_furni_to_user")]
-public class WiredActionFurniToUser(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredMoveActionLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredActionFurniToUser(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredMoveActionLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredActionType.MOVE_FURNI_TO_USER;
 

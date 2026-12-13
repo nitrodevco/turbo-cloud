@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -15,10 +14,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 /// client capture lab60, WIN63-202610201032: share and import open with [1,1,1]).
 /// </summary>
 public abstract class WiredAddonVariableSharing(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredAddonLogic(grainFactory, stuffDataFactory, ctx)
+) : FurnitureWiredAddonLogic(stuffDataFactory, ctx)
 {
     private static readonly WiredVariableAddonCategories[] CATEGORY_PARAMS =
     [

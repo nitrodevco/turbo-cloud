@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -21,11 +20,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 /// 2026-10-20T17-35-39-Open-wait).
 /// </summary>
 [RoomObjectLogic("wf_xtra_mov_carry_users")]
-public class WiredAddonCarryUsers(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredAddonLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredAddonCarryUsers(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredAddonLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredAddonType.CARRY_USERS;
 

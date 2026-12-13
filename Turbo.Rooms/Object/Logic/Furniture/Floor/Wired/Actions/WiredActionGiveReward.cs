@@ -5,7 +5,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using Orleans;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.ExtraData;
 using Turbo.Primitives.Furniture.Providers;
@@ -32,11 +31,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// on the box so limits survive a room reload.
 /// </summary>
 [RoomObjectLogic("wf_act_give_reward")]
-public class WiredActionGiveReward(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredActionLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredActionGiveReward(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredActionLogic(stuffDataFactory, ctx)
 {
     // The reward limit input is NumberInputParam(1, 1, 1000); "n =" takes four digits
     // (TextInputParam("1", 4, null, 60, "0-9")), so every n from 1 to 9999 can be saved

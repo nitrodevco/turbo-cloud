@@ -1,4 +1,3 @@
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.RoomItem;
@@ -14,10 +13,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 /// </summary>
 [RoomObjectLogic("wf_trg_state_changed")]
 public class WiredTriggerHabboChangesItemState(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredFurniEventTriggerLogic<RoomItemUsedEvent>(grainFactory, stuffDataFactory, ctx)
+) : FurnitureWiredFurniEventTriggerLogic<RoomItemUsedEvent>(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredTriggerType.USE_STUFF;
 

@@ -1,4 +1,3 @@
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -8,10 +7,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Conditions;
 
 [RoomObjectLogic("wf_cnd_not_user_count")]
 public class WiredNegativeConditionRoomHabboCount(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : WiredConditionRoomHabboCount(grainFactory, stuffDataFactory, ctx)
+) : WiredConditionRoomHabboCount(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredConditionType.NOT_USER_COUNT_IN;
 

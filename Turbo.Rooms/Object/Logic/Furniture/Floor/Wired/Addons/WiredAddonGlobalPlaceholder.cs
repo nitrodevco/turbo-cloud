@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -31,10 +30,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 /// </summary>
 [RoomObjectLogic("wf_xtra_global_placeholder")]
 public class WiredAddonGlobalPlaceholder(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredAddonLogic(grainFactory, stuffDataFactory, ctx), IWiredTextPlaceholder
+) : FurnitureWiredAddonLogic(stuffDataFactory, ctx), IWiredTextPlaceholder
 {
     private const char SIGIL = '$';
     private const char SEPARATOR = '\t';

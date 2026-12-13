@@ -114,7 +114,7 @@ public sealed class WiredMoverDoorTileTests
 
     private IRoomObjectLogic Box<T>(IStuffDataFactory factory, IRoomFloorItemContext ctx)
         where T : class, IRoomObjectLogic =>
-        ActivatorUtilities.CreateInstance<T>(_room.Harness.Services, _room.Grains, factory, ctx);
+        ActivatorUtilities.CreateInstance<T>(_room.Harness.Services, factory, ctx);
 
     private async Task SaveActionAsync(int boxId, int[] intParams, int furni) =>
         (

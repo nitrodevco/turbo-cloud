@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
@@ -19,10 +18,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Conditions;
 /// </summary>
 [RoomObjectLogic("wf_cnd_team_has_rank")]
 public class WiredConditionTeamHasRank(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredConditionLogic(grainFactory, stuffDataFactory, ctx)
+) : FurnitureWiredConditionLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredConditionType.TEAM_IS_WINNING;
 

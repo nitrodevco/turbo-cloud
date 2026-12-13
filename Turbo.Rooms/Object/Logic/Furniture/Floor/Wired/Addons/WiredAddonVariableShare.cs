@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
-using Orleans;
 using Turbo.Primitives.Furniture.ExtraData;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
@@ -22,11 +21,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 /// <c>SynchronizeSharedAddons</c>.
 /// </summary>
 [RoomObjectLogic("wf_xtra_var_share")]
-public class WiredAddonVariableShare(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : WiredAddonVariableSharing(grainFactory, stuffDataFactory, ctx)
+public class WiredAddonVariableShare(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : WiredAddonVariableSharing(stuffDataFactory, ctx)
 {
     private const string SECTION = "shared_addons";
 

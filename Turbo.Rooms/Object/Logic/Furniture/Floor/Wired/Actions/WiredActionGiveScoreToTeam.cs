@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
@@ -15,10 +14,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// <summary>Gives points to a fixed team (param 2) rather than the teams of users.</summary>
 [RoomObjectLogic("wf_act_give_score_tm")]
 public class WiredActionGiveScoreToTeam(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : WiredActionGiveScore(grainFactory, stuffDataFactory, ctx)
+) : WiredActionGiveScore(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredActionType.GIVE_SCORE_TO_PREDEFINED_TEAM;
 

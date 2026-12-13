@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -11,11 +10,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 
 /// <summary>Moves the furni of the first slot onto the tile of the furni in the second slot.</summary>
 [RoomObjectLogic("wf_act_furni_to_furni")]
-public class WiredActionFurniToFurni(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredMoveActionLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredActionFurniToFurni(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredMoveActionLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredActionType.MOVE_FURNI_TO_FURNI;
 

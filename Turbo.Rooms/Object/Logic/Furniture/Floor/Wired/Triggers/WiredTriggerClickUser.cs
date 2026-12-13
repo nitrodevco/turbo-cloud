@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Player;
@@ -22,11 +21,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 /// (<see cref="Turbo.Rooms.Grains.Systems.RoomWiredSystem"/>, <c>OnAvatarClickedAsync</c>).
 /// </summary>
 [RoomObjectLogic("wf_trg_click_user")]
-public class WiredTriggerClickUser(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredTriggerLogic(grainFactory, stuffDataFactory, ctx), IWiredUserSourceProvider
+public class WiredTriggerClickUser(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredTriggerLogic(stuffDataFactory, ctx),
+        IWiredUserSourceProvider
 {
     private const int PARAM_BLOCK_MENU = 0;
     private const int PARAM_DO_NOT_ROTATE = 1;

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
@@ -14,10 +13,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 
 [RoomObjectLogic("wf_act_move_rotate")]
 public class WiredActionMoveRotateFurni(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredMoveActionLogic(grainFactory, stuffDataFactory, ctx)
+) : FurnitureWiredMoveActionLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredActionType.MOVE_AND_ROTATE_FURNI;
 

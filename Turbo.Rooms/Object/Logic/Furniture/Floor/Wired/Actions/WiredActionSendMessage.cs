@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
@@ -29,11 +28,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// refused with <c>wiredfurni.error.too_much_text</c> (official client capture 2026-10-21).
 /// </summary>
 [RoomObjectLogic("wf_act_send_message")]
-public class WiredActionSendMessage(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredActionLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredActionSendMessage(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredActionLogic(stuffDataFactory, ctx)
 {
     public const int SOURCE_TRIGGER = 0;
     public const int SOURCE_CUSTOM = 1;
@@ -109,7 +105,7 @@ public class WiredActionSendMessage(
             Message = WiredLinkBoxes.TruncateUtf8(message, WiredConfig.LinkMessageMaxBytes),
         };
 
-        return await WiredLinkBoxes.SendAsync(_grainFactory, _roomGrain.RoomId, links, payload, ct)
+        return await WiredLinkBoxes.SendAsync(GrainFactory, _roomGrain.RoomId, links, payload, ct)
             > 0;
     }
 

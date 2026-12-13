@@ -1,6 +1,5 @@
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Figures;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Players;
@@ -22,11 +21,10 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// </summary>
 [RoomObjectLogic("wf_act_bot_clothes")]
 public class WiredActionBotChangeFigure(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx,
     IFigureDataProvider figureData
-) : FurnitureWiredBotActionLogic(grainFactory, stuffDataFactory, ctx)
+) : FurnitureWiredBotActionLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredActionType.BOT_CHANGE_FIGURE;
 

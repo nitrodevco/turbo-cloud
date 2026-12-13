@@ -123,7 +123,6 @@ public sealed class WiredAllowWallFurniTests
                     Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance(
                         _room.Harness.Services,
                         type,
-                        _room.Grains,
                         factory,
                         ctx
                     )

@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -17,10 +16,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons.VariableFx;
 /// </summary>
 [RoomObjectLogic("wf_xtra_varfx_number")]
 public class WiredAddonVariableFxNumberDisplay(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredVariableFxLogic(grainFactory, stuffDataFactory, ctx)
+) : FurnitureWiredVariableFxLogic(stuffDataFactory, ctx)
 {
     // The client's icon alignment ids and the words its renderer reads for them.
     private const int ALIGN_LEFT = 0;

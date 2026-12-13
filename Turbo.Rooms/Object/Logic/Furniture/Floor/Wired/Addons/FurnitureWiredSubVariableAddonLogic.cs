@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Events.Wired;
@@ -20,10 +19,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 /// event rather than the stack event.
 /// </summary>
 public abstract class FurnitureWiredSubVariableAddonLogic(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredAddonLogic(grainFactory, stuffDataFactory, ctx), IWiredSubVariableProvider
+) : FurnitureWiredAddonLogic(stuffDataFactory, ctx), IWiredSubVariableProvider
 {
     public IEnumerable<IWiredVariable> GetSubVariables()
     {

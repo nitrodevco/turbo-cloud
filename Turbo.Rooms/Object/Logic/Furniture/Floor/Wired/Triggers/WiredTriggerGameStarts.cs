@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Game;
@@ -14,11 +13,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 
 /// <summary>Fires when a game timer starts a game.</summary>
 [RoomObjectLogic("wf_trg_game_starts")]
-public class WiredTriggerGameStarts(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredTriggerLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredTriggerGameStarts(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredTriggerLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredTriggerType.GAME_STARTS;
     public override List<Type> SupportedEventTypes { get; } = [typeof(GameStartedEvent)];

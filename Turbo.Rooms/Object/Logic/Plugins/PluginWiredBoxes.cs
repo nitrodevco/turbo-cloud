@@ -5,7 +5,6 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using Orleans;
 using Turbo.Contracts.Wired;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
@@ -29,11 +28,10 @@ namespace Turbo.Rooms.Object.Logic.Plugins;
 
 /// <summary>A plugin's <see cref="WiredEffect"/> run as an effect of core's.</summary>
 internal sealed class PluginWiredEffectLogic(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx,
     WiredEffect box
-) : FurnitureWiredActionLogic(grainFactory, stuffDataFactory, ctx), IPluginWiredHost
+) : FurnitureWiredActionLogic(stuffDataFactory, ctx), IPluginWiredHost
 {
     public WiredBox Box => box;
 
@@ -72,11 +70,10 @@ internal sealed class PluginWiredEffectLogic(
 
 /// <summary>A plugin's <see cref="WiredCondition"/> run as a condition of core's (negation and invert are core's).</summary>
 internal sealed class PluginWiredConditionLogic(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx,
     WiredCondition box
-) : FurnitureWiredConditionLogic(grainFactory, stuffDataFactory, ctx), IPluginWiredHost
+) : FurnitureWiredConditionLogic(stuffDataFactory, ctx), IPluginWiredHost
 {
     public WiredBox Box => box;
 
@@ -107,11 +104,10 @@ internal sealed class PluginWiredConditionLogic(
 
 /// <summary>A plugin's <see cref="WiredSelector"/> run as a selector of core's (filter and invert are core's).</summary>
 internal sealed class PluginWiredSelectorLogic(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx,
     WiredSelector box
-) : FurnitureWiredSelectorLogic(grainFactory, stuffDataFactory, ctx), IPluginWiredHost
+) : FurnitureWiredSelectorLogic(stuffDataFactory, ctx), IPluginWiredHost
 {
     public WiredBox Box => box;
 
@@ -183,11 +179,10 @@ internal sealed class PluginWiredSelectorLogic(
 /// (<see cref="PluginWiredEvent"/>) of its event type, read back from their JSON.
 /// </summary>
 internal sealed class PluginWiredTriggerLogic(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx,
     WiredTrigger box
-) : FurnitureWiredTriggerLogic(grainFactory, stuffDataFactory, ctx), IPluginWiredHost
+) : FurnitureWiredTriggerLogic(stuffDataFactory, ctx), IPluginWiredHost
 {
     private readonly string _eventKey = WiredEvents.KeyOf(box.EventType);
 

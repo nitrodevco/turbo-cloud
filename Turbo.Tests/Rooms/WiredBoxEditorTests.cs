@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Logging;
-using Orleans;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Players;
@@ -169,11 +168,7 @@ public class WiredBoxEditorTests
                 name: "wf_trg_periodically",
                 logic: "wf_trg_periodically",
                 createLogic: (stuffDataFactory, ctx) =>
-                    new WiredTriggerPeriodically(
-                        room.Fakes.Create<IGrainFactory>(),
-                        stuffDataFactory,
-                        ctx
-                    )
+                    new WiredTriggerPeriodically(stuffDataFactory, ctx)
             )
         );
         return room;

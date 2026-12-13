@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -23,10 +22,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Selectors;
 /// </summary>
 [RoomObjectLogic("wf_slc_furni_with_var")]
 public class WiredSelectorItemsWithVariable(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredSelectorLogic(grainFactory, stuffDataFactory, ctx)
+) : FurnitureWiredSelectorLogic(stuffDataFactory, ctx)
 {
     protected const int REFERENCE_NONE = 0;
     protected const int REFERENCE_VALUE = 1;

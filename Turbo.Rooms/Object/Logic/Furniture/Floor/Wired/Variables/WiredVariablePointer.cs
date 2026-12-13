@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -37,11 +36,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables;
 /// 2026-10-20, lab60 + lab61, NOTES-lab61-20261020.md).
 /// </summary>
 [RoomObjectLogic("wf_var_pointer")]
-public class WiredVariablePointer(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredVariableLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredVariablePointer(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredVariableLogic(stuffDataFactory, ctx)
 {
     private const int PARAM_TARGET = 0;
 

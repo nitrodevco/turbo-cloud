@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events;
@@ -21,10 +20,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 /// furni only narrow where it may arrive, so an empty pick there means anywhere.)
 /// </summary>
 public abstract class FurnitureWiredFurniEventTriggerLogic<TEvent>(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredTriggerLogic(grainFactory, stuffDataFactory, ctx), IWiredFurniEventTrigger
+) : FurnitureWiredTriggerLogic(stuffDataFactory, ctx), IWiredFurniEventTrigger
     where TEvent : RoomEvent
 {
     public override List<Type> SupportedEventTypes { get; } = [typeof(TEvent)];

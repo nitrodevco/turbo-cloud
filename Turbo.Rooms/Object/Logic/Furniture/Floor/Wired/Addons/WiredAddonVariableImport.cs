@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
@@ -22,11 +21,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 /// so they take or drop what it imports.
 /// </summary>
 [RoomObjectLogic("wf_xtra_var_import")]
-public class WiredAddonVariableImport(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : WiredAddonVariableSharing(grainFactory, stuffDataFactory, ctx)
+public class WiredAddonVariableImport(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : WiredAddonVariableSharing(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredAddonType.VARIABLE_ADDON_IMPORT;
 

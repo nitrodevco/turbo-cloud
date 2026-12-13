@@ -4,7 +4,6 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
@@ -161,11 +160,10 @@ public abstract class FurnitureWiredVariableLogic
     protected WiredVariableSnapshot? _varSnapshot;
 
     public FurnitureWiredVariableLogic(
-        IGrainFactory grainFactory,
         IStuffDataFactory stuffDataFactory,
         IRoomFloorItemContext ctx
     )
-        : base(grainFactory, stuffDataFactory, ctx)
+        : base(stuffDataFactory, ctx)
     {
         _variableId = WiredVariableId.OfBox(ctx.ObjectId.Value);
     }

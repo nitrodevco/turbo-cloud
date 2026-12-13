@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
@@ -26,11 +25,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// refused, it sidesteps (action.12.B1 / B6).
 /// </summary>
 [RoomObjectLogic("wf_act_flee")]
-public class WiredActionFleeHabbo(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredMoveActionLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredActionFleeHabbo(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredMoveActionLogic(stuffDataFactory, ctx)
 {
     private const int COLLISION_RANGE = 1;
 

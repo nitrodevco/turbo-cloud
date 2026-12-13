@@ -1,6 +1,5 @@
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -11,10 +10,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 
 [RoomObjectLogic("wf_xtra_mov_no_animation")]
 public class WiredAddonCancelAnimationTime(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredAddonLogic(grainFactory, stuffDataFactory, ctx)
+) : FurnitureWiredAddonLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredAddonType.NO_MOVE_ANIMATION;
 

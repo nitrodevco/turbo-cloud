@@ -1,4 +1,3 @@
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Avatar;
@@ -9,16 +8,8 @@ using Turbo.Primitives.Rooms.Object.Logic;
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 
 [RoomObjectLogic("wf_trg_walks_on_furni")]
-public class WiredTriggerWalkOnFurni(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-)
-    : FurnitureWiredFurniEventTriggerLogic<AvatarWalkOnFurniEvent>(
-        grainFactory,
-        stuffDataFactory,
-        ctx
-    )
+public class WiredTriggerWalkOnFurni(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredFurniEventTriggerLogic<AvatarWalkOnFurniEvent>(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredTriggerType.AVATAR_WALKS_ON_FURNI;
 

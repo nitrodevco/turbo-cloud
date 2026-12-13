@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events;
@@ -18,11 +17,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 /// and again after every "reset timers". Paced by the wired system, not by an event.
 /// </summary>
 [RoomObjectLogic("wf_trg_at_given_time")]
-public class WiredTriggerAtTime(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredTriggerLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredTriggerAtTime(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredTriggerLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredTriggerType.TRIGGER_ONCE;
     public override List<Type> SupportedEventTypes { get; } = [typeof(PeriodicRoomEvent)];

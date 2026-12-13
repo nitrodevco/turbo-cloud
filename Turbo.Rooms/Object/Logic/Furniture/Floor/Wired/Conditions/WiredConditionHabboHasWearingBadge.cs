@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Avatars;
@@ -15,10 +14,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Conditions;
 /// <summary>True when the triggering users wear the badge named in the string param.</summary>
 [RoomObjectLogic("wf_cnd_wearing_badge")]
 public class WiredConditionHabboHasWearingBadge(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredConditionLogic(grainFactory, stuffDataFactory, ctx)
+) : FurnitureWiredConditionLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredConditionType.ACTOR_IS_WEARING_BADGE;
 

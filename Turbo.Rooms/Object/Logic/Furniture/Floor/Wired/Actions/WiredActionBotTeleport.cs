@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -21,11 +20,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// up by then takes no bot; one moved takes it to where it stands now (action.21.R4/R5).
 /// </summary>
 [RoomObjectLogic("wf_act_bot_teleport")]
-public class WiredActionBotTeleport(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredBotActionLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredActionBotTeleport(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredBotActionLogic(stuffDataFactory, ctx)
 {
     // Habbo's own timings, not a hotel's to set (config-allowlist.txt); the effect worn is.
     private const int ARRIVE_AFTER_MS = 1500;

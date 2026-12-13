@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -18,11 +17,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// <c>wiredfurni.params.bot_talk.hide_bot_name</c>).
 /// </summary>
 [RoomObjectLogic("wf_act_bot_talk")]
-public class WiredActionBotTalk(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredBotActionLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredActionBotTalk(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredBotActionLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredActionType.BOT_TALK;
 

@@ -1,4 +1,3 @@
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Wired;
@@ -11,15 +10,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 /// <summary>Fires when a user's transaction did not go through, whatever the reason.</summary>
 [RoomObjectLogic("wf_trg_transaction_fail")]
 public class WiredTriggerTransactionFailed(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-)
-    : FurnitureWiredTransactionTriggerLogic<WiredTransactionFailedEvent>(
-        grainFactory,
-        stuffDataFactory,
-        ctx
-    )
+) : FurnitureWiredTransactionTriggerLogic<WiredTransactionFailedEvent>(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredTriggerType.TRANSACTION_FAILED;
 

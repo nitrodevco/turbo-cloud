@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -25,11 +24,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// move (official client capture 2026-10-24, W1 lab action.57.R3 4/4, action.57.B1/B2 2/2).
 /// </summary>
 [RoomObjectLogic("wf_act_move_furni_as_group")]
-public class WiredActionMoveAsGroup(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredMoveActionLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredActionMoveAsGroup(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredMoveActionLogic(stuffDataFactory, ctx)
 {
     private const int PARAM_TARGET_IS_USER = 0;
     private const int PARAM_OFFSET_X = 1;

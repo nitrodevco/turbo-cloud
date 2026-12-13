@@ -303,6 +303,10 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   hotel's data, one of Habbo's timings is not a setting
   (`Turbo.Tests/Architecture/config-allowlist.txt`). Team effect ids belong to the game, not
   to wired: `RoomConfig.GameTeamEffectIds`.
+- A box's constructor takes `IStuffDataFactory` and its `IRoomFloorItemContext`, nothing for
+  grains: it reaches them through `RoomGrainComponent`'s `GrainFactory` shorthand. Every box
+  took an `IGrainFactory` and passed it up to a `_grainFactory` field on `FurnitureWiredLogic`
+  that two boxes read, beside the shorthand fifteen other files used.
 - Everything in a wired save comes from a client and is checked before it is stored, in
   `FurnitureWiredLogic.ApplyWiredUpdateAsync`; the same checks run again when a box loads, and
   stored ints that fail them are replaced by the box defaults. A new box gets this for free as
@@ -319,12 +323,12 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
     method beside `WiredComparison.Compare`), the "User type" mask is `WiredUserTypeFlags`
     through `WiredUsers.TypeOf` (two boxes each named 1, 2 and 4), the four teams are
     `GameTeams.All` (three boxes listed them), and easing and the highlight's type and
-    animation are enums the snapshots carry.
+    animation are enums the snapshots carry. Never cast an unchecked int to an enum, and never
+    use a client int as a loop bound or an array index; rectangles go through `WiredArea`,
+    which cuts them to the map and to `WiredConfig.SelectorMaxAreaSize`.
   - The key a refused save answers with is a constant in `WiredSaveErrors`, with the hotel's
     text as its summary. Twenty-one of them sat in the boxes and the Link helpers, six of
-    those second copies of keys `WiredSaveErrors` already had under another name. Never cast an unchecked int to an enum, and never use a client int as a loop bound
-    or an array index; rectangles go through `WiredArea`, which cuts them to the map and to
-    `WiredConfig.SelectorMaxAreaSize`.
+    those second copies of keys `WiredSaveErrors` already had under another name.
   - Text is cut to `GetStringParamMaxLength()` and stripped of control characters on save.
     Override it with the client's own input limit for the box (`TextInputParam`/`TextAreaParam`
     in the AS3 editor class) instead of truncating at execution time. Text that is expanded

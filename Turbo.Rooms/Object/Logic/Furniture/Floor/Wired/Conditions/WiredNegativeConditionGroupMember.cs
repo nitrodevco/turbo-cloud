@@ -1,4 +1,3 @@
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -8,10 +7,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Conditions;
 
 [RoomObjectLogic("wf_cnd_not_in_group")]
 public class WiredNegativeConditionGroupMember(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : WiredConditionGroupMember(grainFactory, stuffDataFactory, ctx)
+) : WiredConditionGroupMember(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredConditionType.NOT_ACTOR_IS_GROUP_MEMBER;
 

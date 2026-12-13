@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -27,11 +26,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Conditions;
 /// definition's logic column at it.
 /// </summary>
 [RoomObjectLogic("wf_cnd_user_level")]
-public class WiredConditionUserLevel(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredConditionLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredConditionUserLevel(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredConditionLogic(stuffDataFactory, ctx)
 {
     public const string LEVEL_VARIABLE = "@level";
 

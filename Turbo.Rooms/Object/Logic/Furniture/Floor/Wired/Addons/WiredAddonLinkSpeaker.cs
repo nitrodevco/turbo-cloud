@@ -3,7 +3,6 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Messages.Outgoing.Room.Chat;
 using Turbo.Primitives.Orleans;
@@ -29,11 +28,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 /// the key in bold: <c>[b]score[/b]: 42</c> (recorded).
 /// </summary>
 [RoomObjectLogic("wf_xtra_link_speaker")]
-public class WiredAddonLinkSpeaker(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredAddonLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredAddonLinkSpeaker(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredAddonLogic(stuffDataFactory, ctx)
 {
     /// <summary>The chat style of the bubble (Habbo's chatstyles: id 253, asset <c>wired_link_speaker</c>).</summary>
     public const int SPEAKER_CHAT_STYLE = 253;

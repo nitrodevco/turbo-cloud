@@ -1,4 +1,3 @@
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -8,10 +7,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Conditions;
 
 [RoomObjectLogic("wf_cnd_not_match_snap")]
 public class WiredNegativeConditionItemMatches(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : WiredConditionItemMatches(grainFactory, stuffDataFactory, ctx)
+) : WiredConditionItemMatches(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredConditionType.NOT_STATES_MATCH;
 

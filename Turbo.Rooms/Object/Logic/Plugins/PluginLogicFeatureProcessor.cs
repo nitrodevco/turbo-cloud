@@ -4,7 +4,6 @@ using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
-using Orleans;
 using Turbo.Contracts.Furni;
 using Turbo.Contracts.Wired;
 using Turbo.Primitives.Furniture;
@@ -118,26 +117,15 @@ internal sealed class PluginLogicFeatureProcessor(IRoomObjectLogicProvider logic
     ) =>
         (services, ctx) =>
         {
-            var grains = services.GetRequiredService<IGrainFactory>();
             var stuff = services.GetRequiredService<IStuffDataFactory>();
 
             // The type was found as a WiredBox, and a WiredBox is one of the four kinds.
             return (WiredBox)ActivatorUtilities.CreateInstance(services, type) switch
             {
-                WiredEffect effect => new PluginWiredEffectLogic(grains, stuff, ctx, effect),
-                WiredCondition condition => new PluginWiredConditionLogic(
-                    grains,
-                    stuff,
-                    ctx,
-                    condition
-                ),
-                WiredSelector selector => new PluginWiredSelectorLogic(
-                    grains,
-                    stuff,
-                    ctx,
-                    selector
-                ),
-                WiredTrigger trigger => new PluginWiredTriggerLogic(grains, stuff, ctx, trigger),
+                WiredEffect effect => new PluginWiredEffectLogic(stuff, ctx, effect),
+                WiredCondition condition => new PluginWiredConditionLogic(stuff, ctx, condition),
+                WiredSelector selector => new PluginWiredSelectorLogic(stuff, ctx, selector),
+                WiredTrigger trigger => new PluginWiredTriggerLogic(stuff, ctx, trigger),
             };
         };
 

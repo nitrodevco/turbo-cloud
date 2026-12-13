@@ -1,4 +1,3 @@
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -12,11 +11,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables;
 /// characters, <c>TextInputParam("", 500)</c>), saved as "name\tquest".
 /// </summary>
 [RoomObjectLogic("wf_var_quest")]
-public class WiredVariableQuest(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredCodedVariableLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredVariableQuest(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredCodedVariableLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredVariableBoxType.Quest;
 

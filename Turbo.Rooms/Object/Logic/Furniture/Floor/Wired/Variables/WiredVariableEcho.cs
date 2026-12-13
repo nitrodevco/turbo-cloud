@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -16,11 +15,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables;
 /// is the single picked variable id; the box takes its target type.
 /// </summary>
 [RoomObjectLogic("wf_var_echo")]
-public class WiredVariableEcho(
-    IGrainFactory grainFactory,
-    IStuffDataFactory stuffDataFactory,
-    IRoomFloorItemContext ctx
-) : FurnitureWiredVariableLogic(grainFactory, stuffDataFactory, ctx)
+public class WiredVariableEcho(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+    : FurnitureWiredVariableLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredVariableBoxType.Echo;
 

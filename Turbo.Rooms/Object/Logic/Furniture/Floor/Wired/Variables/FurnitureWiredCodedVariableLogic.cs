@@ -1,4 +1,3 @@
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -17,10 +16,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables;
 /// </para>
 /// </summary>
 public abstract class FurnitureWiredCodedVariableLogic(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredVariableLogic(grainFactory, stuffDataFactory, ctx)
+) : FurnitureWiredVariableLogic(stuffDataFactory, ctx)
 {
     private const char SEPARATOR = '\t';
 

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Orleans;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Orleans;
@@ -15,10 +14,9 @@ using Turbo.Primitives.Rooms.Wired;
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 
 public abstract class FurnitureWiredActionLogic(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredLogic(grainFactory, stuffDataFactory, ctx), IWiredAction
+) : FurnitureWiredLogic(stuffDataFactory, ctx), IWiredAction
 {
     public override WiredType WiredType => WiredType.Action;
 

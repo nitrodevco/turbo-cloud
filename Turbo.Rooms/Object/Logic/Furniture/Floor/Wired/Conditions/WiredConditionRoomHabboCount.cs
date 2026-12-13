@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Avatars;
@@ -14,10 +13,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Conditions;
 /// <summary>True when the player count of the room is within the min and max params.</summary>
 [RoomObjectLogic("wf_cnd_user_count_in")]
 public class WiredConditionRoomHabboCount(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredConditionLogic(grainFactory, stuffDataFactory, ctx)
+) : FurnitureWiredConditionLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredConditionType.USER_COUNT_IN;
 

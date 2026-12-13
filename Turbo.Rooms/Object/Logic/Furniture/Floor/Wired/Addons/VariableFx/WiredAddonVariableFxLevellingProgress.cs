@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -25,10 +24,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons.VariableFx;
 /// </summary>
 [RoomObjectLogic("wf_xtra_varfx_levelling")]
 public class WiredAddonVariableFxLevellingProgress(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredVariableFxLogic(grainFactory, stuffDataFactory, ctx)
+) : FurnitureWiredVariableFxLogic(stuffDataFactory, ctx)
 {
     // The bars the client's editor offers beside the badge; the details style always uses the
     // mini bar.

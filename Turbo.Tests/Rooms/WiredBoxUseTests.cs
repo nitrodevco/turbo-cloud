@@ -33,7 +33,7 @@ public sealed class WiredBoxUseTests
             3,
             "wf_act_give_var",
             usagePolicy: FurnitureUsageType.Nobody,
-            createLogic: (factory, ctx) => new WiredActionGiveVariable(_room.Grains, factory, ctx)
+            createLogic: (factory, ctx) => new WiredActionGiveVariable(factory, ctx)
         );
 
         await _room.Harness.Room.UseItemByIdAsync(Owner, BOX, param: -1, Ct);

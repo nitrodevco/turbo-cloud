@@ -1,4 +1,3 @@
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -16,10 +15,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// </summary>
 [RoomObjectLogic("wf_act_give_currency")]
 public class WiredActionGiveCurrencyFromChest(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureWiredGiveFromChestLogic(grainFactory, stuffDataFactory, ctx)
+) : FurnitureWiredGiveFromChestLogic(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredActionType.GIVE_CURRENCY_FROM_CHEST;
 

@@ -1,4 +1,3 @@
-using Orleans;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -14,10 +13,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Conditions;
 /// </summary>
 [RoomObjectLogic("wf_cnd_not_furni_on")]
 public class WiredNegativeConditionItemHasItems(
-    IGrainFactory grainFactory,
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : WiredConditionItemHasItems(grainFactory, stuffDataFactory, ctx)
+) : WiredConditionItemHasItems(stuffDataFactory, ctx)
 {
     public override int WiredCode => (int)WiredConditionType.NOT_HAS_STACKED_FURNIS;
 
