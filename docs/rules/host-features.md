@@ -98,8 +98,10 @@ needed a proxy rule per port.
   may call it (`AGENTS.md`, *Admin API routes*).
 - **A public route says what it answers where it is mapped**, with
   `.WithApiDoc(new ApiDoc(tag, summary) { Response = typeof(...) })`. The server's build writes
-  `api-docs.json` from those (`Turbo.Main api-docs`, the `TurboApiDocs` target) and
-  `/api/public/api-docs` serves the file. `ApiDocumentTests` fails on a route under `/api/public`
+  `api-docs.json` from those (`Turbo.Main api-docs`, the `TurboApiDocs` target), and
+  `api-docs.html` from that document (`ApiDocumentPage`: the page shows what the document holds
+  and reads nothing else, so a new thing a route says of itself goes into the document first).
+  `/api/public/api-docs` serves the files, the page to a browser. `ApiDocumentTests` fails on a route under `/api/public`
   that is neither documented nor on its list of the site's own routes.
 - **Mapping a route reads options and nothing else.** The document is written without a hotel:
   the route classes are constructed over `DescribeOnlyServices`, where an options class is its

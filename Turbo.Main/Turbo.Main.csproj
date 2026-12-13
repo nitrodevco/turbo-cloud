@@ -79,8 +79,8 @@
     <ProjectReference Include="..\Turbo.Commands\Turbo.Commands.csproj" />
   </ItemGroup>
   <!--
-    api-docs.json: the public API's OpenAPI document, which /api/public/api-docs serves
-    (docs/public-site.md). Written by the server just built, from its own routes, without a
+    api-docs.json and api-docs.html: the public API's OpenAPI document and the page of it,
+    which /api/public/api-docs serves (docs/public-site.md). Written by the server just built, from its own routes, without a
     database. Skipped with -p:TurboSkipApiDocs=true, and when building for another runtime than
     the one that is building, which cannot run what it built.
   -->
@@ -89,22 +89,25 @@
     AfterTargets="Build"
     Condition="'$(TurboSkipApiDocs)' != 'true' And ('$(RuntimeIdentifier)' == '' Or '$(RuntimeIdentifier)' == '$(NETCoreSdkRuntimeIdentifier)')"
     Inputs="@(IntermediateAssembly);@(ReferencePath)"
-    Outputs="$(TargetDir)api-docs.json"
+    Outputs="$(TargetDir)api-docs.json;$(TargetDir)api-docs.html"
   >
     <Exec
       Command="dotnet &quot;$(TargetPath)&quot; api-docs --out &quot;$(TargetDir)api-docs.json&quot;"
       WorkingDirectory="$(TargetDir)"
       StandardOutputImportance="low"
     />
-    <!-- The command leaves an unchanged document alone; the stamp says it was checked. -->
-    <Touch Files="$(TargetDir)api-docs.json" />
+    <!-- The command leaves an unchanged file alone; the stamp says it was checked. -->
+    <Touch Files="$(TargetDir)api-docs.json;$(TargetDir)api-docs.html" />
   </Target>
   <Target
     Name="TurboPublishApiDocs"
     AfterTargets="Publish"
     Condition="Exists('$(TargetDir)api-docs.json')"
   >
-    <Copy SourceFiles="$(TargetDir)api-docs.json" DestinationFolder="$(PublishDir)" />
+    <Copy
+      SourceFiles="$(TargetDir)api-docs.json;$(TargetDir)api-docs.html"
+      DestinationFolder="$(PublishDir)"
+    />
   </Target>
   <!-- plugin-sdk/: what the server compiles plugins with (docs/plugin-loading.md). -->
   <Import Project="..\Turbo.Plugins\Sdk\PluginSdk.targets" />

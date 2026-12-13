@@ -169,7 +169,7 @@ All settings live under `Turbo:Web`.
 | `PublicApi:RoomThumbnailUrl`, `PublicApi:RoomImageUrl` | empty | | A room's thumbnail and full-size picture, with `{roomId}`. Empty leaves `thumbnailUrl` / `imageUrl` out. |
 | `PublicApi:GroupMembersLimit` | `1000` | | The most members `groups/{id}/members` lists. |
 | `PublicApi:MarketplaceBatchLimit` | `100` | | The most furni one `marketplace/stats/batch` call may name; a longer one is refused. |
-| `PublicApi:DocsFile` | `api-docs.json` | | The file `api-docs` answers: a name in the server's folder, or a full path. |
+| `PublicApi:DocsFile` | `api-docs.json` | | The file `api-docs` answers: a name in the server's folder, or a full path. The page a browser is answered is the file beside it of the same name, ending `.html`. |
 | `PublicApi:MaxBodyBytes` | `65536` | | The longest body a marketplace batch call may send. |
 | `PublicApi:HotLooksImagingUrl` | `/habbo-imaging/avatar/` | | The `url` the hot looks list names for drawing its looks. |
 | `PublicApi:AllowedOrigins` | `*` | | Sites whose pages may read the public API from a browser. |
@@ -193,7 +193,7 @@ works with this hotel's address. Its *origins* routes are not served.
 | `GET rooms/{roomId}` | A room the navigator lists to anyone. |
 | `GET lists/hotlooks` | The avatar editor's hot looks (`Turbo:Players:HotLooks`), as XML. |
 | `GET ping` | An empty 200 while the API is up. |
-| `GET api-docs` | This API as an OpenAPI 3.1 document: every route in this table with its parameters, the fields of its answer and the key it asks for. |
+| `GET api-docs` | This API as an OpenAPI 3.1 document: every route in this table with its parameters, the fields of its answer and the key it asks for. Opened in a browser, the same as a page. |
 | `rooms/{roomId}/variables...`, `variables_profile...` | The Wired Variables endpoints, opened per room by a "Variable Global Add-on: Web API" and its keys. |
 
 Where this hotel differs from Habbo:
@@ -211,6 +211,12 @@ writes it from the routes themselves (`Turbo.Main api-docs --out <file>` writes 
 needs no database), so it describes the routes of the build that serves it, as the options ship:
 a route a hotel has turned off is still listed. A server without the file answers 404. The site's
 own routes, the panel's and plugins' are not in it.
+
+The build writes a page of the same routes beside it, `api-docs.html`: one file with its style
+inside and no script. `api-docs` answers the page to a caller whose `Accept` header names
+`text/html`, which a browser's does, and the JSON to everyone else (`curl`, a `fetch`, a client
+generator), so a person opens the address and a tool reads it. A hotel that gives its own
+`DocsFile` and has no `.html` beside it answers the JSON to a browser too.
 
 A JSON answer carries a weak `ETag`; sent back in `If-None-Match`, the answer is a 304.
 

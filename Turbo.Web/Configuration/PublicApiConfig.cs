@@ -44,7 +44,8 @@ public sealed class PublicApiConfig
     /// The file <c>/api/public/api-docs</c> answers: the API's OpenAPI document, which the
     /// server's build writes beside the server (<c>Turbo.Main api-docs</c>). A name alone is a
     /// file in the server's folder; a hotel that writes its own gives a full path. With no such
-    /// file the address answers 404.
+    /// file the address answers 404. A browser is answered the page beside it, the file of the
+    /// same name ending <c>.html</c>, which the build writes too.
     /// </summary>
     public string DocsFile { get; init; } = "api-docs.json";
 
