@@ -138,7 +138,7 @@ hotel never makes someone the owner for being first.
 
 ## Connecting a Client
 
-nitro-next is the client Turbo is developed with. Its [development guide](https://github.com/nitrodevco/nitro-next/blob/pixi-render/docs/development.md)
+nitro-next is the client Turbo is developed with. Its [development guide](https://github.com/nitrodevco/nitro-next/blob/main/docs/development.md)
 starts it with Yarn; point its `socket.url` at Turbo's WebSocket listener (`ws://localhost:9001`),
 not at the TCP port or the Orleans gateway.
 

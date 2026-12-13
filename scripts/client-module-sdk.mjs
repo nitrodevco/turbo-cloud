@@ -7,7 +7,7 @@
 //   node scripts/client-module-sdk.mjs [nitro-next folder] [--ref <git ref>] [--write]
 //
 // The folder defaults to $NITRO_NEXT, then ../nitro-next beside this repository. Without --ref the
-// checkout's files are read; with it, the files at that commit (--ref origin/pixi-render).
+// checkout's files are read; with it, the files at that commit (--ref origin/main).
 // Exits 1 when the copy, nitro-next and the pins do not all agree.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';

@@ -33,7 +33,7 @@ export function readNav(): NavSection[] {
 
 // nitro-next's guides are linked by their GitHub address, which works on GitHub too; the site has
 // them as its own client/ pages.
-const NITRO_DOCS = 'https://github.com/nitrodevco/nitro-next/blob/pixi-render/docs/';
+const NITRO_DOCS = 'https://github.com/nitrodevco/nitro-next/blob/main/docs/';
 
 function pageLink(target: string): string {
     if (target.startsWith(NITRO_DOCS)) target = 'client/' + target.slice(NITRO_DOCS.length);
@@ -95,7 +95,7 @@ export default defineConfig({
             // Serialized into the client: it can use nothing from this file. Mirrors sourceOf.
             pattern: ({ filePath }) =>
                 filePath.startsWith('client/')
-                    ? `https://github.com/nitrodevco/nitro-next/edit/pixi-render/docs/${filePath.slice('client/'.length)}`
+                    ? `https://github.com/nitrodevco/nitro-next/edit/main/docs/${filePath.slice('client/'.length)}`
                     : `https://github.com/nitrodevco/turbo-cloud/edit/main/docs/${filePath}`,
             text: 'Edit this page on GitHub',
         },

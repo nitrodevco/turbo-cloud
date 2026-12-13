@@ -132,7 +132,7 @@ A module imports only its own files, the SDK, `react` and `zustand`. See
 `wwwroot/src/` is served beside the module at `/gamedata/plugins/<key>/` (the toolbar icon above is
 `wwwroot/src/skills.png`, at `/gamedata/plugins/<key>/skills.png`); nothing else of `wwwroot/` is,
 but `wwwroot/template-patches.json`, which changes core windows as data, with no code:
-the template's adds a Skills button to the purse. See [Template Patches](https://github.com/nitrodevco/nitro-next/blob/pixi-render/docs/template-patches.md).
+the template's adds a Skills button to the purse. See [Template Patches](https://github.com/nitrodevco/nitro-next/blob/main/docs/template-patches.md).
 
 ### Texts
 

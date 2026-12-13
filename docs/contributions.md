@@ -31,7 +31,7 @@ with the Habbo behaviour described step by step.
 | Repository | Branch | What it holds |
 | --- | --- | --- |
 | [`nitrodevco/turbo-cloud`](https://github.com/nitrodevco/turbo-cloud) | `main` | The server, the plugin framework, the plugin template and this documentation |
-| [`nitrodevco/nitro-next`](https://github.com/nitrodevco/nitro-next) | `pixi-render` | The client, its client-module SDK and the client's guides (the [Client & Themes](https://github.com/nitrodevco/nitro-next/blob/pixi-render/docs/template-patches.md) pages) |
+| [`nitrodevco/nitro-next`](https://github.com/nitrodevco/nitro-next) | `main` | The client, its client-module SDK and the client's guides (the [Client & Themes](https://github.com/nitrodevco/nitro-next/blob/main/docs/template-patches.md) pages) |
 
 Open each pull request against that branch, rebased on it, with one change per pull request.
 The pull request template asks why, what, the evidence (tests, figures) and what is left out, and

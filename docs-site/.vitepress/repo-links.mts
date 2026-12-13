@@ -5,7 +5,7 @@ import type MarkdownIt from 'markdown-it';
 // Pages under client/ are nitro-next's docs/, copied in by scripts/client-docs.mjs.
 const REPOS = {
     turbo: { repo: 'nitrodevco/turbo-cloud', branch: 'main' },
-    nitro: { repo: 'nitrodevco/nitro-next', branch: 'pixi-render' },
+    nitro: { repo: 'nitrodevco/nitro-next', branch: 'main' },
 } as const;
 
 type RepoName = keyof typeof REPOS;
@@ -64,7 +64,7 @@ export function repoLinks(md: MarkdownIt, { docs }: { docs: string }) {
 
                 if (token.type === 'link_open') {
                     const href = token.attrGet('href') ?? '';
-                    const nitro = /^https:\/\/github\.com\/nitrodevco\/nitro-next\/blob\/pixi-render\/(docs\/[^#]+\.md)(#.*)?$/.exec(href);
+                    const nitro = /^https:\/\/github\.com\/nitrodevco\/nitro-next\/blob\/main\/(docs\/[^#]+\.md)(#.*)?$/.exec(href);
                     const nitroPage = nitro && sitePage(docs, 'nitro', nitro[1]);
                     if (nitroPage) {
                         token.attrSet('href', relativeTo(nitroPage) + (nitro[2] ?? ''));

@@ -1,7 +1,7 @@
 // Copies nitro-next's docs/ into docs/client/ (git-ignored), so the site has the client's guides
 // while they stay in the client's repository, beside the client code they describe.
 //
-//   node scripts/client-docs.mjs                     clones nitro-next's pixi-render branch (docs/ only)
+//   node scripts/client-docs.mjs                     clones nitro-next's main branch (docs/ only)
 //   NITRO_NEXT_DOCS=../nitro-next/docs node ...      uses a checkout you already have
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const target = resolve(here, '../../docs/client');
 const repo = 'https://github.com/nitrodevco/nitro-next';
-const branch = 'pixi-render';
+const branch = 'main';
 
 function clone() {
     const dir = resolve(here, '../node_modules/.nitro-next');

@@ -39,7 +39,7 @@ The module talks to the plugin's server half through [named messages](plugin-mes
 words are the hotel's texts; its pictures are the plugin's `wwwroot/src/` files. This page is the
 server's side: how a module is built, registered, served and announced. What a module can do in the
 client (`api.windows`, `api.toolbar`, `api.links`, `api.events`, `api.state`...) is in
-[Client Modules (Client Side)](https://github.com/nitrodevco/nitro-next/blob/pixi-render/docs/client-modules.md).
+[Client Modules (Client Side)](https://github.com/nitrodevco/nitro-next/blob/main/docs/client-modules.md).
 
 A plugin can bring code that runs in the client: a **client module**, a JavaScript ES module the
 client loads and runs beside its own. The plugin brings its TypeScript source and the server builds
@@ -134,7 +134,7 @@ What a module may import:
 | `react`, `react/jsx-runtime`, `zustand` | the client's own, read as the module runs (the SDK's preset does the same) |
 
 The copy is never edited by hand: `node scripts/client-module-sdk.mjs <nitro-next folder>` compares it
-with nitro-next (`--ref origin/pixi-render` for a branch rather than the checkout), and `--write` takes
+with nitro-next (`--ref origin/main` for a branch rather than the checkout), and `--write` takes
 nitro-next's files and records their hashes and commit in `Turbo.Plugins/ClientBuild/sdk-pins.json`,
 which a test checks the copy against.
 
