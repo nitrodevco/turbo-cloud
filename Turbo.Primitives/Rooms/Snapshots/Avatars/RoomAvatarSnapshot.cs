@@ -50,7 +50,10 @@ public record RoomAvatarSnapshot
     [Id(13)]
     public required AvatarDanceType DanceType { get; init; }
 
-    /// <summary>Also replayed on room entry, as an effect update. Zero is no effect.</summary>
+    /// <summary>
+    /// The effect the room is shown (<c>IRoomAvatar.ShownEffectId</c>), also replayed on room
+    /// entry, as an effect update. Zero is no effect.
+    /// </summary>
     [Id(14)]
     public required int EffectId { get; init; }
 

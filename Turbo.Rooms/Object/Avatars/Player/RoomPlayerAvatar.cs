@@ -135,7 +135,7 @@ public sealed class RoomPlayerAvatar
             Status = BuildStatusString(),
             Gender = Gender,
             DanceType = DanceType,
-            EffectId = EffectId,
+            EffectId = ShownEffectId,
             IsIdle = IsIdle,
             GroupId = GuildId,
             GroupStatus = GuildStatus,

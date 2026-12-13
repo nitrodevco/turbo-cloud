@@ -84,6 +84,9 @@ public sealed class WiredOfficialVariableOrderTests
                 "@is_frozen",
                 "@is_muted",
                 "@is_trading",
+                // Newer than the 2026-10-08 list: after @is_trading, in this order.
+                "@is_camera_controlled",
+                "@wired_effect",
                 "@favourite_group_id",
                 "@dance",
                 "@sign",

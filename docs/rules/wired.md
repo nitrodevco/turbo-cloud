@@ -131,6 +131,21 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
 - **A variable that can be created is held or not, the built-in ones too.** `@handitem` is
   "can create/delete" and not "always available" in the client, so an empty hand holds no
   `@handitem`; it answered 0 and was held by everyone.
+- **A variable that is not "always available" is not held while it is empty.** The flag is the
+  whole rule: with `WiredVariableFlags.AlwaysAvailable` every target holds the variable and an
+  empty one reads its default (`@wired_effect` is 0); without it a target with nothing behind
+  the variable answers false from `TryGetValueForAvatar` / `TryGetValueForItem`. `@effect` and
+  `@dance` answered 0, `@sign` -1 and `@room_entry.teleport_id` 0, so the menu listed all four
+  on every user. `UserValueVariable` / `FurnitureValueVariable` are for a variable that cannot
+  be empty on what it binds to (an id, a position), whatever its flag.
+- **`@wired_effect` is a layer over the worn effect, not the worn effect.** Writing it sets
+  `IRoomAvatar.WiredEffectId` through `RoomAvatarModule.SetAvatarWiredEffectAsync`; the room
+  is shown `ShownEffectId` (the wired one while there is one, else `EffectId`), and 0 uncovers
+  what was worn. It lives on the avatar only, so nothing saves it and a leaver takes it along.
+  Everything that asks what an avatar *wears* (a game team, a freeze, the costume hopper,
+  `@effect`) keeps reading `EffectId`. The ids of `@wired_effect` and `@is_camera_controlled`
+  in `HabboVariableIds` are the next free ones, not recorded from Habbo; nothing controls a
+  camera yet, so nobody holds the second.
 - **A permanent variable's store is written once per execution.** The store is one extra data
   section, serialized whole; `RoomWiredSystem.StorageChanged` holds the write until the
   execution that changed it ends, and makes it at once outside one. A box that writes its

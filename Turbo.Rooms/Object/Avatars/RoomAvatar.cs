@@ -43,6 +43,8 @@ public abstract class RoomAvatar<TSelf, TLogic, TContext>
     public int HandItemId { get; private set; } = 0;
     public AvatarDanceType DanceType { get; private set; } = AvatarDanceType.None;
     public int EffectId { get; private set; } = 0;
+    public int WiredEffectId { get; private set; } = 0;
+    public int ShownEffectId => WiredEffectId != 0 ? WiredEffectId : EffectId;
     public long LastActiveAtMs { get; private set; } = 0;
     public bool IsIdle { get; private set; } = false;
     public AvatarExpressionType Expression { get; private set; } = AvatarExpressionType.None;
@@ -207,6 +209,18 @@ public abstract class RoomAvatar<TSelf, TLogic, TContext>
             return false;
 
         EffectId = effectId;
+
+        DropCachedSnapshot();
+
+        return true;
+    }
+
+    public bool SetWiredEffect(int effectId = 0)
+    {
+        if (effectId < 0 || WiredEffectId == effectId)
+            return false;
+
+        WiredEffectId = effectId;
 
         DropCachedSnapshot();
 

@@ -60,6 +60,10 @@ public static class HabboVariableIds
         [(WiredVariableTargetType.User, "@is_muted")] = WiredVariableId.BuiltIn(243),
         [(WiredVariableTargetType.User, "@is_trading")] = WiredVariableId.BuiltIn(244),
         [(WiredVariableTargetType.User, "@habbicon")] = WiredVariableId.BuiltIn(245),
+        // Newer than the recording, so these two ids are not Habbo's: they are the next free
+        // ones, which lists both after @is_trading and before @favourite_group_id.
+        [(WiredVariableTargetType.User, "@is_camera_controlled")] = WiredVariableId.BuiltIn(246),
+        [(WiredVariableTargetType.User, "@wired_effect")] = WiredVariableId.BuiltIn(247),
         [(WiredVariableTargetType.User, "@favourite_group_id")] = WiredVariableId.BuiltIn(250),
         [(WiredVariableTargetType.User, "@dance")] = WiredVariableId.BuiltIn(260),
         [(WiredVariableTargetType.User, "@sign")] = WiredVariableId.BuiltIn(261),

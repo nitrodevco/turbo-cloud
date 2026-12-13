@@ -7,11 +7,12 @@ namespace Turbo.Rooms.Wired.Variables.User;
 
 /// <summary>
 /// The furni in this room the player arrived in, when one sent them: the far half of the
-/// teleporter pair they stepped into, or the hopper they hopped out of. Zero for every other
-/// way in, so a stack can tell which door someone used.
+/// teleporter pair they stepped into, or the hopper they hopped out of. It is not "always
+/// available", so a player who came in any other way does not hold it, which is how a stack
+/// tells which door someone used.
 /// </summary>
 public sealed class UserRoomEntryTeleportIdVariable(RoomGrain roomGrain)
-    : UserValueVariable<IRoomPlayer>(roomGrain)
+    : UserVariable<IRoomPlayer>(roomGrain)
 {
     protected override string VariableName => "@room_entry.teleport_id";
 
@@ -22,6 +23,10 @@ public sealed class UserRoomEntryTeleportIdVariable(RoomGrain roomGrain)
 
     protected override WiredVariableFlags Flags => WiredVariableFlags.HasValue;
 
-    protected override WiredVariableValue GetValueForAvatar(IRoomPlayer avatar) =>
-        WiredVariableValue.Parse(avatar.RoomEntry.TeleportId);
+    protected override bool TryGetValueForAvatar(IRoomPlayer avatar, out WiredVariableValue value)
+    {
+        value = WiredVariableValue.Parse(avatar.RoomEntry.TeleportId);
+
+        return avatar.RoomEntry.TeleportId != 0;
+    }
 }

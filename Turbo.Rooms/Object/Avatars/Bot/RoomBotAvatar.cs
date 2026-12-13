@@ -158,7 +158,7 @@ public sealed class RoomBotAvatar : RoomAvatar<IRoomBot, IRoomBotLogic, IRoomBot
             JumpPower = JumpPower,
             Status = BuildStatusString(),
             DanceType = DanceType,
-            EffectId = EffectId,
+            EffectId = ShownEffectId,
             IsIdle = IsIdle,
             Gender = Gender,
             OwnerId = OwnerId,

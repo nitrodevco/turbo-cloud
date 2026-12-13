@@ -29,6 +29,13 @@ public sealed class WiredHabboVariableDefinitionTests
     // Variables Habbo has that are not built yet.
     private static readonly HashSet<string> NotBuiltYet = [];
 
+    // Variables Habbo added after the recording (WiredUserVariableHeldWhenSetTests has their flags).
+    private static readonly HashSet<string> NewerThanTheRecording =
+    [
+        "@is_camera_controlled",
+        "@wired_effect",
+    ];
+
     private readonly WiredRoom _room = new(8, 8);
 
     [Fact]
@@ -75,7 +82,10 @@ public sealed class WiredHabboVariableDefinitionTests
                 .BeEquivalentTo(habbo.Labels, "{0} labels", habbo.Name);
         }
 
-        ours.Keys.Where(x => !official.Any(o => ((WiredVariableTargetType)o.Target, o.Name) == x))
+        ours.Keys.Where(x =>
+                !NewerThanTheRecording.Contains(x.VariableName)
+                && !official.Any(o => ((WiredVariableTargetType)o.Target, o.Name) == x)
+            )
             .Should()
             .BeEmpty("every built-in variable is one Habbo has, under Habbo's name");
     }

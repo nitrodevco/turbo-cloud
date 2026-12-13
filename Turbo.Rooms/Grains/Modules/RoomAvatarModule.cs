@@ -1152,15 +1152,7 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
             return Task.FromResult(false);
 
         if (effectId > 0)
-            effectId = _roomGrain._policies.DecideAvatarEffect(
-                new AvatarEffectRequest(
-                    _roomGrain.RoomId,
-                    avatar.ObjectId,
-                    avatar.AvatarType,
-                    (avatar as IRoomPlayer)?.PlayerId,
-                    effectId
-                )
-            );
+            effectId = DecideEffect(avatar, effectId);
 
         if (!avatar.SetEffect(effectId))
             return Task.FromResult(false);
@@ -1171,7 +1163,44 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
     }
 
     /// <summary>
-    /// The effect the avatar wears, to everyone in the room: one packet for all, unless an avatar
+    /// Puts a wired effect over the avatar (<c>@wired_effect</c>), or takes it off with 0, and
+    /// tells the room. It covers what the avatar wears and is kept nowhere but on the avatar, so
+    /// taking it off shows the worn effect again. The avatar effect policies have their say as
+    /// they do for a worn one.
+    /// </summary>
+    public Task<bool> SetAvatarWiredEffectAsync(
+        RoomObjectId objectId,
+        int effectId,
+        CancellationToken ct
+    )
+    {
+        if (objectId <= 0 || !TryGetAvatar(objectId, out var avatar))
+            return Task.FromResult(false);
+
+        if (effectId > 0)
+            effectId = DecideEffect(avatar, effectId);
+
+        if (!avatar.SetWiredEffect(effectId))
+            return Task.FromResult(false);
+
+        SendEffectToRoom(avatar);
+
+        return Task.FromResult(true);
+    }
+
+    private int DecideEffect(IRoomAvatar avatar, int effectId) =>
+        _roomGrain._policies.DecideAvatarEffect(
+            new AvatarEffectRequest(
+                _roomGrain.RoomId,
+                avatar.ObjectId,
+                avatar.AvatarType,
+                (avatar as IRoomPlayer)?.PlayerId,
+                effectId
+            )
+        );
+
+    /// <summary>
+    /// The effect the avatar shows (<see cref="IRoomAvatar.ShownEffectId"/>), to everyone in the room: one packet for all, unless an avatar
     /// effect policy shows some players another, who are sent their own.
     /// </summary>
     internal void SendEffectToRoom(IRoomAvatar avatar)
@@ -1179,7 +1208,7 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
         var composer = new AvatarEffectMessageComposer
         {
             ObjectId = avatar.ObjectId,
-            EffectId = avatar.EffectId,
+            EffectId = avatar.ShownEffectId,
             DelayMilliseconds = 0,
         };
 
@@ -1199,10 +1228,10 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
                 avatar.ObjectId,
                 avatar.AvatarType,
                 (avatar as IRoomPlayer)?.PlayerId,
-                avatar.EffectId
+                avatar.ShownEffectId
             );
 
-            if (shown != avatar.EffectId)
+            if (shown != avatar.ShownEffectId)
                 (own ??= []).Add((viewer.PlayerId, shown));
         }
 

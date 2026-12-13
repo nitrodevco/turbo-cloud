@@ -72,6 +72,16 @@ public interface IRoomAvatar : IRoomObject
     /// </summary>
     public int EffectId { get; }
 
+    /// <summary>
+    /// The effect wired put over the avatar through <c>@wired_effect</c>, 0 for none. It is kept
+    /// on the avatar only, so it is gone when the avatar leaves, and it covers
+    /// <see cref="EffectId"/> without replacing it: taking it off shows the worn effect again.
+    /// </summary>
+    public int WiredEffectId { get; }
+
+    /// <summary>The effect the room is shown: the wired one while there is one, else the worn one.</summary>
+    public int ShownEffectId { get; }
+
     /// <summary>Milliseconds (room clock) of the avatar's last deliberate action.</summary>
     public long LastActiveAtMs { get; }
     public bool IsIdle { get; }
@@ -119,6 +129,9 @@ public interface IRoomAvatar : IRoomObject
 
     /// <summary>Puts an effect on the avatar, 0 to take it off. False when it changes nothing.</summary>
     public bool SetEffect(int effectId = 0);
+
+    /// <summary>Puts a wired effect over the avatar, 0 to take it off. False when it changes nothing.</summary>
+    public bool SetWiredEffect(int effectId = 0);
     public void Touch(long nowMs);
     public void SetIdle(bool isIdle);
     public void SetExpression(AvatarExpressionType expression, long atMs);

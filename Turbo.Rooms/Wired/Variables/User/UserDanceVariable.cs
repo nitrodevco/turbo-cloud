@@ -9,9 +9,11 @@ using Turbo.Rooms.Grains;
 
 namespace Turbo.Rooms.Wired.Variables.User;
 
-/// <summary>The dance the avatar is doing, by the client's own numbering. Zero is standing still.</summary>
-public sealed class UserDanceVariable(RoomGrain roomGrain)
-    : UserValueVariable<IRoomAvatar>(roomGrain)
+/// <summary>
+/// The dance the avatar is doing, by the client's own numbering. It is not "always available",
+/// so an avatar standing still does not hold it.
+/// </summary>
+public sealed class UserDanceVariable(RoomGrain roomGrain) : UserVariable<IRoomAvatar>(roomGrain)
 {
     protected override string VariableName => "@dance";
 
@@ -31,6 +33,10 @@ public sealed class UserDanceVariable(RoomGrain roomGrain)
     protected override Dictionary<WiredVariableValue, string> GetTextConnectors() =>
         WiredTextConnectors.ForIds(Texts, WiredTextConnectors.DANCE_KEY, TextIds);
 
-    protected override WiredVariableValue GetValueForAvatar(IRoomAvatar avatar) =>
-        WiredVariableValue.Parse((int)avatar.DanceType);
+    protected override bool TryGetValueForAvatar(IRoomAvatar avatar, out WiredVariableValue value)
+    {
+        value = WiredVariableValue.Parse((int)avatar.DanceType);
+
+        return avatar.DanceType != AvatarDanceType.None;
+    }
 }

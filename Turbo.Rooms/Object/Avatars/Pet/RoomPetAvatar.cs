@@ -248,7 +248,7 @@ public sealed class RoomPetAvatar : RoomAvatar<IRoomPet, IRoomPetLogic, IRoomPet
             JumpPower = JumpPower,
             Status = BuildStatusString(),
             DanceType = DanceType,
-            EffectId = EffectId,
+            EffectId = ShownEffectId,
             IsIdle = IsIdle,
             SubType = PetFigure.TypeId,
             OwnerId = OwnerId,
