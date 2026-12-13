@@ -84,30 +84,27 @@
     database. Skipped with -p:TurboSkipApiDocs=true, and when building for another runtime than
     the one that is building, which cannot run what it built.
   -->
-  <PropertyGroup>
-    <TurboApiDocsFile>$(OutDir)api-docs.json</TurboApiDocsFile>
-  </PropertyGroup>
   <Target
     Name="TurboApiDocs"
     AfterTargets="Build"
     Condition="'$(TurboSkipApiDocs)' != 'true' And ('$(RuntimeIdentifier)' == '' Or '$(RuntimeIdentifier)' == '$(NETCoreSdkRuntimeIdentifier)')"
     Inputs="@(IntermediateAssembly);@(ReferencePath)"
-    Outputs="$(TurboApiDocsFile)"
+    Outputs="$(TargetDir)api-docs.json"
   >
     <Exec
-      Command="dotnet &quot;$(TargetPath)&quot; api-docs --out &quot;$(TurboApiDocsFile)&quot;"
-      WorkingDirectory="$(OutDir)"
+      Command="dotnet &quot;$(TargetPath)&quot; api-docs --out &quot;$(TargetDir)api-docs.json&quot;"
+      WorkingDirectory="$(TargetDir)"
       StandardOutputImportance="low"
     />
     <!-- The command leaves an unchanged document alone; the stamp says it was checked. -->
-    <Touch Files="$(TurboApiDocsFile)" />
+    <Touch Files="$(TargetDir)api-docs.json" />
   </Target>
   <Target
     Name="TurboPublishApiDocs"
     AfterTargets="Publish"
-    Condition="Exists('$(TurboApiDocsFile)')"
+    Condition="Exists('$(TargetDir)api-docs.json')"
   >
-    <Copy SourceFiles="$(TurboApiDocsFile)" DestinationFolder="$(PublishDir)" />
+    <Copy SourceFiles="$(TargetDir)api-docs.json" DestinationFolder="$(PublishDir)" />
   </Target>
   <!-- plugin-sdk/: what the server compiles plugins with (docs/plugin-loading.md). -->
   <Import Project="..\Turbo.Plugins\Sdk\PluginSdk.targets" />
