@@ -111,6 +111,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Guilds.Grains.IGuildDirectoryGra
   EC544848: GetEditorDataAsync(System.Threading.CancellationToken) -> Task<Turbo.Primitives.Guilds.Snapshots.GuildEditorDataSnapshot>
   DD734DB6: GetGuildBaseRoomIdsAsync(System.Threading.CancellationToken) -> Task<System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Rooms.RoomId>>
   60613D72: GetGuildOfRoomAsync(Turbo.Primitives.Rooms.RoomId, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Guilds.Snapshots.GuildSummarySnapshot?>
+  E6E37E21: GetGuildsOfRoomsAsync(System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Rooms.RoomId>, System.Threading.CancellationToken) -> Task<System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Guilds.Snapshots.GuildSummarySnapshot>>
   45B8D0A6: GetOwnedCountAsync(Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task<int>
   7FCEBBC9: GetSummariesAsync(System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Guilds.GuildId>, System.Threading.CancellationToken) -> Task<System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Guilds.Snapshots.GuildSummarySnapshot>>
   9B3B748A: GetSummaryAsync(Turbo.Primitives.Guilds.GuildId, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Guilds.Snapshots.GuildSummarySnapshot?>

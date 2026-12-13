@@ -37,6 +37,16 @@ public interface IGuildDirectoryGrain : IGrainWithStringKey
     public Task<GuildSummarySnapshot?> GetGuildOfRoomAsync(RoomId roomId, CancellationToken ct);
 
     /// <summary>
+    /// The groups whose homerooms are among these rooms, each naming its room; a room that is
+    /// nobody's homeroom is left out. The navigator asks it for a whole page of rooms that are
+    /// not loaded, so it answers from memory like the single form.
+    /// </summary>
+    public Task<ImmutableArray<GuildSummarySnapshot>> GetGuildsOfRoomsAsync(
+        ImmutableArray<RoomId> roomIds,
+        CancellationToken ct
+    );
+
+    /// <summary>
     /// The homerooms of the hotel's groups, largest group first: the navigator's guild base
     /// search. How many come back is the module's config, not the caller's to choose.
     /// </summary>

@@ -10,6 +10,7 @@ using Microsoft.Extensions.Options;
 using Orleans;
 using Turbo.Navigator.Configuration;
 using Turbo.Players.Configuration;
+using Turbo.Primitives.Guilds.Snapshots;
 using Turbo.Primitives.Moderation;
 using Turbo.Primitives.Navigator;
 using Turbo.Primitives.Navigator.Enums;
@@ -68,6 +69,18 @@ public sealed class NavigatorService(
         await _navigatorProvider.GetTopLevelContextsAsync().ConfigureAwait(false);
 
     public async Task<ImmutableArray<NavigatorSearchResultBlockSnapshot>> SearchAsync(
+        PlayerId playerId,
+        string searchCode,
+        string filter,
+        CancellationToken ct
+    ) =>
+        await WithGuildsAsync(
+                await SearchBlocksAsync(playerId, searchCode, filter, ct).ConfigureAwait(false),
+                ct
+            )
+            .ConfigureAwait(false);
+
+    private async Task<ImmutableArray<NavigatorSearchResultBlockSnapshot>> SearchBlocksAsync(
         PlayerId playerId,
         string searchCode,
         string filter,
@@ -271,7 +284,8 @@ public sealed class NavigatorService(
             _ => [],
         };
 
-        return [.. rooms.Select(x => ToSearchResult(x, query))];
+        return await WithGuildsAsync([.. rooms.Select(x => ToSearchResult(x, query))], ct)
+            .ConfigureAwait(false);
 
         async Task<List<RoomInfoSnapshot>> GetLegacySectionAsync(string code) =>
             await GetSectionRoomsAsync(query, code, limit, ct).ConfigureAwait(false) ?? [];
@@ -406,7 +420,8 @@ public sealed class NavigatorService(
             )
             .ConfigureAwait(false);
 
-        return [.. (rooms ?? []).Select(x => ToSearchResult(x, query))];
+        return await WithGuildsAsync([.. (rooms ?? []).Select(x => ToSearchResult(x, query))], ct)
+            .ConfigureAwait(false);
     }
 
     public async Task<(bool CanCreate, int RoomLimit)> CanCreateRoomAsync(
@@ -1755,6 +1770,86 @@ public sealed class NavigatorService(
         RoomInfoSnapshot room,
         SearchQuery query
     ) => new(room) { Population = PopulationOf(room, query) };
+
+    private async Task<ImmutableArray<NavigatorSearchResultBlockSnapshot>> WithGuildsAsync(
+        ImmutableArray<NavigatorSearchResultBlockSnapshot> blocks,
+        CancellationToken ct
+    )
+    {
+        var guilds = await GetGuildsByRoomIdAsync(blocks.SelectMany(x => x.Results), ct)
+            .ConfigureAwait(false);
+
+        return guilds.Count == 0
+            ? blocks
+            : [.. blocks.Select(x => x with { Results = WithGuilds(x.Results, guilds) })];
+    }
+
+    private async Task<ImmutableArray<NavigatorSearchResultSnapshot>> WithGuildsAsync(
+        ImmutableArray<NavigatorSearchResultSnapshot> rooms,
+        CancellationToken ct
+    )
+    {
+        var guilds = await GetGuildsByRoomIdAsync(rooms, ct).ConfigureAwait(false);
+
+        return guilds.Count == 0 ? rooms : WithGuilds(rooms, guilds);
+    }
+
+    private static ImmutableArray<NavigatorSearchResultSnapshot> WithGuilds(
+        ImmutableArray<NavigatorSearchResultSnapshot> rooms,
+        Dictionary<RoomId, GuildSummarySnapshot> guilds
+    ) =>
+        [
+            .. rooms.Select(x =>
+                x.Guild is null && guilds.TryGetValue(x.RoomId, out var guild)
+                    ? x with
+                    {
+                        Guild = guild,
+                    }
+                    : x
+            ),
+        ];
+
+    /// <summary>
+    /// The groups of the results that name none, asked of the guild directory once for the whole
+    /// answer. A loaded room carries its group, which the room grain resolved; a room that is not
+    /// loaded comes from its row, and the row does not hold the group (the group holds the room),
+    /// so its card had no badge until somebody walked in. It is resolved on the way out rather
+    /// than in the provider because the provider caches rows, and a group made or deleted since
+    /// would not evict them. A directory that cannot answer costs the badges, not the search.
+    /// </summary>
+    private async Task<Dictionary<RoomId, GuildSummarySnapshot>> GetGuildsByRoomIdAsync(
+        IEnumerable<NavigatorSearchResultSnapshot> rooms,
+        CancellationToken ct
+    )
+    {
+        ImmutableArray<RoomId> roomIds =
+        [
+            .. rooms.Where(x => x.Guild is null).Select(x => x.RoomId).Distinct(),
+        ];
+
+        if (roomIds.Length == 0)
+            return [];
+
+        try
+        {
+            var guilds = await _grainFactory
+                .GetGuildDirectoryGrain()
+                .GetGuildsOfRoomsAsync(roomIds, ct)
+                .ConfigureAwait(false);
+
+            return guilds.ToDictionary(x => x.RoomId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(
+                ex,
+                "Could not resolve the groups of {RoomCount} navigator rooms; listing them without badges",
+                roomIds.Length
+            );
+
+            return [];
+        }
+    }
 
     private static (NavigatorSearchFilterType Type, string Value) ParseFilter(string filter)
     {

@@ -342,6 +342,15 @@ finishing a change, check it against this list; each line is a mistake that was 
   room advertising the old name indefinitely. When a cache holds a record rather than a single
   value, enumerate what the record contains and check every writer of each field, not the field
   that prompted the change.
+
+- **A field the live copy fills in is filled in for the copy that is not live too.** A listing has
+  two sources: the room grain's snapshot while the room is loaded, and the room row otherwise.
+  `RoomInfoSnapshot.Guild` is not on the row (the group holds the room), so only the room grain
+  set it, and a group's homeroom showed its badge in the navigator only once somebody had walked
+  in. `NavigatorService` now asks the guild directory for the groups of a whole answer on the way
+  out (`IGuildDirectoryGrain.GetGuildsOfRoomsAsync`, one call), not in the provider, whose cached
+  rows a new or deleted group would not evict. When a snapshot field does not come from the row,
+  check what the reader sees for a room, player or item that no grain has loaded.
 - **The unused-using sweep, and why it has to be a sweep.** Nothing in either gate sees an unused
   `using`: IDE0005 needs a documentation file and the repository sets no severity for it, so
   `csharpier`, `dotnet format` and the build are all silent. The recipe is above; run it over the

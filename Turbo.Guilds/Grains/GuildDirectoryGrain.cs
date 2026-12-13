@@ -105,11 +105,20 @@ internal sealed class GuildDirectoryGrain : Grain, IGuildDirectoryGrain
         Task.FromResult(_state.SummaryByGuildId.GetValueOrDefault(guildId.Value));
 
     public Task<GuildSummarySnapshot?> GetGuildOfRoomAsync(RoomId roomId, CancellationToken ct) =>
+        Task.FromResult(GuildOfRoom(roomId));
+
+    public Task<ImmutableArray<GuildSummarySnapshot>> GetGuildsOfRoomsAsync(
+        ImmutableArray<RoomId> roomIds,
+        CancellationToken ct
+    ) =>
         Task.FromResult(
-            _state.GuildIdByRoomId.TryGetValue(roomId.Value, out var guildId)
-                ? _state.SummaryByGuildId.GetValueOrDefault(guildId)
-                : null
+            roomIds.Select(GuildOfRoom).OfType<GuildSummarySnapshot>().ToImmutableArray()
         );
+
+    private GuildSummarySnapshot? GuildOfRoom(RoomId roomId) =>
+        _state.GuildIdByRoomId.TryGetValue(roomId.Value, out var guildId)
+            ? _state.SummaryByGuildId.GetValueOrDefault(guildId)
+            : null;
 
     /// <summary>
     /// Ordered by member count, which the timer refreshes rather than the joins themselves. A
