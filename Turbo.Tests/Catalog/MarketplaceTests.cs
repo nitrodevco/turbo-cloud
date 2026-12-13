@@ -16,6 +16,7 @@ using Turbo.Players.Configuration;
 using Turbo.Players.Trading;
 using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Catalog.Marketplace;
+using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Furniture.Snapshots.StuffData;
 using Turbo.Primitives.Inventory.Factories;
@@ -1025,6 +1026,64 @@ public sealed partial class MarketplaceTests : IDisposable
         stats.SuggestedPrice.Should().Be(22);
         stats.FurniCategoryId.Should().Be(1);
         stats.FurniTypeId.Should().Be(CHAIR);
+    }
+
+    [Fact]
+    public async Task Public_stats_name_a_furni_by_class_name_with_todays_sales_beside_the_history()
+    {
+        foreach (var (price, daysAgo) in new[] { (10, 3), (20, 3), (30, 1), (40, 0) })
+        {
+            var id = Give(SELLER, CHAIR);
+
+            await _marketplace.MakeOfferAsync(SELLER, price, [-id], Ct);
+            var offerId = (await _marketplace.GetOwnOffersAsync(SELLER, 1, Ct)).Offers.Max(x =>
+                x.OfferId
+            );
+
+            _time.Set(NOW.AddDays(-daysAgo));
+            await _marketplace.BuyOfferAsync(BUYER, offerId, Ct);
+            _time.Set(NOW);
+        }
+
+        await _marketplace.MakeOfferAsync(SELLER, 25, [-Give(SELLER, CHAIR)], Ct);
+        await _marketplace.MakeOfferAsync(SELLER, 22, [-Give(SELLER, CHAIR)], Ct);
+
+        // A row is listed when the database says it was made; all six, two days ago.
+        await using (var db = await _catalog.Db.CreateDbContextAsync(Ct))
+            await db.MarketplaceOffers.ExecuteUpdateAsync(
+                x => x.SetProperty(offer => offer.CreatedAt, NOW.AddDays(-2)),
+                Ct
+            );
+
+        var stats = await _marketplace.GetPublicStatsAsync(
+            ProductType.Floor,
+            ["no_such_furni", "chair", "chair"],
+            Ct
+        );
+
+        // A name that is no furni is left out, and one asked twice answers once.
+        var chair = stats.Should().ContainSingle().Subject;
+
+        chair.Item.Should().Be("chair");
+        chair.StatsDate.Should().Be(NOW.Date);
+        chair
+            .History.Select(x =>
+                (x.DayOffset, x.AveragePrice, x.SoldItems, x.CreditSum, x.OpenOffers)
+            )
+            .Should()
+            .Equal((-3, 15, 2, 30, 0), (-2, 0, 0, 0, 6), (-1, 30, 1, 30, 0));
+        chair.SoldItemCount.Should().Be(1);
+        chair.CreditSum.Should().Be(40);
+        chair.AveragePrice.Should().Be(25);
+        chair.TotalOpenOffers.Should().Be(0);
+        chair.CurrentOpenOffers.Should().Be(2);
+        chair.CurrentPrice.Should().Be(22);
+        chair.HistoryLimitInDays.Should().Be(30);
+
+        // A floor furni is no wall furni.
+        (await _marketplace.GetPublicStatsAsync(ProductType.Wall, ["chair"], Ct))
+            .Should()
+            .BeEmpty();
     }
 
     [Fact]

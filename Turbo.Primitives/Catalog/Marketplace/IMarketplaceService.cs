@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Catalog.Enums;
+using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Players;
 
 namespace Turbo.Primitives.Catalog.Marketplace;
@@ -38,6 +39,17 @@ public interface IMarketplaceService
         int category,
         int furniTypeId,
         string? extraData,
+        CancellationToken ct
+    );
+
+    /// <summary>
+    /// The public Web API's figures for furni named by class name, in the order asked, all read
+    /// at once. A name that is no furni of <paramref name="productType"/> (floor or wall) is left
+    /// out, as Habbo leaves it out; a closed marketplace has none.
+    /// </summary>
+    public Task<ImmutableArray<MarketplacePublicStatsSnapshot>> GetPublicStatsAsync(
+        ProductType productType,
+        ImmutableArray<string> itemNames,
         CancellationToken ct
     );
 

@@ -21,7 +21,8 @@ namespace Turbo.Web.Api;
 /// The public site's API, its own small web host beside the silo like the admin API, on its own
 /// address: the public domain's <c>/api</c> is sent here and reaches nothing of the panel. The site
 /// is served from the same domain, so there are no cross-origin requests to allow, but for the
-/// Wired Variables endpoints' sites (<see cref="WiredApiConfig.AllowedOrigins"/>).
+/// Wired Variables and public API endpoints' sites (<see cref="WiredApiConfig.AllowedOrigins"/>,
+/// <see cref="PublicApiConfig.AllowedOrigins"/>).
 /// </summary>
 internal sealed class WebApiServer(
     IServiceProvider services,
@@ -83,7 +84,16 @@ internal sealed class WebApiServer(
         ActivatorUtilities.CreateInstance<DiscordEndpoints>(services).Map(api);
         ActivatorUtilities.CreateInstance<AccountEndpoints>(services).Map(api);
         ActivatorUtilities.CreateInstance<WiredVariablesEndpoints>(services).Map(api);
-        ActivatorUtilities.CreateInstance<PublicRoomsEndpoints>(services).Map(api);
+
+        var reads = ActivatorUtilities.CreateInstance<PublicApiReads>(services);
+
+        ActivatorUtilities.CreateInstance<PublicRoomsEndpoints>(services, reads).Map(api);
+        ActivatorUtilities.CreateInstance<PublicUsersEndpoints>(services, reads).Map(api);
+        ActivatorUtilities.CreateInstance<PublicGroupsEndpoints>(services, reads).Map(api);
+        ActivatorUtilities.CreateInstance<PublicAchievementsEndpoints>(services, reads).Map(api);
+        ActivatorUtilities.CreateInstance<PublicMarketplaceEndpoints>(services).Map(api);
+        ActivatorUtilities.CreateInstance<PublicListsEndpoints>(services).Map(api);
+
         ActivatorUtilities.CreateInstance<VersionEndpoints>(services).Map(api);
 
         // Plugins' routes, where the server loads plugins at all.

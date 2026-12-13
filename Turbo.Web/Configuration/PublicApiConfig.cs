@@ -3,10 +3,11 @@ using Turbo.Primitives.Settings;
 namespace Turbo.Web.Configuration;
 
 /// <summary>
-/// The public API's room endpoints (<c>Turbo:Web:PublicApi</c>): a room, and the rooms a player
-/// owns, as Habbo's OpenAPI document has them (<c>/api/public/rooms/{roomId}</c>,
-/// <c>/api/public/users/{id}/rooms</c>), so a client library written for Habbo works with this
-/// hotel's address.
+/// The public API's endpoints (<c>Turbo:Web:PublicApi</c>), the untagged ones of Habbo's OpenAPI
+/// document (<c>https://www.habbo.com/api/public/api-docs/</c>): players and their friends,
+/// groups, badges, rooms and achievements, a group and its members, a badge's owners, the
+/// marketplace's figures, the hot looks and a ping, so a client library written for Habbo works
+/// with this hotel's address.
 /// </summary>
 public sealed class PublicApiConfig
 {
@@ -26,6 +27,27 @@ public sealed class PublicApiConfig
     /// </summary>
     [UrlSetting]
     public string RoomImageUrl { get; init; } = "";
+
+    /// <summary>
+    /// The most members <c>/api/public/groups/{id}/members</c> lists: Habbo answered 1000 of a
+    /// larger group's (2026-12-13).
+    /// </summary>
+    public int GroupMembersLimit { get; init; } = 1000;
+
+    /// <summary>
+    /// The most furni one <c>/api/public/marketplace/stats/batch</c> call may name, floor and wall
+    /// together; a longer one is refused whole. Habbo's limit is not documented (inference).
+    /// </summary>
+    public int MarketplaceBatchLimit { get; init; } = 100;
+
+    /// <summary>The longest body, in bytes, a marketplace batch call may send.</summary>
+    public int MaxBodyBytes { get; init; } = 65536;
+
+    /// <summary>
+    /// What <c>/api/public/lists/hotlooks</c> names as the address its looks are drawn at (the
+    /// <c>url</c> of its <c>habbos</c> element; Habbo's: <c>/habbo-imaging/avatar/</c>).
+    /// </summary>
+    public string HotLooksImagingUrl { get; init; } = "/habbo-imaging/avatar/";
 
     /// <summary>
     /// Sites whose pages may read these endpoints from a browser (CORS): their origins

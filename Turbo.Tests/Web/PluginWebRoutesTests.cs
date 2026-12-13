@@ -1125,6 +1125,7 @@ public sealed class PluginWebRoutesTests : IAsyncDisposable
         services.AddSingleton<WebAccounts>();
         services.AddSingleton<WebSessions>();
         services.AddSingleton<PendingSignUps>();
+        WebApiHost.AddPublicApi(services, _fakes);
         services.AddSingleton<PlayerWebTokens>();
         services.AddSingleton<IPlayerWebTokens>(sp => sp.GetRequiredService<PlayerWebTokens>());
         services.AddSingleton<IPluginWebRoutes>(_routes);

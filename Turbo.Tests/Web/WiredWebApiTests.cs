@@ -3,28 +3,18 @@ using System.Net.Http;
 using System.Text;
 using System.Text.Json.Nodes;
 using FluentAssertions;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Turbo.Authentication;
-using Turbo.Database.Context;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Entities.Players;
 using Turbo.Database.Entities.Room;
-using Turbo.Players.Accounts;
 using Turbo.Primitives.Action;
-using Turbo.Primitives.Authentication;
 using Turbo.Primitives.Bots.Snapshots;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
-using Turbo.Primitives.Moderation;
 using Turbo.Primitives.Navigator.Enums;
 using Turbo.Primitives.Pets.Snapshots;
 using Turbo.Primitives.Players;
-using Turbo.Primitives.Players.Accounts;
 using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
@@ -39,10 +29,7 @@ using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables;
 using Turbo.Rooms.Providers;
 using Turbo.Tests.Support;
-using Turbo.Web.Accounts;
 using Turbo.Web.Configuration;
-using Turbo.Web.Discord;
-using Turbo.Web.Sessions;
 using Xunit;
 
 namespace Turbo.Tests.Web;
@@ -1529,48 +1516,8 @@ public sealed class WiredWebApiTests : IAsyncDisposable
             RoomModelEntity = null!,
         };
 
-    private IHostedService Build()
-    {
-        IOptions<WebConfig> config = Options.Create(_config);
-        var fakes = new Fakes();
-        var services = new ServiceCollection();
-
-        services.AddSingleton(config);
-        services.AddSingleton<TimeProvider>(_clock);
-        services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
-        services.AddSingleton<IDbContextFactory<TurboDbContext>>(_db);
-        services.AddSingleton(_room.Grains);
-        services.AddSingleton(fakes.Create<IOwnerBootstrap>());
-        services.AddSingleton(Options.Create(new Turbo.Players.Configuration.OnboardingConfig()));
-        services.AddSingleton(Options.Create(new Turbo.Players.Configuration.PlayerConfig()));
-        services.AddSingleton<IPlayerNamePolicy>(
-            new PlayerNamePolicy(Options.Create(new Turbo.Players.Configuration.PlayerConfig()))
-        );
-        services.AddSingleton<IPlayerAccountService, PlayerAccountService>();
-        services.AddSingleton<ILoginTicketService, LoginTicketService>();
-        services.AddSingleton<IPlayPolicies>(new PlayPolicies(NullLogger<PlayPolicies>.Instance));
-        services.AddSingleton(fakes.Create<ISanctionService>());
-        services.AddSingleton<IWordFilter, PassThroughWordFilter>();
-        services.AddSingleton(sp => new DiscordOAuthClient(
-            new HttpClient(),
-            config,
-            NullLogger<DiscordOAuthClient>.Instance
-        ));
-        services.AddSingleton<WebAccounts>();
-        services.AddSingleton<WebSessions>();
-        services.AddSingleton<PendingSignUps>();
-
-        var serverType = typeof(WebConfig).Assembly.GetType("Turbo.Web.Api.WebApiServer")!;
-
-        return (IHostedService)
-            Activator.CreateInstance(
-                serverType,
-                services.BuildServiceProvider(),
-                config,
-                NullLoggerFactory.Instance,
-                Activator.CreateInstance(typeof(NullLogger<>).MakeGenericType(serverType))
-            )!;
-    }
+    private IHostedService Build() =>
+        WebApiHost.Build(_config, _db, _room.Grains, _clock, new Fakes());
 
     public async ValueTask DisposeAsync()
     {

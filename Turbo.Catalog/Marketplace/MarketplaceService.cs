@@ -299,6 +299,126 @@ public sealed class MarketplaceService(
         };
     }
 
+    public async Task<ImmutableArray<MarketplacePublicStatsSnapshot>> GetPublicStatsAsync(
+        ProductType productType,
+        ImmutableArray<string> itemNames,
+        CancellationToken ct
+    )
+    {
+        if (!_config.Enabled)
+            return [];
+
+        // The name as it was asked for, by definition; a name asked twice answers once.
+        var asked = new Dictionary<int, string>();
+
+        foreach (var name in itemNames)
+        {
+            if (
+                definitions.TryGetDefinitionByName(name) is { } definition
+                && definition.ProductType == productType
+            )
+                asked.TryAdd(definition.Id, name);
+        }
+
+        if (asked.Count == 0)
+            return [];
+
+        var now = Now();
+        var today = Today(now);
+        var since = today.AddDays(-HISTORY_DAYS);
+        var ids = asked.Keys.ToList();
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        // Every public offer of these furni the figures count: listed or sold within the history,
+        // or open now.
+        var offers = await dbCtx
+            .MarketplaceOffers.AsNoTracking()
+            .Where(x =>
+                ids.Contains(x.FurnitureDefinitionEntityId)
+                && x.RecipientPlayerEntityId == null
+                && (
+                    x.CreatedAt >= since
+                    || x.SoldAt >= since
+                    || (x.State == MarketplaceOfferEntity.STATE_OPEN && x.ExpiresAt > now)
+                )
+            )
+            .Select(x => new
+            {
+                DefinitionId = x.FurnitureDefinitionEntityId,
+                x.State,
+                x.Price,
+                x.CreatedAt,
+                x.SoldAt,
+                x.ExpiresAt,
+            })
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        var byDefinition = offers.ToLookup(x => x.DefinitionId);
+        var periodStart = now.AddDays(-_config.AveragePricePeriod);
+
+        return
+        [
+            .. asked.Select(pair =>
+            {
+                var rows = byDefinition[pair.Key].ToList();
+                var sales = rows.Where(x =>
+                        x.State == MarketplaceOfferEntity.STATE_SOLD && x.SoldAt >= since
+                    )
+                    .Select(x => new { x.Price, Day = DayOffset(x.SoldAt!.Value, today) })
+                    .ToLookup(x => x.Day, x => x.Price);
+                var listed = rows.Where(x => x.CreatedAt >= since)
+                    .ToLookup(x => DayOffset(x.CreatedAt, today));
+                var open = rows.Where(x =>
+                        x.State == MarketplaceOfferEntity.STATE_OPEN && x.ExpiresAt > now
+                    )
+                    .ToList();
+                var inPeriod = rows.Where(x =>
+                        x.State == MarketplaceOfferEntity.STATE_SOLD && x.SoldAt >= periodStart
+                    )
+                    .ToList();
+
+                return new MarketplacePublicStatsSnapshot
+                {
+                    Item = pair.Value,
+                    StatsDate = today,
+                    // Today is still trading: it is the figures beside the history, not a day
+                    // of it (Habbo's history ends at day -1, 2026-12-13).
+                    History =
+                    [
+                        .. sales
+                            .Select(x => x.Key)
+                            .Union(listed.Select(x => x.Key))
+                            .Where(day => day < 0)
+                            .Order()
+                            .Select(day => new MarketplacePublicDayStats
+                            {
+                                DayOffset = day,
+                                AveragePrice = sales[day].Any()
+                                    ? (int)Math.Round(sales[day].Average())
+                                    : 0,
+                                SoldItems = sales[day].Count(),
+                                CreditSum = sales[day].Sum(),
+                                OpenOffers = listed[day].Count(),
+                            }),
+                    ],
+                    SoldItemCount = sales[0].Count(),
+                    CreditSum = sales[0].Sum(),
+                    AveragePrice =
+                        inPeriod.Count > 0 ? (int)Math.Round(inPeriod.Average(x => x.Price)) : 0,
+                    TotalOpenOffers = listed[0].Count(),
+                    CurrentOpenOffers = open.Count,
+                    CurrentPrice = open.Count > 0 ? open.Min(x => x.Price) : 0,
+                    HistoryLimitInDays = HISTORY_DAYS,
+                };
+            }),
+        ];
+    }
+
+    /// <summary>The day a moment falls on, counted from today: 0 today, -1 yesterday.</summary>
+    private static int DayOffset(DateTime moment, DateTime today) =>
+        (int)Math.Floor((moment - today).TotalDays);
+
     public async Task<MarketplaceCanMakeOffer> CanMakeOfferAsync(
         PlayerId player,
         CancellationToken ct

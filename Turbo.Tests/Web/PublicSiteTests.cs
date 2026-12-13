@@ -126,6 +126,7 @@ public sealed class PublicSiteTests : IAsyncDisposable
         services.AddSingleton<WebAccounts>();
         services.AddSingleton<WebSessions>();
         services.AddSingleton<PendingSignUps>();
+        WebApiHost.AddPublicApi(services, _fakes);
 
         var serverType = typeof(WebConfig).Assembly.GetType("Turbo.Web.Api.WebApiServer")!;
 

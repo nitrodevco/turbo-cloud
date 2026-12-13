@@ -6,6 +6,7 @@
 - [Setting it up in production (Ploi)](#setting-it-up-in-production-ploi)
 - [Accounts in the admin panel](#accounts-in-the-admin-panel)
 - [Configuration](#configuration)
+- [The public API](#the-public-api)
 - [Things to know](#things-to-know)
 
 ## Introduction
@@ -162,8 +163,46 @@ All settings live under `Turbo:Web`.
 | `SignInAttemptsPerMinute` | `20` | | Sign-in and sign-up requests per address per minute. |
 | `PluginRoutes:*` | | | Plugins' player-facing routes at `/api/plugins/<key>/...` on this API, their limits and the token clients get for them: `docs/plugin-web-routes.md` §4. |
 | `ShowVersion` | `true` | | Whether `/api/version` answers `{"version":"1.0.0","commit":"<sha>"}`: the commit the server was built from, so a deploy can be checked from outside. Off, there is no such endpoint. |
+| `PublicApi:Enabled` | `true` | | Whether the public API's endpoints answer: see [The public API](#the-public-api). |
+| `PublicApi:RoomThumbnailUrl`, `PublicApi:RoomImageUrl` | empty | | A room's thumbnail and full-size picture, with `{roomId}`. Empty leaves `thumbnailUrl` / `imageUrl` out. |
+| `PublicApi:GroupMembersLimit` | `1000` | | The most members `groups/{id}/members` lists. |
+| `PublicApi:MarketplaceBatchLimit` | `100` | | The most furni one `marketplace/stats/batch` call may name; a longer one is refused. |
+| `PublicApi:MaxBodyBytes` | `65536` | | The longest body a marketplace batch call may send. |
+| `PublicApi:HotLooksImagingUrl` | `/habbo-imaging/avatar/` | | The `url` the hot looks list names for drawing its looks. |
+| `PublicApi:AllowedOrigins` | `*` | | Sites whose pages may read the public API from a browser. |
 | `Discord:ClientId` | empty | `TURBO_DISCORD_CLIENT_ID` | The Discord application's client id. |
 | `Discord:ClientSecret` | empty | `TURBO_DISCORD_CLIENT_SECRET` | Its secret. Without both, the site says Discord sign-in isn't available. |
+
+## The public API
+
+The API answers the routes of [Habbo's public Web API](https://www.habbo.com/api/public/api-docs/)
+under `/api/public`, in the shapes Habbo's own API answers, so a tool or library written for Habbo
+works with this hotel's address. Its *origins* routes are not served.
+
+| Route | Answers |
+| --- | --- |
+| `GET users?name=`, `GET users/{id}` | A player. A hidden profile answers only its id, name, look and motto. |
+| `GET users/{id}/friends`, `/groups`, `/badges`, `/rooms`, `/profile` | What the player's page lists; `profile` is all of it at once. 404 for a hidden profile. |
+| `GET groups/{id}`, `GET groups/{id}/members` | A group, and its members (not those who only asked to join). |
+| `GET achievements`, `GET achievements/{id}` | Every published achievement with what its levels ask, and a player's standing in them. |
+| `GET badge/owners/{badgeCode}` | How many players have a badge, with its name and description. |
+| `POST marketplace/stats/batch` | The marketplace's figures for floor (`roomItems`) and wall (`wallItems`) furni named by class name. |
+| `GET rooms/{roomId}` | A room the navigator lists to anyone. |
+| `GET lists/hotlooks` | The avatar editor's hot looks (`Turbo:Players:HotLooks`), as XML. |
+| `GET ping` | An empty 200 while the API is up. |
+| `rooms/{roomId}/variables...`, `variables_profile...` | The Wired Variables endpoints, opened per room by a "Variable Global Add-on: Web API" and its keys. |
+
+Where this hotel differs from Habbo:
+
+- **Ids are numbers.** The hotel has no `hhus-...` unique ids: a player's, group's and room's
+  `uniqueId` or `id` is its own id as text, and that is what the routes take.
+- **No account levels.** `currentLevel` is 1 and `currentLevelCompletePercent`, `totalExperience`
+  and `starGemCount` are 0, as the game's own profile says.
+- **An achievement's `creationTime`** is its first active day when it has one, and is left out
+  otherwise: the hotel keeps no day an achievement was made on.
+- **A hot look's `hash`** is the hotel's own; how Habbo makes its hash is not documented.
+
+A JSON answer carries a weak `ETag`; sent back in `If-None-Match`, the answer is a 304.
 
 ## Things to know
 
@@ -172,6 +211,6 @@ All settings live under `Turbo:Web`.
 - **One Discord account, one player.** The site never asks for an email or password. Losing
   the Discord account means losing the way in; staff can still issue a ticket from the panel.
 - **The API answers only `/api`.** The site calls it on its own origin through nginx, the same as
-  the panel. Only the Wired Variables and public rooms endpoints answer other sites' pages
+  the panel. Only the Wired Variables and public API endpoints answer other sites' pages
   (CORS), as Habbo's do: any site by default, never with credentials; `WiredApi:AllowedOrigins`
   and `PublicApi:AllowedOrigins` narrow that to a list (empty for none).
