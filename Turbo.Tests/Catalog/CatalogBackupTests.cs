@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Text;
 using System.Text.Json.Nodes;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -24,7 +25,10 @@ namespace Turbo.Tests.Catalog;
 /// publish, a restart), and rolling back puts every page, offer, product and featured item back
 /// as it was, ids included, as one step that can be undone; what it replaced is backed up first.
 /// A rollback is refused, leaving the catalog as it is, when it would take away an offer that
-/// sells a limited series or name furniture the hotel no longer has.
+/// sells a limited series or name furniture the hotel no longer has. A file from a computer
+/// restores the catalog as a rollback does: SQL that backs its tables up (gzipped or not) or a
+/// backup's downloaded file, its rows read and none of it run; refused, saying why, when it can't
+/// be read or would leave a catalog that does not hold together.
 /// </summary>
 public sealed class CatalogBackupTests : IDisposable
 {
@@ -32,6 +36,16 @@ public sealed class CatalogBackupTests : IDisposable
 
     private readonly CatalogFixture _catalog = new();
     private readonly CatalogEditService _service;
+
+    /// <summary>The tables the catalog editor keeps.</summary>
+    private static readonly string[] CatalogTables =
+    [
+        "catalog_pages",
+        "catalog_offers",
+        "catalog_products",
+        "catalog_featured_items",
+        "catalog_page_expiries",
+    ];
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -503,5 +517,268 @@ public sealed class CatalogBackupTests : IDisposable
         (await _service.RollbackAsync(Editor, backup.Id, Ct))
             .Error.Should()
             .Be("That backup is gone.");
+        (await _service.GetBackupFileAsync(backup.Id, Ct)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ABackupsFile_IsGzippedJson_OfEveryRowItKeeps()
+    {
+        var backup = await _service.BackupAsync(Editor, "To keep", Ct);
+        var listed = (await _service.GetBackupsAsync(Ct)).Single();
+
+        var file = await _service.GetBackupFileAsync(backup.Id, Ct);
+
+        file.Should().NotBeNull();
+        file!.Id.Should().Be(backup.Id);
+        file.TakenAtUtc.Should().Be(listed.TakenAtUtc);
+
+        JsonNode document;
+
+        using (var unzip = new GZipStream(new MemoryStream(file.Data), CompressionMode.Decompress))
+            document = (await JsonNode.ParseAsync(unzip, cancellationToken: Ct))!;
+
+        int[] Ids(string table) =>
+            [.. document["tables"]![table]!.AsArray().Select(x => (int)x!["Id"]!)];
+
+        document["version"]!.GetValue<int>().Should().Be(1);
+        Ids("catalog_pages").Should().HaveCount(listed.Pages).And.Contain([ROOT, CHILD]);
+        Ids("catalog_offers").Should().HaveCount(listed.Offers).And.Contain(SOLD);
+    }
+
+    [Fact]
+    public async Task RestoringFromADatabaseBackup_PutsTheCatalogBackAsTheFileHasIt_AsAStepThatCanBeUndone()
+    {
+        var before = _catalog.Rows();
+        var file = await DumpAsync(CatalogTables);
+
+        await EditAndPublishAsync();
+
+        var edited = _catalog.Rows();
+        var restored = await _service.RestoreFromFileAsync(Editor, "hotel.sql", file, Ct);
+
+        restored.Error.Should().BeNull();
+        _catalog.Rows().Should().Be(before);
+        _service.UnpublishedChanges.Should().Be(1, "a restore goes live when published");
+        _service
+            .History.Undo.Select(x => x.Label)
+            .Should()
+            .Equal("restored the catalog from hotel.sql");
+        (await _service.GetBackupsAsync(Ct))
+            .Select(x => (x.Id, x.Name, x.Automatic))
+            .Should()
+            .Equal((restored.Id, "Before restoring hotel.sql", true));
+
+        (await _service.UndoAsync(Editor, Ct)).Error.Should().BeNull();
+        _catalog.Rows().Should().Be(edited);
+    }
+
+    [Fact]
+    public async Task RestoringFromAGzippedDatabaseBackup_OrABackupsDownloadedFile_PutsTheCatalogBack()
+    {
+        var before = _catalog.Rows();
+        var sql = await DumpAsync(CatalogTables);
+        var backup = await _service.BackupAsync(Editor, "Before", Ct);
+        var downloaded = (await _service.GetBackupFileAsync(backup.Id, Ct))!.Data;
+
+        await EditAndPublishAsync();
+
+        (await _service.RestoreFromFileAsync(Editor, "hotel.sql.gz", Gzip(sql), Ct))
+            .Error.Should()
+            .BeNull();
+        _catalog.Rows().Should().Be(before);
+
+        (await _service.UndoAsync(Editor, Ct)).Error.Should().BeNull();
+        _catalog.Rows().Should().NotBe(before);
+
+        (await _service.RestoreFromFileAsync(Editor, "catalog-backup.json.gz", downloaded, Ct))
+            .Error.Should()
+            .BeNull();
+        _catalog.Rows().Should().Be(before);
+    }
+
+    [Fact]
+    public async Task RestoringFromAFile_LeavesTheTablesItHasNothingOf_AsTheyAre()
+    {
+        var before = _catalog.Rows();
+        var file = await DumpAsync("catalog_featured_items");
+
+        await EditAndPublishAsync();
+
+        var edited = _catalog.Rows();
+
+        (await _service.RestoreFromFileAsync(Editor, "featured.sql", file, Ct))
+            .Error.Should()
+            .BeNull();
+
+        Lines(_catalog.Rows(), "featured").Should().Equal(Lines(before, "featured"));
+        Lines(_catalog.Rows(), "featured", of: false)
+            .Should()
+            .Equal(Lines(edited, "featured", of: false));
+    }
+
+    [Fact]
+    public async Task RestoringFromAFile_GivesTheColumnsItLeavesOut_WhatANewRowHas()
+    {
+        await using var db = await _catalog.Db.CreateDbContextAsync(Ct);
+        var pages = await db.CatalogPages.AsNoTracking().OrderBy(x => x.Id).ToListAsync(Ct);
+        var file = Encoding.UTF8.GetBytes(
+            "INSERT INTO `catalog_pages` (`id`, `parent_id`, `localization`) VALUES "
+                + string.Join(
+                    ",\n",
+                    pages.Select(x =>
+                        $"({x.Id}, {x.ParentEntityId?.ToString() ?? "NULL"}, '{x.Localization.Replace("'", "''")}')"
+                    )
+                )
+                + ";"
+        );
+
+        (await _service.RestoreFromFileAsync(Editor, "pages.sql", file, Ct))
+            .Error.Should()
+            .BeNull();
+
+        var restored = await db.CatalogPages.AsNoTracking().OrderBy(x => x.Id).ToListAsync(Ct);
+
+        restored
+            .Select(x => (x.Id, x.ParentEntityId, x.Localization))
+            .Should()
+            .Equal(pages.Select(x => (x.Id, x.ParentEntityId, x.Localization)));
+        restored
+            .Should()
+            .OnlyContain(x =>
+                x.Layout == "default_3x3"
+                && x.Icon == 0
+                && x.Display == CatalogPageDisplay.Regular
+                && x.MinRank == 1
+                && x.Name == null
+            );
+    }
+
+    [Fact]
+    public async Task RestoringFromAFile_IsRefused_WhenItWouldPutAPageUnderItself_AndChangesNothing()
+    {
+        var before = _catalog.Rows();
+        var file = Encoding.UTF8.GetBytes(
+            $"""
+            -- A catalogue from elsewhere, leaving out what a new page has.
+            INSERT INTO `catalog_pages` (`id`, `parent_id`, `localization`) VALUES
+            ({ROOT}, NULL, 'root'),
+            (2, 3, 'a'),
+            (3, 2, 'b');
+            """
+        );
+
+        var restored = await _service.RestoreFromFileAsync(Editor, "loop.sql", file, Ct);
+
+        restored.Saved.Should().BeFalse();
+        restored.Error.Should().MatchRegex("^Page [23] would be under itself\\.$");
+        _catalog.Rows().Should().Be(before);
+        (await _service.GetBackupsAsync(Ct)).Should().BeEmpty("nothing was replaced");
+        _service.History.Undo.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task RestoringFromAFile_TheDatabaseRefuses_IsRefused_AndLeavesNoneOfItsRows()
+    {
+        int soldProduct;
+
+        await using (var db = await _catalog.Db.CreateDbContextAsync(Ct))
+            soldProduct = await db
+                .CatalogProducts.Where(x => x.CatalogOfferEntityId == SOLD)
+                .Select(x => x.Id)
+                .FirstAsync(Ct);
+
+        var file = await DumpAsync(CatalogTables);
+
+        await EditAndPublishAsync();
+
+        var edited = _catalog.Rows();
+
+        // Between the restore's reads and its writes, the product the file puts back with the
+        // offer it puts back is taken: the offer is written, then the product is refused.
+        _catalog.Db.BeforeNextTransaction = async () =>
+        {
+            await using var other = await _catalog.Db.CreateDbContextAsync(Ct);
+
+            other.CatalogProducts.Add(
+                new CatalogProductEntity
+                {
+                    Id = soldProduct,
+                    CatalogOfferEntityId = IN_CREDITS_ROW,
+                    ProductType = ProductType.Floor,
+                    FurnitureDefinitionEntityId = CHAIR,
+                    Quantity = 1,
+                    Offer = null!,
+                }
+            );
+            await other.SaveChangesAsync(Ct);
+        };
+
+        var restored = await _service.RestoreFromFileAsync(Editor, "hotel.sql", file, Ct);
+
+        restored.Saved.Should().BeFalse();
+        restored.Error.Should().StartWith("The database refused the rows:");
+        Lines(_catalog.Rows(), "product", of: false)
+            .Should()
+            .Equal(Lines(edited, "product", of: false));
+        (await _service.GetBackupsAsync(Ct)).Should().BeEmpty("nothing was replaced");
+        _service.History.Undo.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("Hello", "The file holds none of the catalog's tables*")]
+    [InlineData(
+        "INSERT INTO `catalog_pages` (`id`, `parent_id`) VALUES (1, NULL);",
+        "catalog_pages has no localization column, which every row needs."
+    )]
+    [InlineData(
+        "INSERT INTO `catalog_pages` (`id`, `localization`, `icon`) VALUES (1, 'root', 'big');",
+        "Row 1 of catalog_pages has \"big\" in icon, which can't be read as Int32."
+    )]
+    [InlineData(
+        "INSERT INTO `catalog_pages` (`id`, `localization`) VALUES (1, 'a'), (1, 'b');",
+        "catalog_pages has the row 1 twice."
+    )]
+    public async Task RestoringFromAFile_ThatCantBeReadAsTheCatalogs_IsRefused_SayingWhy(
+        string sql,
+        string why
+    )
+    {
+        var before = _catalog.Rows();
+
+        var restored = await _service.RestoreFromFileAsync(
+            Editor,
+            "bad.sql",
+            Encoding.UTF8.GetBytes(sql),
+            Ct
+        );
+
+        restored.Saved.Should().BeFalse();
+        restored.Error.Should().Match(why);
+        _catalog.Rows().Should().Be(before);
+    }
+
+    /// <summary><paramref name="tables"/> as the database page backs them up: SQL, from this database.</summary>
+    private async Task<byte[]> DumpAsync(params string[] tables)
+    {
+        await using var db = await _catalog.Db.CreateDbContextAsync(Ct);
+        var output = new StringWriter();
+
+        await TestDatabaseDump.Create().WriteAsync(db, tables, "A test", output, Ct);
+
+        return Encoding.UTF8.GetBytes(output.ToString());
+    }
+
+    /// <summary>The lines <see cref="CatalogFixture.Rows"/> gives rows of one kind (page, offer, product, featured), or of every other.</summary>
+    private static string[] Lines(string rows, string kind, bool of = true) =>
+        [.. rows.Split('\n').Where(x => x.StartsWith(kind + " ") == of)];
+
+    private static byte[] Gzip(byte[] data)
+    {
+        using var zipped = new MemoryStream();
+
+        using (var zip = new GZipStream(zipped, CompressionLevel.Fastest))
+            zip.Write(data);
+
+        return zipped.ToArray();
     }
 }

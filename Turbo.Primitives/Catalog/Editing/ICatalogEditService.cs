@@ -163,6 +163,9 @@ public interface ICatalogEditService
     /// <summary>The catalog's backups, the newest first.</summary>
     Task<IReadOnlyList<CatalogBackupSummary>> GetBackupsAsync(CancellationToken ct);
 
+    /// <summary>A backup's rows as it keeps them, to download; null when it is gone.</summary>
+    Task<CatalogBackupFile?> GetBackupFileAsync(int backupId, CancellationToken ct);
+
     /// <summary>
     /// Keeps a copy of the saved catalog - its pages, offers, products and featured items, as
     /// they are now, published or not - named <paramref name="name"/>, or after when it was
@@ -177,6 +180,21 @@ public interface ICatalogEditService
     /// what one sells from, or names furniture or a currency that is gone.
     /// </summary>
     Task<CatalogEditResult> RollbackAsync(PlayerId editor, int backupId, CancellationToken ct);
+
+    /// <summary>
+    /// Puts the saved catalog back as a file sent from a computer has it, as
+    /// <see cref="RollbackAsync"/> puts back a backup: a backup's downloaded file, or SQL that puts
+    /// the catalog's tables back (the database page's backup, mysqldump's, phpMyAdmin's), gzipped
+    /// or not. Only the rows the file gives the catalog's tables are read, and none of its SQL is
+    /// run; a table it has nothing of is left as it is. Refused, with why, when the file can't be
+    /// read as the catalog's, or for what a rollback is. The id is the backup of what it replaced.
+    /// </summary>
+    Task<CatalogEditResult> RestoreFromFileAsync(
+        PlayerId editor,
+        string fileName,
+        byte[] file,
+        CancellationToken ct
+    );
 
     /// <summary>
     /// Empties the saved catalog: every page but the root, and every offer, product and

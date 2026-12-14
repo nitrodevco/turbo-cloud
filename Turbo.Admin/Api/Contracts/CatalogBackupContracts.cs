@@ -2,7 +2,10 @@ using System;
 
 namespace Turbo.Admin.Api.Contracts;
 
-/// <summary>A backup of the catalog as the panel lists it; the name of who took it, when it is known.</summary>
+/// <summary>
+/// A backup of the catalog as the panel lists it; the name of who took it, when it is known, and
+/// the name its file downloads under.
+/// </summary>
 public sealed record CatalogBackupItem(
     int Id,
     string Name,
@@ -13,7 +16,8 @@ public sealed record CatalogBackupItem(
     int Pages,
     int Offers,
     int Products,
-    int FeaturedItems
+    int FeaturedItems,
+    string FileName
 );
 
 /// <summary>The catalog's backups, the newest first.</summary>

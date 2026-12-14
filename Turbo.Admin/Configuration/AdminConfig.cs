@@ -114,6 +114,12 @@ public sealed class AdminConfig
     public int DatabaseBackupKeepMinutes { get; init; } = 60;
 
     /// <summary>
+    /// The largest file the catalog editor restores the catalog from: an SQL backup or a backup's
+    /// downloaded file. A dump of the whole database is larger than one of the catalog's tables.
+    /// </summary>
+    public int CatalogRestoreMaxMegabytes { get; init; } = 100;
+
+    /// <summary>
     /// The page layouts the catalog editor offers, besides any a page already uses: those the
     /// client ships a window for, and the codes it maps onto one (<c>bots</c> is drawn as
     /// <c>default_3x3</c>). A code the client has no window for leaves the page empty.

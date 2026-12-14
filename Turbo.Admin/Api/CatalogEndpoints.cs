@@ -10,9 +10,11 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Orleans;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Catalog;
+using Turbo.Admin.Configuration;
 using Turbo.Primitives.Catalog.Editing;
 using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Furniture;
@@ -27,7 +29,8 @@ namespace Turbo.Admin.Api;
 /// <summary>
 /// The catalog editor: reading the tree, a page, the front page's featured items, the furniture
 /// and the backups, for staff with <c>admin.catalog.view</c>; changing pages, offers and featured
-/// items, publishing, taking, rolling back to and deleting backups, and resetting the catalog, for
+/// items, publishing, taking, rolling back to and deleting backups, restoring the catalog from a
+/// file, and resetting the catalog, for
 /// those who also hold <c>catalog.manage</c>. The changes are <see cref="ICatalogEditService"/>'s,
 /// which checks them.
 /// </summary>
@@ -43,6 +46,7 @@ internal sealed class CatalogEndpoints(
     AdminCatalogAddFurni furni,
     IFurnitureDefinitionProvider definitions,
     IRecolorablePalettes palettes,
+    IOptions<AdminConfig> config,
     ILogger<CatalogEndpoints> logger
 )
 {
@@ -124,6 +128,8 @@ internal sealed class CatalogEndpoints(
         );
         group.MapGet("/backups", BackupsAsync);
         group.MapPost("/backups", BackupAsync);
+        group.MapGet("/backups/{id:int}/file", BackupFileAsync);
+        group.MapPost("/backups/restore", RestoreFileAsync);
         group.MapPost("/backups/{id:int}/rollback", RollbackAsync);
         group.MapDelete("/backups/{id:int}", DeleteBackupAsync);
         group.MapPost("/reset", ResetAsync);
@@ -454,11 +460,25 @@ internal sealed class CatalogEndpoints(
                     x.Pages,
                     x.Offers,
                     x.Products,
-                    x.FeaturedItems
+                    x.FeaturedItems,
+                    BackupFileName(x.Id, x.TakenAtUtc)
                 )),
             ])
         );
     }
+
+    /// <summary>A backup's rows as it keeps them, gzipped JSON, to download; 404 when it is gone.</summary>
+    private async Task<IResult> BackupFileAsync(int id, CancellationToken ct) =>
+        await editor.GetBackupFileAsync(id, ct).ConfigureAwait(false) is { } file
+            ? Results.File(file.Data, "application/gzip", BackupFileName(file.Id, file.TakenAtUtc))
+            : AdminResults.Error(StatusCodes.Status404NotFound, "That backup is gone.");
+
+    /// <summary>The name a backup's file downloads under: its id and when it was taken.</summary>
+    private static string BackupFileName(int id, DateTime takenAtUtc) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"catalog-backup-{id}-{takenAtUtc:yyyyMMdd-HHmm}.json.gz"
+        );
 
     private Task<IResult> BackupAsync(
         CatalogBackupRequest request,
@@ -527,6 +547,94 @@ internal sealed class CatalogEndpoints(
 
     private Task<IResult> DeleteBackupAsync(int id, HttpContext http, CancellationToken ct) =>
         ChangeAsync(http, who => editor.DeleteBackupAsync(who, id, ct));
+
+    /// <summary>
+    /// The catalog put back as a form's <c>file</c> has it: a backup's downloaded file, or SQL
+    /// that puts the catalog's tables back. Refused with 409, as a rollback is, when it can't be.
+    /// </summary>
+    private async Task<IResult> RestoreFileAsync(HttpContext http, CancellationToken ct)
+    {
+        var who = AdminIdentity.Of(http).PlayerId;
+
+        // The file is read whole first: the job can't read the request once it has answered.
+        return await ReadRestoreFileAsync(http, ct).ConfigureAwait(false) switch
+        {
+            RestoreUpload upload => await jobs.RunAsync(
+                    who,
+                    "Restoring the catalog",
+                    async jobCt =>
+                        HistoryAnswer(
+                            await editor
+                                .RestoreFromFileAsync(who, upload.Name, upload.Data, jobCt)
+                                .ConfigureAwait(false)
+                        ),
+                    ct
+                )
+                .ConfigureAwait(false),
+            string error => AdminResults.Error(StatusCodes.Status400BadRequest, error),
+        };
+    }
+
+    /// <summary>A file sent to restore the catalog from: its name and what it holds.</summary>
+    private sealed record RestoreUpload(string Name, byte[] Data);
+
+    /// <summary>A form's file to restore the catalog from, or why it could not be read.</summary>
+    private union RestoreForm(RestoreUpload, string);
+
+    private async Task<RestoreForm> ReadRestoreFileAsync(HttpContext http, CancellationToken ct)
+    {
+        if (!http.Request.HasFormContentType)
+            return "Send the file as a form.";
+
+        var cap = Math.Max(1, config.Value.CatalogRestoreMaxMegabytes) * 1024L * 1024;
+        var tooLarge = string.Create(
+            CultureInfo.InvariantCulture,
+            $"The file is larger than {cap / (1024 * 1024)} MB. Back up only the catalog's tables."
+        );
+
+        if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
+            limit.MaxRequestBodySize = cap + FORM_OVERHEAD_BYTES;
+
+        // A form is otherwise cut off at 128 MB, whatever the option says.
+        http.Features.Set<IFormFeature>(
+            new FormFeature(
+                http.Request,
+                new FormOptions { MultipartBodyLengthLimit = cap + FORM_OVERHEAD_BYTES }
+            )
+        );
+
+        IFormCollection form;
+
+        try
+        {
+            form = await http.Request.ReadFormAsync(ct).ConfigureAwait(false);
+        }
+        catch (BadHttpRequestException ex)
+            when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            return tooLarge;
+        }
+        catch (InvalidDataException ex)
+        {
+            logger.LogWarning(ex, "A catalog restore's file could not be read from the form");
+
+            return $"The form could not be read: {ex.Message}";
+        }
+
+        if (form.Files.GetFile("file") is not { } file)
+            return "Choose a file.";
+
+        if (file.Length > cap)
+            return tooLarge;
+
+        using var memory = new MemoryStream((int)Math.Min(file.Length, int.MaxValue));
+        var stream = file.OpenReadStream();
+
+        await using (stream.ConfigureAwait(false))
+            await stream.CopyToAsync(memory, ct).ConfigureAwait(false);
+
+        return new RestoreUpload(file.FileName, memory.ToArray());
+    }
 
     private async Task<IResult> UnofferedAsync(
         string? scope,

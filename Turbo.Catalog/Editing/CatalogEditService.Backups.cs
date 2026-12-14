@@ -1,12 +1,15 @@
 using System;
 using System.Collections.Generic;
+using System.Data.Common;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.Extensions.Logging;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Catalog;
@@ -23,6 +26,9 @@ public sealed partial class CatalogEditService
 
     /// <summary>The name of the backup a reset takes of the catalog it empties.</summary>
     public const string RESET_BACKUP_NAME = "Before resetting the catalog";
+
+    /// <summary>What a file sent to restore from is called when it came with no name.</summary>
+    private const string UNNAMED_FILE = "a file";
 
     public async Task<IReadOnlyList<CatalogBackupSummary>> GetBackupsAsync(CancellationToken ct)
     {
@@ -44,6 +50,19 @@ public sealed partial class CatalogEditService
                 x.FeaturedItems
             ))
             .ToListAsync(ct)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<CatalogBackupFile?> GetBackupFileAsync(int backupId, CancellationToken ct)
+    {
+        var db = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbScope = db.ConfigureAwait(false);
+
+        return await db
+            .CatalogBackups.AsNoTracking()
+            .Where(x => x.Id == backupId)
+            .Select(x => new CatalogBackupFile(x.Id, x.CreatedAt, x.Data))
+            .FirstOrDefaultAsync(ct)
             .ConfigureAwait(false);
     }
 
@@ -118,64 +137,27 @@ public sealed partial class CatalogEditService
             if (content is null)
                 return CatalogEditResult.Refused("That backup can't be read.");
 
-            var target = content.Rows;
-
-            var current = await CatalogEditJournal.ReadAllAsync(db, ct).ConfigureAwait(false);
-            var step = new CatalogEditStep($"rolled back to the backup {backup.Name}", editor, Now);
-
-            // A table the backup predates is left as it is, not emptied.
-            step.Add([
-                .. current
-                    .Keys.Union(target.Keys)
-                    .Where(row => content.Tables.Contains(row.Type))
-                    .Select(row => new CatalogRowChange(
-                        row,
-                        current.GetValueOrDefault(row),
-                        target.GetValueOrDefault(row)
-                    ))
-                    .Where(x =>
-                        x.Before is null
-                        || x.After is null
-                        || !CatalogEditJournal.Same(x.Before, x.After)
-                    ),
-            ]);
-
-            if (!step.Changed)
-                return CatalogEditResult.Refused("The catalog is already as that backup has it.");
-
-            if (await CheckGoneAsync(db, step, ct).ConfigureAwait(false) is { } gone)
-                return CatalogEditResult.Refused(gone);
-
-            if (
-                await CatalogEditJournal
-                    .RestoreAsync(db, step, towardsBefore: false, ct)
-                    .ConfigureAwait(false) is
-                { } error
-            )
-                return CatalogEditResult.Refused(error);
-
-            // What was there is kept too, so the rollback can be rolled back after a publish.
-            var before = $"Before rolling back to {backup.Name}";
-            var kept = await SaveBackupAsync(
+            var (result, rows) = await PutBackAsync(
                     db,
                     editor,
-                    before[..Math.Min(before.Length, CatalogBackupEntity.NAME_MAX_LENGTH)],
-                    automatic: true,
-                    current,
+                    content,
+                    $"rolled back to the backup {backup.Name}",
+                    $"Before rolling back to {backup.Name}",
+                    "The catalog is already as that backup has it.",
                     ct
                 )
                 .ConfigureAwait(false);
 
-            Interlocked.Increment(ref _unpublished);
-            Push(step);
+            if (!result.Saved)
+                return result;
 
             logger.LogInformation(
                 "Player {PlayerId} rolled the catalog back to {BackupName} ({BackupId}), changing {Rows} rows; what was there is backup {KeptId}",
                 editor,
                 backup.Name,
                 backupId,
-                step.Rows.Count(),
-                kept.Id
+                rows,
+                result.Id
             );
 
             return CatalogEditResult.Done(backupId);
@@ -184,6 +166,315 @@ public sealed partial class CatalogEditService
         {
             _historyGate.Release();
         }
+    }
+
+    public async Task<CatalogEditResult> RestoreFromFileAsync(
+        PlayerId editor,
+        string fileName,
+        byte[] file,
+        CancellationToken ct
+    )
+    {
+        var name = Path.GetFileName(fileName.Trim());
+
+        if (name.Length == 0)
+            name = UNNAMED_FILE;
+
+        // Not while an undo or a redo is moving rows: both read the rows they then rewrite.
+        await _historyGate.WaitAsync(ct).ConfigureAwait(false);
+
+        try
+        {
+            var db = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+            await using var dbScope = db.ConfigureAwait(false);
+
+            CatalogBackupContent content;
+
+            try
+            {
+                content = ReadFile(db.Model, file, Now, ct);
+            }
+            catch (InvalidDataException ex)
+            {
+                logger.LogWarning(
+                    ex,
+                    "Player {PlayerId} sent {FileName} to restore the catalog from, which can't be read",
+                    editor,
+                    name
+                );
+
+                return CatalogEditResult.Refused(ex.Message);
+            }
+
+            var (result, rows) = await PutBackAsync(
+                    db,
+                    editor,
+                    content,
+                    $"restored the catalog from {name}",
+                    $"Before restoring {name}",
+                    "The catalog is already as that file has it.",
+                    ct
+                )
+                .ConfigureAwait(false);
+
+            if (!result.Saved)
+                return result;
+
+            logger.LogInformation(
+                "Player {PlayerId} restored the catalog from {FileName}, changing {Rows} rows; what was there is backup {KeptId}",
+                editor,
+                name,
+                rows,
+                result.Id
+            );
+
+            return result;
+        }
+        finally
+        {
+            _historyGate.Release();
+        }
+    }
+
+    /// <summary>
+    /// The rows a file sent to restore from gives the catalog: a backup's file as it is
+    /// downloaded (gzipped JSON), or SQL that puts the catalog's tables back, gzipped or not.
+    /// Throws <see cref="InvalidDataException"/>, saying why, when it is neither.
+    /// </summary>
+    private static CatalogBackupContent ReadFile(
+        IModel model,
+        byte[] file,
+        DateTime now,
+        CancellationToken ct
+    )
+    {
+        if (file is not [0x1f, 0x8b, ..])
+            return CatalogSqlBackup.Read(model, new MemoryStream(file), now, ct);
+
+        if (!HoldsJson(file))
+            return CatalogSqlBackup.Read(
+                model,
+                new GZipStream(new MemoryStream(file), CompressionMode.Decompress),
+                now,
+                ct
+            );
+
+        CatalogBackupContent? content;
+
+        try
+        {
+            content = CatalogBackupFormat.Read(model, file);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or JsonException)
+        {
+            throw new InvalidDataException(
+                "The file is gzipped JSON, but not a catalog backup downloaded from here.",
+                ex
+            );
+        }
+
+        return content
+            ?? throw new InvalidDataException(
+                "The file is a catalog backup written by a version of the server this one does not read."
+            );
+
+        // A backup's file is JSON inside; a gzipped SQL dump is SQL.
+        static bool HoldsJson(byte[] file)
+        {
+            try
+            {
+                using var unzip = new GZipStream(
+                    new MemoryStream(file),
+                    CompressionMode.Decompress
+                );
+                int first;
+
+                do first = unzip.ReadByte();
+                while (first is ' ' or '\t' or '\r' or '\n');
+
+                return first == '{';
+            }
+            catch (InvalidDataException ex)
+            {
+                throw new InvalidDataException("The file is gzipped, but can't be unpacked.", ex);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Puts the saved catalog back as <paramref name="content"/> has it, ids included, as one
+    /// step called <paramref name="label"/>; a table it does not hold is left as it is. What was
+    /// there is backed up first as <paramref name="keptName"/>, so it can be gone back to after a
+    /// publish. Refused, with why, when the catalog is already as it has it (<paramref name="same"/>),
+    /// when it would leave a row naming one that is not there, when it sells furniture or prices
+    /// in a currency that is gone, when it would take away what something leans on, or when the
+    /// database refuses the rows. Done with the kept backup's id, and how many rows it changed.
+    /// </summary>
+    private async Task<(CatalogEditResult Result, int Rows)> PutBackAsync(
+        TurboDbContext db,
+        PlayerId editor,
+        CatalogBackupContent content,
+        string label,
+        string keptName,
+        string same,
+        CancellationToken ct
+    )
+    {
+        var target = content.Rows;
+
+        var current = await CatalogEditJournal.ReadAllAsync(db, ct).ConfigureAwait(false);
+        var step = new CatalogEditStep(label, editor, Now);
+
+        // A table the content does not hold (a backup taken before it was kept, one a file
+        // leaves out) is left as it is, not emptied.
+        step.Add([
+            .. current
+                .Keys.Union(target.Keys)
+                .Where(row => content.Tables.Contains(row.Type))
+                .Select(row => new CatalogRowChange(
+                    row,
+                    current.GetValueOrDefault(row),
+                    target.GetValueOrDefault(row)
+                ))
+                .Where(x =>
+                    x.Before is null
+                    || x.After is null
+                    || !CatalogEditJournal.Same(x.Before, x.After)
+                ),
+        ]);
+
+        if (!step.Changed)
+            return (CatalogEditResult.Refused(same), 0);
+
+        if (CheckLinks(current, content) is { } broken)
+            return (CatalogEditResult.Refused(broken), 0);
+
+        if (await CheckGoneAsync(db, step, ct).ConfigureAwait(false) is { } gone)
+            return (CatalogEditResult.Refused(gone), 0);
+
+        string? error;
+
+        try
+        {
+            error = await CatalogEditJournal
+                .RestoreAsync(db, step, towardsBefore: false, ct)
+                .ConfigureAwait(false);
+        }
+        // Rows from a file can break a rule of the database's that the checks above don't know.
+        // The rows are written in one transaction, so none of them stay.
+        catch (Exception ex) when (ex is DbException or DbUpdateException)
+        {
+            logger.LogWarning(
+                ex,
+                "The database refused the catalog rows player {PlayerId} put back ({Step})",
+                editor,
+                label
+            );
+
+            return (
+                CatalogEditResult.Refused(
+                    $"The database refused the rows: {(ex.InnerException ?? ex).Message}"
+                ),
+                0
+            );
+        }
+
+        if (error is not null)
+            return (CatalogEditResult.Refused(error), 0);
+
+        // What was there is kept too, so the change can itself be gone back on after a publish.
+        var kept = await SaveBackupAsync(
+                db,
+                editor,
+                keptName[..Math.Min(keptName.Length, CatalogBackupEntity.NAME_MAX_LENGTH)],
+                automatic: true,
+                current,
+                ct
+            )
+            .ConfigureAwait(false);
+
+        Interlocked.Increment(ref _unpublished);
+        Push(step);
+
+        return (CatalogEditResult.Done(kept.Id), step.Rows.Count());
+    }
+
+    /// <summary>
+    /// Why the catalog a rollback or a restore would leave can't be: a page under a page, an
+    /// offer on a page, a product of an offer or a countdown to a page that it would not have; a
+    /// page under itself; two countdowns to one page; or no root, which every page is under. Null
+    /// when it holds together, as a backup taken here always does; a file from elsewhere may not.
+    /// </summary>
+    private static string? CheckLinks(
+        Dictionary<CatalogRow, CatalogRowImage> current,
+        CatalogBackupContent content
+    )
+    {
+        var pages = Rows<CatalogPageEntity>()
+            .ToDictionary(x => x.Id, x => (int?)x.Values[nameof(CatalogPageEntity.ParentEntityId)]);
+
+        if (!pages.ContainsValue(null))
+            return "It would leave the catalog with no root page, which every page is under.";
+
+        foreach (var (id, parent) in pages)
+            if (parent is { } under && !pages.ContainsKey(under))
+                return $"Page {id} would be under page {under}, which would not be there.";
+
+        var rooted = new HashSet<int>();
+
+        foreach (var id in pages.Keys)
+        {
+            var path = new HashSet<int>();
+
+            for (int? at = id; at is { } page && !rooted.Contains(page); at = pages[page])
+                if (!path.Add(page))
+                    return $"Page {page} would be under itself.";
+
+            rooted.UnionWith(path);
+        }
+
+        var offers = new HashSet<int>();
+
+        foreach (var offer in Rows<CatalogOfferEntity>())
+        {
+            var page = (int)offer.Values[nameof(CatalogOfferEntity.CatalogPageEntityId)]!;
+
+            if (!pages.ContainsKey(page))
+                return $"Offer {offer.Id} would be on page {page}, which would not be there.";
+
+            offers.Add(offer.Id);
+        }
+
+        foreach (var product in Rows<CatalogProductEntity>())
+        {
+            var offer = (int)product.Values[nameof(CatalogProductEntity.CatalogOfferEntityId)]!;
+
+            if (!offers.Contains(offer))
+                return $"Product {product.Id} would be of offer {offer}, which would not be there.";
+        }
+
+        var counted = new HashSet<int>();
+
+        foreach (var expiry in Rows<CatalogPageExpiryEntity>())
+        {
+            var page = (int)expiry.Values[nameof(CatalogPageExpiryEntity.CatalogPageEntityId)]!;
+
+            if (!pages.ContainsKey(page))
+                return $"A countdown would be to page {page}, which would not be there.";
+
+            if (!counted.Add(page))
+                return $"Page {page} would have two countdowns.";
+        }
+
+        return null;
+
+        // The catalog as it would be: the content's rows in the tables it holds.
+        List<CatalogRowImage> Rows<T>() =>
+            [
+                .. (content.Tables.Contains(typeof(T)) ? content.Rows : current)
+                    .Where(x => x.Key.Type == typeof(T))
+                    .Select(x => x.Value),
+            ];
     }
 
     public async Task<CatalogEditResult> ResetAsync(

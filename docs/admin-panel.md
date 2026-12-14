@@ -789,7 +789,25 @@ uses a currency the hotel no longer has. Limited series themselves are not in a 
 reception's countdowns to pages (`catalog_page_expiries`) are kept with the pages: deleting a page
 takes its countdown, and undoing that, a reset or a rollback brings it back (a backup taken before
 they were kept leaves today's as they are). Backups are
-kept in the database (`catalog_backups`) until deleted.
+kept in the database (`catalog_backups`) until deleted. **Download** saves a backup's file, to keep
+a copy off the server: `catalog-backup-<id>-<taken>.json.gz`, gzipped JSON with each table under
+its name in the database and each row's columns under their property names. Anyone who can see
+the catalog can download one.
+
+**Restore from a file** puts the catalog back as a file from your computer has it, as a rollback
+does: one step you can undo, live when you publish, with the catalog it replaces backed up first as
+*Before restoring …*. The file is a backup's downloaded file, or SQL that backs up the catalog's
+tables: the Database page's backup, mysqldump's or phpMyAdmin's, gzipped (`.sql.gz`) or not. Only
+the rows its `INSERT` statements give `catalog_pages`, `catalog_offers`, `catalog_products`,
+`catalog_featured_items` and `catalog_page_expiries` are read; none of its SQL is run, and every
+other table in it is skipped, so a dump of the whole database will do. A catalog table the file
+has nothing of stays as it is, and a column it leaves out takes what a new row has. An insert that
+names no columns takes them from the file's `CREATE TABLE`. Besides what refuses a rollback, a
+restore is refused, with why, when the file holds none of the catalog's tables, when a row can't be
+read (a value that is not written out, such as `NOW()`, or one that is not its column's type), or
+when it would leave the catalog not holding together: no root page, a page under itself or under a
+page that is not there, an offer on a missing page, a product of a missing offer, or two
+countdowns to one page. The file may be at most `CatalogRestoreMaxMegabytes`.
 
 **Reset the catalog**, at the foot of the view, empties it to start again or to import a catalog
 into: every page but the root (which every page is made under), and every offer, product and
@@ -886,7 +904,8 @@ New offers cost what you set. Rares made new start on hidden pages, to be priced
 step to undo, and nothing goes live until you publish.
 
 Behind these: `GET /api/admin/catalog/history`, `POST /api/admin/catalog/undo`, `/redo` and `/discard`;
-`GET` and `POST /api/admin/catalog/backups` (a `name`), `POST /api/admin/catalog/backups/{id}/rollback` and
+`GET` and `POST /api/admin/catalog/backups` (a `name`), `GET /api/admin/catalog/backups/{id}/file`, `POST /api/admin/catalog/backups/{id}/rollback`,
+`POST /api/admin/catalog/backups/restore` (a form with the `file`) and
 `DELETE /api/admin/catalog/backups/{id}`; `POST /api/admin/catalog/reset` (`removeLimited`);
 `GET /api/admin/catalog/audit/unoffered` (`scope` = `missing` or `hidden`, `q`, `line`, `category`,
 `page`, `size`), `GET /api/admin/catalog/audit/unoffered/ids` (the same less `page` and `size`: every
@@ -1861,10 +1880,11 @@ them.
 | `RoomVisitsPageSize` | `100` | | Visits per page on the Room visits page. |
 | `SanctionsPageSize` | `50` | | Bans and cautions per page on the Sanctions page. |
 | `ReportsPageSize` | `50` | | Reports per page on the Reports page. |
-| `JobWaitSeconds` | `3` | | How long a request for long work (a catalog reset, rollback, import, generate or publish) waits before it answers `202` and the panel asks after it at `GET /api/admin/jobs/{id}`. Keep it well under the proxy's timeout. |
+| `JobWaitSeconds` | `3` | | How long a request for long work (a catalog reset, rollback, restore from a file, import, generate or publish) waits before it answers `202` and the panel asks after it at `GET /api/admin/jobs/{id}`. Keep it well under the proxy's timeout. |
 | `JobKeepMinutes` | `30` | | How long a finished job's answer is kept for whoever started it. |
 | `DatabaseBackupDirectory` | the system's temporary folder, `turbo-backups` | | Where the Database page writes a backup before it is downloaded. A relative path is under the server's own folder. Point it at a disk with room for the tables you back up. |
 | `DatabaseBackupKeepMinutes` | `60` | | How long a backup is kept on the server to download, then deleted. |
+| `CatalogRestoreMaxMegabytes` | `100` | | The largest file the catalog's Backups view restores from: an SQL backup or a backup's downloaded file. A dump of the whole database is larger than one of the catalog's tables. |
 | `MessagesPageSize` | `100` | | Messages per page on the Messages page. |
 | `CurrencyLogPageSize` | `100` | | Changes per page on the Currency log. |
 | `PerformanceSampleSeconds` | `10` | | How often the Performance page's figures are taken. |
