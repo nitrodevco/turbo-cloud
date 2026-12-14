@@ -76,7 +76,9 @@ public sealed class WiredOfficialLabReplayTests
         ["wlab6/2/variable"] = 11,
         ["wlab6/3/selector"] = 19,
         ["wlab6/3/variable"] = 19,
-        ["wlab6/4/variable"] = 10,
+        // Change Variable left alone a variable made without a value, as Habbo does: 5 fewer. The
+        // 5 left are that variable's read, -1 on Habbo's and 0 here.
+        ["wlab6/4/variable"] = 5,
         ["wlab7/0/selector"] = 1,
         ["wlab7/0/variable"] = 1,
         ["wlab7/1/chest"] = 12,

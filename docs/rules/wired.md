@@ -77,12 +77,17 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
 - **A box does what Habbo's box does, and nothing more.** Its options, their ranges and text
   limits, its sources and what it fires on or acts on are Habbo's: the official client's editor
   (habbo-js `roomevents/wired_setup`) and the server's editor reply
-  (`WiredOfficialEditorContractTests`, [Wired Triggers](../wired-triggers.md)). No option of our
+  (`WiredOfficialEditorContractTests`, [Wired Triggers](../wired-triggers.md),
+  [Wired Effects](../wired-effects.md)). No option of our
   own, not even to keep what another emulator's box could do: an imported room gets what
   Habbo's box can hold, and the importer reports the rest as lost (`WiredSettings`). User
   Enters Room kept a user name for Morningstar rooms, which Habbo's editor has no field to show
   or clear, so the box turned people away for a reason nobody in the room could see. Where a
-  box here still differs from Habbo's, the wired trigger page lists it.
+  box here still differs from Habbo's, the wired trigger and effect pages list it. A save may
+  hold what Habbo's server takes, which can be more than its editor writes: before narrowing a
+  rule to the editor's values, look for a save of that box in the lab replay
+  (`official-wired-lab-replay.json`). Change Variable's operand high word was narrowed to the
+  editor's 0 or -1, and the replay showed Habbo taking 1 and 2147483647.
 - Int params follow the Flash client editor exactly; declare them with `GetIntParamRules()` and
   read them with `GetIntParamOrDefault`, as the type the rule declares: a
   `WiredEnumParamRule<T>` param is read as `T` (fallback `T.Member`), a bool rule as `bool`.
@@ -369,11 +374,18 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   - The key a refused save answers with is a constant in `WiredSaveErrors`, with the hotel's
     text as its summary. Twenty-one of them sat in the boxes and the Link helpers, six of
     those second copies of keys `WiredSaveErrors` already had under another name.
-  - Text is cut to `GetStringParamMaxLength()` and stripped of control characters on save.
-    Override it with the client's own input limit for the box (`TextInputParam`/`TextAreaParam`
-    in the AS3 editor class) instead of truncating at execution time. Text that is expanded
-    (`FormatTextAsync`) is capped again after expansion. A regex built from player text is
-    escaped and run with a match timeout.
+  - Text is cut to `GetStringParamMaxLength()` and stripped of control characters on save and
+    on load. Override it with the client's own input limit for the box (`TextInputParam`/
+    `TextAreaParam` in the habbo-js editor) instead of truncating at execution time; an effect
+    whose editor has no text input keeps none (0, the effect base's default). An editor that
+    joins several inputs with a tab, or has a text area of so many lines, is described input by
+    input in `GetTextFields()` (`WiredTextField`): one total let a long bot name push the message
+    after it out, and Give Reward's 2000 cut a full save of 2139. Two boxes still cut their two
+    inputs only when they read them: the coded variables store the name (40) and the code as one
+    total, so a longer name takes room from the code, and the global placeholder (a name of 32,
+    a value of 100) stores up to the 2000 default. Move them to `GetTextFields()` when they are
+    next changed. Text that is expanded (`FormatTextAsync`) is capped again after expansion. A
+    regex built from player text is escaped and run with a match timeout.
   - Picked furni must be in the room, are de-duplicated and capped by
     `WiredConfig.SelectedItemsLimit`; variable ids must parse (`WiredVariableId.TryParse`), exist, and
     fit `GetMaxVariableIds()`; sources outside `GetAllowed*Sources()` fall back to the default.

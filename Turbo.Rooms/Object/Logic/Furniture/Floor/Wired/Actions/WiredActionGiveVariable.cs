@@ -39,12 +39,7 @@ public class WiredActionGiveVariable(IStuffDataFactory stuffDataFactory, IRoomFl
 
     public override List<IWiredParamRule> GetIntParamRules() =>
         [
-            new WiredEnumParamRule<WiredVariableTargetType>(
-                WiredVariableTargetType.User,
-                WiredVariableTargetType.User,
-                WiredVariableTargetType.Furni,
-                WiredVariableTargetType.Context
-            ),
+            WiredRules.HeldVariableTarget(WiredVariableTargetType.User),
             // The long's high word: 0, or -1 for a negative initial value.
             new WiredRangeParamRule(-1, 0, 0),
             WiredRules.AnyInt(),

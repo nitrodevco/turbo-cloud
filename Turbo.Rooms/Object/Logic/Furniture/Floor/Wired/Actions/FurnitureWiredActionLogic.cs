@@ -10,6 +10,7 @@ using Turbo.Primitives.Rooms.Events.RoomItem;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Wired;
+using Turbo.Rooms.Wired;
 
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 
@@ -28,6 +29,21 @@ public abstract class FurnitureWiredActionLogic(
     public long GetDelayMs() => _delayMs;
 
     public virtual bool IsNegative => false;
+
+    /// <summary>
+    /// None: an effect's editor with no text input writes an empty text (habbo-js
+    /// <c>wired_setup/DefaultElement.readStringParamFromForm</c>), so whatever came in its place
+    /// did not come from the editor. The effects with an input override this with its limit.
+    /// </summary>
+    protected override int GetStringParamMaxLength() => 0;
+
+    /// <summary>
+    /// The message text area Show Message and the two bot talk boxes share,
+    /// <c>TextAreaParam(40, -1, 8, -1, 400)</c>:
+    /// <see cref="Configuration.WiredConfig.ShowMessageMaxLength"/> characters on at most 8 lines
+    /// (habbo-js <c>actiontypes/Chat.js</c>, <c>BotTalk.js</c>, <c>BotTalkDirectToAvatar.js</c>).
+    /// </summary>
+    protected WiredTextField ChatMessageField => new(WiredConfig.ShowMessageMaxLength, 8);
 
     /// <summary>
     /// Effects of different types run in one fixed order, whatever their stacking or ids: Give

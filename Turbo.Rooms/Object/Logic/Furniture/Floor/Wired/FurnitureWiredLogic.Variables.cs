@@ -44,8 +44,9 @@ public abstract partial class FurnitureWiredLogic
         ];
 
     /// <summary>
-    /// A value the client stored as a long: two ints, the first only carrying the sign. The
-    /// second int is the value itself.
+    /// A value the client stored as a long: two ints, of which the editor makes the first the
+    /// second's sign. Only the second is read; Habbo reads both as one 64-bit number, which
+    /// differs for a save made outside the editor (docs/wired-effects.md, "Where ours differs").
     /// </summary>
     protected long GetLongParam(int hiIndex) => GetIntParamOrDefault(hiIndex + 1, 0);
 

@@ -22,8 +22,6 @@ public abstract class FurnitureWiredBotActionLogic(
     IRoomFloorItemContext ctx
 ) : FurnitureWiredActionLogic(stuffDataFactory, ctx)
 {
-    protected const char FIELD_SEPARATOR = '\t';
-
     protected const int SLOT_BOTS = 0;
     protected const int SLOT_USERS = 1;
 
@@ -41,6 +39,12 @@ public abstract class FurnitureWiredBotActionLogic(
         ];
 
     public override List<WiredPlayerSourceType[]> GetAllowedPlayerSources() => [BotSources];
+
+    /// <summary>The bot name field every bot box's editor has: <c>TextInputParam("", 32, ...)</c>.</summary>
+    protected static WiredTextField BotNameField => new(BOT_NAME_MAX_LENGTH);
+
+    /// <summary>The bot's name alone, for the boxes whose editor has no other text.</summary>
+    protected override int GetStringParamMaxLength() => BOT_NAME_MAX_LENGTH;
 
     /// <summary>
     /// The second slot of a bot box that also acts on users (follow, hand item, talk to): the
@@ -86,7 +90,7 @@ public abstract class FurnitureWiredBotActionLogic(
     protected (string botName, string text) SplitParam()
     {
         var raw = _wiredData.StringParam ?? string.Empty;
-        var index = raw.IndexOf(FIELD_SEPARATOR);
+        var index = raw.IndexOf(WiredTextField.SEPARATOR);
 
         return index < 0 ? (raw, string.Empty) : (raw[..index], raw[(index + 1)..].Trim());
     }

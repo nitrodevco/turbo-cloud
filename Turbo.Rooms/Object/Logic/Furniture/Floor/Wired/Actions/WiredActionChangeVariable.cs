@@ -41,6 +41,8 @@ public class WiredActionChangeVariable(
             WiredRules.VariableTarget(WiredVariableTargetType.User),
             new WiredEnumParamRule<WiredVariableOperationType>(WiredVariableOperationType.Set),
             new WiredBoolParamRule(false),
+            // The operand's high word: Habbo takes any, not only the 0 or -1 its editor writes
+            // (official lab replay wlab8/0 saved 2147483647, 1, -2147483648 and 1073741824).
             WiredRules.AnyInt(),
             WiredRules.AnyInt(),
             // A fresh box's reference is a global variable (official client capture,
@@ -71,7 +73,14 @@ public class WiredActionChangeVariable(
     {
         var variable = GetVariable(0);
 
-        if (variable is null)
+        // Only a variable whose value may be written, as the editor's picker offers (habbo-js
+        // actiontypes/ObfDefaultActionType_d2J.js filter canWriteValue) and the variable menu's
+        // Set requires. Habbo leaves a variable made without a value alone (official lab replay
+        // wlab6/4).
+        if (
+            variable is null
+            || !variable.GetVarSnapshot().Flags.Has(WiredVariableFlags.CanWriteValue)
+        )
             return false;
 
         var selection = GetMergedSelection(ctx, 0);

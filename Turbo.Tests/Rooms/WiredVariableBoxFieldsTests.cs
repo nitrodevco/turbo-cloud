@@ -65,6 +65,15 @@ public sealed class WiredVariableBoxFieldsTests
                 true
             },
             { "action.40.E9", typeof(WiredActionRemoveVariable), "wf_act_remove_var", [0], true },
+            // No global: the editor adds the context source alone to furni and user (habbo-js
+            // actiontypes/ObfDefaultActionType_A2y.js getCustomSourcesForMergedType), as Give's.
+            {
+                "action.40.E9",
+                typeof(WiredActionRemoveVariable),
+                "wf_act_remove_var",
+                [-10],
+                false
+            },
             // action.41.E9-E14: every operator of the dropdown incl. 111..122, operand kind 0/1,
             // the operand as a long, operand target (actiontypes/ChangeVariable.as:50-69,98-107).
             {
@@ -87,6 +96,15 @@ public sealed class WiredVariableBoxFieldsTests
                 "wf_act_change_var_val",
                 [1, 7, 0, 0, 0, -10, 0],
                 false
+            },
+            // The operand's high word may be any int: the editor writes 0 or -1
+            // (Util.pushIntAsLong), but Habbo took 1 and 2147483647 (official lab replay wlab8/0).
+            {
+                "action.41.E10",
+                typeof(WiredActionChangeVariable),
+                "wf_act_change_var_val",
+                [1, 0, 0, 1, 0, -10, 0],
+                true
             },
             // condition.40.E9: target 0/1/-20 (conditions/HasVariable.as).
             {

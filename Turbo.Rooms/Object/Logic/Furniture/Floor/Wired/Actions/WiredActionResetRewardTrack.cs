@@ -30,6 +30,9 @@ public class WiredActionResetRewardTrack(
 {
     public override int WiredCode => (int)WiredActionType.RESET_REWARD_TRACK;
 
+    protected override IReadOnlyList<WiredTextField> GetTextFields() =>
+        [WiredActionProgressRewardTrack.IdField];
+
     public override List<WiredPlayerSourceType[]> GetAllowedPlayerSources() => [WiredSources.Users];
 
     public override async Task<bool> ExecuteAsync(IWiredExecutionContext ctx, CancellationToken ct)

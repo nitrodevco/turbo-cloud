@@ -57,9 +57,9 @@ public class WiredActionSetFurniTransparency(
 
     public override int WiredCode => (int)WiredActionType.SET_FURNI_TRANSPARENCY;
 
-    // The client fades a negative (wall item) id as a wall item (RoomEngine
-    // getWiredFurniCategory), so the box works on any furni. Inferred: no capture of the editor
-    // yet says whether Habbo lets it pick wall items.
+    // Habbo's editor lets it pick wall items (AllowWallFurni true, official client capture
+    // 2026-12-14, docs/wired-effects.md), and the client fades a negative (wall item) id as a
+    // wall item (RoomEngine getWiredFurniCategory).
     protected override bool AllowsWallFurni => true;
 
     public override List<IWiredParamRule> GetIntParamRules() =>

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Figures;
@@ -7,6 +8,7 @@ using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Primitives.Rooms.Wired;
+using Turbo.Rooms.Wired;
 
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 
@@ -28,12 +30,19 @@ public class WiredActionBotChangeFigure(
 {
     public override int WiredCode => (int)WiredActionType.BOT_CHANGE_FIGURE;
 
+    /// <summary>
+    /// The bot's name, then the figure "Copy My Looks" copied (habbo-js
+    /// <c>actiontypes/BotChangeFigure.js</c>), no longer than a figure may be.
+    /// </summary>
+    protected override IReadOnlyList<WiredTextField> GetTextFields() =>
+        [BotNameField, new WiredTextField(FigureString.MAX_LENGTH)];
+
     protected override async Task<string> StoredStringParamAsync(
         string stringParam,
         CancellationToken ct
     )
     {
-        var index = stringParam.IndexOf(FIELD_SEPARATOR);
+        var index = stringParam.IndexOf(WiredTextField.SEPARATOR);
 
         if (index < 0)
             return stringParam;

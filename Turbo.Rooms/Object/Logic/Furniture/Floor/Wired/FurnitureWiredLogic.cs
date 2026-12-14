@@ -628,35 +628,78 @@ public abstract partial class FurnitureWiredLogic(
     }
 
     /// <summary>
-    /// Longest text this box stores. The client caps every input itself, so anything longer
-    /// did not come from the editor; boxes with a smaller input override this.
+    /// Longest text this box stores, for a box whose editor writes its text from one input.
+    /// The client caps every input itself, so anything longer did not come from the editor;
+    /// boxes with a smaller input override this, and a box with no input returns 0. A box
+    /// whose text is several inputs, or a text area of so many lines, lists them in
+    /// <see cref="GetTextFields"/> instead.
     /// </summary>
     protected virtual int GetStringParamMaxLength() => WiredConfig.StringParamMaxLength;
 
     /// <summary>
+    /// The inputs the box's editor writes into its text, in order, joined by
+    /// <see cref="WiredTextField.SEPARATOR"/>: one of <see cref="GetStringParamMaxLength"/>
+    /// characters unless the box lists its own (a bot's name of 32 and its message of 400
+    /// characters on 8 lines).
+    /// </summary>
+    protected virtual IReadOnlyList<WiredTextField> GetTextFields() =>
+        [new WiredTextField(GetStringParamMaxLength())];
+
+    /// <summary>
     /// The text as it is stored: control characters dropped (tab and line breaks stay, boxes
-    /// use them as separators) and cut to <see cref="GetStringParamMaxLength"/>.
+    /// use them as separators) and each of <see cref="GetTextFields"/> cut to its characters
+    /// and lines, so a long name cannot push the message after it out. A separator past the
+    /// last input stays part of that input.
     /// </summary>
     protected string SanitizeStringParam(string? proposed)
     {
         if (string.IsNullOrEmpty(proposed))
             return string.Empty;
 
-        var max = Math.Max(0, GetStringParamMaxLength());
-        var builder = new StringBuilder(Math.Min(proposed.Length, max));
+        var fields = GetTextFields();
+        var parts = proposed.Split(WiredTextField.SEPARATOR, Math.Max(1, fields.Count));
+        var builder = new StringBuilder(
+            Math.Min(proposed.Length, WiredConfig.StringParamMaxLength)
+        );
 
-        foreach (var c in proposed)
+        for (var i = 0; i < parts.Length && i < fields.Count; i++)
         {
-            if (builder.Length >= max)
+            if (i > 0)
+                builder.Append(WiredTextField.SEPARATOR);
+
+            AppendTextField(builder, parts[i], fields[i]);
+        }
+
+        return builder.ToString();
+    }
+
+    private static void AppendTextField(StringBuilder builder, string text, WiredTextField field)
+    {
+        var length = 0;
+        var lines = 1;
+        var previous = '\0';
+
+        foreach (var c in text)
+        {
+            if (length >= field.MaxLength)
                 break;
 
             if (char.IsControl(c) && c is not ('\t' or '\n' or '\r'))
                 continue;
 
-            builder.Append(c);
-        }
+            // A line ends at a line break; "\r\n" is one.
+            if (c is '\r' || (c is '\n' && previous is not '\r'))
+            {
+                if (field.MaxLines > 0 && lines >= field.MaxLines)
+                    break;
 
-        return builder.ToString();
+                lines++;
+            }
+
+            builder.Append(c);
+            length++;
+            previous = c;
+        }
     }
 
     /// <summary>

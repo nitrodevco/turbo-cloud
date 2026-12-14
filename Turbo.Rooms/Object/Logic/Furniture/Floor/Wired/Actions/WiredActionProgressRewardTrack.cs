@@ -47,7 +47,16 @@ public class WiredActionProgressRewardTrack(
     private const int SLOT_REFERENCE_USERS = 1;
     private const int VARIABLE_VALUE = 0;
 
+    /// <summary>
+    /// The track id field this box and Reset Reward Track have, and this box's task id field
+    /// like it: <c>TextInputParam("", 100, ...)</c> (habbo-js <c>actiontypes/ProgressRewardTrack.js</c>,
+    /// <c>ResetRewardTrack.js</c>).
+    /// </summary>
+    internal static readonly WiredTextField IdField = new(100);
+
     public override int WiredCode => (int)WiredActionType.PROGRESS_REWARD_TRACK;
+
+    protected override IReadOnlyList<WiredTextField> GetTextFields() => [IdField, IdField];
 
     protected override bool HasPositionalVariableIds => true;
 
@@ -71,7 +80,7 @@ public class WiredActionProgressRewardTrack(
 
     public override async Task<bool> ExecuteAsync(IWiredExecutionContext ctx, CancellationToken ct)
     {
-        var ids = GetStringParam().Split('\t');
+        var ids = GetStringParam().Split(WiredTextField.SEPARATOR);
 
         if (ids.Length != 2 || ids[0].Length == 0 || ids[1].Length == 0)
             return false;

@@ -35,7 +35,6 @@ public class WiredAddonGlobalPlaceholder(
 ) : FurnitureWiredAddonLogic(stuffDataFactory, ctx), IWiredTextPlaceholder
 {
     private const char SIGIL = '$';
-    private const char SEPARATOR = '\t';
 
     private const int PARAM_TYPE = 0;
     private const int TYPE_FROM_VALUE = 0;
@@ -94,7 +93,7 @@ public class WiredAddonGlobalPlaceholder(
     private (string name, string value) Split()
     {
         var stringParam = _wiredData.StringParam ?? string.Empty;
-        var index = stringParam.IndexOf(SEPARATOR);
+        var index = stringParam.IndexOf(WiredTextField.SEPARATOR);
 
         return index < 0
             ? (stringParam, string.Empty)

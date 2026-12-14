@@ -268,8 +268,9 @@ public class WiredConfig
     public int MaxEffectId { get; init; } = 10000;
 
     /// <summary>
-    /// The Show Message editor's limit: 400 since WIN63-202610121624
-    /// (<c>TextAreaParam(40, -1, 8, -1, 400)</c>).
+    /// The limit of the message text area Show Message and the two bot talk boxes share: 400
+    /// since WIN63-202610121624 (<c>TextAreaParam(40, -1, 8, -1, 400)</c> in habbo-js
+    /// <c>actiontypes/Chat.js</c>, <c>BotTalk.js</c>, <c>BotTalkDirectToAvatar.js</c>).
     /// </summary>
     public int ShowMessageMaxLength { get; init; } = 400;
 

@@ -40,7 +40,20 @@ public class WiredActionGiveReward(IStuffDataFactory stuffDataFactory, IRoomFloo
     private const int TOTAL_LIMIT_MAX = 1000;
     private const int INTERVAL_AMOUNT_MAX = 9999;
 
+    // A prize as the editor writes it, "type,code,probability": 0 or 1, a code of up to 100
+    // characters, a probability of up to 3 digits (habbo-js actiontypes/GiveReward.js
+    // getRewardData, uibuilder/presets/combinations/RewardRowPreset.js:16-17).
+    private const int REWARD_MAX_LENGTH = 1 + 1 + 100 + 1 + 3;
+
     public override int WiredCode => (int)WiredActionType.GIVE_REWARD;
+
+    /// <summary>
+    /// Every prize the editor takes (<c>WiredConfig.MaxRewardsPerBox</c>, 20 as in
+    /// <c>GiveReward.MAX_REWARDS</c>) at its longest, joined by semicolons: 2139 characters, so
+    /// a full editor save is stored whole.
+    /// </summary>
+    protected override int GetStringParamMaxLength() =>
+        WiredConfig.MaxRewardsPerBox * (REWARD_MAX_LENGTH + 1) - 1;
 
     /// <summary>
     /// Rewards are badges and furniture created from nothing, so a room owner must never be

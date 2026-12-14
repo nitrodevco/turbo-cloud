@@ -31,7 +31,7 @@ public class WiredActionRemoveVariable(
     public override int GetMaxVariableIds() => 1;
 
     public override List<IWiredParamRule> GetIntParamRules() =>
-        [WiredRules.VariableTarget(WiredVariableTargetType.User)];
+        [WiredRules.HeldVariableTarget(WiredVariableTargetType.User)];
 
     public override List<WiredFurniSourceType[]> GetAllowedFurniSources() => [WiredSources.Furni];
 

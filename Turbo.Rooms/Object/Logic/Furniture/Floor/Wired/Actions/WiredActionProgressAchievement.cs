@@ -61,6 +61,9 @@ public class WiredActionProgressAchievement(
 
     public override int WiredCode => (int)WiredActionType.PROGRESS_ACHIEVEMENT;
 
+    // The name comes from a dropdown, which sets no length of its own; an enabler names it.
+    protected override int GetStringParamMaxLength() => WiredConfig.StringParamMaxLength;
+
     protected override bool HasPositionalVariableIds => true;
 
     public override int GetMaxVariableIds() => 1;

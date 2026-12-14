@@ -50,8 +50,11 @@ public abstract class FurnitureWiredGiveFromChestLogic(
     private const int SLOT_REFERENCE = 1;
     private const int VARIABLE_AMOUNT = 0;
 
-    /// <summary>The longest pop-up text the editor takes.</summary>
-    private const int POPUP_TEXT_MAX_LENGTH = 200;
+    /// <summary>
+    /// The pop-up text the editor takes: <c>TextAreaParam(45, -1, 3, -1, 200)</c>, 200 characters
+    /// on at most 3 lines (habbo-js <c>actiontypes/chests/ObfDefaultActionType_f1U.js</c>).
+    /// </summary>
+    private static readonly WiredTextField PopupTextField = new(200, 3);
 
     protected abstract WiredChestKind Kind { get; }
 
@@ -67,7 +70,7 @@ public abstract class FurnitureWiredGiveFromChestLogic(
 
     public override int GetMaxVariableIds() => 1;
 
-    protected override int GetStringParamMaxLength() => POPUP_TEXT_MAX_LENGTH;
+    protected override IReadOnlyList<WiredTextField> GetTextFields() => [PopupTextField];
 
     public override List<IWiredParamRule> GetIntParamRules() =>
         [

@@ -7,6 +7,7 @@ using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Primitives.Rooms.Snapshots.Wired.Variables;
 using Turbo.Primitives.Rooms.Wired;
+using Turbo.Rooms.Wired;
 using Turbo.Rooms.Wired.Rules;
 
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
@@ -37,6 +38,9 @@ public class WiredActionBotTalkToAvatar(
             new WiredRangeParamRule(-1, 2, -1),
             new WiredBoolParamRule(false),
         ];
+
+    protected override IReadOnlyList<WiredTextField> GetTextFields() =>
+        [BotNameField, ChatMessageField];
 
     public override List<WiredVariableContextSnapshot> GetWiredContextSnapshots() =>
         TextPlaceholdersContext();

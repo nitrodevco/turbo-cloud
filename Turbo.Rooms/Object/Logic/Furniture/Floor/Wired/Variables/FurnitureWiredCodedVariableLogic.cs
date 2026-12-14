@@ -2,6 +2,7 @@ using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Snapshots.Wired.Variables;
+using Turbo.Rooms.Wired;
 
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables;
 
@@ -20,8 +21,6 @@ public abstract class FurnitureWiredCodedVariableLogic(
     IRoomFloorItemContext ctx
 ) : FurnitureWiredVariableLogic(stuffDataFactory, ctx)
 {
-    private const char SEPARATOR = '\t';
-
     // The editor's VariableNameSection.
     private const int NAME_MAX_LENGTH = 40;
 
@@ -46,7 +45,7 @@ public abstract class FurnitureWiredCodedVariableLogic(
         get
         {
             var stringParam = _wiredData.StringParam ?? string.Empty;
-            var index = stringParam.IndexOf(SEPARATOR);
+            var index = stringParam.IndexOf(WiredTextField.SEPARATOR);
             var code = index < 0 ? string.Empty : stringParam[(index + 1)..];
 
             return code.Length > CodeMaxLength ? code[..CodeMaxLength] : code;
@@ -63,7 +62,7 @@ public abstract class FurnitureWiredCodedVariableLogic(
     protected override string VariableNameOf(string? stringParam)
     {
         var value = stringParam ?? string.Empty;
-        var index = value.IndexOf(SEPARATOR);
+        var index = value.IndexOf(WiredTextField.SEPARATOR);
 
         return index < 0 ? value : value[..index];
     }
@@ -71,7 +70,7 @@ public abstract class FurnitureWiredCodedVariableLogic(
     protected override string WithVariableName(string? stringParam, string name)
     {
         var value = stringParam ?? string.Empty;
-        var index = value.IndexOf(SEPARATOR);
+        var index = value.IndexOf(WiredTextField.SEPARATOR);
 
         return index < 0 ? name : name + value[index..];
     }

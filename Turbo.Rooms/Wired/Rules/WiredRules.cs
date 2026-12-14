@@ -24,6 +24,20 @@ internal static class WiredRules
         );
 
     /// <summary>
+    /// What Give and Remove Variable give a variable to or take it from: furni, user or context,
+    /// never global. Their editors add the context source alone to furni and user (habbo-js
+    /// <c>actiontypes/ObfDefaultActionType_92n.js</c>, <c>ObfDefaultActionType_A2y.js</c>
+    /// <c>getCustomSourcesForMergedType</c>).
+    /// </summary>
+    public static IWiredParamRule HeldVariableTarget(WiredVariableTargetType defaultTarget) =>
+        new WiredEnumParamRule<WiredVariableTargetType>(
+            defaultTarget,
+            WiredVariableTargetType.User,
+            WiredVariableTargetType.Furni,
+            WiredVariableTargetType.Context
+        );
+
+    /// <summary>
     /// The three-way comparison radio (<c>wiredfurni.params.comparison.0</c> to <c>.2</c>): lower
     /// than, equals, higher than. The variable boxes offer all six and take the plain enum rule.
     /// </summary>

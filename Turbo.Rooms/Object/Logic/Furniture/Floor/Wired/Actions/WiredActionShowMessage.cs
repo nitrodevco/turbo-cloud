@@ -74,7 +74,7 @@ public class WiredActionShowMessage(IStuffDataFactory stuffDataFactory, IRoomFlo
 
     public override List<WiredPlayerSourceType[]> GetAllowedPlayerSources() => [WiredSources.Users];
 
-    protected override int GetStringParamMaxLength() => WiredConfig.ShowMessageMaxLength;
+    protected override IReadOnlyList<WiredTextField> GetTextFields() => [ChatMessageField];
 
     public override List<WiredVariableContextSnapshot> GetWiredContextSnapshots() =>
         TextPlaceholdersContext();
