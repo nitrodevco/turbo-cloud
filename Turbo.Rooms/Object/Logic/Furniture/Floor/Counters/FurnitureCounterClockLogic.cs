@@ -16,9 +16,10 @@ using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired;
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Counters;
 
 /// <summary>
-/// The counters that count up and run no game (wf_upcounter1, wf_upcounter2), and the base of
-/// the ones that run it (<see cref="FurnitureGameCounterLogic"/>). To the client every counter
-/// is one thing, <c>furniture_counter_clock</c>; which of the server's three logics a furni runs
+/// The counter that counts up and runs no game (wf_upcounter1), and the base of the ones that
+/// run it (<see cref="FurnitureGameCounterLogic"/>) and of the hourglass
+/// (<see cref="FurnitureHourglassCounterLogic"/>). To the client every counter with digits
+/// is one thing, <c>furniture_counter_clock</c>; which of the server's logics a furni runs
 /// is its definition's <c>logic</c> column (<c>StockFurnitureLogics</c> names them by class). The
 /// official client shows a Wired Game Counter going 00:00, 00:01, 00:10 just as a Small Wired
 /// Counter does. The item state is the elapsed time in seconds, which the client renders as
@@ -59,6 +60,9 @@ public class FurnitureCounterClockLogic(
         : WiredClockState.Initial;
 
     public virtual bool IsGameAware => false;
+
+    /// <summary>What the furni's state shows: the whole seconds counted, which the client draws as MM:SS.</summary>
+    protected virtual int ShownState => _halfSeconds / 2;
 
     public Task OnGameEndedAsync(CancellationToken ct) =>
         IsGameAware && _isRunning ? StopAsync() : Task.CompletedTask;
@@ -196,6 +200,8 @@ public class FurnitureCounterClockLogic(
 
         await StopAsync();
 
+        Show();
+
         // Running or held: a stopped counter owns no game, so its next stop ends none.
         if (IsGameAware)
             await GameSystem.EndGameAsync(_ctx.ObjectId, ct);
@@ -210,6 +216,7 @@ public class FurnitureCounterClockLogic(
         _started = true;
         _stopped = false;
         MarkRunning(true);
+        Show();
 
         // The count runs on the room's 500 ms cycle: the first cycle after the start is half a
         // second, the second shows "1", 500..1000 ms after the start (official client capture
@@ -232,6 +239,8 @@ public class FurnitureCounterClockLogic(
             await GameSystem.PauseGameAsync(_ctx.ObjectId, ct);
 
         await StopAsync();
+
+        Show();
     }
 
     private Task StopAsync()
@@ -309,16 +318,22 @@ public class FurnitureCounterClockLogic(
     /// on the counted 0:30 (1/1) (official client capture 2026-10-24, trigger.15.R5). Inference:
     /// a reset is no tick either.
     /// </summary>
+    /// <summary>Writes what the state shows, when that changed, without the state-change event.</summary>
+    private void Show()
+    {
+        var shown = ShownState;
+
+        if (shown == GetState())
+            return;
+
+        StuffData.SetState(shown.ToString(CultureInfo.InvariantCulture));
+        // A tick goes out on its own; a change wired makes joins the tick's batch.
+        PersistStuffData(!WiredSystem.QueueFloorState(_ctx.ObjectId));
+    }
+
     private async Task PublishAsync(CancellationToken ct, bool reached)
     {
-        var seconds = _halfSeconds / 2;
-
-        if (seconds != GetState())
-        {
-            StuffData.SetState(seconds.ToString(CultureInfo.InvariantCulture));
-            // A tick goes out on its own; a change wired makes joins the tick's batch.
-            PersistStuffData(!WiredSystem.QueueFloorState(_ctx.ObjectId));
-        }
+        Show();
 
         await _ctx.PublishRoomEventAsync(
             new WiredClockTickEvent

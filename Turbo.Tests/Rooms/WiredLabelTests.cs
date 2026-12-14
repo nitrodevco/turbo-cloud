@@ -190,6 +190,31 @@ public sealed class WiredLabelTests
         LabelOf(label).BubbleColor.Should().Be(TEAL);
     }
 
+    /// <summary>
+    /// The settings window offers eight colours (habbo-js label settings view, <c>COLORS</c>);
+    /// ours stored and showed the room any int.
+    /// </summary>
+    [Fact]
+    public async Task A_colour_the_settings_window_does_not_offer_is_refused()
+    {
+        var label = Label(10);
+
+        (await SettingsAsync(OWNER, 10, 0xFF0000, FurnitureLabelVisibilityType.Everyone, false))
+            .Should()
+            .BeFalse();
+
+        LabelOf(label).BubbleColor.Should().Be(FurnitureLabelData.DEFAULT_COLOR);
+        _room
+            .Harness.Fakes.SentToRoom<FurnitureLabelsAndRegionsUpdateMessageComposer>()
+            .Should()
+            .BeEmpty();
+
+        foreach (var color in FurnitureLabelData.COLORS)
+            (await SettingsAsync(OWNER, 10, color, FurnitureLabelVisibilityType.Everyone, false))
+                .Should()
+                .BeTrue();
+    }
+
     [Fact]
     public async Task A_text_longer_than_the_bubble_takes_is_cut_at_its_limit()
     {

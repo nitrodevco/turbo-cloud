@@ -65,8 +65,10 @@ plugin authors.
   palette, text within `StickieTextMaxLength`, map entries within the `ObjectData*` limits.
   Reject with a `LogWarning` naming the item, room and player.
 - **Furni the client knows as one thing share a logic, named in the definition's `logic`
-  column.** The ten counters are one `furniture_counter_clock` to the client and three logics
-  here (`up_counter`, `game_up_counter`, `game_timer`); they had been eight classes, four of
+  column.** Nine of the ten counters are one `furniture_counter_clock` to the client and three logics
+  here (`up_counter`, `game_up_counter`, `game_timer`); the hourglass (`wf_upcounter2`) is a
+  multistate furni to the client and a subclass of the first here (`hourglass_counter`:
+  [Wired Furni](../wired-furni.md#counters)); they had been eight classes, four of
   them empty subclasses registered under a classname, plus two classname lists in
   `RoomObjectLogics`. The Glass Door and the Wall Of Flame are `gate` (they were a class of
   their own that did what a gate does), and the two floor switches one `wf_floor_switch`

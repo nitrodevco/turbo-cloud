@@ -33,6 +33,10 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   and wallets, never a room. The player's trade window is `IWiredTradeGrain` (keyed by player);
   the room only tells it, and it awaits the room, which carries the deposit out
   (`DepositIntoWiredChestAsync`).
+- **Only the chest's owner and the room's owner lock a chest, and only its owner unlocks it**
+  (`wiredchests.lock_info.rule_6`, and the window enables the checkbox for those two). The
+  right to modify wired lets a player use an unlocked wired chest, not lock it: the lock had
+  been open to them because it reused the check for using the chest.
 - The settings (lock, capacity, name, appearance, notifications) are the chest furni's map
   stuff data under the client's keys (`WiredChestData`), and the logic
   (`FurnitureWiredChestLogic`) decides who may do what. It mirrors the grain's counts into
@@ -80,7 +84,8 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   (`WiredOfficialEditorContractTests`, [Wired Triggers](../wired-triggers.md),
   [Wired Effects](../wired-effects.md), [Wired Conditions](../wired-conditions.md),
   [Wired Add-ons](../wired-addons.md), [Wired Selectors](../wired-selectors.md),
-  [Wired Variables](../wired-variables.md)). No option of our
+  [Wired Variables](../wired-variables.md); the furni that are not boxes in
+  [Wired Furni](../wired-furni.md)). No option of our
   own, not even to keep what another emulator's box could do: an imported room gets what
   Habbo's box can hold, and the importer reports the rest as lost (`WiredSettings`). User
   Enters Room kept a user name for Morningstar rooms, which Habbo's editor has no field to show

@@ -11,7 +11,8 @@ namespace Turbo.Database.Furniture;
 /// The logics Habbo's stock furni are known by from their classnames, where the name is not the
 /// logic's own: the pet products (<c>MapPetFurnitureLogic</c>, <c>AddPetHasBred</c>), the wired
 /// chests and contracts (<c>AddWiredChests</c>) and the badge displays
-/// (<c>MapBadgeDisplayLogic</c>), the counters (<c>ConsolidateCounterLogics</c>), the furni a
+/// (<c>MapBadgeDisplayLogic</c>), the counters (<c>ConsolidateCounterLogics</c>,
+/// <c>MapHourglassCounterLogic</c>), the furni a
 /// kick rolls (<c>ConsolidatePushableLogics</c>) and the wired doors and floor switches
 /// (<c>ConsolidateGateAndFloorSwitchLogics</c>), each by the SQL <c>LIKE</c> patterns its migration matched
 /// (<c>%</c> any run, <c>_</c> any one character, <c>\_</c> an underscore), and the Ancient boxes,
@@ -54,8 +55,10 @@ public static class StockFurnitureLogics
         ("wf_trg_at_given_time", ["wf_proto_trg_at_given_time"], []),
         ("wf_cnd_trggrer_on_frn", ["wf_proto_cnd_trggrer_on_frn"], []),
         ("wf_act_toggle_state", ["wf_ltdproto_act_toggle_state"], []),
-        // The counters, one furniture_counter_clock to the client (ConsolidateCounterLogics).
-        ("up_counter", ["wf\\_upcounter1", "wf\\_upcounter2"], []),
+        // The counters with digits, one furniture_counter_clock to the client
+        // (ConsolidateCounterLogics), and the hourglass, which has none (MapHourglassCounterLogic).
+        ("up_counter", ["wf\\_upcounter1"], []),
+        ("hourglass_counter", ["wf\\_upcounter2"], []),
         (
             "game_up_counter",
             [

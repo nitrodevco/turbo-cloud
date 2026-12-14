@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using FluentAssertions;
 using Orleans.Streams;
 using Turbo.Primitives.Action;
@@ -12,6 +13,7 @@ using Turbo.Primitives.Messages.Outgoing.Vault;
 using Turbo.Primitives.Moderation;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums;
+using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Snapshots;
@@ -130,6 +132,55 @@ public class WiredChestRoomTests
         room.Fakes.Sent<ChestPreferencesUpdateSuccessMessageComposer>(SendRoute.Direct)
             .Should()
             .BeEmpty();
+    }
+
+    /// <summary>
+    /// "Both the room owner and chest owner can lock chests. Only the chest owner can unlock
+    /// chests." (<c>wiredchests.lock_info.rule_6</c>), and the window enables the checkbox for
+    /// those two alone. Ours let anyone who may modify wired lock a wired chest.
+    /// </summary>
+    [Fact]
+    public async Task A_player_who_may_modify_wired_cannot_lock_someone_elses_chest()
+    {
+        var (room, chest) = CreateRoomWithChest();
+        AddPlayer(room, OWNER);
+        StubSummary(room);
+        room.State.PlayerIdsWithRights.Add(GUEST);
+        room.State.RoomSnapshot = (RoomSnapshot)
+            RuntimeHelpers.GetUninitializedObject(typeof(RoomSnapshot)) with
+        {
+            RoomId = 1,
+            OwnerId = OWNER,
+            Name = "test",
+            WiredModifyPermissionMask = WiredPermissionFlags.Rights,
+        };
+
+        (
+            await room.Room.InteractWithItemAsync(
+                ActionContext.CreateForPlayer(OWNER, 1),
+                CHEST,
+                Preferences(WiredChestPreviewMode.None, 1, wired: true),
+                Ct
+            )
+        )
+            .Should()
+            .BeTrue();
+        await chest.SetLockedAsync(false);
+
+        var done = await room.Room.InteractWithItemAsync(
+            ActionContext.CreateForPlayer(GUEST, 1),
+            CHEST,
+            new SetChestOptionsInteraction
+            {
+                Locked = true,
+                AutoLock = false,
+                Capacity = 0,
+            },
+            Ct
+        );
+
+        done.Should().BeFalse();
+        chest.IsLocked.Should().BeFalse();
     }
 
     [Fact]

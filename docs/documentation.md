@@ -99,6 +99,7 @@
     - [Wired Add-ons](wired-addons.md)
     - [Wired Selectors](wired-selectors.md)
     - [Wired Variables](wired-variables.md)
+    - [Wired Furni](wired-furni.md)
     - [Client Conventions](https://github.com/nitrodevco/nitro-next/blob/main/docs/client-conventions.md)
     - [AGENTS.md (Core Rules)](https://github.com/nitrodevco/turbo-cloud/blob/main/AGENTS.md)
     - [CONTEXT.md (Architecture Boundaries)](https://github.com/nitrodevco/turbo-cloud/blob/main/CONTEXT.md)

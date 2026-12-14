@@ -532,12 +532,12 @@ public abstract class FurnitureWiredChestLogic(
     {
         if (!IsItemOwner(ctx))
         {
-            // Anyone who may use the chest, and the room's owner, may lock it; nothing else.
-            if (
-                !options.Locked
-                || IsLocked
-                || !(await CanEditAsync(ctx) || await SecurityModule.GetIsRoomOwnerAsync(ctx))
-            )
+            // Besides the chest's owner, the room's owner may lock it, and nothing else
+            // ("Both the room owner and chest owner can lock chests. Only the chest owner can
+            // unlock chests.", wiredchests.lock_info.rule_6; the window enables the checkbox for
+            // those two alone, habbo-js WiredChestWrapperView). A player the owner lets modify
+            // wired may use an unlocked chest and not lock it.
+            if (!options.Locked || IsLocked || !await SecurityModule.GetIsRoomOwnerAsync(ctx))
                 return Reject(ctx, options, "only the chest's owner changes this");
 
             await SetLockedAsync(true);

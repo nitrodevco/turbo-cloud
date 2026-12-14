@@ -23,7 +23,8 @@ namespace Turbo.Tests.Rooms;
 /// <c>fball_c26_standlesscounter</c>), the ones that count up and run it
 /// (<c>wf_game_upcounter1</c> and <c>2</c>, <c>fball_c26_counterup</c>,
 /// <c>fball_c26_standlesscounterup</c>), and the one that counts up and runs no game
-/// (<c>wf_upcounter1</c> and <c>2</c>). There is one logic a kind (before, eight classes and a
+/// (<c>wf_upcounter1</c>), and the hourglass (<c>wf_upcounter2</c>), which counts as that one
+/// does and shows no time. There is one logic a kind (before, eight classes and a
 /// list of classnames in the room code), and a counter that counts down takes its times from its
 /// definition's custom params (before, they were written in the server).
 /// </summary>
@@ -54,7 +55,7 @@ public sealed class GameCounterKindsTests
     [InlineData("wf_game_upcounter1", FurnitureGameCounterLogic.LOGIC_NAME)]
     [InlineData("wf_game_upcounter2", FurnitureGameCounterLogic.LOGIC_NAME)]
     [InlineData("wf_upcounter1", FurnitureCounterClockLogic.LOGIC_NAME)]
-    [InlineData("wf_upcounter2", FurnitureCounterClockLogic.LOGIC_NAME)]
+    [InlineData("wf_upcounter2", FurnitureHourglassCounterLogic.LOGIC_NAME)]
     [InlineData("hockey_score", FurnitureHockeyScoreLogic.LOGIC_NAME)]
     public void A_counter_of_plain_furniture_runs_the_logic_of_its_class(
         string className,
@@ -222,6 +223,78 @@ public sealed class GameCounterKindsTests
                 "bb_counter=default_floor|30,60,120,180,300,600",
                 "wf_game_upcounter2=dice|",
             ]);
+    }
+
+    // Up: the hourglass leaves the Small Wired Counter's logic; one staff put on something else
+    // is left as it is. Down puts it back.
+    [Fact]
+    public void The_migration_gives_the_hourglass_its_own_logic()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        DataMigrations.Exec(
+            connection,
+            "CREATE TABLE furniture_definitions (name TEXT, logic TEXT, custom_params TEXT);"
+                + "INSERT INTO furniture_definitions VALUES "
+                + "('wf_upcounter1', 'up_counter', NULL), ('wf_upcounter2', 'up_counter', NULL), "
+                + "('wf_upcounter2*1', 'default_floor', NULL), ('wf_upcounter2*2', 'dice', NULL), "
+                + "('wfXupcounter2', 'up_counter', NULL);"
+        );
+
+        DataMigrations.Run(connection, new MapHourglassCounterLogic(), up: true);
+
+        Rows(connection)
+            .Should()
+            .Equal(
+                "wfXupcounter2=up_counter|",
+                "wf_upcounter1=up_counter|",
+                "wf_upcounter2=hourglass_counter|",
+                "wf_upcounter2*1=hourglass_counter|",
+                "wf_upcounter2*2=dice|"
+            );
+
+        DataMigrations.Run(connection, new MapHourglassCounterLogic(), up: false);
+
+        Rows(connection)
+            .Should()
+            .Contain(["wf_upcounter2=up_counter|", "wf_upcounter2*1=up_counter|"]);
+    }
+
+    /// <summary>
+    /// The Hourglass Counter's state is where its clock is, not its time: 1 while it runs, 2
+    /// held or stopped, 0 at rest; a click starts it or runs it on, and a click while it runs
+    /// puts it back to rest at 0 (official client capture 2026-12-13). It ran as a Small Wired
+    /// Counter, whose state is the seconds counted and whose click holds.
+    /// </summary>
+    [Fact]
+    public async Task The_hourglass_shows_where_its_clock_is_and_a_click_while_it_runs_puts_it_to_rest()
+    {
+        var hourglass = Add("wf_upcounter2", (s, c) => new FurnitureHourglassCounterLogic(s, c));
+
+        await hourglass.OnUseAsync(Owner, 0, Ct);
+        await TickSecondsAsync(4);
+
+        (hourglass.GetState(), hourglass.HalfSeconds >= 6).Should().Be((1, true), "it runs");
+
+        await hourglass.ControlAsync(WiredClockControlType.Pause, Ct);
+        var held = hourglass.HalfSeconds;
+        hourglass.GetState().Should().Be(2, "held");
+
+        await hourglass.OnUseAsync(Owner, 0, Ct);
+        (hourglass.GetState(), hourglass.HalfSeconds).Should().Be((1, held), "it runs on");
+
+        await hourglass.ControlAsync(WiredClockControlType.Stop, Ct);
+        hourglass.GetState().Should().Be(2, "stopped");
+
+        await hourglass.OnUseAsync(Owner, 2, Ct);
+        (hourglass.GetState(), hourglass.HalfSeconds).Should().Be((1, held), "it runs on");
+
+        await hourglass.OnUseAsync(Owner, 0, Ct);
+        (hourglass.GetState(), hourglass.HalfSeconds).Should().Be((0, 0), "back to rest");
+
+        await hourglass.ControlAsync(WiredClockControlType.Start, Ct);
+        await hourglass.ControlAsync(WiredClockControlType.Reset, Ct);
+        hourglass.GetState().Should().Be(0);
     }
 
     private static List<string> Rows(SqliteConnection connection) =>

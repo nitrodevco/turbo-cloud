@@ -81,6 +81,12 @@ public class FurnitureLabelLogic(IStuffDataFactory stuffDataFactory, IRoomFloorI
         if (!await _roomGrain.CanModifyWiredAsync(ctx, ct))
             return Reject(ctx, interaction, "no wired modify permission");
 
+        if (
+            interaction is SetFurnitureLabelSettingsInteraction { BubbleColor: var color }
+            && !FurnitureLabelData.COLORS.Contains(color)
+        )
+            return Reject(ctx, interaction, "a colour the settings window does not offer");
+
         var label = Label;
         var next = interaction switch
         {

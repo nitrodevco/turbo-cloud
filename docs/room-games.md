@@ -28,9 +28,13 @@ There are three kinds of counter (`GameCounterKindsTests`):
 |---|---|---|---|
 | Counts down | `game_timer` | `bb_counter`, `es_counter`, `fball_counter`, `fball_c26_standlesscounter` | yes |
 | Counts up | `game_up_counter` | `wf_game_upcounter1`, `wf_game_upcounter2`, `fball_c26_counterup`, `fball_c26_standlesscounterup` | yes |
-| Counts up | `up_counter` | `wf_upcounter1`, `wf_upcounter2` | no |
+| Counts up | `up_counter` | `wf_upcounter1` | no |
+| Counts up, shows no time | `hourglass_counter` | `wf_upcounter2` | no |
 
-To the client they are all one thing, `furniture_counter_clock`. The furni of a kind share one
+To the client they are all one thing, `furniture_counter_clock`, but the Hourglass Counter
+(`wf_upcounter2`): a multistate furni whose state is where its clock is (0 at rest, 1 running,
+2 held), and which a click while it runs puts back to rest
+([Wired Furni](wired-furni.md#counters)). The furni of a kind share one
 logic, so their start, hold and reset are the same. Which logic a furni runs is its
 definition's `logic` column: the `ConsolidateCounterLogics` migration sets it for the
 definitions a hotel has, and `StockFurnitureLogics` names it for one imported later. A counter

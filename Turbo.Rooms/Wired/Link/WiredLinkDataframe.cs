@@ -113,6 +113,6 @@ public static partial class WiredLinkDataframe
         .. Enumerable.Range(0, 0x21).Select(x => (char)x),
     ];
 
-    [GeneratedRegex(@"^[A-Za-z0-9_]+$")]
+    [GeneratedRegex(@"^[A-Za-z0-9_]+\z")]
     private static partial Regex WordRegex();
 }

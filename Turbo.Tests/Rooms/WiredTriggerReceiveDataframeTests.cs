@@ -2,6 +2,7 @@ using FluentAssertions;
 using Turbo.Rooms.Object.Furniture.Floor;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
+using Turbo.Rooms.Wired.Link;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -14,6 +15,19 @@ namespace Turbo.Tests.Rooms;
 public sealed class WiredTriggerReceiveDataframeTests
 {
     private readonly WiredRoom _room = new(8, 8);
+
+    /// <summary>
+    /// The client's <c>/^\w+$/</c> ends at the end of the text; .NET's <c>$</c> also matches
+    /// before a last line break, so "abc\n" passed here.
+    /// </summary>
+    [Theory]
+    [InlineData("abc\n")]
+    [InlineData("a b")]
+    public void A_placeholder_with_anything_but_word_characters_is_refused(string name)
+    {
+        WiredLinkDataframe.PlaceholderError(name).Should().NotBeNull();
+        WiredLinkDataframe.PlaceholderError("abc").Should().BeNull();
+    }
 
     [Fact]
     public void The_box_is_trigger_code_30()

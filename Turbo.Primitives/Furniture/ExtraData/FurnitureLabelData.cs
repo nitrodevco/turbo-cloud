@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Turbo.Primitives.Rooms.Enums.Wired;
 
 namespace Turbo.Primitives.Furniture.ExtraData;
@@ -14,6 +15,22 @@ public sealed record FurnitureLabelData
 
     /// <summary>Flash <c>FurnitureLabelData.DEFAULT_COLOR</c>, the settings window's "Blue".</summary>
     public const int DEFAULT_COLOR = 4278912;
+
+    /// <summary>
+    /// The colours the settings window offers, and so the only ones a save carries (habbo-js
+    /// label settings view, <c>COLORS</c>).
+    /// </summary>
+    public static readonly ImmutableArray<int> COLORS =
+    [
+        DEFAULT_COLOR,
+        2651759,
+        4157508,
+        8416562,
+        8409402,
+        8404554,
+        6834048,
+        5592405,
+    ];
 
     public string Text { get; init; } = string.Empty;
 
