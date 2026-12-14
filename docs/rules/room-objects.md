@@ -457,6 +457,13 @@ plugin authors.
   `canStandUp` (`sit 0.55 1` on the floor, `sit 0.55 0` on a seat): it shows the own avatar
   menu's Stand button and lets build 116 drag a floor sitter round. Turbo wrote the height
   alone, which left every floor sitter without a Stand button.
+- **A posture change and a sleep change are reported where they happen, and only when they
+  happen.** Code that sits, lays or stands a player or a bot reads the posture before
+  (`RoomAvatarModule.PostureOf`) and reports it after (`PublishPostureChanged`), as the buttons,
+  `RoomMapModule.InvokeAvatarAsync` and the first step of a walk do; code that puts one to sleep
+  or wakes them calls `PublishIdleChanged`. Wired's User Performs Action hears both. It fired
+  Sit and Stand from the buttons alone, on every press, and never Lay or Awake: sitting on a
+  chair, getting out of a bed and waking up were each done in a place that told no one.
 - **Where people come in is `RoomMapModule.EntryX` / `EntryY`, never the model's `DoorX` /
   `DoorY`.** It is the model's door, or the open tile nearest it when a model row puts its door
   off the map or on a hole. The spawn, the entry tile and camera the client is told

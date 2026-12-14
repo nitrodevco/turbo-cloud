@@ -53,13 +53,19 @@ public static class WiredAvatarActionMatcher
                 AvatarExpressionType.Blow => WiredAvatarActionType.Blow,
                 AvatarExpressionType.Laugh => WiredAvatarActionType.Laugh,
                 AvatarExpressionType.Respect => WiredAvatarActionType.Respect,
-                AvatarExpressionType.Idle => WiredAvatarActionType.Sleep,
                 AvatarExpressionType.Jump => WiredAvatarActionType.Jump,
                 _ => null,
             },
-            AvatarActionType.Posture => (AvatarPostureType)evt.Value == AvatarPostureType.Sit
-                ? WiredAvatarActionType.Sit
-                : WiredAvatarActionType.Stand,
+            AvatarActionType.Posture => (AvatarPostureType)evt.Value switch
+            {
+                AvatarPostureType.Stand => WiredAvatarActionType.Stand,
+                AvatarPostureType.Sit => WiredAvatarActionType.Sit,
+                AvatarPostureType.Lay => WiredAvatarActionType.Lay,
+                _ => null,
+            },
+            AvatarActionType.Sleep => evt.Value != 0
+                ? WiredAvatarActionType.Sleep
+                : WiredAvatarActionType.Awake,
             // Stopping a dance is not dancing: a bot starting to dance fired the box 3/3, the
             // same bot stopping 0/2 (official client capture 2026-10-24, W3 lab trigger.16.R2).
             AvatarActionType.Dance => evt.Value == (int)AvatarDanceType.None

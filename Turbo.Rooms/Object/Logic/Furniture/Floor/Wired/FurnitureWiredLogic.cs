@@ -696,6 +696,12 @@ public abstract partial class FurnitureWiredLogic(
     protected static bool NamesMatch(string? a, string? b) => NameComparer.Equals(a, b);
 
     /// <summary>
+    /// The characters a bot box's bot name field takes: every bot trigger's and bot effect's
+    /// editor builds it as <c>TextInputParam("", 32, ...)</c> (habbo-js <c>wired_setup</c>).
+    /// </summary>
+    protected const int BOT_NAME_MAX_LENGTH = 32;
+
+    /// <summary>
     /// Whether the box's text names this bot, as the bot boxes read a name: as saved, nothing
     /// trimmed, case ignored; an empty text names no bot.
     /// </summary>
@@ -1360,9 +1366,6 @@ public abstract partial class FurnitureWiredLogic(
 
     protected bool TryGetFloorItem(int itemId, [NotNullWhen(true)] out IRoomFloorItem? floorItem) =>
         FurniModule.TryGetFloorItem(itemId, out floorItem);
-
-    protected bool TryGetPlayer(int playerId, [NotNullWhen(true)] out IRoomPlayer? player) =>
-        AvatarModule.TryGetPlayer(playerId, out player);
 
     /// <summary>Every avatar a selection picked: players, pets and bots alike.</summary>
     protected List<IRoomAvatar> GetAvatars(IWiredSelectionSet selection)

@@ -46,6 +46,10 @@ public class WiredTriggerHabboSaysKeyword(
     private const int MATCH_EXACT = 1;
     private const int MATCH_ANY_TEXT = 2;
 
+    // The editor's keyword box takes 1000 characters (habbo-js triggerconfs
+    // ObfDefaultTriggerConf_8z: TextInputParam("", 1e3, ...)).
+    private const int KEYWORD_MAX_LENGTH = 1000;
+
     // A Variable Capturer's marker in the keyword, "#(name)", the name captured. The one
     // pattern a save and a run both read the keyword with: the save used one that took "#(a(b)"
     // for a marker, which the run did not.
@@ -65,6 +69,8 @@ public class WiredTriggerHabboSaysKeyword(
             new WiredRangeParamRule(0, 2, 0),
             new WiredBoolParamRule(true),
         ];
+
+    protected override int GetStringParamMaxLength() => KEYWORD_MAX_LENGTH;
 
     /// <summary>
     /// A keyword holding the same "#(name)" marker twice is refused with

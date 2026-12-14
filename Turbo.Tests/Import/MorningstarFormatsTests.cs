@@ -114,6 +114,27 @@ public class MorningstarFormatsTests
         Assert.NotNull(result.Lost);
     }
 
+    /// <summary>
+    /// Habbo's User Enters Room takes no name: a Morningstar box narrowed to one user comes across
+    /// firing for anyone, and the report says what it lost.
+    /// </summary>
+    [Theory]
+    [InlineData("""{"username":"Alice"}""")]
+    [InlineData("Alice")]
+    public void Enter_room_drops_its_user_name_and_says_so(string data)
+    {
+        var result = Wired("wf_trg_enter_room", data);
+
+        Assert.Equal("", result.Wired["StringParam"]!.GetValue<string>());
+        Assert.NotNull(result.Lost);
+    }
+
+    [Fact]
+    public void Enter_room_for_anyone_loses_nothing()
+    {
+        Assert.Null(Wired("wf_trg_enter_room", """{"username":""}""").Lost);
+    }
+
     [Fact]
     public void An_old_form_snapshot_keeps_what_it_remembers()
     {

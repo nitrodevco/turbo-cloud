@@ -1333,7 +1333,9 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
         if (objectId <= 0 || !TryGetAvatar(objectId, out var avatar))
             return Task.FromResult(false);
 
-        // The idle expression is a request to sleep: the room sees a sleep update, not an expression.
+        // The idle expression is a request to sleep: the room sees a sleep update, not an
+        // expression, and one already asleep does nothing (User Performs Action on Idle fired
+        // for the first request and not for a second, official client capture 2026-12-14, 1/1).
         if (expressionType == AvatarExpressionType.Idle)
         {
             if (!avatar.IsIdle)
@@ -1345,8 +1347,6 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
                     new SleepMessageComposer { ObjectId = avatar.ObjectId, IsSleeping = true }
                 );
             }
-
-            PublishAction(avatar, AvatarActionType.Expression, (int)expressionType);
 
             return Task.FromResult(true);
         }
@@ -1558,11 +1558,16 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
     }
 
     /// <summary>
-    /// Tells registered listeners an avatar fell asleep or woke up. Called once per transition,
-    /// by the code that flips the flag. Queued, so it never blocks the caller.
+    /// Tells the room an avatar fell asleep or woke up: wired hears it as an action (User
+    /// Performs Action fired Idle on falling asleep and Awake on waking up, official client
+    /// capture 2026-12-14, 1/1 each), registered listeners as an
+    /// <see cref="AvatarIdleChangedEvent"/>. Called once per transition, by the code that flips
+    /// the flag. Queued, so it never blocks the caller.
     /// </summary>
     public void PublishIdleChanged(IRoomAvatar avatar)
     {
+        PublishAction(avatar, AvatarActionType.Sleep, avatar.IsIdle ? 1 : 0);
+
         if (!EventModule.HasRegisteredListeners)
             return;
 
@@ -1687,23 +1692,51 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
         if (objectId <= 0 || !TryGetAvatar(objectId, out var avatar))
             return Task.FromResult(false);
 
-        // Flash hides sit and stand from a rider (OwnAvatarMenuView.as:181-185).
-        if (PetModule.IsRiding(avatar))
+        // Flash hides sit and stand from a rider (OwnAvatarMenuView.as:181-185), and Habbo leaves
+        // a sitter on a chair and a sleeper in a bed as they are: stand on a chair and sit on a
+        // bed changed nothing (official client capture 2026-12-14, 1/1 each).
+        if (PetModule.IsRiding(avatar) || IsHeldByFurni(avatar))
             return Task.FromResult(false);
+
+        var before = PostureOf(avatar);
 
         switch (postureType)
         {
             case AvatarPostureType.Sit:
                 avatar.Sit(true, RoomConfig.FloorSitHeight);
-                PublishAction(avatar, AvatarActionType.Posture, (int)AvatarPostureType.Sit);
                 break;
             case AvatarPostureType.Stand:
                 avatar.Sit(false);
-                PublishAction(avatar, AvatarActionType.Posture, (int)AvatarPostureType.Stand);
                 break;
         }
 
+        PublishPostureChanged(avatar, before);
+
         return Task.FromResult(true);
+    }
+
+    /// <summary>Whether the avatar stands, sits or lies, read from its status.</summary>
+    internal static AvatarPostureType PostureOf(IRoomAvatar avatar) =>
+        avatar.HasStatus(AvatarStatusType.Lay) ? AvatarPostureType.Lay
+        : avatar.HasStatus(AvatarStatusType.Sit) ? AvatarPostureType.Sit
+        : AvatarPostureType.Stand;
+
+    /// <summary>
+    /// Tells the room the avatar took another posture than <paramref name="before"/>, by whatever
+    /// way: the sit and stand buttons, a chair or a bed, or the first step away from one. Habbo's
+    /// User Performs Action fired Sit on sitting down on the floor or a chair, Lay on lying down
+    /// in a bed and Stand whenever a sit or a lay ended, a move from one chair to the next being
+    /// both, and nothing when the button asked for the posture already held (official client
+    /// capture 2026-12-14, 1/1 each). A pet is left out: nothing it does was seen to fire it.
+    /// </summary>
+    internal void PublishPostureChanged(IRoomAvatar avatar, AvatarPostureType before)
+    {
+        var now = PostureOf(avatar);
+
+        if (now == before || avatar is IRoomPet)
+            return;
+
+        PublishAction(avatar, AvatarActionType.Posture, (int)now);
     }
 
     /// <summary>

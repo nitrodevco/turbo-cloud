@@ -664,6 +664,24 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
     public Task<int> GetRoomPopulationAsync(CancellationToken ct) =>
         Task.FromResult(_state.AvatarsByPlayerId.Count);
 
+    /// <summary>When a player's request wakes them, if they sleep.</summary>
+    private enum Wakes
+    {
+        /// <summary>Before the request runs: most do.</summary>
+        Before,
+
+        /// <summary>
+        /// After the request's own answer, as Habbo answers a dance (Dance, then Sleep false).
+        /// </summary>
+        After,
+
+        /// <summary>
+        /// Not at all: a request to sleep leaves one asleep as they are (official client capture
+        /// 2026-12-14: a second sleep request sent nothing and fired no User Performs Action).
+        /// </summary>
+        Never,
+    }
+
     /// <summary>
     /// The shell a player's request runs in once it reaches this grain: the player counts as
     /// active, and a failure is logged with who, what and on what, then answered with false.
@@ -678,19 +696,17 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
         string action,
         object subject,
         Func<Task<bool>> body,
-        bool wakeAfter = false
+        Wakes wakes = Wakes.Before
     )
     {
         try
         {
-            if (!wakeAfter)
+            if (wakes == Wakes.Before)
                 AvatarModule.TouchAvatar(ctx.PlayerId, NowMs());
 
             var result = await body();
 
-            // Some actions wake a sleeping avatar after their own answer, as Habbo does (a dance:
-            // Dance, then Sleep false).
-            if (wakeAfter)
+            if (wakes == Wakes.After)
                 AvatarModule.TouchAvatar(ctx.PlayerId, NowMs());
 
             return result;

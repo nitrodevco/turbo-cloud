@@ -42,6 +42,8 @@ public class WiredTriggerBotReachesHabbo(
     public IReadOnlyList<WiredPlayerSourceType> ProvidedUserSources { get; } =
     [WiredPlayerSourceType.ReachedUser];
 
+    protected override int GetStringParamMaxLength() => BOT_NAME_MAX_LENGTH;
+
     public override Task<bool> MatchesEventAsync(RoomEvent evt, CancellationToken ct) =>
         Task.FromResult(
             evt is BotReachedAvatarEvent reached && (!IsBotByName(0) || NamesBot(reached.BotName))

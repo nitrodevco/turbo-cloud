@@ -23,6 +23,7 @@ public sealed partial class RoomMapModule
             if (avatar.IsWalking)
                 return;
 
+            var posture = RoomAvatarModule.PostureOf(avatar);
             var canSit = false;
             var canLay = false;
             var inNest = false;
@@ -77,6 +78,7 @@ public sealed partial class RoomMapModule
             if (!canLay && !inNest && avatar.HasStatus(AvatarStatusType.Lay))
                 avatar.Lay(false);
 
+            AvatarModule.PublishPostureChanged(avatar, posture);
             UpdateHeightForAvatar(avatar);
         }
         catch (Exception ex)

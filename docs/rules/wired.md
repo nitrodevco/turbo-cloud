@@ -74,6 +74,15 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   (`FurnitureWiredLogic.Plugins.cs`), so every rule here holds for it too. A rule added to a base
   class reaches plugin boxes by itself; one added per box needs a contract member
   (`docs/plugin-wired.md`).
+- **A box does what Habbo's box does, and nothing more.** Its options, their ranges and text
+  limits, its sources and what it fires on or acts on are Habbo's: the official client's editor
+  (habbo-js `roomevents/wired_setup`) and the server's editor reply
+  (`WiredOfficialEditorContractTests`, [Wired Triggers](../wired-triggers.md)). No option of our
+  own, not even to keep what another emulator's box could do: an imported room gets what
+  Habbo's box can hold, and the importer reports the rest as lost (`WiredSettings`). User
+  Enters Room kept a user name for Morningstar rooms, which Habbo's editor has no field to show
+  or clear, so the box turned people away for a reason nobody in the room could see. Where a
+  box here still differs from Habbo's, the wired trigger page lists it.
 - Int params follow the Flash client editor exactly; declare them with `GetIntParamRules()` and
   read them with `GetIntParamOrDefault`, as the type the rule declares: a
   `WiredEnumParamRule<T>` param is read as `T` (fallback `T.Member`), a bool rule as `bool`.
@@ -131,10 +140,10 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   lazy `Select` (or an iterator) that reads nothing else, never a list it filled first.
 - **The trigger is asked before anything is spent.** A stack runs its selectors and add-ons,
   then asks `CanTriggerAsync`, then spends its Execution Limit, plans its moves and asks its
-  conditions. The trigger used to be asked last, so an event it turned down (Enter Room for
-  another name, a keyword said by someone who is not the owner) used up one execution of the
-  limit. It cannot go before the selectors: a trigger may listen on what a selector picked.
-  What needs neither goes in `MatchesEventAsync`, which is asked before a context is built.
+  conditions. The trigger used to be asked last, so an event it turned down (a keyword said by
+  someone who is not the owner) used up one execution of the limit. It cannot go before the
+  selectors: a trigger may listen on what a selector picked. What needs neither goes in
+  `MatchesEventAsync`, which is asked before a context is built.
 - **What a holder held goes when the holder does, and what a box created goes with the box.**
   A player and a bot by `PlayerLeftEvent` / `BotRemovedEvent` (after their own stacks, above),
   a pet by `PetRemovedEvent`, a furni by `RoomItemDetachedEvent`; a variable box picked up

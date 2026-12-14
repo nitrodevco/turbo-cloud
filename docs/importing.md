@@ -165,6 +165,10 @@ and lose triggers, alert) come across as furni that does nothing, and the report
 give-reward box keeps its badge and furni rewards; credits, points and catalog rewards have no
 place in Turbo's box and are reported.
 
+Turbo's boxes are Habbo's, option for option, and none takes an option of Morningstar's that
+Habbo's box lacks ([Wired Rules](rules/wired.md#wired)). Such an option is dropped and reported:
+a User Enters Room box Morningstar narrowed to one user name fires for anyone who enters.
+
 Morningstar clears a box's settings when it is picked up, so a box in an inventory had none to copy.
 
 ## Reading the report

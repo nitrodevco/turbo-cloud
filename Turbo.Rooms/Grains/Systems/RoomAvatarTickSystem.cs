@@ -12,6 +12,7 @@ using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Snapshots.Avatars;
+using Turbo.Rooms.Grains.Modules;
 
 namespace Turbo.Rooms.Grains.Systems;
 
@@ -292,7 +293,10 @@ public sealed class RoomAvatarTickSystem(RoomGrain roomGrain) : RoomGrainCompone
             if (!withinOneFurni)
                 await AvatarModule.NotifyWalkOnAsync(avatar, nextTileId, ct, prevTileId);
 
+            var posture = RoomAvatarModule.PostureOf(avatar);
+
             avatar.RemoveStatus(AvatarStatusType.Lay, AvatarStatusType.Sit);
+            AvatarModule.PublishPostureChanged(avatar, posture);
             avatar.AddStatus(
                 AvatarStatusType.Move,
                 $"{nextX},{nextY},{nextHeight.ToStatusString()}"

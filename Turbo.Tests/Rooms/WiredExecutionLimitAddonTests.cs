@@ -3,6 +3,7 @@ using Turbo.Primitives.Action;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms;
+using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Player;
 using Turbo.Primitives.Rooms.Events.Wired;
@@ -26,6 +27,7 @@ public sealed class WiredExecutionLimitAddonTests
 {
     private const int CLICK_ME = 20;
     private const int TARGET = 21;
+    private const int OWNER = 106;
 
     private readonly WiredRoom _room = new(8, 8);
     private long _now = 10_000;
@@ -59,32 +61,44 @@ public sealed class WiredExecutionLimitAddonTests
         _room.Positions().Should().Equal("5@5,5");
     }
 
-    // An event the trigger turns down is no execution: Enter Room for "bob" heard someone else
-    // come in first, and that used up the one execution the window allowed, so bob's own
-    // entrance did nothing (inferred: the limit counts executions, and none was made).
+    // An event the trigger turns down is no execution: Says Keyword for the owner only heard a
+    // visitor say it first, and that used up the one execution the window allowed, so the
+    // owner's own word did nothing (inferred: the limit counts executions, and none was made).
     [Fact]
     [Trait("evidence", "inferred")]
     public async Task An_event_the_trigger_turns_down_spends_no_execution()
     {
-        _room.Enter(6, 2, 1, name: "bob");
-        _room.AddBox<WiredTriggerHabboJoinRoom>(1, 0, 0, "wf_trg_enter_room");
-        (await _room.SaveAsync<UpdateTriggerMessage>(1, stringParam: "bob")).Should().BeTrue();
+        _room.Harness.State.RoomSnapshot = _room.Harness.State.RoomSnapshot with
+        {
+            OwnerId = (PlayerId)OWNER,
+        };
+        _room.Enter(6, 2, 1, playerId: OWNER);
+        _room.AddBox<WiredTriggerHabboSaysKeyword>(1, 0, 0, "wf_trg_says_something");
+        (await _room.SaveAsync<UpdateTriggerMessage>(1, intParams: [1, 0, 0], stringParam: "go"))
+            .Should()
+            .BeTrue();
         await BuildRestAsync(executions: 1, windowPulses: 10);
 
-        await EnteredAsync(105);
-        await EnteredAsync(106);
+        await SaysAsync(objectId: 5, playerId: 105);
+        await SaysAsync(objectId: 6, playerId: OWNER);
 
         _room.Positions().Should().Equal("5@1,1", "6@5,5");
     }
 
-    private async Task EnteredAsync(int playerId)
+    private async Task SaysAsync(int objectId, int playerId)
     {
         await Wired.OnRoomEventAsync(
-            new PlayerEnterEvent
+            new PlayerChatEvent
             {
                 RoomId = 1,
                 CausedBy = ActionContext.CreateForPlayer((PlayerId)playerId, (RoomId)1),
-                PlayerId = playerId,
+                PlayerId = (PlayerId)playerId,
+                ObjectId = objectId,
+                ChatType = RoomChatType.Chat,
+                StyleId = 0,
+                TrackingId = 0,
+                Gesture = default,
+                Text = "go",
             },
             Ct
         );

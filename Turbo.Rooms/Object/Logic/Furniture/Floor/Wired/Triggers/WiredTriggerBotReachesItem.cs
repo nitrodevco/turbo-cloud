@@ -39,6 +39,8 @@ public class WiredTriggerBotReachesItem(
             [WiredPlayerSourceType.BotByName, WiredPlayerSourceType.SelectorUsers],
         ];
 
+    protected override int GetStringParamMaxLength() => BOT_NAME_MAX_LENGTH;
+
     public override Task<bool> MatchesEventAsync(RoomEvent evt, CancellationToken ct)
     {
         if (evt is not BotReachedItemEvent reached)

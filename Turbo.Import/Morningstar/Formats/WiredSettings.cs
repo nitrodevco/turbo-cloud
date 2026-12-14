@@ -57,8 +57,17 @@ internal static class WiredSettings
             case "wf_trg_walks_on_furni" or "wf_trg_walks_off_furni" or "wf_trg_state_changed":
                 box.Picks(source.ItemIds(legacyField: 2, legacySeparator: ':'));
                 break;
+            // Habbo's box fires for whoever enters and takes no name: one Morningstar narrowed to
+            // a user comes across firing for anyone, and the report says so.
             case "wf_trg_enter_room":
-                box.Text = source.Json?["username"]?.GetValue<string>() ?? source.Raw;
+                if (
+                    !string.IsNullOrWhiteSpace(
+                        source.Json is null
+                            ? source.Raw
+                            : source.Json["username"]?.GetValue<string>()
+                    )
+                )
+                    lost = "its user name (Habbo's User Enters Room fires for anyone)";
                 break;
             case "wf_trg_says_something":
             {

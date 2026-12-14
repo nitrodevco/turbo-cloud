@@ -212,7 +212,7 @@ public sealed partial class RoomGrain
             async () =>
                 AvatarModule.TryGetPlayer(ctx.PlayerId, out var avatar)
                 && await AvatarModule.SetAvatarDanceAsync(avatar.ObjectId, danceType, ct),
-            wakeAfter: true
+            Wakes.After
         );
 
     public Task<bool> SetAvatarEffectAsync(ActionContext ctx, int effectId, CancellationToken ct) =>
@@ -252,9 +252,14 @@ public sealed partial class RoomGrain
         AvatarExpressionType expressionType,
         CancellationToken ct
     ) =>
-        RunLoggedAsync(ctx, "show expression", expressionType, async () =>
-            AvatarModule.TryGetPlayer(ctx.PlayerId, out var avatar)
-            && await AvatarModule.SetAvatarExpressionAsync(avatar.ObjectId, expressionType, ct)
+        RunLoggedAsync(
+            ctx,
+            "show expression",
+            expressionType,
+            async () =>
+                AvatarModule.TryGetPlayer(ctx.PlayerId, out var avatar)
+                && await AvatarModule.SetAvatarExpressionAsync(avatar.ObjectId, expressionType, ct),
+            expressionType == AvatarExpressionType.Idle ? Wakes.Never : Wakes.Before
         );
 
     public Task<bool> SetAvatarSignAsync(ActionContext ctx, int signType, CancellationToken ct) =>
