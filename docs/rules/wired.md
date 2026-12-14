@@ -393,6 +393,16 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   - Picked furni must be in the room, are de-duplicated and capped by
     `WiredConfig.SelectedItemsLimit`; variable ids must parse (`WiredVariableId.TryParse`), exist, and
     fit `GetMaxVariableIds()`; sources outside `GetAllowed*Sources()` fall back to the default.
+  - A box that takes one kind of furni (counters, click tiles, chests, contracts, antennas)
+    refuses a wrong pick in `RefusePickInSlot`, which runs only for a slot whose saved source
+    reads the picks. Habbo saves and stores a chair picked on Adjust Counter Time, Control
+    Counter, Counter Time Matches, Counter Reaches Set Time and User Clicks Tile when the source
+    is a selector (and, on the first, the triggering furni or a signal), and refuses it with
+    `require_counter_furni` / `require_click_tiles` only on "picked furni" (official client
+    capture 2026-12-14). Those five used `CanPickFurni`, which refuses under every source; that
+    one is left for Condition Evaluation, which Habbo does refuse under both sources, and Link
+    Speaker, which has no source. Whatever the save let through, the box still filters by kind
+    when it runs.
   - Malformed input is refused or dropped without throwing. Do not catch an index or parse
     exception to detect it: a client could fill the log one request at a time.
   - Stored data is as untrusted as sent data, and a box that was never saved stores nothing.

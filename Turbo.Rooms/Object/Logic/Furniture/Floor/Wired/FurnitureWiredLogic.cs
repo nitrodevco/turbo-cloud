@@ -873,10 +873,12 @@ public abstract partial class FurnitureWiredLogic(
         rule.ErrorKey is { } errorKey ? throw new WiredSaveRefusedException(errorKey) : false;
 
     /// <summary>
-    /// Whether this box may pick the furni at all. A box that takes only one kind (click tiles,
-    /// chests, contracts) says which here and names the hotel's refusal in
-    /// <see cref="PickRefusedErrorKey"/>; a save picking anything else is refused with it, and a
-    /// stored pick of anything else is dropped.
+    /// Whether this box may pick the furni at all, whatever its source is. Only for a box Habbo
+    /// refuses the pick on under every source (Condition Evaluation, official client capture
+    /// 2026-12-14) or that has no furni source (Link Speaker); it names the hotel's refusal in
+    /// <see cref="PickRefusedErrorKey"/>, a save picking anything else is refused with it, and a
+    /// stored pick of anything else is dropped. A box with a source that takes one kind of furni
+    /// (counters, click tiles, chests, contracts) uses <see cref="RefusePickInSlot"/> instead.
     /// </summary>
     protected virtual bool CanPickFurni(IRoomItem item) => true;
 

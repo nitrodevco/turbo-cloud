@@ -23,11 +23,11 @@ public class WiredConditionCounterTimeMatch(
 {
     public override int WiredCode => (int)WiredConditionType.CLOCK_TIME_MATCHES;
 
-    // A counter box takes counters only ("Can only select counter furni.",
-    // wiredfurni.error.require_counter_furni; inference: which boxes the hotel text is for).
-    protected override bool CanPickFurni(IRoomItem item) => item.Logic is IWiredClock;
-
-    protected override string PickRefusedErrorKey => WiredSaveErrors.REQUIRE_COUNTER_FURNI;
+    // Only the slot that reads the picks refuses one that is not a counter: saved with the source on
+    // a selector, the triggering furni or a signal, a picked chair is stored and the save succeeds;
+    // on "picked furni" it is refused with require_counter_furni (official client capture 2026-12-14).
+    protected override string? RefusePickInSlot(int slot, IRoomItem item) =>
+        item.Logic is IWiredClock ? null : WiredSaveErrors.REQUIRE_COUNTER_FURNI;
 
     public override List<IWiredParamRule> GetIntParamRules() =>
         [

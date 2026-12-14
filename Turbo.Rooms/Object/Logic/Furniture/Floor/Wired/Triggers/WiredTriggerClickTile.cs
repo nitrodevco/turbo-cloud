@@ -22,8 +22,9 @@ public class WiredTriggerClickTile(IStuffDataFactory stuffDataFactory, IRoomFloo
 
     protected override RoomObjectId GetFurniId(PlayerClickedTileEvent evt) => evt.FurniId;
 
-    protected override bool CanPickFurni(IRoomItem item) =>
-        item.Logic is FurnitureInvisibleClickTileLogic;
-
-    protected override string PickRefusedErrorKey => WiredSaveErrors.REQUIRE_CLICK_TILES;
+    // Only the slot that reads the picks refuses one that is not a click tile: saved with the source on
+    // a selector, the triggering furni or a signal, a picked chair is stored and the save succeeds;
+    // on "picked furni" it is refused with require_click_tiles (official client capture 2026-12-14).
+    protected override string? RefusePickInSlot(int slot, IRoomItem item) =>
+        item.Logic is FurnitureInvisibleClickTileLogic ? null : WiredSaveErrors.REQUIRE_CLICK_TILES;
 }
