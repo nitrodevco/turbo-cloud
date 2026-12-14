@@ -24,6 +24,10 @@ public class WiredConditionHabboPerformsAction(
 
     public override List<WiredPlayerSourceType[]> GetAllowedPlayerSources() => [WiredSources.Users];
 
+    // The sign ("17") or the dance ("dance 4") the editor narrows to, nothing otherwise
+    // (habbo-js common/utils/WiredUserAction.js): "dance 4" is the longest it writes.
+    protected override int GetStringParamMaxLength() => 7;
+
     // The users' quantifier radio (quantifierType 2 in the official Opens of codes 32 and 33,
     // 2026-10-20T17-37-19).
     protected override WiredQuantifierType QuantifierType => WiredQuantifierType.Users;

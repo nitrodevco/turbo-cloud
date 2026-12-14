@@ -22,6 +22,9 @@ public class WiredConditionHabboHasWearingBadge(
 
     public override List<WiredPlayerSourceType[]> GetAllowedPlayerSources() => [WiredSources.Users];
 
+    // "Badge code:", TextInputParam("", 1e3, ...) (habbo-js conditions/ActorIsWearingBadge.js).
+    protected override int GetStringParamMaxLength() => 1000;
+
     protected override bool EvaluateCore(IWiredProcessingContext ctx)
     {
         var badgeCode = GetStringParam();

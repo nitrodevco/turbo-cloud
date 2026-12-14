@@ -25,6 +25,10 @@ public class WiredConditionGroupMember(
 
     public override List<WiredPlayerSourceType[]> GetAllowedPlayerSources() => [WiredSources.Users];
 
+    // The id of the group picked from the list, or nothing for the room's own (habbo-js
+    // conditions/ActorIsGroupMember.js readStringParamFromForm): an int's digits at most.
+    protected override int GetStringParamMaxLength() => 10;
+
     // The users' quantifier radio (quantifierType 2 in the official Open of code 10 and 21, 2026-10-20T17-37-19).
     protected override WiredQuantifierType QuantifierType => WiredQuantifierType.Users;
 

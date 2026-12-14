@@ -114,6 +114,22 @@ public sealed class WiredVariableBoxFieldsTests
                 [-20],
                 true
             },
+            // No global, as Remove Variable: the editor adds the context source alone (habbo-js
+            // conditions/ObfDefaultConditionType_X1P.js getCustomSourcesForMergedType).
+            {
+                "condition.40.E9",
+                typeof(WiredConditionHasVariable),
+                "wf_cnd_has_var",
+                [-10],
+                false
+            },
+            {
+                "condition.41.E9",
+                typeof(WiredNegativeConditionHasVariable),
+                "wf_cnd_neg_has_var",
+                [-10],
+                false
+            },
             // condition.42.E9-E14: comparison 0..5, the reference as a long.
             {
                 "condition.42.E10",

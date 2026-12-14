@@ -79,6 +79,22 @@ public abstract class FurnitureWiredConditionLogic(
     protected virtual bool EvaluateCore(IWiredProcessingContext ctx) => false;
 
     /// <summary>
+    /// A condition keeps no text unless its editor has an input for one: the editor of a box
+    /// without one writes an empty text (habbo-js
+    /// <c>wired_setup/DefaultElement.readStringParamFromForm</c>), so whatever came in its place
+    /// did not come from the editor. The conditions with an input override this with its limit.
+    /// </summary>
+    protected override int GetStringParamMaxLength() => 0;
+
+    /// <summary>
+    /// The longest name the time and date editors' timezone dropdown can write: the dropdown
+    /// lists the hotel's <c>wired.timezones</c>, and no zone of the tz database has a longer
+    /// name than <c>America/Argentina/ComodRivadavia</c> (habbo-js
+    /// <c>conditions/ObfDefaultConditionType_02a.js</c>).
+    /// </summary>
+    protected const int TIMEZONE_MAX_LENGTH = 32;
+
+    /// <summary>
     /// Folds per-target outcomes with the box quantifier: zero requires every target to
     /// match, anything else is satisfied by one. Over an empty set "all of them match" holds and
     /// "any of them matches" does not (official client capture, Has Variable and Variable Value).

@@ -28,8 +28,11 @@ public class WiredConditionHasVariable(
 
     public override int GetMaxVariableIds() => 1;
 
+    // Furni, user or context, never global: nothing holds a global variable, and the editor
+    // adds the context source alone (habbo-js conditions/ObfDefaultConditionType_X1P.js
+    // getCustomSourcesForMergedType).
     public override List<IWiredParamRule> GetIntParamRules() =>
-        [WiredRules.VariableTarget(WiredVariableTargetType.User)];
+        [WiredRules.HeldVariableTarget(WiredVariableTargetType.User)];
 
     public override List<WiredFurniSourceType[]> GetAllowedFurniSources() => [WiredSources.Furni];
 

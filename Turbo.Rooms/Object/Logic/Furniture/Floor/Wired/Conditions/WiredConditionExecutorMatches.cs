@@ -25,6 +25,9 @@ public class WiredConditionExecutorMatches(
 
     public override List<IWiredParamRule> GetIntParamRules() => [WiredRules.UserTypes()];
 
+    // "Specific user", TextInputParam("", 32, ...) (habbo-js conditions/TriggererMatches.js).
+    protected override int GetStringParamMaxLength() => 32;
+
     // The users to match, then the users to compare with: the user named in the box by default
     // (sources.users.title.match.0 / .1, AS3 1318 TriggererMatches.as:72-75; official form
     // contract users [0,200,201] default 0 and [0,101,200,201] default 101).

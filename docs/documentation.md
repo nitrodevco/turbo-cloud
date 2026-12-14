@@ -95,6 +95,7 @@
     - [Room Games](room-games.md)
     - [Wired Triggers](wired-triggers.md)
     - [Wired Effects](wired-effects.md)
+    - [Wired Conditions](wired-conditions.md)
     - [Client Conventions](https://github.com/nitrodevco/nitro-next/blob/main/docs/client-conventions.md)
     - [AGENTS.md (Core Rules)](https://github.com/nitrodevco/turbo-cloud/blob/main/AGENTS.md)
     - [CONTEXT.md (Architecture Boundaries)](https://github.com/nitrodevco/turbo-cloud/blob/main/CONTEXT.md)

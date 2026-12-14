@@ -24,9 +24,10 @@ internal static class WiredRules
         );
 
     /// <summary>
-    /// What Give and Remove Variable give a variable to or take it from: furni, user or context,
-    /// never global. Their editors add the context source alone to furni and user (habbo-js
-    /// <c>actiontypes/ObfDefaultActionType_92n.js</c>, <c>ObfDefaultActionType_A2y.js</c>
+    /// What Give and Remove Variable give a variable to or take it from, and what Has Variable
+    /// asks: furni, user or context, never global. Their editors add the context source alone to
+    /// furni and user (habbo-js <c>actiontypes/ObfDefaultActionType_92n.js</c>,
+    /// <c>ObfDefaultActionType_A2y.js</c>, <c>conditions/ObfDefaultConditionType_X1P.js</c>
     /// <c>getCustomSourcesForMergedType</c>).
     /// </summary>
     public static IWiredParamRule HeldVariableTarget(WiredVariableTargetType defaultTarget) =>
