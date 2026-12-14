@@ -20,6 +20,14 @@ public abstract class FurnitureWiredSelectorLogic(
 {
     public override WiredType WiredType => WiredType.Selector;
 
+    /// <summary>
+    /// A selector keeps no text unless its editor writes one: the editor of a box without one
+    /// writes an empty text (habbo-js <c>wired_setup/DefaultElement.readStringParamFromForm</c>),
+    /// so whatever came in its place did not come from the editor. Users By Name, Users By
+    /// Action and Users In Group override this with the longest text theirs writes.
+    /// </summary>
+    protected override int GetStringParamMaxLength() => 0;
+
     private bool _isFilter = false;
     private bool _isInvert = false;
 

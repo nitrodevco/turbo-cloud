@@ -27,6 +27,10 @@ public class WiredSelectorEntitiesByName(
     private const int MAX_NAME_LENGTH = 30;
     private const int MAX_NAMES = 20;
 
+    // The names' text area takes 1000 characters, TextAreaParam(140, -1, 20, -1, 1e3), and the
+    // editor writes its lines joined by tabs (habbo-js selectors/UsersByName.js).
+    protected override int GetStringParamMaxLength() => 1000;
+
     public override Task<bool> ApplyWiredUpdateAsync(
         ActionContext ctx,
         UpdateWiredMessage update,

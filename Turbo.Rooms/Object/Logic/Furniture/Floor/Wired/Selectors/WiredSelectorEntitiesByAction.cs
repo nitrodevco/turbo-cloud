@@ -20,6 +20,10 @@ public class WiredSelectorEntitiesByAction(
 {
     public override int WiredCode => (int)WiredSelectorType.USERS_PERFORMING_ACTION;
 
+    // The sign ("17") or the dance ("dance 4") the editor narrows to, nothing otherwise
+    // (habbo-js common/utils/WiredUserAction.js): "dance 4" is the longest it writes.
+    protected override int GetStringParamMaxLength() => 7;
+
     public override bool SelectsFurni => false;
 
     public override bool SelectsUsers => true;

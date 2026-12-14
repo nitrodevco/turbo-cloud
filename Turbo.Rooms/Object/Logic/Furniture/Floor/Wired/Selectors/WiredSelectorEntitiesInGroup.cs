@@ -23,6 +23,10 @@ public class WiredSelectorEntitiesInGroup(
 {
     public override int WiredCode => (int)WiredSelectorType.USERS_IN_GROUP;
 
+    // The id of the group picked from the list, or nothing for the room's own (habbo-js
+    // selectors/UsersInGroup.js readStringParamFromForm): an int's digits at most.
+    protected override int GetStringParamMaxLength() => 10;
+
     public override bool SelectsFurni => false;
 
     public override bool SelectsUsers => true;

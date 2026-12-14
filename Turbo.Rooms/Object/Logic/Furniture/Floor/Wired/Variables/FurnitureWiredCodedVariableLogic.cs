@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -36,8 +37,10 @@ public abstract class FurnitureWiredCodedVariableLogic(
         | WiredVariableFlags.AlwaysAvailable
         | WiredVariableFlags.CanReadLastUpdateTime;
 
-    // The name section and the code input, each within its input's length.
-    protected override int GetStringParamMaxLength() => NAME_MAX_LENGTH + 1 + CodeMaxLength;
+    // The name section and the code input, joined by a tab and each cut to its own input: as
+    // one total, a short name left its unused room to the code.
+    protected override IReadOnlyList<WiredTextField> GetTextFields() =>
+        [new WiredTextField(NAME_MAX_LENGTH), new WiredTextField(CodeMaxLength)];
 
     /// <summary>The code, the string param's second part.</summary>
     public string Code
