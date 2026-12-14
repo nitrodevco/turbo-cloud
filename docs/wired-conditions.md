@@ -185,8 +185,9 @@ sources.
 
 ### Variables and chests
 
-Has Variable (40, 41) writes the target: furni (0), user (1, the default) or context (-20),
-never global. Its picker offers only a variable that is not always available.
+Has Variable (40, 41) writes the target: furni (0), user (1, the default) or context (-20).
+Its editor never writes global; Habbo takes a save that does, and the condition is then true
+([Wired Stacks](wired-stacks.md#variables)). Its picker offers only a variable that is not always available.
 
 Variable Value (42) writes the target (furni, user, global -10 or context), the comparison (0
 `<`, 1 `=`, 2 `>` the default, 3 `≤`, 4 `≠`, 5 `≥`), then the reference: 0 a number or 1 a
@@ -233,8 +234,9 @@ A box here does what Habbo's does and nothing more, with no option of our own
 - Every condition kept up to 2000 characters of text, even one whose editor has no text input.
   A condition now keeps only what its editor writes: none, or a badge code of 1000 characters,
   a user name of 32, a timezone's name, a group's id, or a sign or dance filter.
-- Has Variable and its "not" box accepted a global target, which their editor does not offer;
-  it is now refused, as Remove Variable's is.
+- Has Variable and its "not" box accepted a global target, which their editor does not offer,
+  and looked for the variable on no holder. The save is taken, as Habbo takes it, and a global
+  variable is always held.
 
 Not known, because the editor never sends it and no such save was made on Habbo:
 

@@ -9,6 +9,12 @@
 - [Selectors together](#selectors-together)
 - [Add-ons](#add-ons)
 - [Variables](#variables)
+- [Effects on a furni's state](#effects-on-a-furnis-state)
+- [Random, Unseen and Filter](#random-unseen-and-filter)
+- [Movement](#movement)
+- [Teams and games](#teams-and-games)
+- [Bots and pets](#bots-and-pets)
+- [The Link](#the-link)
 - [Where ours differed](#where-ours-differed)
 - [Not known](#not-known)
 - [Not run yet](#not-run-yet)
@@ -30,8 +36,8 @@ different source, flag or option, clicks the furni that fires it, and reads back
 have reached: the variables of the furni and users involved, and the whispers of a Show Message.
 The room held one Habbo and one bot.
 
-Five scenarios are kept in `Turbo.Tests/Rooms/Fixtures/official-wired-stack-replay.json`, with
-every save as it was sent and every answer:
+Seventeen scenarios are kept in `Turbo.Tests/Rooms/Fixtures/official-wired-stack-replay.json`,
+with every save as it was sent and every answer:
 
 | Recording | What it asks | Probes |
 |---|---|---|
@@ -40,12 +46,25 @@ every save as it was sent and every answer:
 | `qlab-ctx3` | Users by source; Username placeholder; condition evaluation; Execution Limit | 45 |
 | `qlab-ctx4` | Selectors together, filter and invert; Users By Type with numbers its editor never writes | 23 |
 | `qlab-ctx5` | Change Variable Value, Variable Value, Furni With Variable, highest/lowest, Variable placeholder | 60 |
+| `qlab-ctx9` | Toggle State by source, Furni State Matches, Set Altitude, Unseen, Random, Filter To X, random state | 32 |
+| `qlab-ctx10` | Move And Rotate, Relative Move, Move To Direction, Move Furni As Group, the movement add-ons | 46 |
+| `qlab-ctx13` | Match To Snapshot's order, groups, Furni To Furni onto game tiles, turning, Carry Users | 38 |
+| `qlab-ctx15`, `qlab-ctx16` | Furni To Furni with several movers and several targets | 24, 22 |
+| `qlab-ctx17` | What Furni To Furni lands on what: game tiles, a floor switch, a lamp, boxes | 12 |
+| `qlab-ctx14` | Global, context and echo variables; the Link | 21 |
+| `qlab-ctx18` | The Link with and without local receipt; Has Variable on a global variable | 7 |
+| `qlab-ctx19`, `qlab-ctx20` | What a stack run by Execute Stacks reads of its caller's context, and when it runs | 7, 9 |
+| `qlab-ctx11` | Join and Leave Team, the team conditions and selector, scores with and without a game | 53 |
+| `qlab-ctx12` | A bot and a pet as the triggerer of Walks On/Off, Bot Reaches Furni and Click User | 11 |
 
 `WiredOfficialLabReplayTests.Stacks_do_what_Habbo_does` builds the recorded room, sends the
 same saves and clicks at the same times, and compares every window (from one click to the next)
-with Habbo's: the whispers, the variables read with their holder, and whether each save was
-taken. All five match. A probe Habbo answers by drawing lots is recorded and not compared; it
-has a test of its own.
+with Habbo's: the whispers, the variables read with their holder, whether each save was
+taken, and, for every furni a window moved or changed, where it stands, how high, which way it
+faces and its state. All match but two windows where a lamp is turned (see
+[Where ours differed](#where-ours-differed)). A probe Habbo answers by drawing lots is
+recorded and not compared; it has a test of its own, and after it the replay puts its furni
+where Habbo's ended, so the next window starts alike.
 
 Three more scenarios (`ctx6` to `ctx8`) asked which of several holders a box takes when it
 takes one. Their answers are random, so they are on this page and in unit tests, not in the
@@ -56,9 +75,14 @@ fixture.
 `scripts/wired-stack-lab/` holds what made the fixture:
 
 - `recorder.csx`, a QX script. It reads `scenario.json` (furni to place by Builders Club offer,
-  then steps: `save`, `click`, `use`, `say`, `wait`, `readf`, `readu`, `readg`, `note`), places
+  then steps: `save`, `click`, `use`, `say`, `wait`, `walk`, `readf`, `readu`, `readg`,
+  `clickuser`, `placepet`, `removepet`, `link`, `linklocal`, `unlink`, `pickup`, `note`), places
   what is not placed yet, runs the steps and writes `out-<name>.json`: the room, and every save
-  result, chat line, furni update and variable read with its time. Set `DIR` at its top.
+  result, chat line, furni update, avatar step and variable read with its time. A user is named
+  by index or as `"self"`, `"bot"` or `"pet"`. A scenario's `"internal"` list names the
+  variables of Habbo's own (`@team.color`) to read with the room's. Set `DIR` at its top.
+- `offers.json`, the Builders Club page and offer of each furni a scenario places. The ids
+  change when Habbo rebuilds its catalogue; look them up again then.
 - `scenario_ctx*.py`, which write `scenario.json`. Each saves every box it relies on first, so
   a recording replays from an empty room; a scenario that leans on an earlier run's saves
   replays wrong.
@@ -66,7 +90,8 @@ fixture.
   renumbered, the account named `a1`. `show.py <name>` prints one run's answers by probe.
 
 A variable is named in a save as `=name`. Reading a variable right after saving a variable box
-can time out; the recorder waits and retries. Pick the furni up afterwards.
+can time out; the recorder waits and retries. Pick the furni up afterwards. The recorder keeps
+the furni it placed in `keys-<name>.json` and places only what is missing on a second run.
 
 ## Where a box's furni come from
 
@@ -130,6 +155,17 @@ In the receiving stack:
 A stack run by Execute Stacks has the caller's triggering furni (`qlab-ctx2` x1), and its
 selector source is its own selectors' (x2). Execute Stacks told to take its stacks from the
 triggering furni, on a tile with no boxes, runs nothing (x3).
+
+**When the called stack runs** (`qlab-ctx20`). A stack added 1 to a global variable, called a
+stack that prints it, and added 10 more, the boxes stacked in that order. With Execute In Order
+the called stack printed 1, and 0 when the call stood lowest: it runs where the call stands.
+Without the add-on it printed 11, four times of four: it runs after the caller's effects.
+
+**Context variables** (`qlab-ctx14` cx, `qlab-ctx19`). A context variable given 7 reads 7 in
+its own stack and in a stack its signal starts. A stack run by Execute Stacks does not read
+what its caller gave: it printed `null`, with Execute In Order or without, thirteen times of
+thirteen. It does read what its caller was started with: a sender gave 7 and signalled, the
+receiver called a stack, and that stack printed 7.
 
 ## Conditions
 
@@ -223,6 +259,109 @@ Change Variable Value on furni holding 5, 5 and 9 (`qlab-ctx5` v1 to v16):
 - Variable Changed as a fresh box has it, `[1, 1, 0, 7, -1, 0]` with a variable picked, did not
   fire on an add, a set or the removal and giving of the variable.
 
+A global variable (`qlab-ctx14` gl, `qlab-ctx18` h1) is held from the start and reads 0. Give
+Variable, Remove Variable and Has Variable do not offer the global target in their editors, and
+a save that names it (-10) is taken: Give Variable with 5, and with 9 overriding, left the
+value as it was, Remove Variable left it too, and Has Variable was true. Change Variable Value
+changes it, also through an Echo variable of it; an Echo reads what its global or furni
+variable reads.
+
+## Effects on a furni's state
+
+Toggle State on lamps of two states (`qlab-ctx9` t, c, a, x):
+
+- It toggles its picks, the triggering furni, or the selector's furni; the signal's furni
+  outside a signal, nothing. Among a lamp, a chair without states and two boxes only the lamp
+  changed.
+- Backwards on a lamp of two states is a toggle. With a delay it toggles after the delay.
+- Two Toggle States in one stack, one lamp in both: that lamp ended where it began, the other
+  toggled.
+- A Habbo using the lamp fires Furni State Changed as a wired toggle does.
+- Furni State Matches takes its snapshot when it is saved. "All" needs every furni as saved,
+  "any" one of them.
+- Set Furni Altitude raises, lowers and sets; lowering below the floor leaves the furni at 0.
+- Toggle To Random State on four lamps changed one, two or three of them a click: each lamp
+  draws its own state, which may be the one it has.
+
+## Random, Unseen and Filter
+
+Three Toggle States in a stack with the add-on (`qlab-ctx9` n, r, f):
+
+- **Unseen** runs one effect a click, the same round again and again: L1, L2, L3, L1, ...
+- **Random**, pick 1, drew the same effect twice running; pick 2 ran two different ones; pick 3
+  of 3 ran all. "Avoid the last 1" never repeated the effect before; "avoid the last 2" of three
+  effects left one choice each time, so the round repeated; "avoid the last 3" of three ran as
+  "avoid the last 2".
+- **Filter To X** on a selector of four lamps kept 1, 3 or 4 of them, drawn anew each click.
+
+## Movement
+
+Lamps, a chair, game tiles and a floor switch moved by the movement effects (`qlab-ctx10`,
+`qlab-ctx13`, `qlab-ctx15` to `qlab-ctx17`):
+
+- **Match To Snapshot puts its furni back in a random order.** Two lamps saved on each other's
+  tiles and then swapped: sixteen runs brought both back ten times and one of them six.
+- **Furni To Furni** takes its movers in a random order and deals them one target each: two
+  movers onto one tile, either may be the one that lands; two movers and two tiles, each takes
+  one. One mover with two targets takes either.
+- **A Battle Banzai tile and a Freeze tile are moved only onto bare floor.** Neither was moved
+  onto another game tile, a floor switch, a lamp, a chair or a stack of boxes. A lamp, a chair
+  and a floor switch were moved onto a game tile, and onto boxes (a floor switch on two boxes stood
+  at 1.3). A lamp was not moved onto a floor switch.
+- **A furni with one direction does not turn.** Move And Rotate turned a chair 0, 2, 4, 6 and
+  left a lamp and a game tile facing as they were.
+- **Carry Users** moves the Habbo standing on the furni with it; without the add-on the Habbo
+  stays.
+- Relative Move, Move To Direction (it turns back on a block and keeps a heading per furni),
+  Move Furni As Group, Movement Physics and the altitude a moved furni takes matched ours.
+
+## Teams and games
+
+Join Team, Leave Team, the team conditions and Users On Team, with a Habbo and a bot, and a
+game counter (`qlab-ctx11`):
+
+- A user is on one team: joining green while on red leaves red. Joining the team one is on
+  changes nothing. A bot joins and leaves as a Habbo does, and holds `@team.color`,
+  `@team.type` and `@team.score` while on one; a user on no team holds none of them.
+- `@team.type` is 4 for a wired team, 0 for Battle Banzai (the editor's type 1) and 1 for
+  Freeze (type 2).
+- User Is On Team with no team picked is true on any team; over the signal's users outside a
+  signal "all" holds. Users On Team picks a team's Habbos and bots, or everyone on any team.
+- **Scores count only while a game runs.** Give Score and Give Score To Team with no counter
+  running gave nothing; with the counter started 5 points made 5. "Once per game" gave once in
+  three clicks, and again after the counter was started anew, which also put the scores at 0.
+  In a paused game and after the game nothing was given; the score stays until the next start.
+- Team Has Score and Team Has Rank read the scores as they stand. With every team at 0, red
+  was 1st and yellow 4th, and blue was not 2nd nor green 3rd: teams level on points rank by
+  colour, red, green, blue, yellow.
+- A team's score stays when its last member leaves, and a user on no team is given nothing.
+
+## Bots and pets
+
+A bot sent to a chair by Bot Move, a pet put down beside it (`qlab-ctx12`):
+
+- A bot and a pet fire Walks On Furni and Walks Off Furni, and they are the triggering user:
+  a Give Variable gave them the stack's user variable.
+- **Bot Reaches Furni has the bot as its triggering user**, and the furni as its triggering
+  furni.
+- Triggering User Is Of Type passes for the kind it asks and fails for another: with a bot
+  walking on and a Habbo asked for, its stack did not run, nor with a Habbo walking on and a bot
+  asked for.
+- Click User fires for a click on a bot, a pet and on oneself; the clicker is the triggering
+  user, and the clicked user is what the Clicked User source hands on.
+
+## The Link
+
+A Send Link Message and a Receive Link Message in one room, on a network the room made
+(`qlab-ctx14` lk, `qlab-ctx18`):
+
+- With "receive local" on, the room's own message fires its Receive Link Message at once; with
+  it off, nothing is received.
+- The message is the box's text; with "trigger's text" a said word is sent, and after a click
+  the text is `null`. A placeholder nothing fills is sent as written.
+- A received message has no triggering user. A Send Link Message with no network sends nothing
+  and the stack's other effects run.
+
 ## Where ours differed
 
 - **A receiver's triggering furni was the antenna.** It is the sender's triggering furni now
@@ -233,6 +372,25 @@ Change Variable Value on furni holding 5, 5 and 9 (`qlab-ctx5` v1 to v16):
   than 500 ms apart never both ran. The windows lie on the room's clock.
 - **A single name or value of several was always the first.** Username, Furni Name and Variable
   placeholder draw one each run. For Furni Name that is inferred from the other two.
+- **Match To Snapshot put its furni back in pick order**, so the same one always lost a tile
+  two wanted. The order is drawn each run.
+- **Furni To Furni gave every mover the same drawn target** and moved them in pick order. The
+  movers are shuffled and dealt one target each.
+- **A game tile was moved onto other furni.** A Battle Banzai or Freeze tile now moves only
+  onto a tile where it would be the furni on the floor.
+- **A stack called with Execute In Order ran after its caller's effects.** It runs where the
+  call stands. Without the add-on it runs after them, as before.
+- **A called stack read the context variables its caller gave.** It reads only what its caller
+  was started with.
+- **Give Variable, Remove Variable and Has Variable refused the global target.** The save is
+  taken; the first two do nothing and the condition is true.
+- **A bot on a team held no team variables.**
+- **Bot Reaches Furni had no triggering user.** It is the bot.
+
+One difference stands: **ours turns a furni that has one direction.** The server does not know
+which directions a furni has (they are in its asset, `FurnitureAssetInfo.Directions`, and not
+in its definition), so Move And Rotate and a Habbo's own turn rotate a lamp Habbo leaves alone.
+The replay counts these windows as known differences (`qlab-ctx10`, `qlab-ctx13`).
 
 ## Not known
 
@@ -246,12 +404,17 @@ Change Variable Value on furni holding 5, 5 and 9 (`qlab-ctx5` v1 to v16):
 - What Users By Type 3 picks in a room with a pet: nobody here, where there was none.
 - Whether the windows of an Execution Limit of several pulses start on a multiple of their
   length on the room's clock, as here. The bursts recorded fit it and do not prove it.
+- Whether Furni To Furni deals its targets or draws one for each mover and happened never to
+  repeat: two movers took one of two tiles each every time recorded.
+- Which other furni are moved only onto bare floor, as the two game tiles are. In `qlab-ctx13`
+  two probes that moved a lamp onto a tile moved nothing; in `qlab-ctx15` and `qlab-ctx16` the
+  same move was made. Why is not known.
+- What a pet on a team holds, and who the triggering user of Bot Reaches Habbo is; ours has the
+  Habbo reached.
+- What the Link hands a room other than the sender's: one room was used.
 
 ## Not run yet
 
-Stacks of these have not been run on Habbo for this page: the movement effects and their
-add-ons (the movement recordings of 2026-10 cover single boxes), Toggle State and the other
-effects whose result is a furni's state, bots and pets as triggerers, teams and games, chests
-and transactions (the lab recordings cover them), Random and Unseen effects, Filter To X (it
-draws lots), the Link, and the variable boxes other than furni and user variables. The
-recorder reads furni states already; the replay does not compare them yet.
+Stacks of these have not been run on Habbo for this page: chests and transactions (the lab
+recordings cover single boxes), a Battle Banzai or Freeze game played in a wired stack, the
+Link between two rooms, and the room's own boxes, which are left as they are.

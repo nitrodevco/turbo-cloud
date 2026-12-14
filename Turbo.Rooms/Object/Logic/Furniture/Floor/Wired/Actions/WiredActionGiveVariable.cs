@@ -83,7 +83,7 @@ public class WiredActionGiveVariable(IStuffDataFactory stuffDataFactory, IRoomFl
         var initial = GetLongParam(PARAM_INITIAL_VALUE);
         var given = false;
 
-        if (GetVariable(0) is not { } variable)
+        if (GetVariable(0) is not { } variable || WiredRules.IsAlwaysHeld(targetType))
             return false;
 
         if (

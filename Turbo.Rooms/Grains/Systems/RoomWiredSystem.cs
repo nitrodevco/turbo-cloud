@@ -361,6 +361,53 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
     }
 
     /// <summary>
+    /// Publishes a stack call and runs the stacks it starts before returning, instead of leaving
+    /// them for when the calling chain is done: what Execute Stacks does in a stack with Execute
+    /// In Order. What those stacks start in turn (a signal's receivers, a call of their own
+    /// without the add-on) waits behind the chains that were already waiting.
+    /// </summary>
+    public async Task RunCalledStacksInPlaceAsync(WiredStackCalledEvent call, CancellationToken ct)
+    {
+        if (_execution is not { IsStopped: false } execution)
+        {
+            await _roomGrain.PublishRoomEventAsync(call, ct);
+
+            return;
+        }
+
+        var waiting = execution.Ready.ToList();
+
+        execution.Ready.Clear();
+
+        try
+        {
+            await _roomGrain.PublishRoomEventAsync(call, ct);
+
+            var called = execution.Ready.ToList();
+
+            execution.Ready.Clear();
+
+            foreach (var (key, pending) in called)
+            {
+                if (execution.IsStopped)
+                    break;
+
+                if (await ExecuteStackChainAsync(key, pending, execution.Now, ct))
+                    _pendingStackExecutions.Remove(key);
+            }
+        }
+        finally
+        {
+            var started = execution.Ready.ToList();
+
+            execution.Ready.Clear();
+
+            foreach (var chain in waiting.Concat(started))
+                execution.Ready.Enqueue(chain);
+        }
+    }
+
+    /// <summary>
     /// A Wired Disabler (<c>FurnitureWiredDisableLogic</c>) was switched on or off, placed or
     /// picked up: while any in the room is on, no trigger fires. Saving and opening boxes go on.
     /// </summary>
@@ -982,8 +1029,11 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
             case BotReachedAvatarEvent botAvatarEvt:
                 AddAvatarByObjectId(ctx, botAvatarEvt.TargetObjectId);
                 break;
+            // The bot is the triggering user: a Give Variable on the triggering user gave it to
+            // the bot each time it came onto a chair (seen on Habbo 2026-12-14, qlab-ctx12 b1-b3).
             case BotReachedItemEvent botItemEvt:
                 ctx.Selected.SelectedFurniIds.Add(botItemEvt.FurniId);
+                AddAvatarByObjectId(ctx, botItemEvt.BotObjectId);
                 break;
             case WiredClockTickEvent clockEvt:
                 ctx.Selected.SelectedFurniIds.Add(clockEvt.ObjectId);

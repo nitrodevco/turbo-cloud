@@ -14,7 +14,7 @@ namespace Turbo.Rooms.Wired.Variables.User;
 /// while the player is on a team.
 /// </summary>
 public sealed class UserTeamTypeVariable(RoomGrain roomGrain)
-    : UserValueVariable<IRoomPlayer>(roomGrain)
+    : UserValueVariable<IRoomAvatar>(roomGrain)
 {
     private const int BATTLE_BANZAI = 0;
     private const int FREEZE = 1;
@@ -43,12 +43,12 @@ public sealed class UserTeamTypeVariable(RoomGrain roomGrain)
 
     protected override bool TryGetAvatarForKey(
         in WiredVariableKey key,
-        [NotNullWhen(true)] out IRoomPlayer? avatar
+        [NotNullWhen(true)] out IRoomAvatar? avatar
     ) =>
         base.TryGetAvatarForKey(key, out avatar)
         && GameSystem.GetTeam(avatar.ObjectId) != GameTeamType.None;
 
-    protected override WiredVariableValue GetValueForAvatar(IRoomPlayer avatar) =>
+    protected override WiredVariableValue GetValueForAvatar(IRoomAvatar avatar) =>
         GameSystem.GetTeamType(avatar.ObjectId) switch
         {
             WiredTeamType.BattleBanzai => BATTLE_BANZAI,

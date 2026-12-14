@@ -9,6 +9,8 @@ using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Primitives.Rooms.Snapshots.Mapping;
 using Turbo.Rooms.Object.Furniture.Floor;
 using Turbo.Rooms.Object.Logic.Furniture.Floor;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Counters;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired;
 using Turbo.Rooms.Providers;
 
@@ -26,19 +28,26 @@ public sealed class RecordedRoom
     private readonly Dictionary<int, JsonElement> _types;
     private readonly JsonElement[] _areaHides;
     private readonly bool _liveBoxes;
+    private readonly bool _boxHeights;
 
     /// <param name="liveBoxes">
     /// Wired boxes (a <c>wf_</c> class) stand with their own logic, so they can be saved and run;
     /// without it every furni has the default one.
     /// </param>
+    /// <param name="boxHeights">
+    /// A live box is as high as the recording says, so what lands on a stack of them lands where
+    /// Habbo's did; without it a box has the test room's height.
+    /// </param>
     public RecordedRoom(
         JsonElement entry,
         Dictionary<int, JsonElement> types,
-        bool liveBoxes = false
+        bool liveBoxes = false,
+        bool boxHeights = false
     )
     {
         _types = types;
         _liveBoxes = liveBoxes;
+        _boxHeights = boxHeights;
 
         var modelData = RoomModelProvider.CleanModelString(entry.GetProperty("model").GetString()!);
         var compiled = RoomModelProvider.CompileModelFromString(modelData);
@@ -96,8 +105,10 @@ public sealed class RecordedRoom
     }
 
     /// <summary>
-    /// A furni row <c>[id, sprite, x, y, z, dir, stackHeight]</c> from <paramref name="at"/>
-    /// on: put in the room, or where the row says if it is there already.
+    /// A furni row <c>[id, sprite, x, y, z, dir, stackHeight, state]</c> from <paramref name="at"/>
+    /// on: put in the room, or where the row says if it is there already. The state is set when
+    /// the row has one as a number, and the sprite's type may say how many states it has (its
+    /// eighth value; two without it).
     /// </summary>
     public void Set(JsonElement row, int at)
     {
@@ -123,6 +134,22 @@ public sealed class RecordedRoom
                 .MakeGenericMethod(box)
                 .Invoke(Room, [id, x, y, type[0].GetString()!]);
 
+            if (!_boxHeights)
+                return;
+
+            var placed = (RoomFloorItem)Room.FloorItem(id);
+
+            typeof(RoomFloorItem)
+                .GetProperty(nameof(RoomFloorItem.Definition))!
+                .SetValue(
+                    placed,
+                    placed.Definition with
+                    {
+                        StackHeight = Altitude.FromValue(row[at + 6].GetDouble()),
+                    }
+                );
+            map.MoveFloorItem(placed, map.ToIdx(x, y), z, rotation);
+
             return;
         }
 
@@ -139,7 +166,7 @@ public sealed class RecordedRoom
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.Default,
                 LogicName = "default_floor",
-                TotalStates = 2,
+                TotalStates = type.GetArrayLength() > 7 ? type[7].GetInt32() : 2,
                 Width = type[1].GetInt32(),
                 Length = type[2].GetInt32(),
                 StackHeight = Altitude.FromValue(row[at + 6].GetDouble()),
@@ -161,18 +188,38 @@ public sealed class RecordedRoom
         item.SetPosition(x, y);
         item.SetPositionZ(z);
         item.SetRotation(rotation);
+
+        var context = new RoomFloorItemContext(Room.Harness.Room, item);
+
+        // A game counter runs the room's game where stacks are replayed; it keeps the recorded
+        // size, as any furni that is not a box.
         item.SetLogic(
-            new FurnitureFloorLogic(
-                Room.StuffData,
-                new RoomFloorItemContext(Room.Harness.Room, item)
-            )
+            _boxHeights
+            && type[0].GetString()!.StartsWith("wf_game_upcounter", StringComparison.Ordinal)
+                ? new FurnitureGameCounterLogic(Room.StuffData, context)
+                : new FurnitureFloorLogic(Room.StuffData, context)
         );
+        if (row.GetArrayLength() > at + 7 && row[at + 7].ValueKind == JsonValueKind.Number)
+            item.Logic.StuffData.SetState(row[at + 7].GetInt32().ToString());
+
         Room.Harness.State.ItemsById.Add(id, item);
         map.AddItem(item);
     }
 
     /// <summary>The logic of the wired box Habbo names by this class (its logic key); null for no box.</summary>
-    private static Type? BoxLogic(string classname) =>
+    private Type? BoxLogic(string classname) =>
+        classname switch
+        {
+            // Where boxes are as high as Habbo's, a game's tile stands with its own logic too:
+            // wired moves it by other rules.
+            FurnitureFreezeTileLogic.CLASSNAME when _boxHeights => typeof(FurnitureFreezeTileLogic),
+            FurnitureBattleBanzaiTileLogic.CLASSNAME when _boxHeights =>
+                typeof(FurnitureBattleBanzaiTileLogic),
+            FurnitureWiredLinkLogic.CLASSNAME when _boxHeights => typeof(FurnitureWiredLinkLogic),
+            _ => WiredBoxLogic(classname),
+        };
+
+    private static Type? WiredBoxLogic(string classname) =>
         typeof(FurnitureWiredLogic)
             .Assembly.GetTypes()
             .FirstOrDefault(t =>

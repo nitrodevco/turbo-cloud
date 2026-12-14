@@ -48,6 +48,10 @@ public class WiredActionRemoveVariable(
             return Task.FromResult(false);
 
         var targetType = GetTargetType(variable, 0);
+
+        if (WiredRules.IsAlwaysHeld(targetType))
+            return Task.FromResult(false);
+
         var selection = ctx.GetSelection(this);
         var id = variable.GetVarSnapshot().VariableId;
         var removed = false;

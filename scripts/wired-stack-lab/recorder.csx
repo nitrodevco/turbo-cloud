@@ -184,6 +184,10 @@ TaskCompletionSource<string> saving = null;
 subs.Add(OnWiredSaveSuccess(x => saving?.TrySetResult("save")));
 subs.Add(OnWiredValidationError(x => saving?.TrySetResult("refused:" + x.LocalizationKey)));
 Dictionary<string, string> varNames = new();
+var internalNames = new HashSet<string>();
+if (sc.TryGetProperty("internal", out var internals))
+    foreach (var n in internals.EnumerateArray())
+        internalNames.Add(n.GetString());
 
 async Task LoadVars()
 {
@@ -231,12 +235,21 @@ async Task Read(WiredTarget t, int objectId, Id? furni, string label)
     foreach (var val in v.Values)
         if (
             varNames.TryGetValue(val.VariableId, out var n)
-            && !n.StartsWith("@")
-            && !n.StartsWith("~")
+            && (internalNames.Contains(n) || (!n.StartsWith("@") && !n.StartsWith("~")))
         )
             d["=" + n] = val.Value;
     Row("values", (int)t, label, d);
 }
+
+string linkNet = null;
+int petIndex = -1;
+Id petId = default;
+
+int Who(System.Text.Json.JsonElement e) =>
+    e.ValueKind == System.Text.Json.JsonValueKind.Number ? e.GetInt32()
+    : e.GetString() == "bot" ? Room.Avatars.First(a => a.GetType().Name == "Bot").Index
+    : e.GetString() == "pet" ? petIndex
+    : SelfAvatar.Index;
 
 int stepNo = 0;
 foreach (var s in sc.GetProperty("steps").EnumerateArray())
@@ -416,12 +429,84 @@ foreach (var s in sc.GetProperty("steps").EnumerateArray())
         else if (op == "readu")
             await Read(
                 WiredTarget.User,
-                s.GetArrayLength() > 1 ? s[1].GetInt32() : SelfAvatar.Index,
+                s.GetArrayLength() > 1 ? Who(s[1]) : SelfAvatar.Index,
                 null,
-                (s.GetArrayLength() > 1 ? s[1].GetInt32() : SelfAvatar.Index).ToString()
+                (s.GetArrayLength() > 1 ? Who(s[1]) : SelfAvatar.Index).ToString()
             );
         else if (op == "readg")
             await Read(WiredTarget.Global, 0, null, "0");
+        else if (op == "clickuser")
+        {
+            var who = Who(s[1]);
+            Row("clickuser", who);
+            try
+            {
+                await ClickWiredUser(who, 4000);
+            }
+            catch (Exception) { }
+            await Delay(s.GetArrayLength() > 2 ? s[2].GetInt32() : 1500);
+        }
+        else if (op == "placepet")
+        {
+            var pet = (await EnsurePetInventoryLoaded(8000)).First(p => p.Name == s[1].GetString());
+            SendToServer("PlacePet", (int)pet.Id, s[2].GetInt32(), s[3].GetInt32());
+            Pet got = null;
+            for (int i = 0; i < 40 && got == null; i++)
+            {
+                await Delay(100);
+                got = Pets.FirstOrDefault(p => p.Name == s[1].GetString());
+            }
+            petIndex = got.Index;
+            petId = pet.Id;
+            Row("pet", got.Index, got.X, got.Y, got.Direction, got.Name);
+            await Delay(300);
+        }
+        else if (op == "removepet")
+        {
+            Row("leave", petIndex);
+            RemovePet(petId);
+            await Delay(800);
+        }
+        else if (op == "link")
+        {
+            var lid = keys[s[1].GetString()];
+            var made = await CreateWiredLinkNetwork(lid, s[2].GetString(), true, 8000);
+            await Delay(500);
+            var cfg = await GetWiredLinkConfiguration(lid, true, 8000);
+            var net = cfg.Networks.First(n => n.ToString().Contains(s[2].GetString()));
+            linkNet = (string)
+                net.GetType()
+                    .GetProperties()
+                    .First(p => p.PropertyType == typeof(string) && p.Name.Contains("Id"))
+                    .GetValue(net);
+            var saved = await SaveWiredLinkConfiguration(lid, linkNet, true, true, 8000);
+            Row("link", lid.ToString(), s[2].GetString(), made.ToString(), saved.ToString());
+            await Delay(500);
+        }
+        else if (op == "linklocal")
+        {
+            var saved = await SaveWiredLinkConfiguration(
+                keys[s[1].GetString()],
+                linkNet,
+                s[2].GetBoolean(),
+                true,
+                8000
+            );
+            Row("linklocal", s[2].GetBoolean(), saved.ToString());
+            await Delay(800);
+        }
+        else if (op == "unlink")
+        {
+            var gone = await DeleteWiredLinkNetwork(keys[s[1].GetString()], linkNet, true, 8000);
+            Row("unlink", gone.ToString());
+            await Delay(500);
+        }
+        else if (op == "walk")
+        {
+            Row("walk", s[1].GetInt32(), s[2].GetInt32());
+            Walk(s[1].GetInt32(), s[2].GetInt32());
+            await Delay(s.GetArrayLength() > 3 ? s[3].GetInt32() : 4000);
+        }
         else if (op == "note")
             Row("note", s[1].GetString());
         else if (op == "pickup")
@@ -439,6 +524,7 @@ foreach (var s in sc.GetProperty("steps").EnumerateArray())
 await Delay(2500);
 foreach (var d in subs)
     d.Dispose();
+head["internal"] = internalNames.ToList();
 head["rows"] = rows;
 System.IO.File.WriteAllText(
     DIR + "out-" + name + ".json",

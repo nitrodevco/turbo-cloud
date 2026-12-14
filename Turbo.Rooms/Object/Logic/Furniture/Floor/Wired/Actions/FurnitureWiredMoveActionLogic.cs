@@ -54,11 +54,19 @@ public abstract class FurnitureWiredMoveActionLogic(
 
     /// <summary>
     /// Plans the furni in slot 0 onto the first furni in slot 1 (with
-    /// <paramref name="anyTarget"/>, one of them drawn at random), offset by
+    /// <paramref name="anyTarget"/>, each onto one of them drawn at random), offset by
     /// (<paramref name="dx"/>, <paramref name="dy"/>) tiles. "Furni to furni" is this with no
     /// offset and "move furni to" with one; they were the same loop written twice. With
     /// <paramref name="blockedByUsers"/>, an avatar on the target tile blocks the move (see
     /// <see cref="IsBlockedByUser"/>).
+    ///
+    /// The movers go in a random order, so of two lamps sent onto one tile either may be the one
+    /// that lands (seen on Habbo 2026-12-14, qlab-ctx15 c and qlab-ctx16 a, b, d: one lamp 7
+    /// times of 15 and the other 8, whichever order they were picked in). With
+    /// <paramref name="anyTarget"/> the targets are dealt out, one to each mover, before any is
+    /// used again: two lamps sent onto two tiles took one each, either way round, 6 times of 6
+    /// (qlab-ctx15 e), and one lamp took either tile (qlab-ctx15 h). That they are dealt rather
+    /// than drawn afresh for each mover is inferred from those six.
     /// </summary>
     protected void PlanOntoTargetFurni(
         IWiredContext ctx,
@@ -69,20 +77,24 @@ public abstract class FurnitureWiredMoveActionLogic(
         bool blockedByUsers = false
     )
     {
-        var movers = GetFloorItems(WiredSlotSelection.ForSlot(this, ctx, 0));
+        var movers = GetFloorPicksInRandomOrder(WiredSlotSelection.ForSlot(this, ctx, 0));
         var targets = GetFloorItems(WiredSlotSelection.ForSlot(this, ctx, 1));
 
         if (movers.Count == 0 || targets.Count == 0)
             return;
 
-        var target = anyTarget ? targets[Random.Shared.Next(targets.Count)] : targets[0];
-        var at = plan.Where(target);
+        if (anyTarget)
+            Random.Shared.Shuffle(CollectionsMarshal.AsSpan(targets));
 
-        foreach (var mover in movers)
+        for (var i = 0; i < movers.Count; i++)
         {
+            var mover = movers[i];
+            var target = anyTarget ? targets[i % targets.Count] : targets[0];
+
             if (mover.ObjectId == target.ObjectId)
                 continue;
 
+            var at = plan.Where(target);
             var moverAt = plan.Where(mover);
 
             if (

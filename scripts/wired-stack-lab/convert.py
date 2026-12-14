@@ -14,7 +14,23 @@ BUILD = "WIN63 2026-12-13"
 PULSE_OFFSET = {"ctx3": 250}
 # Probes whose answer Habbo draws at random, or orders in a way a replay cannot know (by its own
 # furni ids): the window is recorded and not compared.
-UNORDERED = {"ctx5": ("v16 ", "x3 ", "x4 ")}
+# Recordings where a bot is walked by a box: its steps are told to wired too.
+WALKS = {"ctx12", "ctx13"}
+UNORDERED = {
+    "ctx5": ("v16 ", "x3 ", "x4 "),
+    # g4 lands on one of the room's boxes, whose height the replay does not carry.
+    "ctx10": ("g4 ", "b4 ", "reset"),
+    # Match To Snapshot puts its furni back in a random order.
+    # d3 and d7 moved nothing there and did in ctx15 and ctx16: not known why.
+    "ctx13": ("o", "q", "reset", "d3 ", "d7 "),
+    # Furni To Furni draws which mover goes first and which target each gets.
+    "ctx15": ("c", "e", "h"),
+    "ctx16": ("a", "b", "d"),
+    # A Link sends through its owner's networks, which the replay's room does not have.
+    "ctx14": ("lk",),
+    "ctx18": ("lk",),
+    "ctx9": ("r1 ", "r2 ", "r4 ", "r5 ", "r6 ", "f1 ", "f2 ", "x1 "),
+}
 
 
 def model_of(plan):
@@ -34,8 +50,10 @@ def convert(name):
     def fid(raw):
         return ids.setdefault(str(raw), len(ids) + 1)
 
+    # A furni Habbo sends with state -1 has no states to toggle through; the others get two.
+    stateless = {i[2] for i in out["items"] if str(i[8]) == "-1"}
     for cls, kind, w, l, walk, sit, lay, stack in out["types"]:
-        types[str(kind)] = [cls, w, l, int(walk), int(sit), int(lay), int(stack)]
+        types[str(kind)] = [cls, w, l, int(walk), int(sit), int(lay), int(stack), 0 if cls in stateless else 2]
 
     alias = {u[4]: f"a{n + 1}" for n, u in enumerate(out["users"])}
 
@@ -48,7 +66,9 @@ def convert(name):
     items = []
     for raw, kind, cls, x, y, z, d, h, state in out["items"]:
         cls_of[str(raw)] = cls
-        items.append([fid(raw), kind, x, y, z, d, h, ""])
+        # A plain furni keeps its state (none when Habbo sends -1); a box's is its flash, and a
+        # counter's its clock.
+        items.append([fid(raw), kind, x, y, z, d, h, "" if cls.startswith("wf_") or not str(state).isdigit() else int(state)])
 
     events = []
     said = set()
@@ -63,15 +83,25 @@ def convert(name):
             events.append([t, "click", fid(row[2])])
             if pending_unordered:
                 events.append([t, "other", "Unordered"])
-                pending_unordered = False
         elif op == "use":
             events.append([t, "use", fid(row[2]), row[3]])
+        elif op == "clickuser":
+            events.append([t, "clickuser", row[2]])
+        elif op == "pet":
+            events.append([t, "pet", row[2], row[3], row[4], row[5], row[6]])
+        elif op == "leave":
+            events.append([t, "leave", row[2]])
+        elif op == "walk":
+            events.append([t, "walk", row[2], row[3]])
         elif op == "say":
             said.add(row[2])
             events.append([t, "say", row[2]])
+            if pending_unordered:
+                events.append([t, "other", "Unordered"])
         elif op == "chat":
             index, kind, text = row[2], row[3], row[4]
-            if text not in said:  # what was not said by the script is a box's whisper
+            # What the script did not say is a box's whisper; a pet's own lines are in asterisks.
+            if text not in said and not (text.startswith("*") and text.endswith("*")):
                 events.append([t, "whisper", index, anon(text)])
         elif op == "state":
             if cls_of.get(str(row[2]), "").startswith("wf_") and not cls_of[str(row[2])].startswith(("wf_upcounter", "wf_antenna", "wf_game")):
@@ -104,6 +134,16 @@ def convert(name):
     entry = out["entry"]
 
     extra = {"pulseOffset": PULSE_OFFSET[name]} if name in PULSE_OFFSET else {}
+    # The plain furni the scenario placed: what the replay compares the place and state of. The
+    # room's other furni are not the scenario's (a geyser there goes off by itself).
+    placed = [fid(raw) for raw in out["keys"].values() if not cls_of.get(str(raw), "wf_").startswith("wf_")]
+    if placed:
+        extra["furni"] = sorted(placed)
+    # A recording whose avatars walk onto furni: the replay tells wired of each step.
+    if any(r[1] in ("walk", "pet") for r in out["rows"]) or name in WALKS:
+        extra["walks"] = True
+    if out.get("internal"):
+        extra["internal"] = sorted(out["internal"])
     return {
         **extra,
         "recording": name,

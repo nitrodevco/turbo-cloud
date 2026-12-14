@@ -6,6 +6,7 @@ using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Wired;
 using Turbo.Rooms.Grains.Modules;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
 
 namespace Turbo.Rooms.Wired;
 
@@ -36,7 +37,8 @@ internal sealed class WiredGhostLayout(RoomMapModule map, RoomFurniModule furni)
     /// <summary>
     /// Whether the stack's move physics let a furni move to a tile and rotation here: "blocked by
     /// furni" first, then the placement every mover asks, with "move through furni" letting it
-    /// onto what it names.
+    /// onto what it names. A game's tile goes onto the bare floor only
+    /// (<see cref="LandsOnFurniAsGameTile"/>).
     /// </summary>
     public bool CanMove(
         IRoomFloorItem item,
@@ -55,7 +57,20 @@ internal sealed class WiredGhostLayout(RoomMapModule map, RoomFurniModule furni)
                 ? top => policy.MoveThroughFurniIds?.Contains(top.ObjectId.Value) ?? true
                 : null,
             this
-        );
+        )
+        && !LandsOnFurniAsGameTile(item, x, y);
+
+    /// <summary>
+    /// Whether a Battle Banzai or Freeze tile would land on another furni. Habbo's wired never
+    /// moves one there: sent by Furni To Furni or stepped by Move And Rotate onto a tile of
+    /// either game, a floor switch, a chair, a lamp or a stack of boxes, it stayed where it was,
+    /// while a lamp, a chair and a floor switch landed on those tiles and on the boxes (seen on
+    /// Habbo 2026-12-14, qlab-ctx13 d6, qlab-ctx15 b2 and t1, qlab-ctx16 k and t, qlab-ctx17).
+    /// </summary>
+    private bool LandsOnFurniAsGameTile(IRoomFloorItem item, int x, int y) =>
+        item.Logic is FurnitureBattleBanzaiTileLogic or FurnitureFreezeTileLogic
+        && GetTile(map.ToIdx(x, y)).Highest is { } top
+        && !ReferenceEquals(top, item);
 
     /// <summary>
     /// Puts a furni where the move would: on the top of the target tile, measured without the

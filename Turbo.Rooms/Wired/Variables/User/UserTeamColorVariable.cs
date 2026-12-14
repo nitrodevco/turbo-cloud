@@ -11,7 +11,7 @@ namespace Turbo.Rooms.Wired.Variables.User;
 
 /// <summary>The game team the player is on, by its colour; not held while they are on none.</summary>
 public sealed class UserTeamColorVariable(RoomGrain roomGrain)
-    : UserValueVariable<IRoomPlayer>(roomGrain)
+    : UserValueVariable<IRoomAvatar>(roomGrain)
 {
     protected override string VariableName => "@team.color";
 
@@ -29,14 +29,16 @@ public sealed class UserTeamColorVariable(RoomGrain roomGrain)
             .Where(v => v != GameTeamType.None)
             .ToDictionary(v => WiredVariableValue.Parse((int)v), v => v.ToString());
 
-    protected override WiredVariableValue GetValueForAvatar(IRoomPlayer avatar) =>
+    protected override WiredVariableValue GetValueForAvatar(IRoomAvatar avatar) =>
         WiredVariableValue.Parse((int)GameSystem.GetTeam(avatar.ObjectId));
 
     // Held only while the player is on a team: the official client lists no team variables for
-    // a player who is on none.
+    // an avatar who is on none. A bot on a team holds them as a Habbo
+    // does (seen on Habbo 2026-12-14, qlab-ctx11 j5: a bot put on blue read colour 3, type 4,
+    // score 0).
     protected override bool TryGetAvatarForKey(
         in WiredVariableKey key,
-        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out IRoomPlayer? avatar
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out IRoomAvatar? avatar
     ) =>
         base.TryGetAvatarForKey(key, out avatar)
         && GameSystem.GetTeam(avatar.ObjectId) != GameTeamType.None;

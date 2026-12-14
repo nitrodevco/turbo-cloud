@@ -575,6 +575,26 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
 - Two placeholder addons that differ in whose names they print share
   `FurnitureWiredNamePlaceholderLogic`. A furni's name on the server is its definition name;
   the localised name is the client's.
+- **An effect that moves several furni takes them in a drawn order**
+  (`GetFloorPicksInRandomOrder`), as Habbo's does: Match To Snapshot and Furni To Furni went
+  through their picks in pick order, so of two furni wanting one tile the same one always won.
+- **Where a furni may be moved to is asked of `WiredGhostLayout.CanMove`, for every effect.**
+  It holds the rules a kind of furni has of its own (a Battle Banzai or Freeze tile moves only
+  onto bare floor); a rule added in one move effect is missing from the others.
+- **A stack another stack starts gets the context it is handed, not the caller's own.** A
+  signal's receiver shares the sender's context variables; a stack run by Execute Stacks gets
+  what its caller was started with (`ContextValues.Parent`) and never what the caller gave
+  itself. Execute Stacks in a stack with Execute In Order runs its stacks in place
+  (`RoomWiredSystem.RunCalledStacksInPlaceAsync`); otherwise they wait behind the caller's
+  effects, as a signal's receivers do.
+- **A box that takes a variable's holder asks `WiredRules.IsAlwaysHeld` before looking for
+  one.** The room holds its global variables from the start: giving and removing one does
+  nothing and asking for one is true. Habbo takes these saves though its editors never send
+  them, so the rule of a save is what Habbo's server takes, not what its editor offers, where
+  the two were both seen.
+- **An event names its triggering user where it is seeded** (`SeedSelectionFromEvent` and the
+  switch beside it in `RoomWiredSystem`). Bot Reaches Furni named its furni and no user, so a
+  box on the triggering user did nothing.
 
 ## Variable fx
 - A variable fx draws a wired variable over whoever holds it: a bar, hearts, a level badge or a

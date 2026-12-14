@@ -137,7 +137,9 @@ whoever scored is the triggering user.
 
 The text is the bot's name, from the "Bot Name" box, which takes 32 characters. The user source,
 titled "Select bots source:", is a bot by that name (100, the default) or a selector's bots
-(200). Bot reaches Furni also picks the furni the bot is to reach (picked or a selector's).
+(200). Bot reaches Furni also picks the furni the bot is to reach (picked or a selector's);
+in its stack the bot is the triggering user and the furni the triggering furni
+([Wired Stacks](wired-stacks.md#bots-and-pets)).
 
 ### Counter Reaches Set Time (15)
 

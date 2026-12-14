@@ -408,6 +408,73 @@ public sealed class WiredMatchToSnapshotTests
         await TickAsync(1);
     }
 
+    // Seen on Habbo (2026-12-14, qlab-ctx13 o and q): one lamp sent two tiles south and the other
+    // onto the tile it left; a firing put both back 10 times of 16 and only the second 6 times,
+    // whichever of the two the box had picked first.
+    [Fact]
+    public async Task Furni_go_back_in_a_random_order_so_one_in_anothers_way_may_block_it()
+    {
+        const int FIRST = 50;
+        const int SECOND = 51;
+
+        _room.Enter(5, 7, 7);
+        _room.AddFloorItem(CLICK_ME, 7, 4);
+        _room.AddFloorItem(FIRST, 3, 2, canWalk: false, canStack: false);
+        _room.AddFloorItem(SECOND, 3, 4, canWalk: false, canStack: false);
+        _room.AddBox<WiredTriggerClickFurni>(1, 0, 0, "wf_trg_click_furni");
+        _room.AddBox<WiredActionMatchToSnapshot>(2, 0, 0, "wf_act_match_to_sshot");
+        (await _room.SaveAsync<UpdateTriggerMessage>(1, stuffIds: [CLICK_ME])).Should().BeTrue();
+        (
+            await _room.SaveAsync<UpdateActionMessage>(
+                2,
+                intParams: [0, 0, 1, 0],
+                stuffIds: [FIRST, SECOND],
+                definitionSpecifics: [0]
+            )
+        )
+            .Should()
+            .BeTrue();
+        await TickAsync(1);
+
+        var (first, second) = (_room.FloorItem(FIRST), _room.FloorItem(SECOND));
+        var outcomes = new HashSet<bool>();
+
+        for (var i = 0; i < 60 && outcomes.Count < 2; i++)
+        {
+            await MoveAsync(second, 3, 6);
+            await MoveAsync(first, 3, 4);
+            await ClickAsync();
+
+            (first.X, first.Y).Should().Be((3, 2));
+            outcomes.Add((second.X, second.Y) == (3, 4));
+
+            await ClickAsync();
+
+            (second.X, second.Y).Should().Be((3, 4));
+        }
+
+        outcomes.Should().BeEquivalentTo([true, false]);
+    }
+
+    private async Task MoveAsync(
+        Turbo.Primitives.Rooms.Object.Furniture.Floor.IRoomFloorItem item,
+        int x,
+        int y
+    ) =>
+        (
+            await Furni.MoveFloorItemAsync(
+                ActionContext.CreateForSystem(1),
+                item,
+                _room.Map.ToIdx(x, y),
+                null,
+                null,
+                true,
+                Ct
+            )
+        )
+            .Should()
+            .BeTrue();
+
     private async Task BuildAsync(int[] intParams)
     {
         _room.Enter(5, 7, 7);

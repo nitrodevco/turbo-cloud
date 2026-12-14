@@ -17,6 +17,7 @@ namespace Turbo.Tests.Rooms;
 public sealed class WiredFurniToFurniTargetTests
 {
     private const int MOVER = 20;
+    private const int OTHER_MOVER = 21;
 
     private readonly WiredRoom _room = new(10, 10);
 
@@ -63,6 +64,90 @@ public sealed class WiredFurniToFurniTargetTests
         }
 
         landed.Should().BeSubsetOf([3, 5, 7]).And.HaveCountGreaterThan(1);
+    }
+
+    // Seen on Habbo (2026-12-14, qlab-ctx15 c, qlab-ctx16 a, b, d): two lamps sent onto one
+    // tile, and the one that landed was either, whichever order they were picked in.
+    [Fact]
+    public async Task Of_two_movers_onto_one_tile_either_may_be_the_one_that_lands()
+    {
+        var box = await BuildAsync(targets: [30]);
+        var landed = new HashSet<int>();
+
+        for (var i = 0; i < 60 && landed.Count < 2; i++)
+        {
+            await FireAsync(box);
+
+            var there = new[] { MOVER, OTHER_MOVER }
+                .Where(id => (_room.FloorItem(id).X, _room.FloorItem(id).Y) == (3, 7))
+                .ToList();
+
+            there.Should().ContainSingle();
+            landed.Add(there[0]);
+        }
+
+        landed.Should().BeEquivalentTo([MOVER, OTHER_MOVER]);
+    }
+
+    // Seen on Habbo (2026-12-14, qlab-ctx15 e): two lamps sent onto two tiles took one each, 6
+    // times of 6, either way round.
+    [Fact]
+    public async Task Two_movers_take_one_of_two_tiles_each()
+    {
+        var box = await BuildAsync(targets: [30, 31]);
+        var firstTook = new HashSet<int>();
+
+        for (var i = 0; i < 60 && firstTook.Count < 2; i++)
+        {
+            await FireAsync(box);
+
+            var tiles = new[] { MOVER, OTHER_MOVER }.Select(id => _room.FloorItem(id).X).ToList();
+
+            tiles.Should().BeEquivalentTo([3, 5]);
+            firstTook.Add(tiles[0]);
+        }
+
+        firstTook.Should().BeEquivalentTo([3, 5]);
+    }
+
+    /// <summary>Two lamps nothing may be put on, and Furni To Furni sending both onto walkable tiles.</summary>
+    private async Task<WiredActionFurniToFurni> BuildAsync(int[] targets)
+    {
+        _room.AddFloorItem(MOVER, 1, 1, canWalk: false, canStack: false);
+        _room.AddFloorItem(OTHER_MOVER, 1, 3, canWalk: false, canStack: false);
+        _room.AddFloorItem(30, 3, 7);
+        _room.AddFloorItem(31, 5, 7);
+
+        var box = _room.AddBox<WiredActionFurniToFurni>(1, 0, 0, "wf_act_furni_to_furni");
+
+        (
+            await _room.SaveAsync<UpdateActionMessage>(
+                1,
+                stuffIds: [MOVER, OTHER_MOVER],
+                stuffIds2: targets,
+                furniSources:
+                [
+                    [WiredFurniSourceType.SelectedItems],
+                    [WiredFurniSourceType.SecondaryItems],
+                ],
+                definitionSpecifics: [0]
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        return box;
+    }
+
+    private async Task FireAsync(WiredActionFurniToFurni box)
+    {
+        _room.Map.MoveFloorItem(_room.FloorItem(MOVER), _room.Map.ToIdx(1, 1));
+        _room.Map.MoveFloorItem(_room.FloorItem(OTHER_MOVER), _room.Map.ToIdx(1, 3));
+
+        await box.ExecuteAsync(
+            new WiredExecutionContext(_room.Harness.Room) { CancellationToken = Ct },
+            Ct
+        );
     }
 
     [Fact]

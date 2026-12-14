@@ -11,7 +11,7 @@ namespace Turbo.Rooms.Wired.Variables.User;
 
 /// <summary>The score of the game team the player is on, or zero when they are on none.</summary>
 public sealed class UserTeamScoreVariable(RoomGrain roomGrain)
-    : UserValueVariable<IRoomPlayer>(roomGrain)
+    : UserValueVariable<IRoomAvatar>(roomGrain)
 {
     protected override string VariableName => "@team.score";
 
@@ -38,14 +38,14 @@ public sealed class UserTeamScoreVariable(RoomGrain roomGrain)
         return await GameSystem.SetScoreAsync(team, value.ClampToInt(), CancellationToken.None);
     }
 
-    protected override WiredVariableValue GetValueForAvatar(IRoomPlayer avatar) =>
+    protected override WiredVariableValue GetValueForAvatar(IRoomAvatar avatar) =>
         WiredVariableValue.Parse(GameSystem.GetScore(GameSystem.GetTeam(avatar.ObjectId)));
 
     // Held only while the player is on a team: the official client lists no team variables for
     // a player who is on none.
     protected override bool TryGetAvatarForKey(
         in WiredVariableKey key,
-        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out IRoomPlayer? avatar
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out IRoomAvatar? avatar
     ) =>
         base.TryGetAvatarForKey(key, out avatar)
         && GameSystem.GetTeam(avatar.ObjectId) != GameTeamType.None;

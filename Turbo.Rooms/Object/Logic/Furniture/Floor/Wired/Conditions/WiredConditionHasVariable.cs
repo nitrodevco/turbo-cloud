@@ -49,6 +49,10 @@ public class WiredConditionHasVariable(
             return false;
 
         var targetType = GetTargetType(variable, 0);
+
+        if (WiredRules.IsAlwaysHeld(targetType))
+            return true;
+
         var targets = GetTargetIds(targetType, ctx.GetSelection(this));
 
         return Quantify(

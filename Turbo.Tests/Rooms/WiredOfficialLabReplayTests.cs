@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using FluentAssertions;
@@ -8,12 +9,18 @@ using Turbo.Primitives.Messages.Outgoing.Room.Chat;
 using Turbo.Primitives.Messages.Outgoing.Room.Engine;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
+using Turbo.Primitives.Rooms.Events.Avatar;
+using Turbo.Primitives.Rooms.Events.Bot;
 using Turbo.Primitives.Rooms.Events.Player;
 using Turbo.Primitives.Rooms.Events.Wired;
+using Turbo.Primitives.Rooms.Object;
+using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Object.Logic.Avatars;
 using Turbo.Primitives.Rooms.Wired.Variable;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Avatars.Bot;
+using Turbo.Rooms.Object.Avatars.Pet;
+using Turbo.Rooms.Object.Logic.Avatar;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -81,6 +88,10 @@ public sealed class WiredOfficialLabReplayTests
     /// </summary>
     private static readonly Dictionary<string, int> KnownDifferences = new()
     {
+        // Move And Rotate turns a lamp, which on Habbo has one direction and stays as it is:
+        // which directions a furni has is in its asset, and a definition here does not say.
+        ["qlab-ctx10/0/stack"] = 1,
+        ["qlab-ctx13/0/stack"] = 2,
         ["wlab10/1/chest"] = 2,
         ["wlab10/2/chest"] = 18,
         ["wlab10/2/selector"] = 15,
@@ -209,7 +220,12 @@ public sealed class WiredOfficialLabReplayTests
     private static async Task<Outcome> ReplayAsync(string entry)
     {
         var json = Fixture.Value.Recordings.First(r => Key(r) == entry);
-        var recorded = new RecordedRoom(json, Fixture.Value.Types, liveBoxes: true);
+        var recorded = new RecordedRoom(
+            json,
+            Fixture.Value.Types,
+            liveBoxes: true,
+            boxHeights: IsStackEntry(entry)
+        );
         var room = recorded.Room;
         var wired = room.Harness.Module<RoomWiredSystem>();
         var replay = new Replay(recorded, wired, json);
@@ -230,12 +246,33 @@ public sealed class WiredOfficialLabReplayTests
         private string _note = "";
         private string _holder = "";
 
+        // A Habbo's steps are the recording's to make while it walks; outside a walk, where a
+        // Habbo is put (carried, teleported) is ours to do and is read back as a variable.
+        private bool _walking;
+
+        // The plain furni a stack recording placed (its "furni"): where Habbo has each and in
+        // which state, what ours had at the last window's end, and the furni either side touched
+        // in this window.
+        private readonly HashSet<int> _furniCompared = json.TryGetProperty("furni", out var placed)
+            ? [.. placed.EnumerateArray().Select(f => f.GetInt32())]
+            : [];
+        private readonly Dictionary<int, string> _officialFurni = [];
+        private Dictionary<int, string> _oursFurni = [];
+        private readonly HashSet<int> _touched = [];
+
+        // Habbo's own variables the recording read beside the lab's ("@team.color"...).
+        private readonly HashSet<string> _internal = json.TryGetProperty("internal", out var names)
+            ? [.. names.EnumerateArray().Select(n => n.GetString()!)]
+            : [];
+
         public List<Window> Windows { get; } = [new Window(0)];
 
         private Window Current => Windows[^1];
 
         public async Task RunAsync()
         {
+            UseHabbosOwnVariables();
+
             foreach (var item in json.GetProperty("items").EnumerateArray())
                 _classOf[item[0].GetInt32()] = Fixture
                     .Value.Types[item[1].GetInt32()][0]
@@ -272,7 +309,18 @@ public sealed class WiredOfficialLabReplayTests
             foreach (var save in json.GetProperty("setup").EnumerateArray())
                 await SaveAsync(save, 0);
 
+            foreach (var item in json.GetProperty("items").EnumerateArray())
+                if (_furniCompared.Contains(item[0].GetInt32()))
+                    _officialFurni[item[0].GetInt32()] = Placed(
+                        item[2].GetInt32(),
+                        item[3].GetInt32(),
+                        item[4].GetDouble(),
+                        item[5].GetInt32(),
+                        item[7].ValueKind == JsonValueKind.Number ? item[7].GetInt32() : 0
+                    );
+
             TakeOurs();
+            _touched.Clear();
             Windows.Clear();
             Windows.Add(new Window(0));
 
@@ -315,6 +363,12 @@ public sealed class WiredOfficialLabReplayTests
                         NewWindow(at);
                         await SayAsync(evt[2].GetString()!);
                         break;
+                    case "walk":
+                        // The steps arrive as "at" rows; the walk opens the window they
+                        // belong to.
+                        NewWindow(at);
+                        _walking = true;
+                        break;
                     case "note":
                         _note = evt[2].GetString()!;
                         break;
@@ -326,10 +380,41 @@ public sealed class WiredOfficialLabReplayTests
                         var id = evt[2].GetInt32();
                         var known = _room.Harness.State.ItemsById.ContainsKey(id);
 
+                        // In a stack recording nothing but wired moves a furni that is there:
+                        // the move is Habbo's answer, compared at the window's end.
+                        if (_furniCompared.Contains(id) && known)
+                        {
+                            if (_officialFurni.TryGetValue(id, out var was))
+                            {
+                                _officialFurni[id] = Placed(
+                                    evt[4].GetInt32(),
+                                    evt[5].GetInt32(),
+                                    evt[6].GetDouble(),
+                                    evt[7].GetInt32(),
+                                    int.Parse(was[(was.LastIndexOf('s') + 1)..])
+                                );
+                                _touched.Add(id);
+                            }
+
+                            break;
+                        }
+
                         _classOf[id] = Fixture.Value.Types[evt[3].GetInt32()][0].GetString()!;
                         recorded.Set(evt, 2);
                         if (!known && IsBox(id))
                             await StacksChangedAsync([id]);
+                        break;
+                    }
+                    case "state":
+                    {
+                        var id = evt[2].GetInt32();
+
+                        if (_officialFurni.TryGetValue(id, out var was))
+                        {
+                            _officialFurni[id] = $"{was[..was.LastIndexOf('s')]}s{evt[3]}";
+                            _touched.Add(id);
+                        }
+
                         break;
                     }
                     case "remove":
@@ -352,13 +437,60 @@ public sealed class WiredOfficialLabReplayTests
                     {
                         var index = evt[2].GetInt32();
 
-                        if (_room.Avatars.TryGetValue(index, out var avatar))
+                        if (
+                            IsStackEntry(Key(json))
+                            && _room.Harness.State.AvatarsByObjectId.TryGetValue(
+                                index,
+                                out var walker
+                            )
+                        )
+                            await StepAsync(walker, evt[3].GetInt32(), evt[4].GetInt32());
+                        else if (_room.Avatars.TryGetValue(index, out var avatar))
                             avatar.SetPosition(evt[3].GetInt32(), evt[4].GetInt32());
                         else
                             Enter(index, evt[3].GetInt32(), evt[4].GetInt32(), evt[6].GetString()!);
                         break;
                     }
+                    case "pet":
+                        AddPet(
+                            evt[2].GetInt32(),
+                            evt[3].GetInt32(),
+                            evt[4].GetInt32(),
+                            evt[6].GetString()!
+                        );
+                        break;
+                    case "clickuser":
+                    {
+                        NewWindow(at);
+
+                        var actor = Actor();
+
+                        await wired.OnRoomEventAsync(
+                            new PlayerClickedAvatarEvent
+                            {
+                                RoomId = _room.Harness.Room.RoomId,
+                                CausedBy = actor,
+                                PlayerId = actor.PlayerId,
+                                TargetObjectId = evt[2].GetInt32(),
+                            },
+                            Ct
+                        );
+                        break;
+                    }
                     case "leave":
+                        if (
+                            _room.Harness.State.AvatarsByObjectId.TryGetValue(
+                                evt[2].GetInt32(),
+                                out var gone
+                            )
+                            && gone is RoomPetAvatar
+                        )
+                        {
+                            _room.Map.RemoveAvatar(gone, false);
+                            _room.Harness.State.AvatarsByObjectId.Remove(gone.ObjectId);
+                            break;
+                        }
+
                         if (_room.Avatars.Remove(evt[2].GetInt32(), out var left))
                             await _room.Harness.Room.RemoveAvatarFromPlayerAsync(
                                 ActionContext.CreateForPlayer(left.PlayerId, 1),
@@ -407,6 +539,103 @@ public sealed class WiredOfficialLabReplayTests
         /// <summary>A user by the alias the fixture gives its account (texts and saves name it so).</summary>
         private void Enter(int index, int x, int y, string alias) =>
             _room.Enter(index, x, y, name: alias);
+
+        /// <summary>
+        /// An avatar is where Habbo said it was. In a recording that walks (its "walks"), the
+        /// step is told to wired as the room tells it: off the furni it left, onto the furni it
+        /// came to, and a bot coming onto a furni has reached it
+        /// (<c>RoomAvatarModule.NotifyWalkOnAsync</c>).
+        /// </summary>
+        private async Task StepAsync(IRoomAvatar avatar, int x, int y)
+        {
+            var from = _room.Map.ToIdx(avatar.X, avatar.Y);
+            var to = _room.Map.ToIdx(x, y);
+
+            // Without walks the avatar is set down and the map left as it was, as the lab
+            // recordings are replayed.
+            if (!json.TryGetProperty("walks", out _))
+            {
+                avatar.SetPosition(x, y);
+
+                return;
+            }
+
+            if (!_walking && _room.Avatars.ContainsKey(avatar.ObjectId))
+                return;
+
+            _room.Map.RemoveAvatar(avatar, false);
+            avatar.SetPosition(x, y);
+            _room.Map.AddAvatar(avatar, false);
+
+            if (from == to)
+                return;
+
+            var roomId = _room.Harness.Room.RoomId;
+            var causedBy = _room.Avatars.ContainsKey(avatar.ObjectId)
+                ? _room.ContextFor(avatar.ObjectId)
+                : ActionContext.CreateForBot(roomId);
+
+            _room.Map.TryGetHighestFloorItem(from, out var left);
+            _room.Map.TryGetHighestFloorItem(to, out var reached);
+
+            if (left is not null && left != reached)
+                await wired.OnRoomEventAsync(
+                    new AvatarWalkOffFurniEvent
+                    {
+                        RoomId = roomId,
+                        CausedBy = causedBy,
+                        ObjectId = avatar.ObjectId,
+                        FurniId = left.ObjectId,
+                    },
+                    Ct
+                );
+
+            if (reached is null || left == reached)
+                return;
+
+            await wired.OnRoomEventAsync(
+                new AvatarWalkOnFurniEvent
+                {
+                    RoomId = roomId,
+                    CausedBy = causedBy,
+                    ObjectId = avatar.ObjectId,
+                    FurniId = reached.ObjectId,
+                },
+                Ct
+            );
+
+            if (avatar is IRoomBot bot)
+                await wired.OnRoomEventAsync(
+                    new BotReachedItemEvent
+                    {
+                        RoomId = roomId,
+                        CausedBy = ActionContext.CreateForSystem(roomId),
+                        BotObjectId = bot.ObjectId,
+                        BotName = bot.Name,
+                        FurniId = reached.ObjectId,
+                    },
+                    Ct
+                );
+        }
+
+        private void AddPet(int index, int x, int y, string name)
+        {
+            var pet = new RoomPetAvatar
+            {
+                ObjectId = index,
+                PetId = index,
+                OwnerId = 1,
+                OwnerName = "owner",
+                RoomId = _room.Harness.Room.RoomId,
+                CreatedAtUtc = DateTime.UtcNow,
+            };
+
+            pet.SetName(name);
+            pet.SetPosition(x, y);
+            pet.SetLogic(new PetLogic(new RoomPetContext(_room.Harness.Room, pet)));
+            _room.Harness.State.AvatarsByObjectId[index] = pet;
+            _room.Map.AddAvatar(pet, false);
+        }
 
         private void AddBot(int index, int x, int y, string name)
         {
@@ -462,11 +691,81 @@ public sealed class WiredOfficialLabReplayTests
 
         private bool IsBox(int id) => _classOf.GetValueOrDefault(id, "").StartsWith("wf_");
 
+        private static string Placed(int x, int y, double z, int dir, int state) =>
+            FormattableString.Invariant($"{x},{y} z{z:0.##} d{dir} s{state}");
+
+        private static readonly Regex PlacedParts = new(
+            @"^(-?\d+),(-?\d+) z(\S+) d(\d+) s(-?\d+)$"
+        );
+
         private void NewWindow(long at)
         {
+            _walking = false;
             TakeOurs();
+            CompareFurni();
             Current.Compare();
             Windows.Add(new Window(at) { Note = _note });
+        }
+
+        /// <summary>
+        /// Every plain furni Habbo moved or changed the state of in this window, or ours did: where
+        /// it is and its state at the window's end, on both sides.
+        /// </summary>
+        private void CompareFurni()
+        {
+            if (_furniCompared.Count == 0)
+                return;
+
+            var now = _officialFurni
+                .Keys.Where(id => _room.Harness.State.ItemsById.ContainsKey(id))
+                .ToDictionary(
+                    id => id,
+                    id =>
+                    {
+                        var item = _room.FloorItem(id);
+
+                        return Placed(
+                            item.X,
+                            item.Y,
+                            item.Z.Value,
+                            (int)item.Rotation,
+                            item.Logic.GetState()
+                        );
+                    }
+                );
+
+            foreach (var (id, placed) in now)
+                if (_oursFurni.TryGetValue(id, out var before) && before != placed)
+                    _touched.Add(id);
+
+            foreach (var id in _touched.Where(now.ContainsKey))
+            {
+                Current.Official.Add($"furni {_classOf[id]}#{id}={_officialFurni[id]}");
+                Current.Ours.Add($"furni {_classOf[id]}#{id}={now[id]}");
+            }
+
+            // A window whose answer is a draw is not compared, and ours goes on from where
+            // Habbo's draw left the furni.
+            if (Current.Skipped)
+                foreach (var (id, placed) in now.Where(x => _officialFurni[x.Key] != x.Value))
+                {
+                    var parts = PlacedParts.Match(_officialFurni[id]).Groups;
+                    var item = _room.FloorItem(id);
+
+                    _room.Map.MoveFloorItem(
+                        item,
+                        _room.Map.ToIdx(int.Parse(parts[1].Value), int.Parse(parts[2].Value)),
+                        Altitude.FromValue(
+                            double.Parse(parts[3].Value, CultureInfo.InvariantCulture)
+                        ),
+                        (Rotation)int.Parse(parts[4].Value)
+                    );
+                    item.Logic.StuffData.SetState(parts[5].Value);
+                    now[id] = _officialFurni[id];
+                }
+
+            _oursFurni = now;
+            _touched.Clear();
         }
 
         /// <summary>What ours sent since the last look: whispers, and the areas of the boxes it flashed.</summary>
@@ -626,12 +925,44 @@ public sealed class WiredOfficialLabReplayTests
         /// Ours for a WiredGetVariablesForObject: the lab's own variables, by name, each value as
         /// the packet carries it (<see cref="WiredVariableValue.ToClient"/>), as Habbo's were.
         /// </summary>
+        /// <summary>
+        /// Habbo's own variables the recording read, which a room gets from the host as it
+        /// starts and the harness leaves out.
+        /// </summary>
+        private void UseHabbosOwnVariables()
+        {
+            if (_internal.Count == 0)
+                return;
+
+            var room = _room.Harness.Room;
+
+            foreach (
+                var type in typeof(RoomWiredSystem)
+                    .Assembly.GetTypes()
+                    .Where(t =>
+                        !t.IsAbstract
+                        && typeof(IWiredInternalVariable).IsAssignableFrom(t)
+                        && t.GetConstructor([room.GetType()]) is not null
+                    )
+            )
+            {
+                var variable = (IWiredVariable)Activator.CreateInstance(type, room)!;
+                var snapshot = variable.GetVarSnapshot();
+
+                if (_internal.Contains(snapshot.VariableName))
+                    room.WiredSystem.VariablesById()[snapshot.VariableId] = variable;
+            }
+        }
+
         private async Task<IEnumerable<string>> ValuesAsync(int type, int id)
         {
             var names = wired
                 .GetAllVariables()
                 .Select(v => v.GetVarSnapshot())
-                .Where(v => !v.VariableName.StartsWith('@') && !v.VariableName.StartsWith('~'))
+                .Where(v =>
+                    _internal.Contains(v.VariableName)
+                    || (!v.VariableName.StartsWith('@') && !v.VariableName.StartsWith('~'))
+                )
                 .ToDictionary(v => v.VariableId, v => v.VariableName);
             var values = await wired.GetAllVariablesForBindingAsync(
                 new WiredVariableBinding((WiredVariableTargetType)type, Math.Abs(id)),

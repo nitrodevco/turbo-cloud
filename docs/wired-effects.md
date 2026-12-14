@@ -199,7 +199,8 @@ Every bot box has "Bot Name:", 32 characters, and its first user slot picks the 
 | 49, 50 | 0 | "Log level:" | 0 info, 1 warn, 2 error, 3 debug |
 | 63 | 0 | "Message source" | 0 from the trigger, 1 custom |
 
-Give Variable (39) writes the target (furni, user or context, never global), the initial value
+Give Variable (39) writes the target (furni, user or context; a global one is taken when sent
+and gives nothing, see [Wired Stacks](wired-stacks.md#variables)), the initial value
 as a 64-bit number in two ints (a high word of 0 or -1, then the value), "Override existing
 variable", then the value's source: 0 the number, 1 a variable, its holder (furni, user, global
 or context) and "Use the same furni or user as the target variable". Change Variable (41)
@@ -277,7 +278,8 @@ A box here does what Habbo's does and nothing more, with no option of our own
 - Give Reward cut a full save at 2000 characters and lost its last prize; it now keeps 2139. The
   reward track ids are cut to 100 characters each.
 - Remove Variable accepted a global target, which its editor does not offer, and could empty
-  a room variable; it is now refused. Change Variable wrote a number into a variable made
+  a room variable. Habbo takes that save and removes nothing (seen 2026-12-14), and so does
+  ours; Give Variable is the same. Change Variable wrote a number into a variable made
   without a value; it now changes only a variable whose value can be written, as Habbo's does.
 - A number written as two ints (Change Variable's operand, Give Variable's initial value, the
   variable conditions' and variable fx's numbers) was read from its second int alone; it is now

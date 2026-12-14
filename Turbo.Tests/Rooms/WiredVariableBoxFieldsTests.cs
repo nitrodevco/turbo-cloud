@@ -32,7 +32,8 @@ public sealed class WiredVariableBoxFieldsTests
     public static TheoryData<string, Type, string, int[], bool> Fields =>
         new()
         {
-            // action.39.E9-E12: target 0/1/-20 (merged source options, no global), the initial
+            // action.39.E9-E12: target 0/1/-20 (merged source options; a global is not offered and
+            // is taken, seen on Habbo 2026-12-14, qlab-ctx14), the initial
             // value as a long (Util.pushIntAsLong: -1 then a negative value), override 0/1
             // (actiontypes/GiveVariable.as:43-52).
             {
@@ -54,7 +55,7 @@ public sealed class WiredVariableBoxFieldsTests
                 typeof(WiredActionGiveVariable),
                 "wf_act_give_var",
                 [-10, 0, 0, 0, 0, -10, 0],
-                false
+                true
             },
             // action.40.E9: target 0/1/-20 (actiontypes/RemoveVariable.as).
             {
@@ -65,14 +66,15 @@ public sealed class WiredVariableBoxFieldsTests
                 true
             },
             { "action.40.E9", typeof(WiredActionRemoveVariable), "wf_act_remove_var", [0], true },
-            // No global: the editor adds the context source alone to furni and user (habbo-js
-            // actiontypes/ObfDefaultActionType_A2y.js getCustomSourcesForMergedType), as Give's.
+            // Global: the editor adds the context source alone to furni and user (habbo-js
+            // actiontypes/ObfDefaultActionType_A2y.js getCustomSourcesForMergedType), as Give's,
+            // and Habbo's server takes a global all the same (seen 2026-12-14, qlab-ctx14).
             {
                 "action.40.E9",
                 typeof(WiredActionRemoveVariable),
                 "wf_act_remove_var",
                 [-10],
-                false
+                true
             },
             // action.41.E9-E14: every operator of the dropdown incl. 111..122, operand kind 0/1,
             // the operand as a long, operand target (actiontypes/ChangeVariable.as:50-69,98-107).
@@ -114,21 +116,23 @@ public sealed class WiredVariableBoxFieldsTests
                 [-20],
                 true
             },
-            // No global, as Remove Variable: the editor adds the context source alone (habbo-js
-            // conditions/ObfDefaultConditionType_X1P.js getCustomSourcesForMergedType).
+            // Global, as Remove Variable: the editor adds the context source alone (habbo-js
+            // conditions/ObfDefaultConditionType_X1P.js getCustomSourcesForMergedType) and the
+            // server takes a global (seen 2026-12-14, qlab-ctx14 and qlab-ctx18; the negative
+            // box shares the rule and was not saved so on Habbo).
             {
                 "condition.40.E9",
                 typeof(WiredConditionHasVariable),
                 "wf_cnd_has_var",
                 [-10],
-                false
+                true
             },
             {
                 "condition.41.E9",
                 typeof(WiredNegativeConditionHasVariable),
                 "wf_cnd_neg_has_var",
                 [-10],
-                false
+                true
             },
             // condition.42.E9-E14: comparison 0..5, the reference as a long.
             {

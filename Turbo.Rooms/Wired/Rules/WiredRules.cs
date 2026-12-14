@@ -25,18 +25,31 @@ internal static class WiredRules
 
     /// <summary>
     /// What Give and Remove Variable give a variable to or take it from, and what Has Variable
-    /// asks: furni, user or context, never global. Their editors add the context source alone to
+    /// asks. Their editors offer furni, user and context, adding the context source alone to
     /// furni and user (habbo-js <c>actiontypes/ObfDefaultActionType_92n.js</c>,
     /// <c>ObfDefaultActionType_A2y.js</c>, <c>conditions/ObfDefaultConditionType_X1P.js</c>
-    /// <c>getCustomSourcesForMergedType</c>).
+    /// <c>getCustomSourcesForMergedType</c>). Habbo's server takes a save that names a global
+    /// variable all the same (seen on Habbo 2026-12-14, qlab-ctx14): the room always holds a
+    /// global variable, so giving and removing it do nothing and asking for it is true
+    /// (<see cref="IsAlwaysHeld"/>).
     /// </summary>
     public static IWiredParamRule HeldVariableTarget(WiredVariableTargetType defaultTarget) =>
         new WiredEnumParamRule<WiredVariableTargetType>(
             defaultTarget,
             WiredVariableTargetType.User,
             WiredVariableTargetType.Furni,
-            WiredVariableTargetType.Context
+            WiredVariableTargetType.Context,
+            WiredVariableTargetType.Global
         );
+
+    /// <summary>
+    /// Whether a target holds its variables from the start and for good: the room and its global
+    /// variables. One read 0 before anything was done to it; Give Variable with 5, and with 9
+    /// overriding, left it as it was; Remove Variable left it at 4; Has Variable was true of one
+    /// nothing had touched (seen on Habbo 2026-12-14, qlab-ctx14 gl, qlab-ctx18 h1).
+    /// </summary>
+    public static bool IsAlwaysHeld(WiredVariableTargetType target) =>
+        target == WiredVariableTargetType.Global;
 
     /// <summary>
     /// The three-way comparison radio (<c>wiredfurni.params.comparison.0</c> to <c>.2</c>): lower

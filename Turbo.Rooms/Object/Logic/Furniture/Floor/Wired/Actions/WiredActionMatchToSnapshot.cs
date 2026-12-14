@@ -84,7 +84,10 @@ public class WiredActionMatchToSnapshot(
         var byDefinition = GetFurniSnapshotByDefinition();
         var ownEntries = GetFurniSources()[0].Contains(WiredFurniSourceType.SelectedItems);
 
-        foreach (var item in GetFloorItems(ctx.GetSelection(this)))
+        // The furni go back in a random order: of two lamps, one standing on the other's saved
+        // tile, a firing put both back or only the one that was in the way, whichever was picked
+        // first (seen on Habbo 2026-12-14, qlab-ctx13 o and q: both 10 of 16, one 6 of 16).
+        foreach (var item in GetFloorPicksInRandomOrder(ctx.GetSelection(this)))
         {
             if (!TryChooseSnapshotEntry(item, ownEntries, snapshot, byDefinition, out var entry))
                 continue;

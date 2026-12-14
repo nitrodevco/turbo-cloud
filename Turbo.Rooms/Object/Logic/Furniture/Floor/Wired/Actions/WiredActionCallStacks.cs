@@ -20,6 +20,11 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// skipped, as on Habbo (official client capture 2026-10-24: two stacks calling each other ran
 /// once each per click). A delayed call is made when its stack fires, and the called effects
 /// wait out its delay (<c>RoomWiredSystem.MakeDelayedCallsAsync</c>).
+///
+/// With Execute In Order the called stack runs in the call's place: a stack that added 1 to a
+/// global variable, called a stack that prints it and added 10 more had the called stack print 1,
+/// and one whose call stood lowest had it print 0; without the add-on it printed 11 (seen on
+/// Habbo 2026-12-14, qlab-ctx20 a 3 of 3, c 2 of 2, b 4 of 4).
 /// </summary>
 [RoomObjectLogic("wf_act_call_stacks")]
 public class WiredActionCallStacks(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
@@ -68,15 +73,25 @@ public class WiredActionCallStacks(IStuffDataFactory stuffDataFactory, IRoomFloo
             DelayMs = delayMs,
         };
 
-        // The called stacks run in this execution's context.
-        if (ctx is WiredContext caller)
-            WiredSystem.CarryContextValues(call, caller.ContextValues);
+        // The called stacks read the context this stack was started with, not what it gave
+        // itself: a stack that gave a context variable 7 and called another had it print "null",
+        // with Execute In Order or without and wherever the call stood (seen on Habbo 2026-12-14,
+        // qlab-ctx14 cx1, qlab-ctx19 cz, qlab-ctx20, 13 of 13), while a stack started by a signal
+        // whose sender gave the variable called one that printed 7 (qlab-ctx19 cy, 2 of 2).
+        if (ctx is WiredContext { ContextValues.Parent: { } inherited })
+            WiredSystem.CarryContextValues(call, inherited);
 
         // And its placeholders, as they read now (variables-info #20).
         if (ctx is WiredExecutionContext texts)
             WiredSystem.CarryPlaceholders(call, await texts.ResolvePlaceholdersToCarryAsync(ct));
 
-        await _ctx.PublishRoomEventAsync(call, ct);
+        // In a stack with Execute In Order the called stacks run where the call stands, before
+        // the effects above it; without one they run after the caller's effects, as a signal's
+        // receivers do.
+        if (ctx.Policy.ExecuteInOrder && delayMs <= 0)
+            await WiredSystem.RunCalledStacksInPlaceAsync(call, ct);
+        else
+            await _ctx.PublishRoomEventAsync(call, ct);
 
         return true;
     }
