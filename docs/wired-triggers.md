@@ -180,6 +180,11 @@ None fires for a button asking for what the user already does (sit while sitting
 standing, sleep while asleep), and the stand button on a chair and the sit button in a bed
 change nothing.
 
+A pet fires none of them. With the box on Sit, Lay and then Stand, a dog sitting on command,
+sitting and lying down of its own and standing up after each did not flash it, while the room
+owner sitting down in the same run did (2026-12-14, 1/1 each). The dog, at 5 of 100 happiness,
+sat when told "down", so its lay was caught when it lay down on its own.
+
 ### Furni State Is Changed (20)
 
 | Int | Control | Values |
@@ -266,4 +271,5 @@ that Morningstar rooms brought; it now fires for anyone, and the importer report
 lost. User Performs Action fired Sit and Stand from the sit and stand buttons only, Idle on
 every request to sleep and never Lay or Awake; it now fires as Habbo's does. The two bot
 triggers kept a name of up to 2000 characters, and now keep the editor's 32. Nothing else is
-known to differ. What was not measured: whether a pet's posture fires it (ours does not).
+known to differ. A pet's posture fires nothing, on Habbo and here. What was not measured:
+whether a bot's does (ours fires for a bot that sits on a chair or lies in a bed).
