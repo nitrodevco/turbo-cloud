@@ -60,10 +60,18 @@ Two Banzai furni take no part in the scoring (`BattleBanzaiSceneryTests`):
 
 - **The pyramid** (`bb_pyramid`), and Freeze's geyser (`es_geysir`), which is the same furni
   under another look, is a gate nobody opens: closed at 0, open and walkable at 1. It
-  changes by itself, whether a game runs or not, after a time picked at random each time
-  between `BanzaiPyramidMinMs` and `BanzaiPyramidMaxMs` (1 to 18 seconds). Like a gate it does
-  not change while someone stands in it. Inference: the times are Arcturus Morningstar's from
-  memory; nothing says what the furni data's `10,8,20,12` mean.
+  changes by itself, whether a game runs or not. As Habbo's does (official capture 2026-12-13,
+  four pyramids and two geysers over ten minutes, on `FurnitureBattleBanzaiPyramidLogic`):
+  - The furni data's `10,8,20,12` are its times in half seconds: open at least 10, closed at
+    least 8, and up to 20 and 12 more. So it is open 5 to 15 seconds and closed 4 to 10, each
+    half second of those as likely as another (202 open times, 204 closed; none outside). Each
+    one keeps its own time: six side by side never changed together for long.
+  - One just placed is open (8 of 8), for an open time.
+  - It does not close on someone standing in it, however long: 185 seconds in one trial. It
+    closes on the tick they start to step off (2 of 2), and goes on from there.
+  - Closed, it takes no walker: a click on it from the next tile moved nobody.
+  - **Ours, not seen:** what it shows when a room loads (closed, then its closed time), and one
+    that someone leaves by the door or a teleport closes within half a second.
 - **The sphere** (`bb_apparatus` and its rare ones) shows the game: 0 with none running, 1
   from a game's start, 3 while the owning counter holds it and 2 once a held game goes on (1
   would play its start again; as Habbo shows them, told by hand 2026-12-11 and 12). A game furni hears of a hold and of going on as `RoomGameChange.Held`.

@@ -60,7 +60,11 @@ plugin authors.
   setting: it is hard-wired beside its state table as a `TimeSpan`
   (`TeleportStates.STEP_DURATION`, `GateStates.CLOSE_DELAY`), and a `legacy` setting the list
   still holds is hard-wired so the next time its code is touched, as `TeleportStepMs` and
-  `OneWayDoorCloseMs` were when the hoppers and the HC gate came to share them.
+  `OneWayDoorCloseMs` were when the hoppers and the HC gate came to share them. A timing the
+  furni data gives is read from the definition's `customparams`, not set beside the class and
+  not made a setting: the Banzai pyramid had `BanzaiPyramidMinMs` / `MaxMs` (Arcturus's 1 to 18
+  seconds) while its own `10,8,20,12` said how long it stays open and closed. Before giving a
+  furni a number, time the furni on Habbo and look for that number in its `customparams`.
 - Validate client data in the action module before the logic sees it: colour must be in the
   palette, text within `StickieTextMaxLength`, map entries within the `ObjectData*` limits.
   Reject with a `LogWarning` naming the item, room and player.

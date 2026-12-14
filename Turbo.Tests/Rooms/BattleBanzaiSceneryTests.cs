@@ -5,7 +5,7 @@ using Turbo.Primitives.Messages.Outgoing.Room.Engine;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Logic;
-using Turbo.Rooms.Configuration;
+using Turbo.Rooms.Grains.Modules;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Counters;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
@@ -24,22 +24,16 @@ public sealed class BattleBanzaiSceneryTests
     private const int PYRAMID = 40;
     private const int SPHERE = 41;
     private const int COUNTER = 50;
+
+    // Six avatar ticks open, six closed and no spread: three seconds each way.
+    private const string PYRAMID_PARAMS = "6,6,0,0";
     private const int PYRAMID_MS = 3000;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static ActionContext Owner => ActionContext.CreateForSystem(1);
 
-    private readonly WiredRoom _room = new(
-        10,
-        10,
-        roomConfig: new RoomConfig
-        {
-            BanzaiPyramidMinMs = PYRAMID_MS,
-            BanzaiPyramidMaxMs = PYRAMID_MS,
-        },
-        avatarContexts: true
-    );
+    private readonly WiredRoom _room = new(10, 10, avatarContexts: true);
 
     private RoomGameSystem Game => _room.Harness.Module<RoomGameSystem>();
 
@@ -72,17 +66,109 @@ public sealed class BattleBanzaiSceneryTests
     }
 
     [Fact]
-    public async Task The_pyramid_does_not_close_on_someone_standing_in_it()
+    public async Task The_custom_params_give_the_open_and_the_closed_time_in_half_seconds()
+    {
+        var pyramid = await AddPyramidAsync("4,2,0,0");
+
+        await TickMsAsync(750);
+        pyramid.GetState().Should().Be(0, "closed for two half seconds");
+
+        await TickMsAsync(250);
+        pyramid.GetState().Should().Be(1);
+
+        await TickMsAsync(1750);
+        pyramid.GetState().Should().Be(1, "open for four half seconds");
+
+        await TickMsAsync(250);
+        pyramid.GetState().Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("10,8,20,12")]
+    [InlineData(null)]
+    [InlineData("soon")]
+    public async Task Habbo_s_pyramid_is_open_5_to_15_seconds_and_closed_4_to_10(
+        string? customParams
+    )
+    {
+        var pyramid = await AddPyramidAsync(customParams);
+        var open = new List<int>();
+        var closed = new List<int>();
+        var state = pyramid.GetState();
+        var lastedMs = 0;
+
+        // The first time is cut short by where the count starts, so it is left out.
+        for (var flips = 0; flips <= 80; )
+        {
+            await TickMsAsync(250);
+            lastedMs += 250;
+
+            if (pyramid.GetState() == state)
+                continue;
+
+            if (flips++ > 0)
+                (state == 1 ? open : closed).Add(lastedMs);
+
+            state = pyramid.GetState();
+            lastedMs = 0;
+        }
+
+        open.Should().OnlyContain(ms => ms >= 5000 && ms <= 15000 && ms % 500 == 0);
+        closed.Should().OnlyContain(ms => ms >= 4000 && ms <= 10000 && ms % 500 == 0);
+        open.Distinct().Should().HaveCountGreaterThan(3, "the time is picked anew each time");
+    }
+
+    [Fact]
+    public async Task A_pyramid_just_placed_is_open()
+    {
+        var pyramid = await AddPyramidAsync();
+
+        await pyramid.OnPlaceAsync(Owner, Ct);
+
+        (pyramid.GetState(), pyramid.CanWalk()).Should().Be((1, true));
+
+        await TickMsAsync(PYRAMID_MS);
+        pyramid.GetState().Should().Be(0, "and closes when its open time is up");
+    }
+
+    [Fact]
+    public async Task The_pyramid_stays_open_under_someone_and_closes_as_they_step_off()
     {
         var pyramid = await AddPyramidAsync();
 
         await TickMsAsync(PYRAMID_MS);
         pyramid.GetState().Should().Be(1);
 
-        _room.Enter(1, 4, 4);
+        var avatar = _room.Enter(1, 4, 4);
+        await TickMsAsync(PYRAMID_MS * 10);
+
+        pyramid.GetState().Should().Be(1, "someone stands in it, however long");
+
+        await _room
+            .Harness.Module<RoomAvatarModule>()
+            .RelocateAvatarAsync(avatar, _room.Harness.Module<RoomMapModule>().ToIdx(4, 5), Ct);
+        await TickMsAsync(250);
+
+        pyramid.GetState().Should().Be(0, "its time was up long ago");
+
+        await TickMsAsync(PYRAMID_MS);
+        pyramid.GetState().Should().Be(1, "and it goes on from there");
+    }
+
+    [Fact]
+    public async Task The_pyramid_closes_behind_someone_who_left_without_a_step()
+    {
+        var pyramid = await AddPyramidAsync();
+
+        await TickMsAsync(PYRAMID_MS);
+        var avatar = _room.Enter(1, 4, 4);
         await TickMsAsync(PYRAMID_MS * 2);
 
-        pyramid.GetState().Should().Be(1, "someone stands in it");
+        // Gone from the map with no walk-off told to the furni, as on leaving the room.
+        _room.Harness.Module<RoomMapModule>().RemoveAvatar(avatar, false);
+        await TickMsAsync(500);
+
+        pyramid.GetState().Should().Be(0);
     }
 
     [Fact]
@@ -150,7 +236,9 @@ public sealed class BattleBanzaiSceneryTests
     public void The_classname_names_the_logic(string className, string? logic) =>
         GameFurniture.LogicOf(className).Should().Be(logic);
 
-    private async Task<FurnitureBattleBanzaiPyramidLogic> AddPyramidAsync()
+    private async Task<FurnitureBattleBanzaiPyramidLogic> AddPyramidAsync(
+        string? customParams = PYRAMID_PARAMS
+    )
     {
         var item = _room.AddFloorItem(
             PYRAMID,
@@ -158,6 +246,7 @@ public sealed class BattleBanzaiSceneryTests
             4,
             FurnitureBattleBanzaiPyramidLogic.LOGIC_NAME,
             className: FurnitureBattleBanzaiPyramidLogic.CLASSNAME,
+            customParams: customParams,
             createLogic: (s, c) => new FurnitureBattleBanzaiPyramidLogic(s, c)
         );
         var pyramid = (FurnitureBattleBanzaiPyramidLogic)item.Logic;
