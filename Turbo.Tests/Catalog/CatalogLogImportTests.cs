@@ -286,8 +286,8 @@ public sealed class CatalogLogImportTests : IDisposable
                 .Equal($"Floor:{CHAIR}:,Wall:{POSTER}:7", "Badge::ACH_Test1", "Effect::5");
             onNovelties.Select(x => x.CanBundle).Should().Equal(true, false, true);
 
-            // The page here sells the chair as Habbo's does, priced four ways, in Habbo's order
-            // after the one Habbo does not show; the credits row is sent as activity points 0.
+            // The page here sells the chair as Habbo's does, priced four ways, in Habbo's order;
+            // the credits row is sent as activity points 0.
             (
                 await db
                     .CatalogOffers.Where(x => x.CatalogPageEntityId == FURNITURE)
@@ -295,9 +295,16 @@ public sealed class CatalogLogImportTests : IDisposable
                     .Select(x => $"{x.CostCredits}:{x.CostCurrency}:{x.CurrencyTypeId}")
                     .ToListAsync(Ct)
             )
-                .Skip(1)
                 .Should()
                 .Equal("5:0:", $"0:3:{DUCKETS_ROW}", $"0:2:{DIAMONDS_ROW}", $"0:7:{DUCKETS_ROW}");
+
+            // The chair it sold that Habbo's page does not is the one Habbo's vault sells: moved
+            // there and priced as Habbo's, rather than made again.
+            (await db.CatalogOffers.SingleAsync(x => x.CatalogPageEntityId == vault.Id, Ct))
+                .Should()
+                .Match<CatalogOfferEntity>(x =>
+                    x.Id == IN_CREDITS_ROW && x.CostCredits == 3 && x.CostCurrency == 0
+                );
         }
 
         var again = (await Importer.PlanLogsAsync(request, Ct)).Value!;
@@ -648,5 +655,70 @@ public sealed class CatalogLogImportTests : IDisposable
         capture.Root.Should().NotBeNull();
         capture.Pages.Should().NotContainKey(pageId);
         capture.Notes.Should().ContainSingle().Which.Should().Contain("4 bytes are left over");
+    }
+
+    private const int FRONT = 52;
+
+    [Fact]
+    public async Task HabbosFeaturedItems_ComeWithItsFrontPage_EndingCountedFromWhenTheLogWasSaved()
+    {
+        var front = Page(FRONT, ROOT, "Front", sort: -1);
+        front.Layout = CatalogPageLayouts.FRONTPAGE4;
+        _habbo.Db.Insert(front);
+        _habbo.Db.Insert(
+            new CatalogFeaturedItemEntity
+            {
+                Id = 1,
+                Position = 1,
+                Title = "Novelties",
+                Image = "catalogue/novelties.png",
+                Type = CatalogFrontPageItemType.Page,
+                Value = "novelties",
+                ExpiresAt = DateTime.UtcNow.AddHours(1),
+            }
+        );
+        _habbo.Db.Insert(
+            new CatalogFeaturedItemEntity
+            {
+                Id = 2,
+                Position = 2,
+                Title = "The bundle",
+                Image = "catalogue/bundle.png",
+                Type = CatalogFrontPageItemType.Offer,
+                Value = $"{BUNDLE}",
+            }
+        );
+        var savedAt = new DateTime(2099, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var request = new CatalogLogImportRequest(
+            await HabboLogAsync(CatalogType.Normal),
+            null,
+            false,
+            false,
+            savedAt
+        );
+
+        var plans = (await Importer.ApplyLogsAsync(Editor, request, Ct)).Value!;
+
+        plans.Featured!.Items.Should().HaveCount(2);
+        plans
+            .Normal!.Warnings.Should()
+            .Contain(x => x.Contains("counted from when it was saved (2099-01-01 00:00:00Z)"));
+
+        await using var db = await _hotel.Db.CreateDbContextAsync(Ct);
+        var novelties = await db.CatalogPages.SingleAsync(x => x.Name == "novelties", Ct);
+        var bundle = await db
+            .CatalogOffers.Where(x => x.CatalogPageEntityId == novelties.Id)
+            .SingleAsync(x => x.LocalizationId == "bundle", Ct);
+        var featured = await db.CatalogFeaturedItems.OrderBy(x => x.Position).ToListAsync(Ct);
+
+        featured
+            .Select(x => $"{x.Title} {x.Type} {x.Value}")
+            .Should()
+            .Equal("Novelties Page novelties", $"The bundle Offer {bundle.Id}");
+        featured[0]
+            .ExpiresAt.Should()
+            .BeOnOrAfter(savedAt.AddMinutes(59))
+            .And.BeOnOrBefore(savedAt.AddHours(1));
+        featured[1].ExpiresAt.Should().BeNull();
     }
 }

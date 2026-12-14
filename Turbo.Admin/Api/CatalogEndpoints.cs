@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
@@ -785,30 +786,76 @@ internal sealed class CatalogEndpoints(
     }
 
     /// <summary>What importing a capture would add and change; nothing is changed.</summary>
-    private async Task<IResult> PreviewImportAsync(
-        CatalogImportRequest request,
-        HttpContext http,
-        CancellationToken ct
-    )
+    private async Task<IResult> PreviewImportAsync(HttpContext http, CancellationToken ct)
     {
-        return Built(await importer.PlanAsync(request, ct).ConfigureAwait(false));
+        return await ReadCaptureAsync(http, ct).ConfigureAwait(false) switch
+        {
+            CatalogImportRequest request => Built(
+                await importer.PlanAsync(request, ct).ConfigureAwait(false)
+            ),
+            string error => AdminResults.Error(StatusCodes.Status400BadRequest, error),
+        };
     }
 
-    private Task<IResult> ImportAsync(
-        CatalogImportRequest request,
-        HttpContext http,
-        CancellationToken ct
-    )
+    private async Task<IResult> ImportAsync(HttpContext http, CancellationToken ct)
     {
         var who = AdminIdentity.Of(http).PlayerId;
 
-        return jobs.RunAsync(
-            who,
-            "Importing the capture",
-            async jobCt =>
-                Built(await importer.ApplyAsync(who, request, jobCt).ConfigureAwait(false)),
-            ct
-        );
+        // The capture is read whole first: the job can't read the request once it has answered.
+        return await ReadCaptureAsync(http, ct).ConfigureAwait(false) switch
+        {
+            CatalogImportRequest request => await jobs.RunAsync(
+                    who,
+                    "Importing the capture",
+                    async jobCt =>
+                        Built(await importer.ApplyAsync(who, request, jobCt).ConfigureAwait(false)),
+                    ct
+                )
+                .ConfigureAwait(false),
+            string error => AdminResults.Error(StatusCodes.Status400BadRequest, error),
+        };
+    }
+
+    /// <summary>A request's capture, or why it could not be read.</summary>
+    private union CaptureBody(CatalogImportRequest, string);
+
+    /// <summary>
+    /// The capture a request sends as JSON, read here rather than bound so that it may be as
+    /// large as <see cref="AdminCatalogImport.CAPTURE_MAX_BYTES"/>: Habbo's two catalogues
+    /// capture to more than the server takes of a request otherwise.
+    /// </summary>
+    private async Task<CaptureBody> ReadCaptureAsync(HttpContext http, CancellationToken ct)
+    {
+        if (!http.Request.HasJsonContentType())
+            return "Send the capture as JSON.";
+
+        if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
+            limit.MaxRequestBodySize = AdminCatalogImport.CAPTURE_MAX_BYTES;
+
+        CatalogImportRequest? request;
+
+        try
+        {
+            request = await http
+                .Request.ReadFromJsonAsync<CatalogImportRequest>(ct)
+                .ConfigureAwait(false);
+        }
+        catch (BadHttpRequestException ex)
+            when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            return $"A capture is at most {AdminCatalogImport.CAPTURE_MAX_BYTES / (1024 * 1024)} MB.";
+        }
+        catch (JsonException ex)
+        {
+            logger.LogWarning(ex, "A catalogue import's capture could not be read as JSON");
+
+            return $"That is not a capture: {ex.Message}";
+        }
+
+        if (request is null)
+            return "Send the capture as JSON.";
+
+        return request;
     }
 
     /// <summary>What importing the packet logs would add and change; nothing is changed.</summary>
@@ -849,7 +896,8 @@ internal sealed class CatalogEndpoints(
 
     /// <summary>
     /// The packet logs of a form: <c>normal</c> and <c>buildersClub</c> files, either left out,
-    /// with <c>takeOthersOut</c> and <c>publish</c> as <c>true</c> or not.
+    /// with <c>takeOthersOut</c> and <c>publish</c> as <c>true</c> or not, and
+    /// <c>normalSavedAt</c> when the normal log was last written (milliseconds since 1970).
     /// </summary>
     private async Task<LogsForm> ReadLogsAsync(HttpContext http, CancellationToken ct)
     {
@@ -903,11 +951,25 @@ internal sealed class CatalogEndpoints(
             logs[i] = PacketLog.TextOf(memory.ToArray());
         }
 
+        // When the normal catalogue's log was last written, as the panel reads it off the file:
+        // a featured item's end is counted from it, a log saying nothing of when its packets came.
+        DateTime? loggedAt =
+            long.TryParse(
+                form["normalSavedAt"],
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var savedAt
+            )
+            && savedAt <= DateTimeOffset.MaxValue.ToUnixTimeMilliseconds()
+                ? DateTimeOffset.FromUnixTimeMilliseconds(savedAt).UtcDateTime
+                : null;
+
         return new CatalogLogImportRequest(
             logs[0],
             logs[1],
             form["takeOthersOut"] == "true",
-            form["publish"] == "true"
+            form["publish"] == "true",
+            loggedAt
         );
     }
 

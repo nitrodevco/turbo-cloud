@@ -998,6 +998,53 @@ in the Builders Club catalog, and names the offers whose furni takes no colour.
 `GET /api/admin/catalog/recolorable-palettes?names=a,b` (`admin.catalog.view`) answers each named furni
 that is recolorable (by its logic or its `*_recolorable` class) with its colours as `RRGGBB`.
 
+### Importing Habbo's catalogue
+
+The Catalog page's **Import** tab takes Habbo's catalogues in from what its client was sent, in
+one of two forms:
+
+- **Packet logs**: a text log of the normal catalogue, of the Builders Club, or one of each, with
+  its index and every page opened.
+- **A JSON capture** of either catalogue or both (`normalIndex` and `normalPages`, `bcIndex` and
+  `bcPages`), as QX's *Catalog Capture* script writes it. A capture may be up to 256 MB
+  (`AdminCatalogImport.CAPTURE_MAX_BYTES`); the route lifts the web host's usual request limit for
+  it alone.
+
+Both are planned first. The plan lists, for each catalogue, the pages to add and bring in line,
+the offers to add, change and move, Habbo's featured items, and what is left out and why. Nothing
+changes until **Import** is pressed, and then the whole import is one step to undo. Both
+catalogues of one capture or one pair of logs are one step.
+
+An import merges Habbo's catalogue into this one, and **never deletes anything**: no page, no
+offer, no product.
+
+- **Pages.** A page is matched by its link name (`pageName`), and made where Habbo has it when
+  there is none. A page shown in both of Habbo's catalogues is shown in both here.
+- **Offers.** A page here keeps the offers Habbo's doesn't have. An offer Habbo sells on another
+  page now is moved there, with its id, and brought in line, not made again: the import takes it
+  from a page that no longer sells it, the one most like it first (same furni at the same price,
+  then same furni). Only an offer no page here sells is made. A limited series, a club gift, a membership, and an
+  offer hidden here are never moved.
+- **Take the other pages out.** With the switch on, a page here that the capture doesn't have
+  leaves that catalogue. A page shown in both that the Builders Club lacks is shown in the normal
+  one only; any other is hidden (`Invisible`). None is removed, and what the capture sells
+  elsewhere moves off a page it hides. With the switch off, those pages stay as they are.
+
+**Featured items.** Habbo's front page (the first page of its normal catalogue that is sent
+featured items) replaces this hotel's featured items, up to four, in Habbo's order:
+
+- Each item ends when Habbo's does. A capture records that time (`expiresAtUtc`). A packet log
+  only has the seconds left, so they are counted from when the log was saved (the panel sends
+  the file's time).
+- An item that opens a page keeps opening it.
+- An item that opens one of Habbo's offers opens the offer here that the import matched or made.
+  When the offer is not taken in, the item opens the page Habbo sells it on.
+- An item that has ended, or that opens nothing this catalogue or the capture has, is left out,
+  with the reason in the plan.
+
+When none of Habbo's featured items can be taken in, this hotel's stay as they are. An import
+from the Builders Club alone leaves them as they are too.
+
 ### Catalog pictures
 
 The **Images** tab has two sections, **Pictures** and **Icons**; the **Upload** button in the page's

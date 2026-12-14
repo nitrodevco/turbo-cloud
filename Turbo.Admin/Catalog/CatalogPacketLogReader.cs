@@ -168,17 +168,25 @@ public static class CatalogPacketLogReader
         var pageId = reader.ReadInt();
         var pageName = reader.ReadString();
         var localization = reader.ReadString();
-        var offerIds = reader.ReadCount(sizeof(int));
+        var offerIds = new int[reader.ReadCount(sizeof(int))];
 
-        for (var i = 0; i < offerIds; i++)
-            reader.ReadInt();
+        for (var i = 0; i < offerIds.Length; i++)
+            offerIds[i] = reader.ReadInt();
 
         var children = new CatalogCaptureNode[reader.ReadCount(NODE_BYTES_MIN)];
 
         for (var i = 0; i < children.Length; i++)
             children[i] = Node(reader, depth + 1);
 
-        return new CatalogCaptureNode(visible, icon, pageId, pageName, localization, children);
+        return new CatalogCaptureNode(
+            visible,
+            icon,
+            pageId,
+            pageName,
+            localization,
+            children,
+            offerIds
+        );
     }
 
     /// <summary>
@@ -199,18 +207,22 @@ public static class CatalogPacketLogReader
 
         reader.ReadInt();
         reader.ReadBoolean();
+        CatalogCaptureFrontPageItem[]? items = null;
 
         if (reader.Remaining > 0)
         {
-            var items = reader.ReadCount(FRONT_PAGE_ITEM_BYTES_MIN);
+            items = new CatalogCaptureFrontPageItem[reader.ReadCount(FRONT_PAGE_ITEM_BYTES_MIN)];
 
-            for (var i = 0; i < items; i++)
-                SkipFrontPageItem(reader);
+            for (var i = 0; i < items.Length; i++)
+                items[i] = FrontPageItem(reader);
         }
 
         reader.End();
 
-        return (new CatalogCapturePage(pageId, layout, new(images, texts), offers), catalogType);
+        return (
+            new CatalogCapturePage(pageId, layout, new(images, texts), offers, items),
+            catalogType
+        );
     }
 
     private static string[] Strings(PacketPayloadReader reader)
@@ -287,24 +299,42 @@ public static class CatalogPacketLogReader
         return new CatalogCaptureProduct(type, spriteId, extraParam, quantity, null, limitedSize);
     }
 
-    /// <summary>A front page item, which is not taken in: position, name, picture, kind, its value, and when it ends.</summary>
-    private static void SkipFrontPageItem(PacketPayloadReader reader)
+    /// <summary>
+    /// A front page item: position, name, picture, kind, what it opens (a page's name, an
+    /// offer's id or a product code, by its kind) and the seconds it had left, 0 for never.
+    /// </summary>
+    private static CatalogCaptureFrontPageItem FrontPageItem(PacketPayloadReader reader)
     {
-        reader.ReadInt();
-        reader.ReadString();
-        reader.ReadString();
+        var position = reader.ReadInt();
+        var name = reader.ReadString();
+        var image = reader.ReadString();
+        var type = reader.ReadInt();
+        string? page = null;
+        string? product = null;
+        int? offerId = null;
 
-        switch (reader.ReadInt())
+        switch (type)
         {
             case FRONT_PAGE_PAGE:
+                page = reader.ReadString();
+                break;
             case FRONT_PAGE_PRODUCT:
-                reader.ReadString();
+                product = reader.ReadString();
                 break;
             case FRONT_PAGE_OFFER:
-                reader.ReadInt();
+                offerId = reader.ReadInt();
                 break;
         }
 
-        reader.ReadInt();
+        return new CatalogCaptureFrontPageItem(
+            position,
+            name,
+            image,
+            type,
+            page,
+            offerId,
+            product,
+            reader.ReadInt()
+        );
     }
 }

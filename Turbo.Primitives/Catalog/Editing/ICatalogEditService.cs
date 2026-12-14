@@ -71,6 +71,13 @@ public interface ICatalogEditService
     /// </summary>
     string? CheckNewOffer(CatalogOfferDraft offer);
 
+    /// <summary>
+    /// Why <see cref="SaveFeaturedItemsAsync"/> would refuse this featured item, or null; the
+    /// checks that need no database (its title, picture, what it opens and its end), not whether
+    /// an offer it opens is there.
+    /// </summary>
+    string? CheckFeaturedItem(CatalogFeaturedItemDraft item);
+
     Task<CatalogEditResult> CreatePageAsync(
         PlayerId editor,
         int parentId,

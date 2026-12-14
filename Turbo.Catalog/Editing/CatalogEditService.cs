@@ -64,8 +64,6 @@ public sealed partial class CatalogEditService(
     /// <summary>What one offer gives at most: Habbo's room bundles give a badge and thirty-odd furni.</summary>
     public const int PRODUCTS_MAX = 100;
 
-    /// <summary>The front page draws four: the first large, the next three in a list.</summary>
-    public const int FEATURED_ITEMS_MAX = 4;
     public const int FEATURED_TITLE_MAX_LENGTH = 100;
     public const int FEATURED_IMAGE_MAX_LENGTH = 255;
     public const int FEATURED_VALUE_MAX_LENGTH = 100;
@@ -482,17 +480,15 @@ public sealed partial class CatalogEditService(
         CancellationToken ct
     )
     {
-        if (items.Count > FEATURED_ITEMS_MAX)
+        if (items.Count > CatalogPageLayouts.FEATURED_ITEMS_MAX)
             return CatalogEditResult.Refused(
-                $"The front page shows {FEATURED_ITEMS_MAX} featured items at most."
+                $"The front page shows {CatalogPageLayouts.FEATURED_ITEMS_MAX} featured items at most."
             );
-
-        var now = (time ?? TimeProvider.System).GetUtcNow().UtcDateTime;
 
         foreach (var item in items)
         {
-            if (CheckFeaturedItem(item, now) is { } refused)
-                return refused;
+            if (CheckFeaturedItem(item) is { } refused)
+                return CatalogEditResult.Refused(refused);
         }
 
         var db = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
@@ -539,30 +535,24 @@ public sealed partial class CatalogEditService(
     /// A featured item the client can draw and open: a title, a picture path that fits, what it
     /// opens named the way the client looks it up, and an end that is still to come.
     /// </summary>
-    private static CatalogEditResult? CheckFeaturedItem(CatalogFeaturedItemDraft item, DateTime now)
+    public string? CheckFeaturedItem(CatalogFeaturedItemDraft item)
     {
         if (item.Title.Trim().Length is 0 or > FEATURED_TITLE_MAX_LENGTH)
-            return CatalogEditResult.Refused(
-                $"Give each featured item a title of up to {FEATURED_TITLE_MAX_LENGTH} characters."
-            );
+            return $"Give each featured item a title of up to {FEATURED_TITLE_MAX_LENGTH} characters.";
 
         if (item.Image.Trim().Length > FEATURED_IMAGE_MAX_LENGTH)
-            return CatalogEditResult.Refused(
-                $"A featured item's picture is a path of up to {FEATURED_IMAGE_MAX_LENGTH} characters."
-            );
+            return $"A featured item's picture is a path of up to {FEATURED_IMAGE_MAX_LENGTH} characters.";
 
         var value = item.Value.Trim();
 
         if (value.Length == 0)
-            return CatalogEditResult.Refused("Say what each featured item opens.");
+            return "Say what each featured item opens.";
 
         switch (item.Type)
         {
             case CatalogFrontPageItemType.Page:
                 if (value.Length > TEXT_MAX_LENGTH || !KeyPattern().IsMatch(value))
-                    return CatalogEditResult.Refused(
-                        "A featured page is opened by its name: letters, digits, _ and - only."
-                    );
+                    return "A featured page is opened by its name: letters, digits, _ and - only.";
 
                 break;
             case CatalogFrontPageItemType.Offer:
@@ -575,24 +565,22 @@ public sealed partial class CatalogEditService(
                     )
                     || id < 1
                 )
-                    return CatalogEditResult.Refused("A featured offer is opened by its id.");
+                    return "A featured offer is opened by its id.";
 
                 break;
             case CatalogFrontPageItemType.Product:
                 if (value.Length > FEATURED_VALUE_MAX_LENGTH)
-                    return CatalogEditResult.Refused(
-                        $"A product code is up to {FEATURED_VALUE_MAX_LENGTH} characters."
-                    );
+                    return $"A product code is up to {FEATURED_VALUE_MAX_LENGTH} characters.";
 
                 break;
             default:
-                return CatalogEditResult.Refused(
-                    "A featured item opens a page, an offer or a product."
-                );
+                return "A featured item opens a page, an offer or a product.";
         }
 
-        return item.ExpiresAtUtc is { } ends && ends <= now
-            ? CatalogEditResult.Refused("A featured item ends in the future, or never.")
+        return
+            item.ExpiresAtUtc is { } ends
+            && ends <= (time ?? TimeProvider.System).GetUtcNow().UtcDateTime
+            ? "A featured item ends in the future, or never."
             : null;
     }
 

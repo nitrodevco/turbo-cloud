@@ -37,8 +37,9 @@ The steps assume Ubuntu with Ploi's nginx layout. `example.com` stands for your 
    room's first one, shows in other players' browsers only hours later. The gamedata host already
    sends each file how long it may be kept.
 5. **Uploads.** Cloudflare refuses a request body over the plan's limit (100 MB on Free and Pro)
-   with its own 413, whatever nginx allows. The panel's packet log import can be larger: upload
-   those through an address that isn't proxied, or split them.
+   with its own 413, whatever nginx allows. The panel's catalogue import can be larger (a JSON
+   capture may be up to 256 MB): upload those through an address that isn't proxied, or split
+   them.
 
 Cloudflare's proxy carries HTTP, HTTPS and WebSockets. A raw TCP game port isn't proxied, so the
 steps below don't cover it.

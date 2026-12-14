@@ -16,7 +16,8 @@ namespace Turbo.Tests.Admin;
 /// The panel's catalogue import (<c>/api/admin/catalog/import</c>, and <c>/import/logs</c> for packet
 /// logs sent as a form): seeing what a capture would do
 /// takes <c>admin.catalog.import</c>, making it <c>catalog.manage</c> as well; staff without them
-/// are refused before the capture is read.
+/// are refused before the capture is read. A JSON capture may be larger than the server takes of
+/// a request otherwise, as both of Habbo's catalogues are.
 /// </summary>
 public sealed class CatalogImportEndpointsTests : IAsyncDisposable
 {
@@ -85,7 +86,7 @@ public sealed class CatalogImportEndpointsTests : IAsyncDisposable
             .RootElement.GetProperty("message")
             .GetString()
             .Should()
-            .Contain("no Builders Club index");
+            .Contain("neither the normal catalogue's index");
 
         (await SendAsync("/api/admin/catalog/import"))
             .StatusCode.Should()
@@ -117,6 +118,34 @@ public sealed class CatalogImportEndpointsTests : IAsyncDisposable
         (await SendLogsAsync("/api/admin/catalog/import/logs/preview"))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task A_capture_larger_than_a_request_may_otherwise_be_is_read()
+    {
+        await _server.StartAsync(Ct);
+
+        // Past the 30 MB the server takes of any other request; read, it has no index.
+        var body =
+            $"{{\"capture\":{{\"padding\":\"{new string('a', 31 * 1024 * 1024)}\"}},\"takeOthersOut\":false}}";
+        var request = new HttpRequestMessage(
+            HttpMethod.Post,
+            $"http://127.0.0.1:{_port}/api/admin/catalog/import/preview"
+        )
+        {
+            Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Authorization = new("Bearer", "a-session");
+
+        var plan = await _client.SendAsync(request, Ct);
+
+        plan.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        JsonDocument
+            .Parse(await plan.Content.ReadAsStringAsync(Ct))
+            .RootElement.GetProperty("message")
+            .GetString()
+            .Should()
+            .Contain("neither the normal catalogue's index");
     }
 
     private async Task<HttpResponseMessage> SendLogsAsync(string path)

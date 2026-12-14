@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Database.Context;
+using Turbo.Primitives.Catalog;
 using Turbo.Primitives.Catalog.Editing;
 using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Furniture.Enums;
@@ -17,10 +18,11 @@ namespace Turbo.Admin.Catalog;
 
 /// <summary>
 /// Takes Habbo's catalogues in from a capture of what its client was sent: a catalogue's index
-/// and its pages, from a JSON capture of the Builders Club or from packet logs of either
-/// catalogue. A plan says what that would add and change and changes nothing; applying works the
-/// plan out again and makes it through <see cref="ICatalogEditService"/>, as one step of its
-/// history, so every check an edit by hand gets applies.
+/// and its pages, from a JSON capture or from packet logs, of either catalogue or both. A plan
+/// says what that would add, change and move and changes nothing; applying works the plan out
+/// again and makes it through <see cref="ICatalogEditService"/>, as one step of its history, so
+/// every check an edit by hand gets applies. Nothing is ever deleted: an import adds, changes,
+/// moves and hides.
 /// <list type="bullet">
 /// <item>A page of the capture is a page here by its name (the one the client opens it by), the
 /// second of a name the second here: in the Builders Club a page shown only there, in the normal
@@ -32,7 +34,10 @@ namespace Turbo.Admin.Catalog;
 /// <item>An offer is the same one on its page when it gives the same items (a poster by its
 /// number); offers come from the pages, never from the furnidata, which names many offers no page
 /// sells. An item is the furniture here of its class name (a JSON capture's) or of its sprite (a
-/// packet log's, whose sprites are Habbo's furnidata ids, as this hotel's are).</item>
+/// packet log's, whose sprites are Habbo's furnidata ids, as this hotel's are). An offer the
+/// capture has on a page that has none like it here is moved there from a page of this import
+/// that no longer has it (or one it takes out), else made; a hidden offer, a limited series, a
+/// club gift or a membership is never moved.</item>
 /// <item>A page hidden in Habbo's normal catalogue is hidden here, so a link still opens it; one
 /// hidden in its Builders Club is left out, a page here being shown there or not in it. Left out
 /// too: what this hotel has no item for, rented and limited editions (a series is set up here by
@@ -48,13 +53,18 @@ namespace Turbo.Admin.Catalog;
 /// <item>No page the capture does not have is changed, unless <c>TakeOthersOut</c> takes the
 /// pages it lacks out of that catalogue (in the normal catalogue, hides them, but for those that
 /// lead to Builders Club pages).</item>
+/// <item>The normal catalogue's front page brings Habbo's featured items, which replace this
+/// hotel's, each ending when Habbo's does: a link to one of Habbo's offers opens the offer here
+/// it became, or the page it is on when it was not taken in. With none to take in, this hotel's
+/// stay.</item>
 /// </list>
 /// </summary>
 public sealed class AdminCatalogImport(
     IDbContextFactory<TurboDbContext> database,
     ICatalogEditService editor,
     ILogger<AdminCatalogImport> logger,
-    AdminCatalogImages? images = null
+    AdminCatalogImages? images = null,
+    TimeProvider? time = null
 )
 {
     /// <summary>What Habbo's credit furni class names start with; they are cashed in, never borrowed.</summary>
@@ -66,9 +76,13 @@ public sealed class AdminCatalogImport(
     /// <summary>The largest packet log taken in; Habbo's whole normal catalogue logs to some tens of MB.</summary>
     public const long LOG_MAX_BYTES = 256L * 1024 * 1024;
 
-    private const string CAPTURE_LABEL = "imported the Builders Club catalogue from a capture";
+    /// <summary>The largest JSON capture taken in; Habbo's two catalogues capture to some tens of MB.</summary>
+    public const long CAPTURE_MAX_BYTES = 256L * 1024 * 1024;
+
+    private const string CAPTURE_LABEL = "imported the catalogue from a capture";
     private const string LOGS_LABEL = "imported the catalogue from packet logs";
-    private const string NO_CAPTURE_INDEX = "That is not a capture: it has no Builders Club index.";
+    private const string NO_CAPTURE_INDEX =
+        "That is not a capture: it has neither the normal catalogue's index nor the Builders Club's.";
 
     /// <summary>How many pages a note names before the rest are counted.</summary>
     private const int LISTED_MAX = 10;
@@ -77,22 +91,17 @@ public sealed class AdminCatalogImport(
     private static readonly Dictionary<string, ProductType> ProductTypes =
         Enum.GetValues<ProductType>().ToDictionary(x => x.ToLegacyString(), StringComparer.Ordinal);
 
-    /// <summary>What the capture would add and change; nothing is changed.</summary>
-    public async Task<CatalogBuildOutcome<CatalogImportPlan>> PlanAsync(
+    /// <summary>What the capture would add and change in each catalogue it has; nothing is changed.</summary>
+    public async Task<CatalogBuildOutcome<CatalogImportPlans>> PlanAsync(
         CatalogImportRequest request,
         CancellationToken ct
     )
     {
-        if (CaptureSource(request) is not { } source)
-            return CatalogBuildOutcome<CatalogImportPlan>.Refused(NO_CAPTURE_INDEX);
+        var (refused, sources) = CaptureSources(request);
 
-        var work = await PlanWorkAsync(source, request.TakeOthersOut, ct).ConfigureAwait(false);
-
-        return work.Error is { } error
-            ? CatalogBuildOutcome<CatalogImportPlan>.Refused(error)
-            : CatalogBuildOutcome<CatalogImportPlan>.Done(
-                work.Describe(false, false, editor.UnpublishedChanges)
-            );
+        return refused is not null
+            ? CatalogBuildOutcome<CatalogImportPlans>.Refused(refused)
+            : await PlanSourcesAsync(sources, request.TakeOthersOut, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -101,66 +110,45 @@ public sealed class AdminCatalogImport(
     /// Then the pages and offers are put in the capture's order, and the catalogue published when
     /// asked, which reloads it and tells every client online.
     /// </summary>
-    public async Task<CatalogBuildOutcome<CatalogImportPlan>> ApplyAsync(
+    public async Task<CatalogBuildOutcome<CatalogImportPlans>> ApplyAsync(
         PlayerId editorId,
         CatalogImportRequest request,
         CancellationToken ct
     )
     {
-        if (CaptureSource(request) is not { } source)
-            return CatalogBuildOutcome<CatalogImportPlan>.Refused(NO_CAPTURE_INDEX);
+        var (refused, sources) = CaptureSources(request);
 
-        var (error, plans) = await ApplySourcesAsync(
-                editorId,
-                CAPTURE_LABEL,
-                [source],
-                request.TakeOthersOut,
-                request.Publish,
-                ct
-            )
-            .ConfigureAwait(false);
-
-        return error is not null
-            ? CatalogBuildOutcome<CatalogImportPlan>.Refused(error)
-            : CatalogBuildOutcome<CatalogImportPlan>.Done(plans[0]);
+        return refused is not null
+            ? CatalogBuildOutcome<CatalogImportPlans>.Refused(refused)
+            : await ApplySourcesAsync(
+                    editorId,
+                    CAPTURE_LABEL,
+                    sources,
+                    request.TakeOthersOut,
+                    request.Publish,
+                    ct
+                )
+                .ConfigureAwait(false);
     }
 
     /// <summary>What the packet logs would add and change, each catalogue planned as it is now; nothing is changed.</summary>
-    public async Task<CatalogBuildOutcome<CatalogLogImportPlan>> PlanLogsAsync(
+    public async Task<CatalogBuildOutcome<CatalogImportPlans>> PlanLogsAsync(
         CatalogLogImportRequest request,
         CancellationToken ct
     )
     {
         var (refused, sources) = LogSources(request);
 
-        if (refused is not null)
-            return CatalogBuildOutcome<CatalogLogImportPlan>.Refused(refused);
-
-        var plans = new List<CatalogImportPlan>();
-        IReadOnlySet<string>? madeBoth = null;
-
-        foreach (var source in sources)
-        {
-            // Applied, the Builders Club's plan is worked out once the normal catalogue's is
-            // made; planned, it is told what the normal catalogue's makes shown in both.
-            var work = await PlanWorkAsync(source, request.TakeOthersOut, ct, madeBoth)
-                .ConfigureAwait(false);
-
-            if (work.Error is { } error)
-                return CatalogBuildOutcome<CatalogLogImportPlan>.Refused(error);
-
-            madeBoth = work.BothNames;
-            plans.Add(work.Describe(false, false, editor.UnpublishedChanges));
-        }
-
-        return CatalogBuildOutcome<CatalogLogImportPlan>.Done(LogPlan(sources, plans));
+        return refused is not null
+            ? CatalogBuildOutcome<CatalogImportPlans>.Refused(refused)
+            : await PlanSourcesAsync(sources, request.TakeOthersOut, ct).ConfigureAwait(false);
     }
 
     /// <summary>
     /// Makes both logs' plans as one step to undo, the normal catalogue's first: the Builders
     /// Club's is worked out once it is made, so its pages go under the tab it opens on then.
     /// </summary>
-    public async Task<CatalogBuildOutcome<CatalogLogImportPlan>> ApplyLogsAsync(
+    public async Task<CatalogBuildOutcome<CatalogImportPlans>> ApplyLogsAsync(
         PlayerId editorId,
         CatalogLogImportRequest request,
         CancellationToken ct
@@ -168,36 +156,50 @@ public sealed class AdminCatalogImport(
     {
         var (refused, sources) = LogSources(request);
 
-        if (refused is not null)
-            return CatalogBuildOutcome<CatalogLogImportPlan>.Refused(refused);
-
-        var (error, plans) = await ApplySourcesAsync(
-                editorId,
-                LOGS_LABEL,
-                sources,
-                request.TakeOthersOut,
-                request.Publish,
-                ct
-            )
-            .ConfigureAwait(false);
-
-        return error is not null
-            ? CatalogBuildOutcome<CatalogLogImportPlan>.Refused(error)
-            : CatalogBuildOutcome<CatalogLogImportPlan>.Done(LogPlan(sources, plans));
+        return refused is not null
+            ? CatalogBuildOutcome<CatalogImportPlans>.Refused(refused)
+            : await ApplySourcesAsync(
+                    editorId,
+                    LOGS_LABEL,
+                    sources,
+                    request.TakeOthersOut,
+                    request.Publish,
+                    ct
+                )
+                .ConfigureAwait(false);
     }
 
-    private static Source? CaptureSource(CatalogImportRequest request)
+    /// <summary>Each catalogue the capture has, the normal one first. A capture with neither index is refused.</summary>
+    private static (string? Error, List<Source> Sources) CaptureSources(
+        CatalogImportRequest request
+    )
     {
-        if (request.Capture?.BcIndex?.Root is not { } root)
-            return null;
+        if (request.Capture is not { } capture)
+            return (NO_CAPTURE_INDEX, []);
 
-        var pages = new Dictionary<int, CatalogCapturePage>();
+        var sources = new List<Source>();
 
-        foreach (var (_, entry) in request.Capture.BcPages ?? [])
-            if (entry.Page is { } page)
-                pages[page.PageId] = page;
+        foreach (
+            var (type, index, entries) in new[]
+            {
+                (CatalogType.Normal, capture.NormalIndex, capture.NormalPages),
+                (CatalogType.BuildersClub, capture.BcIndex, capture.BcPages),
+            }
+        )
+        {
+            if (index?.Root is not { } root)
+                continue;
 
-        return new Source(CatalogType.BuildersClub, root, pages, []);
+            var pages = new Dictionary<int, CatalogCapturePage>();
+
+            foreach (var (_, entry) in entries ?? [])
+                if (entry.Page is { } page)
+                    pages[page.PageId] = page;
+
+            sources.Add(new Source(type, root, pages, [], capture.CapturedAtUtc));
+        }
+
+        return sources.Count == 0 ? (NO_CAPTURE_INDEX, []) : (null, Paired(sources));
     }
 
     /// <summary>Each log given, read for its catalogue: the normal one first. A log with no index of it is refused.</summary>
@@ -225,15 +227,28 @@ public sealed class AdminCatalogImport(
                     []
                 );
 
-            sources.Add(new Source(type, root, capture.Pages, capture.Notes));
+            sources.Add(
+                new Source(
+                    type,
+                    root,
+                    capture.Pages,
+                    capture.Notes,
+                    type == CatalogType.Normal ? request.NormalLoggedAtUtc : null,
+                    Logged: true
+                )
+            );
         }
 
         if (sources.Count == 0)
             return ("Give the normal catalogue's log, the Builders Club's, or both.", []);
 
-        // Given both, each knows which of its pages the other shows, to make them one page.
-        if (sources is [var normal, var buildersClub])
-            sources =
+        return (null, Paired(sources));
+    }
+
+    /// <summary>Given both catalogues, each knows which of its pages the other shows, to make them one page.</summary>
+    private static List<Source> Paired(List<Source> sources) =>
+        sources is [var normal, var buildersClub]
+            ?
             [
                 normal with
                 {
@@ -243,25 +258,64 @@ public sealed class AdminCatalogImport(
                 {
                     Shared = ShownNames(normal.Root),
                 },
-            ];
+            ]
+            : sources;
 
-        return (null, sources);
+    /// <summary>Each source's plan in turn, nothing changed: a later one told what the earlier ones make shown in both.</summary>
+    private async Task<CatalogBuildOutcome<CatalogImportPlans>> PlanSourcesAsync(
+        List<Source> sources,
+        bool takeOthersOut,
+        CancellationToken ct
+    )
+    {
+        var works = new List<Work>();
+        IReadOnlySet<string>? madeBoth = null;
+
+        foreach (var source in sources)
+        {
+            // Applied, the Builders Club's plan is worked out once the normal catalogue's is
+            // made; planned, it is told what the normal catalogue's makes shown in both.
+            var work = await PlanWorkAsync(source, takeOthersOut, ct, madeBoth)
+                .ConfigureAwait(false);
+
+            if (work.Error is { } error)
+                return CatalogBuildOutcome<CatalogImportPlans>.Refused(error);
+
+            madeBoth = work.BothNames;
+            works.Add(work);
+        }
+
+        return CatalogBuildOutcome<CatalogImportPlans>.Done(Plans(sources, works, false, false));
     }
 
-    private static CatalogLogImportPlan LogPlan(List<Source> sources, List<CatalogImportPlan> plans)
+    private CatalogImportPlans Plans(
+        List<Source> sources,
+        List<Work> works,
+        bool saved,
+        bool published
+    )
     {
-        CatalogImportPlan? Of(CatalogType type) =>
-            sources.FindIndex(x => x.Type == type) is >= 0 and var i ? plans[i] : null;
+        Work? Of(CatalogType type) =>
+            sources.FindIndex(x => x.Type == type) is >= 0 and var i ? works[i] : null;
 
-        return new CatalogLogImportPlan(Of(CatalogType.Normal), Of(CatalogType.BuildersClub));
+        var normal = Of(CatalogType.Normal);
+
+        return new CatalogImportPlans(
+            normal?.Describe(saved, published, editor.UnpublishedChanges),
+            Of(CatalogType.BuildersClub)?.Describe(saved, published, editor.UnpublishedChanges),
+            normal?.Featured
+        );
     }
 
     /// <summary>
     /// Makes each source's plan in turn, as one step: each worked out as the catalogue is once
-    /// those before it are made, its new pages and offers saved together, then its changes, then
-    /// its rows put in the capture's order. When anything is refused, what was saved is undone.
+    /// those before it are made, its new pages and offers saved together, then its changes. Then
+    /// it is worked out again against what was saved, which only then has ids for what was made:
+    /// what is left (an offer moved onto a new page brought in line, the featured items that
+    /// open an offer it made) is done, and its rows put in the capture's order. When anything is
+    /// refused, what was saved is undone.
     /// </summary>
-    private async Task<(string? Error, List<CatalogImportPlan> Plans)> ApplySourcesAsync(
+    private async Task<CatalogBuildOutcome<CatalogImportPlans>> ApplySourcesAsync(
         PlayerId editorId,
         string label,
         List<Source> sources,
@@ -279,15 +333,14 @@ public sealed class AdminCatalogImport(
             var work = await PlanWorkAsync(source, takeOthersOut, ct).ConfigureAwait(false);
 
             if (work.Error is { } refused)
-                return (refused, []);
+                return CatalogBuildOutcome<CatalogImportPlans>.Refused(refused);
 
             works.Add(work);
         }
 
         if (!works.Any(x => x.Changes))
-            return (
-                null,
-                [.. works.Select(x => x.Describe(false, false, editor.UnpublishedChanges))]
+            return CatalogBuildOutcome<CatalogImportPlans>.Done(
+                Plans(sources, works, false, false)
             );
 
         var saved = false;
@@ -320,28 +373,20 @@ public sealed class AdminCatalogImport(
                         saved = true;
                     }
 
-                    foreach (var edit in work.Edits)
-                    {
-                        var result = await edit(editorId, ct).ConfigureAwait(false);
+                    if (await RunAsync(work.Edits).ConfigureAwait(false) is { } failed)
+                        return failed;
 
-                        if (!result.Saved)
-                            return result.Error ?? "Not saved.";
-
-                        saved = true;
-                    }
-
-                    // Made and moved, the rows are put in the capture's order, which only
-                    // the saved catalogue can say now that the new ones have ids.
-                    var ordered = await PlanWorkAsync(sources[i], takeOthersOut, ct)
+                    var after = await PlanWorkAsync(sources[i], takeOthersOut, ct)
                         .ConfigureAwait(false);
 
-                    foreach (var edit in ordered.Order)
-                    {
-                        var result = await edit(editorId, ct).ConfigureAwait(false);
+                    if (after.Error is { } refusedAfter)
+                        return refusedAfter;
 
-                        if (!result.Saved)
-                            return result.Error ?? "Not saved.";
-                    }
+                    if (
+                        await RunAsync([.. after.Edits, .. after.Order]).ConfigureAwait(false) is
+                        { } unordered
+                    )
+                        return unordered;
                 }
 
                 return null;
@@ -353,7 +398,7 @@ public sealed class AdminCatalogImport(
             if (saved)
                 await editor.UndoAsync(editorId, ct).ConfigureAwait(false);
 
-            return (error, []);
+            return CatalogBuildOutcome<CatalogImportPlans>.Refused(error);
         }
 
         var published = false;
@@ -364,13 +409,11 @@ public sealed class AdminCatalogImport(
             published = true;
         }
 
-        var plans = works
-            .Select(x => x.Describe(true, published, editor.UnpublishedChanges))
-            .ToList();
+        var plans = Plans(sources, works, true, published);
 
-        foreach (var plan in plans)
+        foreach (var plan in new[] { plans.Normal, plans.BuildersClub }.OfType<CatalogImportPlan>())
             logger.LogInformation(
-                "Player {PlayerId} {Label}, {Catalog}: {PagesAdded} pages added, {PagesChanged} changed, {PagesOut} taken out, {OffersAdded} offers added, {OffersChanged} changed, {Skipped} parts left out, published {Published}",
+                "Player {PlayerId} {Label}, {Catalog}: {PagesAdded} pages added, {PagesChanged} changed, {PagesOut} taken out, {OffersAdded} offers added, {OffersChanged} changed, {OffersMoved} moved, {Skipped} parts left out, published {Published}",
                 editorId,
                 label,
                 plan.Catalog,
@@ -379,11 +422,36 @@ public sealed class AdminCatalogImport(
                 plan.PagesTakenOut.Length,
                 plan.OffersAdded,
                 plan.OffersChanged,
+                plan.OffersMoved,
                 plan.Skipped.Length,
                 published
             );
 
-        return (null, plans);
+        if (plans.Featured is { Changes: true } featured)
+            logger.LogInformation(
+                "Player {PlayerId} {Label}: the front page's {Featured} featured items replaced with Habbo's, {Skipped} left out",
+                editorId,
+                label,
+                featured.Items.Length,
+                featured.Skipped.Length
+            );
+
+        return CatalogBuildOutcome<CatalogImportPlans>.Done(plans);
+
+        async Task<string?> RunAsync(List<Edit> edits)
+        {
+            foreach (var edit in edits)
+            {
+                var result = await edit(editorId, ct).ConfigureAwait(false);
+
+                if (!result.Saved)
+                    return result.Error ?? "Not saved.";
+
+                saved = true;
+            }
+
+            return null;
+        }
     }
 
     /// <summary>
@@ -531,6 +599,15 @@ public sealed class AdminCatalogImport(
             .GroupBy(x => x.ActivityPointType!.Value)
             .ToDictionary(g => g.Key, g => g.Min(x => x.Id));
 
+        // A limited series is set up here by hand, and sold where it was put.
+        var limited = (
+            await db
+                .LtdSeries.AsNoTracking()
+                .Select(x => x.CatalogProduct!.CatalogOfferEntityId)
+                .ToListAsync(ct)
+                .ConfigureAwait(false)
+        ).ToHashSet();
+
         // Every page's, as a page only the other catalogue shows may become this one's too.
         var offers = (
             await db
@@ -554,7 +631,10 @@ public sealed class AdminCatalogImport(
                             p.ExtraParam,
                             p.Quantity
                         ))
-                        .ToList()
+                        .ToList(),
+                    // A club gift and a membership are sold from the club pages, never moved.
+                    x.ClubGiftDaysRequired == null
+                        && !x.Products!.Any(p => p.SubscriptionType != null)
                 ))
                 .ToListAsync(ct)
                 .ConfigureAwait(false)
@@ -572,6 +652,17 @@ public sealed class AdminCatalogImport(
         var madeShared = new List<string>();
         var sharedNames = new HashSet<string>(StringComparer.Ordinal);
 
+        // The capture's offers with no offer like them on their page here, and the offers of
+        // the pages matched that the capture no longer has there: those move to where it has
+        // them now, rather than being made again.
+        var homeless = new List<Homeless>();
+        var loose = new List<SavedOffer>();
+
+        // Habbo's offers by the offer here they are, and those this import makes, so a featured
+        // item that opens one opens it here.
+        var ours = new Dictionary<int, int>();
+        var adding = new HashSet<int>();
+
         // Habbo's Builders Club tree is its root, its one category, then the pages; the normal
         // catalogue's is its root, then the tabs.
         var top = builders
@@ -588,6 +679,8 @@ public sealed class AdminCatalogImport(
             Visit(node, CatalogPageRef.Saved(under.Id), above, false, tab: !builders);
 
         OrderChildren(under.Id, top.Select(x => x.Node));
+
+        var hiding = new List<SavedOffer>();
 
         foreach (
             var page in pages.Where(x =>
@@ -611,7 +704,59 @@ public sealed class AdminCatalogImport(
                 )
             )
         )
-            work.TakeOut(page);
+        {
+            // A page hidden sells nothing, so what the capture has elsewhere moves off it; a
+            // page both show taken out of the Builders Club still sells it in the normal one.
+            if (work.TakeOut(page) == CatalogPageDisplay.Invisible)
+                hiding.AddRange(offers[page.Id].OrderBy(x => x.SortOrder).ThenBy(x => x.Id));
+        }
+
+        // Each offer the capture has that no page here has where it wants it: moved from a page
+        // that no longer has it, the one most like it first, else made. An offer hidden here is
+        // the hotel's to show, Habbo's client never being sent one, so it stays where it is.
+        var pool = loose
+            .Concat(hiding)
+            .Where(x => x.Visible && x.Movable && !limited.Contains(x.Id))
+            .ToList();
+        var homes = new SavedOffer?[homeless.Count];
+        var moved = new HashSet<int>();
+
+        foreach (var exact in new[] { true, false })
+            for (var i = 0; i < homeless.Count; i++)
+            {
+                if (homes[i] is not null)
+                    continue;
+
+                homes[i] = pool.FirstOrDefault(x =>
+                    !moved.Contains(x.Id)
+                    && SameItems(x, homeless[i].Draft)
+                    && (!exact || !Differs(x, homeless[i].Draft))
+                );
+
+                if (homes[i] is { } home)
+                    moved.Add(home.Id);
+            }
+
+        for (var i = 0; i < homeless.Count; i++)
+        {
+            var (page, target, draft, habboId) = homeless[i];
+
+            if (homes[i] is { } home)
+            {
+                work.MoveOffer(page, home.Id, target, draft);
+                ours.TryAdd(habboId, home.Id);
+            }
+            else
+            {
+                work.AddOffer(page, target, draft);
+                adding.Add(habboId);
+            }
+        }
+
+        work.KeptOffers += loose.Count(x => !moved.Contains(x.Id));
+
+        if (!builders && FrontPageOf(source) is { } frontPage)
+            await PlanFeaturedAsync(frontPage).ConfigureAwait(false);
 
         if (madeShared.Count > 0)
             work.Warnings.Add(
@@ -776,11 +921,11 @@ public sealed class AdminCatalogImport(
                     madeShared.Add(path);
             }
 
-            var wanted = new List<CatalogOfferDraft>();
+            var wanted = new List<(int HabboId, CatalogOfferDraft Draft)>();
 
             foreach (var offer in capturedOffers)
                 if (OfferDraft(offer, path) is { } offerDraft)
-                    wanted.Add(offerDraft);
+                    wanted.Add((offer.Id, offerDraft));
 
             work.Names.Add(name);
 
@@ -824,8 +969,8 @@ public sealed class AdminCatalogImport(
 
                         pairs[i] = have.FirstOrDefault(x =>
                             !used.Contains(x.Id)
-                            && SameItems(x, wanted[i])
-                            && (!exact || !Differs(x, wanted[i]))
+                            && SameItems(x, wanted[i].Draft)
+                            && (!exact || !Differs(x, wanted[i].Draft))
                         );
 
                         if (pairs[i] is { } paired)
@@ -834,15 +979,23 @@ public sealed class AdminCatalogImport(
 
                 for (var i = 0; i < wanted.Count; i++)
                 {
-                    var offerDraft = wanted[i];
+                    var (habboId, offerDraft) = wanted[i];
                     var saved = pairs[i];
 
                     if (saved is null)
                     {
-                        work.AddOffer(page, CatalogPageRef.Saved(existing.Id), offerDraft);
+                        homeless.Add(
+                            new Homeless(
+                                page,
+                                CatalogPageRef.Saved(existing.Id),
+                                offerDraft,
+                                habboId
+                            )
+                        );
                         continue;
                     }
 
+                    ours.TryAdd(habboId, saved.Id);
                     order.Add(saved.Id);
 
                     if (Differs(saved, offerDraft))
@@ -851,7 +1004,7 @@ public sealed class AdminCatalogImport(
                         work.UnchangedOffers++;
                 }
 
-                work.KeptOffers += have.Count - used.Count;
+                loose.AddRange(have.Where(x => !used.Contains(x.Id)));
 
                 // The capture's offers in its order, after what it does not have: each moved to
                 // the end in turn, as a move takes the offer out before putting it back.
@@ -881,8 +1034,8 @@ public sealed class AdminCatalogImport(
             {
                 var made = work.AddPage(parent, draft, path);
 
-                foreach (var offerDraft in wanted)
-                    work.AddOffer(made, made.Ref, offerDraft);
+                foreach (var (habboId, offerDraft) in wanted)
+                    homeless.Add(new Homeless(made, made.Ref, offerDraft, habboId));
 
                 foreach (var child in node.Children ?? [])
                     Visit(child, made.Ref, path, hidden);
@@ -1094,7 +1247,277 @@ public sealed class AdminCatalogImport(
                         : 0
                 ) + Below(x)
             );
+
+        // Habbo's featured items, to replace this hotel's: each opening what it opened there and
+        // ending when it ended there. Saved now when every offer one opens is here; one that
+        // opens an offer this import makes is saved once it is made, as the plan is worked out
+        // again then.
+        async Task PlanFeaturedAsync(CatalogCapturePage frontPage)
+        {
+            var now = (time ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+            var readAt = source.ReadAt is { } at ? Utc(at) : now;
+            var offerPages = OfferPages(source);
+            var items = new List<(CatalogFeaturedItemDraft Draft, bool Making, string? Note)>();
+            var skipped = new List<CatalogImportSkip>();
+            var counted = false;
+
+            foreach (var item in (frontPage.FrontPageItems ?? []).OrderBy(x => x.Position))
+            {
+                var title = item.ItemName?.Trim() ?? string.Empty;
+                var what = $"featured item {item.Position} {title}".TrimEnd();
+                DateTime? ends = null;
+
+                if (item.ExpiresAtUtc is { } given)
+                    ends = Utc(given);
+                else if (item.ExpirationSeconds > 0)
+                {
+                    ends = readAt.AddSeconds(item.ExpirationSeconds);
+                    counted = true;
+                }
+
+                if (ends is { } end)
+                {
+                    // In whole seconds, as Habbo counts them, so the end saved reads back the same.
+                    end = end.AddTicks(-(end.Ticks % TimeSpan.TicksPerSecond));
+                    ends = end;
+
+                    if (end <= now)
+                    {
+                        skipped.Add(new CatalogImportSkip(what, $"it ended at {end:u}", 0));
+                        continue;
+                    }
+                }
+
+                CatalogFrontPageItemType type;
+                string value;
+                var making = false;
+                string? note = null;
+
+                switch ((CatalogFrontPageItemType)item.Type)
+                {
+                    case CatalogFrontPageItemType.Page:
+                        type = CatalogFrontPageItemType.Page;
+                        value = item.CataloguePageLocation?.Trim() ?? string.Empty;
+
+                        if (value.Length > 0 && !HasPage(value))
+                        {
+                            skipped.Add(
+                                new CatalogImportSkip(
+                                    what,
+                                    $"it opens the page {value}, which neither this catalogue nor the capture has",
+                                    0
+                                )
+                            );
+                            continue;
+                        }
+
+                        break;
+                    case CatalogFrontPageItemType.Offer:
+                        if (item.ProductOfferId is not ({ } habboId and > 0))
+                        {
+                            skipped.Add(new CatalogImportSkip(what, "it names no offer", 0));
+                            continue;
+                        }
+
+                        if (ours.TryGetValue(habboId, out var offerId))
+                        {
+                            type = CatalogFrontPageItemType.Offer;
+                            value = offerId.ToString(CultureInfo.InvariantCulture);
+                            note = offerId == habboId ? null : $"Habbo's offer {habboId}";
+                        }
+                        else if (adding.Contains(habboId))
+                        {
+                            type = CatalogFrontPageItemType.Offer;
+                            value = habboId.ToString(CultureInfo.InvariantCulture);
+                            making = true;
+                            note = $"Habbo's offer {habboId}, which this import makes";
+                        }
+                        else if (
+                            offerPages.TryGetValue(habboId, out var pageName) && HasPage(pageName)
+                        )
+                        {
+                            type = CatalogFrontPageItemType.Page;
+                            value = pageName;
+                            note =
+                                $"Habbo's offer {habboId} is not taken in, so it opens the page it is on";
+                        }
+                        else
+                        {
+                            skipped.Add(
+                                new CatalogImportSkip(
+                                    what,
+                                    $"it opens Habbo's offer {habboId}, which is not taken in and is on no page here",
+                                    0
+                                )
+                            );
+                            continue;
+                        }
+
+                        break;
+                    case CatalogFrontPageItemType.Product:
+                        type = CatalogFrontPageItemType.Product;
+                        value = item.ProductCode?.Trim() ?? string.Empty;
+                        break;
+                    default:
+                        skipped.Add(
+                            new CatalogImportSkip(
+                                what,
+                                $"it opens a kind of thing this hotel has none of ({item.Type})",
+                                0
+                            )
+                        );
+                        continue;
+                }
+
+                var draft = new CatalogFeaturedItemDraft(
+                    title,
+                    item.ItemPromoImage?.Trim() ?? string.Empty,
+                    type,
+                    value,
+                    ends
+                );
+
+                if (editor.CheckFeaturedItem(draft) is { } refused)
+                {
+                    skipped.Add(new CatalogImportSkip(what, refused, 0));
+                    continue;
+                }
+
+                if (items.Count == CatalogPageLayouts.FEATURED_ITEMS_MAX)
+                {
+                    skipped.Add(
+                        new CatalogImportSkip(
+                            what,
+                            $"the front page shows {CatalogPageLayouts.FEATURED_ITEMS_MAX} at most",
+                            0
+                        )
+                    );
+                    continue;
+                }
+
+                items.Add((draft, making, note));
+            }
+
+            if (counted && (source.Logged || source.ReadAt is null))
+                work.Warnings.Add(
+                    source.ReadAt is { } logged
+                        ? $"A packet log does not say when its packets came, so the featured items' ends are counted from when it was saved ({Utc(logged):u})."
+                        : $"The {(source.Logged ? "log" : "capture")} does not say when it was made, so the featured items' ends are counted from now."
+                );
+
+            if (items.Count == 0)
+            {
+                work.Featured = new CatalogImportFeatured([], [.. skipped], false);
+                work.Warnings.Add(
+                    "None of Habbo's featured items can be taken in, so this hotel's stay as they are."
+                );
+
+                return;
+            }
+
+            var current = await db
+                .CatalogFeaturedItems.AsNoTracking()
+                .OrderBy(x => x.Position)
+                .ThenBy(x => x.Id)
+                .Select(x => new CatalogFeaturedItemDraft(
+                    x.Title,
+                    x.Image,
+                    x.Type,
+                    x.Value,
+                    x.ExpiresAt
+                ))
+                .ToListAsync(ct)
+                .ConfigureAwait(false);
+            var drafts = items.Select(x => x.Draft).ToList();
+            var changes = items.Any(x => x.Making) || !current.SequenceEqual(drafts);
+
+            if (changes && !items.Any(x => x.Making))
+                work.Edits.Add((who, token) => editor.SaveFeaturedItemsAsync(who, drafts, token));
+
+            work.Featured = new CatalogImportFeatured(
+                [
+                    .. items.Select(
+                        (x, i) =>
+                            new CatalogImportFeaturedItem(
+                                i + 1,
+                                x.Draft.Title,
+                                x.Draft.Image,
+                                AdminCatalogQueries.FeaturedTypeName(x.Draft.Type),
+                                x.Draft.Value,
+                                x.Draft.ExpiresAtUtc,
+                                x.Note
+                            )
+                    ),
+                ],
+                [.. skipped],
+                changes
+            );
+        }
+
+        // A page a featured item can open: one here, or one this import brings in.
+        bool HasPage(string name) =>
+            work.Names.Contains(name)
+            || pages.Any(x => string.Equals(x.Name?.Trim(), name, StringComparison.Ordinal));
     }
+
+    /// <summary>
+    /// The page that brought Habbo's featured items: its front page, the first in the index that
+    /// has any, as the client keeps the items of the last page that sent them.
+    /// </summary>
+    private static CatalogCapturePage? FrontPageOf(Source source)
+    {
+        return Find(source.Root)
+            ?? source
+                .Pages.Values.OrderBy(x => x.PageId)
+                .FirstOrDefault(x => x.FrontPageItems is { Length: > 0 });
+
+        CatalogCapturePage? Find(CatalogCaptureNode node)
+        {
+            if (
+                source.Pages.TryGetValue(node.PageId, out var page)
+                && page.FrontPageItems is { Length: > 0 }
+            )
+                return page;
+
+            foreach (var child in node.Children ?? [])
+                if (Find(child) is { } found)
+                    return found;
+
+            return null;
+        }
+    }
+
+    /// <summary>The name of the page each of Habbo's offers is on, by its id, as the client finds it: the first in the index.</summary>
+    private static Dictionary<int, string> OfferPages(Source source)
+    {
+        var pages = new Dictionary<int, string>();
+
+        Add(source.Root);
+
+        return pages;
+
+        void Add(CatalogCaptureNode node)
+        {
+            if (node.PageName?.Trim() is { Length: > 0 } name)
+            {
+                foreach (var id in node.OfferIds ?? [])
+                    pages.TryAdd(id, name);
+
+                if (source.Pages.TryGetValue(node.PageId, out var page))
+                    foreach (var offer in page.Offers ?? [])
+                        pages.TryAdd(offer.Id, name);
+            }
+
+            foreach (var child in node.Children ?? [])
+                Add(child);
+        }
+    }
+
+    /// <summary>A time read from a capture, as UTC.</summary>
+    private static DateTime Utc(DateTime time) =>
+        time.Kind == DateTimeKind.Local
+            ? time.ToUniversalTime()
+            : DateTime.SpecifyKind(time, DateTimeKind.Utc);
 
     private static string? TrailingDigits(string? text)
     {
@@ -1152,15 +1575,30 @@ public sealed class AdminCatalogImport(
 
     /// <summary>
     /// A catalogue's capture: its index's root, its pages by id, and notes on reading it.
-    /// <see cref="Shared"/> names the pages the other catalogue's log, given with it, shows; null
-    /// when it was not given.
+    /// <see cref="ReadAt"/> is when it was read, if it says (a featured item's end is counted
+    /// from it), and <see cref="Logged"/> whether it is a packet log's. <see cref="Shared"/> names
+    /// the pages the other catalogue's capture, given with it, shows; null when it was not given.
     /// </summary>
     private sealed record Source(
         CatalogType Type,
         CatalogCaptureNode Root,
         IReadOnlyDictionary<int, CatalogCapturePage> Pages,
         IReadOnlyList<string> Notes,
+        DateTime? ReadAt = null,
+        bool Logged = false,
         IReadOnlySet<string>? Shared = null
+    );
+
+    /// <summary>
+    /// An offer of the capture with no offer like it on its page here: to go on
+    /// <see cref="Target"/> (a page here, or one the plan makes), moved there or made.
+    /// <see cref="HabboId"/> is its id at Habbo.
+    /// </summary>
+    private sealed record Homeless(
+        PlanPage Page,
+        CatalogPageRef Target,
+        CatalogOfferDraft Draft,
+        int HabboId
     );
 
     /// <summary>The names of the pages a capture's index shows, every page above them shown too.</summary>
@@ -1210,7 +1648,8 @@ public sealed class AdminCatalogImport(
         int ClubLevel,
         bool Visible,
         int SortOrder,
-        List<SavedProduct> Products
+        List<SavedProduct> Products,
+        bool Movable
     );
 
     private sealed record SavedProduct(
@@ -1239,20 +1678,22 @@ public sealed class AdminCatalogImport(
 
         public int OffersChanged { get; set; }
 
+        public int OffersMoved { get; set; }
+
         public CatalogImportPageChange Describe() =>
             new(
                 name,
                 title,
                 path,
-                Fields.Count > 0 && action == CatalogImportPageChange.UNCHANGED
-                        ? CatalogImportPageChange.UPDATE
-                    : OffersAdded + OffersChanged > 0 && action == CatalogImportPageChange.UNCHANGED
-                        ? CatalogImportPageChange.UPDATE
+                action == CatalogImportPageChange.UNCHANGED
+                && (Fields.Count > 0 || OffersAdded + OffersChanged + OffersMoved > 0)
+                    ? CatalogImportPageChange.UPDATE
                     : action,
                 pageId,
                 [.. Fields],
                 OffersAdded,
-                OffersChanged
+                OffersChanged,
+                OffersMoved
             );
     }
 
@@ -1261,9 +1702,11 @@ public sealed class AdminCatalogImport(
         private readonly List<CatalogNewPage> _newPages = [];
         private readonly List<CatalogNewOffer> _newOffers = [];
         private readonly List<CatalogPagePlacement> _pageMoves = [];
+        private readonly List<CatalogOfferPlacement> _offerMoves = [];
         private readonly List<PlanPage> _pages = [];
         private readonly List<PlanPage> _out = [];
         private int _offersChanged;
+        private int _offersMoved;
 
         public string? Error { get; private init; }
 
@@ -1291,14 +1734,22 @@ public sealed class AdminCatalogImport(
 
         public int UnchangedOffers { get; set; }
 
-        public bool HasNew => _newPages.Count > 0 || _newOffers.Count > 0 || _pageMoves.Count > 0;
+        /// <summary>The front page's featured items as Habbo's replace them; null when the capture has none.</summary>
+        public CatalogImportFeatured? Featured { get; set; }
 
-        public bool Changes => HasNew || Edits.Count > 0 || Order.Count > 0;
+        public bool HasNew =>
+            _newPages.Count > 0
+            || _newOffers.Count > 0
+            || _pageMoves.Count > 0
+            || _offerMoves.Count > 0;
+
+        public bool Changes =>
+            HasNew || Edits.Count > 0 || Order.Count > 0 || Featured?.Changes == true;
 
         public static Work Refused(string error) =>
             new(CatalogType.Normal, string.Empty, null) { Error = error };
 
-        public CatalogTreeDraft Draft() => new(_newPages, _newOffers, [], _pageMoves);
+        public CatalogTreeDraft Draft() => new(_newPages, _newOffers, _offerMoves, _pageMoves);
 
         public PlanPage AddPage(CatalogPageRef parent, CatalogPageDraft draft, string path)
         {
@@ -1441,10 +1892,35 @@ public sealed class AdminCatalogImport(
         }
 
         /// <summary>
+        /// A saved offer moved onto <paramref name="target"/>, last there: onto a page saved
+        /// already, brought in line with <paramref name="draft"/> as it goes; onto one the plan
+        /// makes, as it is, and brought in line once the page is there.
+        /// </summary>
+        public void MoveOffer(
+            PlanPage page,
+            int offerId,
+            CatalogPageRef target,
+            CatalogOfferDraft draft
+        )
+        {
+            if (target.Id is { } pageId)
+                Edits.Add(
+                    (who, ct) =>
+                        editor!.UpdateOfferAsync(who, offerId, draft with { PageId = pageId }, ct)
+                );
+            else
+                _offerMoves.Add(new CatalogOfferPlacement(offerId, target));
+
+            page.OffersMoved++;
+            _offersMoved++;
+        }
+
+        /// <summary>
         /// Out of this catalogue: out of the Builders Club, a page in both stays in the normal
         /// catalogue and one only there is hidden; out of the normal catalogue, a page is hidden.
+        /// Returns what the page is shown as then.
         /// </summary>
-        public void TakeOut(SavedPage page)
+        public CatalogPageDisplay TakeOut(SavedPage page)
         {
             var display =
                 catalog == CatalogType.BuildersClub && page.Display == CatalogPageDisplay.Both
@@ -1474,6 +1950,8 @@ public sealed class AdminCatalogImport(
                     Fields = { display.ToName() },
                 }
             );
+
+            return display;
         }
 
         public CatalogImportPlan Describe(bool saved, bool published, int unpublished) =>
@@ -1492,7 +1970,8 @@ public sealed class AdminCatalogImport(
                 saved,
                 published,
                 unpublished,
-                [.. MissingPictures]
+                [.. MissingPictures],
+                _offersMoved
             );
     }
 }

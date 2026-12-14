@@ -1,9 +1,12 @@
+using System.Text.Json;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Orleans;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Catalog;
 using Turbo.Catalog.Editing;
+using Turbo.Database.Entities.Catalog;
+using Turbo.Primitives.Catalog;
 using Turbo.Primitives.Catalog.Editing;
 using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Networking;
@@ -15,12 +18,14 @@ using static Turbo.Tests.Catalog.CatalogFixture;
 namespace Turbo.Tests.Catalog;
 
 /// <summary>
-/// Taking Habbo's Builders Club catalogue in from a capture: the plan changes nothing and says
-/// what would be added, changed and left out; applying makes the pages under the tab the Builders
-/// Club opens on, with their offers in the capture's order, as one step to undo; taken in once,
-/// the same capture has nothing left to do; a page here that has it is brought in line; pages
-/// shown in the normal catalogue are never changed, and the Builders Club pages the capture lacks
-/// stay unless asked to go.
+/// Taking Habbo's catalogues in from a JSON capture: the plan changes nothing and says what would
+/// be added, changed, moved and left out; applying makes the Builders Club's pages under the tab
+/// it opens on, with their offers in the capture's order, as one step to undo; taken in once, the
+/// same capture has nothing left to do; a page here that has it is brought in line; pages shown
+/// in the normal catalogue are never changed by the Builders Club's, and the pages a capture
+/// lacks stay unless asked to go. Both catalogues of one capture are one step; an offer Habbo
+/// moved to another page is moved here rather than made again, and nothing is deleted. Habbo's
+/// featured items replace this hotel's, ending when Habbo's do.
 /// </summary>
 public sealed class AdminCatalogImportTests : IDisposable
 {
@@ -163,7 +168,9 @@ public sealed class AdminCatalogImportTests : IDisposable
         var outcome = await Importer.PlanAsync(Capture(), Ct);
 
         outcome.Error.Should().BeNull();
-        var plan = outcome.Value!;
+        outcome.Value!.Normal.Should().BeNull();
+        outcome.Value.Featured.Should().BeNull();
+        var plan = outcome.Value.BuildersClub!;
 
         plan.Category.Should().Be("Furniture");
         plan.Pages.Select(x => $"{x.Path} {x.Action} {x.OffersAdded}")
@@ -196,7 +203,7 @@ public sealed class AdminCatalogImportTests : IDisposable
         var outcome = await Importer.ApplyAsync(Editor, Capture(), Ct);
 
         outcome.Error.Should().BeNull();
-        outcome.Value!.Saved.Should().BeTrue();
+        outcome.Value!.BuildersClub!.Saved.Should().BeTrue();
         _service.History.Undo.Should().ContainSingle();
 
         await using var db = await _catalog.Db.CreateDbContextAsync(Ct);
@@ -233,9 +240,9 @@ public sealed class AdminCatalogImportTests : IDisposable
         (await Importer.ApplyAsync(Editor, Capture(), Ct)).Error.Should().BeNull();
         var after = Rows();
 
-        var first = (await Importer.PlanAsync(Capture(), Ct)).Value!;
-        var second = (await Importer.PlanAsync(Capture(), Ct)).Value!;
-        var again = (await Importer.ApplyAsync(Editor, Capture(), Ct)).Value!;
+        var first = (await Importer.PlanAsync(Capture(), Ct)).Value!.BuildersClub!;
+        var second = (await Importer.PlanAsync(Capture(), Ct)).Value!.BuildersClub!;
+        var again = (await Importer.ApplyAsync(Editor, Capture(), Ct)).Value!.BuildersClub!;
 
         foreach (var plan in new[] { first, second, again })
         {
@@ -255,9 +262,9 @@ public sealed class AdminCatalogImportTests : IDisposable
     {
         (await Importer.ApplyAsync(Editor, Capture(), Ct)).Error.Should().BeNull();
 
-        var plan = (
-            await Importer.PlanAsync(Capture(blocksTitle: "Blocks", sofaCredits: 9), Ct)
-        ).Value!;
+        var plan = (await Importer.PlanAsync(Capture(blocksTitle: "Blocks", sofaCredits: 9), Ct))
+            .Value!
+            .BuildersClub!;
 
         var blocks = plan.Pages.Single(x => x.Name == "bc_blocks");
         blocks.Action.Should().Be(CatalogImportPageChange.UPDATE);
@@ -300,7 +307,9 @@ public sealed class AdminCatalogImportTests : IDisposable
                 .Display.Should()
                 .Be(CatalogPageDisplay.BuildersClubOnly);
 
-        var plan = (await Importer.PlanAsync(Capture(takeOthersOut: true), Ct)).Value!;
+        var plan = (await Importer.PlanAsync(Capture(takeOthersOut: true), Ct))
+            .Value!
+            .BuildersClub!;
         plan.PagesTakenOut.Select(x => $"{x.PageId} {x.Action} {string.Join(',', x.Fields)}")
             .Should()
             .Equal($"{BUILDERS_PAGE} out invisible");
@@ -321,6 +330,482 @@ public sealed class AdminCatalogImportTests : IDisposable
         var outcome = await Importer.PlanAsync(new CatalogImportRequest(null, false, false), Ct);
 
         outcome.Value.Should().BeNull();
-        outcome.Error.Should().Contain("no Builders Club index");
+        outcome.Error.Should().Contain("neither the normal catalogue's index");
+    }
+
+    private const int LAMPS = 7;
+    private const int LAMP_CHAIR = 200;
+
+    private static readonly DateTime CapturedAt = new(2099, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>Habbo's normal catalogue: its root's tabs, and the pages it was sent by id.</summary>
+    private static CatalogImportRequest NormalCapture(
+        Dictionary<string, CatalogCapturePageEntry> pages,
+        bool takeOthersOut = false,
+        params CatalogCaptureNode[] tabs
+    ) =>
+        new(
+            new CatalogCapture(
+                null,
+                null,
+                new CatalogCaptureIndex(Node(-1, "root", "", true, tabs)),
+                pages,
+                CapturedAt
+            ),
+            takeOthersOut,
+            Publish: false
+        );
+
+    /// <summary>
+    /// Habbo's furniture tab, as this hotel's, with nothing on it now: the chair it sold there at
+    /// 5 credits, as this hotel's tab sells it, is on <paramref name="chairPage"/> at
+    /// <paramref name="credits"/>.
+    /// </summary>
+    private static CatalogImportRequest ChairMoved(
+        string chairPage = "chairs",
+        int chairPageId = CHILD,
+        int credits = 5,
+        bool takeOthersOut = false
+    ) =>
+        NormalCapture(
+            new()
+            {
+                [$"{FURNITURE}"] = Page(FURNITURE),
+                [$"{chairPageId}"] = Page(chairPageId, Offer(9000, "chair", credits: credits)),
+            },
+            takeOthersOut,
+            Node(FURNITURE, "furniture", "Furniture", true, Node(chairPageId, chairPage, "Chairs"))
+        );
+
+    private async Task<Dictionary<int, (int PageId, int Credits, bool Visible)>> OffersAsync()
+    {
+        await using var db = await _catalog.Db.CreateDbContextAsync(Ct);
+
+        return await db.CatalogOffers.ToDictionaryAsync(
+            x => x.Id,
+            x => (x.CatalogPageEntityId, x.CostCredits, x.Visible),
+            Ct
+        );
+    }
+
+    [Fact]
+    public async Task AnOfferHabboMovedToAnotherPage_IsMovedThere_NotMadeAgain_AndNothingIsDeleted()
+    {
+        var before = await OffersAsync();
+
+        var plan = (await Importer.PlanAsync(ChairMoved(), Ct)).Value!.Normal!;
+
+        plan.OffersMoved.Should().Be(1);
+        plan.OffersAdded.Should().Be(0);
+        plan.OffersKept.Should().Be(4, "the furniture tab's other chairs are not on Habbo's");
+        var chairs = plan.Pages.Single(x => x.Name == "chairs");
+        chairs.Action.Should().Be(CatalogImportPageChange.UPDATE);
+        chairs.OffersMoved.Should().Be(1);
+        (await OffersAsync()).Should().BeEquivalentTo(before);
+
+        (await Importer.ApplyAsync(Editor, ChairMoved(), Ct)).Error.Should().BeNull();
+
+        var after = await OffersAsync();
+        after.Keys.Should().BeEquivalentTo(before.Keys);
+        after[SOLD].PageId.Should().Be(CHILD);
+        after.Where(x => x.Key != SOLD).Should().BeEquivalentTo(before.Where(x => x.Key != SOLD));
+        (await Importer.PlanAsync(ChairMoved(), Ct)).Value!.Changes.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task AnOfferHabboMovedOntoAPageThisHotelLacks_GoesThereWithThePage_BroughtInLine()
+    {
+        var before = await OffersAsync();
+        var capture = ChairMoved("new_chairs", 6000, credits: 7);
+
+        var plan = (await Importer.PlanAsync(capture, Ct)).Value!.Normal!;
+
+        plan.Pages.Single(x => x.Name == "new_chairs")
+            .Should()
+            .Match<CatalogImportPageChange>(x =>
+                x.Action == CatalogImportPageChange.ADD && x.OffersMoved == 1 && x.OffersAdded == 0
+            );
+
+        (await Importer.ApplyAsync(Editor, capture, Ct)).Error.Should().BeNull();
+
+        await using (var db = await _catalog.Db.CreateDbContextAsync(Ct))
+        {
+            var page = await db.CatalogPages.SingleAsync(x => x.Name == "new_chairs", Ct);
+            var after = await OffersAsync();
+
+            after.Keys.Should().BeEquivalentTo(before.Keys);
+            after[SOLD].Should().Be((page.Id, 7, true));
+        }
+
+        _service.History.Undo.Should().ContainSingle();
+        (await Importer.PlanAsync(capture, Ct)).Value!.Changes.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ALimitedSeriesOrAHiddenOffer_IsNeverMoved()
+    {
+        _catalog.Db.Insert(
+            new LtdSeriesEntity
+            {
+                CatalogProductEntityId = SOLD,
+                TotalQuantity = 10,
+                RemainingQuantity = 10,
+                RaffleWindowSeconds = 30,
+                IsActive = true,
+            }
+        );
+
+        var before = await OffersAsync();
+
+        (await Importer.ApplyAsync(Editor, ChairMoved(), Ct)).Error.Should().BeNull();
+
+        var after = await OffersAsync();
+        after.Keys.Should().BeEquivalentTo(before.Keys);
+        after[SOLD].PageId.Should().Be(FURNITURE);
+        after[HIDDEN_OFFER]
+            .Should()
+            .Be(before[HIDDEN_OFFER], "a hidden offer is the hotel's to show, and stays");
+        after
+            .Where(x => x.Value.PageId == CHILD)
+            .Should()
+            .ContainSingle("another of the chairs moves instead")
+            .Which.Value.Should()
+            .Be((CHILD, 5, true));
+    }
+
+    [Fact]
+    public async Task TakingTheOtherPagesOut_MovesWhatTheCaptureHasElsewhere_OffThePagesItHides()
+    {
+        _catalog.Db.Insert(CatalogFixture.Page(LAMPS, FURNITURE, "Lamps"));
+        _catalog.AddOffer(LAMP_CHAIR, LAMPS, credits: 9);
+        var capture = ChairMoved(credits: 9, takeOthersOut: true);
+
+        var plan = (await Importer.PlanAsync(capture, Ct)).Value!.Normal!;
+
+        plan.PagesTakenOut.Select(x => x.PageId).Should().Equal(LAMPS);
+        plan.OffersMoved.Should().Be(1);
+
+        (await Importer.ApplyAsync(Editor, capture, Ct)).Error.Should().BeNull();
+
+        var after = await OffersAsync();
+        after[LAMP_CHAIR].PageId.Should().Be(CHILD, "it is the chair at 9 credits");
+        after[SOLD].PageId.Should().Be(FURNITURE);
+        await using var db = await _catalog.Db.CreateDbContextAsync(Ct);
+        (await db.CatalogPages.SingleAsync(x => x.Id == LAMPS, Ct))
+            .Display.Should()
+            .Be(CatalogPageDisplay.Invisible);
+    }
+
+    [Fact]
+    public async Task BothCataloguesOfOneCapture_AreTakenInAsOneStep()
+    {
+        var bc = Capture().Capture!;
+        var normal = ChairMoved().Capture!;
+        var both = new CatalogImportRequest(
+            normal with
+            {
+                BcIndex = bc.BcIndex,
+                BcPages = bc.BcPages,
+            },
+            false,
+            Publish: false
+        );
+
+        var plans = (await Importer.ApplyAsync(Editor, both, Ct)).Value!;
+
+        plans.Normal!.Saved.Should().BeTrue();
+        plans.Normal.OffersMoved.Should().Be(1);
+        plans.BuildersClub!.Saved.Should().BeTrue();
+        plans.BuildersClub.OffersAdded.Should().Be(3);
+        _service.History.Undo.Should().ContainSingle();
+        await using var db = await _catalog.Db.CreateDbContextAsync(Ct);
+        (await db.CatalogPages.SingleAsync(x => x.Name == "bc_blocks", Ct))
+            .Display.Should()
+            .Be(CatalogPageDisplay.BuildersClubOnly);
+        (await OffersAsync())[SOLD].PageId.Should().Be(CHILD);
+    }
+
+    private const int FRONT = 1000;
+    private const int SOFAS = 6001;
+
+    private static readonly DateTime Ends = new(2099, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+
+    private static CatalogCaptureFrontPageItem Featured(
+        int position,
+        string title,
+        int type,
+        string? page = null,
+        int? offer = null,
+        string? product = null,
+        int seconds = 0,
+        DateTime? ends = null
+    ) =>
+        new(
+            position,
+            title,
+            $"catalogue/{position}.png",
+            type,
+            page,
+            offer,
+            product,
+            seconds,
+            ends
+        );
+
+    /// <summary>
+    /// Habbo's front page bringing <paramref name="items"/>, then the furniture tab: the chairs
+    /// page sells the chair (as this hotel's furniture tab does) and a limited chair, and a page
+    /// of sofas this hotel has none of.
+    /// </summary>
+    private static CatalogImportRequest FrontPageCapture(
+        params CatalogCaptureFrontPageItem[] items
+    ) =>
+        NormalCapture(
+            new()
+            {
+                [$"{FRONT}"] = new(
+                    new CatalogCapturePage(
+                        FRONT,
+                        CatalogPageLayouts.FRONTPAGE4,
+                        new([], []),
+                        [],
+                        items
+                    )
+                ),
+                [$"{FURNITURE}"] = Page(FURNITURE),
+                [$"{CHILD}"] = Page(
+                    CHILD,
+                    Offer(9000, "chair", credits: 5),
+                    new CatalogCaptureOffer(
+                        9001,
+                        "chair_ltd",
+                        5,
+                        0,
+                        0,
+                        true,
+                        true,
+                        0,
+                        [new("s", 9001, "", 1, "chair", LimitedSize: 100)]
+                    )
+                ),
+                [$"{SOFAS}"] = Page(SOFAS, Offer(9002, "bc_sofa", credits: 4)),
+            },
+            false,
+            Node(FRONT, "frontpage", "Front Page"),
+            Node(
+                FURNITURE,
+                "furniture",
+                "Furniture",
+                true,
+                Node(CHILD, "chairs", "Chairs"),
+                Node(SOFAS, "sofas", "Sofas")
+            )
+        );
+
+    private void OurFeaturedItem() =>
+        _catalog.Db.Insert(
+            new CatalogFeaturedItemEntity
+            {
+                Id = 1,
+                Position = 1,
+                Title = "Ours",
+                Image = "catalogue/ours.png",
+                Type = CatalogFrontPageItemType.Page,
+                Value = "furniture",
+            }
+        );
+
+    private async Task<List<CatalogFeaturedItemEntity>> FeaturedAsync()
+    {
+        await using var db = await _catalog.Db.CreateDbContextAsync(Ct);
+
+        return await db.CatalogFeaturedItems.OrderBy(x => x.Position).ToListAsync(Ct);
+    }
+
+    [Fact]
+    public async Task HabbosFeaturedItems_ReplaceThisHotels_EndingWhenHabbosDo_EachOpeningWhatItOpenedThere()
+    {
+        OurFeaturedItem();
+        var capture = FrontPageCapture(
+            Featured(1, "Chairs", 0, page: "chairs", ends: Ends),
+            Featured(2, "The chair", 1, offer: 9000, seconds: 3600),
+            Featured(3, "Rare chair", 1, offer: 9001),
+            Featured(4, "Gone", 0, page: "chairs", ends: new DateTime(2000, 1, 1)),
+            Featured(5, "Club", 2, product: "hc_promo"),
+            Featured(6, "Nowhere", 0, page: "no_such_page"),
+            Featured(7, "One too many", 0, page: "chairs")
+        );
+
+        var featured = (await Importer.PlanAsync(capture, Ct)).Value!.Featured!;
+
+        featured.Changes.Should().BeTrue();
+        featured
+            .Items.Select(x =>
+                $"{x.Position} {x.Title} {x.Type} {x.Value} {x.ExpiresAtUtc:O} {x.Note}"
+            )
+            .Should()
+            .Equal(
+                $"1 Chairs page chairs {Ends:O} ",
+                $"2 The chair offer {SOLD} {CapturedAt.AddHours(1):O} Habbo's offer 9000",
+                "3 Rare chair page chairs  Habbo's offer 9001 is not taken in, so it opens the page it is on",
+                "4 Club product hc_promo  "
+            );
+        featured
+            .Skipped.Select(x => $"{x.What}: {x.Reason}")
+            .Should()
+            .Equal(
+                "featured item 4 Gone: it ended at 2000-01-01 00:00:00Z",
+                "featured item 6 Nowhere: it opens the page no_such_page, which neither this catalogue nor the capture has",
+                "featured item 7 One too many: the front page shows 4 at most"
+            );
+        (await FeaturedAsync()).Select(x => x.Title).Should().Equal("Ours");
+
+        (await Importer.ApplyAsync(Editor, capture, Ct)).Error.Should().BeNull();
+
+        (await FeaturedAsync())
+            .Select(x => $"{x.Position} {x.Title} {x.Image} {x.Type} {x.Value} {x.ExpiresAt:s}")
+            .Should()
+            .Equal(
+                $"1 Chairs catalogue/1.png Page chairs {Ends:s}",
+                $"2 The chair catalogue/2.png Offer {SOLD} {CapturedAt.AddHours(1):s}",
+                "3 Rare chair catalogue/3.png Page chairs ",
+                "4 Club catalogue/5.png Product hc_promo "
+            );
+        _service.History.Undo.Should().ContainSingle();
+        (await Importer.PlanAsync(capture, Ct)).Value!.Changes.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task AFeaturedItemThatOpensAnOfferTheImportMakes_OpensItOnceItIsMade()
+    {
+        var capture = FrontPageCapture(Featured(1, "Sofa", 1, offer: 9002));
+
+        var planned = (await Importer.PlanAsync(capture, Ct)).Value!.Featured!.Items.Single();
+        planned.Value.Should().Be("9002");
+        planned.Note.Should().Be("Habbo's offer 9002, which this import makes");
+
+        (await Importer.ApplyAsync(Editor, capture, Ct)).Error.Should().BeNull();
+
+        await using var db = await _catalog.Db.CreateDbContextAsync(Ct);
+        var sofas = await db.CatalogPages.SingleAsync(x => x.Name == "sofas", Ct);
+        var sofa = await db.CatalogOffers.SingleAsync(x => x.CatalogPageEntityId == sofas.Id, Ct);
+        (await FeaturedAsync())
+            .Select(x => $"{x.Type} {x.Value}")
+            .Should()
+            .Equal($"Offer {sofa.Id}");
+        _service.History.Undo.Should().ContainSingle();
+        (await Importer.PlanAsync(capture, Ct)).Value!.Changes.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// A capture of the normal catalogue alone, as QX's Catalog Capture script writes it: the
+    /// fields the import has no use for, a page in a <c>page</c> entry, an end as an ISO time,
+    /// and no Builders Club keys. It is read as the web host reads a request.
+    /// </summary>
+    [Fact]
+    public async Task ACaptureAsTheCaptureScriptWritesIt_IsTakenIn()
+    {
+        var json = $$"""
+            {
+              "capture": {
+                "format": "turbo-catalog-capture",
+                "version": 1,
+                "host": "www.habbo.com",
+                "capturedAtUtc": "2099-01-01T00:00:00.0000000Z",
+                "finishedAtUtc": "2099-01-01T00:05:00.0000000Z",
+                "complete": true,
+                "summary": { "normal": { "pagesInIndex": 3, "failedPages": [], "unresolvedSprites": [] } },
+                "normalIndex": {
+                  "root": {
+                    "visible": true, "icon": 0, "pageId": -1, "pageName": "root", "localization": "",
+                    "offerIds": [],
+                    "children": [
+                      { "visible": true, "icon": 7, "pageId": {{FRONT}}, "pageName": "frontpage", "localization": "Front Page", "offerIds": [], "children": [] },
+                      {
+                        "visible": true, "icon": 7, "pageId": {{FURNITURE}}, "pageName": "furniture", "localization": "Furniture", "offerIds": [],
+                        "children": [
+                          { "visible": true, "icon": 7, "pageId": {{CHILD}}, "pageName": "chairs", "localization": "Chairs", "offerIds": [9000], "children": [] }
+                        ]
+                      }
+                    ]
+                  },
+                  "newAdditionsAvailable": false
+                },
+                "normalPages": {
+                  "{{FRONT}}": { "page": {
+                    "pageId": {{FRONT}}, "catalogType": "NORMAL", "layout": "frontpage4",
+                    "localization": { "imageDatas": [], "textDatas": [] },
+                    "offers": [], "offerId": -1, "acceptSeasonCurrencyAsCredits": false,
+                    "frontPageItems": [
+                      { "position": 1, "itemName": "Chairs", "itemPromoImage": "catalogue/1.png", "type": 0,
+                        "cataloguePageLocation": "chairs", "productOfferId": -1, "productCode": "",
+                        "expirationSeconds": 97445, "expiresAtUtc": "2099-01-02T03:04:05.0000000Z" },
+                      { "position": 2, "itemName": "The chair", "itemPromoImage": "catalogue/2.png", "type": 1,
+                        "cataloguePageLocation": "", "productOfferId": 9000, "productCode": "",
+                        "expirationSeconds": 0, "expiresAtUtc": null }
+                    ]
+                  } },
+                  "{{FURNITURE}}": { "page": {
+                    "pageId": {{FURNITURE}}, "catalogType": "NORMAL", "layout": "default_3x3",
+                    "localization": { "imageDatas": ["header"], "textDatas": ["text"] },
+                    "offers": [], "offerId": -1, "acceptSeasonCurrencyAsCredits": false, "frontPageItems": null
+                  } },
+                  "{{CHILD}}": { "page": {
+                    "pageId": {{CHILD}}, "catalogType": "NORMAL", "layout": "default_3x3",
+                    "localization": { "imageDatas": ["header"], "textDatas": ["text"] },
+                    "offers": [
+                      { "id": 9000, "localizationId": "chair", "costCredits": 5, "costCurrency": 0, "costCurrencyType": 0,
+                        "costSilver": 0, "isRent": false, "canGift": true, "canBundle": true, "clubLevel": 0,
+                        "isPet": false, "previewImage": "",
+                        "products": [
+                          { "productType": "s", "spriteId": 9000, "extraParam": "", "quantity": 1,
+                            "classname": "chair", "name": "Chair", "limitedSize": 0, "limitedLeft": 0 }
+                        ] }
+                    ],
+                    "offerId": -1, "acceptSeasonCurrencyAsCredits": false, "frontPageItems": null
+                  } }
+                }
+              },
+              "takeOthersOut": false,
+              "publish": false
+            }
+            """;
+
+        var request = JsonSerializer.Deserialize<CatalogImportRequest>(
+            json,
+            JsonSerializerOptions.Web
+        )!;
+        var plans = (await Importer.PlanAsync(request, Ct)).Value!;
+
+        plans.BuildersClub.Should().BeNull();
+        plans.Normal!.Pages.Single(x => x.Name == "chairs").OffersAdded.Should().Be(0);
+        plans
+            .Featured!.Items.Select(x =>
+                $"{x.Position} {x.Title} {x.Image} {x.Type} {x.Value} {x.ExpiresAtUtc:O}"
+            )
+            .Should()
+            .Equal(
+                $"1 Chairs catalogue/1.png page chairs {Ends:O}",
+                $"2 The chair catalogue/2.png offer {SOLD} "
+            );
+    }
+
+    [Fact]
+    public async Task WithNoneOfHabbosFeaturedItemsToTakeIn_ThisHotelsStay()
+    {
+        OurFeaturedItem();
+        var capture = FrontPageCapture(
+            Featured(1, "Gone", 0, page: "chairs", ends: new DateTime(2000, 1, 1))
+        );
+
+        var plans = (await Importer.PlanAsync(capture, Ct)).Value!;
+
+        plans.Featured!.Items.Should().BeEmpty();
+        plans.Featured.Changes.Should().BeFalse();
+        plans.Normal!.Warnings.Should().Contain(x => x.Contains("this hotel's stay"));
+
+        (await Importer.ApplyAsync(Editor, capture, Ct)).Error.Should().BeNull();
+
+        (await FeaturedAsync()).Select(x => x.Title).Should().Equal("Ours");
     }
 }
