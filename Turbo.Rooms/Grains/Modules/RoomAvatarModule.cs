@@ -1727,8 +1727,9 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
     /// User Performs Action fired Sit on sitting down on the floor or a chair, Lay on lying down
     /// in a bed and Stand whenever a sit or a lay ended, a move from one chair to the next being
     /// both, and nothing when the button asked for the posture already held (official client
-    /// capture 2026-12-14, 1/1 each). A pet is left out: its sit, on command or of its own, its
-    /// lay and its standing up after either fired nothing (same capture, 1/1 each).
+    /// capture 2026-12-14, 1/1 each). A bot fired it the same way, walked onto a chair, into a bed
+    /// and off them; a pet is left out: its sit, on command or of its own, its lay and its
+    /// standing up after either fired nothing (same capture, 1/1 each).
     /// </summary>
     internal void PublishPostureChanged(IRoomAvatar avatar, AvatarPostureType before)
     {

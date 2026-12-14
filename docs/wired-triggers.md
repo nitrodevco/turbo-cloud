@@ -185,6 +185,10 @@ sitting and lying down of its own and standing up after each did not flash it, w
 owner sitting down in the same run did (2026-12-14, 1/1 each). The dog, at 5 of 100 happiness,
 sat when told "down", so its lay was caught when it lay down on its own.
 
+A bot fires them as a user does. Walked by Bot Moves to Furni, a bot flashed the box on Sit as it
+sat down on a chair, on Lay as it lay down in the bed, and on Stand at its first step out of the
+bed and at its first step from one chair to the next (2026-12-14, 1/1 each).
+
 ### Furni State Is Changed (20)
 
 | Int | Control | Values |
@@ -271,5 +275,5 @@ that Morningstar rooms brought; it now fires for anyone, and the importer report
 lost. User Performs Action fired Sit and Stand from the sit and stand buttons only, Idle on
 every request to sleep and never Lay or Awake; it now fires as Habbo's does. The two bot
 triggers kept a name of up to 2000 characters, and now keep the editor's 32. Nothing else is
-known to differ. A pet's posture fires nothing, on Habbo and here. What was not measured:
-whether a bot's does (ours fires for a bot that sits on a chair or lies in a bed).
+known to differ. A pet's posture fires nothing and a bot's fires it as a user's does, on Habbo
+and here.
