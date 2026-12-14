@@ -525,6 +525,66 @@ public sealed class AdminCatalogImportTests : IDisposable
         (await OffersAsync())[SOLD].PageId.Should().Be(CHILD);
     }
 
+    /// <summary>A catalog with its root and nothing else, as a new hotel's.</summary>
+    private async Task EmptyCatalogAsync()
+    {
+        await using var db = await _catalog.Db.CreateDbContextAsync(Ct);
+
+        db.RemoveRange(await db.CatalogOffers.Include(x => x.Products).ToListAsync(Ct));
+        db.RemoveRange(await db.CatalogPages.Where(x => x.ParentEntityId != null).ToListAsync(Ct));
+        await db.SaveChangesAsync(Ct);
+    }
+
+    [Fact]
+    public async Task InACatalogWithNoTabYet_TheBuildersClubGoesUnderTheTabTheNormalCatalogueMakes()
+    {
+        await EmptyCatalogAsync();
+
+        var bc = Capture().Capture!;
+        var normal = NormalCapture(
+            new()
+            {
+                ["3000"] = Page(3000),
+                ["3001"] = Page(3001),
+                ["3002"] = Page(3002),
+            },
+            false,
+            Node(3000, "front", "Front"),
+            Node(3001, "furni", "Furni", true, Node(3002, "chairs", "Chairs"))
+        ).Capture!;
+        var both = new CatalogImportRequest(
+            normal with
+            {
+                BcIndex = bc.BcIndex,
+                BcPages = bc.BcPages,
+            },
+            false,
+            Publish: false
+        );
+
+        var planned = await Importer.PlanAsync(both, Ct);
+
+        planned.Error.Should().BeNull();
+        planned.Value!.BuildersClub!.Category.Should().Be("Furni");
+
+        var applied = await Importer.ApplyAsync(Editor, both, Ct);
+
+        applied.Error.Should().BeNull();
+        applied.Value!.BuildersClub!.Saved.Should().BeTrue();
+        await using var db = await _catalog.Db.CreateDbContextAsync(Ct);
+        var tab = await db.CatalogPages.SingleAsync(x => x.Name == "furni", Ct);
+        (await db.CatalogPages.SingleAsync(x => x.Name == "bc_blocks", Ct))
+            .ParentEntityId.Should()
+            .Be(tab.Id);
+
+        // Alone, the Builders Club has nowhere to go, and says what to do about it.
+        await EmptyCatalogAsync();
+
+        (await Importer.PlanAsync(Capture(), Ct))
+            .Error.Should()
+            .Contain("take the normal catalogue in first");
+    }
+
     private const int FRONT = 1000;
     private const int SOFAS = 6001;
 

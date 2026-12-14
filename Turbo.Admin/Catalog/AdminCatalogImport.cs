@@ -269,19 +269,18 @@ public sealed class AdminCatalogImport(
     )
     {
         var works = new List<Work>();
-        IReadOnlySet<string>? madeBoth = null;
 
         foreach (var source in sources)
         {
             // Applied, the Builders Club's plan is worked out once the normal catalogue's is
-            // made; planned, it is told what the normal catalogue's makes shown in both.
-            var work = await PlanWorkAsync(source, takeOthersOut, ct, madeBoth)
+            // made; planned, it is told what the normal catalogue's makes: the pages shown in
+            // both, and the tabs.
+            var work = await PlanWorkAsync(source, takeOthersOut, ct, works.LastOrDefault())
                 .ConfigureAwait(false);
 
             if (work.Error is { } error)
                 return CatalogBuildOutcome<CatalogImportPlans>.Refused(error);
 
-            madeBoth = work.BothNames;
             works.Add(work);
         }
 
@@ -325,12 +324,13 @@ public sealed class AdminCatalogImport(
     )
     {
         // Each plan is worked out before anything is made, so one that is refused leaves the
-        // catalogue as it was.
+        // catalogue as it was: a later one told what the earlier ones make, as none is made yet.
         var works = new List<Work>();
 
         foreach (var source in sources)
         {
-            var work = await PlanWorkAsync(source, takeOthersOut, ct).ConfigureAwait(false);
+            var work = await PlanWorkAsync(source, takeOthersOut, ct, works.LastOrDefault())
+                .ConfigureAwait(false);
 
             if (work.Error is { } refused)
                 return CatalogBuildOutcome<CatalogImportPlans>.Refused(refused);
@@ -455,17 +455,19 @@ public sealed class AdminCatalogImport(
     }
 
     /// <summary>
-    /// What a capture would do to the catalogue as it is. <paramref name="madeBoth"/> names the
-    /// pages an earlier plan of the same request makes shown in both, not made yet: the
-    /// Builders Club's plan takes each as the page it will be rather than making one.
+    /// What a capture would do to the catalogue as it is. <paramref name="before"/> is the
+    /// earlier plan of the same request, not made yet: the Builders Club's plan takes each page
+    /// it makes shown in both as the page it will be rather than making one, and, in a catalogue
+    /// with no tab yet, goes under a tab it makes.
     /// </summary>
     private async Task<Work> PlanWorkAsync(
         Source source,
         bool takeOthersOut,
         CancellationToken ct,
-        IReadOnlySet<string>? madeBoth = null
+        Work? before = null
     )
     {
+        var madeBoth = before?.BothNames;
         var builders = source.Type == CatalogType.BuildersClub;
         var db = await database.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbScope = db.ConfigureAwait(false);
@@ -507,9 +509,12 @@ public sealed class AdminCatalogImport(
 
         // Habbo's Builders Club is its normal catalogue's furni tab cut down, so its pages go
         // under the tab named as its category is. With none, under the first tab that leads to
-        // its pages, as the catalogue cuts it, else the first tab there is. The normal
+        // its pages, as the catalogue cuts it, else the first tab there is: a tab here before
+        // one the normal catalogue's plan makes, which has no id until it is made. The normal
         // catalogue's tabs are its root's.
-        var under = ourRoot;
+        var under = CatalogPageRef.Saved(ourRoot.Id);
+        int? underId = ourRoot.Id;
+        var category = string.Empty;
 
         if (builders)
         {
@@ -520,22 +525,44 @@ public sealed class AdminCatalogImport(
                 .FirstOrDefault(x => x.Visible)
                 ?.PageName?.Trim();
 
-            if (
+            var made = before?.MadeTabs ?? [];
+
+            bool Named(string? name) =>
+                categoryName is { Length: > 0 }
+                && string.Equals(name?.Trim(), categoryName, StringComparison.Ordinal);
+
+            var madeTab =
+                tabs.Any(x => Named(x.Name)) ? null
+                : made.FirstOrDefault(x => Named(x.Name)) is { } madeNamed ? madeNamed
+                : tabs.Any(LeadsToBuildersClub) ? null
+                : made.FirstOrDefault(x => x.LeadsToBuildersClub) is { } madeLeading ? madeLeading
+                : tabs.Count > 0 ? null
+                : made.FirstOrDefault();
+
+            if (madeTab is not null)
+            {
+                // Planned only: applied, this plan is worked out again once the tab is made.
+                under = CatalogPageRef.Saved(0);
+                underId = null;
+                category = madeTab.Localization;
+            }
+            else if (
                 (
-                    tabs.FirstOrDefault(x =>
-                        categoryName is { Length: > 0 }
-                        && string.Equals(x.Name?.Trim(), categoryName, StringComparison.Ordinal)
-                    )
+                    tabs.FirstOrDefault(x => Named(x.Name))
                     ?? tabs.FirstOrDefault(LeadsToBuildersClub)
                     ?? tabs.FirstOrDefault()
-                )
-                is not { } category
+                ) is
+                { } saved
             )
+            {
+                under = CatalogPageRef.Saved(saved.Id);
+                underId = saved.Id;
+                category = saved.Localization;
+            }
+            else
                 return Work.Refused(
-                    "This catalog has no tab to put the Builders Club pages under."
+                    "This catalog has no tab to put the Builders Club pages under: take the normal catalogue in first, or with it."
                 );
-
-            under = category;
         }
 
         // The pages this catalogue's import brings in line: the second of a name in the capture
@@ -640,7 +667,7 @@ public sealed class AdminCatalogImport(
                 .ConfigureAwait(false)
         ).ToLookup(x => x.PageId);
 
-        var work = new Work(source.Type, builders ? under.Localization : string.Empty, editor);
+        var work = new Work(source.Type, category, editor);
         var missing = new SortedSet<string>(StringComparer.Ordinal);
         var unpriced = new SortedDictionary<int, int>();
         var unopened = new List<string>();
@@ -675,10 +702,17 @@ public sealed class AdminCatalogImport(
                 .ToList()
             : [.. (source.Root.Children ?? []).Select(node => (Node: node, Above: string.Empty))];
 
-        foreach (var (node, above) in top)
-            Visit(node, CatalogPageRef.Saved(under.Id), above, false, tab: !builders);
+        // The tab of the normal catalogue being planned, when the plan makes it.
+        MadeTab? makingTab = null;
 
-        OrderChildren(under.Id, top.Select(x => x.Node));
+        foreach (var (node, above) in top)
+        {
+            makingTab = null;
+            Visit(node, under, above, false, tab: !builders);
+        }
+
+        if (underId is { } orderUnder)
+            OrderChildren(orderUnder, top.Select(x => x.Node));
 
         var hiding = new List<SavedOffer>();
 
@@ -865,7 +899,10 @@ public sealed class AdminCatalogImport(
             }
 
             if (!builders && draft.Display == CatalogPageDisplay.Both)
+            {
                 work.BothNames.Add(name);
+                makingTab?.LeadsToBuildersClub = true;
+            }
 
             // What a page both show is and sells is the normal catalogue's to say, the Builders
             // Club having no prices; its import takes in only the pages under it that it alone has.
@@ -1033,6 +1070,9 @@ public sealed class AdminCatalogImport(
             else
             {
                 var made = work.AddPage(parent, draft, path);
+
+                if (tab && !hidden)
+                    work.MadeTabs.Add(makingTab = new MadeTab(name, draft.Localization));
 
                 foreach (var (habboId, offerDraft) in wanted)
                     homeless.Add(new Homeless(made, made.Ref, offerDraft, habboId));
@@ -1697,6 +1737,17 @@ public sealed class AdminCatalogImport(
             );
     }
 
+    /// <summary>A tab the normal catalogue's plan makes, for the Builders Club's plan to go under.</summary>
+    private sealed class MadeTab(string name, string localization)
+    {
+        public string Name => name;
+
+        public string Localization => localization;
+
+        /// <summary>Whether a page under it is made shown in both catalogues.</summary>
+        public bool LeadsToBuildersClub { get; set; }
+    }
+
     private sealed class Work(CatalogType catalog, string category, ICatalogEditService? editor)
     {
         private readonly List<CatalogNewPage> _newPages = [];
@@ -1725,6 +1776,9 @@ public sealed class AdminCatalogImport(
 
         /// <summary>The pages the plan makes, or leaves, shown in both catalogues, by name.</summary>
         public HashSet<string> BothNames { get; } = [with(StringComparer.Ordinal)];
+
+        /// <summary>The shown tabs the plan makes, in the capture's order.</summary>
+        public List<MadeTab> MadeTabs { get; } = [];
 
         public List<string> Warnings { get; } = [];
 
