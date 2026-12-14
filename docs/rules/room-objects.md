@@ -83,7 +83,9 @@ plugin authors.
   the first number of the definition's custom params. What cannot come from them is a section
   of the definition's extra data (`PushableData`): the Banzai puck is the pushable whose
   section says it plays Banzai, with the step time Habbo's own was seen to have.
-  Do not tell a pushable by its classname in room code.
+  Do not tell a pushable by its classname in room code. How a football rolls (its speeds, its
+  turns, the dribble) was captured from Habbo: `docs/room-games.md`, *How a football moves*,
+  has each case, and a number there is changed by a new capture, not from another emulator.
 - **The tile an avatar is on is `MapModule.TileOf(avatar)`**: the one it is stepping onto, or the
   one it stands on. The expression was written out in nine places, under four names. A component
   reads the grain through `RoomGrainComponent`'s shorthands (`GrainFactory`, `State`, `PetConfig`,

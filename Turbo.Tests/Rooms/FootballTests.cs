@@ -24,7 +24,8 @@ namespace Turbo.Tests.Rooms;
 /// <summary>
 /// Football (<c>docs/room-games.md</c>): the ball a walk kicks, dribbles or a use rolls, the goals
 /// it comes into by the front, and the scoreboards, which are counters of their own that no game
-/// counter touches. The moves are Arcturus Morningstar's; nothing of it was built.
+/// counter touches. How the ball moves is Habbo's (official client, 2026-12-13); the goals are
+/// Arcturus Morningstar's.
 /// </summary>
 public sealed class FootballTests
 {
@@ -45,21 +46,25 @@ public sealed class FootballTests
 
     private IRoomFloorItem Ball => _room.FloorItem(BALL);
 
+    // Habbo, 2026-12-13 (docs/room-games.md, How a football moves): 55, 44, 33, 22, 11, 11, the
+    // next step 500 ms / speed after each, the ball turned the way it rolls, and no 0 at the end.
     [Fact]
-    public async Task A_walk_that_ends_on_the_ball_kicks_it_six_tiles_four_of_them_fast()
+    public async Task A_walk_that_ends_on_the_ball_kicks_it_six_tiles_slowing_down()
     {
         var avatar = _room.Enter(PLAYER, 1, 3);
         AddBall(2, 3);
 
         await WalkToAsync(avatar, 2, 3);
-        await RunAsync(400);
 
-        // Steps at 0, 125, 250 and 375 ms: four tiles on, showing speed 4 and frame 3.
-        (Ball.X, Ball.Y, StateOf(BALL)).Should().Be((6, 3, "43"));
+        (Ball.X, StateOf(BALL), Ball.Rotation).Should().Be((3, "55", Rotation.East));
 
-        await RunAsync(2_000);
+        // Steps at 0, 100, 225 and 392 ms; the fifth comes 250 ms after the fourth.
+        await RunAsync(450);
 
-        (Ball.X, Ball.Y, StateOf(BALL)).Should().Be((8, 3, "0"), "six tiles, then it lies still");
+        (Ball.X, Ball.Y, StateOf(BALL)).Should().Be((6, 3, "22"));
+
+        (await StatesAsync(2_000)).Should().Equal("11", "11");
+        (Ball.X, Ball.Y, StateOf(BALL)).Should().Be((8, 3, "11"), "six tiles, and the state stays");
     }
 
     [Fact]
@@ -73,12 +78,58 @@ public sealed class FootballTests
             .BeTrue();
         await TickAsync();
 
-        (Ball.X, Ball.Y).Should().Be((3, 3));
+        (Ball.X, Ball.Y, StateOf(BALL)).Should().Be((3, 3, "11"));
         Ball.Logic.Should().BeOfType<FurniturePushableLogic>().Which.IsRolling.Should().BeFalse();
     }
 
+    // Every step of the walk lands on the ball the step before pushed on, and pushes it again:
+    // the last step too, which does not kick it (Habbo 2026-12-13, 6/6 walks).
     [Fact]
-    public async Task A_use_from_beside_the_ball_rolls_it_four_tiles_the_way_the_user_faces()
+    public async Task A_walker_dribbles_the_ball_ahead_of_them_to_the_end_of_the_walk()
+    {
+        var avatar = _room.Enter(PLAYER, 1, 3);
+        AddBall(2, 3);
+
+        await WalkToAsync(avatar, 5, 3);
+        await RunAsync(3_000);
+
+        (avatar.X, Ball.X, Ball.Y, StateOf(BALL)).Should().Be((5, 6, 3, "11"));
+    }
+
+    // Click one tile past the ball and it stops underfoot: the first push puts it on the
+    // walk's last tile, and the last step leaves it there (Habbo 2026-12-13, 7/7 walks).
+    [Fact]
+    public async Task A_walk_that_ends_one_tile_past_the_ball_stops_with_it_underfoot()
+    {
+        var avatar = _room.Enter(PLAYER, 1, 3);
+        AddBall(2, 3);
+
+        await WalkToAsync(avatar, 3, 3);
+        await RunAsync(3_000);
+
+        (avatar.X, Ball.X, Ball.Y).Should().Be((3, 3, 3));
+    }
+
+    // The dribble is over once the ball has lain still: a walk that ends on it kicks it again.
+    [Fact]
+    public async Task A_ball_left_to_lie_is_kicked_by_a_walk_that_ends_on_it()
+    {
+        var avatar = _room.Enter(PLAYER, 1, 3);
+        AddBall(2, 3);
+
+        await WalkToAsync(avatar, 4, 3);
+        await RunAsync(3_000);
+
+        (avatar.X, Ball.X).Should().Be((4, 5));
+
+        await WalkToAsync(avatar, 5, 3);
+        await RunAsync(3_000);
+
+        (avatar.X, Ball.X, Ball.Y).Should().Be((5, 11, 3));
+    }
+
+    [Fact]
+    public async Task A_use_from_beside_the_ball_rolls_it_three_tiles_the_way_the_user_faces()
     {
         _room.Enter(PLAYER, 1, 3, rotation: Rotation.East);
         _room.Enter(2, 1, 7, rotation: Rotation.East);
@@ -90,22 +141,51 @@ public sealed class FootballTests
         (Ball.X, Ball.Y).Should().Be((2, 3), "a user who is not beside it rolls nothing");
 
         await Ball.Logic.OnUseAsync(_room.ContextFor(PLAYER), 0, Ct);
-        await RunAsync(3_000);
 
-        (Ball.X, Ball.Y).Should().Be((6, 3));
+        (await StatesAsync(3_000)).Should().Equal("22", "11", "11");
+        (Ball.X, Ball.Y).Should().Be((5, 3));
     }
 
+    // The turn is one of the roll's steps, taken at once: of a kick's six, three go to the
+    // wall, one turns it and two come back (Habbo 2026-12-13: 55, 44, then 22 from the wall).
     [Fact]
-    public async Task A_rolling_ball_comes_straight_back_off_a_wall()
+    public async Task A_rolling_ball_comes_straight_back_off_a_wall_and_the_turn_is_a_step()
     {
-        _room.Enter(PLAYER, 8, 3, rotation: Rotation.East);
-        AddBall(9, 3);
+        var avatar = _room.Enter(PLAYER, 5, 4);
+        AddBall(5, 3);
 
-        await Ball.Logic.OnUseAsync(_room.ContextFor(PLAYER), 0, Ct);
+        await WalkToAsync(avatar, 5, 3);
+
+        (await StatesAsync(3_000)).Should().Equal("44", "33", "11", "11");
+        (Ball.X, Ball.Y, Ball.Rotation).Should().Be((5, 2, Rotation.South));
+    }
+
+    // Off a wall a diagonal roll takes the quarter turn that is open (Habbo 2026-12-13, 5/5).
+    [Fact]
+    public async Task A_diagonal_roll_turns_a_quarter_off_a_wall()
+    {
+        var avatar = _room.Enter(PLAYER, 4, 2);
+        AddBall(5, 1);
+
+        await WalkToAsync(avatar, 5, 1);
         await RunAsync(3_000);
 
-        // Four tiles: 10, 11, and off the wall back to 10 and 9.
-        (Ball.X, Ball.Y).Should().Be((9, 3));
+        // North-east to 6,0; the wall turns it south-east: 7,1 8,2 9,3 10,4.
+        (Ball.X, Ball.Y, Ball.Rotation).Should().Be((10, 4, Rotation.SouthEast));
+    }
+
+    // One step of a push, and the turn would be it: walking away from a ball against the wall
+    // sends it nowhere.
+    [Fact]
+    public async Task A_push_into_a_wall_leaves_the_ball_where_it_is()
+    {
+        var avatar = _room.Enter(PLAYER, 5, 0);
+        AddBall(5, 0);
+
+        await WalkToAsync(avatar, 5, 3);
+        await RunAsync(1_000);
+
+        (avatar.Y, Ball.X, Ball.Y).Should().Be((3, 5, 0));
     }
 
     [Fact]
@@ -175,21 +255,37 @@ public sealed class FootballTests
         (avatar.X, avatar.Y, Ball.X, Ball.Y).Should().Be((2, 7, 5, 3));
     }
 
-    // Seven rolls in ten stop at an avatar in the way (Arcturus's 70%); the rest go on.
+    // An avatar in the way ends the roll, turns it as a wall would (the turn a step of it) or
+    // lets it through: 33, 23 and 20 of 76 on Habbo, 2026-12-13.
     [Theory]
-    [InlineData(6, true)]
-    [InlineData(7, false)]
-    public async Task An_avatar_in_the_way_stops_the_ball_seven_times_in_ten(int roll, bool stops)
+    [InlineData(0, 3)]
+    [InlineData(FurniturePushableLogic.AVATAR_STOPS_IN_100 - 1, 3)]
+    [InlineData(FurniturePushableLogic.AVATAR_STOPS_IN_100, 2)]
+    [InlineData(
+        FurniturePushableLogic.AVATAR_STOPS_IN_100 + FurniturePushableLogic.AVATAR_TURNS_IN_100 - 1,
+        2
+    )]
+    [InlineData(
+        FurniturePushableLogic.AVATAR_STOPS_IN_100 + FurniturePushableLogic.AVATAR_TURNS_IN_100,
+        5
+    )]
+    [InlineData(99, 5)]
+    public async Task An_avatar_in_the_way_stops_the_ball_turns_it_or_lets_it_through(
+        int draw,
+        int endsAtX
+    )
     {
         _room.Enter(PLAYER, 1, 3, rotation: Rotation.East);
         _room.Enter(2, 4, 3);
         AddBall(2, 3);
-        ((FurniturePushableLogic)Ball.Logic).UseRandom(new Scripted(roll));
+        ((FurniturePushableLogic)Ball.Logic).UseRandom(new Scripted(draw));
 
         await Ball.Logic.OnUseAsync(_room.ContextFor(PLAYER), 0, Ct);
         await RunAsync(3_000);
 
-        (Ball.X == 3).Should().Be(stops, "the avatar stands on 4");
+        // Three steps east from 2, the avatar on 4: stopped on 3; turned there, the turn its
+        // second step and 2 its third; or through to 5.
+        Ball.X.Should().Be(endsAtX);
     }
 
     [Fact]
@@ -253,25 +349,24 @@ public sealed class FootballTests
     // The ice hockey puck is the football to the client (furniture_pushable); only its kick is
     // longer, the 9 its definition's custom params start with.
     [Fact]
-    public async Task A_kicked_hockey_puck_goes_nine_tiles_and_a_use_rolls_it_four()
+    public async Task A_kicked_hockey_puck_goes_nine_tiles_and_a_use_rolls_it_three()
     {
         var avatar = _room.Enter(PLAYER, 1, 3);
         AddBall(2, 3, "es_puck", "9,0,0.2,0.8");
 
         await WalkToAsync(avatar, 2, 3);
-        await RunAsync(400);
 
-        (Ball.X, Ball.Y, StateOf(BALL)).Should().Be((6, 3, "46"), "four fast steps of nine");
+        (Ball.X, StateOf(BALL)).Should().Be((3, "88"), "eight steps to go after the first of nine");
 
         await RunAsync(4_000);
 
-        (Ball.X, Ball.Y, StateOf(BALL)).Should().Be((11, 3, "0"), "nine tiles, then it lies still");
+        (Ball.X, Ball.Y, StateOf(BALL)).Should().Be((11, 3, "11"), "nine tiles");
 
         _room.Enter(2, 11, 4, rotation: Rotation.North);
         await Ball.Logic.OnUseAsync(_room.ContextFor(2), 0, Ct);
         await RunAsync(3_000);
 
-        (Ball.X, Ball.Y).Should().Be((11, 1), "four tiles: three to the wall and one back");
+        (Ball.X, Ball.Y).Should().Be((11, 0), "three tiles, to the wall");
     }
 
     // How far a kick goes is the definition's: the beach ball's 4 was a football's 6 written in
@@ -466,9 +561,9 @@ public sealed class FootballTests
                 )
                 .Logic;
 
-    private sealed class Scripted(int roll) : Random
+    private sealed class Scripted(int draw) : Random
     {
-        public override int Next(int maxValue) => roll;
+        public override int Next(int maxValue) => draw;
     }
 
     private string StateOf(int id) => _room.FloorItem(id).Logic.StuffData.GetLegacyString();
@@ -494,6 +589,24 @@ public sealed class FootballTests
             _room.Clock.AdvanceMs(25);
             await timers.ProcessTimersAsync(_room.Harness.Room.NowMs(), Ct);
         }
+    }
+
+    /// <summary>The room's time goes on; the ball's state after each tile it moves in it.</summary>
+    private async Task<List<string>> StatesAsync(int ms)
+    {
+        List<string> states = [];
+
+        for (var at = 0; at < ms; at += 25)
+        {
+            var before = (Ball.X, Ball.Y);
+
+            await RunAsync(25);
+
+            if ((Ball.X, Ball.Y) != before)
+                states.Add(StateOf(BALL));
+        }
+
+        return states;
     }
 
     /// <summary>One step of every walk, then the timers that step set off.</summary>

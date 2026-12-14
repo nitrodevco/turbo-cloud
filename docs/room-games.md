@@ -16,8 +16,9 @@ centre's plugin games are a different system ([Games](plugin-games.md)).
 - **The tag games are on their own.** No teams, no score, no counter.
 
 Checked on Habbo by hand (2026-12-11): the shared game, the counter rules below and football's
-independence. Everything else about Freeze, Football and tag comes from Arcturus Morningstar's
-source, and is marked as inference where it is written.
+independence. How a football moves was captured from the official client (2026-12-13, *How a
+football moves* below). Everything else about Freeze, Football and tag comes from Arcturus
+Morningstar's source, and is marked as inference where it is written.
 
 ## Counters and the game they own
 
@@ -86,20 +87,10 @@ Two Banzai furni take no part in the scoring (`BattleBanzaiSceneryTests`):
 
 ### Phase 2: Football
 
-- **Kick, 6 tiles** (the first number of the ball's custom params): a walk that ends on the ball (of any length; Arcturus kicks only from one
-  tile away and otherwise leaves the ball under the player), or stepping off it in one step
-  (the ball goes behind the player).
-- **Click, 4 tiles:** from a tile beside it, the way the player faces.
-- **Dribble, 1 tile:** walking through it; a dribble never bounces.
-- **Timing:** a move of more than 4 tiles waits 125 ms after each of its first four steps and
-  500 ms after the rest. The furni state is the client's (`FurniturePushableLogic.as`): its tens
-  are how many times faster than 500 ms a tile the ball slides, its ones the frame. Arcturus
-  sends 6 down to 1, which that client reads as speed 0, so a step sends the speed that matches
-  its delay (4 or 1) with Arcturus's count as the frame, then 0 when the ball lies still.
-- **What stops it:** a wall, furni nothing stacks on, a surface more than 1.65 above the ball.
-  A player in the way stops it 7 times in 10.
-- **Bounce:** a straight move turns round; a diagonal tries its mirrored directions in order. A
-  ball closed in gives up (Arcturus recurses without end).
+- **The ball** moves as Habbo's does: *How a football moves* below. In short: a walk that ends
+  on it kicks it 6 tiles (the first number of the ball's custom params), a walk through it
+  dribbles it, a double click from beside it rolls it 3, it slows as it goes and turns off what
+  shuts its way.
 - **Goals:** entered only from the front. A goal waves the kicker, counts `FootballGoalScored`
   for them and `FootballGoalScoredInRoom` for the room's owner, and adds 1 to the scoreboards of
   the goal's colour.
@@ -123,6 +114,65 @@ Two Banzai furni take no part in the scoring (`BattleBanzaiSceneryTests`):
   disconnecting ends it with nothing to restore. Arcturus saves the kit and restores the old
   look on those events. The player's own session (me menu) keeps showing their saved look.
 
+### How a football moves
+
+Captured from the official client (WIN63-202611201617) on 2026-12-13 with `fball_ball` in a
+room of the hotel, through QX: the walker's `UserUpdate`s and the ball's `ObjectUpdate`s, timed
+as they arrived. Every case was run at least twice, the kick in all eight directions.
+`FootballTests` pins each of them.
+
+- **A roll of n steps slows down.** With k steps left after a step, the ball slides that step
+  at speed k, the last two at 1. Its state is the speed twice over (`55`: the client reads the
+  tens as how many times faster than 500 ms a tile it slides, the ones as its frame), and the
+  next step comes 500 ms / speed later. A kick of 6:
+
+  | Step | 1 | 2 | 3 | 4 | 5 | 6 |
+  |---|---|---|---|---|---|---|
+  | State | 55 | 44 | 33 | 22 | 11 | 11 |
+  | Then waits | 100 ms | 125 ms | 167 ms | 250 ms | 500 ms | |
+
+  The ball's direction is set to the way it rolls (0 to 7) with every step. Nothing is sent when
+  it stops: the state stays 11, and the client ends the animation itself
+  (`FurniturePushableLogic.js`, `update`). The first step came 50 ms after the walker's status.
+- **Kick, 6 tiles:** the last step of a walk onto a ball that lies still, the way the step goes;
+  the same from one tile away or after a longer walk. Stepping off a ball one stands on, when
+  that step is the whole walk, kicks it the other way.
+- **Dribble, 1 tile a step:** a walk through the ball pushes it one tile on (state 11) as the
+  walker steps onto its tile, so the next step lands on it and pushes it again, to the end of
+  the walk; a pet walking does the same. The last step pushes it too, it does not kick it. But
+  a walk that ends one tile past where the ball lay leaves it underfoot: the first push puts
+  it on the walk's last tile, and the last step does nothing (7 of 7 walks; with the ball two or
+  more tiles before the end, the last step pushed it in 6 of 6). A walker who turns away leaves
+  the ball where the last push put it. Walking more than one step off a ball one stands on
+  pushes it one tile the other way.
+- **Double click, 3 tiles** (22, 11, 11): from its own tile or one beside it, the way the user
+  faces, wherever the ball is from them. From further away nothing happens, and the avatar does
+  not walk to it.
+- **What shuts its way turns it, and the turn is a step.** A wall or furni it cannot roll onto
+  turns it straight back from a straight roll. From a diagonal roll it takes the one of its two
+  quarter turns that is open (off the north wall, north-east becomes south-east), either when
+  both are (a lone furni met corner-on: 4 turns one way, 3 the other), and comes straight back
+  out of a corner. The turn uses up one of the roll's steps and its state, and takes no time:
+  kicked north two tiles from the wall, the ball went 55, 44, then south with 22 after the 125 ms
+  of the 44. So a ball kicked against a wall beside it comes back five tiles, and a one-tile
+  push into a wall moves nothing.
+- **An avatar in its way** ends the roll, turns it as a wall would, or lets it through onto
+  their tile: 33, 23 and 20 of 76 double clicks with the user themself in the way. We draw 45,
+  30 and 25 in a hundred. The kicker counts like anyone else: a ball that comes back off a wall
+  at them stopped or turned again.
+- **Ours, not seen:** the first step of a roll is taken on the room's next timer pass, not 50 ms
+  on. A ball shut in on every side stops. The same last step onto a ball
+  someone else has just pushed is read as a dribble for 750 ms after the push. What a furni
+  with a surface, a height or a goal does to the ball is still Arcturus's (below).
+- **Not explained:** once, a ball coming back off a wall at its kicker, who was mid-step onto
+  that tile, waited the 167 ms of the step it lost and then rolled on through them (1 of 6; the
+  other five stopped).
+
+Still Arcturus's, an inference:
+
+- **What stops it:** furni nothing stacks on, a surface more than 1.65 above the ball.
+- **Goals:** a ball comes in only by the front.
+
 ### Pushable furni
 
 To the client the footballs, the pucks and a few others are one thing, `furniture_pushable`,
@@ -140,8 +190,9 @@ gamedata import gives it to anything whose asset says `furniture_pushable`.
 | `bb_puck` | `6,1,0.5,0.0,0.8` | 6 tiles |
 
 - **A kick goes the tiles the custom params start with**; a definition that names none has 6.
-  Inference: the football's 6 is Arcturus's kick, and the others follow it. What the other
-  numbers mean is not known, and they are not read.
+  The football's 6 was seen on Habbo; that the others' first number is their kick is an
+  inference, and so is that they slow down as the football does. What the other numbers mean is
+  not known, and they are not read.
 - **All but the Banzai puck are played as a football** (phase 2 above), goals included.
 - **The Banzai puck** is told by its definition's extra data,
   `{"pushable":{"PlaysBanzai":true,"StepMs":150}}`, which the migration and the
@@ -149,7 +200,9 @@ gamedata import gives it to anything whose asset says `furniture_pushable`.
   onto it kicks it, nobody uses or dribbles it, it rolls over the field and each tile it lands
   on is a step of the kicker's team, a wall or an avatar sends it straight back, and its state
   stays 0. Its 150 ms a step is what was seen. Its kick is the 6 its custom params start
-  with, like any pushable's; the three captured kicks went 5, 5 and 4 tiles.
+  with, like any pushable's; the three captured kicks went 5, 5 and 4 tiles. A turn costs the
+  puck no step, unlike the football: whether Habbo's does (which would make the 5s and the 4)
+  has not been captured.
 
 ### Phase 3: tag games
 
