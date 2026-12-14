@@ -6,10 +6,14 @@ using Turbo.Primitives.Action;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Messages.Outgoing.Room.Chat;
 using Turbo.Primitives.Messages.Outgoing.Room.Engine;
+using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
+using Turbo.Primitives.Rooms.Events.Player;
 using Turbo.Primitives.Rooms.Events.Wired;
+using Turbo.Primitives.Rooms.Object.Logic.Avatars;
 using Turbo.Primitives.Rooms.Wired.Variable;
 using Turbo.Rooms.Grains.Systems;
+using Turbo.Rooms.Object.Avatars.Bot;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -41,12 +45,26 @@ namespace Turbo.Tests.Rooms;
 public sealed class WiredOfficialLabReplayTests
 {
     private const string FIXTURE = "Rooms.Fixtures.official-wired-lab-replay.json";
+
+    // Stacks built for the purpose in a Habbo room through the QX scripter (sessions "qlab-*"):
+    // one probe stack saved again and again, each save a different source or add-on, and the
+    // variables of the furni and users it could have reached read after every click.
+    private const string STACK_FIXTURE = "Rooms.Fixtures.official-wired-stack-replay.json";
     private const int TICK_MS = 50;
 
     private static readonly Lazy<(
         List<JsonElement> Recordings,
         Dictionary<int, JsonElement> Types
-    )> Fixture = new(() => RecordedRoom.Load(FIXTURE));
+    )> Fixture = new(() =>
+    {
+        var (recordings, types) = RecordedRoom.Load(FIXTURE);
+        var (stackRecordings, stackTypes) = RecordedRoom.Load(STACK_FIXTURE);
+
+        foreach (var (sprite, type) in stackTypes)
+            types[sprite] = type;
+
+        return ([.. recordings, .. stackRecordings], types);
+    });
 
     private static readonly ConcurrentDictionary<string, Task<Outcome>> Replays = new();
 
@@ -106,11 +124,20 @@ public sealed class WiredOfficialLabReplayTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public static TheoryData<string> RoomEntries =>
-        [
-            .. Fixture.Value.Recordings.Select(r =>
-                $"{r.GetProperty("session").GetString()}/{r.GetProperty("segment").GetInt32()}"
-            ),
-        ];
+        [.. Fixture.Value.Recordings.Select(Key).Where(k => !IsStackEntry(k))];
+
+    public static TheoryData<string> StackEntries =>
+        [.. Fixture.Value.Recordings.Select(Key).Where(IsStackEntry)];
+
+    private static bool IsStackEntry(string entry) => entry.StartsWith("qlab-");
+
+    /// <summary>
+    /// Every window of a purpose-built stack recording is compared, whichever boxes flashed in
+    /// it: each one is a question put to Habbo's server (a note in the fixture names it).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(StackEntries))]
+    public Task Stacks_do_what_Habbo_does(string entry) => CompareAsync(entry, null);
 
     [Theory]
     [MemberData(nameof(RoomEntries))]
@@ -125,11 +152,11 @@ public sealed class WiredOfficialLabReplayTests
     public Task Chests_and_transactions_answer_as_Habbo_does(string entry) =>
         CompareAsync(entry, "chest");
 
-    private static async Task CompareAsync(string entry, string area)
+    private static async Task CompareAsync(string entry, string? area)
     {
         // One replay per room entry for the three areas (xUnit runs a class's cases one at a time).
         var outcome = await Replays.GetOrAdd(entry, ReplayAsync);
-        var windows = outcome.Windows.Where(w => w.Areas.Contains(area)).ToList();
+        var windows = outcome.Windows.Where(w => area is null || w.Areas.Contains(area)).ToList();
         var diffs = windows.Where(w => !w.Skipped).SelectMany(w => w.Diffs).ToList();
 
         TestContext.Current.TestOutputHelper?.WriteLine(
@@ -138,7 +165,7 @@ public sealed class WiredOfficialLabReplayTests
         diffs
             .Should()
             .HaveCount(
-                KnownDifferences.GetValueOrDefault($"{entry}/{area}"),
+                KnownDifferences.GetValueOrDefault($"{entry}/{area ?? "stack"}"),
                 string.Join(Environment.NewLine, diffs)
             );
     }
@@ -151,6 +178,7 @@ public sealed class WiredOfficialLabReplayTests
         public long At { get; } = at;
         public HashSet<string> Areas { get; } = [];
         public bool Skipped { get; set; }
+        public string Note { get; set; } = "";
         public List<string> Official { get; } = [];
         public List<string> Ours { get; } = [];
         public List<string> Diffs { get; } = [];
@@ -172,7 +200,7 @@ public sealed class WiredOfficialLabReplayTests
 
                 if (!o.SequenceEqual(u))
                     Diffs.Add(
-                        $"t={At} {kind}: official [{string.Join(", ", o.Select(x => x[(kind.Length + 1)..]))}], ours [{string.Join(", ", u.Select(x => x[(kind.Length + 1)..]))}]"
+                        $"t={At} {Note} {kind}: official [{string.Join(", ", o.Select(x => x[(kind.Length + 1)..]))}], ours [{string.Join(", ", u.Select(x => x[(kind.Length + 1)..]))}]"
                     );
             }
         }
@@ -199,6 +227,8 @@ public sealed class WiredOfficialLabReplayTests
         private int _whispersSeen;
         private int _flashesSeen;
         private long _t;
+        private string _note = "";
+        private string _holder = "";
 
         public List<Window> Windows { get; } = [new Window(0)];
 
@@ -219,8 +249,23 @@ public sealed class WiredOfficialLabReplayTests
                     user[4].GetString()!
                 );
 
+            if (json.TryGetProperty("bots", out var bots))
+                foreach (var bot in bots.EnumerateArray())
+                    AddBot(
+                        bot[0].GetInt32(),
+                        bot[1].GetInt32(),
+                        bot[2].GetInt32(),
+                        bot[4].GetString()!
+                    );
+
             if (json.TryGetProperty("self", out var self) && self.ValueKind == JsonValueKind.Number)
                 _self = self.GetInt32();
+
+            // Where the recording's clock stood on the room's half-second pulses, when the
+            // recording shows it (an Execution Limit's windows lie on them): the fixture says how
+            // far into one it began.
+            if (json.TryGetProperty("pulseOffset", out var pulseOffset))
+                _room.Clock.AdvanceMs(pulseOffset.GetInt32());
 
             await StacksChangedAsync(_classOf.Keys.Where(IsBox));
 
@@ -265,6 +310,13 @@ public sealed class WiredOfficialLabReplayTests
                             evt[3].GetInt32(),
                             Ct
                         );
+                        break;
+                    case "say":
+                        NewWindow(at);
+                        await SayAsync(evt[2].GetString()!);
+                        break;
+                    case "note":
+                        _note = evt[2].GetString()!;
                         break;
                     case "other":
                         Current.Skipped = true;
@@ -326,14 +378,23 @@ public sealed class WiredOfficialLabReplayTests
                     }
                     case "read":
                         Current.Areas.Add("variable");
+                        // A stack recording reads several holders after one click, so there a
+                        // value is compared with its holder; the lab's are compared as a set.
+                        _holder = IsStackEntry(Key(json))
+                            ? $"{HolderName(evt[2].GetInt32(), evt[3].GetInt32())}."
+                            : "";
                         Current.Ours.AddRange(
-                            await ValuesAsync(evt[2].GetInt32(), evt[3].GetInt32())
+                            (await ValuesAsync(evt[2].GetInt32(), evt[3].GetInt32())).Select(v =>
+                                $"value {_holder}{v}"
+                            )
                         );
                         break;
                     case "values":
                         foreach (var value in evt[3].EnumerateObject())
                             if (value.Name.StartsWith('='))
-                                Current.Official.Add($"value {value.Name[1..]}={value.Value}");
+                                Current.Official.Add(
+                                    $"value {_holder}{value.Name[1..]}={value.Value}"
+                                );
                         break;
                 }
             }
@@ -347,10 +408,57 @@ public sealed class WiredOfficialLabReplayTests
         private void Enter(int index, int x, int y, string alias) =>
             _room.Enter(index, x, y, name: alias);
 
+        private void AddBot(int index, int x, int y, string name)
+        {
+            var bot = new RoomBotAvatar
+            {
+                ObjectId = index,
+                BotId = index,
+                OwnerId = 1,
+                OwnerName = "owner",
+                RoomId = _room.Harness.Room.RoomId,
+                Skills = [],
+            };
+
+            bot.SetName(name);
+            bot.SetPosition(x, y);
+            bot.SetLogic(_room.Harness.Fakes.Create<IRoomBotLogic>(index));
+            _room.Harness.State.AvatarsByObjectId[index] = bot;
+            _room.Harness.State.Bots.Add(bot);
+            _room.Map.AddAvatar(bot, false);
+        }
+
         private ActionContext Actor() =>
             _room.ContextFor(
                 _self >= 0 && _room.Avatars.ContainsKey(_self) ? _self : _room.Avatars.Keys.Min()
             );
+
+        private Task SayAsync(string text)
+        {
+            var actor = Actor();
+
+            return wired.OnRoomEventAsync(
+                new PlayerChatEvent
+                {
+                    RoomId = _room.Harness.Room.RoomId,
+                    CausedBy = actor,
+                    PlayerId = actor.PlayerId,
+                    ObjectId = _self,
+                    ChatType = RoomChatType.Chat,
+                    StyleId = 0,
+                    TrackingId = 0,
+                    Gesture = default,
+                    Text = text,
+                },
+                Ct
+            );
+        }
+
+        /// <summary>A holder as a failure names it: the furni's class and id, or the user's index.</summary>
+        private string HolderName(int type, int id) =>
+            type == (int)WiredVariableTargetType.Furni
+                ? $"{_classOf.GetValueOrDefault(id, "furni")}#{id}"
+                : $"{(WiredVariableTargetType)type}#{id}";
 
         private bool IsBox(int id) => _classOf.GetValueOrDefault(id, "").StartsWith("wf_");
 
@@ -358,7 +466,7 @@ public sealed class WiredOfficialLabReplayTests
         {
             TakeOurs();
             Current.Compare();
-            Windows.Add(new Window(at));
+            Windows.Add(new Window(at) { Note = _note });
         }
 
         /// <summary>What ours sent since the last look: whispers, and the areas of the boxes it flashed.</summary>
@@ -532,7 +640,7 @@ public sealed class WiredOfficialLabReplayTests
 
             return values
                 .Where(v => names.ContainsKey(v.id))
-                .Select(v => $"value {names[v.id]}={v.value.ToClient()}");
+                .Select(v => $"{names[v.id]}={v.value.ToClient()}");
         }
     }
 

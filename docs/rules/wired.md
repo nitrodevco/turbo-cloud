@@ -543,6 +543,20 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   Counter Reaches Time picks only the counters that count up (`FurnitureCounterClockLogic`): a
   game timer counts down and never reaches an elapsed time. Control Counter and Adjust Counter
   take every `IWiredClock`.
+- **What a stack does beside other boxes is asked of Habbo with a stack built for the
+  question, and kept as a recording** ([Wired Stacks at Runtime](../wired-stacks.md)). Opening
+  every editor said nothing of what a saved box does when it runs, and four rules here were
+  guesses: a signal's antenna was its receiver's triggering furni (it is the sender's
+  triggering furni, and the antenna is none: `WiredSignalEvent.TriggerFurniIds`; a trigger
+  that only listens on its picks, as Receive Signal does, must not add them to
+  `ctx.Selected`); Users By Type read a mask (one kind, the number held within 1 to 4);
+  Execution Limit's window began at the first firing (the windows lie on the room's clock);
+  and a placeholder's single name or value was the first (one is drawn each run). A new
+  runtime rule comes with a scenario in `scripts/wired-stack-lab/`, recorded into
+  `official-wired-stack-replay.json` and replayed by
+  `WiredOfficialLabReplayTests.Stacks_do_what_Habbo_does`; a scenario saves every box it
+  relies on, resets what it reads before each probe, and reads every holder that could have
+  been reached (an antenna that was never reset looked like a triggering furni for a run).
 - "Users" in a box is `GetUsers` (players and bots) or `GetAvatars` (pets too), whichever the
   official box means; `GetPlayers` is for what only a player has (a session, an inventory).
   With bots dropped, an "all users" quantifier passed with nobody asked.

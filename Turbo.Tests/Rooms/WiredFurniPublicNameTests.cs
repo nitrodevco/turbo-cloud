@@ -41,21 +41,37 @@ public sealed class WiredFurniPublicNameTests
             .Be("f=Small Block x=$(nope) y=$(FN)");
     }
 
-    [Theory]
-    [InlineData(true, "Small Block + Small Block + Pura lamp")]
-    [InlineData(false, "Small Block")]
-    public async Task Action_7_X2_show_multiple_joins_the_public_names_in_pick_order(
-        bool showMultiple,
-        string shown
-    )
+    [Fact]
+    public async Task Action_7_X2_show_multiple_joins_the_public_names_in_pick_order()
     {
         _room.AddFloorItem(9, 4, 4, className: "bb_block_small", publicName: "Small Block");
         _room.AddFloorItem(10, 5, 4, className: "bb_block_small", publicName: "Small Block");
         _room.AddFloorItem(11, 6, 4, className: "lamp_basic", publicName: "Pura lamp");
 
-        var ctx = await PlaceholderAsync(showMultiple, "fn\t + ", 9, 10, 11);
+        var ctx = await PlaceholderAsync(showMultiple: true, "fn\t + ", 9, 10, 11);
 
-        (await ctx.FormatTextAsync("$(fn)", Ct)).Should().Be(shown);
+        (await ctx.FormatTextAsync("$(fn)", Ct))
+            .Should()
+            .Be("Small Block + Small Block + Pura lamp");
+    }
+
+    // One name of several is one of them, drawn each time the stack runs, as Username's and a
+    // variable's single value are on Habbo (stack lab ctx7 and ctx8, official client capture
+    // 2026-12-14); for Furni Name that is inferred from those two.
+    [Fact]
+    [Trait("evidence", "inferred")]
+    public async Task A_single_furni_name_is_one_of_the_picks_drawn_each_time()
+    {
+        _room.AddFloorItem(9, 4, 4, className: "bb_block_small", publicName: "Small Block");
+        _room.AddFloorItem(11, 6, 4, className: "lamp_basic", publicName: "Pura lamp");
+
+        var ctx = await PlaceholderAsync(showMultiple: false, "fn", 9, 11);
+        var printed = new HashSet<string>();
+
+        for (var run = 0; run < 60; run++)
+            printed.Add(await ctx.FormatTextAsync("$(fn)", Ct));
+
+        printed.Should().BeEquivalentTo("Small Block", "Pura lamp");
     }
 
     [Theory]

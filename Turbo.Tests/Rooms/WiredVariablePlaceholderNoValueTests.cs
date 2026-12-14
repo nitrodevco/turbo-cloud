@@ -3,6 +3,7 @@ using Turbo.Primitives.Action;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Wired;
+using Turbo.Primitives.Rooms.Wired.Variable;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables;
@@ -107,6 +108,59 @@ public sealed class WiredVariablePlaceholderNoValueTests
         );
 
         (await ctx.FormatTextAsync("V=[$(v)]", Ct)).Should().Be("V=[$(v)]");
+    }
+
+    // Stack lab ctx7 (official client capture 2026-12-14): a single value over six furni holding
+    // 1 to 6 printed 3, 6, 4, 3, 4, 1 on six clicks of one save. Ours printed the first each time.
+    [Fact]
+    public async Task A_single_value_is_read_on_one_holder_drawn_each_time()
+    {
+        _room.Enter(PLAYER_INDEX, 1, 1);
+        _room.Enter(LEFT_INDEX, 2, 1);
+
+        var variable = _room.AddBox<WiredVariableUser>(10, 6, 6, "wf_var_user");
+
+        (
+            await _room.SaveAsync<UpdateVariableMessage>(
+                10,
+                intParams: [(int)WiredAvailabilityType.UserActive, 1],
+                stringParam: "v"
+            )
+        )
+            .Should()
+            .BeTrue();
+        await LoadAsync(variable);
+
+        foreach (var holder in new[] { PLAYER_INDEX, LEFT_INDEX })
+            (
+                await variable.GiveValueAsync(
+                    new WiredVariableKey(
+                        variable.GetVarSnapshot().VariableId,
+                        WiredVariableTargetType.User,
+                        holder
+                    ),
+                    new WiredVariableValue(holder),
+                    replace: true
+                )
+            )
+                .Should()
+                .BeTrue();
+
+        var ctx = await PlaceholderAsync(
+            variable.GetVarSnapshot().VariableId.ToString(),
+            WiredVariableTargetType.User,
+            "v"
+        );
+
+        ctx.Selected.SelectedAvatarIds.Add(PLAYER_INDEX);
+        ctx.Selected.SelectedAvatarIds.Add(LEFT_INDEX);
+
+        var printed = new HashSet<string>();
+
+        for (var run = 0; run < 60; run++)
+            printed.Add(await ctx.FormatTextAsync("V=$(v)", Ct));
+
+        printed.Should().BeEquivalentTo("V=5", "V=9");
     }
 
     private async Task<WiredExecutionContext> PlaceholderAsync(

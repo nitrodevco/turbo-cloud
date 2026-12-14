@@ -124,6 +124,12 @@ public class WiredAddonVariablePlaceholder(
         if (targetIds.Count == 0 && !GetIntParamOrDefault(0, false))
             return Task.FromResult(text);
 
+        // A single value is read on one holder drawn anew each time the stack runs: over six
+        // furni holding 1 to 6, clicks on one save printed 3, 6, 4, 3, 4, 1 (official client
+        // capture 2026-12-14, stack lab ctx7, 30 clicks over 5 saves).
+        if (targetIds.Count > 1 && !GetIntParamOrDefault(0, false))
+            targetIds = [targetIds[Random.Shared.Next(targetIds.Count)]];
+
         foreach (var targetId in targetIds)
         {
             var key = new WiredVariableKey(snapshot.VariableId, targetType, targetId);

@@ -287,4 +287,47 @@ public sealed class WiredPlaceholderStackTests
 
         (await ctx.FormatTextAsync("U=[$(u)]", Ct)).Should().Be(shown);
     }
+
+    // Stack lab ctx8 (official client capture 2026-12-14): a single name over a Habbo and a bot
+    // printed each of the two six times on twelve clicks of one save. Ours printed the first.
+    [Fact]
+    public async Task A_single_username_is_one_of_the_users_drawn_each_time()
+    {
+        _room.Enter(31, 1, 1, name: "Ann");
+        _room.Enter(32, 2, 1, name: "Ben");
+
+        var user = _room.AddBox<WiredAddonUsernamePlaceholder>(
+            1,
+            0,
+            0,
+            "wf_xtra_text_output_username"
+        );
+
+        (
+            await _room.SaveAsync<UpdateAddonMessage>(
+                1,
+                intParams: [0],
+                stringParam: "u",
+                playerSources:
+                [
+                    [WiredPlayerSourceType.TriggeredUser],
+                ]
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        var ctx = new WiredExecutionContext(_room.Harness.Room) { CancellationToken = Ct };
+
+        ctx.Selected.SelectedAvatarIds.Add(31);
+        ctx.Selected.SelectedAvatarIds.Add(32);
+        ctx.Policy.TextPlaceholders.Add(user);
+
+        var printed = new HashSet<string>();
+
+        for (var run = 0; run < 60; run++)
+            printed.Add(await ctx.FormatTextAsync("U=$(u)", Ct));
+
+        printed.Should().BeEquivalentTo("U=Ann", "U=Ben");
+    }
 }

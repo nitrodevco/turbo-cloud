@@ -98,7 +98,9 @@ another selector's selection as a source.
 
 ### Users
 
-- **Users By Type (2):** one radio, `[1]` Habbos, `[2]` pets or `[4]` bots.
+- **Users By Type (2):** one radio, `[1]` Habbos, `[2]` pets or `[4]` bots. Habbo's server
+  holds any other number within 1 to 4 and picks the one kind it then names
+  ([Wired Stacks at Runtime](wired-stacks.md#selectors-together)).
 - **Users In Team (3):** one radio, `[0]` to `[4]`.
 - **Users On Furni (8), Users From Signal (10):** no options.
 - **Users By Action (9):** `[action]`, one of 0 to 8, 10, 11 and 67. For a sign (10) the text may
@@ -130,8 +132,8 @@ A box here does what Habbo's does and nothing more, with no option of our own
 
 Not known, because the editor never sends it and no such save was made on Habbo:
 
-- Whether Habbo takes a "Users By Type" other than 1, 2 or 4. Here it is read as a mask, so 3
-  selects Habbos and pets.
+- What "Users By Type" 3 picks in a room with a pet. In one with a Habbo and a bot it picked
+  nobody, and so it does here.
 - What a neighbourhood keeps of fewer than 17 ints, of bits past the 441 tiles or of a root
   past 64. Here 3 to 18 ints are taken, the bits are kept and the root is brought into range.
 - Whether an area of no width or height away from the corner is refused; here it is saved.

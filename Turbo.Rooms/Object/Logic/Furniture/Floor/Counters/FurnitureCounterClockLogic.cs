@@ -309,15 +309,6 @@ public class FurnitureCounterClockLogic(
         Schedule();
     }
 
-    /// <summary>
-    /// Shows whole seconds on the item and tells wired the clock moved. The time is written
-    /// without the state-change event: a counter set to 30 by Adjust Counter did not fire
-    /// "Furni state changes" (official client capture; the tick is assumed to behave the same).
-    /// Only a counted tick <paramref name="reached"/> its time: Clock Reaches Time 0:30 did not
-    /// fire when Adjust Clock set the counter to 0:30 (4/4) or added 5 s at 0:29 (2/2), and fired
-    /// on the counted 0:30 (1/1) (official client capture 2026-10-24, trigger.15.R5). Inference:
-    /// a reset is no tick either.
-    /// </summary>
     /// <summary>Writes what the state shows, when that changed, without the state-change event.</summary>
     private void Show()
     {
@@ -331,6 +322,15 @@ public class FurnitureCounterClockLogic(
         PersistStuffData(!WiredSystem.QueueFloorState(_ctx.ObjectId));
     }
 
+    /// <summary>
+    /// Shows whole seconds on the item and tells wired the clock moved. The time is written
+    /// without the state-change event: a counter set to 30 by Adjust Counter did not fire
+    /// "Furni state changes" (official client capture; the tick is assumed to behave the same).
+    /// Only a counted tick <paramref name="reached"/> its time: Clock Reaches Time 0:30 did not
+    /// fire when Adjust Clock set the counter to 0:30 (4/4) or added 5 s at 0:29 (2/2), and fired
+    /// on the counted 0:30 (1/1) (official client capture 2026-10-24, trigger.15.R5). Inference:
+    /// a reset is no tick either.
+    /// </summary>
     private async Task PublishAsync(CancellationToken ct, bool reached)
     {
         Show();

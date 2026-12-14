@@ -14,8 +14,10 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 
 /// <summary>
 /// A placeholder addon that puts names into the text of the stack's actions: "$(name)" becomes
-/// the name of the first selected user or furni, or, with param 0 set, of all of them joined by
-/// the delimiter after the tab in the string param. Which names is the subclass's, read from the
+/// the name of one selected user or furni, or, with param 0 set, of all of them joined by
+/// the delimiter after the tab in the string param. The one is drawn anew each time the stack
+/// runs: over a Habbo and a bot, twelve clicks on one save printed each name six times (official
+/// client capture 2026-12-14, stack lab ctx8; Furni Name doing the same is inferred). Which names is the subclass's, read from the
 /// add-on's own source: two placeholders on one stack may name the triggering user and the
 /// selector's (Wired Faculty, "How to make bot say the name of both the Triggering and the
 /// Target user", 24/05/2025).
@@ -52,7 +54,7 @@ public abstract class FurnitureWiredNamePlaceholderLogic(
             ? throw new WiredSaveRefusedException(WiredSaveErrors.CAPTURE_DESTINATION_CONFLICT)
         : base.ApplyWiredUpdateAsync(ctx, update, ct);
 
-    /// <summary>The names of what the add-on's source selects, in selection order.</summary>
+    /// <summary>The names of what the add-on's source selects.</summary>
     protected abstract List<string> GetNames(IWiredExecutionContext ctx);
 
     public override Task<bool> MutatePolicyAsync(IWiredProcessingContext ctx, CancellationToken ct)
@@ -91,7 +93,7 @@ public abstract class FurnitureWiredNamePlaceholderLogic(
         var replacement =
             names.Count == 0 ? string.Empty
             : showsAll ? string.Join(delimiter, names)
-            : names[0];
+            : names[Random.Shared.Next(names.Count)];
 
         return Task.FromResult(
             text.Replace(

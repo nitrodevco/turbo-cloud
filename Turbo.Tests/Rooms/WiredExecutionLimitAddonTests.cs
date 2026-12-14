@@ -61,6 +61,30 @@ public sealed class WiredExecutionLimitAddonTests
         _room.Positions().Should().Equal("5@5,5");
     }
 
+    // Stack lab ctx3 (official client capture 2026-12-14), 1 execution per pulse and six clicks
+    // 300 ms apart: ran, dropped, ran, ran, dropped, ran. Two that ran were 314 ms apart, so a
+    // window does not start with the first firing: the windows lie on the room's clock.
+    [Fact]
+    public async Task The_windows_lie_on_the_rooms_clock_and_do_not_start_with_the_first_firing()
+    {
+        await BuildAsync(executions: 1, windowPulses: 1);
+
+        // 100 ms into a half-second window.
+        _room.Clock.AdvanceMs(500 - _room.Harness.NowMs() % 500 + 100);
+
+        var ran = new List<bool>();
+
+        for (var click = 0; click < 6; click++)
+        {
+            await ReturnUserAsync();
+            await ClickAsync();
+            ran.Add(_room.Positions().SequenceEqual(["5@5,5"]));
+            _room.Clock.AdvanceMs(300);
+        }
+
+        ran.Should().Equal(true, false, true, true, false, true);
+    }
+
     // An event the trigger turns down is no execution: Says Keyword for the owner only heard a
     // visitor say it first, and that used up the one execution the window allowed, so the
     // owner's own word did nothing (inferred: the limit counts executions, and none was made).

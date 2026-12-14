@@ -12,7 +12,10 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 
 /// <summary>
 /// Caps how often the stack fires: at most N times (param 0) per time window (param 1, in
-/// half-second pulses). Firings past the cap are dropped until the window rolls over. Two limits on
+/// half-second pulses). Firings past the cap are dropped until the window rolls over. The windows
+/// lie on the room's clock, one after the other, and do not start with the first firing: at 1 per
+/// pulse, clicks 300 ms apart ran, were dropped, ran, ran, were dropped and ran (official client
+/// capture 2026-12-14, stack lab ctx3; two that ran were 314 ms apart). Two limits on
 /// one stack add up: [1,20] and [3,20] let 4 clicks in 10 s run and blocked the 5th, in either
 /// placement order (official client capture 2026-10-24, W4 lab addon.5.R2, 4/4 + 5/5), so the box
 /// is a budget the room spends from.
@@ -22,7 +25,7 @@ public class WiredAddonExecutionLimit(IStuffDataFactory stuffDataFactory, IRoomF
     : FurnitureWiredAddonLogic(stuffDataFactory, ctx),
         IWiredExecutionBudget
 {
-    private long _windowStartMs;
+    private long _window = -1;
     private int _executionsInWindow;
 
     public override int WiredCode => (int)WiredAddonType.EXECUTION_LIMIT;
@@ -55,12 +58,12 @@ public class WiredAddonExecutionLimit(IStuffDataFactory stuffDataFactory, IRoomF
 
     private void RollWindow()
     {
-        var now = NowMs();
+        var window = NowMs() / WiredPulses.ToMs(GetIntParamOrDefault(1, 1));
 
-        if (now - _windowStartMs < WiredPulses.ToMs(GetIntParamOrDefault(1, 1)))
+        if (window == _window)
             return;
 
-        _windowStartMs = now;
+        _window = window;
         _executionsInWindow = 0;
     }
 }

@@ -83,6 +83,9 @@ public class WiredActionSendSignal(IStuffDataFactory stuffDataFactory, IRoomFloo
                     TriggererIds = ctx is WiredContext fired
                         ? [.. fired.Selected.SelectedAvatarIds]
                         : [],
+                    TriggerFurniIds = ctx is WiredContext firedBy
+                        ? [.. firedBy.Selected.SelectedFurniIds]
+                        : [],
                 };
 
                 // The receiving stacks start from this execution's context variable values.

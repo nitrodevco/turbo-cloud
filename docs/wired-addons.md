@@ -105,7 +105,8 @@ the furni the stack moved (901). The last column is how many variable ids the bo
   (`WiredAddonConditionsEval`).
 - **Random Effect (1):** `[skip, pick]`, sliders of 0 to 100 and 1 to 100.
 - **Unseen Effect (2), Cancel Move Animation (6), Execute In Order (17):** no options.
-- **Execution Limit (5):** `[times, pulses]`, sliders of 1 to 100 and 1 to 20.
+- **Execution Limit (5):** `[times, pulses]`, sliders of 1 to 100 and 1 to 20. Its windows lie
+  one after the other on the room's clock ([Wired Stacks at Runtime](wired-stacks.md#add-ons)).
 - **Link Speaker (2003):** two checkboxes, `[0/1, 0/1]`.
 
 ### Movement
@@ -134,7 +135,8 @@ the furni the stack moved (901). The last column is how many variable ids the bo
 
 ### Text
 
-- **Username placeholder (14), Furni name placeholder (19):** `[0]` prints the first name,
+- **Username placeholder (14), Furni name placeholder (19):** `[0]` prints one name, drawn
+  anew each time the stack runs when there are several ([Wired Stacks at Runtime](wired-stacks.md#add-ons)),
   `[1]` all of them. The text is the name, and with `[1]` a tab and the delimiter. The name's
   input takes 32 characters, lower case letters, digits and "_" (it writes a space as "_"); the
   delimiter's takes 5.

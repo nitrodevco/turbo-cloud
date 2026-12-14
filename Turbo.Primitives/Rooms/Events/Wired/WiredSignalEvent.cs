@@ -34,4 +34,13 @@ public sealed record WiredSignalEvent : RoomEvent
     /// </summary>
     [Id(5)]
     public HashSet<RoomObjectId> TriggererIds { get; init; } = [];
+
+    /// <summary>
+    /// The sending stack's triggering furni, which is the receiving stack's too. The antenna is
+    /// not one (official client capture 2026-12-13, stack lab ctx1 s2 and ctx2 t1, t2: after a
+    /// click on a furni sent the signal, a receiver's "triggering furni" was that furni alone;
+    /// after a said word sent it, nothing).
+    /// </summary>
+    [Id(6)]
+    public HashSet<int> TriggerFurniIds { get; init; } = [];
 }
