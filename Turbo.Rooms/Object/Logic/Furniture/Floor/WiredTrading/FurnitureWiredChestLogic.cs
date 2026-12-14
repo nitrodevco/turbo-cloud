@@ -251,23 +251,26 @@ public abstract class FurnitureWiredChestLogic(
     )
     {
         var before = AvailableAmount;
-        var result = await Chest.WithdrawAsync(
-            new WiredChestWithdrawRequest
-            {
-                Chest = Settings,
-                ReceiverId = receiverId,
-                ReceiverName = receiverName,
-                Amount = amount,
-                ItemType = itemType,
-                Order = order,
-                Type = type,
-                DefinitionInfo = definitionInfo,
-                EarningsCategory = earningsCategory,
-            },
-            ct
+        var result = await MoveAsync(
+            () =>
+                Chest.WithdrawAsync(
+                    new WiredChestWithdrawRequest
+                    {
+                        Chest = Settings,
+                        ReceiverId = receiverId,
+                        ReceiverName = receiverName,
+                        Amount = amount,
+                        ItemType = itemType,
+                        Order = order,
+                        Type = type,
+                        DefinitionInfo = definitionInfo,
+                        EarningsCategory = earningsCategory,
+                    },
+                    ct
+                ),
+            "give"
         );
 
-        await ApplySummaryAsync(result.Summary, refresh: true);
         await NotifyOwnerAsync(result, before, deposit: false, type, receiverId, receiverName, ct);
 
         return result;
@@ -287,24 +290,119 @@ public abstract class FurnitureWiredChestLogic(
     )
     {
         var before = AvailableAmount;
-        var result = await Chest.DepositAsync(
-            new WiredChestDepositRequest
-            {
-                Chest = Settings,
-                DepositorId = depositorId,
-                DepositorName = depositorName,
-                ItemIds = itemIds,
-                Capacity = Capacity,
-                Type = type,
-                DefinitionInfo = definitionInfo,
-            },
-            ct
+        var result = await MoveAsync(
+            () =>
+                Chest.DepositAsync(
+                    new WiredChestDepositRequest
+                    {
+                        Chest = Settings,
+                        DepositorId = depositorId,
+                        DepositorName = depositorName,
+                        ItemIds = itemIds,
+                        Capacity = Capacity,
+                        Type = type,
+                        DefinitionInfo = definitionInfo,
+                    },
+                    ct
+                ),
+            "take a payment"
         );
 
-        await ApplySummaryAsync(result.Summary, refresh: true);
         await NotifyOwnerAsync(result, before, deposit: true, type, depositorId, depositorName, ct);
 
         return result;
+    }
+
+    /// <summary>
+    /// Gives a payment this chest just took back to the player who made it, because the rest of
+    /// their transaction failed: the newest <paramref name="amount"/> furni it holds, which are
+    /// the ones the payment put in (nothing else moves a chest while the room carries a
+    /// transaction out), or that many credits to their purse (the credit furni they paid with
+    /// were spent as they went in). The owner is not told: to them nothing happened.
+    /// </summary>
+    public Task<WiredChestMoveResultSnapshot> ReturnPaymentAsync(
+        PlayerId payerId,
+        string payerName,
+        int amount,
+        WiredTransactionType type,
+        string definitionInfo,
+        CancellationToken ct
+    ) =>
+        MoveAsync(
+            () =>
+                Chest.WithdrawAsync(
+                    new WiredChestWithdrawRequest
+                    {
+                        Chest = Settings,
+                        ReceiverId = payerId,
+                        ReceiverName = payerName,
+                        Amount = amount,
+                        ItemType = null,
+                        Order = WiredChestIterationMode.LastInFirstOut,
+                        Type = type,
+                        DefinitionInfo = definitionInfo,
+                    },
+                    ct
+                ),
+            "return a payment"
+        );
+
+    /// <summary>
+    /// Carries a move out and mirrors what the chest holds afterwards, whatever happened. A
+    /// call that throws (a timeout, a database that is down) is a move that failed, not one
+    /// that leaves this room counting what the chest held before: the count is read again, and
+    /// the caller gets a failure it can act on instead of an exception.
+    /// </summary>
+    private async Task<WiredChestMoveResultSnapshot> MoveAsync(
+        Func<Task<WiredChestMoveResultSnapshot>> move,
+        string what
+    )
+    {
+        WiredChestMoveResultSnapshot result;
+
+        try
+        {
+            result = await move();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(
+                ex,
+                "Wired chest {ChestId} in room {RoomId} could not {What}; reading what it holds now",
+                _ctx.ObjectId,
+                _roomGrain.RoomId,
+                what
+            );
+
+            result = WiredChestMoveResultSnapshot.Failed(
+                WiredTransactionFailureType.InternalError,
+                await ReadSummaryAsync()
+            );
+        }
+
+        await ApplySummaryAsync(result.Summary, refresh: true);
+
+        return result;
+    }
+
+    /// <summary>What the chest holds as its grain counts it; the last known count when it cannot say.</summary>
+    private async Task<WiredChestSummarySnapshot> ReadSummaryAsync()
+    {
+        try
+        {
+            return await Chest.GetSummaryAsync(Settings, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(
+                ex,
+                "Wired chest {ChestId} in room {RoomId} could not say what it holds",
+                _ctx.ObjectId,
+                _roomGrain.RoomId
+            );
+
+            return Summary;
+        }
     }
 
     /// <summary>
@@ -328,25 +426,27 @@ public abstract class FurnitureWiredChestLogic(
             return false;
 
         var ownerId = _ctx.RoomObject.OwnerId;
-        var result = await Chest.WithdrawAsync(
-            new WiredChestWithdrawRequest
-            {
-                Chest = Settings,
-                ReceiverId = ownerId,
-                ReceiverName = _ctx.RoomObject.OwnerName,
-                Amount = excess,
-                ItemType = null,
-                Order = WiredChestIterationMode.LastInFirstOut,
-                Type = type,
-                DefinitionInfo = definitionInfo,
-            },
-            ct
+        var result = await MoveAsync(
+            () =>
+                Chest.WithdrawAsync(
+                    new WiredChestWithdrawRequest
+                    {
+                        Chest = Settings,
+                        ReceiverId = ownerId,
+                        ReceiverName = _ctx.RoomObject.OwnerName,
+                        Amount = excess,
+                        ItemType = null,
+                        Order = WiredChestIterationMode.LastInFirstOut,
+                        Type = type,
+                        DefinitionInfo = definitionInfo,
+                    },
+                    ct
+                ),
+            "pass its overflow to its owner"
         );
 
         if (!result.Succeeded)
             return false;
-
-        await ApplySummaryAsync(result.Summary, refresh: true);
 
         if (WiredChestConfig.NotificationsEnabled)
             await _roomGrain._playerNoticeService.SendPersistentAsync(

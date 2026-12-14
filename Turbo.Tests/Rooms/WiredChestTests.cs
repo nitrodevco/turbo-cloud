@@ -322,6 +322,86 @@ public sealed class WiredChestTests : IDisposable
         withdrawal.Summary.Coins.Should().Be(10);
     }
 
+    // The chest's debit is committed before the wallet is asked. A wallet call that threw (a
+    // timeout, its database down) left the grain with the exception: the credits were out of
+    // the chest, nobody had them, and nothing put them back.
+    [Fact]
+    public async Task A_withdrawal_whose_credit_keeps_throwing_puts_the_credits_back()
+    {
+        _db.Insert(Furni(20, GOLD_DEFINITION, ALICE));
+        var chest = await ChestAsync();
+        await chest.DepositAsync(Deposit(WiredChestKind.Coins, 20), Ct);
+
+        _fakes.Handlers["CreditAsync"] = call =>
+            call.Args[2] is string
+                ? Task.FromException<WalletCreditResult>(new TimeoutException("wallet"))
+                : Fakes.NotHandled;
+
+        var withdrawal = await chest.WithdrawAsync(
+            Withdraw(WiredChestKind.Coins, 4, WiredChestIterationMode.FirstInFirstOut),
+            Ct
+        );
+
+        withdrawal.Failure.Should().Be(WiredTransactionFailureType.InternalError);
+        withdrawal.Summary.Coins.Should().Be(10);
+        _fakes.Log.Of("CreditAsync").Should().HaveCount(2, "it is tried once more");
+        (await (await ChestAsync()).GetSummaryAsync(Settings(WiredChestKind.Coins), Ct))
+            .Coins.Should()
+            .Be(10);
+    }
+
+    [Fact]
+    public async Task A_withdrawal_whose_credit_throws_once_is_paid_under_the_same_reference()
+    {
+        _db.Insert(Furni(20, GOLD_DEFINITION, ALICE));
+        var chest = await ChestAsync();
+        await chest.DepositAsync(Deposit(WiredChestKind.Coins, 20), Ct);
+
+        var calls = 0;
+        _fakes.Handlers["CreditAsync"] = call =>
+            call.Args[2] is not string ? Fakes.NotHandled
+            : ++calls == 1 ? Task.FromException<WalletCreditResult>(new TimeoutException("wallet"))
+            : Task.FromResult(WalletCreditResult.Applied);
+
+        var withdrawal = await chest.WithdrawAsync(
+            Withdraw(WiredChestKind.Coins, 4, WiredChestIterationMode.FirstInFirstOut),
+            Ct
+        );
+
+        withdrawal.Failure.Should().BeNull();
+        withdrawal.Summary.Coins.Should().Be(6);
+        _fakes
+            .Log.Of("CreditAsync")
+            .Select(x => x.Args[2])
+            .Should()
+            .Equal(
+                $"wiredchest:{withdrawal.TransactionId}",
+                $"wiredchest:{withdrawal.TransactionId}"
+            );
+    }
+
+    // The rows are committed before the receiver's inventory is told. A tell that threw reached
+    // the room as a move that had not happened, so it went on counting what the chest held before.
+    [Fact]
+    public async Task A_withdrawal_that_cannot_tell_the_inventory_is_still_a_withdrawal()
+    {
+        _db.Insert(Furni(10, CHAIR_DEFINITION, ALICE));
+        var chest = await ChestAsync();
+        await chest.DepositAsync(Deposit(WiredChestKind.Furni, 10), Ct);
+
+        _fakes.Handlers["ReceiveFurnitureAsync"] = _ =>
+            Task.FromException(new TimeoutException("inventory"));
+
+        var result = await chest.WithdrawAsync(
+            Withdraw(WiredChestKind.Furni, 1, WiredChestIterationMode.FirstInFirstOut),
+            Ct
+        );
+
+        result.Failure.Should().BeNull();
+        result.Summary.ItemCount.Should().Be(0);
+        Rows(10).Single().ChestItemEntityId.Should().BeNull();
+    }
+
     private async Task<IWiredChestGrain> ChestAsync(WiredChestConfig? config = null)
     {
         var grain = GrainHarness.Create<WiredChestGrain>(_fakes, _db);

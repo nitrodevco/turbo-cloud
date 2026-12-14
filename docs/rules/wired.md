@@ -21,6 +21,14 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   (`ReleaseFurnitureAsync`, memory only, like a placement); a withdrawal re-owns rows and tells
   the receiver's inventory (`ReceiveFurnitureAsync`). Credits leave through the wallet's
   referenced credit (`wiredchest:<transaction id>`), and a refused credit puts them back.
+- **Once a chest move is committed, nothing after it may throw or be cancelled.** The credit
+  to the receiver is tried once more under the same reference when it throws, and counts as
+  refused when it throws again, so the credits go back (`PayOutAsync`); the tells to the
+  inventory and the viewers are logged when they fail (`TellAfterCommitAsync`); all of them
+  take `CancellationToken.None`. Before, a wallet call that threw left the credits out of the
+  chest with nobody paid. The room reaches the grain only through
+  `FurnitureWiredChestLogic.MoveAsync`, which turns a call that throws into a failed move and
+  reads the count again, so `Summary` never keeps what the chest held before.
 - The calls go one way: the room awaits the chest grain; the chest grain awaits inventories
   and wallets, never a room. The player's trade window is `IWiredTradeGrain` (keyed by player);
   the room only tells it, and it awaits the room, which carries the deposit out
@@ -39,7 +47,12 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   (`WiredContractOffers`, the client's own counting) and, on confirm, has the room take the
   payment into the chests and pay the reward out of them
   (`IRoomGrain.CompleteWiredContractTradeAsync`). The room checks the chests can cover the
-  reward before it takes the payment. Every end, good or bad, is a
+  reward before it takes the payment. The payment goes in chest by chest and the reward comes
+  out node by node, each its own transaction, so a step can still fail after the payment went
+  in: whatever was paid is then given back (`ReturnPaymentAsync`: the newest furni of the
+  chest, or the credits to the purse), and a part of the reward already handed over stays
+  with the player. A new step that can fail after the payment goes inside that same return.
+  Every end, good or bad, is a
   `WiredTransactionCompletedEvent` / `WiredTransactionFailedEvent` for the triggers.
 - Cancel Transaction only marks the trade; it ends after `WiredChestConfig.CancelGraceMs`, so
   an Initiate Transaction on the same stack replaces it without the window closing, which is

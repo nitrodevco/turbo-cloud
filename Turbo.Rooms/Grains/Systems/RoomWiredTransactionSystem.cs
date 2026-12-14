@@ -30,8 +30,9 @@ namespace Turbo.Rooms.Grains.Systems;
 /// outcome, it raises the event the transaction triggers listen to.
 /// <para>
 /// A transaction checks that the chests can cover everything before it moves anything. The room
-/// is not reentrant, so nothing else moves chest contents in between; only a failed write can
-/// leave a transaction half done, and that is logged.
+/// is not reentrant, so nothing else moves chest contents in between. A step can still fail
+/// after the payment went in (an offered furni left the inventory since, a write failed): the
+/// payment is then given back, so a failed transaction never keeps it.
 /// </para>
 /// </summary>
 public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainComponent(roomGrain)
@@ -291,7 +292,16 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
                 : WiredTransactionType.ContractPayment;
         var info = DefinitionInfo(request.SourceId, times);
 
-        foreach (var (chest, items) in new[] { (furniChest, furni), (coinChest, credits) })
+        var taken = new List<(FurnitureWiredChestLogic Chest, int Amount)>();
+        WiredTransactionFailureType? failed = null;
+
+        foreach (
+            var (chest, items, amount) in new[]
+            {
+                (furniChest, furni, furni.Length),
+                (coinChest, credits, creditValue),
+            }
+        )
         {
             if (chest is null || items.IsEmpty)
                 continue;
@@ -306,16 +316,63 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
             );
 
             if (paid.Failure is { } failure)
-                return failure;
+            {
+                failed = failure;
+
+                break;
+            }
 
             paidInto.Add(chest);
+            taken.Add((chest, amount));
         }
 
         // A trade contract has no earnings category (only RewardContract.as:45-47 offers one):
         // credits it gives are paid to the purse (inference, not recorded).
-        return reward is null
-            ? null
-            : await GiveAsync(player, chests, reward, type, info, null, ct);
+        if (failed is null && reward is not null)
+            failed = await GiveAsync(player, chests, reward, type, info, null, ct);
+
+        if (failed is not null)
+            await ReturnPaymentAsync(player, taken, type, info);
+
+        return failed;
+    }
+
+    /// <summary>
+    /// Gives back what a transaction that then failed had already paid into the chests, newest
+    /// payment first. Never cancelled: the payment is committed, and the player is owed it
+    /// whatever became of the request. A part that cannot be returned is logged with what it
+    /// was, for an operator to put right.
+    /// </summary>
+    private async Task ReturnPaymentAsync(
+        IRoomPlayer player,
+        List<(FurnitureWiredChestLogic Chest, int Amount)> taken,
+        WiredTransactionType type,
+        string info
+    )
+    {
+        foreach (var (chest, amount) in Enumerable.Reverse(taken))
+        {
+            var returned = await chest.ReturnPaymentAsync(
+                player.PlayerId,
+                player.Name,
+                amount,
+                type,
+                $"{info} returned",
+                CancellationToken.None
+            );
+
+            if (returned.Failure is { } failure)
+                Logger.LogError(
+                    "Player {PlayerId} is owed {Amount} {Kind} their failed transaction ({Info}) paid into wired chest {ChestId} in room {RoomId}; returning it failed with {Failure}",
+                    player.PlayerId,
+                    amount,
+                    chest.Kind,
+                    info,
+                    chest.Context.ObjectId,
+                    _roomGrain.RoomId,
+                    failure
+                );
+        }
     }
 
     /// <summary>Pays every element of a reward out of the chests that hold it.</summary>

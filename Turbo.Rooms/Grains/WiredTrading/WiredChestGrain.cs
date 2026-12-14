@@ -451,18 +451,27 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
             InsertAtRandom(item.ItemId);
         }
 
-        await _grainFactory
-            .GetInventoryGrain(request.DepositorId)
-            .ReleaseFurnitureAsync([.. items.Select(x => x.ItemId)], ct);
-
-        await SendToViewersAsync(
-            new ItemsChestContentsUpdatedMessageComposer
+        await TellAfterCommitAsync(
+            async () =>
             {
-                ChestId = _state.ChestId,
-                RemovedItemIds = [],
-                AddedItems = [.. added.Select(x => x.ToStorageSnapshot())],
+                await _grainFactory
+                    .GetInventoryGrain(request.DepositorId)
+                    .ReleaseFurnitureAsync(
+                        [.. items.Select(x => x.ItemId)],
+                        CancellationToken.None
+                    );
+
+                await SendToViewersAsync(
+                    new ItemsChestContentsUpdatedMessageComposer
+                    {
+                        ChestId = _state.ChestId,
+                        RemovedItemIds = [],
+                        AddedItems = [.. added.Select(x => x.ToStorageSnapshot())],
+                    },
+                    CancellationToken.None
+                );
             },
-            ct
+            transactionId
         );
 
         return Moved(request.Chest, transactionId, coins: 0, counts);
@@ -560,11 +569,20 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
             _state.Coins = row.Coins;
         }
 
-        await _grainFactory
-            .GetInventoryGrain(request.DepositorId)
-            .ReleaseFurnitureAsync([.. items.Select(x => x.ItemId)], ct);
+        await TellAfterCommitAsync(
+            async () =>
+            {
+                await _grainFactory
+                    .GetInventoryGrain(request.DepositorId)
+                    .ReleaseFurnitureAsync(
+                        [.. items.Select(x => x.ItemId)],
+                        CancellationToken.None
+                    );
 
-        await SendCoinsToViewersAsync(ct);
+                await SendCoinsToViewersAsync(CancellationToken.None);
+            },
+            transactionId
+        );
 
         return Moved(request.Chest, transactionId, coins, NoItems);
     }
@@ -642,24 +660,7 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
         // server leaves the purse as it is and its client says "You can claim your credits in the
         // earnings window" (official client capture 2026-10-24, wired matrix action.45.R3;
         // RewardNotificationView.as:41, WIN63-202610201032); the claim pays the purse.
-        var credited = request.EarningsCategory is { } category
-            ? await _incomeRewards.DepositAsync(
-                request.ReceiverId,
-                (VaultRewardCategoryType)category,
-                VaultRewardType.Credits,
-                amount,
-                CreditReference(transactionId),
-                ct
-            )
-            : await _grainFactory
-                .GetPlayerWalletGrain(request.ReceiverId)
-                .CreditAsync(
-                    CurrencyKind.Credits,
-                    amount,
-                    CreditReference(transactionId),
-                    cause.StartingAt(cause.FirstSeq + 1),
-                    ct
-                ) != WalletCreditResult.Rejected;
+        var credited = await PayOutAsync(request, amount, transactionId, cause);
 
         if (!credited)
         {
@@ -671,7 +672,7 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
                 transactionId
             );
 
-            await RestoreCoinsAsync(transactionId, amount, cause, ct);
+            await RestoreCoinsAsync(transactionId, amount, cause, CancellationToken.None);
 
             return WiredChestMoveResultSnapshot.Failed(
                 WiredTransactionFailureType.InternalError,
@@ -679,7 +680,10 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
             );
         }
 
-        await SendCoinsToViewersAsync(ct);
+        await TellAfterCommitAsync(
+            () => SendCoinsToViewersAsync(CancellationToken.None),
+            transactionId
+        );
 
         return Moved(request.Chest, transactionId, amount, NoItems);
     }
@@ -760,31 +764,37 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
         _state.Items.RemoveAll(x => takenIds.Contains(x.Item.ItemId));
         _state.RandomOrder.RemoveAll(takenIds.Contains);
 
-        await _grainFactory
-            .GetInventoryGrain(request.ReceiverId)
-            .ReceiveFurnitureAsync(
-                [
-                    .. taken.Select(x =>
-                        _furnitureLoader
-                            .CreateFromFurnitureItemSnapshot(
-                                x.Item.GetSnapshot(),
-                                request.ReceiverId,
-                                request.ReceiverName
-                            )
-                            .GetSnapshot()
-                    ),
-                ],
-                ct
-            );
-
-        await SendToViewersAsync(
-            new ItemsChestContentsUpdatedMessageComposer
+        await TellAfterCommitAsync(
+            async () =>
             {
-                ChestId = _state.ChestId,
-                RemovedItemIds = [.. ids],
-                AddedItems = [],
+                await _grainFactory
+                    .GetInventoryGrain(request.ReceiverId)
+                    .ReceiveFurnitureAsync(
+                        [
+                            .. taken.Select(x =>
+                                _furnitureLoader
+                                    .CreateFromFurnitureItemSnapshot(
+                                        x.Item.GetSnapshot(),
+                                        request.ReceiverId,
+                                        request.ReceiverName
+                                    )
+                                    .GetSnapshot()
+                            ),
+                        ],
+                        CancellationToken.None
+                    );
+
+                await SendToViewersAsync(
+                    new ItemsChestContentsUpdatedMessageComposer
+                    {
+                        ChestId = _state.ChestId,
+                        RemovedItemIds = [.. ids],
+                        AddedItems = [],
+                    },
+                    CancellationToken.None
+                );
             },
-            ct
+            transactionId
         );
 
         return Moved(request.Chest, transactionId, coins: 0, counts);
@@ -815,6 +825,103 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
             return ([], WiredTransactionFailureType.Invalid);
 
         return (items, null);
+    }
+
+    /// <summary>
+    /// Pays the receiver the credits a committed withdrawal took out of the chest: into their
+    /// earnings under the request's category, or their purse. False when they were not paid. A
+    /// call that throws is tried once more, which the reference keeps from paying twice; one
+    /// that throws again counts as not paid, so the caller puts the credits back rather than
+    /// leave them in neither place. Never cancelled: the chest's side is already committed.
+    /// </summary>
+    private async Task<bool> PayOutAsync(
+        WiredChestWithdrawRequest request,
+        int amount,
+        long transactionId,
+        MovementCause cause
+    )
+    {
+        try
+        {
+            return await CreditReceiverAsync(request, amount, transactionId, cause);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Paying player {PlayerId} {Amount} credits from wired chest {ChestId} (transaction {TransactionId}) failed; trying once more under the same reference",
+                request.ReceiverId,
+                amount,
+                _state.ChestId,
+                transactionId
+            );
+        }
+
+        try
+        {
+            return await CreditReceiverAsync(request, amount, transactionId, cause);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Paying player {PlayerId} {Amount} credits from wired chest {ChestId} (transaction {TransactionId}) failed twice; treated as refused",
+                request.ReceiverId,
+                amount,
+                _state.ChestId,
+                transactionId
+            );
+
+            return false;
+        }
+    }
+
+    private async Task<bool> CreditReceiverAsync(
+        WiredChestWithdrawRequest request,
+        int amount,
+        long transactionId,
+        MovementCause cause
+    ) =>
+        request.EarningsCategory is { } category
+            ? await _incomeRewards.DepositAsync(
+                request.ReceiverId,
+                (VaultRewardCategoryType)category,
+                VaultRewardType.Credits,
+                amount,
+                CreditReference(transactionId),
+                CancellationToken.None
+            )
+            : await _grainFactory
+                .GetPlayerWalletGrain(request.ReceiverId)
+                .CreditAsync(
+                    CurrencyKind.Credits,
+                    amount,
+                    CreditReference(transactionId),
+                    cause.StartingAt(cause.FirstSeq + 1),
+                    CancellationToken.None
+                ) != WalletCreditResult.Rejected;
+
+    /// <summary>
+    /// Tells the inventory and the players looking inside about a move that is already
+    /// committed. A failure here is logged and goes no further: the rows are right, and an
+    /// exception would reach the room as a move that did not happen, leaving its count of the
+    /// chest wrong.
+    /// </summary>
+    private async Task TellAfterCommitAsync(Func<Task> tell, long transactionId)
+    {
+        try
+        {
+            await tell();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Wired chest {ChestId} committed transaction {TransactionId} but could not tell the inventory or its viewers",
+                _state.ChestId,
+                transactionId
+            );
+        }
     }
 
     /// <summary>

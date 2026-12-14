@@ -531,6 +531,135 @@ public class WiredContractTests
             .Equal(((PlayerId)OWNER, "wired_chests.earnings"));
     }
 
+    // The payment goes in chest by chest, each its own transaction. When the second half was
+    // refused (an offered credit furni had left the inventory since), the furni already paid
+    // stayed in the owner's chest and the player was told the trade had failed.
+    [Fact]
+    public async Task A_payment_whose_second_half_fails_gives_the_first_half_back()
+    {
+        var (room, _) = CreateRoomWithContract();
+        await AddChestAsync(room, FURNI_CHEST, coins: false);
+        await AddChestAsync(room, COIN_CHEST, coins: true);
+        EnterPlayer(room);
+
+        var deposits = 0;
+        room.Fakes.Handlers[nameof(IWiredChestGrain.DepositAsync)] = _ =>
+            Task.FromResult(
+                ++deposits == 1
+                    ? Moved(ChestHolding(1))
+                    : WiredChestMoveResultSnapshot.Failed(
+                        WiredTransactionFailureType.Invalid,
+                        ChestHolding(0)
+                    )
+            );
+        room.Fakes.Handlers[nameof(IWiredChestGrain.WithdrawAsync)] = _ =>
+            Task.FromResult(Moved(ChestHolding(0)));
+        var heard = new HeardEvents();
+        room.Module<RoomEventModule>().Register(heard);
+
+        var failure = await room.Room.WiredTransactionSystem.CompleteTradeAsync(
+            ActionContext.CreateForPlayer(PLAYER, 1),
+            Request([Rule(Furni(Chair, 1), Coins(10))], TradeRequirementRulesType.Single, 1) with
+            {
+                ChestIds = [FURNI_CHEST, COIN_CHEST],
+            },
+            [Item(99, CHAIR_SPRITE), Item(98, 0, "CF_10_goldbar")],
+            times: 1,
+            Ct
+        );
+
+        failure.Should().Be(WiredTransactionFailureType.Invalid);
+        var returned = (WiredChestWithdrawRequest)
+            room.Fakes.Log.Of(nameof(IWiredChestGrain.WithdrawAsync)).Single().Args[0]!;
+        returned.ReceiverId.Should().Be((PlayerId)PLAYER);
+        returned.Amount.Should().Be(1);
+        returned.Order.Should().Be(WiredChestIterationMode.LastInFirstOut);
+        heard.Events.OfType<WiredTransactionFailedEvent>().Should().ContainSingle();
+        heard.Events.OfType<WiredTransactionCompletedEvent>().Should().BeEmpty();
+    }
+
+    // A chest call that threw left the room with the exception: no Transaction Failed for the
+    // triggers, and a count of the chest from before the move.
+    [Fact]
+    public async Task A_payment_the_chest_throws_on_fails_the_transaction_and_recounts_the_chest()
+    {
+        var (room, _) = CreateRoomWithContract();
+        var chest = await AddChestAsync(room, FURNI_CHEST, coins: false);
+        EnterPlayer(room);
+
+        room.Fakes.Handlers[nameof(IWiredChestGrain.DepositAsync)] = _ =>
+            Task.FromException<WiredChestMoveResultSnapshot>(new TimeoutException("chest"));
+        room.Fakes.Handlers[nameof(IWiredChestGrain.GetSummaryAsync)] = _ =>
+            Task.FromResult(ChestHolding(3));
+        var heard = new HeardEvents();
+        room.Module<RoomEventModule>().Register(heard);
+
+        var failure = await room.Room.WiredTransactionSystem.CompleteTradeAsync(
+            ActionContext.CreateForPlayer(PLAYER, 1),
+            Request([Rule(Furni(Chair, 1))], TradeRequirementRulesType.Single, 1) with
+            {
+                ChestIds = [FURNI_CHEST],
+            },
+            [Item(99, CHAIR_SPRITE)],
+            times: 1,
+            Ct
+        );
+
+        failure.Should().Be(WiredTransactionFailureType.InternalError);
+        chest.Summary.ItemCount.Should().Be(3);
+        room.Fakes.Log.Of(nameof(IWiredChestGrain.WithdrawAsync)).Should().BeEmpty();
+        heard.Events.OfType<WiredTransactionFailedEvent>().Should().ContainSingle();
+    }
+
+    private const int FURNI_CHEST = 100;
+    private const int COIN_CHEST = 101;
+
+    private static async Task<FurnitureWiredChestLogic> AddChestAsync(
+        RoomHarness room,
+        int id,
+        bool coins
+    )
+    {
+        var item = room.CreateFloorItem(
+            id,
+            coins ? 4 : 3,
+            3,
+            Altitude.Zero,
+            name: coins ? "wf_storage_coins1" : "wf_storage_furni1",
+            logic: coins ? "wired_chest_coins" : "wired_chest_furni",
+            createLogic: (stuffDataFactory, ctx) =>
+                coins
+                    ? new FurnitureWiredCoinsChestLogic(stuffDataFactory, ctx)
+                    : new FurnitureWiredFurniChestLogic(stuffDataFactory, ctx)
+        );
+        room.AddToRoom(item);
+        var chest = (FurnitureWiredChestLogic)item.Logic;
+        await chest.SetMapDataAsync(
+            new Dictionary<string, string>
+            {
+                [WiredChestData.IS_WIRED_ENABLED] = WiredChestData.TRUE,
+                [WiredChestData.LOCKED] = WiredChestData.FALSE,
+                [WiredChestData.CAPACITY] = "1000",
+            },
+            refresh: false
+        );
+        typeof(FurnitureWiredChestLogic)
+            .GetProperty(nameof(FurnitureWiredChestLogic.Summary))!
+            .SetValue(chest, ChestHolding(0));
+
+        return chest;
+    }
+
+    private static void EnterPlayer(RoomHarness room)
+    {
+        var player = room.Fakes.Create<Turbo.Primitives.Rooms.Object.Avatars.IRoomPlayer>(PLAYER);
+        room.Fakes.Handlers["get_PlayerId"] = call =>
+            call.Key is PLAYER ? (PlayerId)PLAYER : Fakes.NotHandled;
+        room.Fakes.Handlers["get_Name"] = call => call.Key is PLAYER ? "player" : Fakes.NotHandled;
+        room.State.AvatarsByPlayerId[PLAYER] = PLAYER;
+        room.State.AvatarsByObjectId[PLAYER] = player;
+    }
+
     private static WiredChestSummarySnapshot ChestHolding(int items) =>
         WiredChestSummarySnapshot.Empty with
         {
