@@ -10,7 +10,8 @@ public static class ApiDocsCommandLine
 
     public const string USAGE =
         "Usage: Turbo.Main api-docs --out <file>\n"
-        + "  --out <file>  write the public API's OpenAPI document there, from the routes as they are mapped";
+        + "  --out <file>  write the public API's OpenAPI document there, from the routes as they are mapped,\n"
+        + "                and the page of it beside it (<file>'s name, ending .html)";
 
     public static bool IsApiDocsCommand(string[] args) =>
         args.Length > 0 && string.Equals(args[0], COMMAND, StringComparison.OrdinalIgnoreCase);

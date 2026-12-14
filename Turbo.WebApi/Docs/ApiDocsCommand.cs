@@ -12,14 +12,18 @@ namespace Turbo.WebApi.Docs;
 /// <c>Turbo.Main api-docs</c>: writes the hotel's API document from the documented route sets
 /// the host registered, mapped as the web host maps them but never listened on, and built over
 /// stand-ins (<see cref="DescribeOnlyServices"/>) rather than the hotel: it needs no database
-/// and starts nothing. The server's build runs it, so the file beside the server always
-/// describes that build's routes.
+/// and starts nothing. Beside the document it writes the page a person reads
+/// (<see cref="ApiDocumentPage"/>). The server's build runs it, so the files beside the server
+/// always describe that build's routes.
 /// </summary>
 public static class ApiDocsCommand
 {
     private const string TITLE = "Turbo public API";
 
-    /// <summary>Writes the document to <paramref name="outPath"/>, replacing what is there only when it differs.</summary>
+    /// <summary>
+    /// Writes the document to <paramref name="outPath"/> and its page beside it
+    /// (<see cref="ApiDocumentPage.FileOf"/>), replacing what is there only when it differs.
+    /// </summary>
     public static async Task WriteAsync(
         IServiceCollection registered,
         string version,
@@ -40,24 +44,29 @@ public static class ApiDocsCommand
                 ),
         ];
         var endpoints = await WebApiRouteTable.OfDocumentedAsync(routes).ConfigureAwait(false);
-        var json = JsonSerializer.Serialize(
-            ApiDocument.Build(endpoints, TITLE, version),
-            ApiDocument.FILE_JSON
-        );
+        var document = ApiDocument.Build(endpoints, TITLE, version);
         var file = Path.GetFullPath(outPath);
 
-        // Left alone when nothing changed, so a build that changed no route rewrites no file.
+        await WriteChangedAsync(file, JsonSerializer.Serialize(document, ApiDocument.FILE_JSON), ct)
+            .ConfigureAwait(false);
+        await WriteChangedAsync(ApiDocumentPage.FileOf(file), ApiDocumentPage.Render(document), ct)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>Left alone when nothing changed, so a build that changed no route rewrites no file.</summary>
+    private static async Task WriteChangedAsync(string file, string text, CancellationToken ct)
+    {
         if (
             File.Exists(file)
             && string.Equals(
                 await File.ReadAllTextAsync(file, ct).ConfigureAwait(false),
-                json,
+                text,
                 StringComparison.Ordinal
             )
         )
             return;
 
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        await File.WriteAllTextAsync(file, json, ct).ConfigureAwait(false);
+        await File.WriteAllTextAsync(file, text, ct).ConfigureAwait(false);
     }
 }

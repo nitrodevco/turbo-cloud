@@ -22,7 +22,8 @@ namespace Turbo.Tests.WebApi;
 /// The public API's document (<c>Turbo.Main api-docs</c>, served at <c>/api/public/api-docs</c>):
 /// written from the routes without a hotel behind them, it lists every Habbo-compatible and
 /// wired route and nothing of the panel's, the site's own or a plugin's, and the address answers
-/// the file the build wrote, or 404 where there is none.
+/// the file the build wrote, or 404 where there is none. Beside it is the page of the same
+/// routes, which the address answers a browser.
 /// </summary>
 public sealed class ApiDocumentTests : IDisposable
 {
@@ -53,6 +54,8 @@ public sealed class ApiDocumentTests : IDisposable
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private string File => Path.Combine(_folder, "api-docs.json");
+
+    private string Page => Path.Combine(_folder, "api-docs.html");
 
     public void Dispose()
     {
@@ -169,9 +172,65 @@ public sealed class ApiDocumentTests : IDisposable
         var written = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
         System.IO.File.SetLastWriteTimeUtc(File, written);
+        System.IO.File.SetLastWriteTimeUtc(Page, written);
         await WriteAsync();
 
         System.IO.File.GetLastWriteTimeUtc(File).Should().Be(written);
+        System.IO.File.GetLastWriteTimeUtc(Page).Should().Be(written);
+    }
+
+    [Fact]
+    public async Task ThePage_ShowsEveryRouteOfTheDocument_WithItsParametersItsAnswerAndItsKey()
+    {
+        var document = await WriteAsync();
+        var page = await System.IO.File.ReadAllTextAsync(Page, Ct);
+
+        page.Should().StartWith("<!doctype html>").And.Contain("<h1>Turbo public API</h1>");
+        page.Should().Contain("Version 1.2.3");
+
+        foreach (var (address, methods) in document["paths"]!.AsObject())
+        foreach (var (method, _) in methods!.AsObject())
+            page.Should()
+                .Contain(
+                    $"<span class=\"method {method}\">{method.ToUpperInvariant()}</span>"
+                        + $"<span class=\"address\">{address}</span>"
+                );
+
+        // A route's answer links to its fields, a list's fields are named through the list, and
+        // a type written once inside another (the marketplace's wall items) is followed.
+        page.Should().Contain("list of <a href=\"#answer-publicapibadge\">PublicApiBadge</a>");
+        page.Should().Contain("<article id=\"answer-publicapibadge\">");
+        page.Should().Contain("<code>selectedBadges[].code</code></td><td>text</td>");
+        page.Should().Contain("<code>wallItemData[].item</code>");
+        page.Should().Contain("<code>name</code></td><td>query</td><td>text</td>");
+        page.Should().Contain("<a href=\"#keys\"><code>X-Wired-Write-Key</code></a>");
+        page.Should().NotContain("<script");
+    }
+
+    [Fact]
+    public void ThePage_WritesWhatARouteSaysOfItselfAsText_NeverAsMarkup()
+    {
+        var route = new JsonObject
+        {
+            ["tags"] = new JsonArray("<b>Tag</b>"),
+            ["summary"] = "Answers <script>alert(1)</script> & more.",
+            ["responses"] = new JsonObject { ["200"] = new JsonObject() },
+        };
+        var document = new JsonObject
+        {
+            ["openapi"] = "3.1.0",
+            ["info"] = new JsonObject { ["title"] = "A <i>title</i>", ["version"] = "1" },
+            ["tags"] = new JsonArray(new JsonObject { ["name"] = "<b>Tag</b>" }),
+            ["paths"] = new JsonObject
+            {
+                ["/api/public/\"x\""] = new JsonObject { ["get"] = route },
+            },
+        };
+
+        var page = ApiDocumentPage.Render(document);
+
+        page.Should().NotContain("<script>").And.NotContain("<b>").And.NotContain("<i>");
+        page.Should().Contain("Answers &lt;script&gt;alert(1)&lt;/script&gt; &amp; more.");
     }
 
     [Fact]
@@ -217,6 +276,32 @@ public sealed class ApiDocumentTests : IDisposable
                 .Should()
                 .BeTrue();
             document["paths"]!.AsObject().Should().ContainKey("/api/public/api-docs");
+            served.Headers.Vary.Should().Contain("Accept");
+
+            // A browser names text/html among what it takes, and is answered the page.
+            using var browser = new HttpRequestMessage(HttpMethod.Get, "/api/public/api-docs");
+
+            browser.Headers.Add("Accept", "text/html,application/xhtml+xml,*/*;q=0.8");
+
+            using var page = await http.SendAsync(browser, Ct);
+
+            page.StatusCode.Should().Be(HttpStatusCode.OK);
+            page.Content.Headers.ContentType!.MediaType.Should().Be("text/html");
+            (await page.Content.ReadAsStringAsync(Ct))
+                .Should()
+                .Be(await System.IO.File.ReadAllTextAsync(Page, Ct));
+
+            // A hotel that wrote its own document and no page: the browser gets the document.
+            System.IO.File.Delete(Page);
+
+            using var again = new HttpRequestMessage(HttpMethod.Get, "/api/public/api-docs");
+
+            again.Headers.Add("Accept", "text/html");
+
+            using var pageless = await http.SendAsync(again, Ct);
+
+            pageless.StatusCode.Should().Be(HttpStatusCode.OK);
+            pageless.Content.Headers.ContentType!.MediaType.Should().Be("application/json");
         }
         finally
         {
