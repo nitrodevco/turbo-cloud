@@ -29,6 +29,8 @@ public abstract class FurnitureWiredNamePlaceholderLogic(
 
     public override List<IWiredParamRule> GetIntParamRules() => [new WiredBoolParamRule(false)];
 
+    protected override IReadOnlyList<WiredTextField> GetTextFields() => PlaceholderTextFields;
+
     /// <summary>
     /// The name, and the delimiter with "show all", are refused as Habbo refuses them
     /// (<see cref="WiredNameRules.PlaceholderError"/>), and so is a name another placeholder of

@@ -10,7 +10,8 @@
 What each wired condition's editor offers, what it sends when it is saved, and the box that
 answers it here, the "not" boxes included. The wire shape of a box's editor is held by a test;
 this page says what the options mean. The triggers and the effects have pages of their own,
-[Wired Triggers](wired-triggers.md) and [Wired Effects](wired-effects.md).
+[Wired Triggers](wired-triggers.md), [Wired Effects](wired-effects.md) and
+[Wired Add-ons](wired-addons.md).
 
 ## How this was checked
 

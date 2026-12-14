@@ -51,6 +51,10 @@ public class WiredAddonVariableLeaderboard(
 
     protected override bool HasPositionalVariableIds => true;
 
+    // Every text of the board joined by tabs; a longer one is refused before it gets here.
+    protected override int GetStringParamMaxLength() =>
+        VariableLeaderboardConfig.MAX_STRING_PARAM_UTF8_LENGTH;
+
     /// <summary>The saved settings, or null while the box is unpublished (or its data is bad).</summary>
     public VariableLeaderboardConfig? Config
     {

@@ -38,6 +38,10 @@ public class WiredAddonVariableCapturer(
 
     public override int GetMaxVariableIds() => 1;
 
+    // The name alone: the capturer's editor has no delimiter (habbo-js
+    // addons/ObfDefaultAddonType_M29.js readStringParamFromForm).
+    protected override int GetStringParamMaxLength() => WiredNameRules.MAX_LENGTH;
+
     /// <summary>The token the keyword of the stack's "says" trigger holds for the captured word.</summary>
     public string CaptureToken => WiredPlaceholderText.Token(SIGIL, GetStringParam());
 

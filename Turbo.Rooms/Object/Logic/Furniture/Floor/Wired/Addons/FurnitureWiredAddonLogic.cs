@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -6,6 +7,7 @@ using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Wired;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables;
+using Turbo.Rooms.Wired;
 
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 
@@ -15,6 +17,24 @@ public abstract class FurnitureWiredAddonLogic(
 ) : FurnitureWiredLogic(stuffDataFactory, ctx), IWiredAddon
 {
     public override WiredType WiredType => WiredType.Addon;
+
+    /// <summary>
+    /// An add-on keeps no text unless its editor has an input for one: the editor of a box
+    /// without one writes an empty text (habbo-js
+    /// <c>wired_setup/DefaultElement.readStringParamFromForm</c>), so whatever came in its place
+    /// did not come from the editor. The add-ons with an input override this with its limit, or
+    /// list their inputs in <see cref="FurnitureWiredLogic.GetTextFields"/>.
+    /// </summary>
+    protected override int GetStringParamMaxLength() => 0;
+
+    /// <summary>
+    /// The text of a placeholder add-on that can print several names or values: the name, and
+    /// with "show all" a tab and the delimiter, <c>TextInputParam("", 5, ...)</c> (habbo-js
+    /// <c>uibuilder/presets/sections/applications/PlaceholderTypeSection.js</c>). The name is
+    /// held to what Habbo's server refuses past (<see cref="WiredNameRules.MAX_LENGTH"/>).
+    /// </summary>
+    protected static IReadOnlyList<WiredTextField> PlaceholderTextFields { get; } =
+    [new WiredTextField(WiredNameRules.MAX_LENGTH), new WiredTextField(5)];
 
     /// <summary>
     /// The variable box sharing this tile, if any. Addons that extend a variable (sub-variables,

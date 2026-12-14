@@ -6,6 +6,7 @@ using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Primitives.Rooms.Wired.Variable;
+using Turbo.Rooms.Wired;
 
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 
@@ -22,12 +23,15 @@ public class WiredAddonVariableTextConnector(
     IRoomFloorItemContext ctx
 ) : FurnitureWiredAddonLogic(stuffDataFactory, ctx)
 {
-    // The editor's text area takes 1000 characters (VariableTextConnectorAddon.buildInputs).
+    // The editor's text area takes 1000 characters on 30 lines, TextAreaParam(100, -1, 30, -1,
+    // 1e3) (habbo-js addons/ObfDefaultAddonType_D1f.js buildInputs).
     private const int TEXT_MAX_LENGTH = 1000;
+    private const int TEXT_MAX_LINES = 30;
 
     public override int WiredCode => (int)WiredAddonType.VARIABLE_TEXT_CONVERTER;
 
-    protected override int GetStringParamMaxLength() => TEXT_MAX_LENGTH;
+    protected override IReadOnlyList<WiredTextField> GetTextFields() =>
+        [new WiredTextField(TEXT_MAX_LENGTH, TEXT_MAX_LINES)];
 
     /// <summary>The text of the box's "_=" line, or null when it has none.</summary>
     public string? GetFallback()

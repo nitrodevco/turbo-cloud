@@ -46,6 +46,11 @@ public class WiredAddonGlobalPlaceholder(
 
     public override int WiredCode => (int)WiredAddonType.GLOBAL_PLACEHOLDER;
 
+    // The name, a tab and the value (habbo-js addons/GlobalPlaceholderAddon.js
+    // readStringParamFromForm), each cut to its own input.
+    protected override IReadOnlyList<WiredTextField> GetTextFields() =>
+        [new WiredTextField(NAME_MAX_LENGTH), new WiredTextField(VALUE_MAX_LENGTH)];
+
     public override List<IWiredParamRule> GetIntParamRules() =>
         [
             new WiredRangeParamRule(TYPE_FROM_VALUE, TYPE_FROM_ANOTHER_ROOM, TYPE_FROM_VALUE),

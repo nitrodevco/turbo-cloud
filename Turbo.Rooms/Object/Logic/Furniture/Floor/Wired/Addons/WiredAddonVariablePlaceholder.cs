@@ -38,6 +38,8 @@ public class WiredAddonVariablePlaceholder(
 
     public override int GetMaxVariableIds() => 1;
 
+    protected override IReadOnlyList<WiredTextField> GetTextFields() => PlaceholderTextFields;
+
     public override List<IWiredParamRule> GetIntParamRules() =>
         [
             new WiredBoolParamRule(false),

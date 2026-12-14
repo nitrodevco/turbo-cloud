@@ -104,6 +104,35 @@ public sealed class WiredVariableFilterSortTests
         ctx.SelectorPool.SelectedFurniIds.Should().Equal(kept);
     }
 
+    /// <summary>
+    /// The editor writes the sort variable and the amount's variable by position, and both may be
+    /// the same one (habbo-js <c>addons/ObfDefaultAddonType_L1H.js</c>
+    /// <c>readVariableIdsFromForm</c>). Ours kept one of the two, so the amount had no variable.
+    /// </summary>
+    [Fact]
+    public async Task The_filter_keeps_one_variable_picked_for_both_the_sort_and_the_amount()
+    {
+        var uq = (await UserVariableAsync(new() { [5] = 5 })).GetVarSnapshot().VariableId;
+        var filter = _room.AddBox<WiredAddonFilterUsersByVariable>(
+            11,
+            0,
+            0,
+            "wf_xtra_filter_users_by_var"
+        );
+
+        (
+            await _room.SaveAsync<UpdateAddonMessage>(
+                11,
+                intParams: [1, 0, 1, (int)WiredVariableTargetType.User],
+                variableIds: [uq.ToString(), uq.ToString()]
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        filter.GetSnapshot().VariableIds.Should().Equal(uq, uq);
+    }
+
     // addon.13.R1 (two accounts): the user filter keeps the users the variable ranks first in the
     // SELECTION's order, and drops a user without the variable whatever the amount (official
     // client capture 2026-10-24T16-05-07 / 16-05-46: "uq" Hutch. 9, results! 5, bot none; amount 2

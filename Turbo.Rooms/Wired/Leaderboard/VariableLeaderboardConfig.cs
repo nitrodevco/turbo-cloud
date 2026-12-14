@@ -52,7 +52,7 @@ public sealed record VariableLeaderboardConfig
     // Storage limits the client checks before it sends (validateStorageLengths).
     private const int MAX_INT_PARAMS_STORAGE_LENGTH = 400;
     private const int MAX_VARIABLE_IDS_STORAGE_LENGTH = 240;
-    private const int MAX_STRING_PARAM_UTF8_LENGTH = 1000;
+    internal const int MAX_STRING_PARAM_UTF8_LENGTH = 1000;
 
     /// <summary>Rows per page by page size option (<c>VariableLeaderboardDescriptorData</c>).</summary>
     public static readonly ImmutableArray<int> PageSizes = [10, 15, 20];

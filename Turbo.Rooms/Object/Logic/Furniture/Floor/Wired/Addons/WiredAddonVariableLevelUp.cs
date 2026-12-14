@@ -51,6 +51,10 @@ public class WiredAddonVariableLevelUp(
     private const int MIN_LEVELS = 2;
     private const int MAX_LEVELS = 100000;
 
+    // The manual level table's text area takes 1000 characters, TextAreaParam(60, -1, -1, 30,
+    // 1e3) (habbo-js addons/ObfDefaultAddonType_3p.js buildInputs).
+    protected override int GetStringParamMaxLength() => 1000;
+
     private static readonly string[] SUB_NAMES =
     [
         "current_level",

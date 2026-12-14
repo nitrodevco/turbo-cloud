@@ -45,6 +45,11 @@ public abstract class WiredAddonVariableFilter(
 
     public override int GetMaxVariableIds() => 2;
 
+    // The sort variable and the amount's variable by position: the editor may write the same
+    // variable in both (habbo-js addons/ObfDefaultAddonType_L1H.js readVariableIdsFromForm), and
+    // a list without repeats dropped the second, so the amount fell back to 1.
+    protected override bool HasPositionalVariableIds => true;
+
     public override List<IWiredParamRule> GetIntParamRules() =>
         [
             // A fresh box keeps 10 on the official server (furni and users: defaults [10,0,0,1],

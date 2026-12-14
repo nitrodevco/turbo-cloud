@@ -27,6 +27,10 @@ public class WiredAddonAchievementEnabler(
 
     public override RoomControllerType MinimumControllerLevelToSave => RoomControllerType.Moderator;
 
+    // The achievements' text area, TextAreaParam(60, -1, -1, 100, 2e3) (habbo-js
+    // addons/ObfDefaultAddonType_Iy.js buildInputs).
+    protected override int GetStringParamMaxLength() => 2000;
+
     /// <summary>The names of the text area's lines, trimmed, without blanks or repeats.</summary>
     public ImmutableArray<string> EnabledAchievements =>
         [
