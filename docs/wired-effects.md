@@ -200,15 +200,19 @@ Every bot box has "Bot Name:", 32 characters, and its first user slot picks the 
 | 63 | 0 | "Message source" | 0 from the trigger, 1 custom |
 
 Give Variable (39) writes the target (furni, user or context, never global), the initial value
-as a 64-bit number (a high word of 0 or -1, then the value), "Override existing variable", then
-the value's source: 0 the number, 1 a variable, its holder (furni, user, global or context) and
-"Use the same furni or user as the target variable". Change Variable (41) writes the target
-(any of the four), the operation (0 to 6, 40, 41, 50, 60, 100 to 105, 110 to 122), then the
-operand the same
-way. Remove Variable (40) writes the target only (furni, user or context). Their pickers offer
-only a variable that can be created and deleted (39, 40) or written (41). Write to logs takes a
-line of 400 characters; Send Link Message a text area of 1000 characters with the placeholders,
-refused past 1000 UTF-8 bytes.
+as a 64-bit number in two ints (a high word of 0 or -1, then the value), "Override existing
+variable", then the value's source: 0 the number, 1 a variable, its holder (furni, user, global
+or context) and "Use the same furni or user as the target variable". Change Variable (41)
+writes the target (any of the four), the operation (0 to 6, 40, 41, 50, 60, 100 to 105, 110 to
+122), then the operand the same way. Remove Variable (40) writes the target only (furni, user or
+context). Their pickers offer only a variable that can be created and deleted (39, 40) or
+written (41). A two-int number is read whole, high word and all, as Habbo reads it. A value is
+64-bit and wraps past its ends (2^62 × 4 is 0), and the client is shown it held within 32 bits
+(`WiredVariableValue.ToClient`). A variable made without a value holds -1 once given, whatever
+the box gave it.
+
+Write to logs takes a line of 400 characters; Send Link Message a text area of 1000 characters
+with the placeholders, refused past 1000 UTF-8 bytes.
 Send Link Dataframe has 0 to 12 rows, each a 40-character key, a mode (0 number, 1 variable, 2
 variable text, 3 custom message), the value and its holder, written as 37 ints and a JSON text
 (`WiredActionSendDataframe`).
@@ -275,20 +279,14 @@ A box here does what Habbo's does and nothing more, with no option of our own
 - Remove Variable accepted a global target, which its editor does not offer, and could empty
   a room variable; it is now refused. Change Variable wrote a number into a variable made
   without a value; it now changes only a variable whose value can be written, as Habbo's does.
-
-Still different, as the lab sessions recorded Habbo (`WiredOfficialLabReplayTests` counts them
-among its known differences):
-
-- A number written as two ints, Change Variable's operand and Give Variable's initial value, is
-  read whole on Habbo, as one 64-bit number; here only the second int is read
-  (`GetLongParam`). The editor writes the first int as the sign of the second, which reads the
-  same both ways, so only a save made outside the editor differs: wlab8/0's Set with 2147483647
-  and -1 held 2^63 − 1 on Habbo and holds -1 here. Past that, the two agree: Habbo's arithmetic
-  wraps at 64 bits as ours does (2^62 × 4 gave 0, 10^30 gave 5076944270305263616), and the
-  client is shown the value held within 32 bits (`WiredVariableValue.ToClient`).
-- Give Variable on a variable made without a value: on Habbo the variable reads -1 afterwards,
-  as a flag does (wlab6/1, wlab6/4); here it reads the initial value the box gave, 1 and 0 in
-  those sessions.
+- A number written as two ints (Change Variable's operand, Give Variable's initial value, the
+  variable conditions' and variable fx's numbers) was read from its second int alone; it is now
+  read whole, as Habbo reads it. The editor writes the first int as the second's sign, so a box
+  saved in the editor holds what it did; a save made outside it did not: wlab8/0's Set with
+  2147483647 and -1 held 2^63 − 1 on Habbo and -1 here.
+- Give Variable gave a variable made without a value the number in the box, and the Web API
+  gave it 1; such a variable now holds -1, as on Habbo, where it read -1 after Give Variable
+  gave it 1 and 0 (wlab6/1, wlab6/4).
 
 Not known, because the editor never sends it and no box was saved on Habbo:
 

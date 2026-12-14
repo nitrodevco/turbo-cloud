@@ -99,7 +99,8 @@ public abstract class FurnitureWiredVariableFxLogic(
     /// A range whose maximum is not above its minimum is saved with the maximum one above the
     /// minimum, without an error: Habbo stored min 50 / max 10 as 50 / 51 and min 150 / max 10 as
     /// 150 / 151 (official client capture 2026-10-14, NOTES-iv-save-errors). Each end is a long
-    /// sent as two ints, the sign word then the value (params 10-11 and 12-13).
+    /// sent as two ints, the high word then the low (params 10-11 and 12-13), and compared whole,
+    /// as <see cref="FurnitureWiredLogic.GetLongParam"/> reads it.
     /// </summary>
     public override Task<bool> ApplyWiredUpdateAsync(
         ActionContext ctx,
@@ -107,16 +108,24 @@ public abstract class FurnitureWiredVariableFxLogic(
         CancellationToken ct
     )
     {
-        if (
-            UsesValueRange
-            && update.IntParams.Count > PARAM_DEFAULT_MAX + 1
-            && update.IntParams[PARAM_DEFAULT_MAX + 1] <= update.IntParams[PARAM_DEFAULT_MIN + 1]
-        )
+        if (UsesValueRange && update.IntParams.Count > PARAM_DEFAULT_MAX + 1)
         {
-            List<int> intParams = [.. update.IntParams];
-            intParams[PARAM_DEFAULT_MAX] = intParams[PARAM_DEFAULT_MIN];
-            intParams[PARAM_DEFAULT_MAX + 1] = intParams[PARAM_DEFAULT_MIN + 1] + 1;
-            update = update with { IntParams = intParams };
+            var min = ToLong(
+                update.IntParams[PARAM_DEFAULT_MIN],
+                update.IntParams[PARAM_DEFAULT_MIN + 1]
+            );
+
+            if (
+                ToLong(update.IntParams[PARAM_DEFAULT_MAX], update.IntParams[PARAM_DEFAULT_MAX + 1])
+                <= min
+            )
+            {
+                var max = unchecked(min + 1);
+                List<int> intParams = [.. update.IntParams];
+                intParams[PARAM_DEFAULT_MAX] = (int)(max >> 32);
+                intParams[PARAM_DEFAULT_MAX + 1] = unchecked((int)max);
+                update = update with { IntParams = intParams };
+            }
         }
 
         return base.ApplyWiredUpdateAsync(ctx, update, ct);

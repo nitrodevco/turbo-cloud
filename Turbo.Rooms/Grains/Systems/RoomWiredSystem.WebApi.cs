@@ -566,25 +566,23 @@ public sealed partial class RoomWiredSystem
         if (WebApiWriteRefusal(variable, entity, give) is { } refusal)
             return refusal;
 
-        // A variable without a value is only held or not; the number sent is not kept.
-        var written = WebApiFlags(variable).Has(WiredVariableFlags.HasValue)
-            ? value
-            : WiredVariableValue.Default;
+        // A variable without a value is only held or not: the variable keeps -1, not the number
+        // sent (FurnitureWiredVariableLogic.Given).
         var ctx = new WiredExecutionContext(_roomGrain) { CancellationToken = ct };
 
         if (!entity.IsHere)
-            return await variable.WriteAbsentPlayerValueAsync(entity.ApiId, written, give, ctx)
+            return await variable.WriteAbsentPlayerValueAsync(entity.ApiId, value, give, ctx)
                 ? null
                 : WiredWebApiErrors.OPERATION_NOT_ALLOWED;
 
         var key = entity.KeyFor(variable);
 
         if (give)
-            return await variable.GiveValueAsync(key, written, replace: true)
+            return await variable.GiveValueAsync(key, value, replace: true)
                 ? null
                 : WiredWebApiErrors.OPERATION_NOT_ALLOWED;
 
-        if (!await variable.SetValueAsync(ctx, key, written))
+        if (!await variable.SetValueAsync(ctx, key, value))
             return WiredWebApiErrors.OPERATION_NOT_ALLOWED;
 
         FlushWiredContext(ctx);

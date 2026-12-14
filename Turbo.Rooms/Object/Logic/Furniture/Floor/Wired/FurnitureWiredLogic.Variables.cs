@@ -44,11 +44,19 @@ public abstract partial class FurnitureWiredLogic
         ];
 
     /// <summary>
-    /// A value the client stored as a long: two ints, of which the editor makes the first the
-    /// second's sign. Only the second is read; Habbo reads both as one 64-bit number, which
-    /// differs for a save made outside the editor (docs/wired-effects.md, "Where ours differs").
+    /// A number the client writes as two ints (<c>Util.pushIntAsLong</c>), the high word at
+    /// <paramref name="hiIndex"/> and the low word after it, read whole as one 64-bit number.
+    /// The box declares a plain int rule at both.
     /// </summary>
-    protected long GetLongParam(int hiIndex) => GetIntParamOrDefault(hiIndex + 1, 0);
+    protected long GetLongParam(int hiIndex) =>
+        ToLong(GetIntParamOrDefault(hiIndex, 0), GetIntParamOrDefault(hiIndex + 1, 0));
+
+    /// <summary>
+    /// Two ints as one 64-bit number, as Habbo reads them. The editor writes the high word as the
+    /// low word's sign, but Habbo took other high words and read them too (official lab replay
+    /// wlab8/0: Set with 2147483647 and -1 held 2^63 - 1, Divide by 1 and 0 divided by 2^32).
+    /// </summary>
+    protected static long ToLong(int high, int low) => ((long)high << 32) | (uint)low;
 
     /// <summary>
     /// One merged selection of a variable box: its furni slot and its user slot of the same

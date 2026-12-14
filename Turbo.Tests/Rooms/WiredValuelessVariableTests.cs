@@ -132,11 +132,12 @@ public sealed class WiredValuelessVariableTests
             .Should()
             .BeTrue();
 
-        // Held, and the number that came along is not kept: it has no value to keep.
+        // Held, at -1 as a flag is, and the number that came along is not kept: it has no value
+        // to keep (Habbo's reads -1, official lab replay wlab6/1, wlab6/4).
         mark.TryGetValue(Key(id, WiredVariableTargetType.User, USER), out var held)
             .Should()
             .BeTrue();
-        held.Should().Be(WiredVariableValue.Default);
+        held.Should().Be(WiredVariableValue.HeldFlag);
         HolderIds(id).Should().Equal(USER);
         (await HeldOnAsync(WiredVariableTargetType.User, USER)).Should().Contain(id);
 

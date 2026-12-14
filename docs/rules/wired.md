@@ -101,8 +101,11 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   always read as "value", so an operand variable never worked) and `RequiresAll` (the "all
   must match" switch always read as off). A helper that reads a param says in its summary
   which rule the box must declare there, and a new one is checked against every caller's
-  `GetIntParamRules()`. Two-int longs (`pushIntAsLong`) are read with
-  `GetLongParam`, the "value or another variable" operand block with `TryResolveOperand`.
+  `GetIntParamRules()`. Two-int longs (`pushIntAsLong`) are read whole with `GetLongParam`
+  (`ToLong` for a save's ints), the "value or another variable" operand block with
+  `TryResolveOperand`. Reading the low word alone matched every editor save and no hand-made
+  one: Habbo reads the high word too (lab replay wlab8/0). A variable made without a value
+  holds -1 once given (`FurnitureWiredVariableLogic.Given`), whichever path gives it.
   Two-slot boxes (move furni to, furni to furni, send signal) read each slot with
   `WiredSlotSelection.ForSlot`; the second slot is `StuffIds2`.
 - Conditions override `EvaluateCore` and state the positive rule only; the base applies the

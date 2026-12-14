@@ -119,4 +119,23 @@ public sealed class WiredSaveErrorKeysTests
         box.GetSnapshot().IntParams[11].Should().Be(min);
         box.GetSnapshot().IntParams[13].Should().Be(storedMax);
     }
+
+    // Each end is a 64-bit number in two ints, compared whole: a maximum of 2^32 (high word 1,
+    // low word 0) is above a minimum of 5 and is kept, where comparing the low words moved it.
+    [Fact]
+    public async Task A_variable_fx_range_compares_its_ends_as_whole_numbers()
+    {
+        var box = _room.AddBox<WiredAddonVariableFxHealthPoints>(BOX, 0, 0, "wf_xtra_varfx_hp");
+        var intParams = box.GetDefaultIntParams().ToArray();
+        intParams[10] = 0;
+        intParams[11] = 5;
+        intParams[12] = 1;
+        intParams[13] = 0;
+
+        (await _room.SaveWithResultAsync<UpdateAddonMessage>(BOX, intParams: intParams))
+            .IsSaved.Should()
+            .BeTrue();
+
+        box.GetSnapshot().IntParams.Skip(12).Take(2).Should().Equal(1, 0);
+    }
 }

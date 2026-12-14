@@ -70,15 +70,13 @@ public sealed class WiredOfficialLabReplayTests
         ["wlab11/1/selector"] = 2,
         ["wlab5/0/selector"] = 10,
         ["wlab5/0/variable"] = 3,
-        ["wlab6/1/selector"] = 10,
-        ["wlab6/1/variable"] = 10,
+        // A user variable made without a value reads -1 once given, as on Habbo: 3 fewer each.
+        ["wlab6/1/selector"] = 7,
+        ["wlab6/1/variable"] = 7,
         ["wlab6/2/selector"] = 10,
         ["wlab6/2/variable"] = 11,
         ["wlab6/3/selector"] = 19,
         ["wlab6/3/variable"] = 19,
-        // Change Variable left alone a variable made without a value, as Habbo does: 5 fewer. The
-        // 5 left are that variable's read, -1 on Habbo's and 0 here.
-        ["wlab6/4/variable"] = 5,
         ["wlab7/0/selector"] = 1,
         ["wlab7/0/variable"] = 1,
         ["wlab7/1/chest"] = 12,
@@ -89,8 +87,11 @@ public sealed class WiredOfficialLabReplayTests
         // the replay does not make the owner ("Wired kick exception: Room owner" is pinned by
         // WiredUserLabAnswersTests).
         ["wlab7/2/variable"] = 17,
-        ["wlab8/0/selector"] = 12,
-        ["wlab8/0/variable"] = 25,
+        // Two-int numbers read whole, as Habbo reads them, and values compared as the packet
+        // carries them: 12 fewer variable windows and 1 selector window (Set with 2147483647 and
+        // -1, Divide by 1 and 0...).
+        ["wlab8/0/selector"] = 11,
+        ["wlab8/0/variable"] = 13,
         // 3 more windows from the add-on flashes: furni name output with no public name (#sprite).
         ["wlab8/1/selector"] = 11,
         ["wlab8/1/variable"] = 10,
@@ -513,7 +514,10 @@ public sealed class WiredOfficialLabReplayTests
                 ?? "0";
         }
 
-        /// <summary>Ours for a WiredGetVariablesForObject: the lab's own variables, by name.</summary>
+        /// <summary>
+        /// Ours for a WiredGetVariablesForObject: the lab's own variables, by name, each value as
+        /// the packet carries it (<see cref="WiredVariableValue.ToClient"/>), as Habbo's were.
+        /// </summary>
         private async Task<IEnumerable<string>> ValuesAsync(int type, int id)
         {
             var names = wired
@@ -528,7 +532,7 @@ public sealed class WiredOfficialLabReplayTests
 
             return values
                 .Where(v => names.ContainsKey(v.id))
-                .Select(v => $"value {names[v.id]}={v.value.Value}");
+                .Select(v => $"value {names[v.id]}={v.value.ToClient()}");
         }
     }
 

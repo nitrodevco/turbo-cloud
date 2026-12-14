@@ -16,13 +16,15 @@ using Xunit;
 namespace Turbo.Tests.Rooms;
 
 /// <summary>
-/// Change Variable writes only a variable whose value can be written: its editor's picker
-/// offers no other (habbo-js <c>actiontypes/ObfDefaultActionType_d2J.js</c> filters
-/// <c>canWriteValue</c>), and the variable menu's Set asks the same. Ours wrote a number into a
-/// user variable made without a value. One stack on (0,0): a click on a furni, Give Variable and
-/// Change Variable, on the user who clicked.
+/// A user variable made without a value holds no number. Given one, it holds -1, as a flag does:
+/// on Habbo such a variable reads -1 once Give Variable has given it 1 or 0 (official lab replay
+/// wlab6/1, wlab6/4), where ours held what the box gave. Change Variable writes nothing into it:
+/// its editor's picker offers only a variable whose value can be written (habbo-js
+/// <c>actiontypes/ObfDefaultActionType_d2J.js</c> filters <c>canWriteValue</c>). One stack on
+/// (0,0): a click on a furni, Give Variable with 5, and Change Variable setting 7, on the user who
+/// clicked.
 /// </summary>
-public sealed class WiredChangeVariableWritableTests
+public sealed class WiredVariableWithoutValueTests
 {
     private const int USER = 5;
     private const int CLICK_ME = 23;
@@ -38,14 +40,30 @@ public sealed class WiredChangeVariableWritableTests
 
     private RoomWiredSystem Wired => _room.Harness.Module<RoomWiredSystem>();
 
-    public WiredChangeVariableWritableTests()
+    public WiredVariableWithoutValueTests()
     {
         _room.Enter(USER, 1, 1);
         _room.AddFloorItem(CLICK_ME, 7, 4);
     }
 
     [Fact]
+    public async Task Give_variable_gives_a_variable_without_a_value_minus_one()
+    {
+        var value = await RunAsync(change: false);
+
+        value.Should().Be(WiredVariableValue.HeldFlag);
+    }
+
+    [Fact]
     public async Task Change_variable_writes_no_number_into_a_variable_without_a_value()
+    {
+        var value = await RunAsync(change: true);
+
+        value.Should().Be(WiredVariableValue.HeldFlag);
+    }
+
+    /// <summary>Builds the stack, clicks, and reads what the clicking user holds.</summary>
+    private async Task<WiredVariableValue> RunAsync(bool change)
     {
         var plain = _room.AddBox<WiredVariableUser>(VARIABLE, 4, 4, "wf_var_user");
 
@@ -65,7 +83,6 @@ public sealed class WiredChangeVariableWritableTests
 
         _room.AddBox<WiredTriggerClickFurni>(TRIGGER, 0, 0, "wf_trg_click_furni");
         _room.AddBox<WiredActionGiveVariable>(GIVE, 0, 0, "wf_act_give_var");
-        _room.AddBox<WiredActionChangeVariable>(CHANGE, 0, 0, "wf_act_change_var_val");
         (
             await _room.SaveAsync<UpdateTriggerMessage>(
                 TRIGGER,
@@ -78,20 +95,26 @@ public sealed class WiredChangeVariableWritableTests
         )
             .Should()
             .BeTrue();
-        await SaveEffectAsync(GIVE, [(int)WiredVariableTargetType.User, 0, 0, 0], id);
-        await SaveEffectAsync(
-            CHANGE,
-            [
-                (int)WiredVariableTargetType.User,
-                (int)WiredVariableOperationType.Set,
-                0,
-                0,
-                5,
-                (int)WiredVariableTargetType.Global,
-                0,
-            ],
-            id
-        );
+        await SaveEffectAsync(GIVE, [(int)WiredVariableTargetType.User, 0, 5, 0], id);
+
+        if (change)
+        {
+            _room.AddBox<WiredActionChangeVariable>(CHANGE, 0, 0, "wf_act_change_var_val");
+            await SaveEffectAsync(
+                CHANGE,
+                [
+                    (int)WiredVariableTargetType.User,
+                    (int)WiredVariableOperationType.Set,
+                    0,
+                    0,
+                    7,
+                    (int)WiredVariableTargetType.Global,
+                    0,
+                ],
+                id
+            );
+        }
+
         await StartAsync(0, 0);
 
         await _room
@@ -110,7 +133,8 @@ public sealed class WiredChangeVariableWritableTests
             )
             .Should()
             .BeTrue("Give Variable gave it");
-        value.Value.Should().Be(0);
+
+        return value;
     }
 
     private async Task SaveEffectAsync(int box, int[] ints, WiredVariableId variable) =>

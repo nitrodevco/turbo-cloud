@@ -315,7 +315,6 @@ public abstract class FurnitureWiredVariableLogic
         WiredVariableValue value
     )
     {
-        // Its 0, not WiredVariableValue.Default: that is the marker a value-less variable is held with.
         if (!await store.GiveValueAsync(storedKey, new WiredVariableValue(0), false))
             return false;
 
@@ -409,6 +408,8 @@ public abstract class FurnitureWiredVariableLogic
 
         if (create)
         {
+            value = Given(value);
+
             if (!await _storage.GiveValueAsync(storedKey, value, replace: true))
                 return false;
 
@@ -500,6 +501,17 @@ public abstract class FurnitureWiredVariableLogic
         return removed;
     }
 
+    /// <summary>
+    /// What a holder given this variable holds: the number it was given, or -1 for a variable
+    /// made without a value, as a flag holds (<see cref="WiredVariableValue.HeldFlag"/>). On
+    /// Habbo a user variable saved without "Has value" reads -1 once Give Variable has given it
+    /// 1 or 0 (official lab replay wlab6/1, wlab6/4).
+    /// </summary>
+    private WiredVariableValue Given(WiredVariableValue value) =>
+        GetVarSnapshot().Flags.Has(WiredVariableFlags.HasValue)
+            ? value
+            : WiredVariableValue.HeldFlag;
+
     private async Task<bool> GiveAndNotifyAsync(
         KeyValueStore store,
         WiredVariableKey key,
@@ -508,6 +520,8 @@ public abstract class FurnitureWiredVariableLogic
         bool replace
     )
     {
+        value = Given(value);
+
         var existed = store.TryGetValue(storedKey, out var previous);
 
         if (!await store.GiveValueAsync(storedKey, value, replace))
@@ -754,6 +768,7 @@ public abstract class FurnitureWiredVariableLogic
         var flags = GetVarSnapshot().Flags;
         var storedKey = new WiredVariableKey(_variableId, TargetType, change.HolderId);
         var existed = _storage.TryGetValue(storedKey, out var previous);
+        var changed = Given(new WiredVariableValue(change.Value));
         bool applied;
 
         switch (change.ChangeType)
@@ -761,11 +776,7 @@ public abstract class FurnitureWiredVariableLogic
             case WiredVariableChangeType.Created:
                 applied =
                     flags.Has(WiredVariableFlags.CanCreateAndDelete)
-                    && await _storage.GiveValueAsync(
-                        storedKey,
-                        new WiredVariableValue(change.Value),
-                        change.Replace
-                    );
+                    && await _storage.GiveValueAsync(storedKey, changed, change.Replace);
                 break;
             case WiredVariableChangeType.Updated:
                 if (!flags.Has(WiredVariableFlags.CanWriteValue))
@@ -775,11 +786,7 @@ public abstract class FurnitureWiredVariableLogic
                 if (!existed && TargetType == WiredVariableTargetType.Global)
                     await _storage.GiveValueAsync(storedKey, new WiredVariableValue(0), false);
 
-                applied = await _storage.SetValueAsync(
-                    null!,
-                    storedKey,
-                    new WiredVariableValue(change.Value)
-                );
+                applied = await _storage.SetValueAsync(null!, storedKey, changed);
                 break;
             case WiredVariableChangeType.Removed:
                 applied =
@@ -793,10 +800,7 @@ public abstract class FurnitureWiredVariableLogic
         if (!applied)
             return false;
 
-        var value =
-            change.ChangeType == WiredVariableChangeType.Removed
-                ? previous
-                : new WiredVariableValue(change.Value);
+        var value = change.ChangeType == WiredVariableChangeType.Removed ? previous : changed;
         var before = existed ? previous : value;
 
         if (TryGetLiveKey(storedKey, out var key))

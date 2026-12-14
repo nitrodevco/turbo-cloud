@@ -280,12 +280,9 @@ public sealed partial class RoomWiredSystem
                 if (!flags.Has(WiredVariableFlags.CanCreateAndDelete))
                     return false;
 
-                // A variable without a value is only held or not; whatever number came along
-                // is not kept.
-                return await variable.GiveValueAsync(
-                    key,
-                    flags.Has(WiredVariableFlags.HasValue) ? value : WiredVariableValue.Default
-                );
+                // A variable without a value is only held or not: it keeps -1, not the number
+                // that came along (FurnitureWiredVariableLogic.Given).
+                return await variable.GiveValueAsync(key, value);
             case WiredVariableMenuOperationType.Delete:
                 return flags.Has(WiredVariableFlags.CanCreateAndDelete)
                     && variable.RemoveValue(key);
