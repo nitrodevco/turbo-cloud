@@ -85,8 +85,10 @@ plugin authors.
   `furniture_pushable` and is meant to be.
 - **A furni a kick rolls is the one `pushable` logic (`FurniturePushableLogic`).** The
   footballs, the two pucks, the beach ball and the footballs under another look were three
-  classes, a base class and three classname checks in `GameFurniture`. How far a kick goes is
-  the first number of the definition's custom params. What cannot come from them is a section
+  classes, a base class and three classname checks in `GameFurniture`. What differs between
+  them is read from the definition's custom params: how far a kick and a double click go, whether
+  it slides as the hockey puck does, how readily it passes an avatar (`docs/room-games.md`,
+  *Pushable furni*). What cannot come from them is a section
   of the definition's extra data (`PushableData`): the Banzai puck is the pushable whose
   section says it plays Banzai, with the step time Habbo's own was seen to have.
   Do not tell a pushable by its classname in room code. How a football rolls (its speeds, its

@@ -107,7 +107,7 @@ Two Banzai furni take no part in the scoring (`BattleBanzaiSceneryTests`):
   for them and `FootballGoalScoredInRoom` for the room's owner, and adds 1 to the scoreboards of
   the goal's colour.
 - **Ice hockey puck** (`es_puck`): the football to the client (`furniture_pushable`), so it is
-  played as one, goals included, and kicked 9 tiles (*Pushable furni* below).
+  played as one, goals included: kicked 9 tiles, and it slides (*Pushable furni* below).
 - **Hockey scoreboard** (`hockey_score`, `HockeyScoreTests`): a board counted by hand, no part
   of any game or team. It is on (0 to 99) or off (-1). The same three clicks as a football
   scoreboard: 2 adds, 1 takes away, 3 (a double click) turns it on or off, and turned on it
@@ -170,8 +170,8 @@ as they arrived. Every case was run at least twice, the kick in all eight direct
   push into a wall moves nothing.
 - **An avatar in its way** ends the roll, turns it as a wall would, or lets it through onto
   their tile: 33, 23 and 20 of 76 double clicks with the user themself in the way. We draw 45,
-  30 and 25 in a hundred. The kicker counts like anyone else: a ball that comes back off a wall
-  at them stopped or turned again.
+  30 and 25 in a hundred, from the ball's custom params (*Pushable furni* below). The kicker
+  counts like anyone else: a ball that comes back off a wall at them stopped or turned again.
 - **Ours, not seen:** the first step of a roll is taken on the room's next timer pass, not 50 ms
   on. A ball shut in on every side stops. The same last step onto a ball
   someone else has just pushed is read as a dribble for 750 ms after the push. What a furni
@@ -194,27 +194,59 @@ definitions a hotel has (the old `football`, `hockey_puck` and `battlebanzai_puc
 hotel's own balls included), `StockFurnitureLogics` names it for one imported later, and the
 gamedata import gives it to anything whose asset says `furniture_pushable`.
 
-| Furni | Custom params | Kick |
-|---|---|---|
-| `fball_ball`, `fball_ball2` to `6`, `yarn`, `wildwest_weed`, `xmas_c18_snowfootball`, `wisp_c23_lilwisp`, `disco_c26_glitterball` | `6,1,0.5,0.5` | 6 tiles |
-| `bw_bball` | `4,1,0.5,0.1` | 4 tiles |
-| `es_puck` | `9,0,0.2,0.8` | 9 tiles |
-| `bb_puck` | `6,1,0.5,0.0,0.8` | 6 tiles |
+| Furni | Custom params | Kick | Double click | Turns to face its roll | A turn is a step | Past an avatar |
+|---|---|---|---|---|---|---|
+| `fball_ball`, `fball_ball2` to `6`, `yarn`, `wildwest_weed`, `xmas_c18_snowfootball`, `wisp_c23_lilwisp`, `disco_c26_glitterball` | `6,1,0.5,0.5` | 6 tiles | 3 | yes | yes | 25 in 100 |
+| `bw_bball` | `4,1,0.5,0.1` | 4 tiles | 2 | yes | yes | 1 in 100 |
+| `es_puck` | `9,0,0.2,0.8` | 9 tiles | 4 | no | no | 64 in 100 |
+| `bb_puck` | `6,1,0.5,0.0,0.8` | 6 tiles | none | no | no | never |
 
-- **A kick goes the tiles the custom params start with**; a definition that names none has 6.
-  The football's 6 was seen on Habbo; that the others' first number is their kick is an
-  inference, and so is that they slow down as the football does. What the other numbers mean is
-  not known, and they are not read.
+The hockey puck, the beach ball, the tumbleweed and the Banzai puck were captured on Habbo on
+2026-12-13 as the football was (*How a football moves*), each beside the football in the same
+room: a kick, a kick after a walk, a walk through, a walk ending one tile past, a double click,
+a step and a walk off it, a kick at a wall and a diagonal one, then each kick seven times over.
+All of them slow down by the football's rule, dribble, stop underfoot and are kicked off as it
+is. What differs is in their custom params:
+
+- **The first is the tiles of a kick**, and the roll starts one speed under it: the hockey puck
+  `88, 77 .. 22, 11, 11` (62, 71, 83, 100 ms .. between steps), the beach ball `33, 22, 11, 11`.
+  A definition that names none has 6.
+- **A double click rolls it half of that, rounded down:** 3 the football, 2 the beach ball
+  (`11, 11`), 4 the hockey puck (`33, 22, 11, 11`).
+- **The second is 0 for the hockey puck alone, and it alone slides:** its direction stayed 0
+  whichever way it went, and a turn off a wall cost it no step (kicked north-east two tiles
+  from the wall it went all nine, 7 of 7; the football and the beach ball lost one, 7 of 7).
+  That the 0 is what says so is an inference: no other furni has one.
+- **The fourth is how readily it goes past an avatar.** Double clicked into the user, the
+  hockey puck (0.8) went through 11 times of 16, turned 2 and stopped 3; the beach ball (0.1)
+  went through once, turned 6 and stopped 9; the football (0.5) 20, 23 and 33 of 76. We take the
+  square of the number as the chance it goes through (64, 1 and 25 in a hundred) and, of the
+  rest, stop it 60 times in a hundred and turn it 40 (3:2, 9:6 and 33:23 seen). The square is
+  an inference that fits three furni; a definition with no fourth number has the football's.
+- **The third (0.5, the hockey puck 0.2) is not known and not read.** Nor is the Banzai puck's
+  fifth.
 - **All but the Banzai puck are played as a football** (phase 2 above), goals included.
 - **The Banzai puck** is told by its definition's extra data,
   `{"pushable":{"PlaysBanzai":true,"StepMs":150}}`, which the migration and the
-  imports give it. As Habbo plays it (official capture, on `FurniturePushableLogic`): every walk
-  onto it kicks it, nobody uses or dribbles it, it rolls over the field and each tile it lands
-  on is a step of the kicker's team, a wall or an avatar sends it straight back, and its state
-  stays 0. Its 150 ms a step is what was seen. Its kick is the 6 its custom params start
-  with, like any pushable's; the three captured kicks went 5, 5 and 4 tiles. A turn costs the
-  puck no step, unlike the football: whether Habbo's does (which would make the 5s and the 4)
-  has not been captured.
+  imports give it. As Habbo plays it in a game (official capture, on `FurniturePushableLogic`):
+  every walk onto it kicks it, nobody uses or dribbles it, it rolls over the field and each tile
+  it lands on is a step of the kicker's team, a wall or an avatar sends it straight back, and
+  its state stays 0. Its 150 ms a step is what was read from that capture. Its kick is the 6 its
+  custom params start with; the three captured kicks went 5, 5 and 4 tiles.
+- **The Banzai puck outside a game, seen 2026-12-13 and not what ours does:** in a room with no
+  field it was a football that never turns to face its roll. A kick went 6 tiles at the
+  football's times with the states `50, 40, 30, 20, 10, 10` (the speed, and no frame), a walk
+  through dribbled it, a double click rolled it 3 (`20, 10, 10`), a turn off a wall cost it a
+  step (7 of 7), and the user in its way stopped it 3 times and turned it once, never let it
+  through (its fourth param is 0.0). That is the football's slow-down, which also fits the
+  100 to 170 ms between steps of the game capture, and a turn that costs a step would make
+  that capture's 5s and 4. Ours still steps every 150 ms with state 0 and a free turn: it is
+  left until the puck is captured again in a game, on a field.
+- **Not explained: a roll cut short.** The first kick or double click of a furni that had lain
+  still for some minutes often stopped early with nothing in its way: the tumbleweed after 2 or
+  3 tiles of 6 (4 of 4 first kicks, none of 20 later ones), the Banzai puck one tile short on
+  its first two (3 of 3 times) and once after 1, the hockey puck once after 2 of 9, the beach
+  ball once after 1 of 2. The football never did in any capture. We do not do it.
 
 ### Phase 3: tag games
 

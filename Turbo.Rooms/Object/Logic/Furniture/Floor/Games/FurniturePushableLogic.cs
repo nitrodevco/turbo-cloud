@@ -24,10 +24,15 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
 /// <c>wisp_c23_lilwisp</c>, <c>disco_c26_glitterball</c>). It goes one tile at a time on the
 /// room's timers, turns when its way is shut and stops when no way is open.
 /// <para>
-/// What differs between them is their definition's. A kick sends it the tiles its custom params
-/// start with ("6,1,0.5,0.5" a football, "9,0,0.2,0.8" the hockey puck, "4,1,0.5,0.1" the beach
-/// ball: the football's 6 was seen on Habbo, the others follow it by inference; what the other
-/// numbers mean is not known and they are not read), <see cref="DEFAULT_KICK_TILES"/> with none.
+/// What differs between them is their definition's custom params ("6,1,0.5,0.5" a football,
+/// "9,0,0.2,0.8" the hockey puck, "4,1,0.5,0.1" the beach ball), read as Habbo's furni were seen
+/// to play on 2026-12-13 (<c>docs/room-games.md</c>, <i>Pushable furni</i>). The first is the
+/// tiles of a kick (6, 9 and 4 seen), <see cref="DEFAULT_KICK_TILES"/> with none, and a use
+/// rolls it half of them, rounded down (3, 4 and 2 seen). A 0 for the second is a furni that
+/// slides: it never turns to face its roll and a turn costs it no step (the hockey puck, the
+/// only one). The fourth is how readily it goes past an avatar: its square is the chance (20 of
+/// 76 for 0.5, 11 of 16 for 0.8, 1 of 16 for 0.1). That reading of the second and the fourth is
+/// an inference from those counts; the third is not known and not read.
 /// The Banzai puck is told by its extra data (<see cref="PushableData"/>).
 /// </para>
 /// <para>
@@ -43,8 +48,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
 /// </item>
 /// <item>Stepping off a ball one stands on sends it the other way: a kick for a single step, one
 /// tile for a longer walk.</item>
-/// <item>A use from its tile or one beside it rolls it <see cref="USE_STEPS"/> tiles the way the
-/// user faces; from further away it does nothing.</item>
+/// <item>A use from its tile or one beside it rolls it half a kick's tiles the way the user
+/// faces; from further away it does nothing.</item>
 /// <item>A roll slows down: with n steps left after one, that step is at speed n (1 for the last
 /// two), the next comes <see cref="STEP_MS"/> / speed after it, and the ball turns to face the
 /// way it rolls.</item>
@@ -53,16 +58,17 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
 /// the two quarter turns from a diagonal one (either, when both are open), straight back when
 /// neither is. The turn is one of the roll's steps, taken at once and never shown: a kick into a
 /// wall three tiles off goes three tiles and two back. So a one-tile push never turns.</item>
-/// <item>An avatar in its way stops it, turns it as a wall would, or lets it through
-/// (<see cref="AVATAR_STOPS_IN_100"/>, <see cref="AVATAR_TURNS_IN_100"/> and the rest in a
-/// hundred: 33, 23 and 20 of 76 double-clicks with the user in the ball's way).</item>
+/// <item>An avatar in its way stops it, turns it as a wall would, or lets it through: 33, 23
+/// and 20 of 76 double-clicks with the user in the ball's way. Of the times it does not go
+/// through, <see cref="AVATAR_STOPS_IN_100"/> in a hundred stop it (33:23 the football, 9:6 the
+/// beach ball, 3:2 the hockey puck).</item>
 /// </list>
 /// Its state is the client's (<c>FurniturePushableLogic.js</c>): the tens are how many times
 /// faster than <see cref="STEP_MS"/> a tile it slides, the ones the frame it shows, and Habbo
 /// sends the speed for both (55, 44, 33, 22, 11, 11 for a kick). The client stops the animation
 /// itself when the ball stops moving, so nothing is sent when a roll ends and the state stays.
-/// Inference: a ball closed in on every side stops; the hockey puck and the others slow down as
-/// the football does; the goals are Arcturus Morningstar's.
+/// The hockey puck, the beach ball and the tumbleweed were seen to slow down by the same rule.
+/// Inference: a ball closed in on every side stops; the goals are Arcturus Morningstar's.
 /// <para>
 /// The Banzai puck as Habbo plays it (official client capture 2026-10-26, session 012541
 /// t 1465.6-1466.8, 1500.1-1500.6, 1546.6-1547.6; 3/3 kicks): a player walking onto it kicks it
@@ -87,7 +93,6 @@ public class FurniturePushableLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
     /// <summary>The tiles of a kick for a definition whose custom params name none.</summary>
     public const int DEFAULT_KICK_TILES = 6;
 
-    public const int USE_STEPS = 3;
     public const int DRIBBLE_STEPS = 1;
 
     /// <summary>A tile at speed 1; at speed n a tile takes an nth of it.</summary>
@@ -95,11 +100,14 @@ public class FurniturePushableLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
 
     public const double MAX_RISE = 1.65;
 
-    /// <summary>Out of a hundred, how often an avatar in a football's way ends its roll.</summary>
-    public const int AVATAR_STOPS_IN_100 = 45;
+    /// <summary>
+    /// Out of a hundred times an avatar in its way does not let it through, how often they end
+    /// its roll; the rest they turn it.
+    /// </summary>
+    public const int AVATAR_STOPS_IN_100 = 60;
 
-    /// <summary>Out of a hundred, how often an avatar in a football's way turns it.</summary>
-    public const int AVATAR_TURNS_IN_100 = 30;
+    /// <summary>The fourth custom param of a definition that names none: a football's.</summary>
+    public const double DEFAULT_PASSING = 0.5;
 
     /// <summary>
     /// How long after a push the walker's next step still counts as the same dribble: a walk
@@ -116,8 +124,8 @@ public class FurniturePushableLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
     /// <summary>How its definition says it is played; read once.</summary>
     private PushableData? _data;
 
-    /// <summary>The tiles of a kick; read once.</summary>
-    private int? _kickTiles;
+    /// <summary>Its definition's custom params, split; read once.</summary>
+    private string[]? _params;
 
     private Rotation _heading = Rotation.None;
     private int _stepsLeft;
@@ -146,19 +154,49 @@ public class FurniturePushableLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
     /// <see cref="DEFAULT_KICK_TILES"/>.
     /// </summary>
     private int KickTiles =>
-        _kickTiles ??=
-            int.TryParse(
-                (_ctx.Definition.CustomParams ?? string.Empty).Split(',')[0].Trim(),
-                NumberStyles.None,
-                CultureInfo.InvariantCulture,
-                out var listed
-            )
-            && listed > 0
-                ? listed
-                : DEFAULT_KICK_TILES;
+        int.TryParse(Param(0), NumberStyles.None, CultureInfo.InvariantCulture, out var listed)
+        && listed > 0
+            ? listed
+            : DEFAULT_KICK_TILES;
+
+    /// <summary>
+    /// It slides as the hockey puck does, the second of its custom params a 0: it keeps the way
+    /// it faces as it rolls, and a turn is no step of its roll.
+    /// </summary>
+    private bool Slides => Param(1) == "0";
+
+    /// <summary>
+    /// Out of a hundred, how often an avatar in its way lets it through: the square of the
+    /// fourth of its custom params.
+    /// </summary>
+    private int PassesInHundred
+    {
+        get
+        {
+            var passing =
+                double.TryParse(
+                    Param(3),
+                    NumberStyles.AllowDecimalPoint,
+                    CultureInfo.InvariantCulture,
+                    out var listed
+                ) && listed is >= 0 and <= 1
+                    ? listed
+                    : DEFAULT_PASSING;
+
+            return (int)Math.Round(passing * passing * 100);
+        }
+    }
 
     /// <summary>A walker pushed it a step ago: their next step goes on with the same dribble.</summary>
     private bool IsDribbled => _dribbles > 0 && NowMs() - _dribbledAtMs <= DRIBBLE_CHAIN_MS;
+
+    /// <summary>The custom param at <paramref name="index"/>, empty when there is none.</summary>
+    private string Param(int index)
+    {
+        _params ??= (_ctx.Definition.CustomParams ?? string.Empty).Split(',');
+
+        return index < _params.Length ? _params[index].Trim() : string.Empty;
+    }
 
     public override FurnitureUsageType GetUsagePolicy() =>
         Data.PlaysBanzai ? FurnitureUsageType.Nobody : FurnitureUsageType.Everybody;
@@ -245,7 +283,7 @@ public class FurniturePushableLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
         )
             return Task.CompletedTask;
 
-        Roll(player.ObjectId, player.Rotation, USE_STEPS);
+        Roll(player.ObjectId, player.Rotation, KickTiles / 2);
 
         return Task.CompletedTask;
     }
@@ -343,17 +381,21 @@ public class FurniturePushableLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
         return CanGo(back) ? back : Rotation.None;
     }
 
-    /// <summary>What an avatar on the tile ahead does to a football.</summary>
+    /// <summary>
+    /// What an avatar on the tile ahead does to it: one draw in a hundred, the low end stops it,
+    /// the high end lets it through.
+    /// </summary>
     private AvatarInTheWay MeetAvatar()
     {
         var draw = _random.Next(100);
+        var kept = 100 - PassesInHundred;
 
-        if (draw < AVATAR_STOPS_IN_100)
-            return AvatarInTheWay.Stops;
+        if (draw >= kept)
+            return AvatarInTheWay.LetsThrough;
 
-        return draw < AVATAR_STOPS_IN_100 + AVATAR_TURNS_IN_100
-            ? AvatarInTheWay.Turns
-            : AvatarInTheWay.LetsThrough;
+        return draw < (int)Math.Round(kept * AVATAR_STOPS_IN_100 / 100.0)
+            ? AvatarInTheWay.Stops
+            : AvatarInTheWay.Turns;
     }
 
     private bool IsAvatarAhead()
@@ -369,7 +411,7 @@ public class FurniturePushableLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
 
     private async Task MoveAsync(CancellationToken ct)
     {
-        // What shuts its way turns it, and for all but the puck the turn is a step of the
+        // What shuts its way turns it, and for all but the pucks the turn is a step of the
         // roll, taken at once: the next step follows in the same breath.
         while (true)
         {
@@ -406,7 +448,7 @@ public class FurniturePushableLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
 
             _heading = turned;
 
-            if (!Data.PlaysBanzai)
+            if (!Data.PlaysBanzai && !Slides)
                 _stepsLeft--;
         }
 
@@ -430,7 +472,7 @@ public class FurniturePushableLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
                 _ctx.RoomObject,
                 MapModule.ToIdx(from.X + direction.dx, from.Y + direction.dy),
                 null,
-                Data.PlaysBanzai ? null : _heading,
+                Data.PlaysBanzai || Slides ? null : _heading,
                 announce: true,
                 ct
             )

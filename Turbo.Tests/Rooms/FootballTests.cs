@@ -256,19 +256,15 @@ public sealed class FootballTests
     }
 
     // An avatar in the way ends the roll, turns it as a wall would (the turn a step of it) or
-    // lets it through: 33, 23 and 20 of 76 on Habbo, 2026-12-13.
+    // lets it through: 33, 23 and 20 of 76 on Habbo, 2026-12-13. Through is the square of the
+    // fourth custom param in a hundred, 25 for the football's 0.5; of the rest 60 in a hundred
+    // stop it.
     [Theory]
     [InlineData(0, 3)]
-    [InlineData(FurniturePushableLogic.AVATAR_STOPS_IN_100 - 1, 3)]
-    [InlineData(FurniturePushableLogic.AVATAR_STOPS_IN_100, 2)]
-    [InlineData(
-        FurniturePushableLogic.AVATAR_STOPS_IN_100 + FurniturePushableLogic.AVATAR_TURNS_IN_100 - 1,
-        2
-    )]
-    [InlineData(
-        FurniturePushableLogic.AVATAR_STOPS_IN_100 + FurniturePushableLogic.AVATAR_TURNS_IN_100,
-        5
-    )]
+    [InlineData(44, 3)]
+    [InlineData(45, 2)]
+    [InlineData(74, 2)]
+    [InlineData(75, 5)]
     [InlineData(99, 5)]
     public async Task An_avatar_in_the_way_stops_the_ball_turns_it_or_lets_it_through(
         int draw,
@@ -285,6 +281,39 @@ public sealed class FootballTests
 
         // Three steps east from 2, the avatar on 4: stopped on 3; turned there, the turn its
         // second step and 2 its third; or through to 5.
+        Ball.X.Should().Be(endsAtX);
+    }
+
+    // The hockey puck (0.8) went past the user 11 times in 16, the beach ball (0.1) once in 16
+    // (Habbo 2026-12-13): 64 and 1 in a hundred, and 60 in a hundred of the rest stop it. The
+    // user stands on it with the other avatar on the next tile. A draw between the two turns
+    // it: the puck's turn is no step, so all four of its use go west from 3 (to the wall at 0
+    // and one back); the beach ball's turn is one of its two.
+    [Theory]
+    [InlineData("es_puck", "9,0,0.2,0.8", 21, 3)]
+    [InlineData("es_puck", "9,0,0.2,0.8", 22, 1)]
+    [InlineData("es_puck", "9,0,0.2,0.8", 35, 1)]
+    [InlineData("es_puck", "9,0,0.2,0.8", 36, 7)]
+    [InlineData("bw_bball", "4,1,0.5,0.1", 58, 3)]
+    [InlineData("bw_bball", "4,1,0.5,0.1", 59, 2)]
+    [InlineData("bw_bball", "4,1,0.5,0.1", 98, 2)]
+    [InlineData("bw_bball", "4,1,0.5,0.1", 99, 5)]
+    [InlineData("my_ball", "6,1,0.5,0.0", 99, 1)]
+    public async Task How_readily_it_passes_an_avatar_is_the_fourth_of_its_custom_params(
+        string className,
+        string customParams,
+        int draw,
+        int endsAtX
+    )
+    {
+        _room.Enter(PLAYER, 3, 3, rotation: Rotation.East);
+        _room.Enter(2, 4, 3);
+        AddBall(3, 3, className, customParams);
+        ((FurniturePushableLogic)Ball.Logic).UseRandom(new Scripted(draw));
+
+        await Ball.Logic.OnUseAsync(_room.ContextFor(PLAYER), 0, Ct);
+        await RunAsync(4_000);
+
         Ball.X.Should().Be(endsAtX);
     }
 
@@ -346,10 +375,11 @@ public sealed class FootballTests
         StateOf(BOARD).Should().Be("2", "football has no part in the room's game");
     }
 
-    // The ice hockey puck is the football to the client (furniture_pushable); only its kick is
-    // longer, the 9 its definition's custom params start with.
+    // The ice hockey puck on Habbo, 2026-12-13: a kick of 9 from speed 8 (88 .. 22, 11, 11), a
+    // use of 4 (33, 22, 11, 11), and it slides: it keeps the way it faces, and a turn off a wall
+    // is no step of its roll (7/7 diagonal kicks went all nine tiles).
     [Fact]
-    public async Task A_kicked_hockey_puck_goes_nine_tiles_and_a_use_rolls_it_three()
+    public async Task A_hockey_puck_goes_nine_tiles_a_use_four_and_a_turn_costs_it_no_step()
     {
         var avatar = _room.Enter(PLAYER, 1, 3);
         AddBall(2, 3, "es_puck", "9,0,0.2,0.8");
@@ -364,9 +394,23 @@ public sealed class FootballTests
 
         _room.Enter(2, 11, 4, rotation: Rotation.North);
         await Ball.Logic.OnUseAsync(_room.ContextFor(2), 0, Ct);
-        await RunAsync(3_000);
 
-        (Ball.X, Ball.Y).Should().Be((11, 0), "three tiles, to the wall");
+        (await StatesAsync(3_000)).Should().Equal("33", "22", "11", "11");
+        (Ball.X, Ball.Y).Should().Be((11, 1), "three tiles to the wall and all of the fourth back");
+        Ball.Rotation.Should().Be(Rotation.North, "it does not turn to face its roll");
+    }
+
+    // The beach ball on Habbo, 2026-12-13: a kick of 4 (33, 22, 11, 11), a use of 2 (11, 11).
+    [Fact]
+    public async Task A_use_rolls_a_beach_ball_two_tiles_half_its_kick()
+    {
+        _room.Enter(PLAYER, 1, 3, rotation: Rotation.East);
+        AddBall(2, 3, "bw_bball", "4,1,0.5,0.1");
+
+        await Ball.Logic.OnUseAsync(_room.ContextFor(PLAYER), 0, Ct);
+
+        (await StatesAsync(3_000)).Should().Equal("11", "11");
+        (Ball.X, Ball.Y, Ball.Rotation).Should().Be((4, 3, Rotation.East));
     }
 
     // How far a kick goes is the definition's: the beach ball's 4 was a football's 6 written in
