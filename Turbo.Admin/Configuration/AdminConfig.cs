@@ -114,8 +114,8 @@ public sealed class AdminConfig
     public int DatabaseBackupKeepMinutes { get; init; } = 60;
 
     /// <summary>
-    /// The largest file the catalog editor restores the catalog from: an SQL backup or a backup's
-    /// downloaded file. A dump of the whole database is larger than one of the catalog's tables.
+    /// The largest file the catalog editor restores the catalog from: a backup's downloaded
+    /// file, JSON, gzipped or not.
     /// </summary>
     public int CatalogRestoreMaxMegabytes { get; init; } = 100;
 

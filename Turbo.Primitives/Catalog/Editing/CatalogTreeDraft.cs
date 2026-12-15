@@ -37,7 +37,7 @@ public sealed record CatalogPagePlacement(int PageId, CatalogPageRef Parent);
 
 /// <summary>
 /// Many edits made as one, checked together and saved together, and undone as one step: the
-/// catalog generator's whole tree, or many furni put on a page at once. New pages come first,
+/// whole tree an import makes, or many furni put on a page at once. New pages come first,
 /// in order, then saved pages are moved, then new offers are made and saved offers moved, each
 /// going last on its page in the order given.
 /// </summary>

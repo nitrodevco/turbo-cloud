@@ -28,7 +28,7 @@ public interface ICatalogEditService
 
     /// <summary>
     /// Runs <paramref name="edits"/> as one step of the history, named <paramref name="label"/>:
-    /// a page built or a catalog generated is undone in one go, however many edits it took.
+    /// a page built or many furni added is undone in one go, however many edits it took.
     /// </summary>
     Task<T> GroupAsync<T>(PlayerId editor, string label, Func<Task<T>> edits);
 
@@ -170,7 +170,7 @@ public interface ICatalogEditService
     /// <summary>The catalog's backups, the newest first.</summary>
     Task<IReadOnlyList<CatalogBackupSummary>> GetBackupsAsync(CancellationToken ct);
 
-    /// <summary>A backup's rows as it keeps them, to download; null when it is gone.</summary>
+    /// <summary>A backup's rows as JSON, to download; null when it is gone.</summary>
     Task<CatalogBackupFile?> GetBackupFileAsync(int backupId, CancellationToken ct);
 
     /// <summary>
@@ -190,11 +190,10 @@ public interface ICatalogEditService
 
     /// <summary>
     /// Puts the saved catalog back as a file sent from a computer has it, as
-    /// <see cref="RollbackAsync"/> puts back a backup: a backup's downloaded file, or SQL that puts
-    /// the catalog's tables back (the database page's backup, mysqldump's, phpMyAdmin's), gzipped
-    /// or not. Only the rows the file gives the catalog's tables are read, and none of its SQL is
-    /// run; a table it has nothing of is left as it is. Refused, with why, when the file can't be
-    /// read as the catalog's, or for what a rollback is. The id is the backup of what it replaced.
+    /// <see cref="RollbackAsync"/> puts back a backup: a backup's downloaded file, JSON, gzipped
+    /// or not. A column a row leaves out takes what a new row has, and featured items the file
+    /// leaves out stay as they are. Refused, with why, when the file can't be read as a backup,
+    /// or for what a rollback is. The id is the backup of what it replaced.
     /// </summary>
     Task<CatalogEditResult> RestoreFromFileAsync(
         PlayerId editor,

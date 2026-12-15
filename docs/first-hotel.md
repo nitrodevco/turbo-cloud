@@ -18,7 +18,7 @@
 and takes a client's connection. It does not leave you with a hotel: Turbo ships no database
 dump, by design. The schema and the rules come from the migrations, and the content comes from
 two places you drive yourself: Habbo's own files, which the server downloads and you take in from
-the admin panel, and the panel's editors and generators. Until you do, the hotel view opens on an
+the admin panel, and the panel's editors and importers. Until you do, the hotel view opens on an
 empty catalog, a navigator with no tabs, a purse at zero and a "Create room" that refuses every
 layout.
 
@@ -42,7 +42,7 @@ seeded anything a player sees:
 | `furniture_definitions`, `gamedata_texts`, `gamedata_products`, `gamedata_figure_records` | [Taking Habbo's data in](#taking-habbos-data-in) | One furni, no clothing, no texts of its own |
 | `room_models` | [Room models](#room-models) | Every room creation refused: `Rejected room creation by player 1: unknown model model_a` |
 | `navigator_top_level_contexts`, `navigator_flatcats` | [The navigator](#the-navigator) | A navigator with no tabs and no categories |
-| `catalog_pages`, `catalog_offers` | [The catalog](#the-catalog) | An empty shop, and nothing for the catalog generator to hang pages on |
+| `catalog_pages`, `catalog_offers` | [The catalog](#the-catalog) | An empty shop, and nothing for a catalogue import to hang pages on |
 | `currency_types` | [Currencies and credits](#currencies-and-credits) | A purse at zero, prices that cannot be charged, `:give` that knows no currency |
 | `players`, `security_tickets` | [Getting in](#getting-in) | No one to log in as |
 
@@ -170,23 +170,18 @@ FROM (SELECT 1) AS seed
 WHERE NOT EXISTS (SELECT 1 FROM catalog_pages WHERE parent_id IS NULL);
 ```
 
-`display` 2 is both catalogs. Then, under **Catalog**, **Generate** builds a whole catalog from
-the furniture you took in: a front page, the Habbo Club pages, the furni by line on shelves by
-theme, the wired, the pets, the extras, the rares, the groups and the Builders Club pages, each
-with the layout and icon that suit it ([Catalog](admin-panel.md#catalog), "Generate"). Pick a
-price for the new offers and **Replace this catalog**; on an empty catalog there is nothing to
-move aside. Then **Publish**: nothing goes live before it. From the API:
+`display` 2 is both catalogs. Then, under **Catalog**, fill it one of two ways, both planned or
+checked before anything changes and both one step to undo:
 
-```bash
-B=http://127.0.0.1:8090/api/admin/catalog
-curl -s -X POST -H "$A" -H "$J" \
-  -d '{"mode":"replace","reuseOffers":true,"maxPerPage":100,"costCredits":3,"costCurrency":0}' $B/generate
-curl -s -X POST -H "$A" $B/publish
-```
+- **Import** takes Habbo's catalogues in from a JSON capture of what its client was sent: the
+  pages where Habbo has them, the offers for the furniture you took in, and the front page's
+  featured items ([Importing Habbo's catalogue](admin-panel.md#importing-habbos-catalogue)).
+  **Plan it** lists what would be made and what is left out and why; **Import** makes it.
+- **Backups > Restore from a file** puts back a catalog another hotel with the same furniture
+  downloaded as a backup ([Catalog](admin-panel.md#catalog), "Backups").
 
-Generating takes a minute or two for Habbo's 18,000 furni and answers with the pages and offers
-made (500 pages and 18,700 offers on 2026-10-29). The rares land on hidden pages, to be priced
-first.
+Then **Publish**: nothing goes live before it (`POST /api/admin/catalog/publish`). Furniture no
+page sells afterwards is under **Audit > Not sold**, to be put on pages by hand.
 
 ## Currencies and Credits
 
@@ -233,17 +228,17 @@ new logic as they load again.
   `Loaded currency type mapping: Count=3`, `Loaded catalog snapshot: Type=Normal, TotalPages=...`,
   `Loaded navigator snapshot: TotalTopLevelContexts=4, FlatCategories=10`.
 - In the client: the navigator has four tabs, **Create room** makes a room on `model_a`, the
-  shop opens on the generated front page, a fridge bought and placed hands a drink out, and
+  shop opens on its front page, a fridge bought and placed hands a drink out, and
   `:give` fills the purse.
 - The panel's **Gamedata** overview counts the definitions without a bundle, the ones not sold
-  and the logic mismatches: the first two should be near zero once the asset sync and the
-  generator are done.
+  and the logic mismatches: the first should be near zero once the asset sync is done, and the
+  second falls as the catalog is filled.
 
 ## Scripting It
 
 Everything above is SQL and calls to the admin API, so a hotel of your own can hold it in one
 script and run it after `bootstrap`: insert the owner and the room models, take Habbo's files in,
-add the tabs and categories, insert the root, generate and publish, give the credits, restart
+add the tabs and categories, insert the root, import a capture and publish, give the credits, restart
 where the server reads a table at startup (the room models). The panel's session token is the
 one its sign-in stores (`turbo-admin-session` in the browser's local storage), or, on a machine of
 your own, a row of `admin_sessions` holding the SHA-256 of a token you made up, upper-case hex,

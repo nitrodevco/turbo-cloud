@@ -106,7 +106,7 @@ and show as tabs along its header:
 | --- | --- | --- |
 |  | **Overview** | the dashboard, Performance |
 | Community | **Players**, **Moderation**, **Rooms** | Moderation: Reports, Word filter |
-| Shop | **Catalog** | Editor, Audit (furni not sold, furni sold twice), Generate, Backups, Vouchers, Songs |
+| Shop | **Catalog** | Editor, Audit (furni not sold, furni sold twice), Import, Backups, Vouchers, Songs |
 | World | **Hotel view**, **Campaigns** (gift calendars: [campaign-calendar.md](campaign-calendar.md)), **Content** | their own |
 | Gamedata | **Sync & publish**, **Library**, **Media library**, **Texts & variables** | Sync & publish: From Habbo, Publish (with the sources), Gamedata, Checks (with the broken assets), History: see [asset-bundles.md](asset-bundles.md) |
 | Appearance | **Themes** (all of a theme in one place: [plugin-data.md](plugin-data.md), "In the panel"), **Chat bubbles** | Themes: Theme studio, Themes (with the template patches), Images, Texts; Texts: By window, By shown text |
@@ -657,7 +657,7 @@ Use the console for them.
 
 Staff with `admin.catalog.view` get a **Catalog** page. Its header's tabs are **Editor**,
 **Audit** (switching between **Not sold**, the missing furni, and **Sold twice**, the duplicates),
-**Generate** and **Backups**, then **Vouchers** and **Songs**, which are pages of their own. The
+**Import** and **Backups**, then **Vouchers** and **Songs**, which are pages of their own. The
 editor is in three columns:
 
 - **The page tree** on the left, as the client's navigator shows it: tabs as section rows, a guide
@@ -670,8 +670,7 @@ editor is in three columns:
 - **The editor** on the right: the page, the offer picked, or the front page's featured items.
 
 With no page open, the middle shows the catalog at a glance: its tabs, whether it has a front page
-(with a button that makes one), how many furni it doesn't sell, how many it sells twice, and a way
-into generating a catalog.
+(with a button that makes one), how many furni it doesn't sell and how many it sells twice.
 
 Staff who also hold `catalog.manage` can change it:
 
@@ -770,7 +769,7 @@ live, and a restart loads the catalog fresh.
 **Undo, redo and discard.** Every edit since the last publish can be undone and done again:
 **Undo** and **Redo** in the bar (or Ctrl+Z and Ctrl+Shift+Z outside a text field), or **History**,
 which lists the steps and undoes or redoes back to any of them. An undo puts the rows back exactly,
-ids and order included. A page build, a bulk add or a generated catalog is one step, however many
+ids and order included. A page build, a bulk add or an import is one step, however many
 edits it made. **Discard** undoes every step since the last publish, so the saved catalog is the
 one players have; the steps can still be redone. An undo is refused, with why, when a row it would
 put back was changed since, or when it would take away an offer that now sells a limited series.
@@ -790,24 +789,60 @@ reception's countdowns to pages (`catalog_page_expiries`) are kept with the page
 takes its countdown, and undoing that, a reset or a rollback brings it back (a backup taken before
 they were kept leaves today's as they are). Backups are
 kept in the database (`catalog_backups`) until deleted. **Download** saves a backup's file, to keep
-a copy off the server: `catalog-backup-<id>-<taken>.json.gz`, gzipped JSON with each table under
-its name in the database and each row's columns under their property names. Anyone who can see
-the catalog can download one.
+a copy off the server: `catalog-backup-<id>-<taken>.json`. Anyone who can see the catalog can
+download one.
+
+The file is JSON laid out as a capture of Habbo's catalogue is (*Importing Habbo's catalogue*
+below), but with nothing left out: every column of every row, ids included, under its column's
+name in camel case (`sort_order` is `sortOrder`), and an enum by its name.
+
+```json
+{
+  "version": 2,
+  "pages": [
+    {
+      "id": 1, "localization": "root", "name": null, "icon": 0, "layout": "default_3x3",
+      "imageData": [], "textData": [], "sortOrder": 0, "display": "Regular",
+      "folderOnly": false, "minRank": 1, "requiredNode": null,
+      "expiry": { "id": 3, "expiresAt": "2026-12-31T00:00:00Z", "image": "xmas" },
+      "offers": [
+        {
+          "id": 10, "localizationId": "chair", "costCredits": 3, "costCurrency": 0,
+          "currencyTypeId": null, "canGift": true, "canBundle": true, "clubLevel": 0,
+          "clubGiftDaysRequired": null, "visible": true, "sortOrder": 0,
+          "products": [
+            { "id": 20, "productType": "Floor", "definitionId": 100, "extraParam": null,
+              "quantity": 1, "subscriptionType": null, "subscriptionDays": 0 }
+          ]
+        }
+      ],
+      "children": []
+    }
+  ],
+  "frontPageItems": [
+    { "id": 1, "position": 1, "title": "New", "image": "promo.png", "type": "Page",
+      "value": "chairs", "expiresAt": null }
+  ]
+}
+```
+
+A page's `children` are the pages under it, its `offers` the offers on it, an offer's `products`
+its products, and `expiry` the reception's countdown to the page: where a row is says what it is
+under, so a page has no `parentId`, an offer no `pageId` and a product no `offerId`. Every row
+also has its `createdAt`. A product names its furniture by this hotel's
+definition id, so a file restores into the hotel it was taken from, or one with the same furniture.
 
 **Restore from a file** puts the catalog back as a file from your computer has it, as a rollback
 does: one step you can undo, live when you publish, with the catalog it replaces backed up first as
-*Before restoring …*. The file is a backup's downloaded file, or SQL that backs up the catalog's
-tables: the Database page's backup, mysqldump's or phpMyAdmin's, gzipped (`.sql.gz`) or not. Only
-the rows its `INSERT` statements give `catalog_pages`, `catalog_offers`, `catalog_products`,
-`catalog_featured_items` and `catalog_page_expiries` are read; none of its SQL is run, and every
-other table in it is skipped, so a dump of the whole database will do. A catalog table the file
-has nothing of stays as it is, and a column it leaves out takes what a new row has. An insert that
-names no columns takes them from the file's `CREATE TABLE`. Besides what refuses a rollback, a
-restore is refused, with why, when the file holds none of the catalog's tables, when a row can't be
-read (a value that is not written out, such as `NOW()`, or one that is not its column's type), or
-when it would leave the catalog not holding together: no root page, a page under itself or under a
-page that is not there, an offer on a missing page, a product of a missing offer, or two
-countdowns to one page. The file may be at most `CatalogRestoreMaxMegabytes`.
+*Before restoring …*. The file is a backup's downloaded file, gzipped (`.json.gz`) or not; one
+downloaded before the layout above (each table's rows under the table's name) is still read. A
+column a row leaves out takes what a new row has, and with `frontPageItems` left out the featured
+items stay as they are. Besides what refuses a rollback, a restore is refused, with why, when the
+file is not JSON or not a backup, when a row can't be read (no `id`, the same id twice, a value
+that is not its column's type), or when it would leave the catalog not holding together: no root
+page, a page under itself or under a page that is not there, an offer on a missing page, a product
+of a missing offer, or two countdowns to one page. The file may be at most
+`CatalogRestoreMaxMegabytes`.
 
 **Reset the catalog**, at the foot of the view, empties it to start again or to import a catalog
 into: every page but the root (which every page is made under), and every offer, product and
@@ -878,31 +913,6 @@ tabs, set up as Habbo's: the shop banner header, icon 213 and the voucher box's 
 featured items. Its first text and second image (the teaser) are sent but the layout draws neither. **Feature** on an offer puts it among the
 featured items (four at most); give it a promo image there.
 
-**Generate.** A whole catalog from the hotel's own furniture, pets, effects and songs. Its tabs, in
-this order: Front Page; Habbo Club (`hc_membership`) with Club gifts; Furni (spaces, posters,
-trophies and badge displays built by their builders, then the furni lines on shelves by theme:
-Seasonal, Classic lines, Around the world, Fantasy & sci-fi, Rooms & places, Nature & animals,
-Music & parties, Games & sports, Cute & colourful, Collectibles, Hotel specials and More lines,
-with lines of one family, such as every `xmas…`, in one folder, a shelf of more than 24 split by
-letter (*Classic lines A–H*), a line over three pages or more in a folder of its own, and furni in
-no line by category under More furni); Wired (triggers,
-effects, conditions, add-ons, selectors, variables); Pets (a page per pet, accessories, pet care);
-Extras (effects, trax songs, bots); Rares (rare lines, limited and sold-out limited items); Groups;
-and Builders Club (its lines shown only in its catalog). Each page gets the layout and the icon
-that suit it, and a line too long for one page (100 offers, or what you set) is spread over
-numbered pages. **Plan it** shows the tree first: rename a page, give it another icon, or untick
-it to leave it out. Then:
-
-- **Replace this catalog** moves the tabs there now, with everything under them, into one hidden
-  tab, *Old catalog*. Nothing is deleted. Offers already on sale move to their new page with
-  their prices (untick **Move the offers there now** to make every offer new), memberships, club
-  gifts, bots and limited offers move to their pages, and the link keys the new pages take are
-  taken off the old ones.
-- **Build beside it** adds the new tabs hidden after the old ones, every offer made new.
-
-New offers cost what you set. Rares made new start on hidden pages, to be priced first. It is one
-step to undo, and nothing goes live until you publish.
-
 Behind these: `GET /api/admin/catalog/history`, `POST /api/admin/catalog/undo`, `/redo` and `/discard`;
 `GET` and `POST /api/admin/catalog/backups` (a `name`), `GET /api/admin/catalog/backups/{id}/file`, `POST /api/admin/catalog/backups/{id}/rollback`,
 `POST /api/admin/catalog/backups/restore` (a form with the `file`) and
@@ -912,8 +922,7 @@ Behind these: `GET /api/admin/catalog/history`, `POST /api/admin/catalog/undo`, 
 id that matches) and `GET /api/admin/catalog/audit/duplicates`; `POST /api/admin/catalog/pages/{id}/furni`
 (definition ids, one price and `sortBy`: `kind`, `colour` or `kindColour`), `POST /api/admin/catalog/pages/{id}/furni/preview` (the pages
 they would go on; changes nothing), `POST /api/admin/catalog/pages/{id}/resort` (`sortBy`) and its
-`/preview`, and `POST /api/admin/catalog/offers/delete`; `POST /api/admin/catalog/frontpage`;
-and `POST /api/admin/catalog/generate/preview` (changes nothing) and `POST /api/admin/catalog/generate`.
+`/preview`, and `POST /api/admin/catalog/offers/delete`; and `POST /api/admin/catalog/frontpage`.
 Reading needs `admin.catalog.view`; changing needs `catalog.manage` as well.
 
 **Hidden means hidden.** A hidden offer isn't on its page and can't be bought or raffled, even by
@@ -1000,20 +1009,16 @@ that is recolorable (by its logic or its `*_recolorable` class) with its colours
 
 ### Importing Habbo's catalogue
 
-The Catalog page's **Import** tab takes Habbo's catalogues in from what its client was sent, in
-one of two forms:
+The Catalog page's **Import** tab takes Habbo's catalogues in from what its client was sent: a
+JSON capture of either catalogue or both (`normalIndex` and `normalPages`, `bcIndex` and
+`bcPages`), as QX's *Catalog Capture* script writes it. A capture may be up to 256 MB
+(`AdminCatalogImport.CAPTURE_MAX_BYTES`); the route lifts the web host's usual request limit for
+it alone.
 
-- **Packet logs**: a text log of the normal catalogue, of the Builders Club, or one of each, with
-  its index and every page opened.
-- **A JSON capture** of either catalogue or both (`normalIndex` and `normalPages`, `bcIndex` and
-  `bcPages`), as QX's *Catalog Capture* script writes it. A capture may be up to 256 MB
-  (`AdminCatalogImport.CAPTURE_MAX_BYTES`); the route lifts the web host's usual request limit for
-  it alone.
-
-Both are planned first. The plan lists, for each catalogue, the pages to add and bring in line,
+A capture is planned first. The plan lists, for each catalogue, the pages to add and bring in line,
 the offers to add, change and move, Habbo's featured items, and what is left out and why. Nothing
 changes until **Import** is pressed, and then the whole import is one step to undo. Both
-catalogues of one capture or one pair of logs are one step.
+catalogues of one capture are one step.
 
 An import merges Habbo's catalogue into this one, and **never deletes anything**: no page, no
 offer, no product.
@@ -1033,9 +1038,7 @@ offer, no product.
 **Featured items.** Habbo's front page (the first page of its normal catalogue that is sent
 featured items) replaces this hotel's featured items, up to four, in Habbo's order:
 
-- Each item ends when Habbo's does. A capture records that time (`expiresAtUtc`). A packet log
-  only has the seconds left, so they are counted from when the log was saved (the panel sends
-  the file's time).
+- Each item ends when Habbo's does: a capture records that time (`expiresAtUtc`).
 - An item that opens a page keeps opening it.
 - An item that opens one of Habbo's offers opens the offer here that the import matched or made.
   When the offer is not taken in, the item opens the page Habbo sells it on.
@@ -1927,11 +1930,11 @@ them.
 | `RoomVisitsPageSize` | `100` | | Visits per page on the Room visits page. |
 | `SanctionsPageSize` | `50` | | Bans and cautions per page on the Sanctions page. |
 | `ReportsPageSize` | `50` | | Reports per page on the Reports page. |
-| `JobWaitSeconds` | `3` | | How long a request for long work (a catalog reset, rollback, restore from a file, import, generate or publish) waits before it answers `202` and the panel asks after it at `GET /api/admin/jobs/{id}`. Keep it well under the proxy's timeout. |
+| `JobWaitSeconds` | `3` | | How long a request for long work (a catalog reset, rollback, restore from a file, import or publish) waits before it answers `202` and the panel asks after it at `GET /api/admin/jobs/{id}`. Keep it well under the proxy's timeout. |
 | `JobKeepMinutes` | `30` | | How long a finished job's answer is kept for whoever started it. |
 | `DatabaseBackupDirectory` | the system's temporary folder, `turbo-backups` | | Where the Database page writes a backup before it is downloaded. A relative path is under the server's own folder. Point it at a disk with room for the tables you back up. |
 | `DatabaseBackupKeepMinutes` | `60` | | How long a backup is kept on the server to download, then deleted. |
-| `CatalogRestoreMaxMegabytes` | `100` | | The largest file the catalog's Backups view restores from: an SQL backup or a backup's downloaded file. A dump of the whole database is larger than one of the catalog's tables. |
+| `CatalogRestoreMaxMegabytes` | `100` | | The largest file the catalog's Backups view restores from: a backup's downloaded file, JSON, gzipped or not. |
 | `MessagesPageSize` | `100` | | Messages per page on the Messages page. |
 | `CurrencyLogPageSize` | `100` | | Changes per page on the Currency log. |
 | `PerformanceSampleSeconds` | `10` | | How often the Performance page's figures are taken. |

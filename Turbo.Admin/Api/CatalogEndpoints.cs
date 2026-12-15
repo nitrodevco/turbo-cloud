@@ -56,9 +56,6 @@ internal sealed class CatalogEndpoints(
     private const string NO_IMPORT = "You can't import a catalog.";
     private const string PREVIEW = "A preview works out what would change and changes nothing.";
 
-    /// <summary>The form's files an import takes its logs from: the normal catalogue's, then the Builders Club's.</summary>
-    private static readonly string[] LogFields = ["normal", "buildersClub"];
-
     /// <summary>What a form carries besides its files.</summary>
     private const long FORM_OVERHEAD_BYTES = 64 * 1024;
 
@@ -168,21 +165,12 @@ internal sealed class CatalogEndpoints(
         group.MapGet("/audit/duplicates", async (CancellationToken ct) =>
             Results.Ok(await audit.GetDuplicatesAsync(ct).ConfigureAwait(false))
         );
-        group.MapPost("/generate/preview", PreviewGenerateAsync).ViewIsEnough(PREVIEW);
-        group.MapPost("/generate", GenerateAsync);
         group
             .MapPost("/import/preview", PreviewImportAsync)
             .RequirePermission(PermissionNodes.Admin.CATALOG_IMPORT, NO_IMPORT)
             .ViewIsEnough(PREVIEW);
         group
             .MapPost("/import", ImportAsync)
-            .RequirePermission(PermissionNodes.Admin.CATALOG_IMPORT, NO_IMPORT);
-        group
-            .MapPost("/import/logs/preview", PreviewLogImportAsync)
-            .RequirePermission(PermissionNodes.Admin.CATALOG_IMPORT, NO_IMPORT)
-            .ViewIsEnough(PREVIEW);
-        group
-            .MapPost("/import/logs", LogImportAsync)
             .RequirePermission(PermissionNodes.Admin.CATALOG_IMPORT, NO_IMPORT);
     }
 
@@ -468,17 +456,17 @@ internal sealed class CatalogEndpoints(
         );
     }
 
-    /// <summary>A backup's rows as it keeps them, gzipped JSON, to download; 404 when it is gone.</summary>
+    /// <summary>A backup's rows as JSON, to download; 404 when it is gone.</summary>
     private async Task<IResult> BackupFileAsync(int id, CancellationToken ct) =>
         await editor.GetBackupFileAsync(id, ct).ConfigureAwait(false) is { } file
-            ? Results.File(file.Data, "application/gzip", BackupFileName(file.Id, file.TakenAtUtc))
+            ? Results.File(file.Data, "application/json", BackupFileName(file.Id, file.TakenAtUtc))
             : AdminResults.Error(StatusCodes.Status404NotFound, "That backup is gone.");
 
     /// <summary>The name a backup's file downloads under: its id and when it was taken.</summary>
     private static string BackupFileName(int id, DateTime takenAtUtc) =>
         string.Create(
             CultureInfo.InvariantCulture,
-            $"catalog-backup-{id}-{takenAtUtc:yyyyMMdd-HHmm}.json.gz"
+            $"catalog-backup-{id}-{takenAtUtc:yyyyMMdd-HHmm}.json"
         );
 
     private Task<IResult> BackupAsync(
@@ -550,8 +538,8 @@ internal sealed class CatalogEndpoints(
         ChangeAsync(http, who => editor.DeleteBackupAsync(who, id, ct));
 
     /// <summary>
-    /// The catalog put back as a form's <c>file</c> has it: a backup's downloaded file, or SQL
-    /// that puts the catalog's tables back. Refused with 409, as a rollback is, when it can't be.
+    /// The catalog put back as a form's <c>file</c> has it: a backup's downloaded file, JSON,
+    /// gzipped or not. Refused with 409, as a rollback is, when it can't be.
     /// </summary>
     private async Task<IResult> RestoreFileAsync(HttpContext http, CancellationToken ct)
     {
@@ -590,7 +578,7 @@ internal sealed class CatalogEndpoints(
         var cap = Math.Max(1, config.Value.CatalogRestoreMaxMegabytes) * 1024L * 1024;
         var tooLarge = string.Create(
             CultureInfo.InvariantCulture,
-            $"The file is larger than {cap / (1024 * 1024)} MB. Back up only the catalog's tables."
+            $"The file is larger than {cap / (1024 * 1024)} MB."
         );
 
         if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
@@ -761,30 +749,6 @@ internal sealed class CatalogEndpoints(
             : AdminResults.Error(StatusCodes.Status400BadRequest, result.Error!);
     }
 
-    private async Task<IResult> PreviewGenerateAsync(
-        CatalogGenerateRequest request,
-        CancellationToken ct
-    ) => Built(await builder.PlanCatalogAsync(request, ct).ConfigureAwait(false));
-
-    private Task<IResult> GenerateAsync(
-        CatalogGenerateRequest request,
-        HttpContext http,
-        CancellationToken ct
-    )
-    {
-        var who = AdminIdentity.Of(http).PlayerId;
-
-        return jobs.RunAsync(
-            who,
-            "Generating the catalog",
-            async jobCt =>
-                Built(
-                    await builder.GenerateCatalogAsync(who, request, jobCt).ConfigureAwait(false)
-                ),
-            ct
-        );
-    }
-
     /// <summary>What importing a capture would add and change; nothing is changed.</summary>
     private async Task<IResult> PreviewImportAsync(HttpContext http, CancellationToken ct)
     {
@@ -856,121 +820,6 @@ internal sealed class CatalogEndpoints(
             return "Send the capture as JSON.";
 
         return request;
-    }
-
-    /// <summary>What importing the packet logs would add and change; nothing is changed.</summary>
-    private async Task<IResult> PreviewLogImportAsync(HttpContext http, CancellationToken ct)
-    {
-        return await ReadLogsAsync(http, ct).ConfigureAwait(false) switch
-        {
-            CatalogLogImportRequest request => Built(
-                await importer.PlanLogsAsync(request, ct).ConfigureAwait(false)
-            ),
-            string error => AdminResults.Error(StatusCodes.Status400BadRequest, error),
-        };
-    }
-
-    private async Task<IResult> LogImportAsync(HttpContext http, CancellationToken ct)
-    {
-        var who = AdminIdentity.Of(http).PlayerId;
-
-        // The form is read whole first: the job can't read the request once it has answered.
-        return await ReadLogsAsync(http, ct).ConfigureAwait(false) switch
-        {
-            CatalogLogImportRequest request => await jobs.RunAsync(
-                    who,
-                    "Importing the packet logs",
-                    async jobCt =>
-                        Built(
-                            await importer.ApplyLogsAsync(who, request, jobCt).ConfigureAwait(false)
-                        ),
-                    ct
-                )
-                .ConfigureAwait(false),
-            string error => AdminResults.Error(StatusCodes.Status400BadRequest, error),
-        };
-    }
-
-    /// <summary>A form's packet logs, or why they could not be read.</summary>
-    private union LogsForm(CatalogLogImportRequest, string);
-
-    /// <summary>
-    /// The packet logs of a form: <c>normal</c> and <c>buildersClub</c> files, either left out,
-    /// with <c>takeOthersOut</c> and <c>publish</c> as <c>true</c> or not, and
-    /// <c>normalSavedAt</c> when the normal log was last written (milliseconds since 1970).
-    /// </summary>
-    private async Task<LogsForm> ReadLogsAsync(HttpContext http, CancellationToken ct)
-    {
-        if (!http.Request.HasFormContentType)
-            return "Send the packet logs as a form.";
-
-        var tooLarge =
-            $"A packet log is at most {AdminCatalogImport.LOG_MAX_BYTES / (1024 * 1024)} MB.";
-
-        if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
-            limit.MaxRequestBodySize =
-                LogFields.Length * AdminCatalogImport.LOG_MAX_BYTES + FORM_OVERHEAD_BYTES;
-
-        IFormCollection form;
-
-        try
-        {
-            form = await http.Request.ReadFormAsync(ct).ConfigureAwait(false);
-        }
-        catch (BadHttpRequestException ex)
-            when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
-        {
-            return tooLarge;
-        }
-        catch (InvalidDataException ex)
-        {
-            logger.LogWarning(
-                ex,
-                "A catalogue import's packet logs could not be read from the form"
-            );
-
-            return $"The form could not be read: {ex.Message}";
-        }
-
-        var logs = new string?[LogFields.Length];
-
-        for (var i = 0; i < LogFields.Length; i++)
-        {
-            if (form.Files.GetFile(LogFields[i]) is not { } file)
-                continue;
-
-            if (file.Length > AdminCatalogImport.LOG_MAX_BYTES)
-                return tooLarge;
-
-            using var memory = new MemoryStream((int)file.Length);
-            var stream = file.OpenReadStream();
-
-            await using (stream.ConfigureAwait(false))
-                await stream.CopyToAsync(memory, ct).ConfigureAwait(false);
-
-            logs[i] = PacketLog.TextOf(memory.ToArray());
-        }
-
-        // When the normal catalogue's log was last written, as the panel reads it off the file:
-        // a featured item's end is counted from it, a log saying nothing of when its packets came.
-        DateTime? loggedAt =
-            long.TryParse(
-                form["normalSavedAt"],
-                NumberStyles.None,
-                CultureInfo.InvariantCulture,
-                out var savedAt
-            )
-            && savedAt <= DateTimeOffset.MaxValue.ToUnixTimeMilliseconds()
-                ? DateTimeOffset.FromUnixTimeMilliseconds(savedAt).UtcDateTime
-                : null;
-
-        return new CatalogLogImportRequest(
-            logs[0],
-            logs[1],
-            form["takeOthersOut"] == "true",
-            form["publish"] == "true",
-            loggedAt
-        );
     }
 
     /// <summary>Whether the staff member holds <c>admin.catalog.import</c>, and to make it <c>catalog.manage</c> too.</summary>

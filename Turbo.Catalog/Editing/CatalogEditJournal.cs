@@ -654,7 +654,7 @@ internal static class CatalogEditJournal
     {
         var rows = new List<object>();
 
-        // A thousand at a time, so no statement carries a whole generated catalog's ids.
+        // A thousand at a time, so no statement carries a whole catalog's ids.
         foreach (var chunk in ids.Chunk(1000))
         {
             var part = chunk.ToList();

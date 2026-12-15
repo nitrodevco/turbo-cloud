@@ -64,8 +64,8 @@ a snapshot mapping or a literal.
   `throw` for a kind that could not exist. Only switch expressions are checked: a switch
   statement keeps its `default`. A type plugins derive from directly (`WiredEffect`) stays open.
 - A value that is exactly one of a few types is a `union` (C# 15), not a tuple of nullables read
-  back with `!` or an `object` slot with a dummy `_ =>` arm: `CatalogEndpoints.LogsForm` (the
-  packet logs, or why the form had none) and `GamedataFurnitureService.ImportedRow`. A union stays
+  back with `!` or an `object` slot with a dummy `_ =>` arm: `CatalogEndpoints.RestoreForm` (the
+  file to restore the catalog from, or why the form had none) and `GamedataFurnitureService.ImportedRow`. A union stays
   private to the class that uses it, and never crosses a grain call (`docs/rules/grains.md`).
 - A collection built with a comparer or a capacity is `[with(StringComparer.Ordinal), ...]` where
   it has a target type (a field, a return, an assignment). A copy of another collection stays

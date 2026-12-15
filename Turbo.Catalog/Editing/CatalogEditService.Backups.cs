@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Data.Common;
 using System.Globalization;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Text.Json;
 using System.Threading;
@@ -58,12 +57,19 @@ public sealed partial class CatalogEditService
         var db = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbScope = db.ConfigureAwait(false);
 
-        return await db
-            .CatalogBackups.AsNoTracking()
-            .Where(x => x.Id == backupId)
-            .Select(x => new CatalogBackupFile(x.Id, x.CreatedAt, x.Data))
-            .FirstOrDefaultAsync(ct)
-            .ConfigureAwait(false);
+        return
+            await db
+                .CatalogBackups.AsNoTracking()
+                .Where(x => x.Id == backupId)
+                .Select(x => new CatalogBackupFile(x.Id, x.CreatedAt, x.Data))
+                .FirstOrDefaultAsync(ct)
+                .ConfigureAwait(false)
+                is { } kept
+            ? kept with
+            {
+                Data = CatalogBackupFormat.Unpack(kept.Data),
+            }
+            : null;
     }
 
     public async Task<CatalogEditResult> BackupAsync(
@@ -126,7 +132,7 @@ public sealed partial class CatalogEditService
 
             try
             {
-                content = CatalogBackupFormat.Read(db.Model, backup.Data);
+                content = CatalogBackupFormat.Read(db.Model, backup.Data, Now);
             }
             catch (Exception ex) when (ex is InvalidDataException or JsonException)
             {
@@ -192,7 +198,7 @@ public sealed partial class CatalogEditService
 
             try
             {
-                content = ReadFile(db.Model, file, Now, ct);
+                content = ReadFile(db.Model, file, Now);
             }
             catch (InvalidDataException ex)
             {
@@ -238,37 +244,21 @@ public sealed partial class CatalogEditService
 
     /// <summary>
     /// The rows a file sent to restore from gives the catalog: a backup's file as it is
-    /// downloaded (gzipped JSON), or SQL that puts the catalog's tables back, gzipped or not.
-    /// Throws <see cref="InvalidDataException"/>, saying why, when it is neither.
+    /// downloaded, JSON, gzipped or not. Throws <see cref="InvalidDataException"/>, saying why,
+    /// when it is not one.
     /// </summary>
-    private static CatalogBackupContent ReadFile(
-        IModel model,
-        byte[] file,
-        DateTime now,
-        CancellationToken ct
-    )
+    private static CatalogBackupContent ReadFile(IModel model, byte[] file, DateTime now)
     {
-        if (file is not [0x1f, 0x8b, ..])
-            return CatalogSqlBackup.Read(model, new MemoryStream(file), now, ct);
-
-        if (!HoldsJson(file))
-            return CatalogSqlBackup.Read(
-                model,
-                new GZipStream(new MemoryStream(file), CompressionMode.Decompress),
-                now,
-                ct
-            );
-
         CatalogBackupContent? content;
 
         try
         {
-            content = CatalogBackupFormat.Read(model, file);
+            content = CatalogBackupFormat.Read(model, file, now);
         }
-        catch (Exception ex) when (ex is InvalidDataException or JsonException)
+        catch (JsonException ex)
         {
             throw new InvalidDataException(
-                "The file is gzipped JSON, but not a catalog backup downloaded from here.",
+                "The file is not JSON: a catalog backup is a .json file, gzipped or not.",
                 ex
             );
         }
@@ -277,28 +267,6 @@ public sealed partial class CatalogEditService
             ?? throw new InvalidDataException(
                 "The file is a catalog backup written by a version of the server this one does not read."
             );
-
-        // A backup's file is JSON inside; a gzipped SQL dump is SQL.
-        static bool HoldsJson(byte[] file)
-        {
-            try
-            {
-                using var unzip = new GZipStream(
-                    new MemoryStream(file),
-                    CompressionMode.Decompress
-                );
-                int first;
-
-                do first = unzip.ReadByte();
-                while (first is ' ' or '\t' or '\r' or '\n');
-
-                return first == '{';
-            }
-            catch (InvalidDataException ex)
-            {
-                throw new InvalidDataException("The file is gzipped, but can't be unpacked.", ex);
-            }
-        }
     }
 
     /// <summary>
@@ -737,7 +705,7 @@ public sealed partial class CatalogEditService
         );
         var knownDefinitions = new HashSet<int>();
 
-        // A thousand at a time, so no statement carries a whole generated catalog's ids.
+        // A thousand at a time, so no statement carries a whole catalog's ids.
         foreach (var chunk in definitions.Chunk(1000))
         {
             var part = chunk.ToList();

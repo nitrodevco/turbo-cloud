@@ -82,10 +82,7 @@ public sealed record CatalogCaptureFrontPageItem(
 
 public sealed record CatalogCapturePageTexts(string[]? ImageDatas, string[]? TextDatas);
 
-/// <summary>
-/// An offer as the page lists it. <see cref="IsRent"/> and <see cref="CostSilver"/> are read
-/// from a packet log; a JSON capture leaves them out.
-/// </summary>
+/// <summary>An offer as the page lists it.</summary>
 public sealed record CatalogCaptureOffer(
     int Id,
     string? LocalizationId,
@@ -95,14 +92,12 @@ public sealed record CatalogCaptureOffer(
     bool CanGift,
     bool CanBundle,
     int ClubLevel,
-    CatalogCaptureProduct[]? Products,
-    bool IsRent = false,
-    int CostSilver = 0
+    CatalogCaptureProduct[]? Products
 );
 
 /// <summary>
-/// A product as the page lists it: a JSON capture names its class as Habbo's furnidata has it,
-/// a packet log only its sprite. <see cref="LimitedSize"/> is the series a limited edition is
+/// A product as the page lists it, its class named as Habbo's furnidata has it.
+/// <see cref="LimitedSize"/> is the series a limited edition is
 /// one of, 0 for anything else.
 /// </summary>
 public sealed record CatalogCaptureProduct(
@@ -115,22 +110,7 @@ public sealed record CatalogCaptureProduct(
 );
 
 /// <summary>
-/// The catalogue to take in from packet logs of Habbo's client: <see cref="NormalLog"/> the
-/// normal catalogue's index and pages as it was sent them, <see cref="BuildersClubLog"/> the
-/// Builders Club's, either one left out. Made together, the normal catalogue first, as one step.
-/// A log does not say when its packets came, so <see cref="NormalLoggedAtUtc"/> (when the file
-/// was last written) is what a featured item's end is counted from; without it, from now.
-/// </summary>
-public sealed record CatalogLogImportRequest(
-    string? NormalLog,
-    string? BuildersClubLog,
-    bool TakeOthersOut,
-    bool Publish,
-    DateTime? NormalLoggedAtUtc = null
-);
-
-/// <summary>
-/// What taking a capture or the logs in does, or did, to each catalogue: null for one it had
+/// What taking a capture in does, or did, to each catalogue: null for one it had
 /// nothing of. <see cref="Featured"/> is the front page's featured items as Habbo's replace them,
 /// null when the capture has none (they are left as they are).
 /// </summary>

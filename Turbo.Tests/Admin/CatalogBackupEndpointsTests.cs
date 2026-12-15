@@ -15,17 +15,17 @@ namespace Turbo.Tests.Admin;
 
 /// <summary>
 /// Downloading a catalog backup (<c>/api/admin/catalog/backups/{id}/file</c>): the file is the
-/// backup as it is kept, gzipped JSON, under the name the list gives it, for anyone who can see
+/// backup as JSON, under the name the list gives it, for anyone who can see
 /// the catalog; a backup that is gone is a 404. Restoring the catalog from a file sent from a
 /// computer (<c>/api/admin/catalog/backups/restore</c>): the file reaches the catalog editor
 /// whole, for staff who may change the catalog, and the answer is the history after it.
 /// </summary>
 public sealed class CatalogBackupEndpointsTests : IAsyncDisposable
 {
-    private const string FILE_NAME = "catalog-backup-7-20261213-1405.json.gz";
+    private const string FILE_NAME = "catalog-backup-7-20261213-1405.json";
 
     private static readonly DateTime TakenAt = new(2026, 12, 13, 14, 5, 30, DateTimeKind.Utc);
-    private static readonly byte[] Data = [0x1f, 0x8b, 8, 0, 1, 2, 3];
+    private static readonly byte[] Data = "{\"version\":2}"u8.ToArray();
 
     private readonly Fakes _fakes = new();
     private readonly HttpClient _client = new();
@@ -65,7 +65,7 @@ public sealed class CatalogBackupEndpointsTests : IAsyncDisposable
             return Task.FromResult(_restore);
         };
         _fakes.Handlers["get_History"] = _ => new CatalogHistory(
-            [new("restored the catalog from hotel.sql", 1, TakenAt, 40)],
+            [new("restored the catalog from hotel.json", 1, TakenAt, 40)],
             [],
             false
         );
@@ -90,7 +90,7 @@ public sealed class CatalogBackupEndpointsTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_backups_file_is_sent_as_kept_under_the_name_the_list_gives_it()
+    public async Task A_backups_file_is_sent_as_json_under_the_name_the_list_gives_it()
     {
         await _server.StartAsync(Ct);
 
@@ -105,7 +105,7 @@ public sealed class CatalogBackupEndpointsTests : IAsyncDisposable
 
         listed.Should().Be(FILE_NAME);
         file.StatusCode.Should().Be(HttpStatusCode.OK);
-        file.Content.Headers.ContentType!.MediaType.Should().Be("application/gzip");
+        file.Content.Headers.ContentType!.MediaType.Should().Be("application/json");
         file.Content.Headers.ContentDisposition!.FileName!.Trim('"').Should().Be(FILE_NAME);
         (await file.Content.ReadAsByteArrayAsync(Ct)).Should().Equal(Data);
     }
@@ -145,22 +145,22 @@ public sealed class CatalogBackupEndpointsTests : IAsyncDisposable
     [Fact]
     public async Task A_file_sent_to_restore_from_reaches_the_editor_whole_and_the_answer_is_the_history()
     {
-        var sql = Encoding.UTF8.GetBytes("INSERT INTO `catalog_pages` VALUES (1);");
+        var json = Encoding.UTF8.GetBytes("{\"version\":2,\"pages\":[]}");
 
         await _server.StartAsync(Ct);
 
-        var answer = await RestoreAsync(Upload("hotel.sql", sql));
+        var answer = await RestoreAsync(Upload("hotel.json", json));
 
         answer.StatusCode.Should().Be(HttpStatusCode.OK);
-        _restored!.Value.Name.Should().Be("hotel.sql");
-        _restored.Value.Data.Should().Equal(sql);
+        _restored!.Value.Name.Should().Be("hotel.json");
+        _restored.Value.Data.Should().Equal(json);
         JsonDocument
             .Parse(await answer.Content.ReadAsStringAsync(Ct))
             .RootElement.GetProperty("undo")[0]
             .GetProperty("label")
             .GetString()
             .Should()
-            .Be("restored the catalog from hotel.sql");
+            .Be("restored the catalog from hotel.json");
     }
 
     [Fact]
@@ -169,7 +169,7 @@ public sealed class CatalogBackupEndpointsTests : IAsyncDisposable
         _restore = CatalogEditResult.Refused("Page 2 would be under itself.");
         await _server.StartAsync(Ct);
 
-        var answer = await RestoreAsync(Upload("loop.sql", [1]));
+        var answer = await RestoreAsync(Upload("loop.json", [1]));
 
         answer.StatusCode.Should().Be(HttpStatusCode.Conflict);
         JsonDocument
@@ -186,7 +186,7 @@ public sealed class CatalogBackupEndpointsTests : IAsyncDisposable
         _holds = node => node != PermissionNodes.Catalog.MANAGE;
         await _server.StartAsync(Ct);
 
-        (await RestoreAsync(Upload("hotel.sql", [1])))
+        (await RestoreAsync(Upload("hotel.json", [1])))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
         _restored.Should().BeNull();

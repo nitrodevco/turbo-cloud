@@ -18,7 +18,7 @@ namespace Turbo.Admin.Catalog;
 
 /// <summary>
 /// Takes Habbo's catalogues in from a capture of what its client was sent: a catalogue's index
-/// and its pages, from a JSON capture or from packet logs, of either catalogue or both. A plan
+/// and its pages, as a JSON capture has them, of either catalogue or both. A plan
 /// says what that would add, change and move and changes nothing; applying works the plan out
 /// again and makes it through <see cref="ICatalogEditService"/>, as one step of its history, so
 /// every check an edit by hand gets applies. Nothing is ever deleted: an import adds, changes,
@@ -33,14 +33,14 @@ namespace Turbo.Admin.Catalog;
 /// on now, as the catalogue cuts it.</item>
 /// <item>An offer is the same one on its page when it gives the same items (a poster by its
 /// number); offers come from the pages, never from the furnidata, which names many offers no page
-/// sells. An item is the furniture here of its class name (a JSON capture's) or of its sprite (a
-/// packet log's, whose sprites are Habbo's furnidata ids, as this hotel's are). An offer the
+/// sells. An item is the furniture here of its class name, or of its sprite when the capture
+/// names no class (Habbo's sprites are its furnidata ids, as this hotel's are). An offer the
 /// capture has on a page that has none like it here is moved there from a page of this import
 /// that no longer has it (or one it takes out), else made; a hidden offer, a limited series, a
 /// club gift or a membership is never moved.</item>
 /// <item>A page hidden in Habbo's normal catalogue is hidden here, so a link still opens it; one
 /// hidden in its Builders Club is left out, a page here being shown there or not in it. Left out
-/// too: what this hotel has no item for, rented and limited editions (a series is set up here by
+/// too: what this hotel has no item for, limited editions (a series is set up here by
 /// hand), memberships (sold from the club pages), and in the Builders Club anything but one floor
 /// or wall item, and credit furni, which Habbo never lends.</item>
 /// <item>A page both logs show is one page here, shown in both catalogues: the normal
@@ -73,14 +73,10 @@ public sealed class AdminCatalogImport(
     /// <summary>The layout a page the capture has no page for (a heading) gets.</summary>
     public const string HEADING_LAYOUT = "default_3x3";
 
-    /// <summary>The largest packet log taken in; Habbo's whole normal catalogue logs to some tens of MB.</summary>
-    public const long LOG_MAX_BYTES = 256L * 1024 * 1024;
-
     /// <summary>The largest JSON capture taken in; Habbo's two catalogues capture to some tens of MB.</summary>
     public const long CAPTURE_MAX_BYTES = 256L * 1024 * 1024;
 
     private const string CAPTURE_LABEL = "imported the catalogue from a capture";
-    private const string LOGS_LABEL = "imported the catalogue from packet logs";
     private const string NO_CAPTURE_INDEX =
         "That is not a capture: it has neither the normal catalogue's index nor the Builders Club's.";
 
@@ -131,44 +127,6 @@ public sealed class AdminCatalogImport(
                 .ConfigureAwait(false);
     }
 
-    /// <summary>What the packet logs would add and change, each catalogue planned as it is now; nothing is changed.</summary>
-    public async Task<CatalogBuildOutcome<CatalogImportPlans>> PlanLogsAsync(
-        CatalogLogImportRequest request,
-        CancellationToken ct
-    )
-    {
-        var (refused, sources) = LogSources(request);
-
-        return refused is not null
-            ? CatalogBuildOutcome<CatalogImportPlans>.Refused(refused)
-            : await PlanSourcesAsync(sources, request.TakeOthersOut, ct).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// Makes both logs' plans as one step to undo, the normal catalogue's first: the Builders
-    /// Club's is worked out once it is made, so its pages go under the tab it opens on then.
-    /// </summary>
-    public async Task<CatalogBuildOutcome<CatalogImportPlans>> ApplyLogsAsync(
-        PlayerId editorId,
-        CatalogLogImportRequest request,
-        CancellationToken ct
-    )
-    {
-        var (refused, sources) = LogSources(request);
-
-        return refused is not null
-            ? CatalogBuildOutcome<CatalogImportPlans>.Refused(refused)
-            : await ApplySourcesAsync(
-                    editorId,
-                    LOGS_LABEL,
-                    sources,
-                    request.TakeOthersOut,
-                    request.Publish,
-                    ct
-                )
-                .ConfigureAwait(false);
-    }
-
     /// <summary>Each catalogue the capture has, the normal one first. A capture with neither index is refused.</summary>
     private static (string? Error, List<Source> Sources) CaptureSources(
         CatalogImportRequest request
@@ -196,53 +154,10 @@ public sealed class AdminCatalogImport(
                 if (entry.Page is { } page)
                     pages[page.PageId] = page;
 
-            sources.Add(new Source(type, root, pages, [], capture.CapturedAtUtc));
+            sources.Add(new Source(type, root, pages, capture.CapturedAtUtc));
         }
 
         return sources.Count == 0 ? (NO_CAPTURE_INDEX, []) : (null, Paired(sources));
-    }
-
-    /// <summary>Each log given, read for its catalogue: the normal one first. A log with no index of it is refused.</summary>
-    private static (string? Error, List<Source> Sources) LogSources(CatalogLogImportRequest request)
-    {
-        var sources = new List<Source>();
-
-        foreach (
-            var (type, text) in new[]
-            {
-                (CatalogType.Normal, request.NormalLog),
-                (CatalogType.BuildersClub, request.BuildersClubLog),
-            }
-        )
-        {
-            if (string.IsNullOrWhiteSpace(text))
-                continue;
-
-            var capture = CatalogPacketLogReader.Read(PacketLog.Read(text), type);
-            var name = type == CatalogType.BuildersClub ? "Builders Club" : "normal";
-
-            if (capture.Root is not { } root)
-                return (
-                    $"The {name} catalogue's log has no index of it (a CatalogIndex packet): log the client opening that catalogue, then each page (CatalogPage). {string.Join(' ', capture.Notes)}".TrimEnd(),
-                    []
-                );
-
-            sources.Add(
-                new Source(
-                    type,
-                    root,
-                    capture.Pages,
-                    capture.Notes,
-                    type == CatalogType.Normal ? request.NormalLoggedAtUtc : null,
-                    Logged: true
-                )
-            );
-        }
-
-        if (sources.Count == 0)
-            return ("Give the normal catalogue's log, the Builders Club's, or both.", []);
-
-        return (null, Paired(sources));
     }
 
     /// <summary>Given both catalogues, each knows which of its pages the other shows, to make them one page.</summary>
@@ -675,7 +590,6 @@ public sealed class AdminCatalogImport(
         var matchedNodes = new Dictionary<CatalogCaptureNode, int>(
             ReferenceEqualityComparer.Instance
         );
-        var silvered = 0;
         var madeShared = new List<string>();
         var sharedNames = new HashSet<string>(StringComparer.Ordinal);
 
@@ -802,17 +716,11 @@ public sealed class AdminCatalogImport(
                 $"{count} offers are priced in activity points of type {type}, which this hotel has no currency for: they cost their credits only."
             );
 
-        if (silvered > 0)
-            work.Warnings.Add(
-                $"{silvered} offers have a silver price as well, which is not taken in: they cost their other prices only."
-            );
-
         if (unopened.Count > 0)
             work.Warnings.Add(
                 $"{unopened.Count} pages of the index were never opened in the capture, so they sell nothing: {string.Join(", ", unopened.Take(LISTED_MAX))}{(unopened.Count > LISTED_MAX ? $" and {unopened.Count - LISTED_MAX} more" : string.Empty)}."
             );
 
-        work.Warnings.AddRange(source.Notes);
         work.MissingClasses.AddRange(missing);
 
         // The pictures the pages are to show that this hotel has no file of: the client shows
@@ -1117,9 +1025,6 @@ public sealed class AdminCatalogImport(
             if (offer.Products is not { Length: > 0 } products)
                 return Skip("it gives nothing");
 
-            if (offer.IsRent)
-                return Skip("it is rented, and this hotel sells furni outright");
-
             var gives = new List<CatalogProductDraft>(products.Length);
 
             foreach (var product in products)
@@ -1171,9 +1076,6 @@ public sealed class AdminCatalogImport(
 
             if (editor.CheckNewOffer(draft) is { } refused)
                 return Skip(refused);
-
-            if (offer.CostSilver > 0)
-                silvered++;
 
             return draft;
 
@@ -1438,11 +1340,9 @@ public sealed class AdminCatalogImport(
                 items.Add((draft, making, note));
             }
 
-            if (counted && (source.Logged || source.ReadAt is null))
+            if (counted && source.ReadAt is null)
                 work.Warnings.Add(
-                    source.ReadAt is { } logged
-                        ? $"A packet log does not say when its packets came, so the featured items' ends are counted from when it was saved ({Utc(logged):u})."
-                        : $"The {(source.Logged ? "log" : "capture")} does not say when it was made, so the featured items' ends are counted from now."
+                    "The capture does not say when it was made, so the featured items' ends are counted from now."
                 );
 
             if (items.Count == 0)
@@ -1614,18 +1514,15 @@ public sealed class AdminCatalogImport(
             .SequenceEqual(Gives(draft).Select(x => x.Quantity));
 
     /// <summary>
-    /// A catalogue's capture: its index's root, its pages by id, and notes on reading it.
-    /// <see cref="ReadAt"/> is when it was read, if it says (a featured item's end is counted
-    /// from it), and <see cref="Logged"/> whether it is a packet log's. <see cref="Shared"/> names
+    /// A catalogue's capture: its index's root and its pages by id. <see cref="ReadAt"/> is when
+    /// it was made, if it says (a featured item's end is counted from it). <see cref="Shared"/> names
     /// the pages the other catalogue's capture, given with it, shows; null when it was not given.
     /// </summary>
     private sealed record Source(
         CatalogType Type,
         CatalogCaptureNode Root,
         IReadOnlyDictionary<int, CatalogCapturePage> Pages,
-        IReadOnlyList<string> Notes,
         DateTime? ReadAt = null,
-        bool Logged = false,
         IReadOnlySet<string>? Shared = null
     );
 
