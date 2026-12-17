@@ -28,7 +28,7 @@ public sealed partial class RoomWiredSystem
     /// </summary>
     public IEnumerable<WiredTriggerHabboSaysKeyword> ChatTriggers =>
         _dirtyStackIds.Count > 0
-            ? FurniModule.Items.Select(x => x.Logic).OfType<WiredTriggerHabboSaysKeyword>()
+            ? FurniModule.LogicsOf<WiredTriggerHabboSaysKeyword>()
             : _chatTriggers;
 
     private void ListChatTriggers() =>

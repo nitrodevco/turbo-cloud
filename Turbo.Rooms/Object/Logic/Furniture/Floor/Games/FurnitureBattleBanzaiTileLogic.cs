@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Furniture.Providers;
@@ -260,11 +259,8 @@ public class FurnitureBattleBanzaiTileLogic(
     {
         var tiles = new Dictionary<(int, int), FurnitureBattleBanzaiTileLogic>();
 
-        foreach (var item in FurniModule.Items.OfType<IRoomFloorItem>())
-        {
-            if (item.Logic is FurnitureBattleBanzaiTileLogic tile)
-                tiles.TryAdd((item.X, item.Y), tile);
-        }
+        foreach (var tile in FurniModule.LogicsOf<FurnitureBattleBanzaiTileLogic>())
+            tiles.TryAdd((tile._ctx.RoomObject.X, tile._ctx.RoomObject.Y), tile);
 
         return tiles;
     }

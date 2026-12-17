@@ -43,9 +43,7 @@ public sealed partial class RoomWiredSystem
 
         var boxes = new List<FurnitureWiredVariableLogic>();
 
-        foreach (
-            var box in FurniModule.Items.Select(x => x.Logic).OfType<FurnitureWiredVariableLogic>()
-        )
+        foreach (var box in FurniModule.LogicsOf<FurnitureWiredVariableLogic>())
         {
             await box.EnsureWiredLoadedAsync(ct);
 
@@ -205,10 +203,8 @@ public sealed partial class RoomWiredSystem
         List<int> boxIds =
         [
             .. FurniModule
-                .Items.Where(x =>
-                    x.Logic is WiredVariableReference reference
-                    && reference.RefersTo(sourceRoom, variableId)
-                )
+                .LogicsOf<WiredVariableReference>()
+                .Where(x => x.RefersTo(sourceRoom, variableId))
                 .Select(x => x.ObjectId.Value),
         ];
 
@@ -233,9 +229,7 @@ public sealed partial class RoomWiredSystem
         SharedWiredVariableChange change
     )
     {
-        foreach (
-            var reference in FurniModule.Items.Select(x => x.Logic).OfType<WiredVariableReference>()
-        )
+        foreach (var reference in FurniModule.LogicsOf<WiredVariableReference>())
             reference.OnSourceChanged(sourceRoom, variableId, change);
     }
 

@@ -218,8 +218,7 @@ public sealed class RoomTagSystem(RoomGrain roomGrain)
             return;
 
         var tiles = FurniModule
-            .Items.Select(item => item.Logic)
-            .OfType<FurnitureTagFieldLogic>()
+            .LogicsOf<FurnitureTagFieldLogic>()
             .Count(field => field.TagGameId == gameId);
 
         GameSystem.RecordFacts(
@@ -314,10 +313,8 @@ public sealed class RoomTagSystem(RoomGrain roomGrain)
 
     private IEnumerable<FurnitureTagPoleLogic> Poles(int gameId, RoomObjectId? without) =>
         FurniModule
-            .Items.Where(item => item.ObjectId != without)
-            .Select(item => item.Logic)
-            .OfType<FurnitureTagPoleLogic>()
-            .Where(pole => pole.TagGameId == gameId);
+            .LogicsOf<FurnitureTagPoleLogic>()
+            .Where(pole => pole.ObjectId != without && pole.TagGameId == gameId);
 
     /// <summary>A pole of the game nobody holds the place of, or null.</summary>
     private RoomObjectId? FreePole(int gameId, TagGame game, RoomObjectId? without) =>

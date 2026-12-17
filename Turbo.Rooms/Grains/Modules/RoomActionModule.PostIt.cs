@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -109,7 +108,7 @@ public sealed partial class RoomActionModule
         );
     }
 
-    private bool HasSpamWall() => FurniModule.Items.Any(x => x.Logic is FurnitureSpamWallLogic);
+    private bool HasSpamWall() => !FurniModule.LogicsOf<FurnitureSpamWallLogic>().IsEmpty;
 
     /// <summary>
     /// One sheet off the pad, then the note made of it. The pad's last sheet uses the pad up

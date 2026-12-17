@@ -488,22 +488,22 @@ public sealed partial class RoomActionModule(RoomGrain roomGrain) : RoomGrainCom
     )
     {
         // A sound machine's logic is a jukebox's too.
-        var players = _roomGrain
-            ._state.ItemsById.Values.Where(x => x.Logic is FurnitureJukeboxLogic)
-            .OrderBy(x => x.Logic is FurnitureSoundMachineLogic)
-            .ThenBy(x => x.ObjectId.Value)
+        var players = FurniModule
+            .LogicsOf<FurnitureJukeboxLogic>()
+            .OrderBy(x => x is FurnitureSoundMachineLogic)
+            .ThenBy(x => x.Context.ObjectId.Value)
             .ToImmutableArray();
 
         if (players.IsEmpty)
             return false;
 
         if (interaction is not RequestSoundMachinePlaylistInteraction request)
-            return await players[0].Logic.OnInteractAsync(ctx, interaction, ct);
+            return await players[0].OnInteractAsync(ctx, interaction, ct);
 
         var answered = false;
 
         foreach (var machine in SoundMachinesAsked(players, request.EveryMachine))
-            answered |= await machine.Logic.OnInteractAsync(ctx, interaction, ct);
+            answered |= await machine.OnInteractAsync(ctx, interaction, ct);
 
         return answered;
     }
@@ -513,15 +513,13 @@ public sealed partial class RoomActionModule(RoomGrain roomGrain) : RoomGrainCom
     /// one for a client that can tell them apart and the first for one that cannot. With none
     /// playing, the first machine, or the jukebox of a room without any.
     /// </summary>
-    private static ImmutableArray<IRoomItem> SoundMachinesAsked(
-        ImmutableArray<IRoomItem> players,
+    private static ImmutableArray<FurnitureJukeboxLogic> SoundMachinesAsked(
+        ImmutableArray<FurnitureJukeboxLogic> players,
         bool every
     )
     {
-        var machines = players.Where(x => x.Logic is FurnitureSoundMachineLogic).ToImmutableArray();
-        var playing = machines
-            .Where(x => x.Logic.GetState() == JukeboxStates.ON)
-            .ToImmutableArray();
+        var machines = players.Where(x => x is FurnitureSoundMachineLogic).ToImmutableArray();
+        var playing = machines.Where(x => x.GetState() == JukeboxStates.ON).ToImmutableArray();
 
         if (playing.IsEmpty)
             return [machines.IsEmpty ? players[0] : machines[0]];

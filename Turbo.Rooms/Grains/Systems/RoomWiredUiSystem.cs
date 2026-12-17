@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -67,8 +68,8 @@ public sealed partial class RoomWiredUiSystem(RoomGrain roomGrain)
     );
 
     /// <summary>The room's wired UI furni.</summary>
-    public IEnumerable<FurnitureWiredUiLogic> Furni =>
-        FurniModule.Items.Select(x => x.Logic).OfType<FurnitureWiredUiLogic>();
+    public ImmutableArray<FurnitureWiredUiLogic> Furni =>
+        FurniModule.LogicsOf<FurnitureWiredUiLogic>();
 
     public bool TryGetFurni(RoomObjectId furniId, out FurnitureWiredUiLogic ui)
     {

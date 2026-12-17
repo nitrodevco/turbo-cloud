@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Furniture;
 using Turbo.Primitives.Rooms.Object.Logic;
@@ -17,6 +18,10 @@ namespace Turbo.Rooms.Grains;
 internal sealed class RoomItemIndex : IReadOnlyDictionary<RoomObjectId, IRoomItem>
 {
     private readonly Dictionary<RoomObjectId, IRoomItem> _items = [];
+
+    // When each item came in, counted up: the dictionary gives a new item the place of one that left.
+    private readonly Dictionary<RoomObjectId, long> _arrivals = [];
+    private long _lastArrival;
 
     // One list per type asked for, made the first time it is.
     private readonly Dictionary<Type, LogicList> _logics = [];
@@ -43,8 +48,8 @@ internal sealed class RoomItemIndex : IReadOnlyDictionary<RoomObjectId, IRoomIte
 
     /// <summary>
     /// Every logic in the room that is a <typeparamref name="T"/>: a class, a base class or an
-    /// interface for something furni can do. The answer does not change when the room does, so it
-    /// can be walked while items come and go.
+    /// interface for something furni can do. They are in the order their items came into the room.
+    /// The answer does not change when the room does, so it can be walked while items come and go.
     /// </summary>
     public ImmutableArray<T> LogicsOf<T>()
         where T : class
@@ -53,7 +58,7 @@ internal sealed class RoomItemIndex : IReadOnlyDictionary<RoomObjectId, IRoomIte
         {
             list = new LogicList<T>();
 
-            foreach (var item in _items.Values)
+            foreach (var item in _items.Values.OrderBy(x => _arrivals[x.ObjectId]))
                 list.Add(item.Logic);
 
             _logics[typeof(T)] = list;
@@ -68,6 +73,7 @@ internal sealed class RoomItemIndex : IReadOnlyDictionary<RoomObjectId, IRoomIte
         ArgumentNullException.ThrowIfNull(item.Logic);
 
         _items.Add(item.ObjectId, item);
+        _arrivals.Add(item.ObjectId, ++_lastArrival);
 
         foreach (var list in _logics.Values)
             list.Add(item.Logic);
@@ -80,6 +86,8 @@ internal sealed class RoomItemIndex : IReadOnlyDictionary<RoomObjectId, IRoomIte
         if (!_items.Remove(id, out var item))
             return false;
 
+        _arrivals.Remove(id);
+
         foreach (var list in _logics.Values)
             list.Remove(item.Logic);
 
@@ -91,18 +99,20 @@ internal sealed class RoomItemIndex : IReadOnlyDictionary<RoomObjectId, IRoomIte
     /// <summary>Gives an item in the room another logic (a plugin's, after it reloaded).</summary>
     public void SetLogic(IRoomItem item, IRoomObjectLogic logic)
     {
-        var old = item.Logic;
-
         item.SetLogic(logic);
 
-        foreach (var list in _logics.Values)
-        {
-            list.Remove(old);
-            list.Add(logic);
-        }
+        // Made again in order when next asked for, so the item keeps its place.
+        ForgetLists();
 
         Version++;
     }
+
+    /// <summary>
+    /// Forgets the lists <see cref="LogicsOf{T}"/> keeps, which are made again when asked for. A
+    /// plugin's furni may have asked for a type of its own, and a list kept for it would keep the
+    /// plugin from unloading.
+    /// </summary>
+    public void ForgetLists() => _logics.Clear();
 
     public IEnumerator<KeyValuePair<RoomObjectId, IRoomItem>> GetEnumerator() =>
         _items.GetEnumerator();

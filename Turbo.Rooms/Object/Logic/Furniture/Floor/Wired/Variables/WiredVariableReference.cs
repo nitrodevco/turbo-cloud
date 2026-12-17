@@ -153,22 +153,22 @@ public class WiredVariableReference(IStuffDataFactory stuffDataFactory, IRoomFlo
 
         if (shared is null)
             throw new WiredSaveRefusedException(
-                FurniModule.Items.Any(item =>
-                    item.Logic is FurnitureWiredVariableLogic variable
-                    && variable.GetVarSnapshot().VariableId == id
-                )
+                FurniModule
+                    .LogicsOf<FurnitureWiredVariableLogic>()
+                    .Any(x => x.GetVarSnapshot().VariableId == id)
                     ? WiredSaveErrors.VARIABLE_REFERENCE_SAME_ROOM
                     : WiredSaveErrors.VARIABLE_REFERENCE_INVALID
             );
 
         if (
-            FurniModule.Items.Any(item =>
-                item.Logic is WiredVariableReference other
-                && !ReferenceEquals(other, this)
-                && other.Reference is { } taken
-                && taken.RoomId == shared.RoomId
-                && taken.VariableId == id.ToString()
-            )
+            FurniModule
+                .LogicsOf<WiredVariableReference>()
+                .Any(other =>
+                    !ReferenceEquals(other, this)
+                    && other.Reference is { } taken
+                    && taken.RoomId == shared.RoomId
+                    && taken.VariableId == id.ToString()
+                )
         )
             throw new WiredSaveRefusedException(WiredSaveErrors.VARIABLE_REFERENCE_ALREADY_EXISTS);
 

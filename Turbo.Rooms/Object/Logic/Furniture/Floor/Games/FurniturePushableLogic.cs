@@ -508,10 +508,8 @@ public class FurniturePushableLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
 
         foreach (
             var board in FurniModule
-                .Items.Select(item => item.Logic)
-                .OfType<FurnitureFootballScoreLogic>()
+                .LogicsOf<FurnitureFootballScoreLogic>()
                 .Where(board => board.Team == goal.Team)
-                .ToList()
         )
             await board.AddGoalAsync();
 
@@ -542,11 +540,11 @@ public class FurniturePushableLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
     private async Task StepBanzaiTileAsync(CancellationToken ct)
     {
         var tile = FurniModule
-            .Items.OfType<IRoomFloorItem>()
-            .Where(item => item.X == _ctx.RoomObject.X && item.Y == _ctx.RoomObject.Y)
-            .Select(item => item.Logic)
-            .OfType<FurnitureBattleBanzaiTileLogic>()
-            .FirstOrDefault();
+            .LogicsOf<FurnitureBattleBanzaiTileLogic>()
+            .FirstOrDefault(x =>
+                x.Context.RoomObject.X == _ctx.RoomObject.X
+                && x.Context.RoomObject.Y == _ctx.RoomObject.Y
+            );
 
         if (tile is null)
             return;
@@ -556,8 +554,7 @@ public class FurniturePushableLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
 
     private FurnitureFootballGoalLogic? GoalAt(int x, int y) =>
         FurniModule
-            .Items.Select(item => item.Logic)
-            .OfType<FurnitureFootballGoalLogic>()
+            .LogicsOf<FurnitureFootballGoalLogic>()
             .FirstOrDefault(goal => goal.Covers(x, y));
 
     /// <summary>What an avatar on the tile a football rolls onto does to it.</summary>

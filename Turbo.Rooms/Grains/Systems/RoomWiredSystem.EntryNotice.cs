@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Messages.Outgoing.Notifications;
@@ -31,9 +30,7 @@ public sealed partial class RoomWiredSystem
         if (!WiredConfig.NotifyTriggerTextCaptureOnEntry)
             return null;
 
-        foreach (
-            var box in FurniModule.Items.Select(x => x.Logic).OfType<FurnitureWiredLogic>().ToList()
-        )
+        foreach (var box in FurniModule.LogicsOf<FurnitureWiredLogic>())
         {
             await box.EnsureWiredLoadedAsync(ct);
 

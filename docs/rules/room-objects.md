@@ -529,9 +529,13 @@ plugin authors.
   wired deleted a borrowed furni's stored values on detach, so a plugin reload lost them.
 - **"Every furni that is a X" is `FurniModule.LogicsOf<X>()`**, not a walk through `Items` that
   type-tests each one's `Logic`. X is a logic class, a base class, or an interface for something
-  furni can do (`IRoomGameFurni`). The room keeps the answer up to date as furni come, go and change
-  logic, so it is safe to ask in a tick and to walk while furni come and go. An item in the room is
-  only given another logic through `RoomItemIndex.SetLogic`, never `item.SetLogic`.
+  furni can do (`IRoomGameFurni`); such an interface extends `IFurnitureLogic`, so whoever asks can
+  reach the item through `Context`. The room keeps the answer up to date as furni come, go and change
+  logic, so it is safe to ask in a tick and to walk while furni come and go. The furni are in the order
+  they came into the room, which a reload of the room changes: sort by id where the first one must
+  stay the first. Walk `Items` only for something every furni has (its owner, its definition, its
+  place). An item in the room is only given another logic through `RoomItemIndex.SetLogic`, never
+  `item.SetLogic`.
 - **A room grain that is up is not a room that is read.** `OnActivateAsync` hydrates the room's
   row and lists it in the directory; only an entry (`EnsureRoomActiveAsync`) reads its map, furni,
   pets and bots. A call from outside the room (another room, a service, the Web API) reads what

@@ -102,10 +102,9 @@ public class WiredAddonVariableLeaderboard(
                     WiredSaveErrors.VARIABLE_LEADERBOARD_TOO_MANY_CHOICES
                 );
 
-            var published = FurniModule.Items.Count(item =>
-                item.ObjectId != _ctx.ObjectId.Value
-                && item.Logic is WiredAddonVariableLeaderboard { IsPublished: true }
-            );
+            var published = FurniModule
+                .LogicsOf<WiredAddonVariableLeaderboard>()
+                .Count(x => x != this && x.IsPublished);
 
             if (published >= RoomVariableLeaderboardSystem.MAX_OVERLAYS)
                 throw new WiredSaveRefusedException(

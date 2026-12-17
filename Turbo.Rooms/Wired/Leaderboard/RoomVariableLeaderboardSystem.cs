@@ -283,11 +283,12 @@ public sealed class RoomVariableLeaderboardSystem(RoomGrain roomGrain)
 
         var found = new List<Overlay>();
 
-        foreach (var item in FurniModule.Items.OrderBy(x => x.ObjectId.Value))
+        foreach (
+            var box in FurniModule
+                .LogicsOf<WiredAddonVariableLeaderboard>()
+                .OrderBy(x => x.ObjectId.Value)
+        )
         {
-            if (item.Logic is not WiredAddonVariableLeaderboard box)
-                continue;
-
             if (box.Config is null)
                 continue;
 

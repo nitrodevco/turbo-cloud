@@ -675,15 +675,12 @@ public sealed class RoomFreezeSystem(RoomGrain roomGrain)
 
     private int? RandomExit()
     {
-        var exits = FurniModule
-            .Items.Where(item => item.Logic is FurnitureFreezeExitLogic)
-            .OfType<Turbo.Primitives.Rooms.Object.Furniture.Floor.IRoomFloorItem>()
-            .ToList();
+        var exits = FurniModule.LogicsOf<FurnitureFreezeExitLogic>();
 
-        if (exits.Count == 0)
+        if (exits.IsEmpty)
             return null;
 
-        var exit = exits[_random.Next(exits.Count)];
+        var exit = exits[_random.Next(exits.Length)].Context.RoomObject;
 
         return MapModule.ToIdx(exit.X, exit.Y);
     }

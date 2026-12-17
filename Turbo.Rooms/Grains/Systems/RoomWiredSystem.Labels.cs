@@ -2,7 +2,6 @@ using System.Collections.Immutable;
 using System.Linq;
 using Turbo.Primitives.Messages.Outgoing.Userdefinedroomevents;
 using Turbo.Primitives.Networking;
-using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Rooms.Object.Logic.Furniture.Floor;
 
 namespace Turbo.Rooms.Grains.Systems;
@@ -30,11 +29,7 @@ public sealed partial class RoomWiredSystem
         {
             Entries =
             [
-                .. FurniModule
-                    .Items.OfType<IRoomFloorItem>()
-                    .Select(x => x.Logic)
-                    .OfType<FurnitureLabelLogic>()
-                    .Select(x => x.GetLabelSnapshot()),
+                .. FurniModule.LogicsOf<FurnitureLabelLogic>().Select(x => x.GetLabelSnapshot()),
             ],
         };
 }

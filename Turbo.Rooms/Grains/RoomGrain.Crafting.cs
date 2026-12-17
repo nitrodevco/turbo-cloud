@@ -20,8 +20,7 @@ public sealed partial class RoomGrain
             return false;
 
         var recipe = FurniModule
-            .Items.Select(x => x.Logic)
-            .OfType<FurnitureCraftingLogic>()
+            .LogicsOf<FurnitureCraftingLogic>()
             .Select(x => x.FindListedRecipe(recipeCode))
             .FirstOrDefault(x => x is not null);
 

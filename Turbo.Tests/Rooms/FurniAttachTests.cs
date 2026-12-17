@@ -181,6 +181,35 @@ public sealed class FurniAttachTests
         Furni.LogicsOf<FurnitureGateLogic>().Should().ContainSingle();
     }
 
+    /// <summary>
+    /// The room's dictionary gives a new furni the place of one that left, so what "the first
+    /// roller" was depended on when the room was first asked for its rollers.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Furni_are_found_in_the_order_they_came_into_the_room(bool askedBefore)
+    {
+        _room.AddFloorItem(5, 1, 1, "gate", createLogic: Gate);
+        _room.AddFloorItem(4, 2, 2, "gate", createLogic: Gate);
+        _room.AddFloorItem(3, 3, 3, "gate", createLogic: Gate);
+
+        if (askedBefore)
+            Furni.LogicsOf<FurnitureGateLogic>().Should().HaveCount(3);
+
+        (await _room.Harness.Room.RemoveItemByIdAsync(Owner, 4, true, Ct)).Should().BeTrue();
+        _room.AddFloorItem(2, 2, 2, "gate", createLogic: Gate);
+
+        Furni
+            .LogicsOf<FurnitureGateLogic>()
+            .Select(x => x.Context.ObjectId.Value)
+            .Should()
+            .Equal(5, 3, 2);
+
+        static FurnitureGateLogic Gate(IStuffDataFactory stuffData, IRoomFloorItemContext ctx) =>
+            new(stuffData, ctx);
+    }
+
     private int[] ItemIds() => [.. Furni.Items.Select(x => x.ObjectId.Value)];
 
     private Altitude HeightAt(int x, int y) => _room.Map.GetTileHeight(_room.Map.ToIdx(x, y));

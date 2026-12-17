@@ -129,15 +129,16 @@ public abstract class FurnitureWiredVariableLogic
     /// name refused for a furni, user, context and echo variable, "W6_OK" refused next to "w6_ok").
     /// </summary>
     private bool IsNameTaken(string name) =>
-        FurniModule.Items.Any(item =>
-            item.Logic is FurnitureWiredVariableLogic other
-            && !ReferenceEquals(other, this)
-            && string.Equals(
-                other.VariableNameOf(other._wiredData?.StringParam),
-                name,
-                System.StringComparison.OrdinalIgnoreCase
-            )
-        );
+        FurniModule
+            .LogicsOf<FurnitureWiredVariableLogic>()
+            .Any(other =>
+                !ReferenceEquals(other, this)
+                && string.Equals(
+                    other.VariableNameOf(other._wiredData?.StringParam),
+                    name,
+                    System.StringComparison.OrdinalIgnoreCase
+                )
+            );
 
     protected virtual WiredVariableFlags Flags => WiredVariableFlags.None;
 

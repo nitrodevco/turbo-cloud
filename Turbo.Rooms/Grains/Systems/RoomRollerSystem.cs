@@ -290,9 +290,10 @@ public sealed class RoomRollerSystem(RoomGrain roomGrain)
     {
         if (
             item.Logic is FurnitureRollerSpeedControlLogic
-            && FurniModule.Items.Count(x =>
-                x.ObjectId != item.ObjectId && x.Logic is FurnitureRollerSpeedControlLogic
-            ) >= RoomConfig.MaxRollerSpeedControls
+            && FurniModule
+                .LogicsOf<FurnitureRollerSpeedControlLogic>()
+                .Count(x => x.Context.ObjectId != item.ObjectId)
+                >= RoomConfig.MaxRollerSpeedControls
         )
             throw new TurboException(TurboErrorCodeEnum.FurniTypeLimitReached);
     }
@@ -373,15 +374,14 @@ public sealed class RoomRollerSystem(RoomGrain roomGrain)
         _speedControlIds.Clear();
         _speedControlIds.AddRange(
             FurniModule
-                .Items.Where(x => x.Logic is FurnitureRollerSpeedControlLogic)
-                .Select(x => x.ObjectId)
+                .LogicsOf<FurnitureRollerSpeedControlLogic>()
+                .Select(x => x.Context.ObjectId)
                 .Order()
         );
 
-        var rollers = FurniModule.Items.Where(x => x.Logic is FurnitureRollerLogic).ToList();
-
-        if (rollers.Count == 0)
-            return;
+        var rollers = FurniModule
+            .LogicsOf<FurnitureRollerLogic>()
+            .Select(x => x.Context.RoomObject);
 
         foreach (var group in rollers.GroupBy(x => x.Rotation).OrderBy(x => x.Key))
         {

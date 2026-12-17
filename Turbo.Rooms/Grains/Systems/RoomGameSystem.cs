@@ -458,8 +458,8 @@ public sealed partial class RoomGameSystem(RoomGrain roomGrain)
         // other counter counts on: the game was no longer its own.
         if (
             ownerId is { } id
-            && FurniModule.Items.FirstOrDefault(item => item.ObjectId == id)?.Logic
-                is IWiredClock owner
+            && FurniModule.TryGetItem(id, out var counter)
+            && counter.Logic is IWiredClock owner
         )
             await owner.OnGameEndedAsync(ct);
 
@@ -514,25 +514,19 @@ public sealed partial class RoomGameSystem(RoomGrain roomGrain)
         if (await SecurityModule.GetControllerLevelAsync(ctx) < RoomControllerType.Rights)
             return null;
 
-        var boards = FurniModule
-            .Items.Select(item => item.Logic)
-            .OfType<FurnitureHighscoreLogic>()
-            .ToList();
+        var boards = FurniModule.LogicsOf<FurnitureHighscoreLogic>();
 
         foreach (var board in boards)
             await board.ResetAsync(UtcNow, ct);
 
-        return boards.Count;
+        return boards.Length;
     }
 
     private async Task RecordHighscoresAsync(CancellationToken ct)
     {
-        var boards = FurniModule
-            .Items.Select(item => item.Logic)
-            .OfType<FurnitureHighscoreLogic>()
-            .ToList();
+        var boards = FurniModule.LogicsOf<FurnitureHighscoreLogic>();
 
-        if (boards.Count == 0)
+        if (boards.IsEmpty)
             return;
 
         var teams = new List<(int Score, IReadOnlyList<string> Users)>();
@@ -568,10 +562,10 @@ public sealed partial class RoomGameSystem(RoomGrain roomGrain)
     {
         List<(RoomObjectId, StuffDataSnapshot)> changed = [];
 
-        foreach (var item in FurniModule.Items.ToList())
+        foreach (var furni in FurniModule.LogicsOf<IRoomGameFurni>())
         {
-            if (item.Logic is IRoomGameFurni furni && await furni.OnGameChangedAsync(change, ct))
-                changed.Add((item.ObjectId, item.Logic.StuffData.GetSnapshot()));
+            if (await furni.OnGameChangedAsync(change, ct))
+                changed.Add((furni.Context.ObjectId, furni.StuffData.GetSnapshot()));
         }
 
         if (changed.Count > 0)

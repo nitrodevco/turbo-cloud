@@ -61,7 +61,7 @@ public abstract class FurnitureConfigurationControlLogic(
     /// <summary>Whether a controller of this kind in the room, other than <paramref name="leaving"/>, is on.</summary>
     public static bool IsOnInRoom<TLogic>(RoomFurniModule furni, RoomObjectId? leaving = null)
         where TLogic : FurnitureConfigurationControlLogic =>
-        furni.Items.Any(x => x.ObjectId != leaving && x.Logic is TLogic { IsOn: true });
+        furni.LogicsOf<TLogic>().Any(x => x.Context.ObjectId != leaving && x.IsOn);
 
     /// <summary>What the room's configuration furni switch on, as every client in it is told.</summary>
     public static ConfigurationItemStatesMessageComposer GetConfigurationItemStates(

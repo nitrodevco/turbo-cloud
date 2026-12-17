@@ -175,9 +175,7 @@ public class FurnitureRecolorableLogic(
         var definitionId = _ctx.Definition.Id;
 
         return FurniModule
-            .Items.OfType<IRoomFloorItem>()
-            .Select(x => x.Logic)
-            .OfType<FurnitureRecolorableLogic>()
+            .LogicsOf<FurnitureRecolorableLogic>()
             .Where(x =>
                 x == this
                 || scope switch

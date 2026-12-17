@@ -226,11 +226,9 @@ public class FurnitureRentableSpaceLogic(
     }
 
     private bool RentsAnotherSpace(PlayerId playerId) =>
-        FurniModule.Items.Any(x =>
-            x.ObjectId != _ctx.ObjectId
-            && x.Logic is FurnitureRentableSpaceLogic other
-            && other.GetActiveRent()?.RenterId == playerId
-        );
+        FurniModule
+            .LogicsOf<FurnitureRentableSpaceLogic>()
+            .Any(x => x != this && x.GetActiveRent()?.RenterId == playerId);
 
     /// <summary>What was taken for the rent, empty when it is free; null when the wallet refused.</summary>
     private async Task<List<WalletDebitRequest>?> TryPayAsync(

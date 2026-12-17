@@ -99,7 +99,11 @@ public sealed class PluginLogicReloadTests
             await TickAsync(room);
 
             furni.LogicsOf<OldLoadLogic>().Should().BeEmpty();
-            furni.LogicsOf<NewLoadLogic>().Should().HaveCount(2);
+            furni
+                .LogicsOf<NewLoadLogic>()
+                .Cast<object>()
+                .Should()
+                .Equal([failing.Logic, other.Logic], "a furni keeps its place in the room");
         }
 
         IRoomFloorItem Add(int id) =>

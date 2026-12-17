@@ -1,5 +1,6 @@
 using System.Threading;
 using System.Threading.Tasks;
+using Turbo.Primitives.Rooms.Object.Logic.Furniture;
 
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
 
@@ -43,7 +44,7 @@ public enum RoomGameChange
 /// went from 3 to 4 in one such packet (official client capture 2026-10-17T22-46-19, room
 /// 80317230).
 /// </summary>
-public interface IRoomGameFurni
+public interface IRoomGameFurni : IFurnitureLogic
 {
     /// <summary>
     /// Brings the furni up to date. Its new state is set without telling the room (a state set

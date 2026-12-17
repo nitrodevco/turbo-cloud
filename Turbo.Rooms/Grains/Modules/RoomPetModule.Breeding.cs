@@ -35,14 +35,12 @@ public sealed partial class RoomPetModule
         if (!pet.CanBreed)
             return false;
 
-        var nests = _roomGrain
-            ._state.ItemsById.Values.Where(x =>
-                x.Logic is FurniturePetBreedingNestLogic nest && nest.CanAccept(pet)
-            )
-            .OrderByDescending(x => ((FurniturePetBreedingNestLogic)x.Logic).OccupantPetIds.Count)
-            .ToList();
+        var nest = FurniModule
+            .LogicsOf<FurniturePetBreedingNestLogic>()
+            .Where(x => x.CanAccept(pet))
+            .MaxBy(x => x.OccupantPetIds.Count);
 
-        if (nests.Count == 0)
+        if (nest is null)
         {
             await GrainFactory.SendComposerToPlayerAsync(
                 ctx.PlayerId,
@@ -58,7 +56,7 @@ public sealed partial class RoomPetModule
 
         await LeaveNestAsync(pet, ct);
 
-        var nestItem = nests[0];
+        var nestItem = nest.Context.RoomObject;
 
         pet.TargetItemId = nestItem.ObjectId;
 
@@ -424,11 +422,8 @@ public sealed partial class RoomPetModule
 
     private void ReleaseFromNest(IRoomPet pet)
     {
-        foreach (var item in State.ItemsById.Values)
-        {
-            if (item.Logic is FurniturePetBreedingNestLogic nest)
-                nest.RemoveOccupant(pet.PetId);
-        }
+        foreach (var nest in FurniModule.LogicsOf<FurniturePetBreedingNestLogic>())
+            nest.RemoveOccupant(pet.PetId);
 
         pet.Lay(false);
         pet.IsFreeRoaming = true;

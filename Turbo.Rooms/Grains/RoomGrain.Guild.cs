@@ -174,9 +174,8 @@ public sealed partial class RoomGrain
         if (guildId <= 0)
             return;
 
-        var furni = _state
-            .ItemsById.Values.Select(item => item.Logic)
-            .OfType<FurnitureGuildCustomizedLogic>()
+        var furni = FurniModule
+            .LogicsOf<FurnitureGuildCustomizedLogic>()
             .Where(logic => logic.GuildId == guildId)
             .ToList();
 

@@ -628,22 +628,17 @@ public sealed partial class RoomPetModule
         IRoomObject? picked = null;
         var seen = 0;
 
-        foreach (var item in FurniModule.Items)
+        foreach (
+            var supply in FurniModule.LogicsOf<Object.Logic.Furniture.Floor.Pets.IPetSupplyLogic>()
+        )
         {
-            if (
-                item.Logic
-                    is not Object.Logic.Furniture.Floor.Pets.IPetSupplyLogic
-                    {
-                        HasSuppliesLeft: true,
-                    } supply
-                || supply.SupplyType != type
-            )
+            if (!supply.HasSuppliesLeft || supply.SupplyType != type)
                 continue;
 
             seen++;
 
             if (_random.Next(seen) == 0)
-                picked = item;
+                picked = supply.Context.RoomObject;
         }
 
         return picked;

@@ -118,9 +118,7 @@ public class FurnitureRandomTeleportLogic(
     private FurnitureRandomTeleportLogic? PickDestination(IRoomAvatar avatar)
     {
         var destinations = FurniModule
-            .Items.OfType<IRoomFloorItem>()
-            .Select(item => item.Logic)
-            .OfType<FurnitureRandomTeleportLogic>()
+            .LogicsOf<FurnitureRandomTeleportLogic>()
             .Where(other =>
                 other != this && MapModule.CanAvatarWalk(avatar, other._ctx.GetTileIdx())
             )

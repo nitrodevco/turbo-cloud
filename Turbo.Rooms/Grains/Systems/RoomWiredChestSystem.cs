@@ -1,5 +1,4 @@
-using System.Collections.Generic;
-using System.Linq;
+using System.Collections.Immutable;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -97,7 +96,7 @@ public sealed class RoomWiredChestSystem(RoomGrain roomGrain)
         }
     }
 
-    /// <summary>The chests in the room; a copy, since locking one changes nothing it walks.</summary>
-    public List<FurnitureWiredChestLogic> Chests() =>
-        [.. FurniModule.Items.Select(x => x.Logic).OfType<FurnitureWiredChestLogic>()];
+    /// <summary>The chests in the room.</summary>
+    public ImmutableArray<FurnitureWiredChestLogic> Chests() =>
+        FurniModule.LogicsOf<FurnitureWiredChestLogic>();
 }

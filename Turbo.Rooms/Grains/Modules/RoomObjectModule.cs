@@ -269,6 +269,8 @@ public sealed partial class RoomObjectModule(RoomGrain roomGrain) : RoomGrainCom
 
         _logicVersion = version;
 
+        State.ItemsById.ForgetLists();
+
         foreach (var item in State.ItemsById.Values.ToList())
         {
             if (provider.IsCurrent(item.Logic))

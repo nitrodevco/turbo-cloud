@@ -49,10 +49,7 @@ public class WiredTriggerClickContextMenu(
         IsForUsers ? [WiredPlayerSourceType.ClickedUser] : [];
 
     private IEnumerable<WiredAddonContextMenuItem> Items =>
-        FurniModule
-            .Items.Select(x => x.Logic)
-            .OfType<WiredAddonContextMenuItem>()
-            .Where(x => x.ButtonId.Length > 0);
+        FurniModule.LogicsOf<WiredAddonContextMenuItem>().Where(x => x.ButtonId.Length > 0);
 
     public override List<WiredVariableContextSnapshot> GetWiredContextSnapshots() =>
         [

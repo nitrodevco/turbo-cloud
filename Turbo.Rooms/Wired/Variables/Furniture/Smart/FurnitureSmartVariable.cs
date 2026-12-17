@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Linq;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture;
 using Turbo.Primitives.Rooms.Wired.Variable;
@@ -23,7 +22,7 @@ public abstract class FurnitureSmartVariable<TLogic>(RoomGrain roomGrain)
     protected override WiredVariableGroupSubBandType SubBandType =>
         WiredVariableGroupSubBandType.Smart;
 
-    public bool IsPresent() => FurniModule.Items.Any(item => item.Logic is TLogic);
+    public bool IsPresent() => !FurniModule.LogicsOf<TLogic>().IsEmpty;
 
     protected override WiredVariableValue GetValueForItem(IRoomItem item) =>
         GetValueForLogic((TLogic)item.Logic);

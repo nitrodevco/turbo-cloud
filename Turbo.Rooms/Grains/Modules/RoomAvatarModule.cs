@@ -1502,11 +1502,7 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
 
         PublishAction(avatar, AvatarActionType.Sign, signType);
 
-        foreach (
-            var counter in FurniModule
-                .Items.Select(x => x.Logic)
-                .OfType<FurnitureVoteCounterLogic>()
-        )
+        foreach (var counter in FurniModule.LogicsOf<FurnitureVoteCounterLogic>())
             counter.CountSign(avatar, signType);
 
         return Task.FromResult(true);

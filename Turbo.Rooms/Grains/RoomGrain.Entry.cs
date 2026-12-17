@@ -116,7 +116,8 @@ public sealed partial class RoomGrain
             AreaHides =
             [
                 .. FurniModule
-                    .Items.Select(x => (x.Logic as FurnitureAreaHideLogic)?.GetActiveArea())
+                    .LogicsOf<FurnitureAreaHideLogic>()
+                    .Select(x => x.GetActiveArea())
                     .OfType<AreaHideDataSnapshot>(),
             ],
             WiredVisualization = [.. WiredSystem.GetVisualizationEntryState()],

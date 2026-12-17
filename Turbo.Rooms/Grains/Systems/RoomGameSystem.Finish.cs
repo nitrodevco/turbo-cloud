@@ -81,20 +81,9 @@ public sealed partial class RoomGameSystem
     /// <summary>Whether the room has Banzai tiles and every one is locked: none can change any more.</summary>
     public bool IsBanzaiFieldLocked()
     {
-        var any = false;
+        var tiles = FurniModule.LogicsOf<FurnitureBattleBanzaiTileLogic>();
 
-        foreach (var item in FurniModule.Items)
-        {
-            if (item.Logic is not FurnitureBattleBanzaiTileLogic tile)
-                continue;
-
-            if (!tile.IsLocked)
-                return false;
-
-            any = true;
-        }
-
-        return any;
+        return !tiles.IsEmpty && tiles.All(x => x.IsLocked);
     }
 
     /// <summary>

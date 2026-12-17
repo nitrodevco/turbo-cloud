@@ -105,9 +105,7 @@ public sealed partial class RoomFurniModule(RoomGrain roomGrain) : RoomGrainComp
         )
             return false;
 
-        return Items.Any(other =>
-            other.Logic is IRoomBuildArea area && area.GrantsBuildRights(playerId, tileIds)
-        );
+        return LogicsOf<IRoomBuildArea>().Any(area => area.GrantsBuildRights(playerId, tileIds));
     }
 
     /// <summary>
