@@ -67,8 +67,9 @@ parameter that is not a number as an official song's code); only an id puts a so
   by `held_position` in playing order. Taking it out gives it back to that owner. Picking up,
   moving or trading the jukebox keeps its playlist; if its row is ever deleted, the database lets
   the disks go and they are back in their owners' inventories.
-- The packets name no item: the client keeps **one music player per room**, so the room hands
-  them to its first jukebox or sound machine (`IRoomGrain.InteractWithMusicPlayerAsync`).
+- The packets name no item: the client plays **one jukebox per room**, so the room hands them to
+  its first jukebox, or to its first sound machine when it has no jukebox
+  (`IRoomGrain.InteractWithMusicPlayerAsync`).
 - **Who may do what** follows the client. Only the jukebox's owner gets the playlist editor, so
   only they add (`AddJukeboxDisk`) and take out (`RemoveJukeboxDisk`) disks; a full playlist
   answers `JukeboxPlayListFull` (`RoomConfig.JukeboxMaxDisks`, 10, also sent with every playlist).
@@ -91,14 +92,17 @@ no trax editor in it (no composing, no sound sets loaded into a machine, no savi
 to a disk; Habbo removed the editor with Shockwave), and nothing opens a playlist editor for a
 machine. So the server implements no composing or burning, and `sound_set_*` furni (category 7)
 keep plain logic. Switched on, the client asks `GetSoundMachinePlayList` and plays the list round
-by itself from the point it is told (`PlayList`). The machine shares the jukebox's playlist and
-clock, so it plays whatever disks its grain holds. Nothing in this client opens an editor for a
-machine, but the jukebox packets go to the room's first music player, which can be a machine (a
-room whose sound machine has a lower id than its jukebox). A change to a machine's playlist is
-then told the way its client keeps the list, never as `JukeboxSongDisks`, which it does not read: a
-disk added last as that song alone (`PlayListSongAdded`, which the client appends, and plays when
-it is the only song and the machine is on), any other change as the whole list again (`PlayList`).
-Flash ignores an empty `PlayList` (`SoundMachinePlayListController.onPlayListMessage`), so on the
+by itself from the point it is told (`PlayList`). The request names no machine, so one that is
+switched on answers it, and since build 137 the list says which machine it is for
+([client-features.md](client-features.md#trax_playlist_machine_id)). The machine shares the
+jukebox's playlist and clock, so it plays whatever disks its grain holds. It never tells the room
+`NowPlaying`, which the client reads for its jukebox: build 137 plays a jukebox and a sound machine
+beside each other, and the jukebox would play the machine's songs. Nothing in this client opens an
+editor for a machine, but in a room without a jukebox the jukebox packets go to its first machine.
+A change to a machine's playlist is then told the way its client keeps the list, never as
+`JukeboxSongDisks`, which it does not read: a disk added last as that song alone
+(`PlayListSongAdded`, which the client appends, and plays when it is the only song and the machine
+is on), any other change as the whole list again (`PlayList`). Flash ignores an empty `PlayList` (`SoundMachinePlayListController.onPlayListMessage`), so on the
 client a machine whose last disk was taken out keeps the list it had.
 
 ## Setting up

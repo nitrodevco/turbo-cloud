@@ -13,9 +13,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// A trax machine (sound machine). This client only plays one: switched on, it asks for the
 /// machine's songs and how far into them the room is (<c>GetSoundMachinePlayList</c>) and plays
 /// the list round by itself. It has no editor, so nothing can compose a song; the playlist and
-/// the clock are the jukebox's. The jukebox packets go to the room's first music player
-/// (<c>RoomActionModule.InteractWithMusicPlayerAsync</c>), which can be a sound machine, and its
-/// playlist changes are then told the way its client reads them.
+/// the clock are the jukebox's. In a room without a jukebox the jukebox packets reach its first
+/// sound machine (<c>RoomActionModule.InteractWithMusicPlayerAsync</c>), and its playlist changes
+/// are then told the way its client reads them.
 /// </summary>
 [RoomObjectLogic("sound_machine")]
 public class FurnitureSoundMachineLogic(
@@ -39,4 +39,11 @@ public class FurnitureSoundMachineLogic(
                 ct
             )
             : _roomGrain.SendComposerToRoomAsync(ComposeSoundMachinePlaylist(), ct);
+
+    /// <summary>
+    /// Nothing: the client reads <c>NowPlaying</c> for its jukebox alone
+    /// (<c>JukeboxPlayListController</c>), and build 137 plays one beside a sound machine, which
+    /// would be told to play the machine's songs.
+    /// </summary>
+    protected override Task AnnounceNowPlayingAsync(CancellationToken ct) => Task.CompletedTask;
 }

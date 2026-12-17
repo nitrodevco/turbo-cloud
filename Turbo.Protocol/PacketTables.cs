@@ -6482,6 +6482,19 @@ internal sealed class PacketTables(PacketIdMap ids)
                     },
                 }.ToFrozenDictionary()
             },
+            {
+                ClientFeatures.TRAX_PLAYLIST_MACHINE_ID,
+                new Dictionary<Type, ISerializer>
+                {
+                    {
+                        typeof(PlayListMessageComposer),
+                        new PlayListMessageComposerSerializer(
+                            ids.Outgoing(MessageComposer.PlayListMessageComposer),
+                            machineId: true
+                        )
+                    },
+                }.ToFrozenDictionary()
+            },
         }.ToFrozenDictionary(StringComparer.Ordinal);
     #endregion
 }

@@ -9,8 +9,8 @@ namespace Turbo.PacketHandlers.Sound;
 
 /// <summary>
 /// Handing a jukebox packet to the room the sender is standing in. None of them names an item:
-/// the client keeps one music player per room, and the room finds its jukebox or sound machine,
-/// which decides whether this player may and answers.
+/// the client keeps one jukebox and one sound machine per room, and the room finds the furni the
+/// packet is for, which decides whether this player may and answers.
 /// </summary>
 internal static class MusicPlayerExtensions
 {

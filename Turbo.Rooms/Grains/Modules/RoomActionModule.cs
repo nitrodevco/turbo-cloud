@@ -472,8 +472,10 @@ public sealed partial class RoomActionModule(RoomGrain roomGrain) : RoomGrainCom
     }
 
     /// <summary>
-    /// A music action for the room's jukebox or sound machine, the first one placed when there
-    /// are several; the client plays one per room. False when the room has none.
+    /// A music action for the room's jukebox or sound machine; no music packet names its furni. It
+    /// goes to the room's first jukebox, and to its first sound machine only when it has none. A
+    /// sound machine's list is asked of those switched on instead
+    /// (<see cref="SoundMachinesAsked"/>). False when the room has none.
     /// </summary>
     public async Task<bool> InteractWithMusicPlayerAsync(
         ActionContext ctx,
@@ -481,14 +483,46 @@ public sealed partial class RoomActionModule(RoomGrain roomGrain) : RoomGrainCom
         CancellationToken ct
     )
     {
-        var player = _roomGrain
+        // A sound machine's logic is a jukebox's too.
+        var players = _roomGrain
             ._state.ItemsById.Values.Where(x => x.Logic is FurnitureJukeboxLogic)
-            .MinBy(x => x.ObjectId.Value);
+            .OrderBy(x => x.Logic is FurnitureSoundMachineLogic)
+            .ThenBy(x => x.ObjectId.Value)
+            .ToImmutableArray();
 
-        if (player is null)
+        if (players.IsEmpty)
             return false;
 
-        return await player.Logic.OnInteractAsync(ctx, interaction, ct);
+        if (interaction is not RequestSoundMachinePlaylistInteraction request)
+            return await players[0].Logic.OnInteractAsync(ctx, interaction, ct);
+
+        var answered = false;
+
+        foreach (var machine in SoundMachinesAsked(players, request.EveryMachine))
+            answered |= await machine.Logic.OnInteractAsync(ctx, interaction, ct);
+
+        return answered;
+    }
+
+    /// <summary>
+    /// The sound machines whose list a client asks for when it starts one: those that play, every
+    /// one for a client that can tell them apart and the first for one that cannot. With none
+    /// playing, the first machine, or the jukebox of a room without any.
+    /// </summary>
+    private static ImmutableArray<IRoomItem> SoundMachinesAsked(
+        ImmutableArray<IRoomItem> players,
+        bool every
+    )
+    {
+        var machines = players.Where(x => x.Logic is FurnitureSoundMachineLogic).ToImmutableArray();
+        var playing = machines
+            .Where(x => x.Logic.GetState() == JukeboxStates.ON)
+            .ToImmutableArray();
+
+        if (playing.IsEmpty)
+            return [machines.IsEmpty ? players[0] : machines[0]];
+
+        return every ? playing : [playing[0]];
     }
 
     public async Task<bool> ClickItemByIdAsync(

@@ -35,6 +35,12 @@ public static class ClientFeatures
     public const string ROOM_DIMMER_LIGHTS = "room_dimmer_lights";
 
     /// <summary>
+    /// Build 137: a sound machine's list of songs says which machine it is, one more integer at
+    /// the end of <c>PlayListMessageComposer</c>.
+    /// </summary>
+    public const string TRAX_PLAYLIST_MACHINE_ID = "trax_playlist_machine_id";
+
+    /// <summary>
     /// The most names one hello is read for; the rest of a longer list is ignored. A protocol
     /// bound against a hostile count, not a tunable.
     /// </summary>
@@ -51,6 +57,7 @@ public static class ClientFeatures
             PET_INVENTORY_LOCATIONS,
             PRIVATE_MARKETPLACE_OFFERS,
             ROOM_DIMMER_LIGHTS,
+            TRAX_PLAYLIST_MACHINE_ID,
         ],
         StringComparer.Ordinal
     );

@@ -5,6 +5,7 @@
 - [On the session](#on-the-session)
 - [Feature serializers](#feature-serializers)
 - [room_dimmer_lights](#room_dimmer_lights)
+- [trax_playlist_machine_id](#trax_playlist_machine_id)
 - [pet_inventory_locations](#pet_inventory_locations)
 - [avatar_collectibles](#avatar_collectibles)
 - [paid_name_change](#paid_name_change)
@@ -25,6 +26,7 @@ one protocol therefore serves both.
 | `pet_inventory_locations` | `ClientFeatures.PET_INVENTORY_LOCATIONS` | implemented, [below](#pet_inventory_locations) |
 | `private_marketplace_offers` | `ClientFeatures.PRIVATE_MARKETPLACE_OFFERS` | nothing to gate: its one new layout, emerald offers (type 5), is never sent; the private marketplace is [below](#build-116-without-a-feature) |
 | `room_dimmer_lights` | `ClientFeatures.ROOM_DIMMER_LIGHTS` | implemented, [below](#room_dimmer_lights) |
+| `trax_playlist_machine_id` (build 137) | `ClientFeatures.TRAX_PLAYLIST_MACHINE_ID` | implemented, [below](#trax_playlist_machine_id) |
 
 The names are in `Turbo.Primitives/Networking/Features/ClientFeatures.cs`.
 
@@ -109,6 +111,22 @@ Each moodlight preset gains "keep furniture lights unchanged" (`DimmerPresetSnap
 The save packet and the furni's data are not gated: an older client always sends false, and reads
 only the first five parts of the data. The flag is stored with the preset in the item's `dimmer`
 extra data section; a preset stored before it existed reads with it off, so nothing is migrated.
+
+## trax_playlist_machine_id
+
+Build 137 plays a sound machine and a jukebox beside each other, and of several sound machines the
+one switched on last. A sound machine's list says which machine it is, so a client ignores the list
+of another one.
+
+| Where | Without the feature | With it |
+| --- | --- | --- |
+| `PlayListMessageComposer` | `int synchronizationCountMs`, `int count`, then each song: `int id`, `int lengthMs`, `string name`, `string author` | the same, then `int machineId` (the furni's item id) |
+| `GetSoundMachinePlayListMessage` | no fields; answered by the first machine that plays | no fields; answered by every machine that plays |
+
+The request names no machine, so the server cannot tell which one the client just started. A client
+with the feature gets the list of every machine that plays and keeps its own. One without it would
+play whichever list came last, so it gets one. `PlayListSongAddedMessageComposer` names no machine in
+build 137 either. The rest is in [sound.md](sound.md#trax-machines).
 
 ## pet_inventory_locations
 

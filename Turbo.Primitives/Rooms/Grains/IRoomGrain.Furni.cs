@@ -90,8 +90,8 @@ public partial interface IRoomGrain
 
     /// <summary>
     /// A music action (the jukebox playlist, what is playing, adding or taking out a disk). The
-    /// client keeps one music player per room and names no item, so it goes to the room's
-    /// jukebox or sound machine. False when the room has none or it refused.
+    /// client plays one jukebox and one sound machine per room and names no item, so it goes to
+    /// the room's jukebox, or to its sound machine. False when the room has none or it refused.
     /// </summary>
     public Task<bool> InteractWithMusicPlayerAsync(
         ActionContext ctx,

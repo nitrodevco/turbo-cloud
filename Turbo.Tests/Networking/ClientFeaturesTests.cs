@@ -10,6 +10,7 @@ using Turbo.Networking.Session;
 using Turbo.Primitives.Messages.Incoming.Handshake;
 using Turbo.Primitives.Messages.Outgoing.Handshake;
 using Turbo.Primitives.Messages.Outgoing.Room.Furniture;
+using Turbo.Primitives.Messages.Outgoing.Sound;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Networking.Features;
 using Turbo.Primitives.Networking.Protocol;
@@ -57,12 +58,13 @@ public class ClientFeaturesTests
     public void A_hello_with_the_tail_names_its_features_in_order()
     {
         var hello = ParseHello(w =>
-            w.Int(5)
+            w.Int(6)
                 .String("avatar_collectibles")
                 .String("paid_name_change")
                 .String("pet_inventory_locations")
                 .String("private_marketplace_offers")
                 .String("room_dimmer_lights")
+                .String("trax_playlist_machine_id")
         );
 
         hello
@@ -72,7 +74,8 @@ public class ClientFeaturesTests
                 ClientFeatures.PAID_NAME_CHANGE,
                 ClientFeatures.PET_INVENTORY_LOCATIONS,
                 ClientFeatures.PRIVATE_MARKETPLACE_OFFERS,
-                ClientFeatures.ROOM_DIMMER_LIGHTS
+                ClientFeatures.ROOM_DIMMER_LIGHTS,
+                ClientFeatures.TRAX_PLAYLIST_MACHINE_ID
             );
     }
 
@@ -219,6 +222,29 @@ public class ClientFeaturesTests
             );
         second[newer].Should().Equal(first[newer]);
         second[older].Should().Equal(first[older]);
+    }
+
+    /// <summary>
+    /// Build 137's <c>PlayListMessageParser</c> reads the machine's item id after the songs when
+    /// four bytes are left, and an older client reads nothing there.
+    /// </summary>
+    [Fact]
+    public void A_sound_machines_list_ends_with_its_item_id_for_a_client_that_reads_it()
+    {
+        var encoder = Encoder(PacketHarness.Protocol);
+        var composer = new PlayListMessageComposer
+        {
+            SynchronizationCountMs = 2000,
+            Songs = [],
+            MachineId = 55,
+        };
+        var older = Encode(encoder, Session(), composer);
+        var newer = Encode(encoder, Session(ClientFeatures.TRAX_PLAYLIST_MACHINE_ID), composer);
+
+        newer.Length.Should().Be(older.Length + 4);
+        // Past the frame's length and its header.
+        newer.AsSpan(4, older.Length - 4).ToArray().Should().Equal(older[4..]);
+        BinaryPrimitives.ReadInt32BigEndian(newer.AsSpan(older.Length)).Should().Be(55);
     }
 
     [Fact]

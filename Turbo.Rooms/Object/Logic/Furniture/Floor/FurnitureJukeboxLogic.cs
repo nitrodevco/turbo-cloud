@@ -29,8 +29,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// <para>
 /// Who may do what follows the client: only the jukebox's owner gets the playlist editor, so
 /// only they add and take out disks; they and anyone with rights switch it on and off (the
-/// editor's play button and a controller's double-click both send a use). The client keeps one
-/// music player per room, so the jukebox packets name no item: the room hands them to its first
+/// editor's play button and a controller's double-click both send a use). The client plays one
+/// jukebox per room, so the jukebox packets name no item: the room hands them to its first
 /// jukebox (<c>RoomActionModule.InteractWithMusicPlayerAsync</c>).
 /// </para>
 /// </summary>
@@ -208,7 +208,7 @@ public class FurnitureJukeboxLogic(IStuffDataFactory stuffDataFactory, IRoomFloo
         // next may not be.
         _position = _disks.IndexOf(playing);
 
-        await _roomGrain.SendComposerToRoomAsync(ComposeNowPlaying(), ct);
+        await AnnounceNowPlayingAsync(ct);
 
         return true;
     }
@@ -221,6 +221,10 @@ public class FurnitureJukeboxLogic(IStuffDataFactory stuffDataFactory, IRoomFloo
         ImmutableArray<SongDiskSnapshot> previous,
         CancellationToken ct
     ) => _roomGrain.SendComposerToRoomAsync(ComposePlaylist(), ct);
+
+    /// <summary>Tells the room which disk plays and how far in it is, or that none does.</summary>
+    protected virtual Task AnnounceNowPlayingAsync(CancellationToken ct) =>
+        _roomGrain.SendComposerToRoomAsync(ComposeNowPlaying(), ct);
 
     /// <summary>
     /// The song a change added at the end of the playlist, when that is all it changed and the
@@ -273,7 +277,7 @@ public class FurnitureJukeboxLogic(IStuffDataFactory stuffDataFactory, IRoomFloo
                 PlayAsync((_position + 1) % _disks.Length, token)
             );
 
-            await _roomGrain.SendComposerToRoomAsync(ComposeNowPlaying(), ct);
+            await AnnounceNowPlayingAsync(ct);
 
             return;
         }
@@ -289,7 +293,7 @@ public class FurnitureJukeboxLogic(IStuffDataFactory stuffDataFactory, IRoomFloo
         if (GetState() != JukeboxStates.OFF)
             await SetStateAsync(JukeboxStates.OFF);
 
-        await _roomGrain.SendComposerToRoomAsync(NowPlayingMessageComposer.Nothing(), ct);
+        await AnnounceNowPlayingAsync(ct);
     }
 
     /// <summary>Its disks, none before they are read.</summary>
@@ -364,6 +368,7 @@ public class FurnitureJukeboxLogic(IStuffDataFactory stuffDataFactory, IRoomFloo
             [
                 .. disks.Select(x => _songsById.GetValueOrDefault(x.SongId)).OfType<SongSnapshot>(),
             ],
+            MachineId = _ctx.ObjectId,
         };
     }
 }

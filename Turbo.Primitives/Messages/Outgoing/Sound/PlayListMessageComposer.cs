@@ -19,4 +19,12 @@ public sealed record PlayListMessageComposer : IComposer
     /// <summary>The client reads id, length, name and author of each.</summary>
     [Id(1)]
     public required ImmutableArray<SongSnapshot> Songs { get; init; }
+
+    /// <summary>
+    /// The sound machine's item id, written only to a client with
+    /// <see cref="Networking.Features.ClientFeatures.TRAX_PLAYLIST_MACHINE_ID"/>, which ignores
+    /// the list of a machine other than the one it plays.
+    /// </summary>
+    [Id(2)]
+    public required int MachineId { get; init; }
 }

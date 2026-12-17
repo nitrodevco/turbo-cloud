@@ -206,7 +206,12 @@ public sealed class SoundPacketTests
         playing.Remaining.Should().Be(0);
 
         var list = PacketHarness.Encode(
-            new PlayListMessageComposer { SynchronizationCountMs = 2000, Songs = [Theme] }
+            new PlayListMessageComposer
+            {
+                SynchronizationCountMs = 2000,
+                Songs = [Theme],
+                MachineId = 55,
+            }
         );
         list.Header.Should().Be(PacketHarness.Outgoing("PlayListMessageComposer"));
         Ints(list, 4).Should().Equal(2000, 1, SONG, 95_000);

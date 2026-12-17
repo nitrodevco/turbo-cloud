@@ -245,20 +245,9 @@ public sealed class JukeboxRoomTests
         const int SOUND_MACHINE = 8;
         const int SONG_C = 23;
 
-        // The room's first music player (the lowest id) takes the jukebox packets.
+        // With no jukebox in the room, its sound machine takes the jukebox packets.
         _room.ItemsById.Remove((RoomObjectId)JUKEBOX);
-        _room.AddToRoom(
-            _room.CreateFloorItem(
-                SOUND_MACHINE,
-                3,
-                3,
-                Altitude.Zero,
-                name: "sound_machine*1",
-                logic: "sound_machine",
-                createLogic: (stuffDataFactory, ctx) =>
-                    new FurnitureSoundMachineLogic(stuffDataFactory, ctx)
-            )
-        );
+        AddSoundMachine(SOUND_MACHINE);
         (await MusicAsync(GUEST, new RequestSoundMachinePlaylistInteraction())).Should().BeTrue();
 
         var appended = _disks.Add(new SongDiskSnapshot { DiskId = 102, SongId = SONG_C });
@@ -297,6 +286,77 @@ public sealed class JukeboxRoomTests
         _room.Fakes.SentToRoom<PlayListSongAddedMessageComposer>().Should().ContainSingle();
     }
 
+    [Fact]
+    public async Task The_jukebox_packets_reach_the_jukebox_past_a_sound_machine_of_a_lower_id()
+    {
+        AddSoundMachine(JUKEBOX - 1);
+
+        await MusicAsync(GUEST, new RequestJukeboxPlaylistInteraction());
+
+        _room
+            .Fakes.Log.Of(nameof(IJukeboxGrain.GetDisksAsync))
+            .Should()
+            .ContainSingle()
+            .Which.Key.Should()
+            .Be((long)JUKEBOX);
+    }
+
+    [Fact]
+    public async Task A_sound_machines_list_names_the_machine_and_comes_from_those_that_play()
+    {
+        const int SILENT = 8;
+        const int FIRST = 9;
+        const int SECOND = 10;
+
+        AddSoundMachine(SILENT);
+        AddSoundMachine(FIRST);
+        AddSoundMachine(SECOND);
+
+        // None plays: the first answers, not the jukebox of a lower id.
+        await MusicAsync(GUEST, new RequestSoundMachinePlaylistInteraction());
+        ListsSent().Should().Equal(SILENT);
+
+        await UseAsync(ROOM_OWNER, param: 0, FIRST);
+        await UseAsync(ROOM_OWNER, param: 0, SECOND);
+
+        // A client that reads no machine id would play whichever list came last.
+        await MusicAsync(GUEST, new RequestSoundMachinePlaylistInteraction());
+        ListsSent().Should().Equal(SILENT, FIRST);
+
+        await MusicAsync(GUEST, new RequestSoundMachinePlaylistInteraction { EveryMachine = true });
+        ListsSent().Should().Equal(SILENT, FIRST, FIRST, SECOND);
+
+        IEnumerable<int> ListsSent() =>
+            _room.Fakes.SentToPlayer<PlayListMessageComposer>(GUEST).Select(x => x.MachineId);
+    }
+
+    [Fact]
+    public async Task A_sound_machine_never_says_what_the_jukebox_plays()
+    {
+        const int SOUND_MACHINE = 8;
+
+        AddSoundMachine(SOUND_MACHINE);
+
+        (await UseAsync(ROOM_OWNER, param: 0, SOUND_MACHINE)).Should().BeTrue();
+        (await UseAsync(ROOM_OWNER, param: 0, SOUND_MACHINE)).Should().BeTrue();
+
+        _room.Fakes.SentToRoom<NowPlayingMessageComposer>().Should().BeEmpty();
+    }
+
+    private void AddSoundMachine(int id) =>
+        _room.AddToRoom(
+            _room.CreateFloorItem(
+                id,
+                3,
+                3,
+                Altitude.Zero,
+                name: "sound_machine*1",
+                logic: "sound_machine",
+                createLogic: (stuffDataFactory, ctx) =>
+                    new FurnitureSoundMachineLogic(stuffDataFactory, ctx)
+            )
+        );
+
     private void AddDiskAnswers(ImmutableArray<SongDiskSnapshot> disks) =>
         _room.Fakes.Handlers[nameof(IJukeboxGrain.AddDiskAsync)] = _ =>
             Task.FromResult(
@@ -328,8 +388,8 @@ public sealed class JukeboxRoomTests
             Ct
         );
 
-    private Task<bool> UseAsync(int playerId, int param) =>
-        _room.Room.UseItemByIdAsync(ActionContext.CreateForPlayer(playerId, 1), JUKEBOX, param, Ct);
+    private Task<bool> UseAsync(int playerId, int param, int itemId = JUKEBOX) =>
+        _room.Room.UseItemByIdAsync(ActionContext.CreateForPlayer(playerId, 1), itemId, param, Ct);
 
     private static SongSnapshot Song(int id) =>
         new()
