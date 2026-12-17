@@ -35,8 +35,8 @@ public abstract class FurnitureWiredTransactionTriggerLogic<TEvent>(
     // refused with wiredfurni.error.require_contracts_or_trade_wired (official client capture
     // 2026-10-22, Transaction Completed: custom contract and wf_contract_trade/_payment saved,
     // a lamp and an Initiate Transaction box refused).
-    protected override string? RefusePickInSlot(int slot, IRoomItem item) =>
-        item.Logic is FurnitureWiredContractLogic or IWiredContractSource
+    protected override string? RefusePickInSlot(int slot, IRoomItem? item) =>
+        item?.Logic is FurnitureWiredContractLogic or IWiredContractSource
             ? null
             : WiredSaveErrors.REQUIRE_CONTRACTS_OR_TRADE_WIRED;
 

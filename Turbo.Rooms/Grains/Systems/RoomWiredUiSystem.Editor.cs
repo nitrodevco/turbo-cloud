@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Action;
@@ -18,6 +17,8 @@ namespace Turbo.Rooms.Grains.Systems;
 /// <summary>
 /// Saving a wired window. The client's editor holds the same limits; every one is checked again
 /// here, each with the number of the hotel text that names it (<see cref="WiredUiSaveErrorType"/>).
+/// Title, message and labels are kept as they were written, spaces and line breaks included, and
+/// a window already open is not told (official client capture 2026-12-17).
 /// </summary>
 public sealed partial class RoomWiredUiSystem
 {
@@ -36,10 +37,6 @@ public sealed partial class RoomWiredUiSystem
 
         var clean = proposed with
         {
-            Title = OneLine(proposed.Title),
-            Body = Text(proposed.Body),
-            PrimaryLabel = OneLine(proposed.PrimaryLabel),
-            SecondaryLabel = proposed.SecondaryLabel is { } label ? OneLine(label) : null,
             Options =
             [
                 .. proposed.Options.Select(x =>
@@ -56,20 +53,6 @@ public sealed partial class RoomWiredUiSystem
             return error;
 
         await ui.StoreAsync(ctx, clean, ct);
-
-        // Whoever has it open sees it as it is now. One who has another window of its new group
-        // open keeps both until either closes.
-        var viewers = _windowsByPlayer
-            .Where(x => x.Value.Open.Contains(ui))
-            .Select(x => x.Key)
-            .ToList();
-
-        if (viewers.Count > 0)
-            await GrainFactory.SendComposerToPlayersAsync(
-                viewers,
-                new WiredUiShowMessageComposer { Ui = ui.Ui },
-                ct
-            );
 
         return WiredUiSaveErrorType.None;
     }
@@ -119,7 +102,7 @@ public sealed partial class RoomWiredUiSystem
     }
 
     private static WiredUiSaveErrorType CheckKeys(WiredUiSnapshot ui) =>
-        ui.KeyCodes.Length > 0
+        WiredUiInputs.Of(ui).Any()
         && ui.KeyCodes.All(WiredUiInputs.IsSupportedKey)
         && ui.KeyCodes.Distinct().Count() == ui.KeyCodes.Length
             ? WiredUiSaveErrorType.None
@@ -163,20 +146,4 @@ public sealed partial class RoomWiredUiSystem
     /// <summary>Lowercase letters, digits and underscores; an empty one is the caller's to judge.</summary>
     private static bool IsIdentifier(string text) =>
         text.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '_');
-
-    private static string OneLine(string text) =>
-        new string([.. text.Where(c => !char.IsControl(c))]).Trim();
-
-    private static string Text(string text)
-    {
-        var builder = new StringBuilder(text.Length);
-
-        foreach (var c in text.ReplaceLineEndings("\n"))
-        {
-            if (c == '\n' || !char.IsControl(c))
-                builder.Append(c);
-        }
-
-        return builder.ToString().Trim();
-    }
 }

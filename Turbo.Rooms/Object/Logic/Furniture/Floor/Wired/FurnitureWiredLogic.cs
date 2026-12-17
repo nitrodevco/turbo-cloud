@@ -902,18 +902,25 @@ public abstract partial class FurnitureWiredLogic(
     /// The <c>wiredfurni.error.require_*</c> text a furni slot refuses the furni with, or null
     /// when the slot takes it. For boxes whose slots take different furni (Send Signal: antennas,
     /// then any furni to forward); a save is refused only for a pick list a slot reads as saved,
-    /// and picks stored before are left as they are.
+    /// and picks stored before are left as they are. Null stands for a picked furni that is not in
+    /// the room: a slot that takes one kind of furni refuses it as it does a wrong one (official
+    /// client capture 2026-12-17, ten boxes: the four triggers and effects of wired windows, both
+    /// counter effects, Counter Reaches Set Time, User Clicks Tile, Send and Receive Signal),
+    /// where a slot that takes any furni saves the box without it (Move and Rotate, Walks On Furni).
     /// </summary>
-    protected virtual string? RefusePickInSlot(int slot, IRoomItem item) => null;
+    protected virtual string? RefusePickInSlot(int slot, IRoomItem? item) => null;
 
     /// <summary>
     /// Whether the furni is one of the antennas signals go to (<see cref="Configuration.WiredConfig.AntennaLogicNames"/>):
     /// by its class name, which Habbo's antennas keep whatever logic a hotel gave them, or by its logic.
     /// </summary>
-    protected bool IsAntenna(IRoomItem item) =>
+    protected bool IsAntenna(IRoomItem? item) =>
         WiredConfig.AntennaLogicNames is not { Length: > 0 } antennas
-        || antennas.Contains(item.Definition.Name, StringComparer.OrdinalIgnoreCase)
-        || antennas.Contains(item.Definition.LogicName, StringComparer.OrdinalIgnoreCase);
+        || item is not null
+            && (
+                antennas.Contains(item.Definition.Name, StringComparer.OrdinalIgnoreCase)
+                || antennas.Contains(item.Definition.LogicName, StringComparer.OrdinalIgnoreCase)
+            );
 
     /// <summary>
     /// Whether the furni is one of the configured antennas; unlike <see cref="IsAntenna"/>, an
@@ -930,21 +937,15 @@ public abstract partial class FurnitureWiredLogic(
     {
         foreach (var proposedId in proposed)
         {
-            if (
-                !FurniModule.TryGetItem(
-                    WiredFurniIds.FromClient(FurniModule, proposedId),
-                    out var item
-                )
-            )
-                continue;
+            FurniModule.TryGetItem(WiredFurniIds.FromClient(FurniModule, proposedId), out var item);
 
             // Temporary ids are handed out again, so a stored pick could later name another furni.
             // That every box refuses them is inferred from Habbo's text ("Can not select
             // temporary furni in Wired.").
-            if (item.IsTemporary)
+            if (item is { IsTemporary: true })
                 throw new WiredSaveRefusedException(WiredSaveErrors.TEMP_FURNI_NOT_ALLOWED);
 
-            if (!CanPickFurni(item))
+            if (item is not null && !CanPickFurni(item))
                 throw new WiredSaveRefusedException(PickRefusedErrorKey ?? WiredSaveErrors.GENERIC);
 
             for (var slot = 0; slot < furniSources.Count; slot++)

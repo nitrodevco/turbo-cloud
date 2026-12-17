@@ -72,8 +72,8 @@ public class WiredConditionChestHasItems(
 
     // The chests slot takes chests of either kind (wiredfurni.error.require_chests; which box
     // the text is for is inferred from its wording).
-    protected override string? RefusePickInSlot(int slot, IRoomItem item) =>
-        slot != ChestSlot || item.Logic is FurnitureWiredChestLogic
+    protected override string? RefusePickInSlot(int slot, IRoomItem? item) =>
+        slot != ChestSlot || item?.Logic is FurnitureWiredChestLogic
             ? null
             : WiredSaveErrors.REQUIRE_CHESTS;
 

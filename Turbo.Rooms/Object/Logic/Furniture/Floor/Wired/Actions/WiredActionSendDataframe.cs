@@ -90,7 +90,7 @@ public class WiredActionSendDataframe(IStuffDataFactory stuffDataFactory, IRoomF
     public override List<WiredVariableContextSnapshot> GetWiredContextSnapshots() =>
         [.. AllVariablesContext(), .. TextPlaceholdersContext()];
 
-    protected override string? RefusePickInSlot(int slot, IRoomItem item) =>
+    protected override string? RefusePickInSlot(int slot, IRoomItem? item) =>
         slot == 0 && !WiredLinkBoxes.IsLink(item) ? WiredSaveErrors.REQUIRE_LINK_FURNI : null;
 
     public override Task<bool> ApplyWiredUpdateAsync(

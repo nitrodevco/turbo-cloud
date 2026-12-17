@@ -101,8 +101,9 @@ public abstract class FurnitureWiredUiLogic(
 
     public override async Task OnDetachAsync(CancellationToken ct)
     {
+        // A window open for someone stays open and can still be answered (official client capture
+        // 2026-12-17).
         await base.OnDetachAsync(ct);
-        await _roomGrain.WiredUiSystem.CloseForEveryoneAsync(_ctx.ObjectId, ct);
         await PublishChangedAsync(ActionContext.CreateForSystem(_roomGrain.RoomId), ct);
     }
 

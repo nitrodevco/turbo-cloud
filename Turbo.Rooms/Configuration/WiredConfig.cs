@@ -407,19 +407,22 @@ public class WiredConfig
     public bool LinkDeliversToUnloadedRooms { get; init; }
 
     /// <summary>
-    /// Wired windows one user may have open at once; an "Open UI" past it opens nothing. Habbo's
-    /// limit, if it has one, is not known, so this default is ours.
+    /// Wired windows one user may have open at once; an "Open UI" past it opens nothing. Habbo
+    /// opened 14 for one user (official client capture 2026-12-17) and its limit, if it has one,
+    /// is not known, so this default is ours.
     /// </summary>
-    public int UiMaxOpenWindows { get; init; } = 10;
+    public int UiMaxOpenWindows { get; init; } = 50;
 
     /// <summary>
-    /// Presses in wired windows taken from one user per <see cref="UiInputWindowMs"/>; more are
-    /// answered and dropped. A held key repeats ten times a second in the client.
+    /// Presses in wired windows a user may make at once; one more comes free every
+    /// <see cref="UiInputRefillMs"/>, and a press past them is dropped without an answer, as on
+    /// Habbo: 6 of 40 sent together were taken, twice, and at 62 ms apart two of every three
+    /// (official client capture 2026-12-17).
     /// </summary>
-    public int UiInputLimit { get; init; } = 20;
+    public int UiInputBurst { get; init; } = 6;
 
-    /// <summary>The time <see cref="UiInputLimit"/> counts over.</summary>
-    public int UiInputWindowMs { get; init; } = 1000;
+    /// <summary>How often one more press is taken. A held key repeats at this pace in the client.</summary>
+    public int UiInputRefillMs { get; init; } = 100;
 
     /// <summary>
     /// The avatar effects "Give User Effect" and "User Has Effect" offer. Empty, the effects of

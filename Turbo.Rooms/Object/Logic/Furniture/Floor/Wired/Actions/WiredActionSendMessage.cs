@@ -54,7 +54,7 @@ public class WiredActionSendMessage(IStuffDataFactory stuffDataFactory, IRoomFlo
 
     protected override int GetStringParamMaxLength() => WiredConfig.LinkMessageMaxBytes;
 
-    protected override string? RefusePickInSlot(int slot, IRoomItem item) =>
+    protected override string? RefusePickInSlot(int slot, IRoomItem? item) =>
         WiredLinkBoxes.IsLink(item) ? null : WiredSaveErrors.REQUIRE_LINK_FURNI;
 
     public override List<WiredVariableContextSnapshot> GetWiredContextSnapshots() =>

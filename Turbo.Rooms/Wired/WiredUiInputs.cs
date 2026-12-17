@@ -30,14 +30,12 @@ internal static class WiredUiInputs
     /// </summary>
     private static readonly FrozenDictionary<int, string> KEY_NAMES = BuildKeyNames();
 
-    /// <summary>The arrow each WASD key stands for while "Bind WASD keys to arrow keys" is on.</summary>
-    private static readonly FrozenDictionary<int, int> WASD_ARROWS = new Dictionary<int, int>
-    {
-        [KEY_W] = 38,
-        [KEY_A] = 37,
-        [KEY_S] = 40,
-        [KEY_D] = 39,
-    }.ToFrozenDictionary();
+    /// <summary>
+    /// The keys that stand for the arrows while "Bind WASD keys to arrow keys" is on. The client
+    /// then sends the arrow, so they are no inputs of their own and a keyboard of nothing else
+    /// has none (official client capture 2026-12-17).
+    /// </summary>
+    private static readonly FrozenSet<int> WASD_KEYS = FrozenSet.Create(KEY_W, KEY_A, KEY_S, KEY_D);
 
     public static bool IsSupportedKey(int keyCode) => KEY_NAMES.ContainsKey(keyCode);
 
@@ -53,13 +51,11 @@ internal static class WiredUiInputs
         switch (ui.Type)
         {
             case WiredUiType.Keyboard:
-                var keys = ui.KeyCodes.AsEnumerable();
-
-                // A bound key sends its arrow, whether the arrow itself is offered or not.
-                if (ui.BindWasdToArrows)
-                    keys = keys.Select(x => WASD_ARROWS.GetValueOrDefault(x, x)).Distinct();
-
-                return keys.Where(IsSupportedKey).Select(x => KEY_NAMES[x]);
+                return ui
+                    .KeyCodes.Where(x =>
+                        IsSupportedKey(x) && !(ui.BindWasdToArrows && WASD_KEYS.Contains(x))
+                    )
+                    .Select(x => KEY_NAMES[x]);
             case WiredUiType.Cutscene:
                 return ui.Options.Select(OptionName);
             default:

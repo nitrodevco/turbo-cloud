@@ -14,8 +14,10 @@ using Turbo.Rooms.Wired.Rules;
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Conditions;
 
 /// <summary>
-/// "UI is open": every user has one of the picked UI furni's windows open; with "Match windows in
-/// the same Window Group" (habbo-js 140, its one param) any window of their groups counts.
+/// "UI is open": the users have the picked UI furni's windows open, all of them or any as the
+/// quantifier asks; with "Match windows in the same Window Group" (habbo-js 140, its one param)
+/// any open window of a furni's group counts for it. That a window is open when every one of the
+/// users has it open is inferred: one user was recorded.
 /// </summary>
 [RoomObjectLogic("wf_cnd_ui_is_open")]
 public class WiredConditionUiIsOpen(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
@@ -23,29 +25,36 @@ public class WiredConditionUiIsOpen(IStuffDataFactory stuffDataFactory, IRoomFlo
 {
     public override int WiredCode => (int)WiredConditionType.UI_IS_OPEN;
 
-    public override List<IWiredParamRule> GetIntParamRules() => [new WiredBoolParamRule(false)];
+    // Both boxes open with the furni quantifier, and with nothing picked "UI is open" holds and its
+    // "not" box does not (official client capture 2026-12-17).
+    protected override WiredQuantifierType QuantifierType => WiredQuantifierType.Furni;
+
+    public override List<IWiredParamRule> GetIntParamRules() =>
+        [new WiredBoolParamRule(false) { Clamps = true }];
 
     public override List<WiredFurniSourceType[]> GetAllowedFurniSources() => [WiredSources.Furni];
 
     public override List<WiredPlayerSourceType[]> GetAllowedPlayerSources() => [WiredSources.Users];
 
-    protected override string? RefusePickInSlot(int slot, IRoomItem item) =>
-        item.Logic is FurnitureWiredUiLogic ? null : WiredSaveErrors.REQUIRE_UI_FURNITURE;
+    protected override string? RefusePickInSlot(int slot, IRoomItem? item) =>
+        item?.Logic is FurnitureWiredUiLogic ? null : WiredSaveErrors.REQUIRE_UI_FURNITURE;
 
     protected override bool EvaluateCore(IWiredProcessingContext ctx)
     {
         var selection = ctx.GetSelection(this);
         var sameGroup = GetIntParamOrDefault(0, false);
-        var windows = GetFloorItems(selection)
-            .Select(x => x.Logic)
-            .OfType<FurnitureWiredUiLogic>()
-            .ToList();
+        var users = GetUsers(selection).ToList();
 
         return Quantify(
-            GetUsers(selection)
-                .Select(user =>
-                    user is IRoomPlayer player
-                    && windows.Any(x => WiredUiSystem.IsOpen(player.PlayerId, x, sameGroup))
+            GetFloorItems(selection)
+                .Select(x => x.Logic)
+                .OfType<FurnitureWiredUiLogic>()
+                .Select(window =>
+                    users.Count > 0
+                    && users.All(user =>
+                        user is IRoomPlayer player
+                        && WiredUiSystem.IsOpen(player.PlayerId, window, sameGroup)
+                    )
                 ),
             QuantifierRequiresAll
         );

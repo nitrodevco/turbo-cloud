@@ -16,7 +16,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 
 /// <summary>
 /// "Open UI": opens the picked UI furni's window for the users. Its one param, "Close existing
-/// window" (habbo-js 140), says what happens when the user already has one of the same Window
+/// window" (habbo-js 140; off in a fresh box, official client capture 2026-12-17), says what
+/// happens when the user already has one of the same Window
 /// Group (<see cref="Turbo.Rooms.Grains.Systems.RoomWiredUiSystem.ShowAsync"/>).
 /// </summary>
 [RoomObjectLogic("wf_act_open_ui")]
@@ -25,19 +26,20 @@ public class WiredActionOpenUi(IStuffDataFactory stuffDataFactory, IRoomFloorIte
 {
     public override int WiredCode => (int)WiredActionType.OPEN_UI;
 
-    public override List<IWiredParamRule> GetIntParamRules() => [new WiredBoolParamRule(true)];
+    public override List<IWiredParamRule> GetIntParamRules() =>
+        [new WiredBoolParamRule(false) { Clamps = true }];
 
     public override List<WiredFurniSourceType[]> GetAllowedFurniSources() => [WiredSources.Furni];
 
     public override List<WiredPlayerSourceType[]> GetAllowedPlayerSources() => [WiredSources.Users];
 
-    protected override string? RefusePickInSlot(int slot, IRoomItem item) =>
-        item.Logic is FurnitureWiredUiLogic ? null : WiredSaveErrors.REQUIRE_UI_FURNITURE;
+    protected override string? RefusePickInSlot(int slot, IRoomItem? item) =>
+        item?.Logic is FurnitureWiredUiLogic ? null : WiredSaveErrors.REQUIRE_UI_FURNITURE;
 
     public override async Task<bool> ExecuteAsync(IWiredExecutionContext ctx, CancellationToken ct)
     {
         var selection = ctx.GetSelection(this);
-        var closeExisting = GetIntParamOrDefault(0, true);
+        var closeExisting = GetIntParamOrDefault(0, false);
         var shown = false;
 
         foreach (

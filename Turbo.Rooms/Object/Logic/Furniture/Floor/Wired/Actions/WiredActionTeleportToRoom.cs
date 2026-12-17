@@ -38,8 +38,8 @@ public class WiredActionTeleportToRoom(
     // Room linkers only, as Habbo's editor says when anything else is picked ("Can only select
     // wired room linkers!", wiredfurni.error.require_room_linker). A teleporter is not one: it
     // is stepped into, and its pair would let this box's users past that room's door.
-    protected override string? RefusePickInSlot(int slot, IRoomItem item) =>
-        item.Logic is FurnitureRoomLinkerLogic ? null : WiredSaveErrors.REQUIRE_ROOM_LINKER;
+    protected override string? RefusePickInSlot(int slot, IRoomItem? item) =>
+        item?.Logic is FurnitureRoomLinkerLogic ? null : WiredSaveErrors.REQUIRE_ROOM_LINKER;
 
     public override List<WiredPlayerSourceType[]> GetAllowedPlayerSources() => [WiredSources.Users];
 

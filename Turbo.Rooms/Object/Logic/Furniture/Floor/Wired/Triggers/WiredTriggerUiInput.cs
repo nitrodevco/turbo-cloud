@@ -43,8 +43,11 @@ public class WiredTriggerUiInput(IStuffDataFactory stuffDataFactory, IRoomFloorI
 
     protected override RoomObjectId GetFurniId(PlayerWiredUiInputEvent evt) => evt.FurniId;
 
-    protected override string? RefusePickInSlot(int slot, IRoomItem item) =>
-        item.Logic is FurnitureWiredUiLogic ? null : WiredSaveErrors.REQUIRE_UI_FURNITURE;
+    // The window outlives its furni, and the box fires for it (official client capture 2026-12-17).
+    protected override bool FiresForFurniGone => true;
+
+    protected override string? RefusePickInSlot(int slot, IRoomItem? item) =>
+        item?.Logic is FurnitureWiredUiLogic ? null : WiredSaveErrors.REQUIRE_UI_FURNITURE;
 
     protected override IReadOnlyList<WiredTextField> GetTextFields() =>
         [.. Enumerable.Repeat(new WiredTextField(INPUT_MAX_LENGTH), MAX_INPUTS)];
@@ -74,7 +77,10 @@ public class WiredTriggerUiInput(IStuffDataFactory stuffDataFactory, IRoomFloorI
         CancellationToken ct
     )
     {
-        var paths = (update.StringParam ?? string.Empty).Split(WiredTextField.SEPARATOR);
+        var paths = (update.StringParam ?? string.Empty).Split(
+            WiredTextField.SEPARATOR,
+            StringSplitOptions.RemoveEmptyEntries
+        );
 
         // An input the box already waits for may stay although its window has left the room
         // (inference: the editor keeps showing it), so that the rest can still be edited.
@@ -83,11 +89,9 @@ public class WiredTriggerUiInput(IStuffDataFactory stuffDataFactory, IRoomFloorI
             .Concat(InputPaths)
             .ToHashSet(StringComparer.Ordinal);
 
-        if (
-            paths.Length > MAX_INPUTS
-            || paths.Distinct(StringComparer.Ordinal).Count() != paths.Length
-            || !paths.All(known.Contains)
-        )
+        // No input at all and the same one twice are the editor's to refuse: the hotel saves both
+        // (official client capture 2026-12-17).
+        if (paths.Length > MAX_INPUTS || !paths.All(known.Contains))
             throw new WiredSaveRefusedException(WiredSaveErrors.UI_INPUTS_INVALID);
 
         return base.ApplyWiredUpdateAsync(ctx, update, ct);

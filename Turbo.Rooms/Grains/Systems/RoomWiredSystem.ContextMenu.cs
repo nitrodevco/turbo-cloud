@@ -30,8 +30,8 @@ public sealed partial class RoomWiredSystem
 {
     private ImmutableArray<(IWiredStack Stack, WiredAddonContextMenuItem Item)> _menuItems = [];
 
-    // When each player's latest presses came in, for WiredConfig.UiInputLimit.
-    private readonly Dictionary<PlayerId, Queue<long>> _menuPresses = [];
+    // What each player may still press, counted as the presses in wired windows are.
+    private readonly Dictionary<PlayerId, WiredPressBucket> _menuPresses = [];
 
     private bool HasUserMenuItems => _menuItems.Any(x => x.Item.IsForUsers);
 
@@ -213,18 +213,8 @@ public sealed partial class RoomWiredSystem
     private bool TryCountMenuPress(PlayerId playerId)
     {
         if (!_menuPresses.TryGetValue(playerId, out var presses))
-            _menuPresses[playerId] = presses = new Queue<long>();
+            _menuPresses[playerId] = presses = new WiredPressBucket(WiredConfig);
 
-        var now = NowMs();
-
-        while (presses.TryPeek(out var first) && now - first >= WiredConfig.UiInputWindowMs)
-            presses.Dequeue();
-
-        if (presses.Count >= WiredConfig.UiInputLimit)
-            return false;
-
-        presses.Enqueue(now);
-
-        return true;
+        return presses.TryTake(NowMs());
     }
 }

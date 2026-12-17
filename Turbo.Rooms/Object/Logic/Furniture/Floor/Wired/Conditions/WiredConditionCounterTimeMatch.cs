@@ -26,8 +26,8 @@ public class WiredConditionCounterTimeMatch(
     // Only the slot that reads the picks refuses one that is not a counter: saved with the source on
     // a selector, the triggering furni or a signal, a picked chair is stored and the save succeeds;
     // on "picked furni" it is refused with require_counter_furni (official client capture 2026-12-14).
-    protected override string? RefusePickInSlot(int slot, IRoomItem item) =>
-        item.Logic is IWiredClock ? null : WiredSaveErrors.REQUIRE_COUNTER_FURNI;
+    protected override string? RefusePickInSlot(int slot, IRoomItem? item) =>
+        item?.Logic is IWiredClock ? null : WiredSaveErrors.REQUIRE_COUNTER_FURNI;
 
     public override List<IWiredParamRule> GetIntParamRules() =>
         [

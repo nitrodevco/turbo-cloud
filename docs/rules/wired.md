@@ -397,9 +397,11 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   - Picked furni must be in the room, are de-duplicated and capped by
     `WiredConfig.SelectedItemsLimit`; variable ids must parse (`WiredVariableId.TryParse`), exist, and
     fit `GetMaxVariableIds()`; sources outside `GetAllowed*Sources()` fall back to the default.
-  - A box that takes one kind of furni (counters, click tiles, chests, contracts, antennas)
-    refuses a wrong pick in `RefusePickInSlot`, which runs only for a slot whose saved source
-    reads the picks. Habbo saves and stores a chair picked on Adjust Counter Time, Control
+  - A box that takes one kind of furni (counters, click tiles, chests, contracts, antennas, wired
+    windows) refuses a wrong pick in `RefusePickInSlot`, which runs only for a slot whose saved
+    source reads the picks. It is also asked, with null, about a pick that is not in the room:
+    Habbo refuses that save with the same text, where a box that takes any furni is saved without
+    the missing one (official client capture 2026-12-17). Habbo saves and stores a chair picked on Adjust Counter Time, Control
     Counter, Counter Time Matches, Counter Reaches Set Time and User Clicks Tile when the source
     is a selector (and, on the first, the triggering furni or a signal), and refuses it with
     `require_counter_furni` / `require_click_tiles` only on "picked furni" (official client

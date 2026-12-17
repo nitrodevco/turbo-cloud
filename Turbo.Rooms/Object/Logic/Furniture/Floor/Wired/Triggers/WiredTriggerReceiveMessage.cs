@@ -36,7 +36,7 @@ public class WiredTriggerReceiveMessage(
     public override List<WiredFurniSourceType[]> GetAllowedFurniSources() =>
         [WiredSources.PickedFurni];
 
-    protected override string? RefusePickInSlot(int slot, IRoomItem item) =>
+    protected override string? RefusePickInSlot(int slot, IRoomItem? item) =>
         WiredLinkBoxes.IsLink(item) ? null : WiredSaveErrors.REQUIRE_LINK_FURNI;
 
     public override Task<bool> MatchesEventAsync(RoomEvent evt, CancellationToken ct) =>

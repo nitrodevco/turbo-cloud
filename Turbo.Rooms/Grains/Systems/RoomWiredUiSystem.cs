@@ -21,30 +21,50 @@ namespace Turbo.Rooms.Grains.Systems;
 
 /// <summary>
 /// The wired windows users have open (<see cref="FurnitureWiredUiLogic"/>, habbo-js 140
-/// <c>UnknownClass_875458</c>). The room knows what each user has open because it opened it: an
-/// input counts only for a window it opened, and the "UI is open" conditions ask here. The client
-/// reports every press and every close, whether a "UI Input received" box waits for it or not.
+/// <c>UnknownClass_875458</c>, AS3 <c>wired_ui.WiredUIController</c>). The room knows what each
+/// user has open because it opened it: an input counts only for a window it opened, and the "UI is
+/// open" conditions ask here. The client reports every press and every close, whether a "UI Input
+/// received" box waits for it or not.
+/// <para>
+/// A window is what its furni held when it opened. Saving the furni or picking it up changes
+/// nothing about it: it stays, and takes the inputs it was opened with.
+/// </para>
 /// <para>
 /// A dialog closes on any of its buttons and a cutscene on its choice; a keyboard stays until
-/// wired closes it, as it has no close button. The client closes a window itself when no box waits
-/// for the press and waits for the room when one does, so the room closes it then: a button does
-/// the same whichever boxes stand in the room.
+/// wired closes it, as it has no close button. The stacks the press fires run first, with the
+/// window still open (<see cref="SettleAsync"/>). All of it as recorded on Habbo (official client
+/// capture 2026-12-17, WIN63-202612171457), but for the cutscene, which was not for sale.
 /// </para>
 /// </summary>
 public sealed partial class RoomWiredUiSystem(RoomGrain roomGrain)
     : RoomGrainComponent(roomGrain),
         IRoomEventListener
 {
-    private sealed class PlayerWindows
+    private sealed class OpenWindow(WiredUiSnapshot ui)
     {
-        /// <summary>The open windows, in the order they were opened.</summary>
-        public List<FurnitureWiredUiLogic> Open { get; } = [];
+        /// <summary>What the furni held when the window opened.</summary>
+        public WiredUiSnapshot Ui { get; } = ui;
 
-        /// <summary>When the user's latest inputs came in, for <see cref="Configuration.WiredConfig.UiInputLimit"/>.</summary>
-        public Queue<long> Inputs { get; } = new();
+        /// <summary>Whether a press that closes it waits for its stacks; it takes no other.</summary>
+        public bool IsAnswered { get; set; }
     }
 
+    private sealed class PlayerWindows(WiredPressBucket presses)
+    {
+        /// <summary>The open windows, in the order they were opened.</summary>
+        public List<OpenWindow> Open { get; } = [];
+
+        public WiredPressBucket Presses { get; } = presses;
+    }
+
+    /// <summary>A press taken and not yet answered.</summary>
+    private sealed record Press(OpenWindow Window, int RequestId, string Input);
+
     private readonly Dictionary<PlayerId, PlayerWindows> _windowsByPlayer = [];
+
+    private readonly Dictionary<PlayerWiredUiInputEvent, Press> _presses = new(
+        ReferenceEqualityComparer.Instance
+    );
 
     /// <summary>The room's wired UI furni.</summary>
     public IEnumerable<FurnitureWiredUiLogic> Furni =>
@@ -74,8 +94,9 @@ public sealed partial class RoomWiredUiSystem(RoomGrain roomGrain)
 
     /// <summary>
     /// Opens the furni's window for the player. When one of the same Window Group, or the window
-    /// itself, is open already, <paramref name="closeExisting"/> decides: on, the new one takes
-    /// its place; off, what is open stays and nothing opens.
+    /// itself, is open already, <paramref name="closeExisting"/> decides: on, it closes ("UI
+    /// Closed" fires, for the window itself as well) and the new one opens; off, what is open
+    /// stays and nothing opens.
     /// </summary>
     public async Task<bool> ShowAsync(
         IRoomPlayer player,
@@ -92,24 +113,24 @@ public sealed partial class RoomWiredUiSystem(RoomGrain roomGrain)
         if (existing.Count > 0 && !closeExisting)
             return false;
 
-        // The window itself shown again is the same window with a new content, not a close.
-        foreach (var other in existing.Where(x => x != ui))
+        foreach (var other in existing)
             await CloseAsync(player.PlayerId, other, ct);
 
         if (!_windowsByPlayer.TryGetValue(player.PlayerId, out var windows))
-            _windowsByPlayer[player.PlayerId] = windows = new PlayerWindows();
+            _windowsByPlayer[player.PlayerId] = windows = new PlayerWindows(
+                new WiredPressBucket(WiredConfig)
+            );
 
-        if (!windows.Open.Contains(ui))
-        {
-            if (windows.Open.Count >= WiredConfig.UiMaxOpenWindows)
-                return false;
+        if (windows.Open.Count >= WiredConfig.UiMaxOpenWindows)
+            return false;
 
-            windows.Open.Add(ui);
-        }
+        var window = new OpenWindow(ui.Ui);
+
+        windows.Open.Add(window);
 
         await GrainFactory.SendComposerToPlayerAsync(
             player.PlayerId,
-            new WiredUiShowMessageComposer { Ui = ui.Ui },
+            new WiredUiShowMessageComposer { Ui = window.Ui },
             ct
         );
 
@@ -132,28 +153,11 @@ public sealed partial class RoomWiredUiSystem(RoomGrain roomGrain)
         return windows.Count > 0;
     }
 
-    /// <summary>The furni left the room: its window closes on every screen, and no "UI Closed" fires for it.</summary>
-    public async Task CloseForEveryoneAsync(RoomObjectId furniId, CancellationToken ct)
-    {
-        var viewers = new List<PlayerId>();
-
-        foreach (var (playerId, windows) in _windowsByPlayer)
-        {
-            if (windows.Open.RemoveAll(x => x.Context.ObjectId == furniId) > 0)
-                viewers.Add(playerId);
-        }
-
-        if (viewers.Count > 0)
-            await GrainFactory.SendComposerToPlayersAsync(
-                viewers,
-                new WiredUiHideMessageComposer { FurniId = furniId },
-                ct
-            );
-    }
-
     /// <summary>
-    /// A press the client reports. It counts when the window is open for the player and has such
-    /// an input; a close is always taken, so that what the room thinks is open stays true.
+    /// A press the client reports. It counts when the window is open for the player, has such an
+    /// input and the press carries no value; past the limit (<see cref="WiredPressBucket"/>) it is
+    /// dropped without an answer. A close is always taken, so that what the room thinks is open
+    /// stays true.
     /// </summary>
     public async Task OnInputAsync(
         ActionContext ctx,
@@ -167,49 +171,89 @@ public sealed partial class RoomWiredUiSystem(RoomGrain roomGrain)
         if (!AvatarModule.TryGetPlayer(ctx.PlayerId, out _))
             return;
 
-        var result = WiredUiInputResultType.Refused;
-        FurnitureWiredUiLogic? ui = null;
+        _windowsByPlayer.TryGetValue(ctx.PlayerId, out var windows);
 
-        if (_windowsByPlayer.TryGetValue(ctx.PlayerId, out var windows))
-            ui = windows.Open.FirstOrDefault(x => x.Context.ObjectId == furniId);
+        var window = windows?.Open.FirstOrDefault(x => x.Ui.FurniId == furniId);
 
-        if (ui is not null && WiredUiInputs.Of(ui.Ui).Contains(input, StringComparer.Ordinal))
-            result =
-                input == WiredUiInputs.CLOSE || TryCountInput(windows!)
-                    ? WiredUiInputResultType.Accepted
-                    : WiredUiInputResultType.Ignored;
+        if (
+            window is null
+            || window.IsAnswered
+            || value.Length > 0
+            || !WiredUiInputs.Of(window.Ui).Contains(input, StringComparer.Ordinal)
+        )
+        {
+            await SendResultAsync(
+                ctx.PlayerId,
+                furniId,
+                requestId,
+                input,
+                WiredUiInputResultType.Refused,
+                ct
+            );
 
-        await GrainFactory.SendComposerToPlayerAsync(
-            ctx.PlayerId,
-            new WiredUiInputResultMessageComposer
-            {
-                FurniId = furniId,
-                RequestId = requestId,
-                // Only a name this window has is sent back as it came.
-                Input = result == WiredUiInputResultType.Refused ? string.Empty : input,
-                Result = result,
-                Value = result == WiredUiInputResultType.Accepted ? Cut(value) : string.Empty,
-            },
-            ct
-        );
+            return;
+        }
 
-        if (ui is null || result != WiredUiInputResultType.Accepted)
+        if (input != WiredUiInputs.CLOSE && !windows!.Presses.TryTake(NowMs()))
             return;
 
-        await _roomGrain.PublishRoomEventAsync(
-            new PlayerWiredUiInputEvent
-            {
-                RoomId = State.RoomId,
-                CausedBy = ctx,
-                PlayerId = ctx.PlayerId,
-                FurniId = furniId,
-                InputPath = WiredUiInputs.PathOf(ui.Ui, input),
-            },
+        var evt = new PlayerWiredUiInputEvent
+        {
+            RoomId = State.RoomId,
+            CausedBy = ctx,
+            PlayerId = ctx.PlayerId,
+            FurniId = furniId,
+            InputPath = WiredUiInputs.PathOf(window.Ui, input),
+        };
+
+        window.IsAnswered = window.Ui.Type != WiredUiType.Keyboard;
+        _presses[evt] = new Press(window, requestId, input);
+
+        await _roomGrain.PublishRoomEventAsync(evt, ct);
+
+        if (!WiredSystem.IsWaiting(evt))
+            await SettleAsync(evt, ct);
+    }
+
+    /// <summary>
+    /// Ends a press once the stacks it fired have run: its window closes, unless it is a keyboard,
+    /// and the client is told the press was taken. When a stack closed the window or opened it
+    /// anew, what is open now stays and the press is answered as refused.
+    /// </summary>
+    internal async Task SettleAsync(PlayerWiredUiInputEvent evt, CancellationToken ct)
+    {
+        if (
+            !_presses.Remove(evt, out var press)
+            || !_windowsByPlayer.TryGetValue(evt.PlayerId, out var windows)
+        )
+            return;
+
+        var isOpen = windows.Open.Contains(press.Window);
+
+        if (isOpen && press.Window.Ui.Type != WiredUiType.Keyboard)
+            await CloseAsync(evt.PlayerId, press.Window, ct);
+
+        await SendResultAsync(
+            evt.PlayerId,
+            evt.FurniId,
+            press.RequestId,
+            press.Input,
+            isOpen ? WiredUiInputResultType.Accepted : WiredUiInputResultType.Refused,
             ct
         );
+    }
 
-        if (ui.UiType != WiredUiType.Keyboard)
-            await CloseAsync(ctx.PlayerId, ui, ct);
+    /// <summary>
+    /// Ends the presses whose stacks will not run any more: a KILLED room drops what waited, and
+    /// the window could not be answered again.
+    /// </summary>
+    internal async Task SettleDroppedAsync(CancellationToken ct)
+    {
+        if (_presses.Count == 0)
+            return;
+
+        foreach (var evt in _presses.Keys.Where(x => !WiredSystem.IsWaiting(x)).ToList())
+            await SettleAsync(evt, ct);
     }
 
     public Task OnRoomEventAsync(RoomEvent evt, CancellationToken ct)
@@ -220,19 +264,37 @@ public sealed partial class RoomWiredUiSystem(RoomGrain roomGrain)
         return Task.CompletedTask;
     }
 
-    private static string Cut(string value) =>
-        value.Length > Primitives.Furniture.ExtraData.WiredUiData.OPTION_TEXT_MAX_LENGTH
-            ? string.Empty
-            : value;
+    private Task SendResultAsync(
+        PlayerId playerId,
+        RoomObjectId furniId,
+        int requestId,
+        string input,
+        WiredUiInputResultType result,
+        CancellationToken ct
+    ) =>
+        GrainFactory.SendComposerToPlayerAsync(
+            playerId,
+            new WiredUiInputResultMessageComposer
+            {
+                FurniId = furniId,
+                RequestId = requestId,
+                Input = input,
+                Result = result,
+                Value = string.Empty,
+            },
+            ct
+        );
 
-    private async Task CloseAsync(PlayerId playerId, FurnitureWiredUiLogic ui, CancellationToken ct)
+    private async Task CloseAsync(PlayerId playerId, OpenWindow window, CancellationToken ct)
     {
-        if (!_windowsByPlayer.TryGetValue(playerId, out var windows) || !windows.Open.Remove(ui))
+        if (
+            !_windowsByPlayer.TryGetValue(playerId, out var windows) || !windows.Open.Remove(window)
+        )
             return;
 
         await GrainFactory.SendComposerToPlayerAsync(
             playerId,
-            new WiredUiHideMessageComposer { FurniId = ui.Context.ObjectId },
+            new WiredUiHideMessageComposer { FurniId = window.Ui.FurniId },
             ct
         );
 
@@ -242,13 +304,13 @@ public sealed partial class RoomWiredUiSystem(RoomGrain roomGrain)
                 RoomId = State.RoomId,
                 CausedBy = ActionContext.CreateForPlayer(playerId, State.RoomId),
                 PlayerId = playerId,
-                FurniId = ui.Context.ObjectId,
+                FurniId = window.Ui.FurniId,
             },
             ct
         );
     }
 
-    private IEnumerable<FurnitureWiredUiLogic> Matching(
+    private IEnumerable<OpenWindow> Matching(
         PlayerId playerId,
         FurnitureWiredUiLogic ui,
         bool sameGroup
@@ -260,23 +322,8 @@ public sealed partial class RoomWiredUiSystem(RoomGrain roomGrain)
         var group = ui.Ui.WindowGroup;
 
         return windows.Open.Where(x =>
-            x == ui || (sameGroup && group.Length > 0 && x.Ui.WindowGroup == group)
+            x.Ui.FurniId == ui.Ui.FurniId
+            || (sameGroup && group.Length > 0 && x.Ui.WindowGroup == group)
         );
-    }
-
-    /// <summary>A held key repeats every 100 ms on the client, so the limit leaves room for that and little more.</summary>
-    private bool TryCountInput(PlayerWindows windows)
-    {
-        var now = NowMs();
-
-        while (windows.Inputs.TryPeek(out var first) && now - first >= WiredConfig.UiInputWindowMs)
-            windows.Inputs.Dequeue();
-
-        if (windows.Inputs.Count >= WiredConfig.UiInputLimit)
-            return false;
-
-        windows.Inputs.Enqueue(now);
-
-        return true;
     }
 }

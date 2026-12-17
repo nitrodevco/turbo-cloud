@@ -100,9 +100,9 @@ public abstract class FurnitureWiredGiveFromChestLogic(
     // The chests slot takes Wired chests of the box's kind; a normal chest does not give to an
     // effect (require_coin_chests / require_furni_chests and their note; which box sends which
     // text is inferred from the wording).
-    protected override string? RefusePickInSlot(int slot, IRoomItem item) =>
+    protected override string? RefusePickInSlot(int slot, IRoomItem? item) =>
         slot != SLOT_CHESTS
-        || item.Logic is FurnitureWiredChestLogic { IsWiredEnabled: true } chest
+        || item?.Logic is FurnitureWiredChestLogic { IsWiredEnabled: true } chest
             && chest.Kind == Kind
             ? null
         : Kind == WiredChestKind.Coins ? WiredSaveErrors.REQUIRE_COIN_CHESTS

@@ -86,8 +86,8 @@ LinkNetworkLimit = limit
 LinkMessageMaxBytes = client
 LinkDeliversToUnloadedRooms = policy
 UiMaxOpenWindows = limit
-UiInputLimit = limit
-UiInputWindowMs = limit
+UiInputBurst = limit
+UiInputRefillMs = limit
 UserEffectIds = data
 BlockedSandboxEffectIds = data
 

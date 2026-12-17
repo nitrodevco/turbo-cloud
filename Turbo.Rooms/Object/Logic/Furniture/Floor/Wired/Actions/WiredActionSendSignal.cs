@@ -43,7 +43,7 @@ public class WiredActionSendSignal(IStuffDataFactory stuffDataFactory, IRoomFloo
 
     // The antennas slot takes antennas only (wiredfurni.error.require_antenna_furni; which box
     // the text is for is inferred from its wording).
-    protected override string? RefusePickInSlot(int slot, IRoomItem item) =>
+    protected override string? RefusePickInSlot(int slot, IRoomItem? item) =>
         slot == 0 && !IsAntenna(item) ? WiredSaveErrors.REQUIRE_ANTENNA_FURNI : null;
 
     public override async Task<bool> ExecuteAsync(IWiredExecutionContext ctx, CancellationToken ct)

@@ -81,8 +81,8 @@ while one user sat, stood, lay down and slept, and its flash showed what it fire
 | 29 | `wf_trg_receive_message` | Receive Link Message | `WiredTriggerReceiveMessage` | picked, selector | no | `[]` |
 | 30 | `wf_trg_receive_dataframe` | Receive Link Dataframe | `WiredTriggerReceiveDataframe` | picked, selector | no | thirteen `0` |
 
-User Walks On Furni opened without ints when it was recorded; build 140's editor has one, "each
-step". Codes 31 to 35 came with it and are in [Wired of Client Build 140](wired-build-140.md).
+User Walks On Furni has one int since build 140, "each step"; before it the box opened without.
+Codes 31 to 35 came with it and are in [Wired of Client Build 140](wired-build-140.md).
 
 A box nobody saved opens with an empty text, except the dataframe trigger, whose twelve variable
 slots open as `"0"`, and Variable Changed, whose one opens as `"0"`.

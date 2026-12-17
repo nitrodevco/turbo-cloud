@@ -74,7 +74,7 @@ public class WiredTriggerReceiveDataframe(
     public override List<WiredVariableContextSnapshot> GetWiredContextSnapshots() =>
         AllVariablesContext();
 
-    protected override string? RefusePickInSlot(int slot, IRoomItem item) =>
+    protected override string? RefusePickInSlot(int slot, IRoomItem? item) =>
         WiredLinkBoxes.IsLink(item) ? null : WiredSaveErrors.REQUIRE_LINK_FURNI;
 
     public override Task<bool> ApplyWiredUpdateAsync(

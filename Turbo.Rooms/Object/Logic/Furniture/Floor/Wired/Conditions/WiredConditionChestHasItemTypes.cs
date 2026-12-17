@@ -42,8 +42,8 @@ public class WiredConditionChestHasItemTypes(
     public override List<WiredPlayerSourceType[]> GetAllowedPlayerSources() => [WiredSources.Users];
 
     // Only furni chests hold furni types (require_furni_chests, inferred as above).
-    protected override string? RefusePickInSlot(int slot, IRoomItem item) =>
-        slot != ChestSlot || item.Logic is FurnitureWiredChestLogic { Kind: WiredChestKind.Furni }
+    protected override string? RefusePickInSlot(int slot, IRoomItem? item) =>
+        slot != ChestSlot || item?.Logic is FurnitureWiredChestLogic { Kind: WiredChestKind.Furni }
             ? null
             : WiredSaveErrors.REQUIRE_FURNI_CHESTS;
 

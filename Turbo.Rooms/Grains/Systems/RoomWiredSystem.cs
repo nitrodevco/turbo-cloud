@@ -123,6 +123,8 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
             _droppedEvents = 0;
         }
 
+        await WiredUiSystem.SettleDroppedAsync(ct);
+
         _collectingTickStates = true;
 
         try
@@ -270,8 +272,15 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
                 await RunLeaveAsync(evt, leaverId, now, ct);
             else
                 await RunExecutionAsync(() => ProcessRoomEventAsync(evt, now, ct), now, ct);
+
+            // The window is still open while the stacks its input fires run.
+            if (evt is PlayerWiredUiInputEvent press)
+                await WiredUiSystem.SettleAsync(press, ct);
         }
     }
+
+    /// <summary>Whether the event waits for its stacks to run.</summary>
+    internal bool IsWaiting(RoomEvent evt) => _eventQueue.Any(x => ReferenceEquals(x, evt));
 
     /// <summary>
     /// Runs one execution: <paramref name="start"/> fires the stacks it starts with, then every

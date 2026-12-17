@@ -25,6 +25,9 @@ public abstract class FurnitureWiredFurniEventTriggerLogic<TEvent>(
 ) : FurnitureWiredTriggerLogic(stuffDataFactory, ctx), IWiredFurniEventTrigger
     where TEvent : RoomEvent
 {
+    // What the box had picked when it was loaded or saved, for FiresForFurniGone.
+    private HashSet<int> _loadedPicks = [];
+
     public override List<Type> SupportedEventTypes { get; } = [typeof(TEvent)];
 
     public override List<WiredFurniSourceType[]> GetAllowedFurniSources() =>
@@ -32,6 +35,21 @@ public abstract class FurnitureWiredFurniEventTriggerLogic<TEvent>(
 
     /// <summary>The furni the event happened to.</summary>
     protected abstract RoomObjectId GetFurniId(TEvent evt);
+
+    /// <summary>
+    /// Whether the event may be about a picked furni that has left the room since. The picks and
+    /// the resolved selection lose it at once, so the box then goes by what it had picked when it
+    /// was last loaded or saved.
+    /// </summary>
+    protected virtual bool FiresForFurniGone => false;
+
+    protected override async Task FillInternalDataAsync(CancellationToken ct)
+    {
+        await base.FillInternalDataAsync(ct);
+
+        if (FiresForFurniGone)
+            _loadedPicks = [.. GetStuffIds(), .. GetStuffIds2()];
+    }
 
     /// <summary>
     /// When the box takes its furni from its own picks, only an event about one of them.
@@ -49,16 +67,22 @@ public abstract class FurnitureWiredFurniEventTriggerLogic<TEvent>(
         if (!TakesOnlyPickedFurni())
             return true;
 
-        var furniId = GetFurniId(furniEvt).Value;
-
-        return GetStuffIds().Contains(furniId) || GetStuffIds2().Contains(furniId);
+        return IsPicked(GetFurniId(furniEvt));
     }
 
     public override Task<bool> CanTriggerAsync(IWiredProcessingContext ctx, CancellationToken ct) =>
         Task.FromResult(
             ctx.Event is TEvent evt
-                && ctx.GetSelection(this).SelectedFurniIds.Contains(GetFurniId(evt).Value)
+                && (
+                    ctx.GetSelection(this).SelectedFurniIds.Contains(GetFurniId(evt).Value)
+                    || (FiresForFurniGone && TakesOnlyPickedFurni() && IsPicked(GetFurniId(evt)))
+                )
         );
+
+    private bool IsPicked(RoomObjectId furniId) =>
+        GetStuffIds().Contains(furniId.Value)
+        || GetStuffIds2().Contains(furniId.Value)
+        || _loadedPicks.Contains(furniId.Value);
 }
 
 /// <summary>

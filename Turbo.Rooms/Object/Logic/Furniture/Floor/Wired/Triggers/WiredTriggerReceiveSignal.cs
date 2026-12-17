@@ -39,7 +39,7 @@ public class WiredTriggerReceiveSignal(
         ];
 
     // Listens on antennas only (wiredfurni.error.require_antenna_furni; inferred from its wording).
-    protected override string? RefusePickInSlot(int slot, IRoomItem item) =>
+    protected override string? RefusePickInSlot(int slot, IRoomItem? item) =>
         IsAntenna(item) ? null : WiredSaveErrors.REQUIRE_ANTENNA_FURNI;
 
     /// <summary>

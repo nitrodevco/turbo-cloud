@@ -108,13 +108,13 @@ public class WiredActionInitiateTransaction(
     // ones too (require_contracts); neither has to hold anything to save (official client
     // capture 2026-10-22: a custom contract in the chests pick refused, in the contracts pick
     // saved with no chest; a lamp in the contracts pick refused).
-    protected override string? RefusePickInSlot(int slot, IRoomItem item) =>
+    protected override string? RefusePickInSlot(int slot, IRoomItem? item) =>
         slot switch
         {
-            SLOT_CHESTS when item.Logic is not FurnitureWiredChestLogic { IsWiredEnabled: true } =>
+            SLOT_CHESTS when item?.Logic is not FurnitureWiredChestLogic { IsWiredEnabled: true } =>
                 WiredSaveErrors.REQUIRE_CHESTS,
             SLOT_CONTRACTS
-                when item.Logic is not (FurnitureWiredContractLogic or IWiredContractSource) =>
+                when item?.Logic is not (FurnitureWiredContractLogic or IWiredContractSource) =>
                 WiredSaveErrors.REQUIRE_CONTRACTS,
             _ => null,
         };

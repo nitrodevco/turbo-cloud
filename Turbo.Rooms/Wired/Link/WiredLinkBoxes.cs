@@ -22,7 +22,7 @@ public static class WiredLinkBoxes
     /// <summary>Most rows a dataframe holds (AS3 <c>LinkDataframeCodec.MAX_ROWS</c>).</summary>
     public const int MAX_ROWS = 12;
 
-    public static bool IsLink(IRoomItem item) => item.Logic is FurnitureWiredLinkLogic;
+    public static bool IsLink(IRoomItem? item) => item?.Logic is FurnitureWiredLinkLogic;
 
     /// <summary>
     /// Sends <paramref name="payload"/> through the picked Links: each owner's network decides

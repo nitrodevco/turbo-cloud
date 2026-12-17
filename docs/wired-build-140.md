@@ -16,9 +16,13 @@ camera wired can take, and fifteen other boxes.
 ## How this was checked
 
 The messages, the editors' params and the operations were read from the official JavaScript client
-of build 140 (`habbo-js`) and its `ExternalTexts`. Nothing here was recorded on Habbo: what its
-server does is taken from the texts, and where they say nothing the choice is ours and is listed
-under [Not known](#not-known).
+of build 140 (`habbo-js`) and its `ExternalTexts`. The windows and their boxes were then recorded
+on Habbo (official client capture 2026-12-17, WIN63-202612171457): `wf_ui_notification`,
+`wf_ui_warning`, `wf_ui_confirmation`, `wf_ui_keyboard`, Open UI, Close UI, both "UI is open"
+conditions, UI Input received and UI Closed. Their editor replies are in
+`WiredOfficialEditorContractTests`, with the newer one of User Walks On Furni. The other boxes were
+not for sale then: what Habbo's server does with them is taken from the texts, and where they say
+nothing the choice is ours and is listed under [Not known](#not-known).
 
 ## The boxes
 
@@ -64,14 +68,37 @@ Walks On Furni (1) got one int of its own: "also trigger on each step across the
 `wf_ui_warning`, `wf_ui_confirmation`, `wf_ui_keyboard` and `wf_ui_cutscene_options`. Whoever may
 modify wired edits one; the window's contents are the furni's extra data (`WiredUiData`).
 
+Recorded on Habbo, except where it says otherwise:
+
+- A fresh window has no texts and no group, and a warning has no second button. A fresh keyboard
+  offers the four arrows and the space bar, with WASD bound to the arrows and repeat on.
 - The room knows which windows it opened for whom. An input counts only for an open window that has
-  it, is answered either way, and fires "UI Input received". Every window but the keyboard closes
-  with it.
-- Windows of one Window Group show one at a time: "Close existing window" closes the open one, and
-  without it the new one does not open.
+  it and only without a value; any other is answered with 2 (`Refused`) and changes nothing.
+- An input that counts fires "UI Input received" first, with the window still open. Once those
+  stacks have run, every window but the keyboard closes, the press is answered with 0 and "UI
+  Closed" fires. When a stack closed or reopened the window meanwhile, the new one stays and the
+  answer is 2.
+- Windows of one Window Group show one at a time. "Close existing window", off in a fresh box, closes
+  the open one first, also when it is the furni's own window, and "UI Closed" fires for it. Without
+  it nothing opens.
+- An open window keeps what it was opened with: saving its furni changes nothing about it, and
+  neither does picking the furni up. The triggers that had picked the furni still fire for it.
+- Title, message and labels are kept as written, spaces and line breaks included.
+- While WASD is bound, those four letters are no inputs of their own. A keyboard of nothing else is
+  refused (error 19).
+- The six boxes take only the furni of the windows above as picked furni. A save with any other, or
+  with one that is not in the room, is refused as a whole with "Select UI furniture"
+  (`require_ui_furniture`). With another furni source the picks are kept unread, whatever they are.
+  For the two conditions and for `wf_ui_cutscene_options` this is inferred.
+- UI Input received takes up to ten inputs the room has. It may be saved with none, or with one
+  twice.
+- "UI is open" counts the picked windows, all or any of them. With none picked it holds, and its
+  "not" box does not. That a window counts when every one of the users has it open is inferred.
 - `WiredEnvironment` names the inputs some trigger waits for; the client answers the others itself.
-- Limits, all in `WiredConfig`: `UiMaxOpenWindows` windows per user, `UiInputLimit` inputs per
-  `UiInputWindowMs`. A context menu press counts against the same limit.
+- A user may make `UiInputBurst` (6) presses at once and one more every `UiInputRefillMs` (100 ms).
+  One past them gets no answer. A context menu press counts the same way, which is inferred.
+- `UiMaxOpenWindows` windows per user is our own limit. Habbo opened 14 at once.
+- The cutscene follows the dialogs, which is inferred: it was not for sale.
 
 ## Context menus
 
@@ -132,7 +159,9 @@ The monitor's list ends with four more, ids 9 to 12: `GROUP_INVITATION_LIMIT`,
 - What a fresh Context Menu Item is for; here floor furni, wall furni and users, not pets or bots.
 - Which sources its conditions may read; here the furni clicked and the furni picked.
 - In what order buttons show; here by where their stacks stand.
-- Habbo's limits on open windows and inputs.
+- How many windows Habbo lets one user have open; 14 opened. What its answer 1 to a press says; here
+  it is never sent.
+- How the "UI is open" conditions count several users.
 - What a skip does to the cards that are open; here they close and change nothing.
 - Which of several targets a camera goes to; here the first. Whether the camera may follow a wall
   furni; here it may.

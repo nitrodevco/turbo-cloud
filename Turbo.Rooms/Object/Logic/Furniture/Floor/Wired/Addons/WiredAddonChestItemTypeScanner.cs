@@ -53,8 +53,9 @@ public class WiredAddonChestItemTypeScanner(
 
     // The chests slot takes furni chests (wiredfurni.error.require_furni_chests; which box the
     // text is for is inferred from its wording).
-    protected override string? RefusePickInSlot(int slot, IRoomItem item) =>
-        slot != SLOT_CHESTS || item.Logic is FurnitureWiredChestLogic { Kind: WiredChestKind.Furni }
+    protected override string? RefusePickInSlot(int slot, IRoomItem? item) =>
+        slot != SLOT_CHESTS
+        || item?.Logic is FurnitureWiredChestLogic { Kind: WiredChestKind.Furni }
             ? null
             : WiredSaveErrors.REQUIRE_FURNI_CHESTS;
 

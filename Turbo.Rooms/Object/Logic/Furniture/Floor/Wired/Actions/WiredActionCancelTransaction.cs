@@ -40,8 +40,8 @@ public class WiredActionCancelTransaction(
     // Contracts, custom ones too; anything else is refused with wiredfurni.error.require_contracts
     // (official client capture 2026-10-22: "Specified contract" with a custom contract saved,
     // with a lamp refused; "Any ongoing transaction" saved with nothing picked).
-    protected override string? RefusePickInSlot(int slot, IRoomItem item) =>
-        item.Logic is FurnitureWiredContractLogic or IWiredContractSource
+    protected override string? RefusePickInSlot(int slot, IRoomItem? item) =>
+        item?.Logic is FurnitureWiredContractLogic or IWiredContractSource
             ? null
             : WiredSaveErrors.REQUIRE_CONTRACTS;
 
