@@ -78,6 +78,36 @@ public sealed partial class RoomGameSystem
         _tilesLockedByAvatarId[avatarId] = counted + tiles;
     }
 
+    /// <summary>Whether the room has Banzai tiles and every one is locked: none can change any more.</summary>
+    public bool IsBanzaiFieldLocked()
+    {
+        var any = false;
+
+        foreach (var item in FurniModule.Items)
+        {
+            if (item.Logic is not FurnitureBattleBanzaiTileLogic tile)
+                continue;
+
+            if (!tile.IsLocked)
+                return false;
+
+            any = true;
+        }
+
+        return any;
+    }
+
+    /// <summary>
+    /// A Banzai tile locked: the game ends and is scored once it was the last one, as in Arcturus
+    /// Morningstar (<c>BattleBanzaiGame.run</c>). A game Freeze is still played in goes on, as one
+    /// Freeze is decided in goes on for Banzai.
+    /// </summary>
+    public async Task EndIfBanzaiFieldLockedAsync(CancellationToken ct)
+    {
+        if (IsGameRunning && !FreezeSystem.IsUndecided && IsBanzaiFieldLocked())
+            await EndGameAsync(ct);
+    }
+
     /// <summary>
     /// The game takes an avatar out of its team while it runs (Freeze: out of lives). They leave
     /// the team as anyone does, and stay a player of this game for its records.

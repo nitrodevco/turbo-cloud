@@ -26,14 +26,14 @@ namespace Turbo.Rooms.Grains.Systems;
 /// <list type="bullet">
 /// <item>A player on a field of a game skates in it and wears its effect; one who steps off every
 /// field of it is out and bare again. A player skates in one game at a time.</item>
-/// <item>A game has a tagger for each of its poles, and one when it has none. A skater who steps
-/// on the field while a place is free is a tagger, so the first on the ice is "it". When a
-/// tagger leaves, the skater longest in the game takes the place at once. Arcturus gives it to
-/// the next skater to take a step; a furni here hears of a step only when it comes from other
-/// furni, so on a field of one piece nobody would be it.</item>
-/// <item>A tagger standing still who looks at a tile beside them tags the skater on it. The tagged
-/// one takes a free place when there is one, the tagger's own otherwise; the pole of that place
-/// lights for <see cref="FurnitureTagPoleLogic.FLASH_MS"/>.</item>
+/// <item>A game has a tagger for each of its poles in the room, and none without one: its field is
+/// then only skated on, as the roller rink always is, which has no pole. A skater who steps on the
+/// field while a pole is free is its tagger, so the first on the ice is "it". When a tagger leaves
+/// or a pole is put down, the skater longest in the game takes the place at once. Arcturus gives
+/// it to the next skater to take a step; a furni here hears of a step only when it comes from
+/// other furni, so on a field of one piece nobody would be it.</item>
+/// <item>A tagger standing still who looks at a tile beside them hands their place to the skater on
+/// it, and its pole lights for <see cref="FurnitureTagPoleLogic.FLASH_MS"/>.</item>
 /// </list>
 /// </summary>
 public sealed class RoomTagSystem(RoomGrain roomGrain)
@@ -49,8 +49,8 @@ public sealed class RoomTagSystem(RoomGrain roomGrain)
         /// <summary>The skaters, the longest in the game first.</summary>
         public readonly List<RoomObjectId> Skaters = [];
 
-        /// <summary>The taggers, each with the pole whose place they hold; none in a game without poles.</summary>
-        public readonly Dictionary<RoomObjectId, RoomObjectId?> PoleByTagger = [];
+        /// <summary>The taggers, each with the pole whose place they hold.</summary>
+        public readonly Dictionary<RoomObjectId, RoomObjectId> PoleByTagger = [];
     }
 
     /// <summary>
@@ -92,7 +92,7 @@ public sealed class RoomTagSystem(RoomGrain roomGrain)
         _gameByAvatarId.TryGetValue(avatarId, out var gameId)
         && _games[gameId].PoleByTagger.ContainsKey(avatarId);
 
-    /// <summary>A player stepped onto a field: they skate, and are a tagger where a place is free.</summary>
+    /// <summary>A player stepped onto a field: they skate, and are a tagger where a pole is free.</summary>
     public async Task StepOnFieldAsync(
         IRoomPlayer player,
         int gameId,
@@ -120,9 +120,9 @@ public sealed class RoomTagSystem(RoomGrain roomGrain)
 
         if (
             !game.PoleByTagger.ContainsKey(player.ObjectId)
-            && game.PoleByTagger.Count < Places(gameId, without: null)
+            && FreePole(gameId, game, without: null) is { } poleId
         )
-            game.PoleByTagger[player.ObjectId] = FreePole(gameId, game);
+            game.PoleByTagger[player.ObjectId] = poleId;
         else if (!joined)
             return;
 
@@ -176,24 +176,14 @@ public sealed class RoomTagSystem(RoomGrain roomGrain)
         if (tagged is null)
             return false;
 
-        if (game.PoleByTagger.Count < Places(gameId, without: null))
-        {
-            poleId = FreePole(gameId, game);
-        }
-        else
-        {
-            game.PoleByTagger.Remove(tagger.ObjectId);
-
-            await DressAsync(game, tagger, ct);
-        }
-
+        game.PoleByTagger.Remove(tagger.ObjectId);
         game.PoleByTagger[tagged.ObjectId] = poleId;
 
+        await DressAsync(game, tagger, ct);
         await DressAsync(game, tagged, ct);
 
         if (
-            poleId is { } id
-            && FurniModule.TryGetFloorItem(id, out var pole)
+            FurniModule.TryGetFloorItem(poleId, out var pole)
             && pole.Logic is FurnitureTagPoleLogic logic
         )
             await logic.FlashAsync();
@@ -242,7 +232,13 @@ public sealed class RoomTagSystem(RoomGrain roomGrain)
         );
     }
 
-    /// <summary>A pole is taken away: its tagger skates on as one only while a place is left.</summary>
+    /// <summary>A pole was put down: the skater longest in its game is its tagger.</summary>
+    public Task AddPoleAsync(int gameId, CancellationToken ct) =>
+        _games.TryGetValue(gameId, out var game)
+            ? FillPolesAsync(gameId, game, without: null, ct)
+            : Task.CompletedTask;
+
+    /// <summary>A pole is taken away: its tagger skates on as one only where another is free.</summary>
     public async Task ForgetPoleAsync(int gameId, RoomObjectId poleId, CancellationToken ct)
     {
         if (!_games.TryGetValue(gameId, out var game))
@@ -253,17 +249,12 @@ public sealed class RoomTagSystem(RoomGrain roomGrain)
             if (held != poleId)
                 continue;
 
-            if (game.PoleByTagger.Count > Places(gameId, without: poleId))
-            {
-                game.PoleByTagger.Remove(taggerId);
+            game.PoleByTagger.Remove(taggerId);
 
-                if (AvatarModule.TryGetAvatar(taggerId, out var avatar) && avatar is IRoomPlayer p)
-                    await DressAsync(game, p, ct);
-            }
-            else
-            {
-                game.PoleByTagger[taggerId] = null;
-            }
+            await FillPolesAsync(gameId, game, without: poleId, ct);
+
+            if (AvatarModule.TryGetAvatar(taggerId, out var avatar) && avatar is IRoomPlayer p)
+                await DressAsync(game, p, ct);
         }
     }
 
@@ -294,17 +285,7 @@ public sealed class RoomTagSystem(RoomGrain roomGrain)
         if (game.Skaters.Count == 0)
             _games.Remove(gameId);
 
-        while (
-            game.PoleByTagger.Count < Places(gameId, without: null)
-            && game.Skaters.Find(id => !game.PoleByTagger.ContainsKey(id)) is { Value: > 0 } nextId
-            && AvatarModule.TryGetAvatar(nextId, out var next)
-            && next is IRoomPlayer skater
-        )
-        {
-            game.PoleByTagger[nextId] = FreePole(gameId, game);
-
-            await DressAsync(game, skater, ct);
-        }
+        await FillPolesAsync(gameId, game, without: null, ct);
 
         // Only the game's own effect comes off: one put on since is theirs to keep.
         if (
@@ -338,13 +319,33 @@ public sealed class RoomTagSystem(RoomGrain roomGrain)
             .OfType<FurnitureTagPoleLogic>()
             .Where(pole => pole.TagGameId == gameId);
 
-    private int Places(int gameId, RoomObjectId? without) =>
-        Math.Max(1, Poles(gameId, without).Count());
-
-    private RoomObjectId? FreePole(int gameId, TagGame game) =>
-        Poles(gameId, without: null)
+    /// <summary>A pole of the game nobody holds the place of, or null.</summary>
+    private RoomObjectId? FreePole(int gameId, TagGame game, RoomObjectId? without) =>
+        Poles(gameId, without)
+            .Where(pole => !game.PoleByTagger.ContainsValue(pole.ObjectId))
             .Select(pole => (RoomObjectId?)pole.ObjectId)
-            .FirstOrDefault(id => !game.PoleByTagger.ContainsValue(id));
+            .FirstOrDefault();
+
+    /// <summary>Gives each free pole to the skater longest in the game who holds none.</summary>
+    private async Task FillPolesAsync(
+        int gameId,
+        TagGame game,
+        RoomObjectId? without,
+        CancellationToken ct
+    )
+    {
+        while (
+            FreePole(gameId, game, without) is { } poleId
+            && game.Skaters.Find(id => !game.PoleByTagger.ContainsKey(id)) is { Value: > 0 } nextId
+            && AvatarModule.TryGetAvatar(nextId, out var next)
+            && next is IRoomPlayer skater
+        )
+        {
+            game.PoleByTagger[nextId] = poleId;
+
+            await DressAsync(game, skater, ct);
+        }
+    }
 
     private bool IsOnField(IRoomAvatar avatar, int gameId, RoomObjectId? withoutFieldId)
     {

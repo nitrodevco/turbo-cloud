@@ -18,8 +18,10 @@ namespace Turbo.Tests.Rooms;
 
 /// <summary>
 /// The tag games (<c>docs/room-games.md</c>): ice tag, roller skating and bunny run. A player on
-/// a field skates in its game, the first is "it", and a tagger tags by looking at the skater
-/// beside them. Nothing of them was built; the rules are Arcturus Morningstar's.
+/// a field skates in its game; a game with a pole in the room has a tagger for each, the first on
+/// the field first, who tags by looking at the skater beside them. Nothing of them was built; the
+/// rules are Arcturus Morningstar's. At first a game without a pole had a tagger too, even roller
+/// skating, which has no pole to put down.
 /// </summary>
 public sealed class TagGameTests
 {
@@ -45,8 +47,42 @@ public sealed class TagGameTests
     }
 
     [Fact]
+    public async Task Without_a_pole_everyone_on_the_ice_skates_and_nobody_can_tag()
+    {
+        AddPole(POLE, 8, 8, "3");
+        var first = _room.Enter(1, 2, 2);
+        var second = _room.Enter(2, 2, 3);
+
+        await WalkToAsync(first, 3, 2);
+        await WalkToAsync(second, 3, 3);
+
+        (first.EffectId, second.EffectId).Should().Be((38, 38), "the bunny run's pole is not its");
+        (Tag.IsTagger(first.ObjectId), Tag.IsTagger(second.ObjectId)).Should().Be((false, false));
+        (await Tag.TagAsync(_room.ContextFor(first), 3, 3, Ct)).Should().BeFalse();
+
+        await WalkToAsync(first, 2, 2);
+        await RunAsync(0);
+
+        second.EffectId.Should().Be(38, "nobody takes a place there is not");
+    }
+
+    [Fact]
+    public async Task A_pole_put_down_among_skaters_makes_the_longest_one_it()
+    {
+        var first = _room.Enter(1, 2, 2);
+        var second = _room.Enter(2, 2, 3);
+        await WalkToAsync(first, 3, 2);
+        await WalkToAsync(second, 3, 3);
+
+        await AddPole(POLE, 8, 8, "1").Logic.OnPlaceAsync(_room.ContextFor(first), Ct);
+
+        (first.EffectId, second.EffectId).Should().Be((45, 38));
+    }
+
+    [Fact]
     public async Task The_first_on_the_ice_is_it_and_the_next_skates()
     {
+        AddPole(POLE, 8, 8, "1");
         var first = _room.Enter(1, 2, 2);
         var second = _room.Enter(2, 2, 4);
 
@@ -103,6 +139,7 @@ public sealed class TagGameTests
     [Fact]
     public async Task A_look_from_further_than_one_tile_tags_nobody()
     {
+        AddPole(POLE, 8, 8, "1");
         var first = _room.Enter(1, 2, 2);
         var second = _room.Enter(2, 2, 4);
         await WalkToAsync(first, 3, 2);
@@ -116,6 +153,7 @@ public sealed class TagGameTests
     [Fact]
     public async Task Stepping_off_the_ice_takes_the_effect_off_and_the_longest_skater_is_it()
     {
+        AddPole(POLE, 8, 8, "1");
         var first = _room.Enter(1, 2, 2);
         var second = _room.Enter(2, 2, 4);
         await WalkToAsync(first, 3, 2);
@@ -150,7 +188,7 @@ public sealed class TagGameTests
     }
 
     [Fact]
-    public async Task Each_pole_is_a_taggers_place_and_a_tag_fills_a_free_one_before_it_swaps()
+    public async Task Each_pole_is_a_taggers_place_and_a_tag_hands_the_taggers_own_over()
     {
         AddPole(POLE, 8, 8, "1");
         AddPole(POLE + 1, 9, 8, "1");
@@ -171,11 +209,38 @@ public sealed class TagGameTests
         new[] { first, second, third }
             .Select(x => Tag.IsTagger(x.ObjectId))
             .Should()
-            .Equal([true, false, true], "both places were held, so the tagger's own went over");
+            .Equal(true, false, true);
     }
 
     [Fact]
-    public async Task Picking_a_pole_up_leaves_as_many_taggers_as_places()
+    public async Task Picking_the_last_pole_up_leaves_nobody_it()
+    {
+        var pole = AddPole(POLE, 8, 8, "1");
+        var first = _room.Enter(1, 2, 2);
+        await WalkToAsync(first, 3, 2);
+
+        first.EffectId.Should().Be(45);
+
+        await pole.Logic.OnPickupAsync(_room.ContextFor(first), Ct);
+
+        (Tag.IsTagger(first.ObjectId), first.EffectId).Should().Be((false, 38));
+    }
+
+    [Fact]
+    public async Task A_tagger_whose_pole_is_picked_up_takes_another_that_is_free()
+    {
+        var held = AddPole(POLE, 8, 8, "1");
+        AddPole(POLE + 1, 9, 8, "1");
+        var first = _room.Enter(1, 2, 2);
+        await WalkToAsync(first, 3, 2);
+
+        await held.Logic.OnPickupAsync(_room.ContextFor(first), Ct);
+
+        (Tag.IsTagger(first.ObjectId), first.EffectId).Should().Be((true, 45));
+    }
+
+    [Fact]
+    public async Task Picking_a_pole_up_leaves_as_many_taggers_as_poles()
     {
         AddPole(POLE, 8, 8, "1");
         var second = AddPole(POLE + 1, 9, 8, "1");
@@ -191,22 +256,25 @@ public sealed class TagGameTests
     }
 
     [Fact]
-    public async Task Roller_skating_has_one_tagger_and_no_pole()
+    public async Task Roller_skating_has_no_tagger()
     {
         AddField(30, 8, 2, ROLLER);
+        AddPole(POLE, 8, 8, "1");
         var first = _room.Enter(1, 7, 2);
         var second = _room.Enter(2, 7, 3);
 
         await WalkToAsync(first, 8, 2);
         await WalkToAsync(second, 8, 3);
 
-        (first.EffectId, second.EffectId).Should().Be((57, 55));
+        (first.EffectId, second.EffectId).Should().Be((55, 55));
+        (Tag.IsTagger(first.ObjectId), Tag.IsTagger(second.ObjectId)).Should().Be((false, false));
     }
 
     [Fact]
     public async Task Bunny_runs_runners_wear_nothing_and_its_tagger_the_bunny()
     {
         AddField(30, 8, 2, BUNNY);
+        AddPole(POLE, 8, 8, "3");
         var first = _room.Enter(1, 7, 2);
         var second = _room.Enter(2, 7, 3);
         await WalkToAsync(first, 8, 2);
@@ -229,7 +297,7 @@ public sealed class TagGameTests
         await WalkToAsync(first, 7, 2);
         await RunAsync(0);
 
-        (Tag.GameOf(first.ObjectId), first.EffectId).Should().Be((2, 57));
+        (Tag.GameOf(first.ObjectId), first.EffectId).Should().Be((2, 55));
     }
 
     [Theory]
@@ -245,6 +313,7 @@ public sealed class TagGameTests
     [Fact]
     public async Task Being_tagged_on_the_ice_and_the_minutes_skated_count_for_the_skater()
     {
+        AddPole(POLE, 8, 8, "1");
         var first = _room.Enter(1, 2, 2);
         var second = _room.Enter(2, 2, 3);
         await WalkToAsync(first, 3, 2);
@@ -261,19 +330,16 @@ public sealed class TagGameTests
     }
 
     [Fact]
-    public async Task A_tag_on_the_rink_counts_for_nothing_and_its_minutes_for_roller_skating()
+    public async Task The_minutes_on_the_rink_count_for_roller_skating()
     {
         AddField(30, 8, 2, ROLLER);
-        var first = _room.Enter(1, 7, 2);
-        var second = _room.Enter(2, 7, 3);
-        await WalkToAsync(first, 8, 2);
-        await WalkToAsync(second, 8, 3);
+        var skater = _room.Enter(1, 7, 2);
+        await WalkToAsync(skater, 8, 2);
 
-        await _room.Harness.Room.LookToAsync(_room.ContextFor(first), 8, 3, Ct);
         await RunAsync(60_000);
-        await WalkToAsync(second, 7, 3);
+        await WalkToAsync(skater, 7, 2);
 
-        Facts().Should().Equal((102, AchievementSources.ROOM_GAME_ACTION, "rbtagc", 1L));
+        Facts().Should().Equal((101, AchievementSources.ROOM_GAME_ACTION, "rbtagc", 1L));
     }
 
     [Theory]

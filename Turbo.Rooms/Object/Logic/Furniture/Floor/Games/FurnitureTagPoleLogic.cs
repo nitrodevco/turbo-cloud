@@ -13,10 +13,10 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
 
 /// <summary>
 /// The pole of a tag game (<c>es_tagging</c> for ice tag, <c>easter11_tag</c> for bunny run;
-/// roller skating has none). Its furni data's <c>customparams</c> is the game's number. Each
-/// pole is a tagger's place in its game (<see cref="RoomTagSystem"/>), and it lights for
-/// <see cref="FLASH_MS"/> when its place is handed on, as in Arcturus Morningstar
-/// (<c>TagGame.tagged</c>).
+/// roller skating has none, so nobody is tagged on the rink). Its furni data's
+/// <c>customparams</c> is the game's number. Each pole is a tagger's place in its game, which has
+/// no tagger without one (<see cref="RoomTagSystem"/>), and it lights for <see cref="FLASH_MS"/>
+/// when its place is handed on, as in Arcturus Morningstar (<c>TagGame.tagged</c>).
 /// </summary>
 [RoomObjectLogic(LOGIC_NAME)]
 public class FurnitureTagPoleLogic(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
@@ -49,6 +49,14 @@ public class FurnitureTagPoleLogic(IStuffDataFactory stuffDataFactory, IRoomFloo
         await SetStateAsync(TAGGED_STATE);
 
         TimerSystem.Schedule(_ctx.ObjectId, FLASH_MS, _ => SetStateAsync(IDLE_STATE));
+    }
+
+    public override async Task OnPlaceAsync(ActionContext ctx, CancellationToken ct)
+    {
+        await base.OnPlaceAsync(ctx, ct);
+
+        if (TagGameId > 0)
+            await TagSystem.AddPoleAsync(TagGameId, ct);
     }
 
     public override async Task OnPickupAsync(ActionContext ctx, CancellationToken ct)

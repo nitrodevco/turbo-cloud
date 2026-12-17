@@ -15,6 +15,7 @@ using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Avatars.Player;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Counters;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -249,6 +250,95 @@ public sealed class BattleBanzaiGameTests
                     2L
                 )
             );
+    }
+
+    // A game with every tile locked ran on until its counter did, with nothing left to play for.
+    // Arcturus Morningstar ends it too (BattleBanzaiGame.run).
+    [Fact]
+    public async Task Locking_the_last_tile_scores_it_and_ends_the_game()
+    {
+        var avatar = _room.Enter(PLAYER, 1, 1);
+        AddTile(30, 2, 1);
+        AddTile(31, 2, 2);
+        AddScore(20, "bb_score_b");
+        await Game.JoinTeamAsync(
+            (RoomObjectId)PLAYER,
+            GameTeamType.Blue,
+            WiredTeamType.BattleBanzai,
+            Ct
+        );
+        await Game.StartGameAsync(Ct);
+
+        await LockAsync(avatar, 2, 1);
+
+        (StateOf(30), StateOf(20), Game.IsGameRunning)
+            .Should()
+            .Be(("11", "1", true), "a tile is still free");
+
+        await LockAsync(avatar, 2, 2);
+
+        (StateOf(31), StateOf(20), Game.IsGameRunning).Should().Be(("11", "2", false));
+
+        await RunFinishAsync();
+
+        Game.WinningTeam.Should().Be(GameTeamType.Blue);
+        _room
+            .Harness.Fakes.SentToRoom<ExpressionMessageComposer>()
+            .Select(x => ((int)x.ObjectId, x.ExpressionType))
+            .Should()
+            .Equal((PLAYER, AvatarExpressionType.Wave));
+        GameFacts()
+            .Should()
+            .Contain(
+                (
+                    100 + PLAYER,
+                    AchievementSources.BATTLEBALL_TILE_LOCKED,
+                    "battleballtileslocked",
+                    2L
+                )
+            );
+    }
+
+    // The counter held at what was left, and the next game had only that long.
+    [Fact]
+    public async Task A_counter_whose_game_the_last_tile_ended_starts_the_next_with_its_chosen_time()
+    {
+        var avatar = _room.Enter(PLAYER, 1, 1);
+        AddTile(30, 2, 1);
+        var counter = (FurnitureGameTimerLogic)
+            _room
+                .AddFloorItem(
+                    50,
+                    8,
+                    1,
+                    FurnitureGameTimerLogic.LOGIC_NAME,
+                    customParams: "30,60,120,180,300,600",
+                    className: "bb_counter",
+                    createLogic: (s, c) => new FurnitureGameTimerLogic(s, c)
+                )
+                .Logic;
+        await counter.SetStateAsync(60);
+        await Game.JoinTeamAsync(
+            (RoomObjectId)PLAYER,
+            GameTeamType.Blue,
+            WiredTeamType.BattleBanzai,
+            Ct
+        );
+        await counter.OnUseAsync(Owner, 0, Ct);
+        _room.Clock.AdvanceMs(1_000);
+        await _room
+            .Harness.Module<RoomTimerSystem>()
+            .ProcessTimersAsync(_room.Harness.Room.NowMs(), Ct);
+
+        await LockAsync(avatar, 2, 1);
+
+        (Game.IsGameRunning, counter.ClockState, StateOf(50))
+            .Should()
+            .Be((false, WiredClockState.Paused, "59"));
+
+        await counter.OnUseAsync(Owner, 0, Ct);
+
+        (Game.IsGameRunning, StateOf(50), StateOf(30)).Should().Be((true, "60", "1"));
     }
 
     // The red player on the green gate: GATE_R 1 -> 0, effect 0, not counted green; the next gate
@@ -558,6 +648,16 @@ public sealed class BattleBanzaiGameTests
             .BeTrue();
 
         await TickAvatarsAsync(avatar);
+    }
+
+    /// <summary>The three steps that lock a tile for the avatar's team, stepping off it after each.</summary>
+    private async Task LockAsync(RoomPlayerAvatar avatar, int x, int y)
+    {
+        for (var step = 0; step < 3; step++)
+        {
+            await WalkToAsync(avatar, x, y);
+            await WalkToAsync(avatar, x - 1, y);
+        }
     }
 
     private async Task TickAvatarsAsync(RoomPlayerAvatar avatar)

@@ -13,7 +13,8 @@ centre's plugin games are a different system ([Games](plugin-games.md)).
 - **Football is on its own.** A ball through a team-coloured goal raises the football scoreboards
   of that colour and nothing else. Those boards are counters a player clicks up, down or back to
   0; no game counter starts, ends or resets them.
-- **The tag games are on their own.** No teams, no score, no counter.
+- **The tag games are on their own.** No teams, no score, no counter. Only a game with a pole in
+  the room has anyone who is "it".
 
 Checked on Habbo by hand (2026-12-11): the shared game, the counter rules below and football's
 independence. How a football moves was captured from the official client (2026-12-13, *How a
@@ -49,10 +50,21 @@ Every counter that runs the game works the same:
 - **Using the owner while it runs pauses the game**, without scoring it; using it again resumes.
   A paused game takes no play: no tile is coloured, no point is given.
 - **Only the owner ends the game**, and the game is scored then: when the owner runs out, is
-  reset or is picked up.
+  reset or is picked up. The other counters never do. The game also ends by itself once there is
+  nothing left to play for (below).
 - **Starting another counter takes the game over.** Scores and the field go back to the start,
   the game goes on, and the new counter owns it. The old one keeps counting and no longer means
   anything to the game.
+
+### A game that ends before its time
+
+- **Banzai:** the lock of the last free tile scores and ends the game, as in Arcturus Morningstar
+  (`BattleBanzaiGame.run`). A locked tile never changes, so there is nothing left to do.
+- **Freeze:** one team is left of several, or nobody.
+- **Both in one room:** the game goes on until both are decided.
+- The counter that owned it holds at the time that was left. Its next start is a new game with
+  the time that was chosen, not with the rest (Arcturus: `InteractionGameTimer.onClick`); a
+  reset shows the chosen time too.
 
 ## Banzai's pyramid and sphere
 
@@ -257,18 +269,20 @@ One field logic (`tag_field`) and one pole logic (`tag_pole`), played by the roo
 | Game | Skater effect (M / F) | Tagger effect (M / F) | Pole |
 |---|---|---|---|
 | Ice tag | 38 / 39 | 45 / 46 | yes |
-| Roller skating | 55 / 56 | 57 / 58 | no: the first skater is it |
+| Roller skating | 55 / 56 | never worn | no: everyone just skates |
 | Bunny run | none | 68 / 68 | yes |
 
 - Stepping on the field puts the effect on; stepping off takes it off.
 - **A tag:** the tagger stands still and clicks a tile beside them with a skater on it. Walking
   beside someone does nothing, and there is no wait between tags.
 - Each pole is one tagger, so two poles make two. The pole shows state 1 for a second on a tag.
-- When a tagger leaves, the skater longest in the game is it at once. Arcturus gives the place
-  to the next skater to take a step; a furni here hears of a step only when it comes from other
-  furni, so on a field of one piece nobody would be it.
-- A tag fills a free place before it swaps: with two poles and one tagger, the tagged skater is
-  a second tagger.
+- **Without a pole of its game in the room nobody is it**, and the field is only skated on. That
+  is always so on the roller rink, whose furni data names two tagger effects (57 / 58) but which
+  has no pole.
+- When a tagger leaves, or a pole is put down among skaters, the skater longest in the game is it
+  at once. Arcturus gives the place to the next skater to take a step; a furni here hears of a
+  step only when it comes from other furni, so on a field of one piece nobody would be it.
+- A pole picked up takes its tagger with it, unless another pole is free.
 - A tag publishes a room event of its own, `TagHandedEvent`. It does **not** fire wired trigger 11
   (`wf_trg_collision`), which stays "a furni wired moved caught a user".
 - Achievements, not built: `TagA` / `RbTagA` / `RbBunnyTag` for placing fields, `TagC` /
@@ -291,8 +305,8 @@ On the game it shares with Banzai.
 - **Effects:** team 40 to 43, shielded 49 to 52, frozen 12.
 - **Unlike Arcturus:** a whole block and the field's edge stop the blast, the frozen and shield
   effects show (there an effect is dropped for anyone in a game), and the game ends when one
-  Freeze team is left of several, unless someone still plays Banzai on the same game. A game
-  one Freeze team started alone runs until its counter ends it.
+  Freeze team is left of several, unless someone still plays Banzai on the same game and has a
+  tile left to lock. A game one Freeze team started alone runs until its counter ends it.
 - **Held:** a game its counter holds takes no throw, and the snowballs that lie, the thaws and
   the shields wait with it.
 - **Lives** go to the room with `GamePlayerValueMessage` (the avatar's room index, the lives).

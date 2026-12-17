@@ -32,7 +32,10 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Counters;
 /// the one time <c>GameDefaultDurationSeconds</c>); once a game ran down, the first reset
 /// shows the chosen time again without moving on, and a start from 0 starts it (official client
 /// capture 2026-10-26, session 012541 t 250.3-263.1, 315-318, 1806.3-1821.0: 13/13 moves on,
-/// 1/1 back to the chosen time; start from 0, t 1444.7).
+/// 1/1 back to the chosen time; start from 0, t 1444.7). A game that ends before its time (every
+/// Banzai tile locked, one Freeze team left) leaves the timer holding what was left, and the next
+/// start is a new game with the chosen time, as in Arcturus Morningstar
+/// (<c>InteractionGameTimer.onClick</c>); an inference, with no official capture.
 /// </summary>
 [RoomObjectLogic(LOGIC_NAME)]
 public class FurnitureGameTimerLogic(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
@@ -52,6 +55,9 @@ public class FurnitureGameTimerLogic(IStuffDataFactory stuffDataFactory, IRoomFl
     private int _chosenSeconds;
     private bool _isRunning;
     private bool _started;
+
+    /// <summary>Its game ended before its time, so the seconds it shows are left over from that one.</summary>
+    private bool _endedEarly;
 
     public int HalfSeconds => CurrentSeconds * 2;
 
@@ -99,12 +105,15 @@ public class FurnitureGameTimerLogic(IStuffDataFactory stuffDataFactory, IRoomFl
         };
 
         _remainingSeconds = Math.Max(0, next);
+        _endedEarly = false;
         await SetStateAsync(_remainingSeconds);
     }
 
-    /// <summary>The game this timer owned ended some other way: it holds where it is.</summary>
+    /// <summary>The game this timer owned ended: it holds where it is.</summary>
     public Task OnGameEndedAsync(CancellationToken ct)
     {
+        _endedEarly = true;
+
         if (_isRunning)
         {
             _isRunning = false;
@@ -216,15 +225,16 @@ public class FurnitureGameTimerLogic(IStuffDataFactory stuffDataFactory, IRoomFl
 
     private async Task StartAsync(CancellationToken ct)
     {
-        var duration = GetState() > 0 ? GetState() : ChosenSeconds();
+        var duration = GetState() > 0 && !_endedEarly ? GetState() : ChosenSeconds();
 
         if (_chosenSeconds == 0)
             _chosenSeconds = duration;
 
         // From 0 the counter shows the time first (t 1444.7: "300", then the start).
-        if (GetState() == 0)
+        if (GetState() != duration)
             await SetStateAsync(duration);
 
+        _endedEarly = false;
         _remainingSeconds = duration;
         _isRunning = true;
         _started = true;
@@ -252,6 +262,9 @@ public class FurnitureGameTimerLogic(IStuffDataFactory stuffDataFactory, IRoomFl
         TimerSystem.Cancel(_ctx.ObjectId);
 
         await GameSystem.EndGameAsync(_ctx.ObjectId, ct);
+
+        // It ended the game itself: what it shows is where it was stopped, not left over.
+        _endedEarly = false;
     }
 
     private void Schedule() => TimerSystem.Schedule(_ctx.ObjectId, TICK_MS, TickAsync);

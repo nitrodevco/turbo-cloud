@@ -113,6 +113,20 @@ public sealed class RoomFreezeSystem(RoomGrain roomGrain)
 
     public bool IsPlaying(RoomObjectId avatarId) => _players.ContainsKey(avatarId);
 
+    /// <summary>
+    /// Freeze is still to be won in the running game: some play it, and not just one team left of
+    /// several. A team that started alone plays on until its counter ends the game.
+    /// </summary>
+    public bool IsUndecided
+    {
+        get
+        {
+            var teamsLeft = _players.Values.Select(x => x.Team).Distinct().Count();
+
+            return teamsLeft > 1 || (teamsLeft == 1 && _teamsAtStart == 1);
+        }
+    }
+
     public int LivesOf(RoomObjectId avatarId) =>
         _players.TryGetValue(avatarId, out var player) ? player.Lives : 0;
 
@@ -567,18 +581,23 @@ public sealed class RoomFreezeSystem(RoomGrain roomGrain)
 
     /// <summary>
     /// The game is over once nobody plays Freeze any more, or one team is left of several. A
-    /// game other teams still play (Banzai, on the same game) goes on.
+    /// game other teams still play (Banzai, on the same game) goes on, unless every Banzai tile is
+    /// locked and they have nothing left to play for.
     /// </summary>
     private async Task EndIfDecidedAsync(CancellationToken ct)
     {
-        if (!GameSystem.IsGameRunning || _teamsAtStart == 0)
+        if (!GameSystem.IsGameRunning || _teamsAtStart == 0 || IsUndecided)
             return;
 
-        var teamsLeft = _players.Values.Select(x => x.Team).Distinct().Count();
-
-        if (teamsLeft > 1 || (teamsLeft == 1 && _teamsAtStart == 1))
+        if (!GameSystem.IsBanzaiFieldLocked() && OthersPlay())
             return;
 
+        await GameSystem.EndGameAsync(ct);
+    }
+
+    /// <summary>Whether a team has a member who plays something other than Freeze.</summary>
+    private bool OthersPlay()
+    {
         for (var team = GameTeamType.Red; team <= GameTeamType.Yellow; team++)
         {
             if (
@@ -586,10 +605,10 @@ public sealed class RoomFreezeSystem(RoomGrain roomGrain)
                     .GetTeamMembers(team)
                     .Any(id => GameSystem.GetTeamType(id) != WiredTeamType.Freeze)
             )
-                return;
+                return true;
         }
 
-        await GameSystem.EndGameAsync(ct);
+        return false;
     }
 
     private async Task ShieldAsync(IRoomAvatar avatar, FreezePlayer player, CancellationToken ct)

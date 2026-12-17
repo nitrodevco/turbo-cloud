@@ -24,7 +24,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
 /// their team in the same update (2/2 teams, 16 more locks); a locked tile never changes (4/4);
 /// unlocked tiles closed in on their four sides by one team's locked tiles lock for that team in
 /// the update of the lock that closes them, a point each (2/2). Every change goes out as an
-/// <c>ObjectsDataUpdate</c>, in the millisecond the step onto the tile starts. When the game ends
+/// <c>ObjectsDataUpdate</c>, in the millisecond the step onto the tile starts. The lock of the
+/// last tile ends the game, which has nothing left to play for. When the game ends
 /// the grey tiles go dark and the winning team's locked tiles flash
 /// (<see cref="RoomGameChange.EndBeat"/>).
 /// </summary>
@@ -167,7 +168,8 @@ public class FurnitureBattleBanzaiTileLogic(
 
     /// <summary>
     /// The tile locked for <paramref name="team"/>: it and the tiles it closes in score together,
-    /// and count towards the player's tiles locked when the game ends.
+    /// and count towards the player's tiles locked when the game ends, which it does at once when
+    /// no tile is left to lock.
     /// </summary>
     private async Task OnLockedAsync(GameTeamType team, RoomObjectId scorerId, CancellationToken ct)
     {
@@ -200,6 +202,8 @@ public class FurnitureBattleBanzaiTileLogic(
             0,
             ct
         );
+
+        await GameSystem.EndIfBanzaiFieldLockedAsync(ct);
     }
 
     /// <summary>

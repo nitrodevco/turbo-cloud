@@ -38,6 +38,8 @@ public sealed class FreezeGameTests
     private const int BLOCK = 300;
     private const int EXIT = 310;
     private const int COUNTER = 320;
+    private const int BANZAI = 4;
+    private const int BANZAI_TILE = 340;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -480,6 +482,47 @@ public sealed class FreezeGameTests
         (StateOf(330), StateOf(331), StateOf(332)).Should().Be(("10", "10", "0"));
     }
 
+    // Banzai and Freeze on the room's one game: it ends when neither has anything left to play for.
+    [Fact]
+    public async Task A_game_whose_Banzai_tiles_are_all_locked_goes_on_until_Freeze_is_decided()
+    {
+        Build(new RoomConfig { FreezePowerUpChancePercent = 0, FreezeStartingLives = 1 });
+        var red = await JoinAsync(RED, 2, 2, GameTeamType.Red);
+        await JoinAsync(GREEN, 4, 3, GameTeamType.Green);
+        var banzai = await JoinBanzaiAsync();
+        await Game.StartGameAsync(Ct);
+
+        await LockTileAsync(banzai);
+
+        (StateOf(BANZAI_TILE), Game.IsGameRunning)
+            .Should()
+            .Be(("11", true), "two Freeze teams still play");
+
+        await UseTileAsync(red, 3, 3);
+        await RunAsync(2_000);
+
+        Game.IsGameRunning.Should().BeFalse("one Freeze team is left and no Banzai tile is free");
+    }
+
+    [Fact]
+    public async Task A_game_whose_Freeze_is_decided_goes_on_until_every_Banzai_tile_is_locked()
+    {
+        Build(new RoomConfig { FreezePowerUpChancePercent = 0, FreezeStartingLives = 1 });
+        var red = await JoinAsync(RED, 2, 2, GameTeamType.Red);
+        await JoinAsync(GREEN, 4, 3, GameTeamType.Green);
+        var banzai = await JoinBanzaiAsync();
+        await Game.StartGameAsync(Ct);
+
+        await UseTileAsync(red, 3, 3);
+        await RunAsync(2_000);
+
+        Game.IsGameRunning.Should().BeTrue("a Banzai tile is still free");
+
+        await LockTileAsync(banzai);
+
+        Game.IsGameRunning.Should().BeFalse();
+    }
+
     [Theory]
     [InlineData("es_tile", FurnitureFreezeTileLogic.LOGIC_NAME)]
     [InlineData("es_box", FurnitureFreezeBlockLogic.LOGIC_NAME)]
@@ -498,6 +541,41 @@ public sealed class FreezeGameTests
             .BeTrue();
 
         return avatar;
+    }
+
+    /// <summary>A Banzai tile off the ice, and a blue Banzai player beside it.</summary>
+    private async Task<RoomPlayerAvatar> JoinBanzaiAsync()
+    {
+        _room.AddFloorItem(
+            BANZAI_TILE,
+            6,
+            7,
+            FurnitureBattleBanzaiTileLogic.LOGIC_NAME,
+            className: FurnitureBattleBanzaiTileLogic.CLASSNAME,
+            totalStates: 16,
+            createLogic: (s, c) => new FurnitureBattleBanzaiTileLogic(s, c)
+        );
+
+        var avatar = _room.Enter(BANZAI, 5, 7);
+
+        await Game.JoinTeamAsync(
+            avatar.ObjectId,
+            GameTeamType.Blue,
+            WiredTeamType.BattleBanzai,
+            Ct
+        );
+
+        return avatar;
+    }
+
+    /// <summary>The three steps that lock the Banzai tile.</summary>
+    private async Task LockTileAsync(RoomPlayerAvatar avatar)
+    {
+        for (var step = 0; step < 3; step++)
+        {
+            await WalkToAsync(avatar, 6, 7);
+            await WalkToAsync(avatar, 5, 7);
+        }
     }
 
     private Task UseTileAsync(RoomPlayerAvatar avatar, int x, int y) =>
