@@ -8,16 +8,21 @@ using Turbo.Rooms.Wired.Rules;
 
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables;
 
-[RoomObjectLogic("wf_var_user")]
+[RoomObjectLogic(LOGIC_NAME)]
 public class WiredVariableUser(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
     : FurnitureWiredVariableLogic(stuffDataFactory, ctx)
 {
+    public const string LOGIC_NAME = "wf_var_user";
+
+    /// <summary>Which of its params says how long the variable is kept.</summary>
+    internal const int AVAILABILITY_PARAM = 0;
+
     public override int WiredCode => (int)WiredVariableBoxType.User;
 
     protected override WiredVariableTargetType TargetType => WiredVariableTargetType.User;
-    protected override int? AvailabilityParamIndex => 0;
+    protected override int? AvailabilityParamIndex => AVAILABILITY_PARAM;
     protected override WiredAvailabilityType AvailabilityType =>
-        _wiredData.GetIntParam<WiredAvailabilityType>(0);
+        _wiredData.GetIntParam<WiredAvailabilityType>(AVAILABILITY_PARAM);
 
     // A variable with a value also tells when it was last written, one without only when it was
     // made: Habbo lists every furni, user and context variable a box makes with

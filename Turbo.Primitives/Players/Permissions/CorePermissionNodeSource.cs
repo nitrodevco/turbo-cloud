@@ -392,6 +392,14 @@ public sealed class CorePermissionNodeSource : IPermissionNodeSource
             "Give any room to another player in the admin panel."
         ),
         new(
+            PermissionNodes.Admin.ROOMS_IMPORT,
+            "Import rooms from a file in the admin panel, for any player, with all their furni, bots and pets."
+        ),
+        new(
+            PermissionNodes.Admin.ROOMS_EXPORT,
+            "Export any room as a file in the admin panel, its wired included, to share it or build it on another hotel."
+        ),
+        new(
             PermissionNodes.Admin.PLAYERS_VIEW,
             "Find any player in the admin panel and see their profile, wallet, rooms and sanctions."
         ),

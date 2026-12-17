@@ -19,12 +19,14 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Conditions;
 /// which aspects count: state, direction, position, altitude. Furni from a trigger, a selector or
 /// a signal are compared by type, with the picked furni of their own type.
 /// </summary>
-[RoomObjectLogic("wf_cnd_match_snapshot")]
+[RoomObjectLogic(LOGIC_NAME)]
 public class WiredConditionItemMatches(
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
 ) : FurnitureWiredConditionLogic(stuffDataFactory, ctx)
 {
+    public const string LOGIC_NAME = "wf_cnd_match_snapshot";
+
     public override int WiredCode => (int)WiredConditionType.STATES_MATCH;
 
     protected override bool AllowsWallFurni => true;

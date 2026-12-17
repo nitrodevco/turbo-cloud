@@ -46,10 +46,12 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// target and the others keep their places relative to it, as with
 /// <see cref="WiredActionMoveAsGroup"/>.
 /// </summary>
-[RoomObjectLogic("wf_act_place_furni")]
+[RoomObjectLogic(LOGIC_NAME)]
 public class WiredActionPlaceFurni(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
     : FurnitureWiredActionLogic(stuffDataFactory, ctx)
 {
+    public const string LOGIC_NAME = "wf_act_place_furni";
+
     private const int PARAM_TARGET_IS_USER = 0;
     private const int PARAM_LOCATION = 1;
     private const int PARAM_ALTITUDE = 2;

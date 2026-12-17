@@ -18,12 +18,14 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 /// "Furni State Is Changed" (wf_trg_stuff_state in the hotel's furnidata): fires whatever changed
 /// a picked furni's state, trigger code 20.
 /// </summary>
-[RoomObjectLogic("wf_trg_stuff_state")]
+[RoomObjectLogic(LOGIC_NAME)]
 public class WiredTriggerItemStateUpdated(
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
 ) : FurnitureWiredFurniEventTriggerLogic<RoomItemStateChangedEvent>(stuffDataFactory, ctx)
 {
+    public const string LOGIC_NAME = "wf_trg_stuff_state";
+
     public override int WiredCode => (int)WiredTriggerType.STATE_CHANGE;
 
     protected override bool AllowsWallFurni => true;

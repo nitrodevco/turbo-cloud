@@ -15,12 +15,14 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Conditions;
 /// param is empty (the editor's "Current group", <c>wiredfurni.params.grouptype.0</c>), otherwise
 /// the group with that id. A room without a group has no current group to match.
 /// </summary>
-[RoomObjectLogic("wf_cnd_actor_in_group")]
+[RoomObjectLogic(LOGIC_NAME)]
 public class WiredConditionGroupMember(
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
 ) : FurnitureWiredConditionLogic(stuffDataFactory, ctx)
 {
+    public const string LOGIC_NAME = "wf_cnd_actor_in_group";
+
     public override int WiredCode => (int)WiredConditionType.ACTOR_IS_GROUP_MEMBER;
 
     public override List<WiredPlayerSourceType[]> GetAllowedPlayerSources() => [WiredSources.Users];

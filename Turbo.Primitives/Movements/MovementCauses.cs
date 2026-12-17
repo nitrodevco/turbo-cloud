@@ -138,6 +138,9 @@ public static class MovementCauses
 
     public const string ONBOARDING_STARTER_ROOM = "onboarding.starter_room";
 
+    /// <summary>A room built from a room file, its bots and pets included; cause ref: the room.</summary>
+    public const string ROOM_COPY = "room.copy";
+
     /// <summary>A new player's pick of the new user gift offer; cause ref: the step, <c>nux:day:step</c>.</summary>
     public const string ONBOARDING_GIFT = "onboarding.gift";
 

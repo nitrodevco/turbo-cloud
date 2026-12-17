@@ -1,4 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using System.Linq;
 using Turbo.Primitives.Rooms.Snapshots.Furniture;
 using Turbo.Primitives.Texts;
 
@@ -51,6 +55,65 @@ public static class DimmerStates
                 preset.Color,
                 preset.Brightness
             );
+
+    /// <summary>
+    /// Reads a line back into its state and preset, each part held to what the client draws; false
+    /// for one with too few parts.
+    /// </summary>
+    public static bool TryParse(
+        string? line,
+        out int state,
+        [NotNullWhen(true)] out DimmerPresetSnapshot? preset
+    )
+    {
+        state = OFF;
+        preset = null;
+
+        if (line?.Split(SEPARATOR) is not { Length: >= FIELD_COUNT } fields)
+            return false;
+
+        var color = fields[3].Trim().ToUpperInvariant();
+
+        state = Number(fields[0]) == ON ? ON : OFF;
+        preset = new DimmerPresetSnapshot
+        {
+            Id = Math.Clamp(Number(fields[1]), 1, PRESET_COUNT),
+            Type = Number(fields[2]) == EFFECT_BACKGROUND ? EFFECT_BACKGROUND : EFFECT_ROOM,
+            Color = IsValidColor(color) ? color : DEFAULT_COLOR,
+            Brightness = Math.Clamp(Number(fields[4]), MIN_BRIGHTNESS, MAX_BRIGHTNESS),
+            KeepFurnitureLights = KeepsFurnitureLights(fields),
+        };
+
+        return true;
+
+        static int Number(string field) =>
+            int.TryParse(field, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
+                ? number
+                : 0;
+    }
+
+    /// <summary>A moodlight's presets: what is <paramref name="stored"/> of them, and the standard one for the rest.</summary>
+    public static DimmerPresetSnapshot[] PresetsOver(IEnumerable<DimmerPresetSnapshot>? stored)
+    {
+        var presets = Enumerable
+            .Range(1, PRESET_COUNT)
+            .Select(id => new DimmerPresetSnapshot
+            {
+                Id = id,
+                Type = EFFECT_ROOM,
+                Color = DEFAULT_COLOR,
+                Brightness = MAX_BRIGHTNESS,
+            })
+            .ToArray();
+
+        foreach (var preset in stored ?? [])
+        {
+            if (preset.Id is >= 1 and <= PRESET_COUNT)
+                presets[preset.Id - 1] = preset;
+        }
+
+        return presets;
+    }
 
     /// <summary>Whether a line's parts say furni keep their own lights, as the client reads it.</summary>
     public static bool KeepsFurnitureLights(ReadOnlySpan<string> fields) =>

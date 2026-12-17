@@ -13,6 +13,8 @@ public sealed record MeResponse(
     bool CanManagePermissions,
     bool CanResetPasskeys,
     bool CanViewRooms,
+    bool CanImportRooms,
+    bool CanExportRooms,
     bool CanViewPermissions,
     bool CanViewPlayers,
     bool CanViewCommandLog,

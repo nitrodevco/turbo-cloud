@@ -101,6 +101,10 @@ needed a proxy rule per port.
   domain forwards `/api/admin/`, the public site's `/api/public/` and `/api/plugins/`. A route
   is never safe because "only the panel's domain reaches it"; an admin route still declares who
   may call it (`AGENTS.md`, *Admin API routes*).
+- **A JSON file staff pick is read with `AdminJsonBody.ReadAsync`**, with the most bytes the route
+  takes. Model binding refuses a body over Kestrel's 30 MB and answers a wrong one with an empty
+  400; this raises the limit for that route alone and says in words what is wrong with the file.
+  The catalogue capture and the room copy both read through it.
 - **A public route says what it answers where it is mapped**, with
   `.WithApiDoc(new ApiDoc(tag, summary) { Response = typeof(...) })`. The server's build writes
   `api-docs.json` from those (`Turbo.Main api-docs`, the `TurboApiDocs` target), and

@@ -125,7 +125,8 @@ public sealed partial class RoomMapModule
         return null;
     }
 
-    private static Rotation ReadRotation(int value, Rotation fallback) =>
+    /// <summary>The direction a number from outside names, or <paramref name="fallback"/> when it names none.</summary>
+    internal static Rotation ReadRotation(int value, Rotation fallback) =>
         value >= 0 && Enum.IsDefined((Rotation)value) ? (Rotation)value : fallback;
 
     /// <summary>

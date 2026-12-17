@@ -34,10 +34,12 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables;
 /// date by every change there, and sends its own changes there. A change made there fires this
 /// room's "variable changed" triggers as one from another room.
 /// </summary>
-[RoomObjectLogic("wf_var_reference")]
+[RoomObjectLogic(LOGIC_NAME)]
 public class WiredVariableReference(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
     : FurnitureWiredVariableLogic(stuffDataFactory, ctx)
 {
+    public const string LOGIC_NAME = "wf_var_reference";
+
     private const string SECTION = "variable_reference";
 
     private const int PARAM_READ_ONLY = 0;

@@ -1,9 +1,6 @@
-using System;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Action;
-using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.ExtraData;
 using Turbo.Primitives.Furniture.Interactions;
 using Turbo.Primitives.Furniture.Providers;
@@ -14,6 +11,7 @@ using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.WiredTrading;
 using Turbo.Primitives.WiredTrading.Enums;
 using Turbo.Primitives.WiredTrading.Snapshots;
+using Turbo.Rooms.Wired;
 
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.WiredTrading;
 
@@ -28,9 +26,6 @@ public abstract class FurnitureWiredContractLogic(
     IRoomFloorItemContext ctx
 ) : FurnitureFloorLogic(stuffDataFactory, ctx)
 {
-    private const string GENERIC_LAYOUT = "generic";
-    private const string GAMES_LAYOUT = "games";
-
     public abstract WiredContractType ContractType { get; }
 
     /// <summary>The contract as saved, or the empty one of its type the editor starts from.</summary>
@@ -87,7 +82,13 @@ public abstract class FurnitureWiredContractLogic(
                 if (!(await GetPermissionsAsync(ctx)).CanModify)
                     return Reject(ctx, interaction, "may not modify wired");
 
-                var saved = Normalize(update.Contract);
+                var saved = WiredContractRules.Normalize(
+                    update.Contract,
+                    _ctx.ObjectId,
+                    ContractType,
+                    WiredChestConfig,
+                    DefinitionProvider
+                );
 
                 if (saved is not null)
                     _ctx.RoomObject.ExtraData.UpdateSection(
@@ -114,88 +115,6 @@ public abstract class FurnitureWiredContractLogic(
         }
     }
 
-    /// <summary>
-    /// The contract as it may be kept, or null when it breaks the editor's rules: the right
-    /// sides for its type, at most the configured options and elements, amounts within bounds,
-    /// and only furni that exists, may be traded and is not credit furni.
-    /// </summary>
-    private WiredContractSnapshot? Normalize(WiredContractSnapshot proposed)
-    {
-        var config = WiredChestConfig;
-
-        if (proposed.Type != ContractType)
-            return null;
-
-        var give = proposed.Definition.YouGive is { IsDefault: false } rules ? rules : [];
-        var get = proposed.Definition.YouGet;
-
-        var needsGive =
-            ContractType == WiredContractType.Trade
-            || (
-                ContractType == WiredContractType.Payment
-                && proposed.PaymentMode == WiredContractPaymentMode.Specific
-            );
-
-        if (
-            give.Length > config.MaxContractRules
-            || (needsGive && give.Length == 0)
-            || give.Any(rule => !IsValid(rule))
-        )
-            return null;
-
-        if (ContractType != WiredContractType.Payment && (get is null || !IsValid(get)))
-            return null;
-
-        return new()
-        {
-            ContractId = _ctx.ObjectId,
-            Type = ContractType,
-            Definition = new()
-            {
-                YouGive = ContractType == WiredContractType.Reward ? [] : give,
-                YouGet = ContractType == WiredContractType.Payment ? null : get,
-            },
-            PaymentMode = Enum.IsDefined(proposed.PaymentMode)
-                ? proposed.PaymentMode
-                : WiredContractPaymentMode.Donation,
-            ReceiveText = Cut(proposed.ReceiveText, config.ContractReceiveTextMaxLength),
-            LayoutType = proposed.LayoutType == GAMES_LAYOUT ? GAMES_LAYOUT : GENERIC_LAYOUT,
-            RewardCategory = Enum.IsDefined((WiredEarningsCategory)proposed.RewardCategory)
-                ? proposed.RewardCategory
-                : (int)WiredEarningsCategory.Games,
-            ShowDialog = proposed.ShowDialog,
-            RewardText = Cut(proposed.RewardText, config.ContractRewardTextMaxLength),
-        };
-    }
-
-    private bool IsValid(TradeRequirementRuleSnapshot rule)
-    {
-        var config = WiredChestConfig;
-
-        if (rule.Nodes.IsDefaultOrEmpty || rule.Nodes.Length > config.MaxContractNodes)
-            return false;
-
-        return rule.Nodes.All(node =>
-            node.Amount >= 1
-            && (
-                node.Type == TradeRequirementNodeType.Coin
-                    ? node.Amount <= config.MaxContractCoins
-                    : node.Amount <= config.MaxContractFurni && IsTradeable(node.ItemType)
-            )
-        );
-    }
-
-    private bool IsTradeable(ChestItemTypeSnapshot? type) =>
-        type is not null
-        && DefinitionProvider.TryGetDefinitionBySprite(
-            type.IsWallItem
-                ? Primitives.Furniture.Enums.ProductType.Wall
-                : Primitives.Furniture.Enums.ProductType.Floor,
-            type.TypeId
-        )
-            is { CanTrade: true } definition
-        && !CreditFurniValue.TryParse(definition.Name, out _);
-
     private async Task<(bool CanModify, bool CanRead)> GetPermissionsAsync(ActionContext ctx) =>
         WiredSystem.GetPermissions(await SecurityModule.GetControllerLevelAsync(ctx));
 
@@ -210,14 +129,9 @@ public abstract class FurnitureWiredContractLogic(
                 YouGive = ContractType == WiredContractType.Reward ? null : [],
                 YouGet = ContractType == WiredContractType.Payment ? null : new() { Nodes = [] },
             },
-            LayoutType = GENERIC_LAYOUT,
+            LayoutType = WiredContractRules.GENERIC_LAYOUT,
             RewardCategory = (int)WiredEarningsCategory.Games,
             // Habbo's editor opens a new reward contract with "Show pop-up by default" ticked.
             ShowDialog = ContractType == WiredContractType.Reward,
         };
-
-    private static string Cut(string? text, int length) =>
-        text is null ? string.Empty
-        : text.Length <= length ? text
-        : text[..length];
 }

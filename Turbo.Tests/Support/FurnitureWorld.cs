@@ -187,7 +187,15 @@ public sealed class FurnitureWorld : IDisposable
     }
 
     /// <summary>A furni row of <paramref name="ownerId"/>, in <paramref name="roomId"/> or in no room.</summary>
-    public int AddFurni(int id, int ownerId, int definitionId, int? roomId, int x = 1, int y = 1)
+    public int AddFurni(
+        int id,
+        int ownerId,
+        int definitionId,
+        int? roomId,
+        int x = 1,
+        int y = 1,
+        string? extraData = null
+    )
     {
         Db.Insert(
             new FurnitureEntity
@@ -198,6 +206,7 @@ public sealed class FurnitureWorld : IDisposable
                 RoomEntityId = roomId,
                 X = x,
                 Y = y,
+                ExtraData = extraData,
             }
         );
 

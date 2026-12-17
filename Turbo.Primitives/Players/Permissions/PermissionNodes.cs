@@ -339,6 +339,19 @@ public static class PermissionNodes
         public const string ROOMS_TRANSFER = "admin.rooms.transfer";
 
         /// <summary>
+        /// Build a room from a room file in the panel, one of this hotel's or another's, for any
+        /// player. The furni, bots and pets in it are made out of nothing, so it is worth as much as
+        /// giving furni out. Needs <see cref="ROOMS_VIEW"/> as well.
+        /// </summary>
+        public const string ROOMS_IMPORT = "admin.rooms.import";
+
+        /// <summary>
+        /// Save any room as a room file in the panel, its wired included, which its owner may keep
+        /// from being read in the room. Needs <see cref="ROOMS_VIEW"/> as well.
+        /// </summary>
+        public const string ROOMS_EXPORT = "admin.rooms.export";
+
+        /// <summary>
         /// See every group, any player's permissions, who is given a node, and the permission log
         /// in the panel. Changing them needs <see cref="Permissions.MANAGE"/> as well.
         /// </summary>

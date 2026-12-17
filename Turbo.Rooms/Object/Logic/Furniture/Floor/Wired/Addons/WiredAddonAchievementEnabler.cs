@@ -17,12 +17,14 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 /// of them, and staff configure it ("Staff needs to configure the enabled achievements in an
 /// Achievement Enabler wired add-on", <c>wiredfurni.error.achievement_not_allowed</c>).
 /// </summary>
-[RoomObjectLogic("wf_xtra_achievement_enabler")]
+[RoomObjectLogic(LOGIC_NAME)]
 public class WiredAddonAchievementEnabler(
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
 ) : FurnitureWiredAddonLogic(stuffDataFactory, ctx)
 {
+    public const string LOGIC_NAME = "wf_xtra_achievement_enabler";
+
     public override int WiredCode => (int)WiredAddonType.ACHIEVEMENT_ENABLER;
 
     public override RoomControllerType MinimumControllerLevelToSave => RoomControllerType.Moderator;

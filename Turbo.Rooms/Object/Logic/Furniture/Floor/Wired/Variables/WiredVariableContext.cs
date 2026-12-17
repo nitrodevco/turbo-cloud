@@ -8,10 +8,12 @@ using Turbo.Rooms.Wired.Rules;
 
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables;
 
-[RoomObjectLogic("wf_var_context")]
+[RoomObjectLogic(LOGIC_NAME)]
 public class WiredVariableContext(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
     : FurnitureWiredVariableLogic(stuffDataFactory, ctx)
 {
+    public const string LOGIC_NAME = "wf_var_context";
+
     public override int WiredCode => (int)WiredVariableBoxType.Context;
 
     protected override WiredVariableTargetType TargetType => WiredVariableTargetType.Context;

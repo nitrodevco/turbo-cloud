@@ -176,11 +176,31 @@ public sealed partial class FurnitureCustody(
             ct
         );
 
-    public async Task<IReadOnlyList<CustodyFurni>> CreateInRoomAsync(
+    public Task<IReadOnlyList<CustodyFurni>> CreateInRoomAsync(
         TurboDbContext dbCtx,
         RoomId roomId,
         PlayerId owner,
         IReadOnlyList<FurniToPlace> furni,
+        MovementCause cause,
+        CancellationToken ct
+    ) => CreateRowsInRoomAsync(dbCtx, roomId, owner, furni, null, cause, ct);
+
+    public Task<IReadOnlyList<CustodyFurni>> CreateInRoomAsync(
+        TurboDbContext dbCtx,
+        RoomId roomId,
+        PlayerId owner,
+        IReadOnlyList<FurniToPlace> furni,
+        Func<IReadOnlyList<int>, IReadOnlyList<string?>> extraDataOf,
+        MovementCause cause,
+        CancellationToken ct
+    ) => CreateRowsInRoomAsync(dbCtx, roomId, owner, furni, extraDataOf, cause, ct);
+
+    private async Task<IReadOnlyList<CustodyFurni>> CreateRowsInRoomAsync(
+        TurboDbContext dbCtx,
+        RoomId roomId,
+        PlayerId owner,
+        IReadOnlyList<FurniToPlace> furni,
+        Func<IReadOnlyList<int>, IReadOnlyList<string?>>? extraDataOf,
         MovementCause cause,
         CancellationToken ct
     )
@@ -208,6 +228,17 @@ public sealed partial class FurnitureCustody(
 
         // The ids the movements name exist once the rows are inserted.
         await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
+
+        // Before the movements, which carry the extra data each furni was made with.
+        if (extraDataOf is not null)
+        {
+            var extraData = extraDataOf([.. rows.Select(x => x.Id)]);
+
+            for (var i = 0; i < rows.Count; i++)
+                rows[i].ExtraData = extraData[i];
+
+            await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
+        }
 
         var positions = rows.Select((row, i) => (row, furni[i].Position)).ToDictionary();
 

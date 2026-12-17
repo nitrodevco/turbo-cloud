@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
@@ -31,12 +32,14 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 /// manual table with a line that is not "level=xp" as empty (official client capture
 /// 2026-10-22T22-57-46 / 22-58-38 / 22-59-07).
 /// </summary>
-[RoomObjectLogic("wf_xtra_var_lvlup_system")]
+[RoomObjectLogic(LOGIC_NAME)]
 public class WiredAddonVariableLevelUp(
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
 ) : FurnitureWiredSubVariableAddonLogic(stuffDataFactory, ctx)
 {
+    public const string LOGIC_NAME = "wf_xtra_var_lvlup_system";
+
     private const int MODE_MANUAL = 0;
     private const int MODE_LINEAR = 1;
     private const int MODE_EXPONENTIAL = 2;
@@ -55,7 +58,8 @@ public class WiredAddonVariableLevelUp(
     // 1e3) (habbo-js addons/ObfDefaultAddonType_3p.js buildInputs).
     protected override int GetStringParamMaxLength() => 1000;
 
-    private static readonly string[] SUB_NAMES =
+    /// <summary>The variables it derives, each at its index (<see cref="WiredVariableId.OfBox(int, int)"/>).</summary>
+    internal static readonly ImmutableArray<string> SUB_NAMES =
     [
         "current_level",
         "current_xp",

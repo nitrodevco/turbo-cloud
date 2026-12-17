@@ -20,10 +20,12 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 /// <c>addon_share.usage_info</c>). Its "Synchronize" button sends
 /// <c>SynchronizeSharedAddons</c>.
 /// </summary>
-[RoomObjectLogic("wf_xtra_var_share")]
+[RoomObjectLogic(LOGIC_NAME)]
 public class WiredAddonVariableShare(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
     : WiredAddonVariableSharing(stuffDataFactory, ctx)
 {
+    public const string LOGIC_NAME = "wf_xtra_var_share";
+
     private const string SECTION = "shared_addons";
 
     /// <summary>What a Synchronize took, as kept with the box (a value's text by the value).</summary>

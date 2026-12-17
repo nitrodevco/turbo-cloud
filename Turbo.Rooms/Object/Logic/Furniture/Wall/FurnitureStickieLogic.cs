@@ -10,9 +10,11 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Wall;
 /// for that data (<c>GetItemData</c>) rather than toggling anything, and edits arrive as
 /// <c>SetItemData</c>.
 /// </summary>
-[RoomObjectLogic("stickie")]
+[RoomObjectLogic(LOGIC_NAME)]
 public class FurnitureStickieLogic(IStuffDataFactory stuffDataFactory, IRoomWallItemContext ctx)
     : FurnitureWallLogic(stuffDataFactory, ctx)
 {
+    public const string LOGIC_NAME = "stickie";
+
     public override FurnitureUsageType GetUsagePolicy() => FurnitureUsageType.Nobody;
 }

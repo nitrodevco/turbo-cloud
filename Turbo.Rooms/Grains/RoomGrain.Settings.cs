@@ -562,6 +562,6 @@ public sealed partial class RoomGrain
         return RoomSettingsSaveResultSnapshot.Failed(RoomSettingsSaveErrorType.Invalid);
     }
 
-    private static int ClampTimeout(int seconds, bool enabled, int min, int max) =>
+    internal static int ClampTimeout(int seconds, bool enabled, int min, int max) =>
         enabled ? Math.Clamp(seconds, min, max) : Math.Max(0, seconds);
 }

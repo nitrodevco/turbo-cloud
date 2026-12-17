@@ -152,6 +152,22 @@ public interface IFurnitureCustody
     );
 
     /// <summary>
+    /// <see cref="CreateInRoomAsync(TurboDbContext, RoomId, PlayerId, IReadOnlyList{FurniToPlace}, MovementCause, CancellationToken)"/>
+    /// for furni that name one another (a copied room's teleporters and wired boxes): once the rows
+    /// exist, <paramref name="extraDataOf"/> is given their ids, in order, and answers the extra
+    /// data each is kept with, in the same order.
+    /// </summary>
+    Task<IReadOnlyList<CustodyFurni>> CreateInRoomAsync(
+        TurboDbContext dbCtx,
+        RoomId roomId,
+        PlayerId owner,
+        IReadOnlyList<FurniToPlace> furni,
+        Func<IReadOnlyList<int>, IReadOnlyList<string?>> extraDataOf,
+        MovementCause cause,
+        CancellationToken ct
+    );
+
+    /// <summary>
     /// Room -> inventory for every furni row still standing in <paramref name="roomId"/>, in the
     /// caller's unit of work: the backstop of a room deletion for a furni whose hand-over home
     /// failed. Answers how many there were.

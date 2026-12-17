@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Globalization;
+using System.Linq;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -22,12 +24,14 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 /// Param 1 chooses the
 /// instant: the value as a unix time in milliseconds, the creation time or the last update time.
 /// </summary>
-[RoomObjectLogic("wf_xtra_var_time_util")]
+[RoomObjectLogic(LOGIC_NAME)]
 public class WiredAddonVariableTimeUtil(
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
 ) : FurnitureWiredSubVariableAddonLogic(stuffDataFactory, ctx)
 {
+    public const string LOGIC_NAME = "wf_xtra_var_time_util";
+
     private const int MODE_VALUE = 0;
     private const int MODE_CREATED = 1;
     private const int MODE_UPDATED = 2;
@@ -56,6 +60,13 @@ public class WiredAddonVariableTimeUtil(
         (24, "day"),
         (25, "week"),
         (26, "month"),
+    ];
+
+    /// <summary>The variables it derives, each at its index (<see cref="WiredVariableId.OfBox(int, int)"/>).</summary>
+    internal static readonly ImmutableArray<string> SUB_NAMES =
+    [
+        .. CALENDAR_FIELDS.Select(x => x.name),
+        .. DURATION_FIELDS.Select(x => x.name),
     ];
 
     public override int WiredCode => (int)WiredAddonType.VARIABLE_TIME_UTIL;

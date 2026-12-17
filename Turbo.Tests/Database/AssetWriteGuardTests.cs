@@ -46,6 +46,8 @@ public sealed class AssetWriteGuardTests
             "a room's buffered furni position and data (an attached row that names no owner or room), its pets' stats and its bots' settings: moves inside a room are not movements",
         ["Turbo.Rooms.Grains.RoomGrain"] =
             "a room deletion's backstop for the pets and bots still in it, sent home with their movements (room.delete)",
+        ["Turbo.Rooms.Copies.RoomCopyUnits"] =
+            "the bots and pets of a room built from a copy, made where they stand with their movements (room.copy), in the custody's unit of work",
         ["Turbo.Rooms.Grains.Jukebox.JukeboxGrain"] =
             "a disk's place in the playlist, in the unit of work of the custody move that put it in the jukebox",
         ["Turbo.Import.Morningstar.Steps.PlayersStep"] =

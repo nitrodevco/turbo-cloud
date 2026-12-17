@@ -30,10 +30,12 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// by semicolons: type 0 is a badge code, type 1 a furniture definition name. Claims are kept
 /// on the box so limits survive a room reload.
 /// </summary>
-[RoomObjectLogic("wf_act_give_reward")]
+[RoomObjectLogic(LOGIC_NAME)]
 public class WiredActionGiveReward(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
     : FurnitureWiredActionLogic(stuffDataFactory, ctx)
 {
+    public const string LOGIC_NAME = "wf_act_give_reward";
+
     // The reward limit input is NumberInputParam(1, 1, 1000); "n =" takes four digits
     // (TextInputParam("1", 4, null, 60, "0-9")), so every n from 1 to 9999 can be saved
     // (actiontypes/GiveReward.as:123,133, AS3 WIN63-202610201032).

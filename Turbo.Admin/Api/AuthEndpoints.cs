@@ -55,6 +55,12 @@ internal sealed class AuthEndpoints(IGrainFactory grainFactory)
                     .HoldsAsync(grainFactory, PermissionNodes.Admin.ROOMS_VIEW, ct)
                     .ConfigureAwait(false),
                 await identity
+                    .HoldsAsync(grainFactory, PermissionNodes.Admin.ROOMS_IMPORT, ct)
+                    .ConfigureAwait(false),
+                await identity
+                    .HoldsAsync(grainFactory, PermissionNodes.Admin.ROOMS_EXPORT, ct)
+                    .ConfigureAwait(false),
+                await identity
                     .HoldsAsync(grainFactory, PermissionNodes.Admin.PERMISSIONS_VIEW, ct)
                     .ConfigureAwait(false),
                 await identity

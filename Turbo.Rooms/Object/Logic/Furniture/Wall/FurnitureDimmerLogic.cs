@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Action;
@@ -24,10 +23,12 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Wall;
 /// Editing needs room rights, which is also when the client offers the editor. Every moodlight
 /// Habbo has hangs on the wall (furnidata <c>wallitemtypes</c>, category <c>dimmer</c>).
 /// </summary>
-[RoomObjectLogic("dimmer")]
+[RoomObjectLogic(LOGIC_NAME)]
 public class FurnitureDimmerLogic(IStuffDataFactory stuffDataFactory, IRoomWallItemContext ctx)
     : FurnitureWallLogic(stuffDataFactory, ctx)
 {
+    public const string LOGIC_NAME = "dimmer";
+
     private const int STATE_FIELD = 0;
     private const int PRESET_FIELD = 1;
     private const int EFFECT_FIELD = 2;
@@ -157,32 +158,13 @@ public class FurnitureDimmerLogic(IStuffDataFactory stuffDataFactory, IRoomWallI
         return (state, presetId, presets);
     }
 
-    private DimmerPresetSnapshot[] LoadPresets()
-    {
-        var presets = Enumerable
-            .Range(1, DimmerStates.PRESET_COUNT)
-            .Select(id => new DimmerPresetSnapshot
-            {
-                Id = id,
-                Type = DimmerStates.EFFECT_ROOM,
-                Color = DimmerStates.DEFAULT_COLOR,
-                Brightness = DimmerStates.MAX_BRIGHTNESS,
-            })
-            .ToArray();
-
-        // Unreadable presets are logged and fall back to defaults; the next save rewrites them.
-        var stored = FurnitureExtraDataSections.Read<List<DimmerPresetSnapshot>>(
-            _ctx.RoomObject.ExtraData,
-            DimmerPresetSnapshot.SECTION,
-            Logger
+    // Unreadable presets are logged and fall back to defaults; the next save rewrites them.
+    private DimmerPresetSnapshot[] LoadPresets() =>
+        DimmerStates.PresetsOver(
+            FurnitureExtraDataSections.Read<List<DimmerPresetSnapshot>>(
+                _ctx.RoomObject.ExtraData,
+                DimmerPresetSnapshot.SECTION,
+                Logger
+            )
         );
-
-        foreach (var preset in stored ?? [])
-        {
-            if (preset.Id >= 1 && preset.Id <= DimmerStates.PRESET_COUNT)
-                presets[preset.Id - 1] = preset;
-        }
-
-        return presets;
-    }
 }

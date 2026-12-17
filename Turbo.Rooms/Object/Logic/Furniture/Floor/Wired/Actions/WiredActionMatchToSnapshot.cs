@@ -22,12 +22,14 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// WIN63-202610121709: one tile snapshotted in state 3 turns every tile a selector picks to 3).
 /// Wall items follow the same rule.
 /// </summary>
-[RoomObjectLogic("wf_act_match_to_sshot")]
+[RoomObjectLogic(LOGIC_NAME)]
 public class WiredActionMatchToSnapshot(
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
 ) : FurnitureWiredMoveActionLogic(stuffDataFactory, ctx)
 {
+    public const string LOGIC_NAME = "wf_act_match_to_sshot";
+
     public override int WiredCode => (int)WiredActionType.SET_FURNI_STATE;
 
     // After the other effects but Set Furni Altitude (RoomWiredSystem.ChooseActions).

@@ -23,10 +23,12 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// every player in the room: whether a "wired inspectors" label shows is the client's choice
 /// (<c>FurnitureLabelWidget.canView</c>), made again whenever its permissions change.
 /// </summary>
-[RoomObjectLogic("wf_label")]
+[RoomObjectLogic(LOGIC_NAME)]
 public class FurnitureLabelLogic(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
     : FurnitureFloorLogic(stuffDataFactory, ctx)
 {
+    public const string LOGIC_NAME = "wf_label";
+
     /// <summary>What the label holds; the defaults until it is first written.</summary>
     public FurnitureLabelData Label =>
         FurnitureExtraDataSections.Read<FurnitureLabelData>(
