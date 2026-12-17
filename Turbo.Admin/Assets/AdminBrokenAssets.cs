@@ -219,6 +219,9 @@ public sealed class AdminBrokenAssets(
         if (!store.IsValidName(name))
             throw new ArgumentException($"\"{code}\" can't be a badge's code.");
 
+        if (CanadianBadges.IsPicture(name))
+            throw new ArgumentException("The hotel keeps no Canadian (_HHCA) badges.");
+
         var hash = await store.WriteAsync(kind, name, data, ct).ConfigureAwait(false);
 
         var db = await database.CreateDbContextAsync(ct).ConfigureAwait(false);
@@ -297,11 +300,14 @@ public sealed class AdminBrokenAssets(
 
     /// <summary>
     /// Keeps an address a client could not load, as the client errors plugin told of it: a new
-    /// one is added, a known one counted again.
+    /// one is added, a known one counted again. A Canadian badge's is not kept.
     /// </summary>
     public async Task RecordAsync(BrokenAssetReport report, CancellationToken ct)
     {
-        if (report.Url.Length > AssetBrokenReportEntity.URL_MAX_LENGTH)
+        if (
+            report.Url.Length > AssetBrokenReportEntity.URL_MAX_LENGTH
+            || CanadianBadges.IsPicture(report.Url)
+        )
             return;
 
         var db = await database.CreateDbContextAsync(ct).ConfigureAwait(false);
@@ -347,11 +353,15 @@ public sealed class AdminBrokenAssets(
     /// </summary>
     private async Task<List<BrokenAssetItem>> ClientAsync(TurboDbContext db, CancellationToken ct)
     {
-        var reports = await db
-            .AssetBrokenReports.AsNoTracking()
-            .OrderByDescending(x => x.LastSeenAt)
-            .ToListAsync(ct)
-            .ConfigureAwait(false);
+        var reports = (
+            await db
+                .AssetBrokenReports.AsNoTracking()
+                .OrderByDescending(x => x.LastSeenAt)
+                .ToListAsync(ct)
+                .ConfigureAwait(false)
+        )
+            .Where(x => !CanadianBadges.IsPicture(x.Url))
+            .ToList();
 
         if (reports.Count == 0)
             return [];
@@ -457,7 +467,7 @@ public sealed class AdminBrokenAssets(
             ),
         ];
 
-    /// <summary>The badges players hold whose picture the hotel does not have, by how many hold each.</summary>
+    /// <summary>The badges players hold whose picture the hotel does not have, but the Canadian ones, by how many hold each.</summary>
     private async Task<List<BrokenAssetItem>> BadgesAsync(TurboDbContext db, CancellationToken ct)
     {
         var held = await db
@@ -475,7 +485,11 @@ public sealed class AdminBrokenAssets(
         return
         [
             .. held.Select(x => (x.Code, x.Players, File: $"{x.Code}.gif"))
-                .Where(x => store.IsValidName(x.File) && !pictures.Contains(x.File))
+                .Where(x =>
+                    store.IsValidName(x.File)
+                    && !CanadianBadges.IsCode(x.Code)
+                    && !pictures.Contains(x.File)
+                )
                 .OrderByDescending(x => x.Players)
                 .ThenBy(x => x.Code, StringComparer.Ordinal)
                 .Select(x =>

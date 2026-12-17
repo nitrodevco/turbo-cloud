@@ -126,8 +126,8 @@ A sync (`Turbo.Gamedata/Assets`):
      `hh_pets` and `hh_human_fx`, which are drawn from elsewhere, as nitro-studio skips them.
    - **Room libraries**, the six the client converts of its own (`GordonFileUrl`, `<Name>.swf`), at
      the client revision; a generic library, named as its file.
-   - **Badges** (`BadgeFileUrl`), except the achievements' Canadian copies (`ACH_<name>_HHCA`),
-     which are never listed or downloaded: each code Habbo's external texts name (`badge_name_<code>` or
+   - **Badges** (`BadgeFileUrl`), except the Canadian hotel's (`<code>_HHCA`, `CanadianBadges`),
+     which are never listed, downloaded, uploaded or kept as records, nor shown as broken: each code Habbo's external texts name (`badge_name_<code>` or
      `<code>_badge_name`), each the hotel has, and an achievement's levels no text names: for each
      `ACH_` badge, the levels above its highest are asked for until two in a row are missing (fifty at
      most), as nitro-studio finds them.
@@ -363,7 +363,7 @@ with the fixes that apply (`habbo`: take it from Habbo with a sync, or the catal
 | `client` | The addresses players' clients were refused (`Invalid response 404 for <url>`), as the client errors plugin's notices of new and returning issues tell them (`docs/plugin-notices.md`), kept in `asset_broken_reports`. Read only while that plugin is loaded. An address under a target's public URL whose file the hotel has is published (the target, or a cache in front of it, lacks it); one it does not have is taken from Habbo or uploaded. |
 | `check` | Everything the checks below found that is broken (not `furniture-unused`), whole. |
 | `catalog` | The pictures catalog pages show that the hotel does not have, with the pages. |
-| `badge` | The badges players hold with no picture, by how many players hold each. |
+| `badge` | The badges players hold with no picture (but the Canadian `_HHCA` ones), by how many players hold each. |
 
 Staff may ignore one with a note (`asset_broken_ignores`); it stays listed, marked, until it is
 brought back.

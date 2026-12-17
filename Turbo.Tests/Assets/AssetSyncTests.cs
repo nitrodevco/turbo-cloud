@@ -454,11 +454,12 @@ public sealed class AssetSyncTests : IAsyncDisposable
         // Texts name ACH_Test1 and a badge of their own; ACH_Test2 Habbo has but no text names.
         _habbo.Serve(
             TEXTS,
-            "badge_name_ACH_Test1=Tester\nbadge_name_ACH_Test1_HHCA=Tester\nTEAM_badge_name=Team\nposter_5_name=Five\n"
+            "badge_name_ACH_Test1=Tester\nbadge_name_ACH_Test1_HHCA=Tester\nbadge_name_CA1_HHCA=Canada\nTEAM_badge_name=Team\nposter_5_name=Five\n"
         );
         _habbo.Serve($"{IMAGES}/album1584/ACH_Test1.gif", gif);
-        // An achievement's Canadian copy, which the texts name too: never asked for.
+        // The Canadian hotel's badges, which the texts name too: never asked for, nor kept.
         _habbo.Serve($"{IMAGES}/album1584/ACH_Test1_HHCA.gif", gif);
+        _habbo.Serve($"{IMAGES}/album1584/CA1_HHCA.gif", gif);
         _habbo.Serve($"{IMAGES}/album1584/ACH_Test2.gif", gif);
         _habbo.Serve($"{IMAGES}/album1584/TEAM.gif", gif);
         _habbo.Serve($"{IMAGES}/catalogue/icon_1.png", "png1");
@@ -504,12 +505,11 @@ public sealed class AssetSyncTests : IAsyncDisposable
             .Should()
             .Equal(gif);
 
-        File.Exists(Path.Combine(_folder.Store.Root, "images/badges/ACH_Test1_HHCA.gif"))
-            .Should()
-            .BeFalse();
-        _habbo.Requests.Should().NotContain($"{IMAGES}/album1584/ACH_Test1_HHCA.gif");
+        _habbo.Requests.Should().NotContain(x => x.Contains("_HHCA", StringComparison.Ordinal));
 
         var rows = await RowsAsync();
+
+        rows.Keys.Should().NotContain(x => x.Item2.Contains("_HHCA", StringComparison.Ordinal));
 
         // A room library Habbo has not is kept as one it lacks, and not asked for again.
         rows[(AssetBundleKind.Room, "TileCursor")]

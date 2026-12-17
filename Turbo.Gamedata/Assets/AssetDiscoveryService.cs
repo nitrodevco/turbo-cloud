@@ -318,7 +318,7 @@ internal sealed class AssetDiscoveryService(
     {
         var codes = HabboFileLists.TextedBadges(texts);
 
-        foreach (var name in had)
+        foreach (var name in had.Where(x => !CanadianBadges.IsPicture(x)))
             codes.Add(Path.GetFileNameWithoutExtension(name));
 
         if (probe)

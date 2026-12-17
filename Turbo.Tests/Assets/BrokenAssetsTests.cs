@@ -205,6 +205,36 @@ public sealed class BrokenAssetsTests : IDisposable
     }
 
     [Fact]
+    public async Task The_canadian_hotels_badges_are_not_listed_reported_or_uploaded()
+    {
+        Badge(1, 1, "ACH_Lost1_HHCA");
+        Badge(2, 1, "CA1_HHCA");
+        Badge(3, 1, "ACH_Lost1");
+        await HearAsync($"{ASSETS}/images/badges/CA1_HHCA.gif");
+
+        var list = await ListAsync();
+
+        list.Items.Select(x => x.Key).Should().Equal("ACH_Lost1");
+
+        await using (var dbCtx = await _hotel.Db.CreateDbContextAsync(Ct))
+            dbCtx.AssetBrokenReports.Should().BeEmpty();
+
+        var upload = () =>
+            _broken.UploadBadgeAsync(
+                "CA1_HHCA",
+                "a.gif",
+                "GIF89a"u8.ToArray(),
+                PlayerId.Parse(1),
+                Ct
+            );
+
+        await upload.Should().ThrowAsync<ArgumentException>();
+
+        await using (var dbCtx = await _hotel.Db.CreateDbContextAsync(Ct))
+            dbCtx.AssetBundles.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_badge_picture_uploaded_leaves_the_list_and_is_published()
     {
         Badge(1, 1, "ACH_Lost1");
