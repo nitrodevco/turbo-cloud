@@ -16,7 +16,6 @@ using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Furniture.Wall;
 using Turbo.Primitives.Rooms.Object.Logic;
-using Turbo.Primitives.Rooms.Object.Logic.Avatars;
 using Turbo.Primitives.Rooms.Snapshots.Mapping;
 using Turbo.Primitives.Rooms.Wired;
 using Turbo.Primitives.Rooms.Wired.Variable;
@@ -29,12 +28,7 @@ namespace Turbo.Tests.Support;
 
 /// <summary>
 /// A live room (every module and the wired system real) with the things a wired test needs to
-/// stand in it: users with a logic and a context, floor furni, and wired boxes saved the way the
-/// client's editor saves them.
-/// <para>
-/// With <c>avatarContexts</c>, a user's context answers <c>RoomObject</c> with the avatar that
-/// entered (what a furni walked on, a teleport or a door reads); without it, a fake.
-/// </para>
+/// stand in it: users, floor furni, and wired boxes saved the way the client's editor saves them.
 /// </summary>
 public sealed class WiredRoom
 {
@@ -43,7 +37,6 @@ public sealed class WiredRoom
         int height = 8,
         RoomConfig? roomConfig = null,
         ManualTimeProvider? clock = null,
-        bool avatarContexts = false,
         RoomModelSnapshot? model = null,
         IDbContextFactory<TurboDbContext>? db = null
     )
@@ -60,11 +53,6 @@ public sealed class WiredRoom
         // The test stands the furni itself: there are none to read (RoomLoads reads them).
         Harness.State.IsFurniLoaded = true;
 
-        // A furni told that an avatar walked on it asks the avatar's logic for its context.
-        Harness.Fakes.Handlers["get_Context"] = call =>
-            call.Interface == typeof(IRoomPlayerLogic)
-                ? Harness.Fakes.Create<IRoomPlayerContext>(call.Key)
-                : Fakes.NotHandled;
         // No figure data: a figure is stored as given.
         Harness.Fakes.Handlers["GetAsync"] = call =>
             call.Interface == typeof(IFigureDataProvider)
@@ -74,19 +62,6 @@ public sealed class WiredRoom
         Harness.Fakes.Handlers["BuildVariablesForRoom"] = _ => Array.Empty<IWiredVariable>();
         // No furni definitions by name: the hotel sells no effect box.
         Harness.Fakes.Handlers["FindNames"] = _ => Array.Empty<string>();
-        Harness.Fakes.Handlers["get_ObjectId"] = call =>
-            call.Interface == typeof(IRoomPlayerContext) && call.Key is int id
-                ? (RoomObjectId)id
-                : Fakes.NotHandled;
-        // Off unless asked: other wired tests pass with a fake room object behind the context,
-        // and handing them the real avatar would change what the code under them reads.
-        if (avatarContexts)
-            Harness.Fakes.Handlers["get_RoomObject"] = call =>
-                call.Interface == typeof(IRoomPlayerContext)
-                && call.Key is int id
-                && Avatars.TryGetValue(id, out var avatar)
-                    ? avatar
-                    : Fakes.NotHandled;
     }
 
     public LiveRoomHarness Harness { get; }
@@ -130,7 +105,6 @@ public sealed class WiredRoom
         var avatar = new RoomPlayerAvatar { ObjectId = objectId, PlayerId = player };
 
         avatar.SetPosition(x, y);
-        avatar.SetLogic(Harness.Fakes.Create<IRoomPlayerLogic>(objectId));
         Avatars[objectId] = avatar;
         Harness.State.AvatarsByObjectId[objectId] = avatar;
         Harness.State.AvatarsByPlayerId[player] = objectId;

@@ -11,15 +11,12 @@ using Turbo.Primitives.Players.Snapshots;
 using Turbo.Primitives.Players.Snapshots.Permissions;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object.Avatars;
-using Turbo.Primitives.Rooms.Object.Logic.Avatars;
 using Turbo.Primitives.Rooms.Snapshots;
 using Turbo.Primitives.Rooms.Snapshots.Avatars;
 
 namespace Turbo.Rooms.Object.Avatars.Player;
 
-public sealed class RoomPlayerAvatar
-    : RoomAvatar<IRoomPlayer, IRoomPlayerLogic, IRoomPlayerContext>,
-        IRoomPlayer
+public sealed class RoomPlayerAvatar : RoomAvatar, IRoomPlayer
 {
     public override RoomObjectType AvatarType { get; } = RoomObjectType.Player;
 

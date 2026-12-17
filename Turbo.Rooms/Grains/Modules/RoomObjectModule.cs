@@ -11,6 +11,7 @@ using Turbo.Primitives.Messages.Outgoing.Room.Engine;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Rooms.Events.RoomObject;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Object.Furniture;
@@ -18,9 +19,6 @@ using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Furniture.Wall;
 using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Primitives.Rooms.Providers;
-using Turbo.Rooms.Object.Avatars.Bot;
-using Turbo.Rooms.Object.Avatars.Pet;
-using Turbo.Rooms.Object.Avatars.Player;
 using Turbo.Rooms.Object.Furniture.Floor;
 using Turbo.Rooms.Object.Furniture.Wall;
 
@@ -35,47 +33,106 @@ public sealed partial class RoomObjectModule(RoomGrain roomGrain) : RoomGrainCom
             case IRoomItem item:
                 return await AttachItemAsync(item, ct);
             case IRoomAvatar avatar:
-            {
-                if (!State.AvatarsByObjectId.TryAdd(avatar.ObjectId, avatar))
-                    throw new TurboException(TurboErrorCodeEnum.AvatarNotFound);
+                await AttachAvatarAsync(avatar, ct);
 
-                if (avatar is IRoomPet pet)
-                    State.Pets.Add(pet);
-                else if (avatar is IRoomBot bot)
-                    State.Bots.Add(bot);
-
-                if (EnsureLogic(avatar))
-                    await avatar.Logic.OnAttachAsync(ct);
-
-                await AvatarModule.ProcessNextAvatarStepAsync(avatar, ct);
-
-                var users = new UsersMessageComposer { Avatars = [avatar.GetSnapshot()] };
-
-                // A player walking in is sent their own avatar first thing in the rest of their
-                // entry (RoomGrain.BuildEntryTailAsync); through the room it would reach them
-                // whenever the stream does, after the entry rather than at its head.
-                if (avatar is IRoomPlayer player)
-                    _roomGrain
-                        .SendComposerToRoomExceptAsync(
-                            users,
-                            [player.PlayerId],
-                            CancellationToken.None
-                        )
-                        .LogAndForget(Logger, "send a new avatar to room {RoomId}", State.RoomId);
-                else
-                    _roomGrain.SendComposerToRoomAndForget(users);
-                break;
-            }
+                return true;
             default:
                 return false;
         }
+    }
 
-        return true;
+    /// <summary>
+    /// Takes an avatar into the room, onto the tile it was made to step to. As a furni, it is in
+    /// all the way or not at all (<see cref="UndoAttachAsync(IRoomAvatar)"/>).
+    /// </summary>
+    private async Task AttachAvatarAsync(IRoomAvatar avatar, CancellationToken ct)
+    {
+        if (!State.AvatarsByObjectId.TryAdd(avatar.ObjectId, avatar))
+            throw new TurboException(TurboErrorCodeEnum.AvatarNotFound);
+
+        if (avatar is IRoomPet pet)
+            State.Pets.Add(pet);
+        else if (avatar is IRoomBot bot)
+            State.Bots.Add(bot);
+
+        var attached = false;
+
+        try
+        {
+            await _roomGrain.PublishRoomEventAsync(
+                new RoomObjectAttatchedEvent
+                {
+                    RoomId = State.RoomId,
+                    CausedBy = ActionContext.CreateForSystem(State.RoomId),
+                    ObjectId = avatar.ObjectId,
+                },
+                ct
+            );
+
+            await AvatarModule.ProcessNextAvatarStepAsync(avatar, ct);
+
+            var users = new UsersMessageComposer { Avatars = [avatar.GetSnapshot()] };
+
+            attached = true;
+
+            // A player walking in is sent their own avatar first thing in the rest of their
+            // entry (RoomGrain.BuildEntryTailAsync); through the room it would reach them
+            // whenever the stream does, after the entry rather than at its head.
+            if (avatar is IRoomPlayer player)
+                _roomGrain
+                    .SendComposerToRoomExceptAsync(users, [player.PlayerId], CancellationToken.None)
+                    .LogAndForget(Logger, "send a new avatar to room {RoomId}", State.RoomId);
+            else
+                _roomGrain.SendComposerToRoomAndForget(users);
+        }
+        finally
+        {
+            if (!attached)
+                await UndoAttachAsync(avatar);
+        }
+    }
+
+    /// <summary>
+    /// Takes out an avatar that did not get all the way in. Who was told that it came is told that
+    /// it went; the room's users never heard of it.
+    /// </summary>
+    private async Task UndoAttachAsync(IRoomAvatar avatar)
+    {
+        try
+        {
+            await PublishDetachedAsync(avatar, CancellationToken.None);
+        }
+        finally
+        {
+            LetGoOf(avatar);
+            MapModule.RemoveAvatar(avatar, false);
+        }
+    }
+
+    private Task PublishDetachedAsync(IRoomAvatar avatar, CancellationToken ct) =>
+        _roomGrain.PublishRoomEventAsync(
+            new RoomObjectDetatchedEvent
+            {
+                RoomId = State.RoomId,
+                CausedBy = ActionContext.CreateForSystem(State.RoomId),
+                ObjectId = avatar.ObjectId,
+            },
+            ct
+        );
+
+    private void LetGoOf(IRoomAvatar avatar)
+    {
+        State.AvatarsByObjectId.Remove(avatar.ObjectId);
+
+        if (avatar is IRoomPet pet)
+            State.Pets.Remove(pet);
+        else if (avatar is IRoomBot bot)
+            State.Bots.Remove(bot);
     }
 
     /// <summary>
     /// Takes a furni into the room, all the way or not at all: one that fails on the way in is
-    /// taken out again (<see cref="UndoAttachAsync"/>), and the failure is the caller's.
+    /// taken out again (<see cref="UndoAttachAsync(IRoomItem)"/>), and the failure is the caller's.
     /// </summary>
     private async Task<bool> AttachItemAsync(IRoomItem item, CancellationToken ct)
     {
@@ -226,20 +283,16 @@ public sealed partial class RoomObjectModule(RoomGrain roomGrain) : RoomGrainCom
 
                 MapModule.RemoveAvatar(avatar, false);
 
-                await avatar.Logic.OnDetachAsync(ct);
+                await PublishDetachedAsync(avatar, ct);
 
                 await _roomGrain.SendComposerToRoomAsync(
                     new UserRemoveMessageComposer { ObjectId = avatar.ObjectId },
                     ct
                 );
 
-                State.AvatarsByObjectId.Remove(avatar.ObjectId);
+                LetGoOf(avatar);
                 AvatarModule.RememberDeparted(avatar);
 
-                if (avatar is IRoomPet pet)
-                    State.Pets.Remove(pet);
-                else if (avatar is IRoomBot bot)
-                    State.Bots.Remove(bot);
                 break;
             }
         }
@@ -314,53 +367,34 @@ public sealed partial class RoomObjectModule(RoomGrain roomGrain) : RoomGrainCom
     }
 
     /// <summary>
-    /// Gives an object its logic without attaching it: nothing hears of it and the room does
+    /// Gives a furni its logic without attaching it: nothing hears of it and the room does
     /// not change. Placement uses it so the room's limits can tell what kind of furni a new item
     /// is (<see cref="RoomFurniModule.EnsureWithinPlacementLimits"/>) before anything is done
     /// that would have to be undone. Attaching later keeps the logic made here.
     /// </summary>
-    internal bool EnsureLogic(IRoomObject roomObject)
+    internal bool EnsureLogic(IRoomItem item)
     {
-        if (roomObject.Logic is not null)
+        if (item.Logic is not null)
             return true;
 
-        if (CreateLogic(roomObject) is not { } logic)
+        if (CreateLogic(item) is not { } logic)
             return false;
 
-        roomObject.SetLogic(logic);
+        item.SetLogic(logic);
 
         return true;
     }
 
-    /// <summary>A new logic for an object, of the type it names; null when it names none.</summary>
-    private IRoomObjectLogic? CreateLogic(IRoomObject roomObject)
+    /// <summary>A new logic for a furni, of the type its definition names; null when it names none.</summary>
+    private IRoomObjectLogic? CreateLogic(IRoomItem item)
     {
-        var logicType = string.Empty;
-        IRoomObjectContext? ctx = null;
-
-        switch (roomObject)
+        var logicType = item.Definition.LogicName;
+        IRoomObjectContext? ctx = item switch
         {
-            case IRoomPlayer player:
-                logicType = "default_avatar";
-                ctx = new RoomPlayerContext(_roomGrain, player);
-                break;
-            case IRoomPet pet:
-                logicType = "default_pet";
-                ctx = new RoomPetContext(_roomGrain, pet);
-                break;
-            case IRoomBot bot:
-                logicType = "default_bot";
-                ctx = new RoomBotContext(_roomGrain, bot);
-                break;
-            case IRoomFloorItem floor:
-                logicType = floor.Definition.LogicName;
-                ctx = new RoomFloorItemContext(_roomGrain, floor);
-                break;
-            case IRoomWallItem wall:
-                logicType = wall.Definition.LogicName;
-                ctx = new RoomWallItemContext(_roomGrain, wall);
-                break;
-        }
+            IRoomFloorItem floor => new RoomFloorItemContext(_roomGrain, floor),
+            IRoomWallItem wall => new RoomWallItemContext(_roomGrain, wall),
+            _ => null,
+        };
 
         return string.IsNullOrWhiteSpace(logicType) || ctx is null
             ? null

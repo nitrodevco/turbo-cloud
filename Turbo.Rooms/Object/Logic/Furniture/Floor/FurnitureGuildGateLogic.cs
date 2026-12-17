@@ -55,17 +55,17 @@ public class FurnitureGuildGateLogic(IStuffDataFactory stuffDataFactory, IRoomFl
         return base.OnPickupAsync(ctx, ct);
     }
 
-    public override async Task OnWalkOnAsync(IRoomAvatarContext ctx, CancellationToken ct)
+    public override async Task OnWalkOnAsync(IRoomAvatar avatar, CancellationToken ct)
     {
-        await base.OnWalkOnAsync(ctx, ct);
+        await base.OnWalkOnAsync(avatar, ct);
 
-        if (ctx.RoomObject is IRoomAvatar avatar && Admits(avatar))
+        if (Admits(avatar))
             await _gate.OpenAsync();
     }
 
-    public override async Task OnWalkOffAsync(IRoomAvatarContext ctx, CancellationToken ct)
+    public override async Task OnWalkOffAsync(IRoomAvatar avatar, CancellationToken ct)
     {
-        await base.OnWalkOffAsync(ctx, ct);
+        await base.OnWalkOffAsync(avatar, ct);
 
         _gate.OnSteppedOff();
     }

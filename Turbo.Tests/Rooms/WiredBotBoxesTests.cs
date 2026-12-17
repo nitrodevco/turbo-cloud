@@ -6,12 +6,10 @@ using Turbo.Primitives.Messages.Outgoing.Room.Chat;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Bot;
 using Turbo.Primitives.Rooms.Events.Wired;
-using Turbo.Primitives.Rooms.Object.Logic.Avatars;
 using Turbo.Primitives.Rooms.Wired;
 using Turbo.Rooms.Grains.Modules;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Avatars.Bot;
-using Turbo.Rooms.Object.Logic.Avatar;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Conditions;
@@ -228,7 +226,6 @@ public sealed class WiredBotBoxesTests
     public async Task Bot_reached_furni_fires_for_any_bots_step_onto_it()
     {
         var frank = AddBot(FRANK, "Frank", 1, 1);
-        frank.SetLogic(new BotLogic(new RoomBotContext(_room.Harness.Room, frank)));
         _room.AddFloorItem(FURNI, 4, 1, width: 2, length: 2);
         _room.AddBox<WiredTriggerBotReachesItem>(BOX, 0, 11, "wf_trg_bot_reached_stf");
         _room.AddBox<WiredActionBotTalk>(2, 0, 11, "wf_act_bot_talk");
@@ -652,8 +649,6 @@ public sealed class WiredBotBoxesTests
     {
         var frank = AddBot(FRANK, "Frank", 1, 1);
 
-        frank.SetLogic(new BotLogic(new RoomBotContext(_room.Harness.Room, frank)));
-
         return frank;
     }
 
@@ -852,7 +847,6 @@ public sealed class WiredBotBoxesTests
 
         bot.SetName(name);
         bot.SetPosition(x, y);
-        bot.SetLogic(_room.Harness.Fakes.Create<IRoomBotLogic>(id));
         _room.Harness.State.AvatarsByObjectId[id] = bot;
         _room.Harness.State.Bots.Add(bot);
         _room.Map.AddAvatar(bot, false);

@@ -5,7 +5,6 @@ using Turbo.Primitives.Inventory.Grains;
 using Turbo.Primitives.Pets.Snapshots;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
-using Turbo.Primitives.Rooms.Object.Logic.Avatars;
 using Turbo.Primitives.Rooms.Snapshots.Avatars;
 using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Grains.Modules;
@@ -39,7 +38,6 @@ public sealed class RoomPetRidingTests
     {
         _harness = _room.Harness;
         _owner.SetPosition(3, 4);
-        _owner.SetLogic(_harness.Fakes.Create<IRoomPlayerLogic>(5));
         _harness.State.AvatarsByObjectId[5] = _owner;
         _harness.State.AvatarsByPlayerId[OWNER] = 5;
         _harness.Module<RoomMapModule>().AddAvatar(_owner, false);

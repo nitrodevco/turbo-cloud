@@ -1,7 +1,6 @@
 using System;
 using Turbo.Primitives.Pets.Snapshots;
 using Turbo.Primitives.Players;
-using Turbo.Primitives.Rooms.Object.Logic.Avatars;
 
 namespace Turbo.Primitives.Rooms.Object.Avatars;
 
@@ -9,9 +8,8 @@ namespace Turbo.Primitives.Rooms.Object.Avatars;
 /// A pet in a room. The live stats belong to the room while the pet is placed; the snapshot
 /// they are rebuilt into is what goes back to the inventory and the database.
 /// </summary>
-public interface IRoomPet : IRoomAvatar<IRoomPet, IRoomPetLogic, IRoomPetContext>, IRoomFollower
+public interface IRoomPet : IRoomAvatar, IRoomFollower
 {
-    new IRoomPetLogic Logic { get; }
     public int PetId { get; }
     public PlayerId OwnerId { get; }
     public string OwnerName { get; }

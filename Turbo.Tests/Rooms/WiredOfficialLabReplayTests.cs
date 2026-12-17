@@ -15,12 +15,10 @@ using Turbo.Primitives.Rooms.Events.Player;
 using Turbo.Primitives.Rooms.Events.Wired;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
-using Turbo.Primitives.Rooms.Object.Logic.Avatars;
 using Turbo.Primitives.Rooms.Wired.Variable;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Avatars.Bot;
 using Turbo.Rooms.Object.Avatars.Pet;
-using Turbo.Rooms.Object.Logic.Avatar;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -632,7 +630,6 @@ public sealed class WiredOfficialLabReplayTests
 
             pet.SetName(name);
             pet.SetPosition(x, y);
-            pet.SetLogic(new PetLogic(new RoomPetContext(_room.Harness.Room, pet)));
             _room.Harness.State.AvatarsByObjectId[index] = pet;
             _room.Map.AddAvatar(pet, false);
         }
@@ -651,7 +648,6 @@ public sealed class WiredOfficialLabReplayTests
 
             bot.SetName(name);
             bot.SetPosition(x, y);
-            bot.SetLogic(_room.Harness.Fakes.Create<IRoomBotLogic>(index));
             _room.Harness.State.AvatarsByObjectId[index] = bot;
             _room.Harness.State.Bots.Add(bot);
             _room.Map.AddAvatar(bot, false);

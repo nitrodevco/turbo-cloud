@@ -8,14 +8,12 @@ using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Players.Snapshots;
 using Turbo.Primitives.Players.Snapshots.Permissions;
 using Turbo.Primitives.Rooms.Enums;
-using Turbo.Primitives.Rooms.Object.Logic.Avatars;
 using Turbo.Primitives.Rooms.Snapshots;
 
 namespace Turbo.Primitives.Rooms.Object.Avatars;
 
-public interface IRoomPlayer : IRoomAvatar<IRoomPlayer, IRoomPlayerLogic, IRoomPlayerContext>
+public interface IRoomPlayer : IRoomAvatar
 {
-    new IRoomPlayerLogic Logic { get; }
     public PlayerId PlayerId { get; }
     public AvatarGenderType Gender { get; }
     public int AchievementScore { get; }

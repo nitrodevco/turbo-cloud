@@ -3,6 +3,7 @@ using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums;
+using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Primitives.Rooms.Object.Logic.Furniture;
 using Turbo.Primitives.Rooms.Snapshots.Furniture;
 
@@ -20,7 +21,7 @@ public interface IRoomItem<TSelf, out TLogic, out TContext>
 
 public interface IRoomItem : IRoomObject
 {
-    new IFurnitureLogic Logic { get; }
+    public IFurnitureLogic Logic { get; }
     public PlayerId OwnerId { get; }
     public string OwnerName { get; }
     public Altitude Height { get; }
@@ -44,6 +45,7 @@ public interface IRoomItem : IRoomObject
 
     /// <summary>Which of the three kinds this is, as the wired <c>@type</c> variable reports it.</summary>
     public FurnitureOwnershipType Ownership { get; }
+    public void SetLogic(IRoomObjectLogic logic);
     public void SetExtraData(string? extraData);
     public void SetOwnerId(PlayerId ownerId);
     public void SetOwnerName(string ownerName);

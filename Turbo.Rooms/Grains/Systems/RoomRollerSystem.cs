@@ -144,8 +144,8 @@ public sealed class RoomRollerSystem(RoomGrain roomGrain)
                         )
                             continue;
 
-                        // One avatar that can't go holds the whole roller.
-                        if (!avatar.Logic.CanRoll() || !MapModule.CanAvatarWalk(avatar, toIdx))
+                        // One avatar that can't go, or is walking, holds the whole roller.
+                        if (avatar.IsWalking || !MapModule.CanAvatarWalk(avatar, toIdx))
                             continue rollers;
 
                         avatars.Add(avatar);

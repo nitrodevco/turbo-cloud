@@ -1076,7 +1076,7 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
     /// <summary>Tells the furni an avatar stands on that the avatar is leaving it.</summary>
     public Task NotifyWalkOffAsync(IRoomAvatar avatar, int tileIdx, CancellationToken ct) =>
         MapModule.TryGetHighestFloorItem(tileIdx, out var item)
-            ? item.Logic.OnWalkOffAsync((IRoomAvatarContext)avatar.Logic.Context, ct)
+            ? item.Logic.OnWalkOffAsync(avatar, ct)
             : Task.CompletedTask;
 
     /// <summary>
@@ -1095,7 +1095,7 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
         if (!MapModule.TryGetHighestFloorItem(tileIdx, out var item))
             return;
 
-        await item.Logic.OnWalkOnAsync((IRoomAvatarContext)avatar.Logic.Context, ct);
+        await item.Logic.OnWalkOnAsync(avatar, ct);
 
         if (avatar is not IRoomBot bot)
             return;

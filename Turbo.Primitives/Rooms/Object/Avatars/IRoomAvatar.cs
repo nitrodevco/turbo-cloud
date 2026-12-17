@@ -1,24 +1,16 @@
 using System;
 using System.Collections.Generic;
 using Turbo.Primitives.Rooms.Enums;
-using Turbo.Primitives.Rooms.Object.Logic.Avatars;
 using Turbo.Primitives.Rooms.Snapshots.Avatars;
 
 namespace Turbo.Primitives.Rooms.Object.Avatars;
 
-public interface IRoomAvatar<TSelf, out TLogic, out TContext>
-    : IRoomObject<TSelf, TLogic, TContext>,
-        IRoomAvatar
-    where TSelf : IRoomAvatar<TSelf, TLogic, TContext>
-    where TContext : IRoomAvatarContext<TSelf, TLogic, TContext>
-    where TLogic : IRoomAvatarLogic<TSelf, TLogic, TContext>
-{
-    new TLogic Logic { get; }
-}
-
+/// <summary>
+/// A user, pet or bot in a room. It has no logic of its own as a furni has: what avatars do is the
+/// room's modules' and tick systems', and a furni somebody walks on is handed the avatar itself.
+/// </summary>
 public interface IRoomAvatar : IRoomObject
 {
-    new IRoomAvatarLogic Logic { get; }
     public RoomObjectType AvatarType { get; }
     public string Name { get; }
     public string Motto { get; }

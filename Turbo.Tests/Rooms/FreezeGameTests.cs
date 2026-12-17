@@ -58,7 +58,7 @@ public sealed class FreezeGameTests
     /// <summary>A field on x 1 to 7, y 2 to 4, and an exit tile off it.</summary>
     private void Build(RoomConfig config)
     {
-        _room = new WiredRoom(12, 10, roomConfig: config, avatarContexts: true);
+        _room = new WiredRoom(12, 10, roomConfig: config);
 
         for (var x = 1; x <= 7; x++)
         {

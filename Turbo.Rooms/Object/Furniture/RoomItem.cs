@@ -6,13 +6,14 @@ using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Furniture;
+using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Primitives.Rooms.Object.Logic.Furniture;
 using Turbo.Primitives.Rooms.Snapshots.Furniture;
 
 namespace Turbo.Rooms.Object.Furniture;
 
 public abstract class RoomItem<TSelf, TLogic, TContext>
-    : RoomObject<TSelf, TLogic, TContext>,
+    : RoomObject,
         IRoomItem<TSelf, TLogic, TContext>
     where TSelf : IRoomItem<TSelf, TLogic, TContext>
     where TContext : IRoomItemContext<TSelf, TLogic, TContext>
@@ -21,6 +22,8 @@ public abstract class RoomItem<TSelf, TLogic, TContext>
     public required PlayerId OwnerId { get; set; }
     public required string OwnerName { get; set; } = string.Empty;
     public required FurnitureDefinitionSnapshot Definition { get; init; }
+
+    public TLogic Logic { get; private set; } = default!;
 
     IFurnitureLogic IRoomItem.Logic => Logic;
 
@@ -37,6 +40,8 @@ public abstract class RoomItem<TSelf, TLogic, TContext>
         IsBuildersClub ? FurnitureOwnershipType.BuildersClub
         : IsTemporary ? FurnitureOwnershipType.Temporary
         : FurnitureOwnershipType.Normal;
+
+    public void SetLogic(IRoomObjectLogic logic) => Logic = (TLogic)logic;
 
     public void SetExtraData(string? extraData)
     {

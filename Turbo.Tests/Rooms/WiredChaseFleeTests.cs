@@ -1,7 +1,6 @@
 using FluentAssertions;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Rooms.Enums.Wired;
-using Turbo.Primitives.Rooms.Object.Logic.Avatars;
 using Turbo.Rooms.Object.Avatars.Bot;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 using Turbo.Rooms.Wired;
@@ -247,7 +246,6 @@ public sealed class WiredChaseFleeTests
 
         bot.SetName("Frank");
         bot.SetPosition(x, y);
-        bot.SetLogic(_room.Harness.Fakes.Create<IRoomBotLogic>(id));
         _room.Harness.State.AvatarsByObjectId[id] = bot;
         _room.Harness.State.AvatarsByBotId[id] = id;
         _room.Harness.State.Bots.Add(bot);

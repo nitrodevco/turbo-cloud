@@ -45,11 +45,11 @@ public class FurnitureClothingChangeLogic(
     // FurnitureClothingChangeWidgetHandler: only an empty look is defaulted, "0" would be a look).
     protected override bool _emptyUntilStored => true;
 
-    public override async Task OnWalkOnAsync(IRoomAvatarContext ctx, CancellationToken ct)
+    public override async Task OnWalkOnAsync(IRoomAvatar avatar, CancellationToken ct)
     {
-        await base.OnWalkOnAsync(ctx, ct);
+        await base.OnWalkOnAsync(avatar, ct);
 
-        if (ctx.RoomObject is not IRoomPlayer player)
+        if (avatar is not IRoomPlayer player)
             return;
 
         if (AvatarModule.DressPlayerInRoom(player.PlayerId, null))

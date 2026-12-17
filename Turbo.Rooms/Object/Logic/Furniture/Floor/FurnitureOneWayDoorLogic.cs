@@ -95,12 +95,12 @@ public class FurnitureOneWayDoorLogic(IStuffDataFactory stuffDataFactory, IRoomF
         return true;
     }
 
-    public override async Task OnWalkOffAsync(IRoomAvatarContext ctx, CancellationToken ct)
+    public override async Task OnWalkOffAsync(IRoomAvatar avatar, CancellationToken ct)
     {
-        await base.OnWalkOffAsync(ctx, ct);
+        await base.OnWalkOffAsync(avatar, ct);
 
         // Off the gate onto the tile behind: shut as the step there ends, when it arrives.
-        if (_passing == ctx.ObjectId)
+        if (_passing == avatar.ObjectId)
             TimerSystem.Schedule(_ctx.ObjectId, RoomConfig.AvatarTickMs, CloseAsync);
     }
 

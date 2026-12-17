@@ -8,13 +8,12 @@ using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
-using Turbo.Primitives.Rooms.Object.Logic.Avatars;
 using Turbo.Primitives.Rooms.Snapshots.Avatars;
 
 namespace Turbo.Rooms.Object.Avatars.Bot;
 
 /// <summary>A rentable bot standing in a room; the client renders it exactly like a user.</summary>
-public sealed class RoomBotAvatar : RoomAvatar<IRoomBot, IRoomBotLogic, IRoomBotContext>, IRoomBot
+public sealed class RoomBotAvatar : RoomAvatar, IRoomBot
 {
     public override RoomObjectType AvatarType { get; } = RoomObjectType.Bot;
 

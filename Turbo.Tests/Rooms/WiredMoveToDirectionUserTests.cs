@@ -6,7 +6,6 @@ using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Wired;
-using Turbo.Primitives.Rooms.Object.Logic.Avatars;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Avatars.Bot;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
@@ -140,7 +139,6 @@ public sealed class WiredMoveToDirectionUserTests
 
         bot.SetName("Frank");
         bot.SetPosition(x, y);
-        bot.SetLogic(_room.Harness.Fakes.Create<IRoomBotLogic>(id));
         _room.Harness.State.AvatarsByObjectId[id] = bot;
         _room.Harness.State.AvatarsByBotId[id] = id;
         _room.Harness.State.Bots.Add(bot);

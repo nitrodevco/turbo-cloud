@@ -8,7 +8,6 @@ using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
-using Turbo.Primitives.Rooms.Object.Logic.Avatars;
 using Turbo.Primitives.Rooms.Snapshots.Avatars;
 using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Grains.Modules;
@@ -48,7 +47,6 @@ public sealed class PetFreeRoamTests
         var harness = _room.Harness;
 
         _owner.SetPosition(1, 1);
-        _owner.SetLogic(harness.Fakes.Create<IRoomPlayerLogic>(5));
         _room.Harness.State.AvatarsByObjectId[5] = _owner;
         _room.Harness.State.AvatarsByPlayerId[OWNER] = 5;
         _room.Map.AddAvatar(_owner, false);

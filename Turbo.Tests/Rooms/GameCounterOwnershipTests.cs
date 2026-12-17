@@ -36,7 +36,7 @@ public sealed class GameCounterOwnershipTests
 
     private static ActionContext Owner => ActionContext.CreateForSystem(1);
 
-    private readonly WiredRoom _room = new(10, 10, avatarContexts: true);
+    private readonly WiredRoom _room = new(10, 10);
     private long _avatarNow;
     private long _wiredNow = 10_000;
 

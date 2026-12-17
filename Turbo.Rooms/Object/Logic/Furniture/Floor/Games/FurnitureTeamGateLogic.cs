@@ -63,14 +63,14 @@ public class FurnitureTeamGateLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
         return base.OnAttachAsync(ct);
     }
 
-    public override async Task OnWalkOnAsync(IRoomAvatarContext ctx, CancellationToken ct)
+    public override async Task OnWalkOnAsync(IRoomAvatar avatar, CancellationToken ct)
     {
-        await base.OnWalkOnAsync(ctx, ct);
+        await base.OnWalkOnAsync(avatar, ct);
 
         if (Team == GameTeamType.None || GameSystem.IsGameRunning)
             return;
 
-        var avatarId = ctx.ObjectId;
+        var avatarId = avatar.ObjectId;
 
         if (GameSystem.GetTeam(avatarId) != GameTeamType.None)
         {

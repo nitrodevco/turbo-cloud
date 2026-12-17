@@ -68,25 +68,25 @@ public class FurniturePressurePlateLogic(
         return base.OnPickupAsync(ctx, ct);
     }
 
-    public override async Task OnWalkOnAsync(IRoomAvatarContext ctx, CancellationToken ct)
+    public override async Task OnWalkOnAsync(IRoomAvatar avatar, CancellationToken ct)
     {
-        await base.OnWalkOnAsync(ctx, ct);
+        await base.OnWalkOnAsync(avatar, ct);
         await SettleAsync();
     }
 
     // One who is on it without a step: a pet or bot put down on it, or there as the room loads,
     // and anybody once the furni between them and it is taken away.
-    public override async Task OnInvokeAsync(IRoomAvatarContext ctx, CancellationToken ct)
+    public override async Task OnInvokeAsync(IRoomAvatar avatar, CancellationToken ct)
     {
-        await base.OnInvokeAsync(ctx, ct);
+        await base.OnInvokeAsync(avatar, ct);
 
         if (!_wasHeldDown)
             await SettleAsync();
     }
 
-    public override async Task OnWalkOffAsync(IRoomAvatarContext ctx, CancellationToken ct)
+    public override async Task OnWalkOffAsync(IRoomAvatar avatar, CancellationToken ct)
     {
-        await base.OnWalkOffAsync(ctx, ct);
+        await base.OnWalkOffAsync(avatar, ct);
 
         // The tile left is told before the step is taken: who still stands on it is known once
         // the step is settled, on the next timer run.

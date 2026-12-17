@@ -9,7 +9,7 @@ public interface IRoomObject<TSelf, out TLogic, out TContext> : IRoomObject
     where TContext : IRoomObjectContext<TSelf, TLogic, TContext>
     where TLogic : IRoomObjectLogic<TSelf, TLogic, TContext>
 {
-    new TLogic Logic { get; }
+    public TLogic Logic { get; }
 }
 
 public interface IMutableRoomObject<TSelf, TLogic, TContext> : IRoomObject<TSelf, TLogic, TContext>
@@ -28,12 +28,10 @@ public interface IRoomObject
     public Altitude Z { get; }
     public Rotation Rotation { get; }
     public bool IsDirty { get; }
-    public IRoomObjectLogic Logic { get; }
 
     public void SetAction(Action<RoomObjectId>? onSnapshotChanged);
     public void MarkDirty();
     public void SetPosition(int x, int y);
     public void SetPositionZ(Altitude z);
     public void SetRotation(Rotation rot);
-    public void SetLogic(IRoomObjectLogic logic);
 }

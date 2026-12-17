@@ -4,20 +4,12 @@ using System.Text;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
-using Turbo.Primitives.Rooms.Object.Logic.Avatars;
 using Turbo.Primitives.Rooms.Snapshots.Avatars;
 
 namespace Turbo.Rooms.Object.Avatars;
 
-public abstract class RoomAvatar<TSelf, TLogic, TContext>
-    : RoomObject<TSelf, TLogic, TContext>,
-        IRoomAvatar<TSelf, TLogic, TContext>
-    where TSelf : IRoomAvatar<TSelf, TLogic, TContext>
-    where TContext : IRoomAvatarContext<TSelf, TLogic, TContext>
-    where TLogic : IRoomAvatarLogic<TSelf, TLogic, TContext>
+public abstract class RoomAvatar : RoomObject, IRoomAvatar
 {
-    IRoomAvatarLogic IRoomAvatar.Logic => Logic;
-
     public abstract RoomObjectType AvatarType { get; }
 
     public string Name { get; protected set; } = string.Empty;

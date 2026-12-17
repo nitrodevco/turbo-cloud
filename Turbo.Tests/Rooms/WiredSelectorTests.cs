@@ -9,7 +9,6 @@ using Turbo.Primitives.Rooms.Events.Avatar;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Wired;
 using Turbo.Rooms.Object.Avatars.Pet;
-using Turbo.Rooms.Object.Logic.Avatar;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Selectors;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 using Turbo.Rooms.Wired;
@@ -372,7 +371,6 @@ public sealed class WiredSelectorTests
         };
 
         pet.SetPosition(1, 1);
-        pet.SetLogic(new PetLogic(new RoomPetContext(_room.Harness.Room, pet)));
         _room.Map.AddAvatar(pet, false);
 
         (

@@ -33,7 +33,7 @@ public sealed class TeleportRelinkTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private readonly WiredRoom _room = new(10, 10, avatarContexts: true);
+    private readonly WiredRoom _room = new(10, 10);
 
     [Fact]
     public async Task The_owner_pairs_two_of_their_teleporters_with_each_other()

@@ -69,7 +69,7 @@ public sealed partial class RoomMapModule
                 else if (canLay)
                     avatar.Lay(true, floorItem.Logic.GetPostureOffset(), floorItem.Rotation);
 
-                await floorItem.Logic.OnInvokeAsync((IRoomAvatarContext)avatar.Logic.Context, ct);
+                await floorItem.Logic.OnInvokeAsync(avatar, ct);
             }
 
             if (!canSit && avatar.HasStatus(AvatarStatusType.Sit))

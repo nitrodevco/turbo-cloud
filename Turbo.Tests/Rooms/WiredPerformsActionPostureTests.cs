@@ -12,7 +12,6 @@ using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Avatars.Bot;
 using Turbo.Rooms.Object.Avatars.Pet;
 using Turbo.Rooms.Object.Avatars.Player;
-using Turbo.Rooms.Object.Logic.Avatar;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 using Turbo.Tests.Support;
 using Xunit;
@@ -35,7 +34,7 @@ public sealed class WiredPerformsActionPostureTests
     private const int BOX = 10;
     private const int CREATURE = 30;
 
-    private readonly WiredRoom _room = new(10, 10, avatarContexts: true);
+    private readonly WiredRoom _room = new(10, 10);
     private readonly RoomPlayerAvatar _user;
     private long _now = 10_000;
 
@@ -200,7 +199,6 @@ public sealed class WiredPerformsActionPostureTests
 
         bot.SetName("Robbie");
         bot.SetPosition(8, 8);
-        bot.SetLogic(new BotLogic(new RoomBotContext(_room.Harness.Room, bot)));
         _room.Harness.State.AvatarsByObjectId[CREATURE] = bot;
         _room.Harness.State.AvatarsByBotId[CREATURE] = CREATURE;
         _room.Harness.State.Bots.Add(bot);
@@ -246,7 +244,6 @@ public sealed class WiredPerformsActionPostureTests
                 HarvestedAtUtc = null,
             }
         );
-        pet.SetLogic(new PetLogic(new RoomPetContext(_room.Harness.Room, pet)));
         pet.SetPosition(8, 8);
 
         var state = _room.Harness.State;

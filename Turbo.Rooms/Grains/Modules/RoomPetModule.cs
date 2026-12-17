@@ -45,23 +45,69 @@ public sealed partial class RoomPetModule(RoomGrain roomGrain) : RoomGrainCompon
 
         foreach (var pet in pets)
         {
-            var tileIdx = MapModule.InBounds(pet.X, pet.Y) ? MapModule.ToIdx(pet.X, pet.Y) : -1;
-
-            if (tileIdx < 0 && !TryFindFreeTile(0, 0, out tileIdx))
-            {
-                Logger.LogWarning(
-                    "Pet {PetId} has no tile to stand on in room {RoomId}; leaving it unplaced",
+            if (!TryGetPet(pet.Id, out _))
+                await StandLoadedAsync(
+                    "Pet",
                     pet.Id,
-                    _roomGrain.RoomId
+                    pet.X,
+                    pet.Y,
+                    pet.Z,
+                    (tileIdx, z) =>
+                    {
+                        var (tileX, tileY) = MapModule.GetTileXY(tileIdx);
+                        var standing = pet with { X = tileX, Y = tileY, Z = z };
+
+                        return AttachPetAsync(standing, tileIdx, standing.Rotation, ct);
+                    },
+                    ct
                 );
-
-                continue;
-            }
-
-            await AttachPetAsync(pet, tileIdx, pet.Rotation, ct);
         }
 
         State.IsPetsLoaded = true;
+    }
+
+    /// <summary>
+    /// How a pet or a bot the room read from the database comes to stand in it: on the tile it was
+    /// left on, or a free one when the floor plan no longer has that tile. One that cannot be is
+    /// logged and left out, its row as it was, and the room loads without it; the next load tries
+    /// it again. Both kinds load through here, and each skips those it already has: a load cut
+    /// short (whoever was on the way in gave up) is taken up where it stopped.
+    /// </summary>
+    internal async Task StandLoadedAsync(
+        string kind,
+        int id,
+        int x,
+        int y,
+        Altitude z,
+        Func<int, Altitude, Task<bool>> attach,
+        CancellationToken ct
+    )
+    {
+        try
+        {
+            if (MapModule.InBounds(x, y))
+                await attach(MapModule.ToIdx(x, y), z);
+            else if (TryFindFreeTile(0, 0, out var tileIdx))
+                await attach(tileIdx, MapModule.GetTileHeight(tileIdx));
+            else
+                Logger.LogWarning(
+                    "{Kind} {Id} has no tile to stand on in room {RoomId}; leaving it unplaced",
+                    kind,
+                    id,
+                    _roomGrain.RoomId
+                );
+        }
+        catch (Exception ex)
+            when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            Logger.LogError(
+                ex,
+                "{Kind} {Id} failed to load and is left out of room {RoomId}",
+                kind,
+                id,
+                _roomGrain.RoomId
+            );
+        }
     }
 
     public bool TryGetPet(int petId, [NotNullWhen(true)] out IRoomPet? pet)
@@ -140,7 +186,7 @@ public sealed partial class RoomPetModule(RoomGrain roomGrain) : RoomGrainCompon
             snapshot =>
                 _roomGrain
                     ._grainFactory.GetInventoryGrain(ctx.PlayerId)
-                    .ReturnPetAsync(snapshot, placeCause.ForRefund(), ct),
+                    .ReturnPetAsync(snapshot, placeCause.ForRefund(), CancellationToken.None),
             (snapshot, tileIdx, z) =>
             {
                 var (tileX, tileY) = MapModule.GetTileXY(tileIdx);
@@ -568,6 +614,9 @@ public sealed partial class RoomPetModule(RoomGrain roomGrain) : RoomGrainCompon
     /// any of that fails. Both kinds place through here; what differs is passed in. Who may
     /// place, and the room's cap, are each kind's own rule and checked before this.
     /// </summary>
+    /// <param name="giveBack">
+    /// Puts the row back in the inventory, whoever has given up by then: it has left it already.
+    /// </param>
     /// <param name="refuseTile">
     /// Tells the player no tile was found: true when the tile they chose is taken, false when
     /// the room has no free tile at all. A bot's error table has only the first, so a bot
@@ -621,14 +670,19 @@ public sealed partial class RoomPetModule(RoomGrain roomGrain) : RoomGrainCompon
             return false;
         }
 
-        if (!await attach(snapshot, tileIdx, MapModule.GetTileHeight(tileIdx)))
-        {
-            await GiveBackAsync(snapshot);
+        var attached = false;
 
-            return false;
+        try
+        {
+            attached = await attach(snapshot, tileIdx, MapModule.GetTileHeight(tileIdx));
+        }
+        finally
+        {
+            if (!attached)
+                await GiveBackAsync(snapshot);
         }
 
-        return true;
+        return attached;
 
         async Task GiveBackAsync(TSnapshot taken)
         {

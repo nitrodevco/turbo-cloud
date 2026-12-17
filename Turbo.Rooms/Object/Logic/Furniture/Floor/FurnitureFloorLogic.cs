@@ -48,7 +48,7 @@ public class FurnitureFloorLogic(IStuffDataFactory stuffDataFactory, IRoomFloorI
         return base.OnStateChangedAsync(ct);
     }
 
-    public virtual Task OnInvokeAsync(IRoomAvatarContext ctx, CancellationToken ct) =>
+    public virtual Task OnInvokeAsync(IRoomAvatar avatar, CancellationToken ct) =>
         Task.CompletedTask;
 
     /// <summary>The acting player's avatar, or null when they are not in the room.</summary>
@@ -76,25 +76,25 @@ public class FurnitureFloorLogic(IStuffDataFactory stuffDataFactory, IRoomFloorI
             .Tiles()
             .Any(tile => AvatarModule.GetAvatarsOnTile(MapModule.ToIdx(tile.X, tile.Y)).Any());
 
-    public virtual Task OnWalkOnAsync(IRoomAvatarContext ctx, CancellationToken ct) =>
+    public virtual Task OnWalkOnAsync(IRoomAvatar avatar, CancellationToken ct) =>
         _ctx.PublishRoomEventAsync(
             new AvatarWalkOnFurniEvent
             {
                 RoomId = _ctx.RoomId,
-                CausedBy = ActionContext.CreateForObjectContext(ctx),
-                ObjectId = ctx.ObjectId,
+                CausedBy = ActionContext.CreateForAvatar(avatar, _ctx.RoomId),
+                ObjectId = avatar.ObjectId,
                 FurniId = _ctx.ObjectId,
             },
             ct
         );
 
-    public virtual Task OnWalkOffAsync(IRoomAvatarContext ctx, CancellationToken ct) =>
+    public virtual Task OnWalkOffAsync(IRoomAvatar avatar, CancellationToken ct) =>
         _ctx.PublishRoomEventAsync(
             new AvatarWalkOffFurniEvent
             {
                 RoomId = _ctx.RoomId,
-                CausedBy = ActionContext.CreateForObjectContext(ctx),
-                ObjectId = ctx.ObjectId,
+                CausedBy = ActionContext.CreateForAvatar(avatar, _ctx.RoomId),
+                ObjectId = avatar.ObjectId,
                 FurniId = _ctx.ObjectId,
             },
             ct

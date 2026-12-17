@@ -35,7 +35,7 @@ public sealed class FootballGateTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private readonly WiredRoom _room = new(8, 8, avatarContexts: true);
+    private readonly WiredRoom _room = new(8, 8);
     private readonly RoomPlayerAvatar _avatar;
     private readonly IRoomFloorItem _gate;
     private long _avatarNow;

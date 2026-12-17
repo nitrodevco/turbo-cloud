@@ -2,7 +2,6 @@ using Orleans;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms;
-using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
 
 namespace Turbo.Primitives.Action;
@@ -33,17 +32,14 @@ public readonly record struct ActionContext(
     public static ActionContext CreateForBot(RoomId roomId) =>
         new(ActionOrigin.Bot, SessionKey.Invalid, PlayerId.Invalid, roomId);
 
-    public static ActionContext CreateForObjectContext(IRoomObjectContext ctx) =>
-        ctx switch
-        {
-            IRoomPlayerContext playerCtx => CreateForPlayer(
-                playerCtx.RoomObject.PlayerId,
-                ctx.RoomId
-            ),
-            // A bot or pet acts on its own: no player is behind it, and it holds no rights.
-            IRoomBotContext or IRoomPetContext => CreateForBot(ctx.RoomId),
-            _ => throw new InvalidActionContextException(ctx.GetType()),
-        };
+    /// <summary>
+    /// What an avatar does itself, such as a step. A bot or pet acts on its own: no player is
+    /// behind it, and it holds no rights.
+    /// </summary>
+    public static ActionContext CreateForAvatar(IRoomAvatar avatar, RoomId roomId) =>
+        avatar is IRoomPlayer player
+            ? CreateForPlayer(player.PlayerId, roomId)
+            : CreateForBot(roomId);
 
     public static ActionContext Invalid =>
         new(ActionOrigin.System, SessionKey.Invalid, PlayerId.Invalid, RoomId.Invalid);

@@ -12,7 +12,6 @@ using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
-using Turbo.Primitives.Rooms.Object.Logic.Avatars;
 using Turbo.Primitives.Rooms.Snapshots;
 using Turbo.Rooms.Commands;
 using Turbo.Rooms.Grains.Modules;
@@ -242,7 +241,6 @@ public class PetAndScoreCommandsTests
                 HarvestedAtUtc = null,
             }
         );
-        pet.SetLogic(_room.Harness.Fakes.Create<IRoomPetLogic>(objectId));
         var state = _room.Harness.State;
 
         state.AvatarsByObjectId[objectId] = pet;

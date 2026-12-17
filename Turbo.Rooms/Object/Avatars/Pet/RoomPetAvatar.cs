@@ -6,7 +6,6 @@ using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
-using Turbo.Primitives.Rooms.Object.Logic.Avatars;
 using Turbo.Primitives.Rooms.Snapshots.Avatars;
 
 namespace Turbo.Rooms.Object.Avatars.Pet;
@@ -16,7 +15,7 @@ namespace Turbo.Rooms.Object.Avatars.Pet;
 /// the room mutates the live stats and rebuilds the snapshot when the pet is picked up or
 /// flushed to the database.
 /// </summary>
-public sealed class RoomPetAvatar : RoomAvatar<IRoomPet, IRoomPetLogic, IRoomPetContext>, IRoomPet
+public sealed class RoomPetAvatar : RoomAvatar, IRoomPet
 {
     public override RoomObjectType AvatarType { get; } = RoomObjectType.Pet;
 

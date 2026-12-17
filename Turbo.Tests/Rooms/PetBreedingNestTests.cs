@@ -13,7 +13,6 @@ using Turbo.Primitives.Pets.Snapshots;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
-using Turbo.Primitives.Rooms.Object.Logic.Avatars;
 using Turbo.Primitives.Rooms.Snapshots.Furniture;
 using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Grains;
@@ -53,7 +52,6 @@ public sealed class PetBreedingNestTests
         var harness = _room.Harness;
 
         _owner.SetPosition(3, 4);
-        _owner.SetLogic(harness.Fakes.Create<IRoomPlayerLogic>(5));
         _room.Harness.State.AvatarsByObjectId[5] = _owner;
         _room.Harness.State.AvatarsByPlayerId[OWNER] = 5;
         _room.Map.AddAvatar(_owner, false);

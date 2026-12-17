@@ -8,18 +8,17 @@ internal static class RegisteredLogics
 {
     /// <summary>Logics either kind of furni can run, for a test that is not about the kind.</summary>
     public static void RegisterLogics(this Fakes fakes, IReadOnlyList<string> logics) =>
-        fakes.RegisterLogics(logics, logics, []);
+        fakes.RegisterLogics(logics, logics);
 
-    /// <summary>Logics by the kind of object each is for: <paramref name="other"/> is an avatar's.</summary>
+    /// <summary>Logics by the kind of furni each is for.</summary>
     public static void RegisterLogics(
         this Fakes fakes,
         IReadOnlyList<string> floor,
-        IReadOnlyList<string> wall,
-        IReadOnlyList<string> other
+        IReadOnlyList<string> wall
     )
     {
         fakes.Handlers["get_" + nameof(IRoomObjectLogicProvider.LogicTypes)] = _ =>
-            (IReadOnlyList<string>)[.. floor.Union(wall).Union(other)];
+            (IReadOnlyList<string>)[.. floor.Union(wall)];
         fakes.Handlers[nameof(IRoomObjectLogicProvider.LogicTypesFor)] = call =>
             call.Args[0] is ProductType.Wall ? wall : floor;
     }

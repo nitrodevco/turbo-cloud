@@ -40,7 +40,7 @@ public sealed class TeleportRelinkFarPartnerTests : IDisposable
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private readonly FurnitureWorld _world = new();
-    private readonly WiredRoom _room = new(10, 10, avatarContexts: true);
+    private readonly WiredRoom _room = new(10, 10);
 
     public TeleportRelinkFarPartnerTests()
     {
@@ -316,7 +316,7 @@ public sealed class TeleportRelinkFarPartnerTests : IDisposable
     /// <summary>The far room, loaded, with the former partner standing in it, as the room is reached.</summary>
     private WiredRoom FarRoomWith(int partner)
     {
-        var far = new WiredRoom(10, 10, avatarContexts: true);
+        var far = new WiredRoom(10, 10);
 
         AddTele(far, FAR, 2, 2, partner);
 

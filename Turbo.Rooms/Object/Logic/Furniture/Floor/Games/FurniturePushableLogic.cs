@@ -201,12 +201,9 @@ public class FurniturePushableLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
     public override FurnitureUsageType GetUsagePolicy() =>
         Data.PlaysBanzai ? FurnitureUsageType.Nobody : FurnitureUsageType.Everybody;
 
-    public override async Task OnWalkOnAsync(IRoomAvatarContext ctx, CancellationToken ct)
+    public override async Task OnWalkOnAsync(IRoomAvatar avatar, CancellationToken ct)
     {
-        await base.OnWalkOnAsync(ctx, ct);
-
-        if (!AvatarModule.TryGetAvatar(ctx.ObjectId, out var avatar))
-            return;
+        await base.OnWalkOnAsync(avatar, ct);
 
         // The step onto it is starting: the avatar still stands on the tile it comes from.
         var heading = HeadingFrom(avatar.X, avatar.Y);
@@ -219,7 +216,7 @@ public class FurniturePushableLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
             if (heading == Rotation.None)
                 return;
 
-            Roll(ctx.ObjectId, heading, KickTiles);
+            Roll(avatar.ObjectId, heading, KickTiles);
 
             // The tile it was kicked from went with the kicker's step (t 1466.06, 1500.05).
             await StepBanzaiTileAsync(ct);
@@ -233,7 +230,7 @@ public class FurniturePushableLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
 
         if (avatar.GoalTileId != _ctx.GetTileIdx())
         {
-            Dribble(ctx.ObjectId, heading);
+            Dribble(avatar.ObjectId, heading);
 
             return;
         }
@@ -241,22 +238,18 @@ public class FurniturePushableLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
         // The walk ends on it. A ball at rest is kicked; one the walker has been dribbling is
         // pushed on once more, but one they pushed here with their first push stays underfoot.
         if (!IsDribbled)
-            Roll(ctx.ObjectId, heading, KickTiles);
+            Roll(avatar.ObjectId, heading, KickTiles);
         else if (_dribbles > 1)
-            Dribble(ctx.ObjectId, heading);
+            Dribble(avatar.ObjectId, heading);
         else
             _dribbles = 0;
     }
 
-    public override async Task OnWalkOffAsync(IRoomAvatarContext ctx, CancellationToken ct)
+    public override async Task OnWalkOffAsync(IRoomAvatar avatar, CancellationToken ct)
     {
-        await base.OnWalkOffAsync(ctx, ct);
+        await base.OnWalkOffAsync(avatar, ct);
 
-        if (
-            Data.PlaysBanzai
-            || IsRolling
-            || !AvatarModule.TryGetAvatar(ctx.ObjectId, out var avatar)
-        )
+        if (Data.PlaysBanzai || IsRolling)
             return;
 
         var next = avatar.NextTileId;
@@ -266,7 +259,7 @@ public class FurniturePushableLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
             return;
 
         Roll(
-            ctx.ObjectId,
+            avatar.ObjectId,
             HeadingFrom(MapModule.GetX(next), MapModule.GetY(next)),
             avatar.GoalTileId == next ? KickTiles : DRIBBLE_STEPS
         );

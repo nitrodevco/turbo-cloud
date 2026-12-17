@@ -457,9 +457,9 @@ plugin authors.
   it where the database says it is. Rooms load theirs through `IRoomNpcProvider` and write
   stats back through `IRoomPersistenceGrain.EnqueueDirty*Async`; never update those rows from
   anywhere else.
-- In a room they are avatars (`IRoomPet`, `IRoomBot`) with logic `default_pet` /
-  `default_bot`; behaviour over time lives in `RoomPetTickSystem` / `RoomBotTickSystem`,
-  actions in `RoomPetModule` / `RoomBotModule`. Pet commands arrive as chat
+- In a room they are avatars (`IRoomPet`, `IRoomBot`); behaviour over time lives in
+  `RoomPetTickSystem` / `RoomBotTickSystem`, actions in `RoomPetModule` / `RoomBotModule`. Pet
+  commands arrive as chat
   ("&lt;name&gt; &lt;word&gt;") and are matched against `PetConfig.CommandWords`, which must agree
   with the hotel's `pet.command.<id>` texts.
 - Pet-related furniture is a `[RoomObjectLogic]` like any other: `pet_food`, `pet_drink`,
@@ -523,10 +523,21 @@ plugin authors.
   the room never finished loading, and each later try stopped at the first furni the try before
   had added. A load that is cut short is taken up where it stopped. A furni left out keeps its row,
   so its id is still taken (`RoomLiveState.LeftOutItemIds`).
+- **So is an avatar**, a player walking in or a pet or bot the room loads
+  (`RoomObjectModule.AttachAvatarAsync`). Pets and bots load through
+  `RoomPetModule.StandLoadedAsync`, which logs one that fails and goes on without it, and each load
+  skips those already here. One that failed used to stop every entry, and each try added the ones
+  before it once more. What is sent about an avatar that is in already (a bot's dance) is not waited
+  on there: a send that failed counted as a load that did.
 - **Detaching is not leaving.** A furni's logic detaches when the furni is picked up, when its
   plugin reloads and when it fails to come in; only the first takes it out of the room for good. What
   is stored for a furni is deleted in `OnPickupAsync` or on `RoomItemPickupEvent`, never on detach:
   wired deleted a borrowed furni's stored values on detach, so a plugin reload lost them.
+- **Only furni have a logic.** An avatar has none: what users, pets and bots do is in the room's
+  modules and tick systems, and a furni's `OnWalkOnAsync`, `OnWalkOffAsync` and `OnInvokeAsync` are
+  handed the avatar itself (`IRoomAvatar`). `ActionContext.CreateForAvatar` says who is behind what
+  an avatar does: the player, or nobody for a pet or a bot. In a hook, `ctx` is the furni's own
+  context and not the one who walks, and code that mixes them up compiles.
 - **"Every furni that is a X" is `FurniModule.LogicsOf<X>()`**, not a walk through `Items` that
   type-tests each one's `Logic`. X is a logic class, a base class, or an interface for something
   furni can do (`IRoomGameFurni`); such an interface extends `IFurnitureLogic`, so whoever asks can

@@ -299,7 +299,7 @@ public sealed class FurnitureListTests : IDisposable
     [Fact]
     public async Task a_logic_of_the_other_kind_of_furniture_is_refused_and_nothing_changes()
     {
-        _fakes.RegisterLogics(floor: ["gate"], wall: ["dimmer"], other: ["default_avatar"]);
+        _fakes.RegisterLogics(floor: ["gate"], wall: ["dimmer"]);
         _db.Insert(Own(1, "chair", "default_floor"));
         _db.Insert(OnTheWall(Own(2, "poster", "default_wall")));
         // Only its classname names a logic the server has, and that one is floor furni's.
@@ -314,7 +314,6 @@ public sealed class FurnitureListTests : IDisposable
             var refused in new Func<Task>[]
             {
                 () => _furniture.SetLogicAsync([1, 2], "gate", STAFF, Ct),
-                () => _furniture.SetLogicAsync([1], "default_avatar", STAFF, Ct),
                 () => EditLogicAsync(2, "gate"),
                 () => EditLogicAsync(1, "dimmer"),
                 () =>

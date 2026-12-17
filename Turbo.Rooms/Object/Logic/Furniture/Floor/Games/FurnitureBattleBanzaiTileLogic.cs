@@ -129,11 +129,11 @@ public class FurnitureBattleBanzaiTileLogic(
         return true;
     }
 
-    public override async Task OnWalkOnAsync(IRoomAvatarContext ctx, CancellationToken ct)
+    public override async Task OnWalkOnAsync(IRoomAvatar avatar, CancellationToken ct)
     {
-        await base.OnWalkOnAsync(ctx, ct);
+        await base.OnWalkOnAsync(avatar, ct);
 
-        await StepAsync(ctx.ObjectId, ct);
+        await StepAsync(avatar.ObjectId, ct);
 
         await GameSystem.SendGameFurniAsync(ct);
     }

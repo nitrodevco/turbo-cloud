@@ -38,11 +38,11 @@ public class FurnitureRandomTeleportLogic(
     /// <summary>When it stops being lit; 0 when it is not.</summary>
     private long _flashUntilMs;
 
-    public override async Task OnWalkOnAsync(IRoomAvatarContext ctx, CancellationToken ct)
+    public override async Task OnWalkOnAsync(IRoomAvatar avatar, CancellationToken ct)
     {
-        await base.OnWalkOnAsync(ctx, ct);
+        await base.OnWalkOnAsync(avatar, ct);
 
-        if (ctx.RoomObject is not IRoomAvatar avatar || _landing.Remove(avatar.ObjectId))
+        if (_landing.Remove(avatar.ObjectId))
             return;
 
         _arriving.Add(avatar.ObjectId);

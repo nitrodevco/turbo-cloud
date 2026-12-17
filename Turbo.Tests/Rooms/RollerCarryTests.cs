@@ -14,7 +14,7 @@ namespace Turbo.Tests.Rooms;
 
 /// <summary>
 /// A roller moves what is on it together: the furni and the users standing on it go to the next
-/// tile on the same tick, and a user it can't take (one who doesn't roll, or can't walk there)
+/// tile on the same tick, and a user it can't take (one who is walking, or can't walk there)
 /// holds the furni on that roller where they are too.
 /// </summary>
 public sealed class RollerCarryTests
@@ -41,6 +41,8 @@ public sealed class RollerCarryTests
         _user = _room.Enter(USER, 1, 3);
         _user.SetPositionZ(Altitude.FromInt(100));
         _room.Harness.State.IsFurniLoaded = true;
+        // The crate's logic is a fake.
+        _room.Harness.Fakes.Handlers["CanRoll"] = _ => true;
     }
 
     private RoomRollerSystem Rollers => _room.Harness.Module<RoomRollerSystem>();
@@ -48,8 +50,6 @@ public sealed class RollerCarryTests
     [Fact]
     public async Task A_roller_takes_the_furni_and_the_user_on_it_to_the_next_tile()
     {
-        _room.Harness.Fakes.Handlers["CanRoll"] = _ => true;
-
         await RollAsync();
 
         _crate.X.Should().Be(2);
@@ -59,7 +59,8 @@ public sealed class RollerCarryTests
     [Fact]
     public async Task A_user_the_roller_cannot_take_keeps_the_furni_on_it_where_it_is()
     {
-        // The user's logic does not roll (a fake answers false).
+        _user.IsWalking = true;
+
         await RollAsync();
 
         _crate.X.Should().Be(1, "the roller moves its load together or not at all");

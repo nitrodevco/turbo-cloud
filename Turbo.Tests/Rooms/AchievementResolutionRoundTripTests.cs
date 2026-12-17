@@ -39,7 +39,7 @@ public sealed class AchievementResolutionRoundTripTests : IDisposable
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private readonly WiredRoom _room = new(10, 10, avatarContexts: true);
+    private readonly WiredRoom _room = new(10, 10);
     private readonly FurnitureWorld _world = new();
     private readonly PlayerResolutionGrain _resolutions;
     private readonly IRoomFloorItem _statue;

@@ -32,7 +32,7 @@ public sealed class TagGameTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private readonly WiredRoom _room = new(12, 10, avatarContexts: true);
+    private readonly WiredRoom _room = new(12, 10);
     private long _avatarNow;
 
     private RoomTagSystem Tag => _room.Harness.Module<RoomTagSystem>();

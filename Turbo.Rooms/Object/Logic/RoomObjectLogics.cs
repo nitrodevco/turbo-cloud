@@ -38,7 +38,7 @@ public static class RoomObjectLogics
     /// <summary>
     /// The context a logic class is made with (its constructor's), which says what kind of object
     /// it is for: <c>IRoomFloorItemContext</c> for floor furni, <c>IRoomWallItemContext</c> for
-    /// wall furni, an avatar's for the avatars.
+    /// wall furni.
     /// </summary>
     public static Type ContextOf(Type logic) =>
         logic

@@ -82,9 +82,9 @@ public class FurnitureBattleBanzaiPyramidLogic(
         return base.OnPickupAsync(ctx, ct);
     }
 
-    public override async Task OnWalkOffAsync(IRoomAvatarContext ctx, CancellationToken ct)
+    public override async Task OnWalkOffAsync(IRoomAvatar avatar, CancellationToken ct)
     {
-        await base.OnWalkOffAsync(ctx, ct);
+        await base.OnWalkOffAsync(avatar, ct);
 
         // The avatar is off the tile once this returns, so the timer's next pass finds it free.
         if (_overdue)

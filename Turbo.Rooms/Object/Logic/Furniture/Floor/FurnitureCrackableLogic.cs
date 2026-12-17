@@ -148,11 +148,11 @@ public class FurnitureCrackableLogic : FurnitureFloorLogic
             ScheduleTick();
     }
 
-    public override async Task OnWalkOnAsync(IRoomAvatarContext ctx, CancellationToken ct)
+    public override async Task OnWalkOnAsync(IRoomAvatar avatar, CancellationToken ct)
     {
-        await base.OnWalkOnAsync(ctx, ct);
+        await base.OnWalkOnAsync(avatar, ct);
 
-        if (_data.HitOn != CrackableHitOn.Walk || ctx.RoomObject is not IRoomPlayer player)
+        if (_data.HitOn != CrackableHitOn.Walk || avatar is not IRoomPlayer player)
             return;
 
         var hitter = ActionContext.CreateForPlayer(player.PlayerId, _ctx.RoomId);

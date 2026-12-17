@@ -41,7 +41,7 @@ public sealed class FootballTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private readonly WiredRoom _room = new(12, 10, avatarContexts: true);
+    private readonly WiredRoom _room = new(12, 10);
     private long _avatarNow;
 
     private IRoomFloorItem Ball => _room.FloorItem(BALL);

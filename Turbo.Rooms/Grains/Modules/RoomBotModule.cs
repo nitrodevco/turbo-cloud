@@ -49,20 +49,22 @@ public sealed partial class RoomBotModule(RoomGrain roomGrain) : RoomGrainCompon
 
         foreach (var bot in bots)
         {
-            var tileIdx = MapModule.InBounds(bot.X, bot.Y) ? MapModule.ToIdx(bot.X, bot.Y) : -1;
-
-            if (tileIdx < 0 && !PetModule.TryFindFreeTile(0, 0, out tileIdx))
-            {
-                Logger.LogWarning(
-                    "Bot {BotId} has no tile to stand on in room {RoomId}; leaving it unplaced",
+            if (!TryGetBot(bot.Id, out _))
+                await PetModule.StandLoadedAsync(
+                    "Bot",
                     bot.Id,
-                    _roomGrain.RoomId
+                    bot.X,
+                    bot.Y,
+                    bot.Z,
+                    (tileIdx, z) =>
+                    {
+                        var (tileX, tileY) = MapModule.GetTileXY(tileIdx);
+                        var standing = bot with { X = tileX, Y = tileY, Z = z };
+
+                        return AttachBotAsync(standing, tileIdx, standing.Rotation, ct);
+                    },
+                    ct
                 );
-
-                continue;
-            }
-
-            await AttachBotAsync(bot, tileIdx, bot.Rotation, ct);
         }
 
         State.IsBotsLoaded = true;
@@ -138,7 +140,7 @@ public sealed partial class RoomBotModule(RoomGrain roomGrain) : RoomGrainCompon
             snapshot =>
                 _roomGrain
                     ._grainFactory.GetInventoryGrain(ctx.PlayerId)
-                    .ReturnBotAsync(snapshot, placeCause.ForRefund(), ct),
+                    .ReturnBotAsync(snapshot, placeCause.ForRefund(), CancellationToken.None),
             (snapshot, tileIdx, z) =>
             {
                 var (tileX, tileY) = MapModule.GetTileXY(tileIdx);
@@ -600,9 +602,8 @@ public sealed partial class RoomBotModule(RoomGrain roomGrain) : RoomGrainCompon
         _lastPersistedTileByBotId[bot.BotId] = tileIdx;
 
         if (bot.DanceType != AvatarDanceType.None)
-            await _roomGrain.SendComposerToRoomAsync(
-                new DanceMessageComposer { ObjectId = bot.ObjectId, DanceType = bot.DanceType },
-                ct
+            _roomGrain.SendComposerToRoomAndForget(
+                new DanceMessageComposer { ObjectId = bot.ObjectId, DanceType = bot.DanceType }
             );
 
         if (bot.EffectId > 0)

@@ -9,7 +9,6 @@ using Turbo.Primitives.Pets.Snapshots;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Grains;
 using Turbo.Primitives.Rooms.Object;
-using Turbo.Primitives.Rooms.Object.Logic.Avatars;
 using Turbo.Primitives.Rooms.Snapshots.Avatars;
 using Turbo.Rooms.Object.Avatars.Bot;
 using Turbo.Rooms.Object.Avatars.Pet;
@@ -181,7 +180,6 @@ public sealed class PlayerRenamedTests : IDisposable
             }
         );
 
-        pet.SetLogic(room.Harness.Fakes.Create<IRoomPetLogic>(PET));
         room.Harness.State.Pets.Add(pet);
 
         return pet;

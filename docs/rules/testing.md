@@ -16,11 +16,9 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
   the same built by the grain's real constructor (every system, event listener and logic
   registered); use it when events or logic assignment matter. `RoomHarness.AddPlayer(id)` puts a
   fake `IRoomPlayer` in the room as object `id` whose `PlayerId` is `id`.
-- `WiredRoom(width, height, ..., avatarContexts?)`: a `LiveRoomHarness` with users, furni and wired
+- `WiredRoom(width, height, ...)`: a `LiveRoomHarness` with users, furni and wired
   boxes; `.Enter(objectId, x, y, name?, rotation?, playerId?)` stands a user in it (player
   `100 + objectId` by default), `.ContextFor(avatar or objectId)` is that user's `ActionContext`.
-  `avatarContexts: true` makes a user's context answer `RoomObject` with the real avatar (walk-ons,
-  teleports, doors).
 - `RoomWalks(wiredRoom)`: walks in that room as its tick runs them; `.WalkAsync(avatar, x, y,
   ticks?)` returns where the avatar stood after each tick, `.PassTimeAsync(time)` runs the furni's
   timers, `.AddPet(x, y)` and `.AddBot(x, y)` stand one in it. Assert the path as well as the
@@ -63,7 +61,7 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
   interface, so a grain method returning a record or class gives null. Stub it with
   `Fakes.Handlers["MethodName"] = call => ...` or `Fakes.Instances[(typeof(IMyGrain), key)] = ...`;
   `Fakes.RegisterLogics(names)` is the furni logics a faked logic provider says it has, and its
-  `(floor, wall, other)` overload says which kind of object each is for.
+  `(floor, wall)` overload says which kind of furni each is for.
   `Fakes.Log` records the calls made. What was sent, in order (`SentComposers`):
   `.Sent<T>(route?)` by any route (`SendRoute.Session`, `.Player`, `.Room`, `.Direct`, `.Any`),
   `.SentToRoom<T>()` (each room publish unwrapped), `.SentToPlayer<T>(playerId)` (presence sends,

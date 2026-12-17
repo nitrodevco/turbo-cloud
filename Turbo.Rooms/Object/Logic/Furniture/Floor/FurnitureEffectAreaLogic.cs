@@ -46,11 +46,11 @@ public class FurnitureEffectAreaLogic(IStuffDataFactory stuffDataFactory, IRoomF
     /// <summary>Whether anyone stands on it, or is stepping onto it.</summary>
     protected bool IsOccupied => AvatarsOnIt().Any();
 
-    public override async Task OnWalkOnAsync(IRoomAvatarContext ctx, CancellationToken ct)
+    public override async Task OnWalkOnAsync(IRoomAvatar avatar, CancellationToken ct)
     {
-        await base.OnWalkOnAsync(ctx, ct);
+        await base.OnWalkOnAsync(avatar, ct);
 
-        if (_effectId is not { } effectId || ctx.RoomObject is not IRoomAvatar avatar)
+        if (_effectId is not { } effectId)
             return;
 
         _leaving.Remove(avatar.ObjectId);
@@ -66,11 +66,11 @@ public class FurnitureEffectAreaLogic(IStuffDataFactory stuffDataFactory, IRoomF
         await OnOccupancyChangedAsync(occupied: true, ct);
     }
 
-    public override async Task OnWalkOffAsync(IRoomAvatarContext ctx, CancellationToken ct)
+    public override async Task OnWalkOffAsync(IRoomAvatar avatar, CancellationToken ct)
     {
-        await base.OnWalkOffAsync(ctx, ct);
+        await base.OnWalkOffAsync(avatar, ct);
 
-        if (_effectId is null || ctx.RoomObject is not IRoomAvatar avatar)
+        if (_effectId is null)
             return;
 
         if (!KeepsEffectOnLeave)

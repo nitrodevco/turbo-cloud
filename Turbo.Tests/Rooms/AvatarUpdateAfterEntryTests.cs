@@ -8,7 +8,6 @@ using Turbo.Primitives.Players.Snapshots.Permissions;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
-using Turbo.Primitives.Rooms.Object.Logic.Avatars;
 using Turbo.Primitives.Rooms.Snapshots;
 using Turbo.Primitives.Rooms.Snapshots.Avatars;
 using Turbo.Rooms.Object.Avatars.Bot;
@@ -184,7 +183,6 @@ public sealed class AvatarUpdateAfterEntryTests
 
         bot.SetName("Ada");
         bot.SetPosition(1, 1);
-        bot.SetLogic(_room.Harness.Fakes.Create<IRoomBotLogic>(BOT));
         _room.Harness.State.AvatarsByObjectId[BOT] = bot;
         _room.Harness.State.AvatarsByBotId[BOT] = BOT;
         _room.Harness.State.Bots.Add(bot);

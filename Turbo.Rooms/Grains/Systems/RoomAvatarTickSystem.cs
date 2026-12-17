@@ -301,9 +301,7 @@ public sealed class RoomAvatarTickSystem(RoomGrain roomGrain) : RoomGrainCompone
                     new AvatarStepOnFurniEvent
                     {
                         RoomId = _roomGrain.RoomId,
-                        CausedBy = ActionContext.CreateForObjectContext(
-                            (IRoomAvatarContext)avatar.Logic.Context
-                        ),
+                        CausedBy = ActionContext.CreateForAvatar(avatar, _roomGrain.RoomId),
                         ObjectId = avatar.ObjectId,
                         FurniId = across.ObjectId,
                     },

@@ -3,14 +3,12 @@ using Turbo.Primitives.Bots.Enums;
 using Turbo.Primitives.Bots.Snapshots;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums;
-using Turbo.Primitives.Rooms.Object.Logic.Avatars;
 
 namespace Turbo.Primitives.Rooms.Object.Avatars;
 
 /// <summary>A rentable bot in a room: an avatar its owner configures through bot skills.</summary>
-public interface IRoomBot : IRoomAvatar<IRoomBot, IRoomBotLogic, IRoomBotContext>, IRoomFollower
+public interface IRoomBot : IRoomAvatar, IRoomFollower
 {
-    new IRoomBotLogic Logic { get; }
     public int BotId { get; }
     public PlayerId OwnerId { get; }
     public string OwnerName { get; }

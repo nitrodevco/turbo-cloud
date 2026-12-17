@@ -287,16 +287,16 @@ internal sealed partial class PluginFurniLogic(
             await base.OnUseAsync(ctx, param, ct);
     }
 
-    public override async Task OnWalkOnAsync(IRoomAvatarContext ctx, CancellationToken ct)
+    public override async Task OnWalkOnAsync(IRoomAvatar avatar, CancellationToken ct)
     {
-        await base.OnWalkOnAsync(ctx, ct);
-        await logic.OnWalkOnAsync(this, PluginRoomViews.User(ctx.RoomObject), ct);
+        await base.OnWalkOnAsync(avatar, ct);
+        await logic.OnWalkOnAsync(this, PluginRoomViews.User(avatar), ct);
     }
 
-    public override async Task OnWalkOffAsync(IRoomAvatarContext ctx, CancellationToken ct)
+    public override async Task OnWalkOffAsync(IRoomAvatar avatar, CancellationToken ct)
     {
-        await base.OnWalkOffAsync(ctx, ct);
-        await logic.OnWalkOffAsync(this, PluginRoomViews.User(ctx.RoomObject), ct);
+        await base.OnWalkOffAsync(avatar, ct);
+        await logic.OnWalkOffAsync(this, PluginRoomViews.User(avatar), ct);
     }
 
     public override Task OnPickupAsync(ActionContext ctx, CancellationToken ct)

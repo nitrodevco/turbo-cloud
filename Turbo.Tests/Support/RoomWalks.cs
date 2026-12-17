@@ -5,7 +5,6 @@ using Turbo.Rooms.Grains.Modules;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Avatars.Bot;
 using Turbo.Rooms.Object.Avatars.Pet;
-using Turbo.Rooms.Object.Logic.Avatar;
 using Xunit;
 
 namespace Turbo.Tests.Support;
@@ -96,7 +95,6 @@ public sealed class RoomWalks(WiredRoom room)
     public IRoomPet AddPet(int x, int y)
     {
         var pet = RoomPetAvatar.FromSnapshot(50, PetAt(x, y));
-        pet.SetLogic(new PetLogic(new RoomPetContext(room.Harness.Room, pet)));
         pet.SetPosition(x, y);
 
         var state = room.Harness.State;
@@ -120,7 +118,6 @@ public sealed class RoomWalks(WiredRoom room)
             RoomId = 1,
             Skills = [],
         };
-        bot.SetLogic(new BotLogic(new RoomBotContext(room.Harness.Room, bot)));
         bot.SetPosition(x, y);
 
         var state = room.Harness.State;

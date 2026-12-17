@@ -59,15 +59,15 @@ public class FurnitureFreezeBlockLogic(
     public Task BreakAsync(FreezePowerUpType powerUp, int delayMs) =>
         SetStateAsync((int)powerUp * STATE_PER_POWER_UP + delayMs);
 
-    public override async Task OnWalkOnAsync(IRoomAvatarContext ctx, CancellationToken ct)
+    public override async Task OnWalkOnAsync(IRoomAvatar avatar, CancellationToken ct)
     {
-        await base.OnWalkOnAsync(ctx, ct);
+        await base.OnWalkOnAsync(avatar, ct);
 
         var powerUp = PowerUp;
 
         if (
             powerUp != FreezePowerUpType.None
-            && await FreezeSystem.TakePowerUpAsync(ctx.ObjectId, powerUp, _ctx.ObjectId, ct)
+            && await FreezeSystem.TakePowerUpAsync(avatar.ObjectId, powerUp, _ctx.ObjectId, ct)
         )
             await SetStateAsync(((int)powerUp + TAKEN) * STATE_PER_POWER_UP);
     }

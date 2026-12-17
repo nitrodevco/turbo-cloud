@@ -15,8 +15,7 @@ public interface IFurnitureFloorLogic<out TObject, out TLogic, out TContext>
 }
 
 public interface IFurnitureFloorLogic
-    : IFurnitureLogic<IRoomFloorItem, IFurnitureFloorLogic, IRoomFloorItemContext>,
-        IRollableObject
+    : IFurnitureLogic<IRoomFloorItem, IFurnitureFloorLogic, IRoomFloorItemContext>
 {
     new IRoomFloorItemContext Context { get; }
     public bool CanStack();
@@ -30,7 +29,7 @@ public interface IFurnitureFloorLogic
     /// disk's song id. Zero for everything else.
     /// </summary>
     public int GetObjectExtra();
-    public Task OnInvokeAsync(IRoomAvatarContext ctx, CancellationToken ct);
-    public Task OnWalkOnAsync(IRoomAvatarContext ctx, CancellationToken ct);
-    public Task OnWalkOffAsync(IRoomAvatarContext ctx, CancellationToken ct);
+    public Task OnInvokeAsync(IRoomAvatar avatar, CancellationToken ct);
+    public Task OnWalkOnAsync(IRoomAvatar avatar, CancellationToken ct);
+    public Task OnWalkOffAsync(IRoomAvatar avatar, CancellationToken ct);
 }

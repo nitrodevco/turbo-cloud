@@ -35,17 +35,17 @@ public class FurnitureTagFieldLogic : FurnitureFloorLogic
 
     public override FurnitureUsageType GetUsagePolicy() => FurnitureUsageType.Nobody;
 
-    public override async Task OnWalkOnAsync(IRoomAvatarContext ctx, CancellationToken ct)
+    public override async Task OnWalkOnAsync(IRoomAvatar avatar, CancellationToken ct)
     {
-        await base.OnWalkOnAsync(ctx, ct);
+        await base.OnWalkOnAsync(avatar, ct);
 
-        if (TagGameId > 0 && ctx.RoomObject is IRoomPlayer player)
+        if (TagGameId > 0 && avatar is IRoomPlayer player)
             await TagSystem.StepOnFieldAsync(player, TagGameId, _effects, ct);
     }
 
-    public override async Task OnWalkOffAsync(IRoomAvatarContext ctx, CancellationToken ct)
+    public override async Task OnWalkOffAsync(IRoomAvatar avatar, CancellationToken ct)
     {
-        await base.OnWalkOffAsync(ctx, ct);
+        await base.OnWalkOffAsync(avatar, ct);
 
         // A step tells the tile left before the tile landed on: who is out is known once it is
         // settled, on the next timer run.

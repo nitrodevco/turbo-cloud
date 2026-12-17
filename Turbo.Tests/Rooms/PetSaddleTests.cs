@@ -12,7 +12,6 @@ using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Events.RoomItem;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
-using Turbo.Primitives.Rooms.Object.Logic.Avatars;
 using Turbo.Primitives.Rooms.Snapshots.Avatars;
 using Turbo.Primitives.Rooms.Snapshots.Furniture;
 using Turbo.Primitives.Texts;
@@ -58,7 +57,6 @@ public sealed class PetSaddleTests
         var harness = _room.Harness;
 
         _owner.SetPosition(3, 4);
-        _owner.SetLogic(harness.Fakes.Create<IRoomPlayerLogic>(5));
         _room.Harness.State.AvatarsByObjectId[5] = _owner;
         _room.Harness.State.AvatarsByPlayerId[OWNER] = 5;
         _room.Map.AddAvatar(_owner, false);
@@ -71,7 +69,6 @@ public sealed class PetSaddleTests
 
         harness.Fakes.Handlers[nameof(IInventoryGrain.TryCheckOutPetAsync)] = _ =>
             Task.FromResult<PetSnapshot?>(_horse);
-        harness.Fakes.Handlers["CanRoll"] = _ => true;
         harness.Fakes.Handlers["TryGetDefinition"] = call =>
             call.Args[0] switch
             {

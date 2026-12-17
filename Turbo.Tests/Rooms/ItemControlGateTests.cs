@@ -6,7 +6,6 @@ using Turbo.Primitives.Pets;
 using Turbo.Primitives.Pets.Snapshots;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
-using Turbo.Primitives.Rooms.Object.Logic.Avatars;
 using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Grains.Modules;
 using Turbo.Rooms.Object.Avatars.Bot;
@@ -245,7 +244,6 @@ public sealed class ItemControlGateTests
 
         bot.SetName("Frank");
         bot.SetPosition(4, 4);
-        bot.SetLogic(_room.Harness.Fakes.Create<IRoomBotLogic>(BOT));
         _room.Harness.State.AvatarsByObjectId[BOT] = bot;
         _room.Harness.State.AvatarsByBotId[BOT] = BOT;
         _room.Harness.State.Bots.Add(bot);
@@ -292,7 +290,6 @@ public sealed class ItemControlGateTests
             }
         );
 
-        pet.SetLogic(_room.Harness.Fakes.Create<IRoomPetLogic>(PET));
         _room.Harness.State.AvatarsByObjectId[objectId] = pet;
         _room.Harness.State.AvatarsByPetId[PET] = objectId;
         _room.Harness.State.Pets.Add(pet);

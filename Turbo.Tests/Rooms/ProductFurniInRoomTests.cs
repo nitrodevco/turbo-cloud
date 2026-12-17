@@ -5,6 +5,7 @@ using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Furniture.Snapshots.StuffData;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
+using Turbo.Primitives.Rooms.Object.Furniture;
 using Turbo.Rooms.Grains.Modules;
 using Turbo.Rooms.Object.Furniture.Floor;
 using Turbo.Rooms.Object.Furniture.Wall;
@@ -71,8 +72,8 @@ public sealed class ProductFurniInRoomTests
         display.Logic.GetUsagePolicy().Should().Be(FurnitureUsageType.Nobody);
     }
 
-    private void EnsureLogic(object item) =>
-        _room.Module<RoomObjectModule>().EnsureLogic((IRoomObject)item).Should().Be(true);
+    private void EnsureLogic(IRoomItem item) =>
+        _room.Module<RoomObjectModule>().EnsureLogic(item).Should().BeTrue();
 
     private static FurnitureDefinitionSnapshot Definition(
         ProductType type,

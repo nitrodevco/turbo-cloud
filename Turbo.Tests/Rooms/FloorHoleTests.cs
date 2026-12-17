@@ -29,7 +29,7 @@ public sealed class FloorHoleTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private readonly WiredRoom _room = new(10, 10, avatarContexts: true);
+    private readonly WiredRoom _room = new(10, 10);
     private long _now;
 
     public FloorHoleTests()

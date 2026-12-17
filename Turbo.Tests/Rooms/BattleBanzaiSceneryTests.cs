@@ -33,7 +33,7 @@ public sealed class BattleBanzaiSceneryTests
 
     private static ActionContext Owner => ActionContext.CreateForSystem(1);
 
-    private readonly WiredRoom _room = new(10, 10, avatarContexts: true);
+    private readonly WiredRoom _room = new(10, 10);
 
     private RoomGameSystem Game => _room.Harness.Module<RoomGameSystem>();
 
