@@ -57,7 +57,7 @@ public class FurnitureFloorLogic(IStuffDataFactory stuffDataFactory, IRoomFloorI
 
     /// <summary>
     /// Whether the acting player's avatar stands on or next to this item. The client only offers
-    /// dice, wheel and similar actions from that distance, so the server holds the same line.
+    /// dice and similar actions from that distance, so the server holds the same line.
     /// </summary>
     protected bool IsAvatarAdjacent(ActionContext ctx)
     {

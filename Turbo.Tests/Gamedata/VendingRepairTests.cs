@@ -7,7 +7,7 @@ using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
 using Turbo.Primitives.Rooms.Enums;
-using Turbo.Primitives.Rooms.Providers;
+using Turbo.Tests.Support;
 using Xunit;
 
 namespace Turbo.Tests.Gamedata;
@@ -75,8 +75,7 @@ public sealed partial class GamedataImportTests
     [Fact]
     public async Task vending_preview_blocks_a_default_logic_when_its_class_has_registered_logic()
     {
-        _fakes.Handlers["get_" + nameof(IRoomObjectLogicProvider.LogicTypes)] = _ =>
-            LOGICS.Append("fridge").ToArray();
+        _fakes.RegisterLogics(LOGICS.Append("fridge").ToArray());
         AddVending(150, "fridge");
 
         var preview = await _furniture.PreviewVendingRepairAsync(0, Ct);

@@ -49,15 +49,25 @@ public class FurnitureRandomTeleportLogic(
         TimerSystem.Schedule(_ctx.ObjectId, 0, TickAsync);
     }
 
+    public override Task OnAttachAsync(CancellationToken ct)
+    {
+        PutOut();
+
+        return base.OnAttachAsync(ct);
+    }
+
     public override Task OnPickupAsync(ActionContext ctx, CancellationToken ct)
     {
         TimerSystem.Cancel(_ctx.ObjectId);
         _arriving.Clear();
         _landing.Clear();
         _flashUntilMs = 0;
+        PutOut();
 
         return base.OnPickupAsync(ctx, ct);
     }
+
+    private void PutOut() => EndPassingState(FLASH_STATE.ToString(), IDLE_STATE.ToString());
 
     /// <summary>
     /// Sends whoever stepped on it and puts it back to idle once its light is out; runs while

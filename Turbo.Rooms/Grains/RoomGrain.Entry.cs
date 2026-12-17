@@ -417,12 +417,13 @@ public sealed partial class RoomGrain
     /// <summary>
     /// The arriving player's status for everyone already here, after the Users that drew them:
     /// Habbo's observers get it on the next room tick (official client capture, 2026-10-13 duo
-    /// doorbell re-entry: Users then UserUpdate with direction 2 and flatctrl). The entry's own
-    /// snapshot has taken the avatar's changes, so the tick would not send it.
+    /// doorbell re-entry: Users then UserUpdate with direction 2 and flatctrl). The player has
+    /// theirs in the entry itself, so with this everyone has been told and the tick does not say
+    /// it again.
     /// </summary>
     private Task SendEntryStatusToOthersAsync(IRoomPlayer avatar, CancellationToken ct) =>
         SendComposerToRoomExceptAsync(
-            new UserUpdateMessageComposer { Avatars = [avatar.GetSnapshot()] },
+            new UserUpdateMessageComposer { Avatars = [avatar.TakeUpdate()] },
             [avatar.PlayerId],
             ct
         );

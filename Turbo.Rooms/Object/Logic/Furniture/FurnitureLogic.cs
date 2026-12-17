@@ -282,6 +282,21 @@ public abstract class FurnitureLogic<TObject, TSelf, TContext>
                 .LogAndForget(Logger, "refresh furni data in room {RoomId}", _roomGrain.RoomId);
     }
 
+    /// <summary>
+    /// Stores <paramref name="settled"/> in place of a state only a timer ends
+    /// (<paramref name="passing"/>: a dice rolling, a wheel spinning, a toy played with), telling
+    /// no one. For an item that loads, whose timer went with the room that unloaded, and for one
+    /// picked up, whose timer is cancelled: either kept the state for good.
+    /// </summary>
+    protected void EndPassingState(string passing, string settled)
+    {
+        if (StuffData.GetLegacyString() != passing)
+            return;
+
+        StuffData.SetState(settled);
+        PersistStuffData(false);
+    }
+
     public override Task OnAttachAsync(CancellationToken ct) =>
         _ctx.PublishRoomEventAsync(
             new RoomItemAttatchedEvent

@@ -92,7 +92,7 @@ public sealed partial class GamedataImportTests : IDisposable
         );
 
         _files = _fakes.Create<IGamedataFileService>();
-        _fakes.Handlers["get_" + nameof(IRoomObjectLogicProvider.LogicTypes)] = _ => LOGICS;
+        _fakes.RegisterLogics(LOGICS);
         _furniture = new GamedataFurnitureService(
             _db,
             config,
@@ -425,19 +425,17 @@ public sealed partial class GamedataImportTests : IDisposable
     [Fact]
     public async Task a_new_item_takes_the_logic_its_client_category_or_client_logic_names()
     {
-        _fakes.Handlers["get_" + nameof(IRoomObjectLogicProvider.LogicTypes)] = _ =>
-            (IReadOnlyList<string>)
-                [
-                    "default_floor",
-                    "default_wall",
-                    "gate",
-                    "vending_machine",
-                    "teleport",
-                    "roller",
-                    "exchange",
-                    "dice",
-                    "one_way_door",
-                ];
+        _fakes.RegisterLogics([
+            "default_floor",
+            "default_wall",
+            "gate",
+            "vending_machine",
+            "teleport",
+            "roller",
+            "exchange",
+            "dice",
+            "one_way_door",
+        ]);
         _db.Insert(AssetFile(1, "country_gate", 61856, states: 2, logic: "furniture_multistate"));
         _db.Insert(AssetFile(2, "fridge", 61856, states: 2, logic: "furniture_multistate"));
         _db.Insert(AssetFile(3, "doorC", 61856, states: 3, logic: "furniture_multistate"));
@@ -610,8 +608,7 @@ public sealed partial class GamedataImportTests : IDisposable
         FurnitureUsageType usage
     )
     {
-        _fakes.Handlers["get_" + nameof(IRoomObjectLogicProvider.LogicTypes)] = _ =>
-            (IReadOnlyList<string>)["default_floor", "default_wall", "vending_machine"];
+        _fakes.RegisterLogics(["default_floor", "default_wall", "vending_machine"]);
         _db.Insert(AssetFile(1, HabboFurnitureFiles.AssetName(className), 61856, 2));
         var release = Release(1, Categorised(Item(Chair(1), 40, className), "vending_machine"));
         var changeSet = await _furniture.ImportAsync(release, STAFF, Ct);
@@ -677,9 +674,7 @@ public sealed partial class GamedataImportTests : IDisposable
     [Fact]
     public async Task vending_defaults_require_a_known_floor_item_using_the_vending_logic()
     {
-        _fakes.Handlers["get_" + nameof(IRoomObjectLogicProvider.LogicTypes)] = _ =>
-            (IReadOnlyList<string>)
-                ["default_floor", "default_wall", "vending_machine", "bling_fridge"];
+        _fakes.RegisterLogics(["default_floor", "default_wall", "vending_machine", "bling_fridge"]);
         var release = Release(
             1,
             Categorised(Item(Chair(1), 40, "unknown_dispenser"), "vending_machine"),
@@ -705,8 +700,7 @@ public sealed partial class GamedataImportTests : IDisposable
     [Fact]
     public async Task later_imports_preserve_staff_vending_data_and_usage_policy()
     {
-        _fakes.Handlers["get_" + nameof(IRoomObjectLogicProvider.LogicTypes)] = _ =>
-            (IReadOnlyList<string>)["default_floor", "default_wall", "vending_machine"];
+        _fakes.RegisterLogics(["default_floor", "default_wall", "vending_machine"]);
         await _furniture.ImportAsync(
             Release(1, Categorised(Item(Chair(1), 40, "fridge"), "vending_machine")),
             STAFF,

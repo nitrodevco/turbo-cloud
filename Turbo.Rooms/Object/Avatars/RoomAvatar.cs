@@ -56,8 +56,6 @@ public abstract class RoomAvatar<TSelf, TLogic, TContext>
 
     private int _goalTries = 0;
 
-    protected RoomAvatarSnapshot? _snapshot;
-
     /// <summary>How many times one walk may find a new way round a step blocked on the way.</summary>
     private const int MAX_GOAL_REROUTES = 3;
 
@@ -183,7 +181,10 @@ public abstract class RoomAvatar<TSelf, TLogic, TContext>
 
     /// <summary>
     /// Every avatar dances the same way, so this lives here rather than once per kind. Stopping
-    /// is always allowed; only starting is refused to an avatar that is sitting or lying.
+    /// is always allowed; only starting is refused to an avatar that is sitting or lying. It
+    /// leaves the avatar clean, as everything the caller tells the room in a packet of its own
+    /// does (an effect, sleep, a look, a worn group): marked dirty, the avatar tick would say it
+    /// a second time.
     /// </summary>
     public bool SetDance(AvatarDanceType danceType = AvatarDanceType.None)
     {
@@ -198,8 +199,6 @@ public abstract class RoomAvatar<TSelf, TLogic, TContext>
 
         DanceType = danceType;
 
-        DropCachedSnapshot();
-
         return true;
     }
 
@@ -209,8 +208,6 @@ public abstract class RoomAvatar<TSelf, TLogic, TContext>
             return false;
 
         EffectId = effectId;
-
-        DropCachedSnapshot();
 
         return true;
     }
@@ -222,18 +219,8 @@ public abstract class RoomAvatar<TSelf, TLogic, TContext>
 
         WiredEffectId = effectId;
 
-        DropCachedSnapshot();
-
         return true;
     }
-
-    /// <summary>
-    /// Throws away the cached snapshot without marking the avatar dirty. A dance and an effect
-    /// each travel in their own composer, so the room has already been told; marking dirty would
-    /// put the avatar in the tick's <c>UserUpdate</c> as well and say it a second time. The
-    /// snapshot still has to be rebuilt, because it is what a player arriving later reads.
-    /// </summary>
-    private void DropCachedSnapshot() => _snapshot = null;
 
     public void Touch(long nowMs) => LastActiveAtMs = nowMs;
 
@@ -332,16 +319,12 @@ public abstract class RoomAvatar<TSelf, TLogic, TContext>
             MarkDirty();
     }
 
-    public RoomAvatarSnapshot GetSnapshot()
+    public abstract RoomAvatarSnapshot GetSnapshot();
+
+    public RoomAvatarSnapshot TakeUpdate()
     {
-        if (_dirty || _snapshot is null)
-        {
-            _snapshot = BuildSnapshot();
-            _dirty = false;
-        }
+        _dirty = false;
 
-        return _snapshot;
+        return GetSnapshot();
     }
-
-    protected abstract RoomAvatarSnapshot BuildSnapshot();
 }

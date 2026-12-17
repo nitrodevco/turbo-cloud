@@ -51,6 +51,13 @@ public class FurnitureTagPoleLogic(IStuffDataFactory stuffDataFactory, IRoomFloo
         TimerSystem.Schedule(_ctx.ObjectId, FLASH_MS, _ => SetStateAsync(IDLE_STATE));
     }
 
+    public override Task OnAttachAsync(CancellationToken ct)
+    {
+        PutOut();
+
+        return base.OnAttachAsync(ct);
+    }
+
     public override async Task OnPlaceAsync(ActionContext ctx, CancellationToken ct)
     {
         await base.OnPlaceAsync(ctx, ct);
@@ -62,13 +69,13 @@ public class FurnitureTagPoleLogic(IStuffDataFactory stuffDataFactory, IRoomFloo
     public override async Task OnPickupAsync(ActionContext ctx, CancellationToken ct)
     {
         TimerSystem.Cancel(_ctx.ObjectId);
-
-        if (GetState() != IDLE_STATE)
-            await SetStateAsync(IDLE_STATE, refresh: false);
+        PutOut();
 
         await base.OnPickupAsync(ctx, ct);
 
         if (TagGameId > 0)
             await TagSystem.ForgetPoleAsync(TagGameId, _ctx.ObjectId, ct);
     }
+
+    private void PutOut() => EndPassingState(TAGGED_STATE.ToString(), IDLE_STATE.ToString());
 }

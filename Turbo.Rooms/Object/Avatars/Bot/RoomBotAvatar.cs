@@ -140,7 +140,7 @@ public sealed class RoomBotAvatar : RoomAvatar<IRoomBot, IRoomBotLogic, IRoomBot
             DanceType = DanceType,
         };
 
-    protected override RoomRentableBotAvatarSnapshot BuildSnapshot()
+    public override RoomRentableBotAvatarSnapshot GetSnapshot()
     {
         return new()
         {

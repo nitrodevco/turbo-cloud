@@ -88,7 +88,7 @@ public sealed class RoomAvatarTickSystem(RoomGrain roomGrain) : RoomGrainCompone
             if (!avatar.IsDirty)
                 continue;
 
-            dirtySnapshots.Add(avatar.GetSnapshot());
+            dirtySnapshots.Add(avatar.TakeUpdate());
 
             if (avatar.HasStatus(AvatarStatusType.Sign))
                 avatar.RemoveStatus(AvatarStatusType.Sign);

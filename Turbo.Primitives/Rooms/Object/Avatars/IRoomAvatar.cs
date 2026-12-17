@@ -155,5 +155,17 @@ public interface IRoomAvatar : IRoomObject
     public bool HasStatus(params ReadOnlySpan<AvatarStatusType> types);
     public void RemoveStatus(params ReadOnlySpan<AvatarStatusType> types);
 
+    /// <summary>
+    /// The avatar as it is now, made anew each time: no copy is kept that a change could leave
+    /// behind. Reading it tells no one anything: an avatar that changed stays
+    /// <see cref="IRoomObject.IsDirty"/> until <see cref="TakeUpdate"/>.
+    /// </summary>
     public RoomAvatarSnapshot GetSnapshot();
+
+    /// <summary>
+    /// The avatar for a <c>UserUpdate</c> that goes to everyone in the room, who then have been
+    /// told of every change so far: the avatar tick sends it again only once it changes again.
+    /// A <c>Users</c> is no such update, as it carries no status and no head direction.
+    /// </summary>
+    public RoomAvatarSnapshot TakeUpdate();
 }

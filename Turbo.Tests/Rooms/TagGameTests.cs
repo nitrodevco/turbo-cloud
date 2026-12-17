@@ -136,6 +136,26 @@ public sealed class TagGameTests
         StateOf(pole).Should().Be("0");
     }
 
+    // The timer that puts the light out goes with the pickup, and with the room that unloads.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_lit_pole_is_out_once_picked_up_or_when_its_room_loads(bool pickedUp)
+    {
+        var pole = AddPole(POLE, 8, 8, "1");
+        await ((FurnitureTagPoleLogic)pole.Logic).FlashAsync();
+
+        StateOf(pole).Should().Be("1");
+
+        if (pickedUp)
+            await pole.Logic.OnPickupAsync(ActionContext.CreateForSystem(1), Ct);
+        else
+            await pole.Logic.OnAttachAsync(Ct);
+
+        StateOf(pole).Should().Be("0");
+        pole.ExtraData.GetJsonString().Should().NotContain("\"Data\":\"1\"");
+    }
+
     [Fact]
     public async Task A_look_from_further_than_one_tile_tags_nobody()
     {

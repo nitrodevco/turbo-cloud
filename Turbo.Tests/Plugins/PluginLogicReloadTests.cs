@@ -27,7 +27,7 @@ public sealed class PluginLogicReloadTests
     {
         var room = new WiredRoom();
         var provider = room.Harness.LogicProvider;
-        var first = provider.RegisterLogic(LOGIC, room.Harness.Services, Make<OldLoadLogic>);
+        var first = Register<OldLoadLogic>(room);
         var item = room.AddFloorItem(1, 2, 2, LOGIC, createLogic: (_, ctx) =>
             provider.CreateLogicInstance(LOGIC, ctx)
         );
@@ -40,7 +40,7 @@ public sealed class PluginLogicReloadTests
 
         // The plugin reloads: its old load's registration goes, the new load's comes.
         first.Dispose();
-        using (provider.RegisterLogic(LOGIC, room.Harness.Services, Make<NewLoadLogic>))
+        using (Register<NewLoadLogic>(room))
         {
             await TickAsync(room);
 
@@ -55,7 +55,7 @@ public sealed class PluginLogicReloadTests
         item.Logic.GetType().Should().Be<FurnitureFloorLogic>();
 
         // Loaded again: its logic comes back.
-        using (provider.RegisterLogic(LOGIC, room.Harness.Services, Make<NewLoadLogic>))
+        using (Register<NewLoadLogic>(room))
         {
             await TickAsync(room);
 
@@ -66,6 +66,15 @@ public sealed class PluginLogicReloadTests
     /// <summary>What the room's tick starts with.</summary>
     private static Task TickAsync(WiredRoom room) =>
         room.Harness.Room.ObjectModule.RebindStaleLogicsAsync(Ct);
+
+    private static IDisposable Register<T>(WiredRoom room)
+        where T : IRoomObjectLogic =>
+        room.Harness.LogicProvider.RegisterLogic(
+            LOGIC,
+            room.Harness.Services,
+            typeof(IRoomFloorItemContext),
+            Make<T>
+        );
 
     private static IRoomObjectLogic Make<T>(IServiceProvider sp, IRoomObjectContext ctx)
         where T : IRoomObjectLogic =>

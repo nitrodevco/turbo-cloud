@@ -46,7 +46,6 @@ public class FurniturePetToyLogic(IStuffDataFactory stuffDataFactory, IRoomFloor
 
     public override Task OnAttachAsync(CancellationToken ct)
     {
-        // The timer that rests it went with the room that unloaded mid-play.
         Rest();
 
         return base.OnAttachAsync(ct);
@@ -60,15 +59,7 @@ public class FurniturePetToyLogic(IStuffDataFactory stuffDataFactory, IRoomFloor
         return base.OnPickupAsync(ctx, ct);
     }
 
-    /// <summary>Stores the toy as not played with, telling no one: it is loading or leaving.</summary>
-    private void Rest()
-    {
-        if (StuffData.GetLegacyString() != PLAYED_WITH)
-            return;
-
-        StuffData.SetState(string.Empty);
-        PersistStuffData(false);
-    }
+    private void Rest() => EndPassingState(PLAYED_WITH, string.Empty);
 
     private static AvatarStatusType PlayPosture(PetConfig config, int petType)
     {

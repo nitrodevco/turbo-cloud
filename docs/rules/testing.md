@@ -62,6 +62,8 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
 - `Fakes`: an unconfigured call returns a completed task, `default`, or another fake for an
   interface, so a grain method returning a record or class gives null. Stub it with
   `Fakes.Handlers["MethodName"] = call => ...` or `Fakes.Instances[(typeof(IMyGrain), key)] = ...`;
+  `Fakes.RegisterLogics(names)` is the furni logics a faked logic provider says it has, and its
+  `(floor, wall, other)` overload says which kind of object each is for.
   `Fakes.Log` records the calls made. What was sent, in order (`SentComposers`):
   `.Sent<T>(route?)` by any route (`SendRoute.Session`, `.Player`, `.Room`, `.Direct`, `.Any`),
   `.SentToRoom<T>()` (each room publish unwrapped), `.SentToPlayer<T>(playerId)` (presence sends,

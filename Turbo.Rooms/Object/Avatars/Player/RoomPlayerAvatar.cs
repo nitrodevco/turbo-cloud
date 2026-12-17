@@ -143,7 +143,7 @@ public sealed class RoomPlayerAvatar
     public void SetCustomFilterWords(IEnumerable<string> words) =>
         CustomFilterWords = words.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
-    protected override RoomPlayerAvatarSnapshot BuildSnapshot()
+    public override RoomPlayerAvatarSnapshot GetSnapshot()
     {
         return new()
         {

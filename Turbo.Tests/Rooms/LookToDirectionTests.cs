@@ -44,7 +44,7 @@ public class LookToDirectionTests
         if (posture == "bed")
             avatar.Lay(true, rot: Rotation.East);
         var offset = TargetOffsets[(int)target];
-        avatar.GetSnapshot();
+        avatar.TakeUpdate();
 
         Assert.True(
             await room.Harness.Room.LookToAsync(

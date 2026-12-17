@@ -59,12 +59,24 @@ public class FurnitureDiceLogic(IStuffDataFactory stuffDataFactory, IRoomFloorIt
         }
     }
 
+    public override Task OnAttachAsync(CancellationToken ct)
+    {
+        EndRoll();
+
+        return base.OnAttachAsync(ct);
+    }
+
     public override Task OnPickupAsync(ActionContext ctx, CancellationToken ct)
     {
         TimerSystem.Cancel(_ctx.ObjectId);
+        EndRoll();
 
         return base.OnPickupAsync(ctx, ct);
     }
+
+    /// <summary>Closes a dice still rolling, which would refuse every throw: it never landed.</summary>
+    private void EndRoll() =>
+        EndPassingState(DiceStates.ROLLING.ToString(), DiceStates.OFF.ToString());
 
     private Task LandAsync(CancellationToken ct) =>
         SetStateAsync(Random.Shared.Next(DiceStates.MIN_VALUE, DiceStates.MAX_VALUE + 1));

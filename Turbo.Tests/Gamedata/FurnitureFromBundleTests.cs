@@ -87,7 +87,7 @@ public sealed class FurnitureFromBundleTests : IDisposable
         );
 
         _folder = new AssetFolder(_db);
-        _fakes.Handlers["get_" + nameof(IRoomObjectLogicProvider.LogicTypes)] = _ => LOGICS;
+        _fakes.RegisterLogics(LOGICS);
         _furniture = new GamedataFurnitureService(
             _db,
             config,

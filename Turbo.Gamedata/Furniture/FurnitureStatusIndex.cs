@@ -121,7 +121,10 @@ internal sealed class FurnitureStatusIndex(
         var files = await furnitureFiles.LoadAsync(ct).ConfigureAwait(false);
         var habboRevisions = AssetRevisions(latest);
         var hasPosters = bundles.Values.Any(x => x.HasFile && FurnitureAssetNames.IsPoster(x.Name));
-        var registered = logics.LogicTypes.ToHashSet(StringComparer.Ordinal);
+        var registeredByType = definitions
+            .Select(x => x.ProductType)
+            .Distinct()
+            .ToDictionary(x => x, x => logics.LogicTypesFor(x).ToHashSet(StringComparer.Ordinal));
         var clientLogics = ClientLogics(files);
 
         return
@@ -151,6 +154,7 @@ internal sealed class FurnitureStatusIndex(
                     var bundle = bundles.GetValueOrDefault(asset) is { HasFile: true } kept
                         ? kept
                         : null;
+                    var registered = registeredByType[definition.ProductType];
                     var matching = MatchingLogic(
                         definition,
                         clientLogics.GetValueOrDefault(

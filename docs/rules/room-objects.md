@@ -21,7 +21,15 @@ plugin authors.
 
 - Behaviour lives in a `[RoomObjectLogic("<type>")]` class under `Turbo.Rooms/Object/Logic/`; the
   type name must equal the `furniture_definitions.logic` value, or the provider falls back to
-  `default_floor` and logs a warning. Never special-case a furniture type in a handler or module.
+  plain furniture of the item's kind (`default_floor`, `default_wall`) and logs a warning. Never
+  special-case a furniture type in a handler or module.
+- **A logic is for one kind of object, the one whose context its constructor takes**
+  (`IRoomFloorItemContext`, `IRoomWallItemContext`), and a furni of the other kind that names it
+  is plain furniture. Look up which kind Habbo's furni is before choosing the folder, and ask
+  `IRoomObjectLogicProvider.LogicTypesFor(ProductType)`, never `LogicTypes`, when picking a logic
+  for a definition. The fallback was `default_floor` for a wall item too, which threw and stopped
+  its room's whole furni load; the one furni that met it was the wheel of fortune, a wall furni
+  whose logic had been written for the floor.
 - A stock furni whose logic has another name than its classname (the pet products, the wired
   chests and contracts, the badge displays, the Ancient boxes) is named in
   `StockFurnitureLogics` (Turbo.Database), by the `LIKE` patterns of the migration that mapped
@@ -109,7 +117,8 @@ plugin authors.
   `OnWalkOffAsync` still runs: the ball read -1 as the room's corner and was kicked from it.
 - **A state a room timer puts back is put back on pickup and on attach too.** The timer goes
   with the pickup, and with the room when it unloads; the pet toy stayed stored as "played
-  with". Furni whose state means nothing outside a live room are `RoomActive` instead.
+  with", and a dice as rolling, which refused every throw. `EndPassingState(passing, settled)`
+  does it in both. Furni whose state means nothing outside a live room are `RoomActive` instead.
 
 ## Furni that gives, rents or plays something
 - `clothing_change` (a booth that dresses whoever walks in), `rentable_space` and `youtube` (a
@@ -522,6 +531,15 @@ plugin authors.
   came of it.** Build 116's drag to turn shows the avatar turned before it sends `TurnTo`; a
   refusal that changed nothing and sent nothing left the drawing turned for good, so
   `TurnToAsync` marks the avatar dirty on every outcome but a walk, which sends its own updates.
+- **Reading an avatar is not telling the room of it.** `IRoomAvatar.GetSnapshot()` changes
+  nothing; `TakeUpdate()` is for a `UserUpdate` that goes to everyone in the room, and only it
+  clears `IsDirty`, which is what the avatar tick sends by. A `Users` is no such update: it has
+  no status and no head direction, so the tick still follows it with one. The snapshot's getter
+  used to clear the flag, so an entry between two ticks took everybody's changes with it, and
+  someone who sat down just then stood for everyone already there; so did a sitting bot that was
+  renamed. An avatar keeps no copy of its snapshot either: it did, and what the room hears in a
+  packet of its own (sleep, a look, a name, a worn group) marks nothing dirty, so whoever walked
+  in was shown a sleeper awake and the look of before.
 - **A sit on a seat passes `canStandUp: false`.** The sit status's last token is the client's
   `canStandUp` (`sit 0.55 1` on the floor, `sit 0.55 0` on a seat): it shows the own avatar
   menu's Stand button and lets build 116 drag a floor sitter round. Turbo wrote the height

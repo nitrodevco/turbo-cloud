@@ -1,21 +1,36 @@
 using System;
 using System.Collections.Generic;
+using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Rooms.Object;
+using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
 
 namespace Turbo.Primitives.Rooms.Providers;
 
 public interface IRoomObjectLogicProvider
 {
+    /// <summary>
+    /// Registers a logic type until the result is disposed. <paramref name="contextType"/> is the
+    /// context the logic is made with, and so the kind of object it is for: floor furni's
+    /// (<see cref="IRoomFloorItemContext"/>), wall furni's, a player's. A furni of the other kind
+    /// whose definition names the type runs plain furniture's logic instead.
+    /// </summary>
     public IDisposable RegisterLogic(
         string logicType,
         IServiceProvider sp,
+        Type contextType,
         Func<IServiceProvider, IRoomObjectContext, IRoomObjectLogic> factory
     );
     public IRoomObjectLogic CreateLogicInstance(string logicType, IRoomObjectContext ctx);
 
     /// <summary>Every logic type registered now, plugins' included, by name.</summary>
     public IReadOnlyList<string> LogicTypes { get; }
+
+    /// <summary>
+    /// Of <see cref="LogicTypes"/>, those a furni of the kind can run: wall furni cannot run
+    /// floor furni's logic, nor the reverse.
+    /// </summary>
+    public IReadOnlyList<string> LogicTypesFor(ProductType type);
 
     /// <summary>
     /// Moves on whenever a logic type is registered or taken away (a plugin loading, reloading or

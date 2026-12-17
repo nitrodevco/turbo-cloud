@@ -10,6 +10,7 @@ using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Grains;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Logic.Avatars;
+using Turbo.Primitives.Rooms.Snapshots.Avatars;
 using Turbo.Rooms.Object.Avatars.Bot;
 using Turbo.Rooms.Object.Avatars.Pet;
 using Turbo.Rooms.Object.Furniture.Floor;
@@ -51,6 +52,10 @@ public sealed class PlayerRenamedTests : IDisposable
         var pet = AddPet(room, OWNER);
         var bot = AddBot(room, OWNER);
 
+        // Someone entered before: what the next one is shown is read afresh.
+        pet.GetSnapshot();
+        bot.GetSnapshot();
+
         await room.Harness.Room.OnPlayerRenamedAsync(OWNER, "Hutchy", Ct);
 
         mine.OwnerName.Should().Be("Hutchy");
@@ -59,6 +64,16 @@ public sealed class PlayerRenamedTests : IDisposable
         room.Harness.State.OwnerNamesById[OTHER].Should().Be("other");
         pet.OwnerName.Should().Be("Hutchy");
         bot.OwnerName.Should().Be("Hutchy");
+        pet.GetSnapshot()
+            .Should()
+            .BeOfType<RoomPetAvatarSnapshot>()
+            .Which.OwnerName.Should()
+            .Be("Hutchy");
+        bot.GetSnapshot()
+            .Should()
+            .BeOfType<RoomRentableBotAvatarSnapshot>()
+            .Which.OwnerName.Should()
+            .Be("Hutchy");
         room.Harness.State.RoomSnapshot.OwnerName.Should().Be("Hutchy");
         room.Harness.Fakes.SentToRoom<RoomInfoUpdatedMessageComposer>().Should().ContainSingle();
         room.Harness.Fakes.Log.Of(nameof(IRoomDirectoryGrain.UpsertActiveRoomAsync))

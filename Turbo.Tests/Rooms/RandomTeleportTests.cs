@@ -68,6 +68,36 @@ public sealed class RandomTeleportTests
         (avatar.X, avatar.Y).Should().Be((4, 3));
     }
 
+    // The timer that puts the light out goes with the pickup, and with the room that unloads:
+    // a teleporter lit then stayed lit until it was next used.
+    [Fact]
+    public async Task A_lit_teleporter_is_out_once_picked_up()
+    {
+        var avatar = _room.Enter(OWNER_AVATAR, 1, 3);
+        var a = AddTele(TELE_A, 2, 3);
+        AddTele(TELE_B, 7, 7);
+        await WalkToAsync(avatar, 4, 3);
+
+        a.ExtraData.GetJsonString().Should().Contain("\"Data\":\"1\"", "it is lit");
+
+        await a.Logic.OnPickupAsync(_room.ContextFor(avatar), Ct);
+
+        a.Logic.GetState().Should().Be(0);
+        a.ExtraData.GetJsonString().Should().NotContain("\"Data\":\"1\"");
+    }
+
+    [Fact]
+    public async Task A_teleporter_stored_lit_is_out_when_its_room_loads()
+    {
+        var tele = AddTele(TELE_A, 2, 3);
+        await tele.Logic.SetStateAsync(1);
+
+        await tele.Logic.OnAttachAsync(Ct);
+
+        tele.Logic.GetState().Should().Be(0);
+        tele.ExtraData.GetJsonString().Should().NotContain("\"Data\":\"1\"");
+    }
+
     private IRoomFloorItem AddTele(int objectId, int x, int y) =>
         AddFurni(
             objectId,

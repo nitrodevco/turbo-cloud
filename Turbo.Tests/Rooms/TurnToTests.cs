@@ -59,7 +59,7 @@ public sealed class TurnToTests
         if (posture is "bed" or "floor-lay")
             avatar.Lay(true, rot: Rotation.East);
         avatar.HeadRevertAtMs = 1;
-        avatar.GetSnapshot();
+        avatar.TakeUpdate();
 
         var turned = await TurnAsync(
             room,

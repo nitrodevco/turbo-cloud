@@ -375,6 +375,7 @@ internal sealed class GamedataFurnitureService(
             if (!FurnitureField.Same(normalized, FurnitureFields.ByKey[key].Read(definition)))
                 incoming[key] = normalized;
 
+        CheckLogicKind(incoming, definition.ProductType);
         await CheckIdentityAsync(dbCtx, definition, incoming, ct).ConfigureAwait(false);
 
         if (incoming.Count > 0)
@@ -452,6 +453,23 @@ internal sealed class GamedataFurnitureService(
         return values;
     }
 
+    /// <summary>
+    /// Refuses a logic the server has for another kind of object, as a floor furni's on a wall
+    /// item. One it has for nothing is kept: a plugin that is not loaded may bring it.
+    /// </summary>
+    private void CheckLogicKind(IReadOnlyDictionary<string, JsonNode?> values, ProductType type)
+    {
+        if (
+            values.GetValueOrDefault(FurnitureRecords.LOGIC_KEY)?.GetValue<string>() is { } logic
+            && logics.LogicTypes.Contains(logic, StringComparer.Ordinal)
+            && !logics.LogicTypesFor(type).Contains(logic, StringComparer.Ordinal)
+        )
+            throw new ArgumentException(
+                $"{logic} is not a logic a {(type == ProductType.Wall ? "wall" : "floor")} item can run.",
+                FurnitureRecords.LOGIC_KEY
+            );
+    }
+
     public async Task<FurnitureDraft?> DraftFromBundleAsync(string bundle, CancellationToken ct)
     {
         if (!bundles.IsValidName(bundle))
@@ -481,7 +499,7 @@ internal sealed class GamedataFurnitureService(
             type,
             bundle,
             info,
-            logics.LogicTypes.ToHashSet(StringComparer.Ordinal)
+            logics.LogicTypesFor(type).ToHashSet(StringComparer.Ordinal)
         );
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
@@ -532,6 +550,8 @@ internal sealed class GamedataFurnitureService(
 
         var values = Checked(fields, type);
 
+        CheckLogicKind(values, type);
+
         if (
             !values.Remove(FurnitureRecords.CLASS_NAME_KEY, out var name)
             || name?.GetValue<string>() is not { Length: > 0 } className
@@ -553,7 +573,7 @@ internal sealed class GamedataFurnitureService(
         values.Remove(FurnitureRecords.SPRITE_ID_KEY, out var givenId);
         values.Remove(FurnitureRecords.LOGIC_KEY, out var givenLogic);
 
-        var registered = logics.LogicTypes.ToHashSet(StringComparer.Ordinal);
+        var registered = logics.LogicTypesFor(type).ToHashSet(StringComparer.Ordinal);
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
@@ -825,7 +845,7 @@ internal sealed class GamedataFurnitureService(
             .ThenBy(x => x.Id)
             .ToListAsync(ct)
             .ConfigureAwait(false);
-        var registered = logics.LogicTypes.ToHashSet(StringComparer.Ordinal);
+        var registered = logics.LogicTypesFor(ProductType.Floor).ToHashSet(StringComparer.Ordinal);
         var items = candidates
             .Select(x => FurnitureVendingRepairPlanner.Plan(x, registered))
             .OfType<VendingRepairItemSnapshot>()
@@ -877,7 +897,7 @@ internal sealed class GamedataFurnitureService(
             .OrderBy(x => x.Id)
             .ToDictionaryAsync(x => x.Id, ct)
             .ConfigureAwait(false);
-        var registered = logics.LogicTypes.ToHashSet(StringComparer.Ordinal);
+        var registered = logics.LogicTypesFor(ProductType.Floor).ToHashSet(StringComparer.Ordinal);
         var plans = new List<(FurnitureDefinitionEntity Definition, JsonObject After)>();
         foreach (var item in items.OrderBy(x => x.Id))
         {
@@ -957,10 +977,20 @@ internal sealed class GamedataFurnitureService(
             throw new ArgumentException($"{logic} is not a logic the server has.", nameof(logic));
 
         var chosen = ids?.ToHashSet();
-        var wanted = (await statuses.GetAsync(ct).ConfigureAwait(false))
+        var items = (await statuses.GetAsync(ct).ConfigureAwait(false))
             .Where(x =>
                 chosen is null ? x.Tags.Contains(FurnitureTag.LogicMismatch) : chosen.Contains(x.Id)
             )
+            .ToList();
+
+        // One that can't run it refuses the lot, as any bad value does, so nothing half-changes.
+        foreach (var type in items.Select(x => x.ProductType).Distinct())
+            CheckLogicKind(
+                new Dictionary<string, JsonNode?> { [FurnitureRecords.LOGIC_KEY] = logic },
+                type
+            );
+
+        var wanted = items
             .Select(x => (x.Id, Logic: logic ?? x.MatchingLogic))
             .Where(x => x.Logic is not null && x.Logic.Length > 0)
             .ToDictionary(x => x.Id, x => x.Logic!);
@@ -1206,13 +1236,14 @@ internal sealed class GamedataFurnitureService(
             .GroupBy(x => (x.ProductType, x.Name))
             .ToDictionary(g => g.Key, g => g.MinBy(x => x.Id)!);
         var plan = new ImportPlan(allDefinitions);
-        var registered = logics.LogicTypes.ToHashSet(StringComparer.Ordinal);
         var data = JsonNode.Parse(GamedataBytes.Decompress(release.FurnitureData));
 
         foreach (var (list, type) in ImportPlan.LISTS)
         {
             if (data?[list]?["furnitype"] is not JsonArray items)
                 continue;
+
+            var registered = logics.LogicTypesFor(type).ToHashSet(StringComparer.Ordinal);
 
             foreach (var node in items)
             {

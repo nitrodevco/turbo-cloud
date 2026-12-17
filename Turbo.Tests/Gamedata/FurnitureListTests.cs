@@ -76,8 +76,7 @@ public sealed class FurnitureListTests : IDisposable
             NullLogger<HabboFurnitureFiles>.Instance
         );
 
-        _fakes.Handlers["get_" + nameof(IRoomObjectLogicProvider.LogicTypes)] = _ =>
-            (IReadOnlyList<string>)[];
+        _fakes.RegisterLogics([]);
         _furniture = new GamedataFurnitureService(
             _db,
             config,
@@ -236,8 +235,7 @@ public sealed class FurnitureListTests : IDisposable
     [Fact]
     public async Task a_definition_running_the_default_where_the_server_has_its_logic_is_flagged_and_fixed()
     {
-        _fakes.Handlers["get_" + nameof(IRoomObjectLogicProvider.LogicTypes)] = _ =>
-            (IReadOnlyList<string>)["gate", "guild_customized", "guild_forum"];
+        _fakes.RegisterLogics(["gate", "guild_customized", "guild_forum"]);
         _db.Insert(Own(1, "guild_forum", "default_floor"));
         _db.Insert(Own(2, "gld_carpet", "default_floor"));
         _db.Insert(Own(3, "gld_gate", "gate"));
@@ -297,14 +295,83 @@ public sealed class FurnitureListTests : IDisposable
             .ThrowAsync<ArgumentException>();
     }
 
+    // A wall item given a floor furni's logic stopped the room it hung in from loading.
+    [Fact]
+    public async Task a_logic_of_the_other_kind_of_furniture_is_refused_and_nothing_changes()
+    {
+        _fakes.RegisterLogics(floor: ["gate"], wall: ["dimmer"], other: ["default_avatar"]);
+        _db.Insert(Own(1, "chair", "default_floor"));
+        _db.Insert(OnTheWall(Own(2, "poster", "default_wall")));
+        // Only its classname names a logic the server has, and that one is floor furni's.
+        _db.Insert(OnTheWall(Own(3, "gate", "default_wall")));
+
+        (await _furniture.ListAsync(null, null, null, 0, Ct))
+            .Items.Single(x => x.ClassName == "gate")
+            .MatchingLogic.Should()
+            .BeNull();
+
+        foreach (
+            var refused in new Func<Task>[]
+            {
+                () => _furniture.SetLogicAsync([1, 2], "gate", STAFF, Ct),
+                () => _furniture.SetLogicAsync([1], "default_avatar", STAFF, Ct),
+                () => EditLogicAsync(2, "gate"),
+                () => EditLogicAsync(1, "dimmer"),
+                () =>
+                    _furniture.CreateDefinitionsAsync(
+                        ProductType.Wall,
+                        new JsonObject { ["classname"] = "poster_two", ["logic"] = "gate" },
+                        [],
+                        STAFF,
+                        Ct
+                    ),
+            }
+        )
+            (await refused.Should().ThrowAsync<ArgumentException>())
+                .Which.Message.Should()
+                .Contain("item can run");
+
+        (await LogicsAsync())
+            .Should()
+            .Equal(
+                new Dictionary<string, string>
+                {
+                    ["chair"] = "default_floor",
+                    ["poster"] = "default_wall",
+                    ["gate"] = "default_wall",
+                }
+            );
+
+        // Its own kind's is taken, and so is one no one has yet: a plugin's that is not loaded.
+        await EditLogicAsync(2, "dimmer");
+        await EditLogicAsync(1, "a_plugins_logic");
+
+        (await LogicsAsync())["poster"].Should().Be("dimmer");
+        (await LogicsAsync())["chair"].Should().Be("a_plugins_logic");
+    }
+
+    private Task EditLogicAsync(int id, string logic) =>
+        _furniture.UpdateDefinitionAsync(id, new JsonObject { ["logic"] = logic }, STAFF, Ct);
+
+    private static FurnitureDefinitionEntity OnTheWall(FurnitureDefinitionEntity definition)
+    {
+        definition.ProductType = ProductType.Wall;
+
+        return definition;
+    }
+
     // The fridges, gates and teleports of a hotel installed before the import read the client
     // category (2026-10-29) run the default: the list flags them, and one call fixes them.
     [Fact]
     public async Task a_definition_whose_client_category_or_client_logic_the_server_has_a_logic_for_is_flagged()
     {
-        _fakes.Handlers["get_" + nameof(IRoomObjectLogicProvider.LogicTypes)] = _ =>
-            (IReadOnlyList<string>)
-                ["gate", "vending_machine", "exchange", "one_way_door", "guild_customized"];
+        _fakes.RegisterLogics([
+            "gate",
+            "vending_machine",
+            "exchange",
+            "one_way_door",
+            "guild_customized",
+        ]);
         _db.Insert(Categorised(Own(1, "country_gate", "default_floor"), "gate"));
         _db.Insert(Categorised(Own(2, "fridge*2", "default_floor"), "vending_machine"));
         _db.Insert(Categorised(Own(3, "CF_50_goldbar", "default_floor"), "credit"));

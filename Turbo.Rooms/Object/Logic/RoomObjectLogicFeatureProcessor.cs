@@ -38,8 +38,12 @@ internal class RoomObjectLogicFeatureProcessor(IRoomObjectLogicProvider roomObje
             sp.Contributes(PluginContributionKinds.FURNI_LOGIC, key, concrete.Name);
 
             batch.Add(
-                _roomObjectLogicFactory.RegisterLogic(key, sp, (sp, ctx) =>
-                    (IRoomObjectLogic)ActivatorUtilities.CreateInstance(sp, concrete, ctx)
+                _roomObjectLogicFactory.RegisterLogic(
+                    key,
+                    sp,
+                    RoomObjectLogics.ContextOf(concrete),
+                    (sp, ctx) =>
+                        (IRoomObjectLogic)ActivatorUtilities.CreateInstance(sp, concrete, ctx)
                 )
             );
         }

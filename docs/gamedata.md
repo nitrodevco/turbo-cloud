@@ -104,6 +104,8 @@ change sets that roll back like any other. A classname another definition of the
 sprite id another has with the same special type, are refused; extra data must be a JSON object.
 The logic offered is every one the server has registered (`GET /api/admin/gamedata/furniture/logics`),
 plugins' included; a name none registered is kept, and the furniture behaves as plain furniture.
+One registered for the other kind of furniture (a floor furni's on a wall item) is refused, here and
+when a logic is given to many at once, where one that can't run it refuses them all.
 Whether it is floor or wall furniture is not edited: that changes which fields it has.
 
 ## How it works

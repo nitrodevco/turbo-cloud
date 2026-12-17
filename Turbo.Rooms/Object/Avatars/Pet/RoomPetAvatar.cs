@@ -230,7 +230,7 @@ public sealed class RoomPetAvatar : RoomAvatar<IRoomPet, IRoomPetLogic, IRoomPet
             HasBred = HasBred,
         };
 
-    protected override RoomPetAvatarSnapshot BuildSnapshot()
+    public override RoomPetAvatarSnapshot GetSnapshot()
     {
         return new()
         {

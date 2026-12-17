@@ -53,10 +53,13 @@ internal static class ImportStartup
         var wired = Config<WiredConfig>(services);
         var players = Config<PlayerConfig>(services);
         var gifts = Config<CatalogConfig>(services).GiftWrapping;
-        var keys = RoomObjectLogics
+        var logics = RoomObjectLogics
             .In(typeof(RoomModule).Assembly)
-            .Select(x => x.Key)
-            .ToHashSet(StringComparer.Ordinal);
+            .ToDictionary(
+                x => x.Key,
+                x => RoomObjectLogics.ContextOf(x.Type),
+                StringComparer.Ordinal
+            );
 
         return new()
         {
@@ -88,12 +91,14 @@ internal static class ImportStartup
                 GiftBoxTypes = gifts.BoxTypes.ToHashSet(),
                 GiftRibbonTypes = gifts.RibbonTypes.ToHashSet(),
             },
-            LogicKeys = keys,
+            LogicKeys = logics.Keys.ToHashSet(StringComparer.Ordinal),
             LogicOf = definition =>
                 RoomObjectLogics.Resolve(
                     definition.LogicName,
                     definition,
-                    keys.Contains,
+                    logic =>
+                        logics.TryGetValue(logic, out var context)
+                        && RoomObjectLogics.CanRun(definition.ProductType, context),
                     rooms.WaterAreaLogicByDefinition
                 ),
         };
