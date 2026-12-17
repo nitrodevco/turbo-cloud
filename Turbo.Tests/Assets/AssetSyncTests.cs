@@ -1108,6 +1108,160 @@ public sealed class AssetSyncTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Window_templates_waiting_say_what_taking_them_in_would_change()
+    {
+        const string BEFORE = "95_classic-js-5f1c0a2b9d3e";
+        const string AFTER = "96_classic-js-69df354f4175";
+
+        static byte[] Icon(int size) =>
+            new RgbaImage(size, size, new byte[size * size * 4]).EncodePng();
+
+        static (string Path, byte[] Data) Library(
+            string library,
+            int width,
+            string caption,
+            int icon,
+            string other = ""
+        ) =>
+            (
+                $"generated/{library}.hab",
+                NitroConverterTests.Hab(
+                    (
+                        "window_xml",
+                        "text/xml",
+                        Encoding.UTF8.GetBytes(
+                            $"""<layout name="window" width="{width}" height="20"><window><text name="title" x="1" y="2" width="10" height="10" caption="{caption}"/></window></layout>"""
+                        )
+                    ),
+                    ("icon_png", "image/png", Icon(icon)),
+                    ("notes", "text/plain", Encoding.UTF8.GetBytes(other))
+                )
+            );
+
+        string PathOf(string library) =>
+            _folder.Store.FullPathOf(AssetBundleKind.Template, library);
+
+        var windowManager = (
+            "generated/habbo-window-manager-com.hab",
+            Gamedata.ClientThemeTests.WindowManagerHab()
+        );
+
+        TestClientRelease.Serve(
+            _habbo.Serve,
+            BEFORE,
+            windowManager,
+            Library("habbo-catalog-com", 20, "Shop", 8),
+            Library("habbo-navigator-com", 20, "Rooms", 8),
+            Library("habbo-old-com", 20, "Old", 8)
+        );
+        await Client().CheckAsync(wait: true, Ct);
+        (await RunAsync()).Status.Should().Be(AssetJobStatus.Done);
+        (await Builder().CompareTemplatesAsync(Ct)).Should().BeEmpty();
+
+        // Habbo's next release: a window wider with another title and icon, a library changed in
+        // what no template is made of, one gone, and one new.
+        TestClientRelease.Serve(
+            _habbo.Serve,
+            AFTER,
+            windowManager,
+            Library("habbo-catalog-com", 30, "${catalog.title}", 16),
+            Library("habbo-navigator-com", 20, "Rooms", 8, other: "changed"),
+            Library("habbo-new-com", 20, "New", 8)
+        );
+        await Client().CheckAsync(wait: true, Ct);
+
+        var current = await File.ReadAllBytesAsync(PathOf("habbo-catalog-com"), Ct);
+        var compared = await Builder().CompareTemplatesAsync(Ct);
+
+        compared
+            .Select(x => (x.Library, x.Change, x.Result))
+            .Should()
+            .Equal(
+                ("habbo-catalog-com", HabboClientTemplateChange.Update, AssetCompareResult.Changed),
+                (
+                    "habbo-navigator-com",
+                    HabboClientTemplateChange.Update,
+                    AssetCompareResult.StampOnly
+                ),
+                ("habbo-new-com", HabboClientTemplateChange.Add, AssetCompareResult.Changed),
+                ("habbo-old-com", HabboClientTemplateChange.Remove, AssetCompareResult.Changed)
+            );
+
+        var catalog = compared[0];
+        var window = catalog.Windows.Should().ContainSingle().Subject;
+
+        (catalog.StampBefore, catalog.StampAfter).Should().Be((BEFORE, AFTER));
+        (window.Id, window.Change)
+            .Should()
+            .Be(("habbo-catalog-com/window_xml", AssetDiffChange.Changed));
+        window.Edits.Should().Equal(new AssetPropertyEdit("width", "20", "30"));
+        window
+            .ElementsChanged.Should()
+            .ContainSingle()
+            .Which.Should()
+            .Match<AssetElementDiff>(x => x.Element == "title")
+            .And.Subject.As<AssetElementDiff>()
+            .Edits.Should()
+            .Equal(new AssetPropertyEdit("caption", "Shop", "${catalog.title}"));
+        window.TextKeysAdded.Should().Equal("catalog.title");
+        catalog
+            .Entries.Select(x => (x.Name, x.Change, x.PixelsBefore, x.PixelsAfter))
+            .Should()
+            .Equal(
+                (
+                    "habbo-catalog-com-icon.png",
+                    AssetDiffChange.Changed,
+                    new AssetPixelSize(8, 8),
+                    new AssetPixelSize(16, 16)
+                )
+            );
+        compared[2]
+            .Windows.Select(x => (x.Id, x.Change))
+            .Should()
+            .Equal(("habbo-new-com/window_xml", AssetDiffChange.Added));
+        compared[3]
+            .Windows.Select(x => (x.Id, x.Change))
+            .Should()
+            .Equal(("habbo-old-com/window_xml", AssetDiffChange.Removed));
+
+        // Both sides of an image it names, and nothing of a side that has none, or that is no image.
+        Task<byte[]?> Image(string library, string entry, bool now) =>
+            Builder().ReadTemplateImageAsync(library, entry, now, Ct);
+
+        (await Image("habbo-catalog-com", "habbo-catalog-com-icon.png", true))
+            .Should()
+            .Equal(Icon(8));
+        (await Image("habbo-catalog-com", "habbo-catalog-com-icon.png", false))
+            .Should()
+            .Equal(Icon(16));
+        (await Image("habbo-new-com", "habbo-new-com-icon.png", true)).Should().BeNull();
+        (await Image("habbo-old-com", "habbo-old-com-icon.png", false)).Should().BeNull();
+        (await Image("habbo-catalog-com", "templates.json", false)).Should().BeNull();
+        (await Image("../habbo-catalog-com", "habbo-catalog-com-icon.png", true)).Should().BeNull();
+
+        // Comparing takes nothing in: they still wait, and the hotel's bundle is as it was.
+        (await Builder().PreviewTemplatesAsync(Ct)).Items.Should().HaveCount(4);
+        (await File.ReadAllBytesAsync(PathOf("habbo-catalog-com"), Ct)).Should().Equal(current);
+
+        // A bundle of the hotel's that can't be read says so, and the others are still compared.
+        File.Delete(PathOf("habbo-navigator-com"));
+        compared = await Builder().CompareTemplatesAsync(Ct);
+        compared[0].Result.Should().Be(AssetCompareResult.Changed);
+        compared[1].Result.Should().Be(AssetCompareResult.Unreadable);
+        compared[1].Problem.Should().StartWith("The hotel's bundle could not be read: ");
+
+        // Taken in, the bundle is the one the comparison was against, and nothing waits.
+        _sync.StartClientBuild(PlayerId.Parse(1), force: false, takeTemplates: true);
+        (await WaitAsync()).Status.Should().Be(AssetJobStatus.Done);
+        NitroBundle
+            .Read(await File.ReadAllBytesAsync(PathOf("habbo-catalog-com"), Ct))
+            .Files["habbo-catalog-com-icon.png"]
+            .Should()
+            .Equal(Icon(16));
+        (await Builder().CompareTemplatesAsync(Ct)).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task The_clients_texts_are_bundled_and_build_now_builds_every_library_again()
     {
         static (string, string, byte[]) Text(string name, string text) =>

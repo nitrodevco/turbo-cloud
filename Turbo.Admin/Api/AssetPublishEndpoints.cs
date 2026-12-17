@@ -33,7 +33,6 @@ internal sealed class AssetPublishEndpoints(
     private const string UNKNOWN_PROTOCOL = "The protocol is folder, ftp, ftps or sftp.";
     private const string NO_FILE =
         "There is no such publish target, or the hotel has no file there.";
-    private const string NO_IMAGE = "There is no such image on that side.";
     private const string NO_COMPARE =
         "Comparing reads the target with its stored password: it needs gamedata.manage.";
 
@@ -215,22 +214,13 @@ internal sealed class AssetPublishEndpoints(
         string? entry,
         string? side,
         CancellationToken ct
-    )
-    {
-        var image = await publishing
-            .ReadComparedImageAsync(id, path, entry, side == "target", ct)
-            .ConfigureAwait(false);
-        var name = entry ?? path;
-
-        return image is null
-            ? AdminResults.Error(StatusCodes.Status404NotFound, NO_IMAGE)
-            : Results.File(
-                image,
-                name.EndsWith(".gif", StringComparison.OrdinalIgnoreCase)
-                    ? "image/gif"
-                    : "image/png"
-            );
-    }
+    ) =>
+        AdminResults.Image(
+            await publishing
+                .ReadComparedImageAsync(id, path, entry, side == "target", ct)
+                .ConfigureAwait(false),
+            entry ?? path
+        );
 
     /// <summary>The edit the input asks for; null when its protocol isn't one.</summary>
     private static AssetPublishTargetEdit? EditOf(AssetPublishTargetInput input) =>

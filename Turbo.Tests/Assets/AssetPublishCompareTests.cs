@@ -107,7 +107,9 @@ public sealed class AssetPublishCompareTests : IDisposable
             );
         var search = bundle.Windows[2];
         search.ElementsRemoved.Should().Equal("offer_source_1");
-        search.ElementsChanged.Should().Equal("sort");
+        var sort = search.ElementsChanged.Should().ContainSingle().Subject;
+        sort.Element.Should().Be("sort");
+        sort.Edits.Should().Equal(new AssetPropertyEdit("caption", null, "${sort.by}"));
         search.ElementsAdded.Should().BeEmpty();
         search.TextKeysAdded.Should().Equal("sort.by");
         search.TextKeysRemoved.Should().Equal("offer.source.1");
@@ -158,6 +160,114 @@ public sealed class AssetPublishCompareTests : IDisposable
         );
         before.Should().Equal(Png(16, 16));
         after.Should().Equal(Png(32, 24));
+    }
+
+    [Fact]
+    public async Task A_changed_window_says_which_properties_changed_of_it_and_of_elements_with_no_name()
+    {
+        static object Layout(int width, params object[] elements) =>
+            new
+            {
+                name = "offers",
+                width,
+                height = 100,
+                elements = new object[]
+                {
+                    new
+                    {
+                        tag = "frame",
+                        name = "header",
+                        children = elements,
+                    },
+                },
+                skins = new Dictionary<string, object>
+                {
+                    ["scrollable_itemlist_vertical:0"] = new
+                    {
+                        width = 20,
+                        elements = new object[] { new { tag = "scrollbar", x = width } },
+                    },
+                },
+            };
+        static object Item(int y) =>
+            new
+            {
+                tag = "region",
+                name = "item",
+                y,
+            };
+        static object Bitmap(string image, string scale) =>
+            new
+            {
+                tag = "bitmap",
+                x = 4,
+                @params = new { scale, smooth = true },
+                vars = new { asset_uri = image },
+            };
+        var target = await PublishedAsync(
+            "habbo-catalog-com",
+            Templates(
+                OLD_STAMP,
+                ("moved_xml", Layout(100, Item(0), Item(20))),
+                (
+                    "offers_xml",
+                    Layout(
+                        100,
+                        Item(0),
+                        Item(20),
+                        Item(40),
+                        Bitmap("star", "fixed"),
+                        Bitmap("a", "x")
+                    )
+                )
+            )
+        );
+        await PutTemplateAsync(
+            "habbo-catalog-com",
+            Templates(
+                NEW_STAMP,
+                ("moved_xml", Layout(100, Item(20), Item(0))),
+                (
+                    "offers_xml",
+                    Layout(140, Item(0), Item(40), Bitmap("a", "x"), Bitmap("star", "stretch"))
+                )
+            )
+        );
+
+        var windows = (await _hotel.Publishing.CompareAsync(target, null, Ct))!
+            .Items.Single()
+            .Windows;
+
+        // The same elements in another order: changed, with nothing of its own to name.
+        var moved = windows[0];
+        (moved.Id, moved.Change)
+            .Should()
+            .Be(("habbo-catalog-com/moved_xml", AssetDiffChange.Changed));
+        (
+            moved.Edits.Length,
+            moved.ElementsAdded.Length,
+            moved.ElementsRemoved.Length,
+            moved.ElementsChanged.Length
+        )
+            .Should()
+            .Be((0, 0, 0, 0));
+
+        var offers = windows[1];
+        offers.Edits.Should().Equal(new AssetPropertyEdit("width", "100", "140"));
+        // One of three elements of one name is gone; the two that stayed are no change.
+        offers.ElementsRemoved.Should().Equal("item");
+        offers.ElementsAdded.Should().BeEmpty();
+        // With no name of their own, they go by what they are in; a window layout's by its key.
+        offers
+            .ElementsChanged.Select(x => (x.Element, x.Edits.Single()))
+            .Should()
+            .Equal(
+                ("header/bitmap", new AssetPropertyEdit("params.scale", "fixed", "stretch")),
+                (
+                    "scrollable_itemlist_vertical:0/scrollbar",
+                    new AssetPropertyEdit("x", "100", "140")
+                )
+            );
     }
 
     [Fact]

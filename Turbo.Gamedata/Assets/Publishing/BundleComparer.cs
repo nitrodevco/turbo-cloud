@@ -17,8 +17,10 @@ using Turbo.Primitives.Gamedata.Snapshots;
 namespace Turbo.Gamedata.Assets.Publishing;
 
 /// <summary>
-/// What changed from the copy of a file a publish target holds to the hotel's. A bundle is read file
-/// by file (a zip's entries): its window templates (<c>templates.json</c>) by template, its texts
+/// What changed from an older copy of a file to a newer one: from the copy a publish target holds to
+/// the hotel's, and from the hotel's window templates to what Habbo's release would build
+/// (<see cref="ClientBundleBuilder.CompareTemplatesAsync"/>). A bundle is compared file by file (a
+/// zip's entries): its window templates (<c>templates.json</c>) by template, its texts
 /// (<c>DefaultLocalizations_&lt;language&gt;.json</c>) by key, and every other file (the images, the
 /// asset data) by its bytes. The client build stamp a JSON file is packed with
 /// (<c>"version":"99_classic-js-69df354f4175"</c>) is set aside: a bundle that differs only in it
@@ -55,7 +57,7 @@ internal static partial class BundleComparer
     [GeneratedRegex(@"\$\{([^${}]+)\}")]
     private static partial Regex TextKey();
 
-    /// <summary>What a comparison found, for <see cref="AssetPublishComparison"/>.</summary>
+    /// <summary>What a comparison found, for <see cref="AssetPublishComparison"/> and <see cref="HabboClientTemplateComparison"/>.</summary>
     public sealed record Found(
         AssetCompareResult Result,
         string? StampBefore = null,
@@ -116,6 +118,15 @@ internal static partial class BundleComparer
             );
         }
 
+        return CompareFiles(old, now);
+    }
+
+    /// <summary>Compares a bundle's files, by name, with those of a newer copy of it; a side with none has no such bundle.</summary>
+    public static Found CompareFiles(
+        IReadOnlyDictionary<string, byte[]> old,
+        IReadOnlyDictionary<string, byte[]> now
+    )
+    {
         string? stampBefore = null;
         string? stampAfter = null;
         var windows = new List<AssetWindowDiff>();
@@ -300,69 +311,178 @@ internal static partial class BundleComparer
 
         foreach (var id in ids)
         {
-            var was = old?[id];
-            var @is = now?[id];
+            var was = old?[id] as JsonObject;
+            var @is = now?[id] as JsonObject;
 
             if (was is null)
-                yield return new AssetWindowDiff(id, AssetDiffChange.Added, [], [], [], [], []);
+                yield return new AssetWindowDiff(id, AssetDiffChange.Added, [], [], [], [], [], []);
             else if (@is is null)
-                yield return new AssetWindowDiff(id, AssetDiffChange.Removed, [], [], [], [], []);
-            else if (!JsonNode.DeepEquals(was, @is))
-            {
-                var oldElements = ElementsOf(was);
-                var newElements = ElementsOf(@is);
-                var oldKeys = TextKeysOf(was);
-                var newKeys = TextKeysOf(@is);
-
                 yield return new AssetWindowDiff(
                     id,
-                    AssetDiffChange.Changed,
-                    [.. newElements.Keys.Except(oldElements.Keys).Order(StringComparer.Ordinal)],
-                    [.. oldElements.Keys.Except(newElements.Keys).Order(StringComparer.Ordinal)],
-                    [
-                        .. oldElements
-                            .Keys.Intersect(newElements.Keys)
-                            .Where(x => !oldElements[x].SequenceEqual(newElements[x]))
-                            .Order(StringComparer.Ordinal),
-                    ],
-                    [.. newKeys.Except(oldKeys).Order(StringComparer.Ordinal)],
-                    [.. oldKeys.Except(newKeys).Order(StringComparer.Ordinal)]
+                    AssetDiffChange.Removed,
+                    [],
+                    [],
+                    [],
+                    [],
+                    [],
+                    []
                 );
-            }
+            else if (!JsonNode.DeepEquals(was, @is))
+                yield return ChangedWindow(id, was, @is);
         }
     }
 
-    /// <summary>A template's named elements, at any depth: each as its JSON without its children, by name.</summary>
-    private static Dictionary<string, List<string>> ElementsOf(JsonNode template)
+    private static AssetWindowDiff ChangedWindow(string id, JsonObject was, JsonObject @is)
     {
-        var named = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        var stack = new Stack<JsonNode?>(template["elements"] as JsonArray ?? []);
+        var old = ElementsOf(was).ToLookup(x => x.Label, x => x.Own, StringComparer.Ordinal);
+        var now = ElementsOf(@is).ToLookup(x => x.Label, x => x.Own, StringComparer.Ordinal);
+        var added = new List<string>();
+        var removed = new List<string>();
+        var changed = new List<AssetElementDiff>();
 
-        while (stack.TryPop(out var node))
+        foreach (
+            var label in old.Select(x => x.Key)
+                .Union(now.Select(x => x.Key))
+                .Order(StringComparer.Ordinal)
+        )
         {
-            if (node is not JsonObject element)
-                continue;
+            var gone = old[label].ToList();
+            var come = now[label].ToList();
 
-            foreach (var child in element["children"] as JsonArray ?? [])
-                stack.Push(child);
+            // Several elements may go by one label: those alike on both sides are no change, and
+            // what is left is paired in the window's order.
+            for (var i = gone.Count - 1; i >= 0; i--)
+            {
+                var alike = come.FindIndex(x => JsonNode.DeepEquals(x, gone[i]));
 
-            if (element["name"] is not JsonValue value || !value.TryGetValue<string>(out var name))
-                continue;
+                if (alike < 0)
+                    continue;
 
-            var own = (JsonObject)element.DeepClone();
+                gone.RemoveAt(i);
+                come.RemoveAt(alike);
+            }
 
-            own.Remove("children");
+            var both = Math.Min(gone.Count, come.Count);
 
-            if (!named.TryGetValue(name, out var list))
-                named[name] = list = [];
+            for (var i = 0; i < both; i++)
+                changed.Add(
+                    new AssetElementDiff(
+                        label,
+                        EditsOf(PropertiesOf("", gone[i]), PropertiesOf("", come[i]))
+                    )
+                );
 
-            list.Add(own.ToJsonString());
+            removed.AddRange(gone.Skip(both).Select(_ => label));
+            added.AddRange(come.Skip(both).Select(_ => label));
         }
 
-        foreach (var list in named.Values)
-            list.Sort(StringComparer.Ordinal);
+        var oldKeys = TextKeysOf(was);
+        var newKeys = TextKeysOf(@is);
 
-        return named;
+        return new AssetWindowDiff(
+            id,
+            AssetDiffChange.Changed,
+            [.. added],
+            [.. removed],
+            [.. newKeys.Except(oldKeys).Order(StringComparer.Ordinal)],
+            [.. oldKeys.Except(newKeys).Order(StringComparer.Ordinal)],
+            [.. changed],
+            EditsOf(
+                LayoutsOf(was).SelectMany(x => PropertiesOf(x.Prefix, x.Layout)),
+                LayoutsOf(@is).SelectMany(x => PropertiesOf(x.Prefix, x.Layout))
+            )
+        );
+    }
+
+    /// <summary>
+    /// A template, and the window layouts it carries (<c>skins</c>), each a template of its own whose
+    /// elements and properties go by its key: <c>scrollable_itemlist_vertical:0/</c>.
+    /// </summary>
+    private static IEnumerable<(string Prefix, JsonObject Layout)> LayoutsOf(JsonObject template)
+    {
+        yield return ("", template);
+
+        foreach (var (key, skin) in template["skins"] as JsonObject ?? [])
+            if (skin is JsonObject layout)
+                yield return ($"{key}/", layout);
+    }
+
+    /// <summary>
+    /// A template's elements at any depth, in order, each as its JSON without its children and
+    /// labelled as <see cref="AssetElementDiff.Element"/> says.
+    /// </summary>
+    private static List<(string Label, JsonObject Own)> ElementsOf(JsonObject template)
+    {
+        var found = new List<(string Label, JsonObject Own)>();
+
+        foreach (var (prefix, layout) in LayoutsOf(template))
+        {
+            Walk(layout["elements"] as JsonArray, prefix);
+
+            void Walk(JsonArray? elements, string above)
+            {
+                foreach (var element in elements?.OfType<JsonObject>() ?? [])
+                {
+                    var name = TextOf(element["name"]);
+                    var own = (JsonObject)element.DeepClone();
+
+                    own.Remove("children");
+                    found.Add((name is null ? above + TextOf(element["tag"]) : prefix + name, own));
+                    Walk(
+                        element["children"] as JsonArray,
+                        name is null ? above : $"{prefix}{name}/"
+                    );
+                }
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// The properties of an element or a template but the parts compared by themselves, those of a
+    /// property that is an object each on its own (<c>params.scale</c>).
+    /// </summary>
+    private static IEnumerable<(string Property, JsonNode? Value)> PropertiesOf(
+        string prefix,
+        JsonObject node
+    )
+    {
+        foreach (var (property, value) in node)
+        {
+            if (property is "elements" or "skins")
+                continue;
+
+            if (value is JsonObject nested)
+                foreach (var (inner, innerValue) in nested)
+                    yield return ($"{prefix}{property}.{inner}", innerValue);
+            else
+                yield return ($"{prefix}{property}", value);
+        }
+    }
+
+    private static ImmutableArray<AssetPropertyEdit> EditsOf(
+        IEnumerable<(string Property, JsonNode? Value)> before,
+        IEnumerable<(string Property, JsonNode? Value)> after
+    )
+    {
+        var old = before.ToDictionary(x => x.Property, x => x.Value, StringComparer.Ordinal);
+        var now = after.ToDictionary(x => x.Property, x => x.Value, StringComparer.Ordinal);
+
+        return
+        [
+            .. old
+                .Keys.Union(now.Keys)
+                .Where(x =>
+                    !JsonNode.DeepEquals(old.GetValueOrDefault(x), now.GetValueOrDefault(x))
+                )
+                .Order(StringComparer.Ordinal)
+                .Select(x => new AssetPropertyEdit(
+                    x,
+                    TextOf(old.GetValueOrDefault(x)),
+                    TextOf(now.GetValueOrDefault(x))
+                )),
+        ];
     }
 
     /// <summary>The text keys a template's strings name (<c>${catalog.title}</c> names <c>catalog.title</c>).</summary>

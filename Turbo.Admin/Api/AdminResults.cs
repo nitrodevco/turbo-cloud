@@ -1,3 +1,4 @@
+using System;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http;
 using Turbo.Admin.Api.Contracts;
@@ -29,4 +30,15 @@ internal static class AdminResults
 
     public static IResult Error(int status, string message) =>
         Results.Json(new ErrorResponse(message), statusCode: status);
+
+    /// <summary>An image a comparison names, a PNG or by its <paramref name="name"/> a GIF; 404 when that side has none.</summary>
+    public static IResult Image(byte[]? image, string name) =>
+        image is null
+            ? Error(StatusCodes.Status404NotFound, "There is no such image on that side.")
+            : Results.File(
+                image,
+                name.EndsWith(".gif", StringComparison.OrdinalIgnoreCase)
+                    ? "image/gif"
+                    : "image/png"
+            );
 }

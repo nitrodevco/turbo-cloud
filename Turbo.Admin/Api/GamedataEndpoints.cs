@@ -100,6 +100,9 @@ internal sealed class GamedataEndpoints(
         group.MapPost("/habbo/client/templates", (HttpContext http) =>
             ClientBuild(http, force: false, takeTemplates: true)
         );
+        // What each of them would change, and the images a comparison names, on either side.
+        group.MapGet("/habbo/client/templates/compare", CompareTemplatesAsync);
+        group.MapGet("/habbo/client/templates/compare/image", TemplateImageAsync);
         // Streamed from its file, which the result closes when it is sent.
         group.MapGet(
             "/habbo/client/releases/{version}/file",
@@ -258,6 +261,45 @@ internal sealed class GamedataEndpoints(
                         takeTemplates
                     )
                 )
+            );
+        }
+        catch (InvalidOperationException ex)
+        {
+            return AdminResults.Error(StatusCodes.Status409Conflict, ex.Message);
+        }
+    }
+
+    private async Task<IResult> CompareTemplatesAsync(CancellationToken ct)
+    {
+        try
+        {
+            return Results.Ok(
+                TemplateCompareResponse.From(
+                    await clientBuilds.CompareTemplatesAsync(ct).ConfigureAwait(false)
+                )
+            );
+        }
+        catch (InvalidOperationException ex)
+        {
+            return AdminResults.Error(StatusCodes.Status409Conflict, ex.Message);
+        }
+    }
+
+    /// <summary>An image a comparison names, as the hotel's bundle has it (<c>side=hotel</c>) or as Habbo's release does.</summary>
+    private async Task<IResult> TemplateImageAsync(
+        string library,
+        string entry,
+        string? side,
+        CancellationToken ct
+    )
+    {
+        try
+        {
+            return AdminResults.Image(
+                await clientBuilds
+                    .ReadTemplateImageAsync(library, entry, side == "hotel", ct)
+                    .ConfigureAwait(false),
+                entry
             );
         }
         catch (InvalidOperationException ex)

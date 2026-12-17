@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using System.Linq;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
@@ -55,15 +56,19 @@ public sealed record AssetCompareItem(
         );
 }
 
-/// <summary>A window template added, removed or changed, with its elements and text keys that changed.</summary>
+/// <summary>
+/// A window template added, removed or changed, with its elements and text keys that changed, and
+/// its own properties that did (<c>edits</c>: its size).
+/// </summary>
 public sealed record AssetCompareWindow(
     string Id,
     string Change,
     string[] ElementsAdded,
     string[] ElementsRemoved,
-    string[] ElementsChanged,
+    AssetCompareElement[] ElementsChanged,
     string[] TextKeysAdded,
-    string[] TextKeysRemoved
+    string[] TextKeysRemoved,
+    AssetCompareEdit[] Edits
 )
 {
     public static AssetCompareWindow From(AssetWindowDiff diff) =>
@@ -72,10 +77,26 @@ public sealed record AssetCompareWindow(
             AssetCompareNames.Of(diff.Change),
             [.. diff.ElementsAdded],
             [.. diff.ElementsRemoved],
-            [.. diff.ElementsChanged],
+            [
+                .. diff.ElementsChanged.Select(x => new AssetCompareElement(
+                    x.Element,
+                    AssetCompareEdit.From(x.Edits)
+                )),
+            ],
             [.. diff.TextKeysAdded],
-            [.. diff.TextKeysRemoved]
+            [.. diff.TextKeysRemoved],
+            AssetCompareEdit.From(diff.Edits)
         );
+}
+
+/// <summary>An element of a window on both sides, with its properties that changed.</summary>
+public sealed record AssetCompareElement(string Element, AssetCompareEdit[] Edits);
+
+/// <summary>A property of a window or an element with its value on each side; null where it has none.</summary>
+public sealed record AssetCompareEdit(string Property, string? Before, string? After)
+{
+    public static AssetCompareEdit[] From(ImmutableArray<AssetPropertyEdit> edits) =>
+        [.. edits.Select(x => new AssetCompareEdit(x.Property, x.Before, x.After))];
 }
 
 /// <summary>One language's text keys added, removed and changed, and the first of them with their texts.</summary>

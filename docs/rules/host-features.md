@@ -43,6 +43,11 @@ configuration, asset discovery and jobs, the web host's routes, themes, and AI c
   players without anyone choosing to. A new caller of `ClientBundleBuilder.BuildAsync` passes
   `takeTemplates: false` unless staff asked for exactly that. The environment built from
   (`ClientEnvironment`) is a live setting: read it through the monitor, never keep it.
+- The comparison staff read before taking templates in packs them through the same
+  `ClientBundleBuilder.PackTemplates` the take does, and both comparisons (Habbo's templates, a
+  publish target's copy) read their differences through `BundleComparer`. A change to how a
+  bundle is packed goes into `PackTemplates`, or the comparison says one thing and the take writes
+  another.
 - `HabboClientService` reads and writes `environments.json` and each release's folder only while
   holding its one gate (`_state`). Two downloads end side by side, and the panel reads the status
   while they do; Windows refuses to replace or rewrite a file another of them has open, which

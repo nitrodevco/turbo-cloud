@@ -244,7 +244,8 @@ What the hotel takes from the followed release:
   bundle yet, a bundle whose library is gone) is not built from: the sync, the build after a
   download and Build now all leave the templates as they are and say so, because a published
   template is what players and the theme studio see. **Sync & publish** > **From Habbo** >
-  **Window templates** lists those libraries (`GET /api/admin/gamedata/habbo/client/templates`), and
+  **Window templates** lists those libraries (`GET /api/admin/gamedata/habbo/client/templates`) with
+  what each would change (*Comparing Habbo's window templates*, below), and
   **Take them in** builds them as an asset job (`POST` the same address); they then go out with
   the next publish. The libraries the templates were built from are kept with their hashes in
   `.habbo-client/build.json`; a hotel whose build predates that sees every library with a bundle
@@ -328,8 +329,12 @@ differs from the hotel's copy. It needs `gamedata.manage`, as testing a target d
 target's stored password. A bundle is unpacked to compare it only up to 32 MB a file and 128 MB in all (the
 target's copy comes from outside the hotel); past that it is `unreadable`, saying which.
 
-- a bundle's window templates (`templates.json`) added, removed or changed, and for a changed one its
-  elements added, removed or changed by name and the text keys its elements name (`${catalog.title}`);
+- a bundle's window templates (`templates.json`) added, removed or changed, and for a changed one the
+  window's own properties that changed (its size), its elements added and removed, those changed with
+  each property before and after (`y 96 → 95`, `params.scale`), and the text keys its elements name
+  (`${catalog.title}`). An element goes by its name, and one without by the nearest named element above
+  it and its tag (`header/bitmap`); a window that changed in none of these has its elements in another
+  order, or inside others;
 - its texts (`DefaultLocalizations_<language>.json`), per language: keys added, removed and changed,
   with the text before and after;
 - every other file in it (images, asset data) added, removed or changed, with its bytes and, for a PNG
@@ -340,6 +345,17 @@ aside: a bundle whose only difference is that stamp is **stamp only**, nothing c
 Each comparison also shows the hotel's bundle row (its source, revision and when it last changed),
 the stamp of each copy, and whether the target's copy is the one recorded as sent. A copy read is kept
 in memory (64 MB in all, by target, path and recorded hash) until a publish sends the file again.
+
+### Comparing Habbo's window templates
+
+A library waits under **From Habbo** > **Window templates** because Habbo changed anything in it, often
+code no template is made of. So each one listed says what taking it in would change of the hotel's
+templates (`1 window changed, 1 file added`, or that no window or image changes), and **Compare** opens
+each change, as above, from the hotel's bundle to the one the release would be built into. That bundle
+is packed for the comparison as a take would pack it (`ClientBundleBuilder.PackTemplates`) and not kept,
+so what it says is what taking it in writes; all the waiting libraries take about half a second. It
+reads only the hotel's own files, so `admin.gamedata.view` is enough. A library added has every window
+added, one gone every window removed, and one whose bundle can't be read says why.
 
 ### Purging Cloudflare
 
@@ -440,6 +456,9 @@ runs at a time; starting another while one runs is 409.
 | `POST /assets/targets/{id}/forget-host-key` | 204: the next SFTP connection trusts the key it is shown. |
 | `GET /assets/targets/{id}/compare?path=` | Needs `gamedata.manage` (it reads the target with its stored password, as a test does). `{ items: [ AssetComparison ], total }`: the file at `path` (404 when the hotel has none), or without it every file pending as changed, the 100 largest (`total` counts them all). |
 | `GET /assets/targets/{id}/compare/image?path=&entry=&side=` | A PNG or GIF a comparison names: the file at `path`, or its `entry` in that bundle, as the target holds it (`side=target`) or the hotel does; 404 for anything else. |
+| `GET /gamedata/habbo/client/templates` | The libraries of Habbo's HTML client whose window templates wait: `{ version, environment, takenVersion, items: [ { library, change } ] }`, `change` 0 added, 1 updated, 2 removed; 409 when no release is downloaded. `POST` takes them in and answers the `AssetJob`. |
+| `GET /gamedata/habbo/client/templates/compare` | What each of them would change: `{ items: [ { library, change, result: "changed"\|"stamp-only"\|"same"\|"unreadable", problem, stampBefore, stampAfter, windows, entries, entriesChanged } ] }`, the rest as `AssetComparison` has it, from the hotel's bundle to the release's; 409 as above, or when the release has no window manager. |
+| `GET /gamedata/habbo/client/templates/compare/image?library=&entry=&side=` | A PNG or GIF such a comparison names, as the hotel's bundle has it (`side=hotel`) or Habbo's release does; 404 for anything else. |
 | `GET /assets/targets/{id}/history` | `{ items: [ { id, startedAt, finishedAt, playerId, playerName, dryRun, uploaded, skipped, deleted, bytes, error, purged, purgeError } ] }`, newest first. |
 | `GET /assets/broken` | `{ sources: [ { id, title, read, note, count } ], items: [ { source, key, title, kind, name, detail, count, actions: ("habbo"\|"upload"\|"publish")[], link, ignored: { note, playerId, playerName, ignoredAt } \| null } ] }`. A source's `count` leaves out the ignored. |
 | `POST /assets/broken/ignore` | Body `{ source, key, note }`; 204. |
@@ -456,7 +475,8 @@ older copy of; `lastPublish` is the newest history entry, or null.
 
 `AssetComparison`: `{ kind, name, path, size, result: "changed"|"stamp-only"|"same"|"not-on-target"|"unreadable",
 problem, targetSize, targetAsRecorded, source, revision, updatedAt, stampBefore, stampAfter, windows: [ { id,
-change, elementsAdded, elementsRemoved, elementsChanged, textKeysAdded, textKeysRemoved } ], texts: [ { language,
+change, elementsAdded, elementsRemoved, elementsChanged: [ { element, edits } ], textKeysAdded, textKeysRemoved,
+edits: [ { property, before, after } ] } ], texts: [ { language,
 added, removed, changed, edits: [ { key, change, before, after } ] } ], entries: [ { name, change, bytesBefore,
 bytesAfter, widthBefore, heightBefore, widthAfter, heightAfter } ], entriesChanged }`. `change` is `added`,
 `removed` or `changed`; `edits` holds a language's first 200 keys and `entries` the first 300 files

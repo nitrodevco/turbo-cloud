@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Gamedata.Snapshots;
@@ -18,4 +19,25 @@ public interface IHabboClientBuilds
     /// anything. Throws <see cref="System.InvalidOperationException"/> when no release is downloaded.
     /// </summary>
     public Task<HabboClientTemplatesPreview> PreviewTemplatesAsync(CancellationToken ct);
+
+    /// <summary>
+    /// What taking in each library <see cref="PreviewTemplatesAsync"/> lists would change: the
+    /// hotel's bundle of it against the one the release followed would be built into, which is
+    /// packed for it and not kept. Throws <see cref="System.InvalidOperationException"/> when no
+    /// release is downloaded, or it has no window manager and so builds no templates.
+    /// </summary>
+    public Task<ImmutableArray<HabboClientTemplateComparison>> CompareTemplatesAsync(
+        CancellationToken ct
+    );
+
+    /// <summary>
+    /// An image a comparison names, as the hotel's bundle of the library has it
+    /// (<paramref name="current"/>) or as the release followed would; null when it has none.
+    /// </summary>
+    public Task<byte[]?> ReadTemplateImageAsync(
+        string library,
+        string entry,
+        bool current,
+        CancellationToken ct
+    );
 }

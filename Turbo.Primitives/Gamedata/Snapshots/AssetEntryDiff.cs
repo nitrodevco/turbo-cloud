@@ -4,7 +4,7 @@ using Turbo.Primitives.Gamedata.Enums;
 namespace Turbo.Primitives.Gamedata.Snapshots;
 
 /// <summary>
-/// A file in a bundle (an image, the asset data) that differs from the target's copy to the hotel's,
+/// A file in a bundle (an image, the asset data) that differs from the older copy to the newer,
 /// with its size in bytes on each side, and its pixel size on each side when it is a PNG or a GIF.
 /// For a file that is not a bundle (a badge, an icon), the file itself, named as it is.
 /// </summary>

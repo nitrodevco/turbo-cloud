@@ -8,7 +8,7 @@ namespace Turbo.Tests.Support;
 /// <summary>
 /// A release of Habbo's HTML client as its hosts serve it: the <c>app.asar</c> (with the
 /// <c>release-manifest.json</c> listing every file but itself), and the <c>native-release.json</c>
-/// listing beside it. <see cref="Serve"/> puts it, and the sandbox's <c>clienturls</c> naming it,
+/// listing beside it. <c>Serve</c> puts it, and the sandbox's <c>clienturls</c> naming it,
 /// on a host that serves files by address.
 /// </summary>
 public static class TestClientRelease
@@ -23,21 +23,28 @@ public static class TestClientRelease
     public static void Serve(
         Action<string, byte[]> serve,
         params (string Path, byte[] Data)[] files
+    ) => Serve(serve, VERSION, files);
+
+    /// <summary>The same as a release of its own <paramref name="version"/>: served after another, the next one.</summary>
+    public static void Serve(
+        Action<string, byte[]> serve,
+        string version,
+        params (string Path, byte[] Data)[] files
     )
     {
-        var asar = Asar([("release-manifest.json", Manifest(VERSION, files)), .. files]);
+        var asar = Asar([("release-manifest.json", Manifest(version, files)), .. files]);
 
         serve(
             "https://sandbox.habbo.com/gamedata/clienturls",
             JsonSerializer.SerializeToUtf8Bytes(
                 new Dictionary<string, string>
                 {
-                    ["html-windows-version"] = VERSION,
+                    ["html-windows-version"] = version,
                     ["html-windows"] = LISTING,
                 }
             )
         );
-        serve(LISTING, Listing(asar));
+        serve(LISTING, Listing(asar, releaseId: version));
         serve(ASAR, asar);
     }
 

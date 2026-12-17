@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -18,6 +19,7 @@ using Turbo.Assets.Hab;
 using Turbo.Assets.Nitro;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Assets;
+using Turbo.Gamedata.Assets.Publishing;
 using Turbo.Gamedata.Figures;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
@@ -104,6 +106,12 @@ internal sealed partial class ClientBundleBuilder(
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
+
+    /// <summary>The side of a comparison that has no bundle: a library added, or gone from the release.</summary>
+    private static readonly IReadOnlyDictionary<string, byte[]> NO_FILES = ImmutableDictionary<
+        string,
+        byte[]
+    >.Empty;
 
     /// <summary>
     /// Builds every bundle whose library changed in the followed release - with
@@ -503,12 +511,19 @@ internal sealed partial class ClientBundleBuilder(
         return [.. changes.OrderBy(x => x.Library, StringComparer.Ordinal)];
     }
 
-    public async Task<HabboClientTemplatesPreview> PreviewTemplatesAsync(CancellationToken ct)
+    public async Task<HabboClientTemplatesPreview> PreviewTemplatesAsync(CancellationToken ct) =>
+        await PreviewAsync(await OpenReleaseAsync(ct).ConfigureAwait(false), ct)
+            .ConfigureAwait(false);
+
+    private async Task<HabboClientRelease> OpenReleaseAsync(CancellationToken ct) =>
+        await client.OpenFollowedAsync(ct).ConfigureAwait(false)
+        ?? throw new InvalidOperationException("No release of Habbo's HTML client is downloaded.");
+
+    private async Task<HabboClientTemplatesPreview> PreviewAsync(
+        HabboClientRelease release,
+        CancellationToken ct
+    )
     {
-        var release = await client.OpenFollowedAsync(ct).ConfigureAwait(false)
-            ?? throw new InvalidOperationException(
-                "No release of Habbo's HTML client is downloaded."
-            );
         var last = await ReadBuildAsync(ct).ConfigureAwait(false);
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
@@ -534,6 +549,182 @@ internal sealed partial class ClientBundleBuilder(
                     : [.. TemplateChanges(release, habs, rows, last?.TemplateHashes ?? [])],
         };
     }
+
+    public async Task<ImmutableArray<HabboClientTemplateComparison>> CompareTemplatesAsync(
+        CancellationToken ct
+    )
+    {
+        var release = await OpenReleaseAsync(ct).ConfigureAwait(false);
+        var waiting = (await PreviewAsync(release, ct).ConfigureAwait(false)).Items;
+
+        if (waiting.IsEmpty)
+            return [];
+
+        var unread = new Dictionary<string, string>(StringComparer.Ordinal);
+        var packed = PackTemplates(
+            release,
+            waiting.Select(x => x.Library).ToHashSet(StringComparer.Ordinal).Contains,
+            (library, problem) => unread[library] = problem,
+            _ => { }
+        ) ?? throw new InvalidOperationException(NoWindowManager(release));
+        var compared = ImmutableArray.CreateBuilder<HabboClientTemplateComparison>(waiting.Length);
+
+        foreach (var (library, change) in waiting.Select(x => (x.Library, x.Change)))
+        {
+            var comparison = new HabboClientTemplateComparison
+            {
+                Library = library,
+                Change = change,
+                Result = AssetCompareResult.Unreadable,
+                Problem = unread.GetValueOrDefault(library),
+            };
+
+            if (comparison.Problem is null)
+            {
+                try
+                {
+                    var found = BundleComparer.CompareFiles(
+                        change == HabboClientTemplateChange.Add
+                            ? NO_FILES
+                            : await HotelTemplatesAsync(library, ct).ConfigureAwait(false),
+                        packed.Bundles.GetValueOrDefault(library) ?? NO_FILES
+                    );
+
+                    comparison = comparison with
+                    {
+                        Result = found.Result,
+                        StampBefore = found.StampBefore,
+                        StampAfter = found.StampAfter,
+                        Windows = found.Windows,
+                        Entries = found.Entries,
+                        EntriesChanged = found.EntriesChanged,
+                    };
+                }
+                catch (Exception ex) when (ex is IOException or AssetFormatException)
+                {
+                    comparison = comparison with
+                    {
+                        Problem = $"The hotel's bundle could not be read: {ex.Message}",
+                    };
+                }
+            }
+
+            compared.Add(comparison);
+        }
+
+        return compared.MoveToImmutable();
+    }
+
+    public async Task<byte[]?> ReadTemplateImageAsync(
+        string library,
+        string entry,
+        bool current,
+        CancellationToken ct
+    )
+    {
+        if (!BundleComparer.IsImage(entry) || !store.IsValidName(library))
+            return null;
+
+        if (!current)
+            return PackTemplates(
+                await OpenReleaseAsync(ct).ConfigureAwait(false),
+                x => x == library,
+                (_, _) => { },
+                _ => { }
+            )
+                ?.Bundles.GetValueOrDefault(library)
+                ?.GetValueOrDefault(entry);
+
+        try
+        {
+            return (await HotelTemplatesAsync(library, ct).ConfigureAwait(false)).GetValueOrDefault(
+                entry
+            );
+        }
+        catch (Exception ex) when (ex is IOException or AssetFormatException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The files of the hotel's bundle of a library's templates, as the store holds it.</summary>
+    private async Task<IReadOnlyDictionary<string, byte[]>> HotelTemplatesAsync(
+        string library,
+        CancellationToken ct
+    ) =>
+        BundleComparer.Read(
+            await File.ReadAllBytesAsync(store.FullPathOf(AssetBundleKind.Template, library), ct)
+                .ConfigureAwait(false)
+        );
+
+    /// <summary>
+    /// A release's template bundles, the UI theme in the window manager's, none of them kept: one for
+    /// each library with a layout, and the window manager's, of those <paramref name="wanted"/>. A
+    /// library packs the same alone as with the others. <paramref name="unread"/> is told each
+    /// library that could not be read, and why. Null when the release has no window manager, which
+    /// every library draws from (<see cref="NoWindowManager"/>).
+    /// </summary>
+    private ClientTemplates.Packed? PackTemplates(
+        HabboClientRelease release,
+        Func<string, bool> wanted,
+        Action<string, string> unread,
+        Action<string> note
+    )
+    {
+        var libraries = new List<(string Name, HabLibrary Hab)>();
+        HabLibrary? windowManager = null;
+
+        foreach (var (path, _) in Habs(release))
+        {
+            var name = LibraryNamePattern().Replace(path, "");
+
+            if (
+                OWN_BUILDS.Contains(name)
+                || (name != ClientTemplates.WINDOW_MANAGER && !wanted(name))
+                || release.Read(path) is not { } data
+            )
+                continue;
+
+            HabLibrary hab;
+
+            try
+            {
+                hab = HabLibrary.Read(data, name);
+            }
+            catch (AssetFormatException ex)
+            {
+                unread(name, $"{path} could not be read: {ex.Message}");
+
+                continue;
+            }
+
+            if (name == ClientTemplates.WINDOW_MANAGER)
+                windowManager = hab;
+
+            if (
+                wanted(name)
+                && (name == ClientTemplates.WINDOW_MANAGER || ClientTemplates.HasLayouts(hab))
+            )
+                libraries.Add((name, hab));
+        }
+
+        if (windowManager is null)
+            return null;
+
+        var packed = ClientTemplates.Pack(release.Version, libraries, windowManager);
+
+        if (
+            wanted(ClientTemplates.WINDOW_MANAGER)
+            && packed.Bundles.GetValueOrDefault(ClientTemplates.WINDOW_MANAGER)
+                is { } windowManagerFiles
+        )
+            WithTheme(windowManagerFiles, windowManager, note);
+
+        return packed;
+    }
+
+    private static string NoWindowManager(HabboClientRelease release) =>
+        $"Habbo's HTML client {release.Version} has no window manager library: the templates are not built.";
 
     /// <summary>
     /// The window template bundles (<see cref="ClientTemplates"/>): one for each library of the
@@ -586,53 +777,16 @@ internal sealed partial class ClientBundleBuilder(
             return null;
         }
 
-        var libraries = new List<(string Name, HabLibrary Hab)>();
-        HabLibrary? windowManager = null;
+        var packed = PackTemplates(release, _ => true, (_, problem) => note(problem), note);
 
-        foreach (var (path, _) in habs)
+        if (packed is null)
         {
-            var name = LibraryNamePattern().Replace(path, "");
-
-            if (OWN_BUILDS.Contains(name) || release.Read(path) is not { } data)
-                continue;
-
-            HabLibrary hab;
-
-            try
-            {
-                hab = HabLibrary.Read(data, name);
-            }
-            catch (AssetFormatException ex)
-            {
-                note($"{path} could not be read: {ex.Message}");
-
-                continue;
-            }
-
-            if (name == ClientTemplates.WINDOW_MANAGER)
-                windowManager = hab;
-
-            if (name == ClientTemplates.WINDOW_MANAGER || ClientTemplates.HasLayouts(hab))
-                libraries.Add((name, hab));
-        }
-
-        if (windowManager is null)
-        {
-            note(
-                $"Habbo's HTML client {release.Version} has no window manager library: the templates are not built."
-            );
+            note(NoWindowManager(release));
 
             return new TemplatesBuilt(0, [], [], null);
         }
 
-        var packed = ClientTemplates.Pack(release.Version, libraries, windowManager);
         var built = 0;
-
-        if (
-            packed.Bundles.GetValueOrDefault(ClientTemplates.WINDOW_MANAGER) is
-            { } windowManagerFiles
-        )
-            WithTheme(windowManagerFiles, windowManager, note);
 
         foreach (var (library, files) in packed.Bundles)
         {
