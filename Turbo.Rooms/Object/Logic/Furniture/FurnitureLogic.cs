@@ -284,16 +284,23 @@ public abstract class FurnitureLogic<TObject, TSelf, TContext>
 
     /// <summary>
     /// Stores <paramref name="settled"/> in place of a state only a timer ends
-    /// (<paramref name="passing"/>: a dice rolling, a wheel spinning, a toy played with), telling
-    /// no one. For an item that loads, whose timer went with the room that unloaded, and for one
-    /// picked up, whose timer is cancelled: either kept the state for good.
+    /// (<paramref name="passing"/>: a dice rolling, a toy played with), telling no one. For an item
+    /// that loads, whose timer went with the room that unloaded, and for one picked up, whose timer
+    /// is cancelled: either kept the state for good.
     /// </summary>
     protected void EndPassingState(string passing, string settled)
     {
-        if (StuffData.GetLegacyString() != passing)
-            return;
+        if (StuffData.GetLegacyString() == passing)
+            StoreState(settled);
+    }
 
-        StuffData.SetState(settled);
+    /// <summary>
+    /// Stores a state telling no one, neither the room nor wired: for an item being placed, loaded
+    /// or picked up, which the room is shown, or loses, as it is then.
+    /// </summary>
+    protected void StoreState(string state)
+    {
+        StuffData.SetState(state);
         PersistStuffData(false);
     }
 

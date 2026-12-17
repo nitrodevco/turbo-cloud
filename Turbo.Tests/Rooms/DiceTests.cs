@@ -4,120 +4,185 @@ using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Interactions;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms;
-using Turbo.Primitives.Rooms.Object.Furniture.Floor;
-using Turbo.Primitives.Rooms.Object.Furniture.Wall;
+using Turbo.Primitives.Rooms.Enums;
+using Turbo.Primitives.Rooms.Object;
 using Turbo.Rooms.Grains.Modules;
-using Turbo.Rooms.Object.Furniture.Floor;
 using Turbo.Tests.Support;
 using Xunit;
 
 namespace Turbo.Tests.Rooms;
 
 /// <summary>
-/// A dice lands by a timer of its room. Picked up while it rolled, or in a room that unloaded
-/// then, it was stored rolling with nothing left to land it: it rolled on wherever it stood, and
-/// refused every throw because it was rolling.
+/// A dice keeps its face while its room is unloaded, and is closed by being picked up or placed. It
+/// lands by a timer of its room: one still rolling as the room unloaded was stored rolling with
+/// nothing left to land it, and refused every throw because it was rolling. It is closed instead.
 /// </summary>
 public sealed class DiceTests
 {
     private const int DICE = 10;
+    private const int THROWER = 1;
+
+    private readonly RoomLoads _loads = new();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private WiredRoom Room => _loads.Room!;
+
+    private int State => Room.Harness.State.ItemsById[DICE].Logic.StuffData.GetState();
 
     [Fact]
     public async Task A_throw_rolls_and_lands_on_a_face()
     {
-        var room = await LoadAsync(null);
+        await LoadAsync(null);
 
-        (await ThrowAsync(room)).Should().BeTrue();
-        State(room).Should().Be(DiceStates.ROLLING);
-        (await ThrowAsync(room)).Should().BeFalse("it is rolling already");
+        (await ThrowAsync()).Should().BeTrue();
+        State.Should().Be(DiceStates.ROLLING);
+        (await ThrowAsync()).Should().BeFalse("it is rolling already");
 
-        await LandAsync(room);
+        await PassTimeAsync();
 
-        State(room).Should().BeInRange(DiceStates.MIN_VALUE, DiceStates.MAX_VALUE);
+        State.Should().BeInRange(DiceStates.MIN_VALUE, DiceStates.MAX_VALUE);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    public async Task A_dice_keeps_whichever_face_it_landed_on_when_its_room_reloads(int face)
+    {
+        await LoadAsync(null);
+
+        // Thrown until it lands on that face.
+        for (var throws = 0; State != face && throws < 1000; throws++)
+        {
+            await CloseAsync();
+            await ThrowAsync();
+            await PassTimeAsync();
+        }
+
+        State.Should().Be(face);
+
+        await ReloadAsync();
+
+        State.Should().Be(face);
+
+        await PassTimeAsync();
+
+        State.Should().Be(face);
     }
 
     [Fact]
     public async Task A_dice_whose_room_unloaded_mid_roll_is_closed_and_can_be_thrown_again()
     {
-        // As the row was written while it rolled.
-        var room = await LoadAsync("""{"stuff":{"Data":"-1"}}""");
+        await LoadAsync(null);
+        await ThrowAsync();
+        await ReloadAsync();
 
-        State(room).Should().Be(DiceStates.OFF);
-        Stored(room).Should().NotContain("\"-1\"");
-        (await ThrowAsync(room)).Should().BeTrue();
+        State.Should().Be(DiceStates.OFF);
 
-        await LandAsync(room);
+        await PassTimeAsync();
 
-        State(room).Should().BeInRange(DiceStates.MIN_VALUE, DiceStates.MAX_VALUE);
+        State.Should().Be(DiceStates.OFF, "the roll is over");
+        (await ThrowAsync()).Should().BeTrue();
     }
 
-    [Fact]
-    public async Task A_dice_picked_up_mid_roll_is_stored_closed()
+    [Theory]
+    [InlineData(4)]
+    [InlineData(DiceStates.ROLLING)]
+    public async Task A_dice_picked_up_is_closed(int state)
     {
-        var room = await LoadAsync(null);
+        await LoadAsync(state);
 
-        (await ThrowAsync(room)).Should().BeTrue();
-        Stored(room).Should().Contain("\"-1\"");
+        var dice = Room.Harness.State.ItemsById[DICE];
 
-        await room
-            .Harness.State.ItemsById[DICE]
-            .Logic.OnPickupAsync(ActionContext.CreateForSystem(1), Ct);
+        (
+            await Room.Harness.Room.ObjectModule.RemoveObjectAsync(
+                ActionContext.CreateForSystem(1),
+                dice,
+                Ct
+            )
+        )
+            .Should()
+            .BeTrue();
 
-        Stored(room).Should().NotContain("\"-1\"");
+        dice.ExtraData.GetJsonString().Should().Contain("\"0\"");
 
-        await LandAsync(room);
+        await PassTimeAsync();
 
-        State(room).Should().Be(DiceStates.OFF, "nobody is there to see it land");
+        dice.Logic.StuffData.GetState().Should().Be(DiceStates.OFF, "it is not there to land");
     }
 
-    [Fact]
-    public async Task A_landed_dice_keeps_its_face_when_its_room_loads()
+    // One in an inventory since before picking up closed it, or given with a state of its own.
+    [Theory]
+    [InlineData(4)]
+    [InlineData(DiceStates.ROLLING)]
+    public async Task A_dice_placed_is_closed(int state)
     {
-        var room = await LoadAsync("""{"stuff":{"Data":"4"}}""");
+        const int PLACED = 11;
 
-        State(room).Should().Be(4);
+        await LoadAsync(null);
+
+        var dice = WiredRoom.NewFloorItem(PLACED, 0, 0, "dice", extraData: Stored(state));
+
+        (
+            await Room
+                .Harness.Module<RoomFurniModule>()
+                .PlaceFloorItemAsync(
+                    ActionContext.CreateForSystem(1),
+                    dice,
+                    5,
+                    5,
+                    Rotation.North,
+                    Ct
+                )
+        )
+            .Should()
+            .BeTrue();
+
+        dice.Logic.StuffData.GetState().Should().Be(DiceStates.OFF);
+
+        await PassTimeAsync();
+
+        dice.Logic.StuffData.GetState().Should().Be(DiceStates.OFF, "nobody threw it");
     }
 
-    private static Task<bool> ThrowAsync(WiredRoom room) =>
-        room.Harness.Room.InteractWithItemAsync(
-            ActionContext.CreateForPlayer((PlayerId)101, (RoomId)1),
+    private static string Stored(int state) => $$$"""{"stuff":{"Data":"{{{state}}}"}}""";
+
+    private Task<bool> ThrowAsync() => InteractAsync(new ThrowDiceInteraction());
+
+    private Task<bool> CloseAsync() => InteractAsync(new DiceOffInteraction());
+
+    private Task<bool> InteractAsync(FurnitureInteraction interaction) =>
+        Room.Harness.Room.InteractWithItemAsync(
+            ActionContext.CreateForPlayer((PlayerId)(100 + THROWER), (RoomId)1),
             DICE,
-            new ThrowDiceInteraction(),
+            interaction,
             Ct
         );
 
-    private static Task LandAsync(WiredRoom room)
+    private Task PassTimeAsync()
     {
-        room.Harness.Clock.AdvanceMs(60_000);
+        _loads.Clock.AdvanceMs(60_000);
 
-        return room.Harness.Room.TimerSystem.ProcessTimersAsync(room.Harness.NowMs(), Ct);
+        return Room.Harness.Room.TimerSystem.ProcessTimersAsync(Room.Harness.NowMs(), Ct);
     }
 
-    private static int State(WiredRoom room) =>
-        room.Harness.State.ItemsById[DICE].Logic.StuffData.GetState();
-
-    private static string Stored(WiredRoom room) =>
-        room.Harness.State.ItemsById[DICE].ExtraData.GetJsonString();
-
-    /// <summary>A room that read the dice from its row, with a player beside it.</summary>
-    private static async Task<WiredRoom> LoadAsync(string? extraData)
+    private async Task LoadAsync(int? state)
     {
-        var room = new WiredRoom(8, 8);
-        RoomFloorItem dice = WiredRoom.NewFloorItem(DICE, 3, 3, "dice");
+        _loads.AddFloorItem(DICE, 3, 3, "dice", extraData: state is { } x ? Stored(x) : null);
+        await _loads.LoadAsync(Ct);
+        Room.Enter(THROWER, 3, 4);
+    }
 
-        dice.SetExtraData(extraData);
-        room.Harness.State.IsFurniLoaded = false;
-        room.Harness.Fakes.Handlers["LoadByRoomIdAsync"] = _ =>
-            Task.FromResult<(
-                IReadOnlyList<IRoomFloorItem>,
-                IReadOnlyList<IRoomWallItem>,
-                IReadOnlyDictionary<PlayerId, string>
-            )>(([dice], [], new Dictionary<PlayerId, string>()));
-        await room.Harness.Module<RoomFurniModule>().EnsureFurniLoadedAsync(Ct);
-        room.Enter(1, 3, 4);
-
-        return room;
+    /// <summary>The thrower leaves, the empty room unloads, and they come back to it.</summary>
+    private async Task ReloadAsync()
+    {
+        Room.Harness.State.AvatarsByObjectId.Remove((RoomObjectId)THROWER);
+        await _loads.UnloadAsync(Ct);
+        await _loads.LoadAsync(Ct);
+        Room.Enter(THROWER, 3, 4);
     }
 }

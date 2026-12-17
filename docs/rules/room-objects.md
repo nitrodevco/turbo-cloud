@@ -119,6 +119,8 @@ plugin authors.
   with the pickup, and with the room when it unloads; the pet toy stayed stored as "played
   with", and a dice as rolling, which refused every throw. `EndPassingState(passing, settled)`
   does it in both. Furni whose state means nothing outside a live room are `RoomActive` instead.
+  Only the passing state goes: a landed dice (1 to 6) and a stopped wheel (1 to 10) still show it
+  when the room loads again, and are reset (closed, unspun) by a pickup and by being placed.
 
 ## Furni that gives, rents or plays something
 - `clothing_change` (a booth that dresses whoever walks in), `rentable_space` and `youtube` (a

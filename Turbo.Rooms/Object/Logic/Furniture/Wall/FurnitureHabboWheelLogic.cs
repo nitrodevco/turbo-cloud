@@ -15,7 +15,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Wall;
 /// The wheel of fortune, which hangs on the wall: spinning plays the client's animation, then the
 /// wheel stops on a random segment after the configured delay. A wheel already spinning ignores
 /// further spins. Anyone in the room may spin it from wherever they stand: the client's
-/// <c>FurnitureHabboWheelLogic.useObject</c> asks for no distance.
+/// <c>FurnitureHabboWheelLogic.useObject</c> asks for no distance. It keeps its segment while its
+/// room is unloaded; a spin cut short by that, being picked up and being placed leave it as nobody
+/// had spun it.
 /// </summary>
 [RoomObjectLogic("habbo_wheel")]
 public class FurnitureHabboWheelLogic(IStuffDataFactory stuffDataFactory, IRoomWallItemContext ctx)
@@ -44,7 +46,7 @@ public class FurnitureHabboWheelLogic(IStuffDataFactory stuffDataFactory, IRoomW
         await SetStateAsync(WheelStates.SPINNING);
 
         TimerSystem.Schedule(_ctx.ObjectId, RoomConfig.WheelSpinMs, _ =>
-            SetStateAsync(RandomSegment())
+            SetStateAsync(Random.Shared.Next(WheelStates.MIN_VALUE, WheelStates.MAX_VALUE + 1))
         );
 
         return true;
@@ -52,23 +54,30 @@ public class FurnitureHabboWheelLogic(IStuffDataFactory stuffDataFactory, IRoomW
 
     public override Task OnAttachAsync(CancellationToken ct)
     {
-        Stop();
+        EndPassingState(WheelStates.SPINNING.ToString(), WheelStates.UNSPUN.ToString());
 
         return base.OnAttachAsync(ct);
     }
 
+    public override Task OnPlaceAsync(ActionContext ctx, CancellationToken ct)
+    {
+        Reset();
+
+        return base.OnPlaceAsync(ctx, ct);
+    }
+
     public override Task OnPickupAsync(ActionContext ctx, CancellationToken ct)
     {
-        TimerSystem.Cancel(_ctx.ObjectId);
-        Stop();
+        Reset();
 
         return base.OnPickupAsync(ctx, ct);
     }
 
-    /// <summary>Stops a wheel still spinning, which would refuse every spin.</summary>
-    private void Stop() =>
-        EndPassingState(WheelStates.SPINNING.ToString(), RandomSegment().ToString());
+    private void Reset()
+    {
+        TimerSystem.Cancel(_ctx.ObjectId);
 
-    private static int RandomSegment() =>
-        Random.Shared.Next(WheelStates.MIN_VALUE, WheelStates.MAX_VALUE + 1);
+        if (GetState() != WheelStates.UNSPUN)
+            StoreState(WheelStates.UNSPUN.ToString());
+    }
 }

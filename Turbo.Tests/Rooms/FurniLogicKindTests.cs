@@ -5,6 +5,8 @@ using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Interactions;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms;
+using Turbo.Primitives.Rooms.Enums;
+using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Furniture.Wall;
 using Turbo.Rooms.Grains.Modules;
@@ -80,8 +82,7 @@ public sealed class FurniLogicKindTests
         wheel.Logic.StuffData.GetState().Should().Be(WheelStates.SPINNING);
         (await SpinAsync(room, 101)).Should().BeFalse("it is spinning already");
 
-        room.Harness.Clock.AdvanceMs(60_000);
-        await room.Harness.Room.TimerSystem.ProcessTimersAsync(room.Harness.NowMs(), Ct);
+        await PassTimeAsync(room);
 
         wheel
             .Logic.StuffData.GetState()
@@ -91,19 +92,84 @@ public sealed class FurniLogicKindTests
     }
 
     [Fact]
-    public async Task A_wheel_whose_room_unloaded_mid_spin_is_stopped_when_it_loads()
+    public async Task A_wheel_keeps_its_segment_when_its_room_loads()
     {
-        var item = WallItem("habbo_wheel");
+        var room = await LoadAsync(Wheel(7));
 
-        // Spinning (WheelStates.SPINNING), as the row was written before the room unloaded.
-        item.SetExtraData("""{"stuff":{"Data":"-1"}}""");
+        State(room).Should().Be(7);
 
-        var room = await LoadAsync(item);
+        await PassTimeAsync(room);
 
-        ((RoomWallItem)room.Harness.State.ItemsById[WALL_ITEM])
-            .Logic.StuffData.GetState()
-            .Should()
-            .BeInRange(WheelStates.MIN_VALUE, WheelStates.MAX_VALUE);
+        State(room).Should().Be(7);
+    }
+
+    [Fact]
+    public async Task A_wheel_whose_room_unloaded_mid_spin_is_as_nobody_had_spun_it()
+    {
+        var room = await LoadAsync(Wheel(WheelStates.SPINNING));
+
+        State(room).Should().Be(WheelStates.UNSPUN);
+
+        await PassTimeAsync(room);
+
+        State(room).Should().Be(WheelStates.UNSPUN, "the spin is over");
+    }
+
+    [Theory]
+    [InlineData(7, true)]
+    [InlineData(7, false)]
+    [InlineData(WheelStates.SPINNING, true)]
+    [InlineData(WheelStates.SPINNING, false)]
+    public async Task A_wheel_picked_up_or_placed_is_as_nobody_had_spun_it(int state, bool pickedUp)
+    {
+        var wheel = Wheel(state);
+        var room = await LoadAsync(pickedUp ? wheel : WallItem("default_wall"));
+        var ctx = ActionContext.CreateForSystem(1);
+
+        if (pickedUp)
+        {
+            (await room.Harness.Room.ObjectModule.RemoveObjectAsync(ctx, wheel, Ct))
+                .Should()
+                .BeTrue();
+        }
+        else
+        {
+            room.Harness.State.ItemsById.Remove(wheel.ObjectId);
+            (
+                await room
+                    .Harness.Module<RoomFurniModule>()
+                    .PlaceWallItemAsync(ctx, wheel, 0, 2, Altitude.Zero, 4, Rotation.North, Ct)
+            )
+                .Should()
+                .BeTrue();
+        }
+
+        wheel.Logic.StuffData.GetState().Should().Be(WheelStates.UNSPUN);
+        wheel.ExtraData.GetJsonString().Should().Contain("\"0\"");
+
+        await PassTimeAsync(room);
+
+        wheel.Logic.StuffData.GetState().Should().Be(WheelStates.UNSPUN, "nobody spun it");
+    }
+
+    private static int State(WiredRoom room) =>
+        room.Harness.State.ItemsById[WALL_ITEM].Logic.StuffData.GetState();
+
+    private static Task PassTimeAsync(WiredRoom room)
+    {
+        room.Harness.Clock.AdvanceMs(60_000);
+
+        return room.Harness.Room.TimerSystem.ProcessTimersAsync(room.Harness.NowMs(), Ct);
+    }
+
+    /// <summary>A wheel with that state in its row.</summary>
+    private static RoomWallItem Wheel(int state)
+    {
+        var wheel = WallItem("habbo_wheel");
+
+        wheel.SetExtraData($$$"""{"stuff":{"Data":"{{{state}}}"}}""");
+
+        return wheel;
     }
 
     private static Task<bool> SpinAsync(WiredRoom room, int playerId) =>
