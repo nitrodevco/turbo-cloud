@@ -119,10 +119,11 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   (`figurepartlist`) holds the hash Habbo listed it under (`habbo_hash`). The Sources table of Sync &
   publish (on its Publish tab) shows each hash. A version not taken in is marked **new hash**
   only while something in it waits on the From Habbo tab; one taken in, or that changed nothing
-  the hotel would take, has no mark. Each check that finds a file changed keeps a new
-  version, and the variables change often in keys the hotel owns or changed itself (never
-  offered, so never taken in), so without that their row would always say new. A check goes on
-  without the hashes when the list can't be read.
+  the hotel would take, has no mark. The gamedata's row itself says how many items wait, also from
+  a version already taken in (one rolled back since), and is up to date only when none do. Each
+  check that finds a file changed keeps a new version, and the variables change often in keys the
+  hotel owns or changed itself (never offered, so never taken in), so without that their row would
+  always say new. A check goes on without the hashes when the list can't be read.
 - **The definitions are the source.** `furniture_definitions` holds every furnidata field. Some
   are the columns the server already used (`xdim` is `width`, `canstandon` is `can_walk`,
   `height` is `stack_height`, `specialtype` is `category`). The rest are columns only the client's

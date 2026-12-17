@@ -186,7 +186,9 @@ It is asked on the release watcher's schedule (`ReleaseCheckMinutes`) and with *
 over every tab of Sync & publish, which asks for the gamedata, the HTML client and the libraries'
 lists together; the sources have no check buttons of their own. The **Sources** table is on the
 **Publish** tab, under the targets. Its **Habbo's HTML client** row shows the release built from, when Habbo built it and when the hotel
-last built from it; opened, each environment, counts of the release's libraries, the releases kept
+last built from it. It is up to date only when the newest release is downloaded and none of its
+window templates or chat styles wait on the **From Habbo** tab. Opened, it has each environment,
+counts of the release's libraries, the releases kept
 and the bundles built, and folded under those, each on its own, the releases kept with their
 libraries, and each bundle built from the release followed (marked when an upload stands in its
 place and is left alone) with what the last build left out. The templates' problems are on the
