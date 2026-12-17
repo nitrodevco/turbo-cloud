@@ -77,6 +77,16 @@ public class CatalogPageEntity : TurboEntity
     [MaxLength(PermissionNodeFormat.MAX_LENGTH)]
     public string? RequiredNode { get; set; }
 
+    /// <summary>
+    /// Whether an import of Habbo's catalogue leaves the page as it is: what it shows and sells,
+    /// where it is and which catalogs show it. For a page the hotel made or changed itself; the
+    /// pages under it are not covered. An edit by hand, a rollback and a reset change it as any
+    /// other.
+    /// </summary>
+    [Column("safe_from_imports")]
+    [DefaultValue(false)]
+    public bool SafeFromImports { get; set; }
+
     [ForeignKey(nameof(ParentEntityId))]
     public CatalogPageEntity? ParentEntity { get; set; }
 

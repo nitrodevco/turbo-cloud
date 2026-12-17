@@ -754,6 +754,8 @@ A move the server refuses springs back, with a note saying why.
 - where it is shown: the normal catalog, both, Builders Club only, or hidden;
 - a layout, picked from every layout the client draws, each described with the pictures and
   words it takes;
+- **Safe from imports**, off unless set: an import of Habbo's catalogue leaves the page as it is
+  (*Importing Habbo's catalogue* below), and the tree marks it with a shield;
 - the layout's pictures and words, each named for where it shows ("Header banner", "Teaser
   image", "Description"...).
 
@@ -867,7 +869,7 @@ name in camel case (`sort_order` is `sortOrder`), and an enum by its name.
     {
       "id": 1, "localization": "root", "name": null, "icon": 0, "layout": "default_3x3",
       "imageData": [], "textData": [], "sortOrder": 0, "display": "Regular",
-      "folderOnly": false, "minRank": 1, "requiredNode": null,
+      "folderOnly": false, "minRank": 1, "requiredNode": null, "safeFromImports": false,
       "expiry": { "id": 3, "expiresAt": "2026-12-31T00:00:00Z", "image": "xmas" },
       "offers": [
         {
@@ -1079,25 +1081,50 @@ JSON capture of either catalogue or both (`normalIndex` and `normalPages`, `bcIn
 (`AdminCatalogImport.CAPTURE_MAX_BYTES`); the route lifts the web host's usual request limit for
 it alone.
 
-A capture is planned first. The plan lists, for each catalogue, the pages to add and bring in line,
-the offers to add, change and move, Habbo's featured items, and what is left out and why. Nothing
-changes until **Import** is pressed, and then the whole import is one step to undo. Both
-catalogues of one capture are one step.
+A capture is planned first. The plan lists, for each catalogue, the pages to add, bring in line and
+remove, the offers to add, change, move and remove, Habbo's featured items, and what is left out and
+why. Nothing changes until **Import** is pressed, and then the whole import is one step to undo.
+Both catalogues of one capture are one step.
 
-An import merges Habbo's catalogue into this one, and **never deletes anything**: no page, no
-offer, no product.
+A page the capture has **replaces** the one here:
 
 - **Pages.** A page is matched by its link name (`pageName`), and made where Habbo has it when
-  there is none. A page shown in both of Habbo's catalogues is shown in both here.
-- **Offers.** A page here keeps the offers Habbo's doesn't have. An offer Habbo sells on another
+  there is none. One that is here already takes Habbo's title, icon, layout, images, texts and
+  place. A page shown in both of Habbo's catalogues is shown in both here; what it is and sells is
+  the normal catalogue's capture's to say, the Builders Club having no prices.
+- **Offers.** Only the offers Habbo lists on the page stay on it. An offer Habbo sells on another
   page now is moved there, with its id, and brought in line, not made again: the import takes it
   from a page that no longer sells it, the one most like it first (same furni at the same price,
-  then same furni). Only an offer no page here sells is made. A limited series, a club gift, a membership, and an
-  offer hidden here are never moved.
-- **Take the other pages out.** With the switch on, a page here that the capture doesn't have
-  leaves that catalogue. A page shown in both that the Builders Club lacks is shown in the normal
-  one only; any other is hidden (`Invisible`). None is removed, and what the capture sells
-  elsewhere moves off a page it hides. With the switch off, those pages stay as they are.
+  then same furni). Every other offer the page had is deleted, hidden ones too.
+- **Hidden offers.** An offer the capture marks as hidden (`"visible": false` on the offer) is taken
+  in hidden, and an offer hidden here that it matches stays hidden. Offers are read from the pages
+  alone, never from the ids the index lists (`offerIds`): this hotel's index and furnidata get their
+  own offer ids, of the offers shown, when the catalog is published.
+- **What an import never deletes.** A limited series, a club gift and a membership are set up here
+  by hand, and stay on their page.
+- **A page the capture never opened.** The capture's index names it but the capture has no page
+  for it, so what Habbo shows and sells there is not known: the page here keeps its layout, images,
+  texts and offers, and the plan names it in a warning.
+- **A page that is safe from imports** (`safeFromImports`, a switch in the page's settings) stays as
+  it is: its title, icon, layout, images, texts, offers, place, and which catalogs show it. It is for
+  a page the hotel made itself, or one of Habbo's it changed. The plan lists it as *safe*.
+  - What the capture has for a page of its name in a catalog that shows it is not taken in. In a
+    catalog that does not show it, Habbo's page of that name is made as a page of its own.
+  - **Remove unknown pages** never deletes it, nor the pages above it.
+  - The pages under it are not covered: the capture's go under it, and each is changed or removed as
+    any other unless it is safe too.
+  - Only an import keeps to it. An edit by hand, a rollback, a restore and a reset change the page as
+    any other.
+- **Pages the capture does not have** stay as they are, unless **Remove unknown pages** is on
+  (`removeUnknownPages`). Then they are deleted with their offers, hidden pages too, after what the
+  capture sells elsewhere has moved off them. A page both catalogues show only leaves the one
+  imported. A page that sells something an import never deletes stays, and so does a page that leads
+  to one staying, as a normal heading over Builders Club pages does when the capture has only the
+  normal catalogue.
+
+An import that deletes anything first takes a backup, *Before importing a catalogue capture*, listed
+as automatic on the **Backups** tab: an import published at once can't be undone, but it can be
+rolled back.
 
 **Featured items.** Habbo's front page (the first page of its normal catalogue that is sent
 featured items) replaces this hotel's featured items, up to four, in Habbo's order:

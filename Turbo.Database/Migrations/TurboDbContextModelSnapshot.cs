@@ -1677,6 +1677,11 @@ namespace Turbo.Database.Migrations
                         .HasColumnType("varchar(128)")
                         .HasColumnName("required_node");
 
+                    b.Property<bool>("SafeFromImports")
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false)
+                        .HasColumnName("safe_from_imports");
+
                     b.Property<int>("SortOrder")
                         .HasColumnType("int")
                         .HasDefaultValue(0)

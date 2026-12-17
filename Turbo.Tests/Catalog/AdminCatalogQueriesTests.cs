@@ -55,6 +55,20 @@ public sealed class AdminCatalogQueriesTests : IDisposable
     }
 
     [Fact]
+    public async Task APageSafeFromImports_IsMarkedSo_InTheTreeAndOpen()
+    {
+        var page = Page(60, FURNITURE, "Custom");
+        page.SafeFromImports = true;
+        _catalog.Db.Insert(page);
+
+        var tree = await Queries().GetTreeAsync(canManage: true, Ct);
+
+        tree.Pages.Where(x => x.SafeFromImports).Select(x => x.Id).Should().Equal(60);
+        (await Queries().GetPageAsync(60, Ct))!.SafeFromImports.Should().BeTrue();
+        (await Queries().GetPageAsync(CHILD, Ct))!.SafeFromImports.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task TheCurrencies_AreTheActivityPointOnes()
     {
         var tree = await Queries().GetTreeAsync(canManage: false, Ct);

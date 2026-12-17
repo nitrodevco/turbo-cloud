@@ -74,6 +74,10 @@ public sealed partial class CatalogEditService(
     /// </summary>
     private const string PET_NAME_PREFIX = "a0 ";
 
+    /// <summary>Why a club gift is not deleted: members claim it, and it is what they claimed.</summary>
+    private const string CLUB_GIFT_STAYS =
+        "This is a club gift members claim; hide it instead of deleting it.";
+
     /// <summary>The name key of a bot offer whose bot is named by no item.</summary>
     private const string BOT_NAME = "bot";
 
@@ -601,9 +605,7 @@ public sealed partial class CatalogEditService(
             return CatalogEditResult.Refused("That offer is gone.");
 
         if (offer.ClubGiftDaysRequired is not null)
-            return CatalogEditResult.Refused(
-                "This is a club gift members claim; hide it instead of deleting it."
-            );
+            return CatalogEditResult.Refused(CLUB_GIFT_STAYS);
 
         if (
             await db
@@ -618,6 +620,61 @@ public sealed partial class CatalogEditService(
         var changes = await SaveAsync(db, ct).ConfigureAwait(false);
 
         return Changed(editor, $"deleted the offer {offer.LocalizationId}", offerId, changes);
+    }
+
+    public async Task<CatalogEditResult> DeleteManyAsync(
+        PlayerId editor,
+        string label,
+        IReadOnlyCollection<int> offerIds,
+        IReadOnlyCollection<int> pageIds,
+        CancellationToken ct
+    )
+    {
+        var offerSet = offerIds.ToHashSet();
+        var pageSet = pageIds.ToHashSet();
+        var db = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbScope = db.ConfigureAwait(false);
+
+        var going = await CatalogEditJournal
+            .ReadGoingAsync(db, offerSet, pageSet, ct)
+            .ConfigureAwait(false);
+
+        bool Any<T>(Func<CatalogRowImage, bool> where) =>
+            going.Any(x => x.Row.Type == typeof(T) && where(x.Before!));
+
+        int Count<T>() => going.Count(x => x.Row.Type == typeof(T));
+
+        if (Count<CatalogOfferEntity>() != offerSet.Count)
+            return CatalogEditResult.Refused("An offer to delete is gone.");
+
+        if (Count<CatalogPageEntity>() != pageSet.Count)
+            return CatalogEditResult.Refused("A page to delete is gone.");
+
+        if (
+            Any<CatalogOfferEntity>(x =>
+                x.Values[nameof(CatalogOfferEntity.ClubGiftDaysRequired)] is not null
+            )
+        )
+            return CatalogEditResult.Refused(CLUB_GIFT_STAYS);
+
+        if (Any<CatalogPageEntity>(x => x.Values[nameof(CatalogPageEntity.ParentEntityId)] is null))
+            return CatalogEditResult.Refused("The catalog's root can't be deleted.");
+
+        var step = new CatalogEditStep(label, editor, Now);
+
+        step.Add(going);
+
+        // In bulk, as a redo would take them away: it refuses a limited series, an offer staying
+        // on one of the pages and a page staying under one.
+        if (
+            await CatalogEditJournal
+                .RestoreAsync(db, step, towardsBefore: false, ct)
+                .ConfigureAwait(false) is
+            { } refused
+        )
+            return CatalogEditResult.Refused(refused);
+
+        return Changed(editor, label, 0, going);
     }
 
     public async Task<CatalogPublishResult> PublishAsync(PlayerId editor, CancellationToken ct)
@@ -1471,6 +1528,7 @@ public sealed partial class CatalogEditService(
         page.Display = draft.Display;
         page.FolderOnly = draft.FolderOnly ?? page.FolderOnly;
         page.MinRank = draft.MinRank ?? page.MinRank;
+        page.SafeFromImports = draft.SafeFromImports ?? page.SafeFromImports;
 
         if (draft.RequiredNode is { } node)
             page.RequiredNode = string.IsNullOrWhiteSpace(node) ? null : node.Trim();

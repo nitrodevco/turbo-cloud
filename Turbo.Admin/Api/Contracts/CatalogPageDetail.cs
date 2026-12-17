@@ -14,5 +14,6 @@ public sealed record CatalogPageDetail(
     CatalogOfferItem[] Offers,
     bool FolderOnly,
     int MinRank = 1,
-    string? RequiredNode = null
+    string? RequiredNode = null,
+    bool SafeFromImports = false
 );

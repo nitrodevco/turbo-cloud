@@ -21,8 +21,8 @@ namespace Turbo.Admin.Catalog;
 /// and its pages, as a JSON capture has them, of either catalogue or both. A plan
 /// says what that would add, change and move and changes nothing; applying works the plan out
 /// again and makes it through <see cref="ICatalogEditService"/>, as one step of its history, so
-/// every check an edit by hand gets applies. Nothing is ever deleted: an import adds, changes,
-/// moves and hides.
+/// every check an edit by hand gets applies. A page the capture has becomes what the capture has;
+/// an import that deletes anything backs the catalogue up first, as publishing it ends the undo.
 /// <list type="bullet">
 /// <item>A page of the capture is a page here by its name (the one the client opens it by), the
 /// second of a name the second here: in the Builders Club a page shown only there, in the normal
@@ -36,8 +36,17 @@ namespace Turbo.Admin.Catalog;
 /// sells. An item is the furniture here of its class name, or of its sprite when the capture
 /// names no class (Habbo's sprites are its furnidata ids, as this hotel's are). An offer the
 /// capture has on a page that has none like it here is moved there from a page of this import
-/// that no longer has it (or one it takes out), else made; a hidden offer, a limited series, a
-/// club gift or a membership is never moved.</item>
+/// that no longer has it (or one it removes), so it keeps its id, else made.</item>
+/// <item>An offer the capture does not list on its page, shown or hidden, is deleted once none of
+/// its other pages wants it; one the capture lists as hidden is hidden here. What an import never
+/// brings stays: a limited series, a club gift and a membership are set up here by hand. So does
+/// all of a page whose index entry the capture has but which it never opened, as what Habbo has on
+/// it is not known.</item>
+/// <item>A page set safe from imports is left as it is: what it shows and sells, where it is, its
+/// place among the pages beside it, and which catalogues show it. It stands for the capture's page
+/// of its name in the catalogues that show it, whose pages under it go under it; the other
+/// catalogue gets a page of its own by that name. It is never removed, nor is a page that leads to
+/// it. The pages under it are brought in line as any other.</item>
 /// <item>A page hidden in Habbo's normal catalogue is hidden here, so a link still opens it; one
 /// hidden in its Builders Club is left out, a page here being shown there or not in it. Left out
 /// too: what this hotel has no item for, limited editions (a series is set up here by
@@ -50,9 +59,10 @@ namespace Turbo.Admin.Catalog;
 /// stays so, and a page by the name of one only the other catalogue shows (its import made
 /// alone, before) is that page, shown in both now rather than made again. Each import puts only
 /// its own catalogue's pages in order, so neither undoes the other's.</item>
-/// <item>No page the capture does not have is changed, unless <c>TakeOthersOut</c> takes the
-/// pages it lacks out of that catalogue (in the normal catalogue, hides them, but for those that
-/// lead to Builders Club pages).</item>
+/// <item>No page the capture does not have is changed, unless <c>RemoveUnknownPages</c> deletes
+/// the pages it lacks, hidden ones too, with their offers. One both catalogues show leaves only
+/// the capture's. One that sells what is set up by hand stays, and so does one that leads to a
+/// page staying, as a heading of the normal catalogue over Builders Club pages does.</item>
 /// <item>The normal catalogue's front page brings Habbo's featured items, which replace this
 /// hotel's, each ending when Habbo's does: a link to one of Habbo's offers opens the offer here
 /// it became, or the page it is on when it was not taken in. With none to take in, this hotel's
@@ -76,7 +86,11 @@ public sealed class AdminCatalogImport(
     /// <summary>The largest JSON capture taken in; Habbo's two catalogues capture to some tens of MB.</summary>
     public const long CAPTURE_MAX_BYTES = 256L * 1024 * 1024;
 
+    /// <summary>What the backup taken before an import that deletes anything is called.</summary>
+    public const string BACKUP_NAME = "Before importing a catalogue capture";
+
     private const string CAPTURE_LABEL = "imported the catalogue from a capture";
+    private const string REMOVE_LABEL = "deleted what the capture does not have";
     private const string NO_CAPTURE_INDEX =
         "That is not a capture: it has neither the normal catalogue's index nor the Builders Club's.";
 
@@ -97,7 +111,7 @@ public sealed class AdminCatalogImport(
 
         return refused is not null
             ? CatalogBuildOutcome<CatalogImportPlans>.Refused(refused)
-            : await PlanSourcesAsync(sources, request.TakeOthersOut, ct).ConfigureAwait(false);
+            : await PlanSourcesAsync(sources, request.RemoveUnknownPages, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -120,7 +134,7 @@ public sealed class AdminCatalogImport(
                     editorId,
                     CAPTURE_LABEL,
                     sources,
-                    request.TakeOthersOut,
+                    request.RemoveUnknownPages,
                     request.Publish,
                     ct
                 )
@@ -179,7 +193,7 @@ public sealed class AdminCatalogImport(
     /// <summary>Each source's plan in turn, nothing changed: a later one told what the earlier ones make shown in both.</summary>
     private async Task<CatalogBuildOutcome<CatalogImportPlans>> PlanSourcesAsync(
         List<Source> sources,
-        bool takeOthersOut,
+        bool removeUnknownPages,
         CancellationToken ct
     )
     {
@@ -190,7 +204,13 @@ public sealed class AdminCatalogImport(
             // Applied, the Builders Club's plan is worked out once the normal catalogue's is
             // made; planned, it is told what the normal catalogue's makes: the pages shown in
             // both, and the tabs.
-            var work = await PlanWorkAsync(source, takeOthersOut, ct, works.LastOrDefault())
+            var work = await PlanWorkAsync(
+                    source,
+                    removeUnknownPages,
+                    ct,
+                    works.LastOrDefault(),
+                    works.LastOrDefault()?.Placed
+                )
                 .ConfigureAwait(false);
 
             if (work.Error is { } error)
@@ -233,7 +253,7 @@ public sealed class AdminCatalogImport(
         PlayerId editorId,
         string label,
         List<Source> sources,
-        bool takeOthersOut,
+        bool removeUnknownPages,
         bool publish,
         CancellationToken ct
     )
@@ -244,7 +264,13 @@ public sealed class AdminCatalogImport(
 
         foreach (var source in sources)
         {
-            var work = await PlanWorkAsync(source, takeOthersOut, ct, works.LastOrDefault())
+            var work = await PlanWorkAsync(
+                    source,
+                    removeUnknownPages,
+                    ct,
+                    works.LastOrDefault(),
+                    works.LastOrDefault()?.Placed
+                )
                 .ConfigureAwait(false);
 
             if (work.Error is { } refused)
@@ -258,17 +284,37 @@ public sealed class AdminCatalogImport(
                 Plans(sources, works, false, false)
             );
 
+        int? backupId = null;
+
+        // Once published, what it deletes can't be undone, so the catalogue is kept first.
+        if (works.Any(x => x.Removes))
+        {
+            var kept = await editor
+                .BackupAsync(editorId, BACKUP_NAME, automatic: true, ct)
+                .ConfigureAwait(false);
+
+            if (!kept.Saved)
+                return CatalogBuildOutcome<CatalogImportPlans>.Refused(
+                    kept.Error ?? "The catalogue could not be backed up."
+                );
+
+            backupId = kept.Id;
+        }
+
         var saved = false;
         var error = await editor
             .GroupAsync(editorId, label, async () =>
             {
+                // The pages the catalogues made so far have, so the next knows which are theirs.
+                IReadOnlySet<int>? known = null;
+
                 for (var i = 0; i < sources.Count; i++)
                 {
                     // A later catalogue is planned against what the earlier ones made.
                     var work =
                         i == 0
                             ? works[0]
-                            : await PlanWorkAsync(sources[i], takeOthersOut, ct)
+                            : await PlanWorkAsync(sources[i], removeUnknownPages, ct, known: known)
                                 .ConfigureAwait(false);
 
                     if (work.Error is { } refused)
@@ -291,7 +337,12 @@ public sealed class AdminCatalogImport(
                     if (await RunAsync(work.Edits).ConfigureAwait(false) is { } failed)
                         return failed;
 
-                    var after = await PlanWorkAsync(sources[i], takeOthersOut, ct)
+                    var after = await PlanWorkAsync(
+                            sources[i],
+                            removeUnknownPages,
+                            ct,
+                            known: known
+                        )
                         .ConfigureAwait(false);
 
                     if (after.Error is { } refusedAfter)
@@ -302,6 +353,8 @@ public sealed class AdminCatalogImport(
                         { } unordered
                     )
                         return unordered;
+
+                    known = after.Placed;
                 }
 
                 return null;
@@ -310,8 +363,12 @@ public sealed class AdminCatalogImport(
 
         if (error is not null)
         {
-            if (saved)
-                await editor.UndoAsync(editorId, ct).ConfigureAwait(false);
+            var asItWas =
+                !saved || (await editor.UndoAsync(editorId, ct).ConfigureAwait(false)).Saved;
+
+            // With nothing changed, there is nothing to go back to.
+            if (asItWas && backupId is { } unused)
+                await editor.DeleteBackupAsync(editorId, unused, ct).ConfigureAwait(false);
 
             return CatalogBuildOutcome<CatalogImportPlans>.Refused(error);
         }
@@ -328,7 +385,7 @@ public sealed class AdminCatalogImport(
 
         foreach (var plan in new[] { plans.Normal, plans.BuildersClub }.OfType<CatalogImportPlan>())
             logger.LogInformation(
-                "Player {PlayerId} {Label}, {Catalog}: {PagesAdded} pages added, {PagesChanged} changed, {PagesOut} taken out, {OffersAdded} offers added, {OffersChanged} changed, {OffersMoved} moved, {Skipped} parts left out, published {Published}",
+                "Player {PlayerId} {Label}, {Catalog}: {PagesAdded} pages added, {PagesChanged} changed, {PagesOut} removed or taken out, {OffersAdded} offers added, {OffersChanged} changed, {OffersMoved} moved, {OffersRemoved} removed, {Skipped} parts left out, published {Published}",
                 editorId,
                 label,
                 plan.Catalog,
@@ -338,6 +395,7 @@ public sealed class AdminCatalogImport(
                 plan.OffersAdded,
                 plan.OffersChanged,
                 plan.OffersMoved,
+                plan.OffersRemoved,
                 plan.Skipped.Length,
                 published
             );
@@ -373,13 +431,15 @@ public sealed class AdminCatalogImport(
     /// What a capture would do to the catalogue as it is. <paramref name="before"/> is the
     /// earlier plan of the same request, not made yet: the Builders Club's plan takes each page
     /// it makes shown in both as the page it will be rather than making one, and, in a catalogue
-    /// with no tab yet, goes under a tab it makes.
+    /// with no tab yet, goes under a tab it makes. <paramref name="known"/> are the pages here the
+    /// normal catalogue's capture, taken in with this one, has; null when it was not given.
     /// </summary>
     private async Task<Work> PlanWorkAsync(
         Source source,
-        bool takeOthersOut,
+        bool removeUnknownPages,
         CancellationToken ct,
-        Work? before = null
+        Work? before = null,
+        IReadOnlySet<int>? known = null
     )
     {
         var madeBoth = before?.BothNames;
@@ -400,10 +460,27 @@ public sealed class AdminCatalogImport(
                 x.TextData,
                 x.Display,
                 x.SortOrder,
-                x.FolderOnly
+                x.FolderOnly,
+                x.SafeFromImports
             ))
             .ToListAsync(ct)
             .ConfigureAwait(false);
+
+        // Planned beside the earlier plan: without what it removes, and shown as it leaves them.
+        if (before is not null)
+            pages =
+            [
+                .. pages
+                    .Where(x => !before.RemovedPages.Contains(x.Id))
+                    .Select(x =>
+                        before.TakenOut.TryGetValue(x.Id, out var shown)
+                            ? x with
+                            {
+                                Display = shown,
+                            }
+                            : x
+                    ),
+            ];
 
         if (pages.Where(x => x.ParentId is null).MinBy(x => x.Id) is not { } ourRoot)
             return Work.Refused("This catalog has no root page.");
@@ -487,7 +564,7 @@ public sealed class AdminCatalogImport(
         bool Takes(CatalogPageDisplay display) => display.IsIn(source.Type);
 
         var ownByName = ByName(x =>
-            Takes(x.Display) && !(builders && x.Display == CatalogPageDisplay.Both)
+            !x.Safe && Takes(x.Display) && !(builders && x.Display == CatalogPageDisplay.Both)
         );
         var sharedByName = builders
             ? ByName(x => x.Display == CatalogPageDisplay.Both)
@@ -496,10 +573,23 @@ public sealed class AdminCatalogImport(
         // The pages only the other catalogue shows, but for tabs: one the other catalogue's
         // import made alone, before this one, is the same page by its name, to be shown in both.
         var otherByName = ByName(x =>
-            x.ParentId != ourRoot.Id
+            !x.Safe
+            && x.ParentId != ourRoot.Id
             && x.Display
                 == (builders ? CatalogPageDisplay.Regular : CatalogPageDisplay.BuildersClubOnly)
         );
+
+        // The pages this catalogue shows that an import leaves alone, each the capture's page of
+        // its name when no other page here is; the Builders Club leaves every page both show. And
+        // the names of those only the other catalogue shows: not to be made this one's too, so
+        // this one has a page of its own by the name.
+        var safeByName = ByName(x =>
+            x.Safe && Takes(x.Display) && !(builders && x.Display == CatalogPageDisplay.Both)
+        );
+        var safeElsewhere = pages
+            .Where(x => x.Safe && !Takes(x.Display) && !string.IsNullOrWhiteSpace(x.Name))
+            .Select(x => x.Name!.Trim())
+            .ToHashSet(StringComparer.Ordinal);
 
         Dictionary<string, Queue<SavedPage>> ByName(Func<SavedPage, bool> include) =>
             pages
@@ -509,7 +599,7 @@ public sealed class AdminCatalogImport(
                 .GroupBy(x => x.Name!.Trim(), StringComparer.Ordinal)
                 .ToDictionary(
                     g => g.Key,
-                    g => new Queue<SavedPage>(g.OrderBy(x => x.Id)),
+                    g => new Queue<SavedPage>(g.OrderBy(x => x.Safe).ThenBy(x => x.Id)),
                     StringComparer.Ordinal
                 );
 
@@ -594,10 +684,10 @@ public sealed class AdminCatalogImport(
         var sharedNames = new HashSet<string>(StringComparer.Ordinal);
 
         // The capture's offers with no offer like them on their page here, and the offers of
-        // the pages matched that the capture no longer has there: those move to where it has
-        // them now, rather than being made again.
+        // the pages matched that the capture no longer has there, with those of the pages it
+        // removes: those move to where it has them now, rather than being made again, or go.
         var homeless = new List<Homeless>();
-        var loose = new List<SavedOffer>();
+        var leaving = new List<(PlanPage Page, SavedOffer Offer)>();
 
         // Habbo's offers by the offer here they are, and those this import makes, so a featured
         // item that opens one opens it here.
@@ -628,44 +718,57 @@ public sealed class AdminCatalogImport(
         if (underId is { } orderUnder)
             OrderChildren(orderUnder, top.Select(x => x.Node));
 
+        // A copy of a page both show that only the Builders Club has, hidden below: what it sells
+        // can move to where the capture has it, and the rest stays on it.
         var hiding = new List<SavedOffer>();
+        var staying = new List<string>();
 
-        foreach (
-            var page in pages.Where(x =>
-                x.ParentId is not null
-                && !matched.Contains(x.Id)
-                && (
-                    takeOthersOut
-                        && (
-                            builders
-                                ? x.Display.IsInBuildersClub()
-                                // Hiding a tab or heading that leads to Builders Club pages
-                                // would take them out of the Builders Club too.
-                                : x.Display == CatalogPageDisplay.Regular && !LeadsToBuildersClub(x)
-                        )
-                    // A copy of a page both show that only the Builders Club has, as an import
-                    // made before they were one, is taken out of it: the page is there once.
-                    || (
-                        x.Display == CatalogPageDisplay.BuildersClubOnly
-                        && sharedNames.Contains(x.Name?.Trim() ?? string.Empty)
-                    )
-                )
-            )
-        )
+        foreach (var page in pages.Where(x => x.ParentId is not null && !matched.Contains(x.Id)))
         {
-            // A page hidden sells nothing, so what the capture has elsewhere moves off it; a
-            // page both show taken out of the Builders Club still sells it in the normal one.
-            if (work.TakeOut(page) == CatalogPageDisplay.Invisible)
+            if (page.Safe)
+            {
+                if (Takes(page.Display))
+                    work.LeaveSafe(page, PathOf(page));
+            }
+            // Out of this catalogue, the safe page under it could not be reached.
+            else if (LeadsToSafe(page))
+                continue;
+            else if (removeUnknownPages && Goes(page))
+            {
+                var gone = work.RemovePage(page);
+
+                leaving.AddRange(
+                    offers[page.Id]
+                        .OrderBy(x => x.SortOrder)
+                        .ThenBy(x => x.Id)
+                        .Select(x => (gone, x))
+                );
+            }
+            else if (
+                removeUnknownPages
+                && !builders
+                && page.Display != CatalogPageDisplay.BuildersClubOnly
+                && SellsByHand(page)
+            )
+                staying.Add(page.Localization);
+            // A page both show leaves this catalogue only.
+            else if (removeUnknownPages && page.Display == CatalogPageDisplay.Both)
+                work.TakeOut(page);
+            // An import made before the two were one page left it: the page is there once.
+            else if (
+                page.Display == CatalogPageDisplay.BuildersClubOnly
+                && sharedNames.Contains(page.Name?.Trim() ?? string.Empty)
+            )
+            {
+                work.TakeOut(page);
                 hiding.AddRange(offers[page.Id].OrderBy(x => x.SortOrder).ThenBy(x => x.Id));
+            }
         }
 
         // Each offer the capture has that no page here has where it wants it: moved from a page
         // that no longer has it, the one most like it first, else made. An offer hidden here is
-        // the hotel's to show, Habbo's client never being sent one, so it stays where it is.
-        var pool = loose
-            .Concat(hiding)
-            .Where(x => x.Visible && x.Movable && !limited.Contains(x.Id))
-            .ToList();
+        // not one Habbo sells, so only one the capture hides is it, moved.
+        var pool = leaving.Select(x => x.Offer).Concat(hiding).Where(x => !ByHand(x)).ToList();
         var homes = new SavedOffer?[homeless.Count];
         var moved = new HashSet<int>();
 
@@ -677,6 +780,7 @@ public sealed class AdminCatalogImport(
 
                 homes[i] = pool.FirstOrDefault(x =>
                     !moved.Contains(x.Id)
+                    && (x.Visible || !homeless[i].Draft.Visible)
                     && SameItems(x, homeless[i].Draft)
                     && (!exact || !Differs(x, homeless[i].Draft))
                 );
@@ -701,7 +805,11 @@ public sealed class AdminCatalogImport(
             }
         }
 
-        work.KeptOffers += loose.Count(x => !moved.Contains(x.Id));
+        foreach (var (page, offer) in leaving.Where(x => !moved.Contains(x.Offer.Id)))
+            if (ByHand(offer))
+                work.KeptOffers++;
+            else
+                work.RemoveOffer(page, offer.Id);
 
         if (!builders && FrontPageOf(source) is { } frontPage)
             await PlanFeaturedAsync(frontPage).ConfigureAwait(false);
@@ -711,6 +819,11 @@ public sealed class AdminCatalogImport(
                 $"{madeShared.Count} pages are in the normal catalogue's log too, but no page here or of its import is shown in both by their names: they are made here, shown in both ({string.Join(", ", madeShared.Take(LISTED_MAX))}{(madeShared.Count > LISTED_MAX ? $" and {madeShared.Count - LISTED_MAX} more" : string.Empty)})."
             );
 
+        if (staying.Count > 0)
+            work.Warnings.Add(
+                $"{staying.Count} pages the capture does not have stay, with the pages above them: they sell limited series, club gifts or memberships, which an import never takes away ({string.Join(", ", staying.Take(LISTED_MAX))}{(staying.Count > LISTED_MAX ? $" and {staying.Count - LISTED_MAX} more" : string.Empty)})."
+            );
+
         foreach (var (type, count) in unpriced)
             work.Warnings.Add(
                 $"{count} offers are priced in activity points of type {type}, which this hotel has no currency for: they cost their credits only."
@@ -718,7 +831,7 @@ public sealed class AdminCatalogImport(
 
         if (unopened.Count > 0)
             work.Warnings.Add(
-                $"{unopened.Count} pages of the index were never opened in the capture, so they sell nothing: {string.Join(", ", unopened.Take(LISTED_MAX))}{(unopened.Count > LISTED_MAX ? $" and {unopened.Count - LISTED_MAX} more" : string.Empty)}."
+                $"{unopened.Count} pages of the index were never opened in the capture, so a page here keeps what it shows and sells and a new one sells nothing: {string.Join(", ", unopened.Take(LISTED_MAX))}{(unopened.Count > LISTED_MAX ? $" and {unopened.Count - LISTED_MAX} more" : string.Empty)}."
             );
 
         work.MissingClasses.AddRange(missing);
@@ -732,7 +845,76 @@ public sealed class AdminCatalogImport(
                     .Order(StringComparer.Ordinal)
             );
 
+        // Last, once what moves off the pages that go has moved.
+        work.DeleteRemoved();
+
         return work;
+
+        // Sold from where staff set it up, and never in what an import brings.
+        bool ByHand(SavedOffer offer) => !offer.Movable || limited.Contains(offer.Id);
+
+        bool SellsByHand(SavedPage page) => offers[page.Id].Any(ByHand);
+
+        // Whether a page is one the capture lacks that can be deleted: this catalogue's alone (or
+        // the normal one's, when its capture was given too and lacks it), selling nothing set up
+        // by hand, with every page under it going too or put elsewhere by an import.
+        bool Goes(SavedPage page) =>
+            !matched.Contains(page.Id)
+            && !page.Safe
+            && page.Id != underId
+            && page.Display switch
+            {
+                CatalogPageDisplay.Both => false,
+                CatalogPageDisplay.BuildersClubOnly => builders,
+                _ => !builders || known?.Contains(page.Id) == false,
+            }
+            && !SellsByHand(page)
+            && Children(page.Id)
+                .All(x => work.Placed.Contains(x.Id) || known?.Contains(x.Id) == true || Goes(x));
+
+        // Whether a page this catalogue shows and an import leaves alone stays under this one.
+        bool LeadsToSafe(SavedPage page) =>
+            Children(page.Id)
+                .Any(x =>
+                    (x.Safe && Takes(x.Display)) || (!work.Placed.Contains(x.Id) && LeadsToSafe(x))
+                );
+
+        // A page here as the capture's pages are named: the link names of the pages down to it.
+        string PathOf(SavedPage page) =>
+            page.ParentId is { } parentId && pagesById.TryGetValue(parentId, out var above)
+                ? $"{PathOf(above)}/{page.Name?.Trim() ?? page.Localization}"
+                : string.Empty;
+
+        // The safe page here that is the capture's page of a name: one this catalogue shows, when
+        // no page an import can change is it.
+        SavedPage? SafePage(string name) =>
+            ownByName.GetValueOrDefault(name) is not { Count: > 0 }
+            && (!builders || sharedByName.GetValueOrDefault(name) is not { Count: > 0 })
+            && safeByName.TryGetValue(name, out var safe)
+            && safe.TryDequeue(out var page)
+                ? page
+                : null;
+
+        // Whether a page here is above a safe one that the capture has it under: as the safe page
+        // stays where it is, the one above it has to as well.
+        bool HoldsSafe(SavedPage page, CatalogPageRef parent)
+        {
+            var safe = false;
+
+            for (
+                var at = parent.Id;
+                at is { } id && pagesById.TryGetValue(id, out var saved);
+                at = saved.ParentId
+            )
+            {
+                if (id == page.Id)
+                    return safe;
+
+                safe |= saved.Safe;
+            }
+
+            return false;
+        }
 
         void Visit(
             CatalogCaptureNode node,
@@ -761,7 +943,24 @@ public sealed class AdminCatalogImport(
                 return;
             }
 
-            if (node.PageId > 0 && captured is null)
+            // Left as it is, whatever the capture has for it; the pages under it are still taken in.
+            if (SafePage(name) is { } safePage)
+            {
+                work.Names.Add(name);
+                matched.Add(safePage.Id);
+                work.LeaveSafe(safePage, path);
+
+                foreach (var child in node.Children ?? [])
+                    Visit(child, CatalogPageRef.Saved(safePage.Id), path, hidden);
+
+                OrderChildren(safePage.Id, node.Children ?? []);
+
+                return;
+            }
+
+            var opened = node.PageId <= 0 || captured is not null;
+
+            if (!opened)
                 unopened.Add(path);
 
             // A page the other log shows too is one page here, shown in both catalogues; never a
@@ -777,7 +976,7 @@ public sealed class AdminCatalogImport(
             var shared =
                 sharing
                 && (
-                    source.Shared?.Contains(name) == true
+                    (source.Shared?.Contains(name) == true && !safeElsewhere.Contains(name))
                     || other
                     || (sharedByName.TryGetValue(name, out var left) && left.Count > 0)
                 );
@@ -832,7 +1031,11 @@ public sealed class AdminCatalogImport(
                 sharedNames.Add(name);
                 matched.Add(sharedPage.Id);
                 matchedNodes[node] = sharedPage.Id;
-                work.Share(sharedPage, path, makeBoth);
+
+                if (sharedPage.Safe)
+                    work.LeaveSafe(sharedPage, path);
+                else
+                    work.Share(sharedPage, path, makeBoth);
 
                 foreach (var child in node.Children ?? [])
                     Visit(child, CatalogPageRef.Saved(sharedPage.Id), path, hidden);
@@ -895,10 +1098,28 @@ public sealed class AdminCatalogImport(
                 )
                     draft = draft with { Display = CatalogPageDisplay.Both };
 
+                // Never opened, what Habbo shows and sells on it is not known: that stays as it is.
+                if (!opened)
+                    draft = draft with
+                    {
+                        Layout = existing.Layout,
+                        ImageData = [.. existing.ImageData ?? []],
+                        TextData = [.. existing.TextData ?? []],
+                    };
+
                 matched.Add(existing.Id);
                 matchedNodes[node] = existing.Id;
-                var page = work.Keep(existing, draft, path, parent);
-                var have = offers[existing.Id].OrderBy(x => x.SortOrder).ThenBy(x => x.Id).ToList();
+                var page = work.Keep(
+                    existing,
+                    draft,
+                    path,
+                    HoldsSafe(existing, parent)
+                        ? CatalogPageRef.Saved(existing.ParentId!.Value)
+                        : parent
+                );
+                var have = opened
+                    ? offers[existing.Id].OrderBy(x => x.SortOrder).ThenBy(x => x.Id).ToList()
+                    : [];
                 var used = new HashSet<int>();
                 var order = new List<int>();
 
@@ -949,10 +1170,13 @@ public sealed class AdminCatalogImport(
                         work.UnchangedOffers++;
                 }
 
-                loose.AddRange(have.Where(x => !used.Contains(x.Id)));
+                leaving.AddRange(have.Where(x => !used.Contains(x.Id)).Select(x => (page, x)));
 
-                // The capture's offers in its order, after what it does not have: each moved to
-                // the end in turn, as a move takes the offer out before putting it back.
+                if (!opened)
+                    work.KeptOffers += offers[existing.Id].Count();
+
+                // The capture's offers in its order, after what stays that it does not have: each
+                // moved to the end in turn, as a move takes the offer out before putting it back.
                 var positions = have.Select((x, i) => (x.Id, i)).ToDictionary(x => x.Id, x => x.i);
                 var kept = have.Count - used.Count;
 
@@ -1001,15 +1225,44 @@ public sealed class AdminCatalogImport(
         {
             var mine = nodes
                 .Select(x => matchedNodes.GetValueOrDefault(x))
-                .Where(x => x != 0 && pagesById[x].ParentId == parentId && Orders(pagesById[x]))
+                .Where(x =>
+                    x != 0
+                    && pagesById[x].ParentId == parentId
+                    && Orders(pagesById[x])
+                    && !pagesById[x].Safe
+                )
                 .ToList();
-            var siblings = Children(parentId).Where(Orders).Select(x => x.Id).ToList();
-            var others = siblings.Count(x => !mine.Contains(x));
+            var siblings = Children(parentId).Where(Orders).ToList();
 
-            if (!mine.Where((id, i) => siblings.IndexOf(id) != others + i).Any())
-                return;
+            // The pages the capture does not have, then its own, with each safe page in the place
+            // it has now.
+            List<int> wanted =
+            [
+                .. siblings.Where(x => !x.Safe && !mine.Contains(x.Id)).Select(x => x.Id),
+                .. mine,
+            ];
 
-            foreach (var pageId in mine)
+            for (var i = 0; i < siblings.Count; i++)
+                if (siblings[i].Safe)
+                    wanted.Insert(i, siblings[i].Id);
+
+            // As many from the start as are in that order already stay; the rest are each moved to
+            // the end in turn.
+            var kept = 0;
+            var last = -1;
+
+            foreach (var pageId in wanted)
+            {
+                var at = siblings.FindIndex(x => x.Id == pageId);
+
+                if (at <= last)
+                    break;
+
+                last = at;
+                kept++;
+            }
+
+            foreach (var pageId in wanted.Skip(kept))
                 work.Order.Add(
                     (who, token) => editor.MovePageAsync(who, pageId, parentId, int.MaxValue, token)
                 );
@@ -1068,7 +1321,7 @@ public sealed class AdminCatalogImport(
                 offer.CanGift,
                 offer.CanBundle && !oncePerPurchase,
                 Math.Clamp(offer.ClubLevel, 0, 2),
-                true,
+                offer.Visible,
                 gives.Count == 1 ? gives[0] : null,
                 null,
                 gives.Count == 1 ? null : gives
@@ -1397,7 +1650,10 @@ public sealed class AdminCatalogImport(
         // A page a featured item can open: one here, or one this import brings in.
         bool HasPage(string name) =>
             work.Names.Contains(name)
-            || pages.Any(x => string.Equals(x.Name?.Trim(), name, StringComparison.Ordinal));
+            || pages.Any(x =>
+                !work.RemovedPages.Contains(x.Id)
+                && string.Equals(x.Name?.Trim(), name, StringComparison.Ordinal)
+            );
     }
 
     /// <summary>
@@ -1427,7 +1683,7 @@ public sealed class AdminCatalogImport(
         }
     }
 
-    /// <summary>The name of the page each of Habbo's offers is on, by its id, as the client finds it: the first in the index.</summary>
+    /// <summary>The name of the page each of Habbo's offers is on, by its id: the first in the index that lists it.</summary>
     private static Dictionary<int, string> OfferPages(Source source)
     {
         var pages = new Dictionary<int, string>();
@@ -1438,15 +1694,12 @@ public sealed class AdminCatalogImport(
 
         void Add(CatalogCaptureNode node)
         {
-            if (node.PageName?.Trim() is { Length: > 0 } name)
-            {
-                foreach (var id in node.OfferIds ?? [])
-                    pages.TryAdd(id, name);
-
-                if (source.Pages.TryGetValue(node.PageId, out var page))
-                    foreach (var offer in page.Offers ?? [])
-                        pages.TryAdd(offer.Id, name);
-            }
+            if (
+                node.PageName?.Trim() is { Length: > 0 } name
+                && source.Pages.TryGetValue(node.PageId, out var page)
+            )
+                foreach (var offer in page.Offers ?? [])
+                    pages.TryAdd(offer.Id, name);
 
             foreach (var child in node.Children ?? [])
                 Add(child);
@@ -1508,7 +1761,7 @@ public sealed class AdminCatalogImport(
         || offer.CanGift != draft.CanGift
         || offer.CanBundle != draft.CanBundle
         || offer.ClubLevel != draft.ClubLevel
-        || !offer.Visible
+        || offer.Visible != draft.Visible
         || !offer
             .Products.Select(x => x.Quantity)
             .SequenceEqual(Gives(draft).Select(x => x.Quantity));
@@ -1570,7 +1823,8 @@ public sealed class AdminCatalogImport(
         List<string>? TextData,
         CatalogPageDisplay Display,
         int SortOrder,
-        bool FolderOnly
+        bool FolderOnly,
+        bool Safe
     );
 
     private sealed record SavedOffer(
@@ -1617,20 +1871,26 @@ public sealed class AdminCatalogImport(
 
         public int OffersMoved { get; set; }
 
+        public int OffersRemoved { get; set; }
+
         public CatalogImportPageChange Describe() =>
             new(
                 name,
                 title,
                 path,
                 action == CatalogImportPageChange.UNCHANGED
-                && (Fields.Count > 0 || OffersAdded + OffersChanged + OffersMoved > 0)
+                && (
+                    Fields.Count > 0
+                    || OffersAdded + OffersChanged + OffersMoved + OffersRemoved > 0
+                )
                     ? CatalogImportPageChange.UPDATE
                     : action,
                 pageId,
                 [.. Fields],
                 OffersAdded,
                 OffersChanged,
-                OffersMoved
+                OffersMoved,
+                OffersRemoved
             );
     }
 
@@ -1653,6 +1913,7 @@ public sealed class AdminCatalogImport(
         private readonly List<CatalogOfferPlacement> _offerMoves = [];
         private readonly List<PlanPage> _pages = [];
         private readonly List<PlanPage> _out = [];
+        private readonly List<int> _removedOffers = [];
         private int _offersChanged;
         private int _offersMoved;
 
@@ -1680,6 +1941,18 @@ public sealed class AdminCatalogImport(
         public List<string> Warnings { get; } = [];
 
         public HashSet<string> Names { get; } = [with(StringComparer.Ordinal)];
+
+        /// <summary>The pages here the capture has, each put where the capture has it.</summary>
+        public HashSet<int> Placed { get; } = [];
+
+        /// <summary>The pages here the plan deletes.</summary>
+        public HashSet<int> RemovedPages { get; } = [];
+
+        /// <summary>The pages here the plan takes out of this catalogue, as they are shown then.</summary>
+        public Dictionary<int, CatalogPageDisplay> TakenOut { get; } = [];
+
+        /// <summary>Whether the plan deletes anything.</summary>
+        public bool Removes => RemovedPages.Count > 0 || _removedOffers.Count > 0;
 
         public int KeptOffers { get; set; }
 
@@ -1783,6 +2056,7 @@ public sealed class AdminCatalogImport(
             }
 
             _pages.Add(page);
+            Placed.Add(saved.Id);
 
             return page;
         }
@@ -1821,6 +2095,18 @@ public sealed class AdminCatalogImport(
 
             _pages.Add(page);
         }
+
+        /// <summary>A page set safe from imports, listed and left as it is.</summary>
+        public void LeaveSafe(SavedPage saved, string path) =>
+            _pages.Add(
+                new PlanPage(
+                    saved.Name ?? string.Empty,
+                    saved.Localization,
+                    path,
+                    CatalogImportPageChange.SAFE,
+                    saved.Id
+                )
+            );
 
         /// <summary>
         /// A page the normal catalogue's plan makes shown in both, as the Builders Club's plan
@@ -1866,17 +2152,50 @@ public sealed class AdminCatalogImport(
             _offersMoved++;
         }
 
+        /// <summary>A page the capture does not have, deleted with what is left on it.</summary>
+        public PlanPage RemovePage(SavedPage saved)
+        {
+            var page = new PlanPage(
+                saved.Name ?? string.Empty,
+                saved.Localization,
+                string.Empty,
+                CatalogImportPageChange.REMOVE,
+                saved.Id
+            );
+
+            RemovedPages.Add(saved.Id);
+            _out.Add(page);
+
+            return page;
+        }
+
+        /// <summary>An offer of <paramref name="page"/> that the capture does not have, deleted.</summary>
+        public void RemoveOffer(PlanPage page, int offerId)
+        {
+            _removedOffers.Add(offerId);
+            page.OffersRemoved++;
+        }
+
+        /// <summary>Deletes the pages and offers the plan removes, as its last edit.</summary>
+        public void DeleteRemoved()
+        {
+            if (Removes)
+                Edits.Add(
+                    (who, ct) =>
+                        editor!.DeleteManyAsync(who, REMOVE_LABEL, _removedOffers, RemovedPages, ct)
+                );
+        }
+
         /// <summary>
-        /// Out of this catalogue: out of the Builders Club, a page in both stays in the normal
-        /// catalogue and one only there is hidden; out of the normal catalogue, a page is hidden.
-        /// Returns what the page is shown as then.
+        /// Out of this catalogue and not deleted: a page both show stays in the other one, and one
+        /// only this one shows is hidden.
         /// </summary>
-        public CatalogPageDisplay TakeOut(SavedPage page)
+        public void TakeOut(SavedPage page)
         {
             var display =
-                catalog == CatalogType.BuildersClub && page.Display == CatalogPageDisplay.Both
-                    ? CatalogPageDisplay.Regular
-                    : CatalogPageDisplay.Invisible;
+                page.Display != CatalogPageDisplay.Both ? CatalogPageDisplay.Invisible
+                : catalog == CatalogType.BuildersClub ? CatalogPageDisplay.Regular
+                : CatalogPageDisplay.BuildersClubOnly;
             var draft = new CatalogPageDraft(
                 page.Localization,
                 page.Name,
@@ -1901,8 +2220,7 @@ public sealed class AdminCatalogImport(
                     Fields = { display.ToName() },
                 }
             );
-
-            return display;
+            TakenOut[id] = display;
         }
 
         public CatalogImportPlan Describe(bool saved, bool published, int unpublished) =>
@@ -1922,7 +2240,8 @@ public sealed class AdminCatalogImport(
                 published,
                 unpublished,
                 [.. MissingPictures],
-                _offersMoved
+                _offersMoved,
+                _removedOffers.Count
             );
     }
 }

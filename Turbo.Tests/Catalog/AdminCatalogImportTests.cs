@@ -9,8 +9,10 @@ using Turbo.Database.Entities.Catalog;
 using Turbo.Primitives.Catalog;
 using Turbo.Primitives.Catalog.Editing;
 using Turbo.Primitives.Catalog.Enums;
+using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Players.Enums;
 using Turbo.Tests.Support;
 using Xunit;
 using static Turbo.Tests.Catalog.CatalogFixture;
@@ -21,11 +23,13 @@ namespace Turbo.Tests.Catalog;
 /// Taking Habbo's catalogues in from a JSON capture: the plan changes nothing and says what would
 /// be added, changed, moved and left out; applying makes the Builders Club's pages under the tab
 /// it opens on, with their offers in the capture's order, as one step to undo; taken in once, the
-/// same capture has nothing left to do; a page here that has it is brought in line; pages shown
-/// in the normal catalogue are never changed by the Builders Club's, and the pages a capture
-/// lacks stay unless asked to go. Both catalogues of one capture are one step; an offer Habbo
-/// moved to another page is moved here rather than made again, and nothing is deleted. Habbo's
-/// featured items replace this hotel's, ending when Habbo's do.
+/// same capture has nothing left to do; a page here that the capture has becomes what the capture
+/// has, the offers it does not list deleted; pages shown in the normal catalogue are never changed
+/// by the Builders Club's, and the pages a capture lacks stay unless asked to go, when they are
+/// deleted. What is sold by hand (a limited series, a club gift, a membership) is never deleted,
+/// and a page set safe from imports is left as it is. An offer the capture hides is hidden here.
+/// Both catalogues of one capture are one step; an offer Habbo moved to another page is moved here
+/// rather than made again. Habbo's featured items replace this hotel's, ending when Habbo's do.
 /// </summary>
 public sealed class AdminCatalogImportTests : IDisposable
 {
@@ -42,6 +46,7 @@ public sealed class AdminCatalogImportTests : IDisposable
 
     public AdminCatalogImportTests()
     {
+        _catalog.Fakes.Handlers["GetOnlinePlayerIds"] = _ => (IReadOnlyCollection<PlayerId>)[];
         _service = new CatalogEditService(
             _catalog.Db,
             _catalog.Definitions,
@@ -67,8 +72,21 @@ public sealed class AdminCatalogImportTests : IDisposable
         string className,
         string type = "s",
         string extra = "",
-        int credits = 3
-    ) => new(id, className, credits, 0, 0, true, true, 0, [new(type, id, extra, 1, className)]);
+        int credits = 3,
+        bool visible = true
+    ) =>
+        new(
+            id,
+            className,
+            credits,
+            0,
+            0,
+            true,
+            true,
+            0,
+            [new(type, id, extra, 1, className)],
+            visible
+        );
 
     private static CatalogCaptureNode Node(
         int id,
@@ -87,7 +105,7 @@ public sealed class AdminCatalogImportTests : IDisposable
     /// offers twice over, as a capture can.
     /// </summary>
     private static CatalogImportRequest Capture(
-        bool takeOthersOut = false,
+        bool removeUnknownPages = false,
         string blocksTitle = "Building Blocks",
         int sofaCredits = 3
     )
@@ -127,7 +145,7 @@ public sealed class AdminCatalogImportTests : IDisposable
                     ["2004"] = Page(2004, Offer(905, "bc_sofa")),
                 }
             ),
-            takeOthersOut,
+            removeUnknownPages,
             Publish: false
         );
     }
@@ -307,21 +325,24 @@ public sealed class AdminCatalogImportTests : IDisposable
                 .Display.Should()
                 .Be(CatalogPageDisplay.BuildersClubOnly);
 
-        var plan = (await Importer.PlanAsync(Capture(takeOthersOut: true), Ct))
+        var plan = (await Importer.PlanAsync(Capture(removeUnknownPages: true), Ct))
             .Value!
             .BuildersClub!;
         plan.PagesTakenOut.Select(x => $"{x.PageId} {x.Action} {string.Join(',', x.Fields)}")
             .Should()
-            .Equal($"{BUILDERS_PAGE} out invisible");
+            .Equal($"{BUILDERS_PAGE} remove ");
 
-        (await Importer.ApplyAsync(Editor, Capture(takeOthersOut: true), Ct))
+        (await Importer.ApplyAsync(Editor, Capture(removeUnknownPages: true), Ct))
             .Error.Should()
             .BeNull();
 
-        await using (var db = await _catalog.Db.CreateDbContextAsync(Ct))
-            (await db.CatalogPages.SingleAsync(x => x.Id == BUILDERS_PAGE, Ct))
-                .Display.Should()
-                .Be(CatalogPageDisplay.Invisible);
+        (await SavedPageAsync(BUILDERS_PAGE)).Should().BeNull();
+        (await SavedPageAsync(CHILD))
+            .Should()
+            .NotBeNull("the normal catalogue's are not its to take");
+        (await Importer.PlanAsync(Capture(removeUnknownPages: true), Ct))
+            .Value!.Changes.Should()
+            .BeFalse();
     }
 
     [Fact]
@@ -341,7 +362,7 @@ public sealed class AdminCatalogImportTests : IDisposable
     /// <summary>Habbo's normal catalogue: its root's tabs, and the pages it was sent by id.</summary>
     private static CatalogImportRequest NormalCapture(
         Dictionary<string, CatalogCapturePageEntry> pages,
-        bool takeOthersOut = false,
+        bool removeUnknownPages = false,
         params CatalogCaptureNode[] tabs
     ) =>
         new(
@@ -352,7 +373,7 @@ public sealed class AdminCatalogImportTests : IDisposable
                 pages,
                 CapturedAt
             ),
-            takeOthersOut,
+            removeUnknownPages,
             Publish: false
         );
 
@@ -365,7 +386,7 @@ public sealed class AdminCatalogImportTests : IDisposable
         string chairPage = "chairs",
         int chairPageId = CHILD,
         int credits = 5,
-        bool takeOthersOut = false
+        bool removeUnknownPages = false
     ) =>
         NormalCapture(
             new()
@@ -373,9 +394,16 @@ public sealed class AdminCatalogImportTests : IDisposable
                 [$"{FURNITURE}"] = Page(FURNITURE),
                 [$"{chairPageId}"] = Page(chairPageId, Offer(9000, "chair", credits: credits)),
             },
-            takeOthersOut,
+            removeUnknownPages,
             Node(FURNITURE, "furniture", "Furniture", true, Node(chairPageId, chairPage, "Chairs"))
         );
+
+    private async Task<CatalogPageEntity?> SavedPageAsync(int id)
+    {
+        await using var db = await _catalog.Db.CreateDbContextAsync(Ct);
+
+        return await db.CatalogPages.SingleOrDefaultAsync(x => x.Id == id, Ct);
+    }
 
     private async Task<Dictionary<int, (int PageId, int Credits, bool Visible)>> OffersAsync()
     {
@@ -389,7 +417,7 @@ public sealed class AdminCatalogImportTests : IDisposable
     }
 
     [Fact]
-    public async Task AnOfferHabboMovedToAnotherPage_IsMovedThere_NotMadeAgain_AndNothingIsDeleted()
+    public async Task AnOfferHabboMovedToAnotherPage_IsMovedThere_NotMadeAgain_AndTheRestOfItsPageGoes()
     {
         var before = await OffersAsync();
 
@@ -397,7 +425,9 @@ public sealed class AdminCatalogImportTests : IDisposable
 
         plan.OffersMoved.Should().Be(1);
         plan.OffersAdded.Should().Be(0);
-        plan.OffersKept.Should().Be(4, "the furniture tab's other chairs are not on Habbo's");
+        plan.OffersRemoved.Should().Be(4, "the furniture tab's other chairs are not on Habbo's");
+        plan.OffersKept.Should().Be(0);
+        plan.Pages.Single(x => x.Name == "furniture").OffersRemoved.Should().Be(4);
         var chairs = plan.Pages.Single(x => x.Name == "chairs");
         chairs.Action.Should().Be(CatalogImportPageChange.UPDATE);
         chairs.OffersMoved.Should().Be(1);
@@ -406,16 +436,17 @@ public sealed class AdminCatalogImportTests : IDisposable
         (await Importer.ApplyAsync(Editor, ChairMoved(), Ct)).Error.Should().BeNull();
 
         var after = await OffersAsync();
-        after.Keys.Should().BeEquivalentTo(before.Keys);
+        after
+            .Keys.Should()
+            .BeEquivalentTo([SOLD, ON_HIDDEN_PAGE], "only its own page was replaced");
         after[SOLD].PageId.Should().Be(CHILD);
-        after.Where(x => x.Key != SOLD).Should().BeEquivalentTo(before.Where(x => x.Key != SOLD));
+        after[ON_HIDDEN_PAGE].Should().Be(before[ON_HIDDEN_PAGE]);
         (await Importer.PlanAsync(ChairMoved(), Ct)).Value!.Changes.Should().BeFalse();
     }
 
     [Fact]
     public async Task AnOfferHabboMovedOntoAPageThisHotelLacks_GoesThereWithThePage_BroughtInLine()
     {
-        var before = await OffersAsync();
         var capture = ChairMoved("new_chairs", 6000, credits: 7);
 
         var plan = (await Importer.PlanAsync(capture, Ct)).Value!.Normal!;
@@ -433,7 +464,7 @@ public sealed class AdminCatalogImportTests : IDisposable
             var page = await db.CatalogPages.SingleAsync(x => x.Name == "new_chairs", Ct);
             var after = await OffersAsync();
 
-            after.Keys.Should().BeEquivalentTo(before.Keys);
+            after.Keys.Should().BeEquivalentTo([SOLD, ON_HIDDEN_PAGE]);
             after[SOLD].Should().Be((page.Id, 7, true));
         }
 
@@ -441,13 +472,11 @@ public sealed class AdminCatalogImportTests : IDisposable
         (await Importer.PlanAsync(capture, Ct)).Value!.Changes.Should().BeFalse();
     }
 
-    [Fact]
-    public async Task ALimitedSeriesOrAHiddenOffer_IsNeverMoved()
-    {
+    private void LimitedSeriesOn(int offerId) =>
         _catalog.Db.Insert(
             new LtdSeriesEntity
             {
-                CatalogProductEntityId = SOLD,
+                CatalogProductEntityId = offerId,
                 TotalQuantity = 10,
                 RemainingQuantity = 10,
                 RaffleWindowSeconds = 30,
@@ -455,45 +484,511 @@ public sealed class AdminCatalogImportTests : IDisposable
             }
         );
 
-        var before = await OffersAsync();
+    [Fact]
+    public async Task ALimitedSeries_IsNeitherMovedNorDeleted_AndAHiddenOfferIsNotTheOneMoved()
+    {
+        LimitedSeriesOn(SOLD);
 
+        (await Importer.PlanAsync(ChairMoved(), Ct)).Value!.Normal!.OffersKept.Should().Be(1);
         (await Importer.ApplyAsync(Editor, ChairMoved(), Ct)).Error.Should().BeNull();
 
         var after = await OffersAsync();
-        after.Keys.Should().BeEquivalentTo(before.Keys);
         after[SOLD].PageId.Should().Be(FURNITURE);
-        after[HIDDEN_OFFER]
-            .Should()
-            .Be(before[HIDDEN_OFFER], "a hidden offer is the hotel's to show, and stays");
+        after.Should().NotContainKey(HIDDEN_OFFER, "only what Habbo sells on the page stays on it");
         after
             .Where(x => x.Value.PageId == CHILD)
             .Should()
             .ContainSingle("another of the chairs moves instead")
             .Which.Value.Should()
             .Be((CHILD, 5, true));
+        (await Importer.PlanAsync(ChairMoved(), Ct)).Value!.Changes.Should().BeFalse();
     }
 
     [Fact]
-    public async Task TakingTheOtherPagesOut_MovesWhatTheCaptureHasElsewhere_OffThePagesItHides()
+    public async Task AClubGiftAndAMembership_StayOnThePageTheCaptureReplaces()
     {
-        _catalog.Db.Insert(CatalogFixture.Page(LAMPS, FURNITURE, "Lamps"));
-        _catalog.AddOffer(LAMP_CHAIR, LAMPS, credits: 9);
-        var capture = ChairMoved(credits: 9, takeOthersOut: true);
+        await using (var db = await _catalog.Db.CreateDbContextAsync(Ct))
+        {
+            (await db.CatalogOffers.SingleAsync(x => x.Id == IN_DUCKETS, Ct)).ClubGiftDaysRequired =
+                31;
+
+            var membership = await db.CatalogProducts.SingleAsync(x => x.Id == IN_DIAMONDS, Ct);
+            membership.ProductType = ProductType.HabboClub;
+            membership.SubscriptionType = SubscriptionType.HabboClub;
+            membership.FurnitureDefinitionEntityId = null;
+            await db.SaveChangesAsync(Ct);
+        }
+
+        (await Importer.ApplyAsync(Editor, ChairMoved(), Ct)).Error.Should().BeNull();
+
+        (await OffersAsync())
+            .Where(x => x.Value.PageId == FURNITURE)
+            .Select(x => x.Key)
+            .Should()
+            .BeEquivalentTo([IN_DUCKETS, IN_DIAMONDS]);
+    }
+
+    [Fact]
+    public async Task AnOfferTheCaptureHides_IsHiddenHere_AndThePageSellsJustWhatTheCaptureHas()
+    {
+        var capture = NormalCapture(
+            new()
+            {
+                [$"{FURNITURE}"] = Page(
+                    FURNITURE,
+                    Offer(9000, "chair", credits: 5),
+                    Offer(9001, "chair", credits: 5, visible: false),
+                    Offer(9002, "bc_sofa", credits: 8, visible: false)
+                ),
+                [$"{CHILD}"] = Page(CHILD, Offer(9003, "bc_fire", credits: 2, visible: false)),
+            },
+            false,
+            Node(FURNITURE, "furniture", "Furniture", true, Node(CHILD, "chairs", "Chairs"))
+        );
 
         var plan = (await Importer.PlanAsync(capture, Ct)).Value!.Normal!;
-
-        plan.PagesTakenOut.Select(x => x.PageId).Should().Equal(LAMPS);
-        plan.OffersMoved.Should().Be(1);
+        plan.OffersAdded.Should().Be(2);
+        plan.OffersRemoved.Should().Be(3, "the capture lists none of the chairs in other prices");
+        plan.OffersUnchanged.Should().Be(2, "the hidden chair here is the one it hides");
 
         (await Importer.ApplyAsync(Editor, capture, Ct)).Error.Should().BeNull();
 
         var after = await OffersAsync();
-        after[LAMP_CHAIR].PageId.Should().Be(CHILD, "it is the chair at 9 credits");
-        after[SOLD].PageId.Should().Be(FURNITURE);
+        after[SOLD].Should().Be((FURNITURE, 5, true));
+        after[HIDDEN_OFFER].Should().Be((FURNITURE, 5, false));
+        after
+            .Where(x => x.Key is not (SOLD or HIDDEN_OFFER or ON_HIDDEN_PAGE))
+            .Select(x => x.Value)
+            .Should()
+            .BeEquivalentTo([(FURNITURE, 8, false), (CHILD, 2, false)]);
+        (await Importer.PlanAsync(capture, Ct)).Value!.Changes.Should().BeFalse();
+    }
+
+    private async Task MakeSafeAsync(params int[] pageIds)
+    {
         await using var db = await _catalog.Db.CreateDbContextAsync(Ct);
-        (await db.CatalogPages.SingleAsync(x => x.Id == LAMPS, Ct))
-            .Display.Should()
-            .Be(CatalogPageDisplay.Invisible);
+
+        foreach (
+            var page in await db.CatalogPages.Where(x => pageIds.Contains(x.Id)).ToListAsync(Ct)
+        )
+            page.SafeFromImports = true;
+
+        await db.SaveChangesAsync(Ct);
+    }
+
+    /// <summary>A page and its offers, column by column but for its number among the pages beside it.</summary>
+    private async Task<string> PageAsItIsAsync(int id)
+    {
+        await using var db = await _catalog.Db.CreateDbContextAsync(Ct);
+        var page = await db.CatalogPages.SingleAsync(x => x.Id == id, Ct);
+        var offers = await db
+            .CatalogOffers.Where(x => x.CatalogPageEntityId == id)
+            .OrderBy(x => x.Id)
+            .Select(x => $"{x.Id} {x.CostCredits} {x.CostCurrency} {x.Visible} {x.SortOrder}")
+            .ToListAsync(Ct);
+
+        return $"{page.ParentEntityId} {page.Localization} {page.Name} {page.Icon} {page.Layout} {page.Display} [{string.Join('|', page.ImageData ?? [])}] [{string.Join('|', page.TextData ?? [])}] {string.Join(", ", offers)}";
+    }
+
+    [Fact]
+    public async Task ASafePageTheCaptureHas_IsLeftAsItIs_AndThePagesUnderItAreStillTakenIn()
+    {
+        await MakeSafeAsync(FURNITURE);
+        var before = await PageAsItIsAsync(FURNITURE);
+        var capture = NormalCapture(
+            new()
+            {
+                [$"{FURNITURE}"] = Page(FURNITURE, Offer(9000, "bc_sofa", credits: 9)),
+                [$"{CHILD}"] = Page(CHILD, Offer(9001, "chair", credits: 5)),
+                ["6000"] = Page(6000, Offer(9002, "bc_fire")),
+            },
+            true,
+            Node(
+                FURNITURE,
+                "furniture",
+                "Habbo's Furniture",
+                true,
+                Node(CHILD, "chairs", "Habbo's Chairs"),
+                Node(6000, "new_fire", "Fire")
+            )
+        );
+
+        var plan = (await Importer.PlanAsync(capture, Ct)).Value!.Normal!;
+        plan.Pages.Single(x => x.PageId == FURNITURE)
+            .Should()
+            .Match<CatalogImportPageChange>(x =>
+                x.Action == CatalogImportPageChange.SAFE && x.Fields.Length == 0
+            );
+        (await Importer.ApplyAsync(Editor, capture, Ct)).Error.Should().BeNull();
+
+        (await PageAsItIsAsync(FURNITURE)).Should().Be(before);
+        (await SavedPageAsync(CHILD))!.Localization.Should().Be("Habbo's Chairs");
+        (await OffersAsync())[ON_HIDDEN_PAGE]
+            .Should()
+            .Be((CHILD, 5, true), "the chair comes from the page that goes, not from the safe one");
+
+        await using (var db = await _catalog.Db.CreateDbContextAsync(Ct))
+            (await db.CatalogPages.SingleAsync(x => x.Name == "new_fire", Ct))
+                .ParentEntityId.Should()
+                .Be(FURNITURE);
+
+        (await Importer.PlanAsync(capture, Ct)).Value!.Changes.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ASafePageTheCaptureLacks_StaysWhenUnknownPagesGo_AndSoDoThePagesThatLeadToIt()
+    {
+        // A safe page in both catalogues, under a page in both that is not.
+        _catalog.Db.Insert(CatalogFixture.Page(LAMPS, FURNITURE, "Lamps", CatalogPageDisplay.Both));
+        _catalog.Db.Insert(CatalogFixture.Page(8, LAMPS, "Custom", CatalogPageDisplay.Both));
+        _catalog.AddOffer(LAMP_CHAIR, 8, credits: 5);
+        await MakeSafeAsync(8, HIDDEN_PAGE);
+        var custom = await PageAsItIsAsync(8);
+        var hidden = await PageAsItIsAsync(HIDDEN_PAGE);
+        var lamps = await PageAsItIsAsync(LAMPS);
+
+        foreach (
+            var capture in new[]
+            {
+                ChairMoved(removeUnknownPages: true),
+                Capture(removeUnknownPages: true),
+            }
+        )
+        {
+            var applied = (await Importer.ApplyAsync(Editor, capture, Ct));
+            applied.Error.Should().BeNull();
+            var plan = (applied.Value!.Normal ?? applied.Value.BuildersClub)!;
+            plan.Pages.Where(x => x.Action == CatalogImportPageChange.SAFE)
+                .Select(x => x.Path)
+                .Should()
+                .Contain("/furniture/lamps/custom");
+            plan.PagesTakenOut.Select(x => x.PageId).Should().NotContain([8, LAMPS, HIDDEN_PAGE]);
+        }
+
+        (await PageAsItIsAsync(8)).Should().Be(custom);
+        (await PageAsItIsAsync(HIDDEN_PAGE)).Should().Be(hidden);
+        (await PageAsItIsAsync(LAMPS))
+            .Should()
+            .Be(lamps, "without it the safe page is unreachable");
+        (await SavedPageAsync(BUILDERS_PAGE)).Should().BeNull("nothing keeps that one");
+    }
+
+    [Fact]
+    public async Task ASafePage_KeepsItsPlaceAmongThePagesTheCapturePutsInOrder()
+    {
+        const int CUSTOM = 8;
+
+        _catalog.Db.Insert(CatalogFixture.Page(CUSTOM, FURNITURE, "Custom", sort: 1));
+        _catalog.Db.Insert(CatalogFixture.Page(LAMPS, FURNITURE, "Lamps", sort: 2));
+        await MakeSafeAsync(CUSTOM);
+        var capture = NormalCapture(
+            new()
+            {
+                [$"{FURNITURE}"] = Page(FURNITURE),
+                [$"{CHILD}"] = Page(CHILD),
+                [$"{LAMPS}"] = Page(LAMPS),
+            },
+            false,
+            Node(
+                FURNITURE,
+                "furniture",
+                "Furniture",
+                true,
+                Node(LAMPS, "lamps", "Lamps"),
+                Node(CHILD, "chairs", "Chairs")
+            )
+        );
+
+        (await Importer.ApplyAsync(Editor, capture, Ct)).Error.Should().BeNull();
+
+        await using var db = await _catalog.Db.CreateDbContextAsync(Ct);
+        (
+            await db
+                .CatalogPages.Where(x =>
+                    x.ParentEntityId == FURNITURE && x.Display == CatalogPageDisplay.Regular
+                )
+                .OrderBy(x => x.SortOrder)
+                .Select(x => x.Id)
+                .ToListAsync(Ct)
+        )
+            .Should()
+            .Equal(LAMPS, CUSTOM, CHILD);
+        (await Importer.PlanAsync(capture, Ct)).Value!.Changes.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ASafePageOfOneCatalogue_IsNotMadeTheOthers_WhichGetsItsOwnOfThatName()
+    {
+        // Habbo shows a page of one name in both catalogues; here it is a safe page of the normal one.
+        await MakeSafeAsync(CHILD);
+        var before = await PageAsItIsAsync(CHILD);
+        var capture = new CatalogImportRequest(
+            ChairMoved().Capture! with
+            {
+                BcIndex = new CatalogCaptureIndex(
+                    Node(
+                        -1,
+                        "root",
+                        "",
+                        true,
+                        Node(2000, "furni", "Furni", true, Node(2001, "chairs", "Lent chairs"))
+                    )
+                ),
+                BcPages = new() { ["2001"] = Page(2001, Offer(900, "bc_sofa")) },
+            },
+            RemoveUnknownPages: false,
+            Publish: false
+        );
+
+        (await Importer.ApplyAsync(Editor, capture, Ct)).Error.Should().BeNull();
+
+        (await PageAsItIsAsync(CHILD)).Should().Be(before);
+
+        await using (var db = await _catalog.Db.CreateDbContextAsync(Ct))
+            (
+                await db
+                    .CatalogPages.Where(x => x.Name == "chairs" && x.Id != CHILD)
+                    .Select(x => new { x.Localization, x.Display })
+                    .ToListAsync(Ct)
+            )
+                .Should()
+                .ContainSingle()
+                .Which.Should()
+                .Be(
+                    new
+                    {
+                        Localization = "Lent chairs",
+                        Display = CatalogPageDisplay.BuildersClubOnly,
+                    }
+                );
+
+        (await Importer.PlanAsync(capture, Ct)).Value!.Changes.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task APageAboveASafeOne_ThatTheCaptureHasUnderIt_StaysWhereItIs()
+    {
+        // Here the chairs lead to the safe page; at Habbo they are under it.
+        _catalog.Db.Insert(CatalogFixture.Page(LAMPS, CHILD, "Lamps"));
+        await MakeSafeAsync(LAMPS);
+        var capture = NormalCapture(
+            new()
+            {
+                [$"{FURNITURE}"] = Page(FURNITURE),
+                [$"{LAMPS}"] = Page(LAMPS),
+                [$"{CHILD}"] = Page(CHILD),
+            },
+            false,
+            Node(
+                FURNITURE,
+                "furniture",
+                "Furniture",
+                true,
+                Node(LAMPS, "lamps", "Lamps", true, Node(CHILD, "chairs", "Seats"))
+            )
+        );
+
+        (await Importer.ApplyAsync(Editor, capture, Ct)).Error.Should().BeNull();
+
+        (await SavedPageAsync(LAMPS))!.ParentEntityId.Should().Be(CHILD);
+        var chairs = (await SavedPageAsync(CHILD))!;
+        chairs.ParentEntityId.Should().Be(FURNITURE);
+        chairs.Localization.Should().Be("Seats", "only where it is can't follow the capture");
+        (await Importer.PlanAsync(capture, Ct)).Value!.Changes.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task APageTheCaptureHas_TakesItsTitleIconLayoutImagesAndTexts()
+    {
+        var capture = NormalCapture(
+            new()
+            {
+                [$"{FURNITURE}"] = new(
+                    new CatalogCapturePage(
+                        FURNITURE,
+                        "spaces_new",
+                        new(["habbo_header", "habbo_teaser"], ["Habbo's text"]),
+                        []
+                    )
+                ),
+            },
+            false,
+            Node(FURNITURE, "furniture", "Habbo's Furniture")
+        );
+
+        (await Importer.ApplyAsync(Editor, capture, Ct)).Error.Should().BeNull();
+
+        var page = (await SavedPageAsync(FURNITURE))!;
+        page.Localization.Should().Be("Habbo's Furniture");
+        page.Icon.Should().Be(7);
+        page.Layout.Should().Be("spaces_new");
+        page.ImageData.Should().Equal("habbo_header", "habbo_teaser");
+        page.TextData.Should().Equal("Habbo's text");
+    }
+
+    [Fact]
+    public async Task APageTheCaptureNeverOpened_KeepsWhatItShowsAndSells()
+    {
+        await using (var db = await _catalog.Db.CreateDbContextAsync(Ct))
+        {
+            var ours = await db.CatalogPages.SingleAsync(x => x.Id == FURNITURE, Ct);
+            ours.Layout = "spaces_new";
+            ours.TextData = ["Ours"];
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var before = await OffersAsync();
+        var capture = NormalCapture([], true, Node(FURNITURE, "furniture", "Renamed"));
+
+        var plan = (await Importer.PlanAsync(capture, Ct)).Value!.Normal!;
+        plan.Warnings.Should().ContainSingle(x => x.Contains("never opened"));
+        plan.OffersKept.Should().Be(5);
+
+        (await Importer.ApplyAsync(Editor, capture, Ct)).Error.Should().BeNull();
+
+        var page = (await SavedPageAsync(FURNITURE))!;
+        page.Localization.Should().Be("Renamed", "the index says that much");
+        page.Layout.Should().Be("spaces_new");
+        page.TextData.Should().Equal("Ours");
+        (await OffersAsync())
+            .Where(x => x.Value.PageId == FURNITURE)
+            .Should()
+            .BeEquivalentTo(before.Where(x => x.Value.PageId == FURNITURE));
+    }
+
+    [Fact]
+    public async Task RemovingTheUnknownPages_DeletesThemWithTheirOffers_ButForWhatTheCaptureHasElsewhere()
+    {
+        _catalog.Db.Insert(CatalogFixture.Page(LAMPS, FURNITURE, "Lamps"));
+        _catalog.AddOffer(LAMP_CHAIR, LAMPS, credits: 9);
+        _catalog.AddOffer(LAMP_CHAIR + 1, LAMPS, credits: 10);
+        var capture = ChairMoved(credits: 9, removeUnknownPages: true);
+
+        var plan = (await Importer.PlanAsync(capture, Ct)).Value!.Normal!;
+
+        plan.PagesTakenOut.Select(x => $"{x.PageId} {x.Action} {x.OffersRemoved}")
+            .Should()
+            .BeEquivalentTo($"{LAMPS} remove 1", $"{HIDDEN_PAGE} remove 1");
+        plan.OffersMoved.Should().Be(1);
+
+        (await Importer.ApplyAsync(Editor, capture, Ct)).Error.Should().BeNull();
+
+        (await OffersAsync())
+            .Should()
+            .ContainSingle("it is the chair at 9 credits")
+            .Which.Should()
+            .Be(KeyValuePair.Create(LAMP_CHAIR, (CHILD, 9, true)));
+        (await SavedPageAsync(LAMPS)).Should().BeNull();
+        (await SavedPageAsync(HIDDEN_PAGE)).Should().BeNull();
+        (await SavedPageAsync(BUILDERS_PAGE))
+            .Should()
+            .NotBeNull("no Builders Club capture was given");
+        (await Importer.PlanAsync(capture, Ct)).Value!.Changes.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task AnUnknownPageThatSellsALimitedSeries_Stays_WithThePageAboveIt()
+    {
+        _catalog.Db.Insert(CatalogFixture.Page(LAMPS, HIDDEN_PAGE, "Lamps"));
+        _catalog.AddOffer(LAMP_CHAIR, LAMPS, credits: 9);
+        LimitedSeriesOn(LAMP_CHAIR);
+        var capture = ChairMoved(removeUnknownPages: true);
+
+        var plan = (await Importer.PlanAsync(capture, Ct)).Value!.Normal!;
+        plan.PagesTakenOut.Should().BeEmpty();
+        plan.Warnings.Should()
+            .ContainSingle(x => x.Contains("limited series") && x.Contains("Lamps"));
+
+        (await Importer.ApplyAsync(Editor, capture, Ct)).Error.Should().BeNull();
+
+        (await SavedPageAsync(LAMPS))!.Display.Should().Be(CatalogPageDisplay.Regular);
+        (await SavedPageAsync(HIDDEN_PAGE)).Should().NotBeNull();
+        (await OffersAsync()).Should().ContainKeys(LAMP_CHAIR, ON_HIDDEN_PAGE);
+    }
+
+    [Fact]
+    public async Task AnUnknownPageBothCataloguesShow_LeavesOnlyTheOneImported()
+    {
+        _catalog.Db.Insert(CatalogFixture.Page(LAMPS, FURNITURE, "Lamps", CatalogPageDisplay.Both));
+        _catalog.AddOffer(LAMP_CHAIR, LAMPS, credits: 9);
+
+        (await Importer.ApplyAsync(Editor, Capture(removeUnknownPages: true), Ct))
+            .Error.Should()
+            .BeNull();
+
+        (await SavedPageAsync(LAMPS))!.Display.Should().Be(CatalogPageDisplay.Regular);
+        (await OffersAsync()).Should().ContainKey(LAMP_CHAIR);
+    }
+
+    [Fact]
+    public async Task WithBothCatalogues_WhatNeitherHasGoes_AndSoDoesTheHeadingThatOnlyLedToIt()
+    {
+        const int SHARED = 8;
+
+        // A heading of the normal catalogue over a page only the Builders Club shows, and a page
+        // both show: none of them Habbo's.
+        _catalog.Db.Insert(CatalogFixture.Page(LAMPS, FURNITURE, "Lamps"));
+        _catalog.Db.Insert(
+            CatalogFixture.Page(SHARED, LAMPS, "SharedLamps", CatalogPageDisplay.Both)
+        );
+        _catalog.Db.Insert(
+            CatalogFixture.Page(9, LAMPS, "LentLamps", CatalogPageDisplay.BuildersClubOnly)
+        );
+        _catalog.AddOffer(LAMP_CHAIR, SHARED, credits: 9);
+
+        var bc = Capture().Capture!;
+        var both = new CatalogImportRequest(
+            ChairMoved().Capture! with
+            {
+                BcIndex = bc.BcIndex,
+                BcPages = bc.BcPages,
+            },
+            RemoveUnknownPages: true,
+            Publish: false
+        );
+
+        var planned = (await Importer.PlanAsync(both, Ct)).Value!;
+        var applied = await Importer.ApplyAsync(Editor, both, Ct);
+
+        applied.Error.Should().BeNull();
+        planned
+            .BuildersClub!.PagesTakenOut.Select(x => x.PageId)
+            .Should()
+            .BeEquivalentTo([LAMPS, SHARED, 9, BUILDERS_PAGE]);
+        applied
+            .Value!.BuildersClub!.PagesTakenOut.Should()
+            .BeEquivalentTo(planned.BuildersClub.PagesTakenOut, "the plan says what is done");
+
+        foreach (var id in new[] { LAMPS, SHARED, 9, BUILDERS_PAGE, HIDDEN_PAGE })
+            (await SavedPageAsync(id)).Should().BeNull();
+
+        (await OffersAsync()).Should().NotContainKey(LAMP_CHAIR);
+        (await Importer.PlanAsync(both, Ct)).Value!.Changes.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task AnImportThatDeletes_IsUndoneInOneStep_AndBacksTheCatalogueUpFirst()
+    {
+        var before = _catalog.Rows();
+        var capture = ChairMoved(removeUnknownPages: true);
+
+        (await Importer.ApplyAsync(Editor, capture, Ct)).Error.Should().BeNull();
+
+        var backup = (await _service.GetBackupsAsync(Ct)).Should().ContainSingle().Which;
+        backup.Name.Should().Be(AdminCatalogImport.BACKUP_NAME);
+        backup.Automatic.Should().BeTrue();
+
+        _service.History.Undo.Should().ContainSingle();
+        (await _service.UndoAsync(Editor, Ct)).Saved.Should().BeTrue();
+        _catalog.Rows().Should().Be(before);
+
+        // Published, it can't be undone any more: the backup is what puts it back.
+        (await Importer.ApplyAsync(Editor, capture with { Publish = true }, Ct))
+            .Error.Should()
+            .BeNull();
+        _service.History.Undo.Should().BeEmpty();
+        (await _service.RollbackAsync(Editor, backup.Id, Ct)).Saved.Should().BeTrue();
+        _catalog.Rows().Should().Be(before);
     }
 
     [Fact]
@@ -826,7 +1321,7 @@ public sealed class AdminCatalogImportTests : IDisposable
                   } }
                 }
               },
-              "takeOthersOut": false,
+              "removeUnknownPages": false,
               "publish": false
             }
             """;

@@ -132,6 +132,20 @@ public interface ICatalogEditService
     Task<CatalogEditResult> DeleteOfferAsync(PlayerId editor, int offerId, CancellationToken ct);
 
     /// <summary>
+    /// Deletes many offers and pages as one edit, named <paramref name="label"/>: checked
+    /// together first, so either all of them go or none, and why. An offer is refused for what
+    /// <see cref="DeleteOfferAsync"/> refuses it for, and a page for an offer on it or a page
+    /// under it that is not going too.
+    /// </summary>
+    Task<CatalogEditResult> DeleteManyAsync(
+        PlayerId editor,
+        string label,
+        IReadOnlyCollection<int> offerIds,
+        IReadOnlyCollection<int> pageIds,
+        CancellationToken ct
+    );
+
+    /// <summary>
     /// Replaces the front page's featured items with these, placed in this order from 1.
     /// Saved with the id 0, there being no one row that was saved.
     /// </summary>
@@ -176,9 +190,15 @@ public interface ICatalogEditService
     /// <summary>
     /// Keeps a copy of the saved catalog - its pages, offers, products and featured items, as
     /// they are now, published or not - named <paramref name="name"/>, or after when it was
-    /// taken when that is blank. Its id is the backup's.
+    /// taken when that is blank. <paramref name="automatic"/> marks one the hotel took itself,
+    /// before a change that takes rows away, not one staff asked for. Its id is the backup's.
     /// </summary>
-    Task<CatalogEditResult> BackupAsync(PlayerId editor, string? name, CancellationToken ct);
+    Task<CatalogEditResult> BackupAsync(
+        PlayerId editor,
+        string? name,
+        bool automatic,
+        CancellationToken ct
+    );
 
     /// <summary>
     /// Puts the saved catalog back as a backup has it, ids included, as one step that can be

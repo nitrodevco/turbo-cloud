@@ -99,7 +99,7 @@ public sealed class CatalogImportEndpointsTests : IAsyncDisposable
 
         // Past the 30 MB the server takes of any other request; read, it has no index.
         var body =
-            $"{{\"capture\":{{\"padding\":\"{new string('a', 31 * 1024 * 1024)}\"}},\"takeOthersOut\":false}}";
+            $"{{\"capture\":{{\"padding\":\"{new string('a', 31 * 1024 * 1024)}\"}},\"removeUnknownPages\":false}}";
         var request = new HttpRequestMessage(
             HttpMethod.Post,
             $"http://127.0.0.1:{_port}/api/admin/catalog/import/preview"
@@ -124,7 +124,7 @@ public sealed class CatalogImportEndpointsTests : IAsyncDisposable
     {
         var request = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{_port}{path}")
         {
-            Content = JsonContent.Create(new { capture = new { }, takeOthersOut = false }),
+            Content = JsonContent.Create(new { capture = new { }, removeUnknownPages = false }),
         };
 
         request.Headers.Authorization = new("Bearer", "a-session");

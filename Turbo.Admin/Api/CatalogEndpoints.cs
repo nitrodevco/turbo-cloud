@@ -473,7 +473,7 @@ internal sealed class CatalogEndpoints(
         CatalogBackupRequest request,
         HttpContext http,
         CancellationToken ct
-    ) => ChangeAsync(http, who => editor.BackupAsync(who, request.Name, ct));
+    ) => ChangeAsync(http, who => editor.BackupAsync(who, request.Name, automatic: false, ct));
 
     /// <summary>A rollback; refused with 409, as an undo is, when the catalog has moved on from under it.</summary>
     private Task<IResult> RollbackAsync(int id, HttpContext http, CancellationToken ct)
@@ -843,7 +843,8 @@ internal sealed class CatalogEndpoints(
                 display,
                 request.FolderOnly,
                 request.MinRank,
-                request.RequiredNode
+                request.RequiredNode,
+                request.SafeFromImports
             )
             : null;
 

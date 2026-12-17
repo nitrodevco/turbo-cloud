@@ -101,7 +101,7 @@ public sealed class CatalogBackupTests : IDisposable
     public async Task RollingBack_AfterAPublishAndARestart_PutsBackEveryRowAsTheBackupHasIt()
     {
         var before = _catalog.Rows();
-        var backup = await _service.BackupAsync(Editor, "Before the sale", Ct);
+        var backup = await _service.BackupAsync(Editor, "Before the sale", false, Ct);
 
         backup.Saved.Should().BeTrue();
         await EditAndPublishAsync();
@@ -122,7 +122,7 @@ public sealed class CatalogBackupTests : IDisposable
     [Fact]
     public async Task ARollback_CanBeUndone_AndWhatItReplacedIsBackedUpFirst()
     {
-        var backup = await _service.BackupAsync(Editor, "Before the sale", Ct);
+        var backup = await _service.BackupAsync(Editor, "Before the sale", false, Ct);
         var newOffer = await EditAndPublishAsync();
         var edited = _catalog.Rows();
 
@@ -151,7 +151,7 @@ public sealed class CatalogBackupTests : IDisposable
     [Fact]
     public async Task ABackup_WithNoName_IsNamedAfterWhenItWasTaken()
     {
-        var backup = await _service.BackupAsync(Editor, "  ", Ct);
+        var backup = await _service.BackupAsync(Editor, "  ", false, Ct);
 
         backup.Saved.Should().BeTrue();
         (await _service.GetBackupsAsync(Ct)).Single().Name.Should().StartWith("Backup of ");
@@ -160,7 +160,7 @@ public sealed class CatalogBackupTests : IDisposable
     [Fact]
     public async Task RollingBack_ToTheCatalogAsItIs_IsRefused()
     {
-        var backup = await _service.BackupAsync(Editor, "Now", Ct);
+        var backup = await _service.BackupAsync(Editor, "Now", false, Ct);
 
         var rolledBack = await _service.RollbackAsync(Editor, backup.Id, Ct);
 
@@ -172,7 +172,7 @@ public sealed class CatalogBackupTests : IDisposable
     [Fact]
     public async Task RollingBack_IsRefused_WhenItWouldTakeAwayAnOfferThatSellsALimitedSeries()
     {
-        var backup = await _service.BackupAsync(Editor, "Before", Ct);
+        var backup = await _service.BackupAsync(Editor, "Before", false, Ct);
         var created = await _service.CreateOfferAsync(Editor, PosterOffer(CHILD), Ct);
 
         await using (var db = await _catalog.Db.CreateDbContextAsync(Ct))
@@ -219,7 +219,7 @@ public sealed class CatalogBackupTests : IDisposable
 
         created.Error.Should().BeNull();
 
-        var backup = await _service.BackupAsync(Editor, "With the chair", Ct);
+        var backup = await _service.BackupAsync(Editor, "With the chair", false, Ct);
 
         (await _service.DeleteOfferAsync(Editor, created.Id, Ct)).Saved.Should().BeTrue();
 
@@ -460,7 +460,7 @@ public sealed class CatalogBackupTests : IDisposable
     [Fact]
     public async Task ABackupTakenBeforeCountdownsWereKept_LeavesTheCountdownsAsTheyAre()
     {
-        var backup = await _service.BackupAsync(Editor, "Old", Ct);
+        var backup = await _service.BackupAsync(Editor, "Old", false, Ct);
 
         // As backups were before countdowns were kept: no table of them at all.
         var old = await TablesFileAsync();
@@ -484,7 +484,7 @@ public sealed class CatalogBackupTests : IDisposable
     [Fact]
     public async Task ADeletedBackup_IsGone()
     {
-        var backup = await _service.BackupAsync(Editor, "Old", Ct);
+        var backup = await _service.BackupAsync(Editor, "Old", false, Ct);
 
         (await _service.DeleteBackupAsync(Editor, backup.Id, Ct)).Saved.Should().BeTrue();
 
@@ -511,7 +511,7 @@ public sealed class CatalogBackupTests : IDisposable
             .Saved.Should()
             .BeTrue();
 
-        var backup = await _service.BackupAsync(Editor, "To keep", Ct);
+        var backup = await _service.BackupAsync(Editor, "To keep", false, Ct);
         var listed = (await _service.GetBackupsAsync(Ct)).Single();
 
         var file = await _service.GetBackupFileAsync(backup.Id, Ct);
@@ -777,7 +777,7 @@ public sealed class CatalogBackupTests : IDisposable
     /// <summary>The catalog as a backup's downloaded file has it now, with no backup left behind.</summary>
     private async Task<byte[]> FileAsync()
     {
-        var backup = await _service.BackupAsync(Editor, "For its file", Ct);
+        var backup = await _service.BackupAsync(Editor, "For its file", false, Ct);
         var file = (await _service.GetBackupFileAsync(backup.Id, Ct))!.Data;
 
         (await _service.DeleteBackupAsync(Editor, backup.Id, Ct)).Saved.Should().BeTrue();

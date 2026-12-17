@@ -75,6 +75,7 @@ public sealed partial class CatalogEditService
     public async Task<CatalogEditResult> BackupAsync(
         PlayerId editor,
         string? name,
+        bool automatic,
         CancellationToken ct
     )
     {
@@ -93,7 +94,7 @@ public sealed partial class CatalogEditService
         await using var dbScope = db.ConfigureAwait(false);
 
         var rows = await CatalogEditJournal.ReadAllAsync(db, ct).ConfigureAwait(false);
-        var backup = await SaveBackupAsync(db, editor, trimmed, automatic: false, rows, ct)
+        var backup = await SaveBackupAsync(db, editor, trimmed, automatic, rows, ct)
             .ConfigureAwait(false);
 
         logger.LogInformation(

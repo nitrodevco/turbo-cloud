@@ -54,6 +54,48 @@ public sealed class CatalogEditHistoryTests : IDisposable
         return db.CatalogPages.AsNoTracking().Single(x => x.Id == id);
     }
 
+    [Fact]
+    public async Task ManyDeletedAtOnce_AreOneStep_AndRefusedWhole_WhenOneCantGo()
+    {
+        var before = Snapshot();
+
+        // The page under it and the Builders Club's stay, so the tab can't go.
+        (await _service.DeleteManyAsync(Editor, "deleted", [SOLD], [FURNITURE], Ct))
+            .Saved.Should()
+            .BeFalse();
+        (await _service.DeleteManyAsync(Editor, "deleted", [], [HIDDEN_PAGE], Ct))
+            .Error.Should()
+            .Contain("offers on it");
+        (await _service.DeleteManyAsync(Editor, "deleted", [SOLD, 9999], [], Ct))
+            .Error.Should()
+            .Contain("gone");
+        (await _service.DeleteManyAsync(Editor, "deleted", [], [ROOT], Ct))
+            .Error.Should()
+            .Contain("root");
+
+        await using (var db = await _catalog.Db.CreateDbContextAsync(Ct))
+        {
+            (await db.CatalogOffers.SingleAsync(x => x.Id == IN_DUCKETS, Ct)).ClubGiftDaysRequired =
+                31;
+            await db.SaveChangesAsync(Ct);
+        }
+
+        (await _service.DeleteManyAsync(Editor, "deleted", [SOLD, IN_DUCKETS], [], Ct))
+            .Error.Should()
+            .Contain("club gift");
+        Snapshot().Should().Be(before);
+        _service.History.Undo.Should().BeEmpty();
+
+        (await _service.DeleteManyAsync(Editor, "deleted", [ON_HIDDEN_PAGE], [HIDDEN_PAGE], Ct))
+            .Saved.Should()
+            .BeTrue();
+
+        OfferExists(ON_HIDDEN_PAGE).Should().BeFalse();
+        _service.History.Undo.Should().ContainSingle();
+        (await _service.UndoAsync(Editor, Ct)).Saved.Should().BeTrue();
+        Snapshot().Should().Be(before);
+    }
+
     private bool OfferExists(int id)
     {
         using var db = _catalog.Db.CreateDbContext();

@@ -7,15 +7,16 @@ namespace Turbo.Admin.Api.Contracts;
 
 /// <summary>
 /// Habbo's catalogues to take in from a capture: <see cref="Capture"/> is what its client was
-/// sent, the normal catalogue's index and pages, the Builders Club's, or both. Pages and offers
-/// the capture has are added or brought in line with it, an offer it has on another page moved
-/// there; nothing is deleted. The pages here that it does not have stay as they are, unless
-/// <see cref="TakeOthersOut"/> takes them out of that catalogue. <see cref="Publish"/> puts it in
-/// front of players once it is saved.
+/// sent, the normal catalogue's index and pages, the Builders Club's, or both. A page the capture
+/// has is added, or becomes what the capture has: its title, icon, layout, images and texts, and
+/// its offers, those it does not list being removed. The pages here that it does not have stay as
+/// they are, unless <see cref="RemoveUnknownPages"/> removes them from that catalogue, with their
+/// offers. A page set safe from imports stays as it is either way. <see cref="Publish"/> puts it
+/// in front of players once it is saved.
 /// </summary>
 public sealed record CatalogImportRequest(
     CatalogCapture? Capture,
-    bool TakeOthersOut,
+    bool RemoveUnknownPages,
     bool Publish
 );
 
@@ -35,19 +36,14 @@ public sealed record CatalogCapture(
 
 public sealed record CatalogCaptureIndex(CatalogCaptureNode? Root);
 
-/// <summary>
-/// A node of the index: a page, or with page id -1 a heading that only leads to pages.
-/// <see cref="OfferIds"/> are the offers the client finds on it (by Habbo's ids), as it looks up
-/// the page an offer is on.
-/// </summary>
+/// <summary>A node of the index: a page, or with page id -1 a heading that only leads to pages.</summary>
 public sealed record CatalogCaptureNode(
     bool Visible,
     int Icon,
     int PageId,
     string? PageName,
     string? Localization,
-    CatalogCaptureNode[]? Children,
-    int[]? OfferIds = null
+    CatalogCaptureNode[]? Children
 );
 
 public sealed record CatalogCapturePageEntry(CatalogCapturePage? Page);
@@ -82,7 +78,10 @@ public sealed record CatalogCaptureFrontPageItem(
 
 public sealed record CatalogCapturePageTexts(string[]? ImageDatas, string[]? TextDatas);
 
-/// <summary>An offer as the page lists it.</summary>
+/// <summary>
+/// An offer as the page lists it. <see cref="Visible"/> is false for one the page hides, which is
+/// hidden here too; a capture that does not say lists only what is shown.
+/// </summary>
 public sealed record CatalogCaptureOffer(
     int Id,
     string? LocalizationId,
@@ -92,7 +91,8 @@ public sealed record CatalogCaptureOffer(
     bool CanGift,
     bool CanBundle,
     int ClubLevel,
-    CatalogCaptureProduct[]? Products
+    CatalogCaptureProduct[]? Products,
+    bool Visible = true
 );
 
 /// <summary>
@@ -152,11 +152,12 @@ public sealed record CatalogImportFeaturedItem(
 
 /// <summary>
 /// What taking the capture in does, or did, to <see cref="Catalog"/> (<c>NORMAL</c> or
-/// <c>BUILDERS_CLUB</c>): the pages added, changed (what of them), moved and taken out of that
-/// catalogue, the offers added, changed and moved here from another of its pages, and what was
-/// left out and why. Nothing to add, change, move or take out is a catalogue already in line
-/// with the capture. <see cref="Category"/> is the tab the Builders Club's pages go under; the
-/// normal catalogue's tabs are its own.
+/// <c>BUILDERS_CLUB</c>): the pages added, changed (what of them) and moved, those removed or
+/// taken out of that catalogue (<see cref="PagesTakenOut"/>), the offers added, changed, moved
+/// here from another of its pages and removed, and what was left out and why. Nothing to do is a
+/// catalogue already in line with the capture. <see cref="OffersKept"/> are offers of its pages
+/// that the capture does not list and that stay all the same. <see cref="Category"/> is the tab
+/// the Builders Club's pages go under; the normal catalogue's tabs are its own.
 /// </summary>
 public sealed record CatalogImportPlan(
     string Catalog,
@@ -174,21 +175,27 @@ public sealed record CatalogImportPlan(
     bool Published,
     int UnpublishedChanges,
     string[] MissingPictures,
-    int OffersMoved
+    int OffersMoved,
+    int OffersRemoved
 )
 {
     public bool Changes =>
         OffersAdded > 0
         || OffersChanged > 0
         || OffersMoved > 0
+        || OffersRemoved > 0
         || PagesTakenOut.Length > 0
-        || Pages.Any(x => x.Action != CatalogImportPageChange.UNCHANGED);
+        || Pages.Any(x =>
+            x.Action is not (CatalogImportPageChange.UNCHANGED or CatalogImportPageChange.SAFE)
+        );
 }
 
 /// <summary>
 /// One page of the capture and what happens to it: <c>add</c>, <c>update</c> (<see cref="Fields"/>
-/// names what), <c>unchanged</c>, or <c>out</c> for a page taken out of the catalogue.
-/// <see cref="OffersMoved"/> are offers of another page here moved onto it.
+/// names what), <c>unchanged</c>, or for a page the capture does not have, <c>remove</c>, or
+/// <c>out</c> when it only leaves this catalogue. <c>safe</c> is a page here set safe from
+/// imports, left as it is whether the capture has it or not. <see cref="OffersMoved"/> are offers of another
+/// page here moved onto it, and <see cref="OffersRemoved"/> those of its own that are deleted.
 /// </summary>
 public sealed record CatalogImportPageChange(
     string Name,
@@ -199,13 +206,16 @@ public sealed record CatalogImportPageChange(
     string[] Fields,
     int OffersAdded,
     int OffersChanged,
-    int OffersMoved
+    int OffersMoved,
+    int OffersRemoved
 )
 {
     public const string ADD = "add";
     public const string UPDATE = "update";
     public const string UNCHANGED = "unchanged";
     public const string OUT = "out";
+    public const string REMOVE = "remove";
+    public const string SAFE = "safe";
 }
 
 /// <summary>Part of the capture left out: a page (with how many offers it had) or an offer, and why.</summary>

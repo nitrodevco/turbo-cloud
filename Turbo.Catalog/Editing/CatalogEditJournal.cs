@@ -239,6 +239,50 @@ internal static class CatalogEditJournal
             .All(x => ValueEquals(x.Value, right.Values.GetValueOrDefault(x.Key)));
 
     /// <summary>
+    /// These offers and pages as they are and then gone, with what goes with them in the
+    /// database: the offers' products and the pages' countdowns. One that is not there is left out.
+    /// </summary>
+    public static async Task<IReadOnlyList<CatalogRowChange>> ReadGoingAsync(
+        TurboDbContext db,
+        IReadOnlyCollection<int> offerIds,
+        IReadOnlyCollection<int> pageIds,
+        CancellationToken ct
+    )
+    {
+        var going = new List<CatalogRowChange>();
+
+        // A thousand at a time, so no statement carries a whole catalog's ids.
+        foreach (var chunk in pageIds.Chunk(1000))
+        {
+            var part = chunk.ToList();
+
+            await AddAsync(db.CatalogPages.Where(x => part.Contains(x.Id))).ConfigureAwait(false);
+            await AddAsync(db.CatalogPageExpiries.Where(x => part.Contains(x.CatalogPageEntityId)))
+                .ConfigureAwait(false);
+        }
+
+        foreach (var chunk in offerIds.Chunk(1000))
+        {
+            var part = chunk.ToList();
+
+            await AddAsync(db.CatalogOffers.Where(x => part.Contains(x.Id))).ConfigureAwait(false);
+            await AddAsync(db.CatalogProducts.Where(x => part.Contains(x.CatalogOfferEntityId)))
+                .ConfigureAwait(false);
+        }
+
+        return going;
+
+        async Task AddAsync<T>(IQueryable<T> rows)
+            where T : TurboEntity
+        {
+            var type = db.Model.FindEntityType(typeof(T))!;
+
+            foreach (var row in await rows.AsNoTracking().ToListAsync(ct).ConfigureAwait(false))
+                going.Add(new(new CatalogRow(typeof(T), row.Id), Image(type, row), null));
+        }
+    }
+
+    /// <summary>
     /// Puts every row of a step back as <paramref name="towardsBefore"/> says - to how it was
     /// before the step, or to how the step left it - as one transaction. Refused, with why, when
     /// a row is not as the step left it (or found it), or when a row it would take away has

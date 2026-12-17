@@ -347,6 +347,36 @@ public sealed class CatalogEditServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task APageSafeFromImports_StaysSo_WhenASaveDoesNotSay()
+    {
+        async Task<bool> SafeAfterAsync(bool? safe)
+        {
+            (
+                await _service.UpdatePageAsync(
+                    Editor,
+                    CHILD,
+                    Page("Chairs") with
+                    {
+                        SafeFromImports = safe,
+                    },
+                    Ct
+                )
+            )
+                .Saved.Should()
+                .BeTrue();
+
+            return (
+                await ReadAsync(db => db.CatalogPages.SingleAsync(x => x.Id == CHILD, Ct))
+            ).SafeFromImports;
+        }
+
+        (await SafeAfterAsync(null)).Should().BeFalse();
+        (await SafeAfterAsync(true)).Should().BeTrue();
+        (await SafeAfterAsync(null)).Should().BeTrue();
+        (await SafeAfterAsync(false)).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task APageSellingAMembership_StaysInTheNormalCatalog()
     {
         (await _service.CreateOfferAsync(Editor, Offer(pageId: CHILD, product: Membership(31)), Ct))
