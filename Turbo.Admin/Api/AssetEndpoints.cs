@@ -68,7 +68,7 @@ internal sealed class AssetEndpoints(
         group.MapPost("/upload", UploadFileAsync);
         group.MapGet("/pending", (bool? relist, CancellationToken ct) => PendingAsync(relist, ct));
         group.MapDelete("/bundles/{kind}/{name}", DeleteAsync);
-        group.MapPost("/sync", SyncAsync);
+        group.MapPost("/sync", Sync);
         group.MapGet("/job", () =>
             jobs.Current is { } job ? Results.Ok(AssetJobResponse.From(job)) : Results.NoContent()
         );
@@ -311,19 +311,8 @@ internal sealed class AssetEndpoints(
             : AdminResults.Error(StatusCodes.Status404NotFound, NO_BUNDLE);
     }
 
-    private Task<IResult> SyncAsync(HttpContext http, CancellationToken ct)
-    {
-        try
-        {
-            return Task.FromResult(
-                Results.Ok(AssetJobResponse.From(sync.Start(AdminIdentity.Of(http).PlayerId)))
-            );
-        }
-        catch (InvalidOperationException ex)
-        {
-            return Task.FromResult(AdminResults.Error(StatusCodes.Status409Conflict, ex.Message));
-        }
-    }
+    private IResult Sync(HttpContext http) =>
+        AdminResults.StartJob(() => sync.Start(AdminIdentity.Of(http).PlayerId));
 
     private Task<IResult> CancelAsync(HttpContext http, CancellationToken ct) =>
         Task.FromResult(

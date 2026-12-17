@@ -100,17 +100,25 @@ internal sealed class AssetSyncService(
             }
         );
 
-    public AssetJobSnapshot StartCatalogPictures(PlayerId player, IReadOnlyCollection<string> names)
+    public AssetJobSnapshot StartCatalogPictures(
+        PlayerId player,
+        IReadOnlyCollection<string> names
+    ) => StartPictures("Catalog pictures", HabboFileLists.CatalogImages([names]), player);
+
+    public AssetJobSnapshot StartLibraryPictures(
+        PlayerId player,
+        IReadOnlyCollection<string> names
+    ) => StartPictures("Image library pictures", HabboFileLists.LibraryImages(names), player);
+
+    /// <summary>Takes in the pictures of one kind that the hotel lacks, as a job named for them.</summary>
+    private AssetJobSnapshot StartPictures(string what, List<HabboLibrary> listed, PlayerId player)
     {
-        var pictures = HabboFileLists
-            .CatalogImages([names])
-            .Where(x => store.IsValidName(x.Name))
-            .ToList();
+        var pictures = listed.Where(x => store.IsValidName(x.Kind, x.Name)).ToList();
         var domain = gamedataConfig.Value.HabboDomain;
 
         return jobs.Start(
             AssetJobKind.Sync,
-            $"Catalog pictures from habbo.{domain}",
+            $"{what} from habbo.{domain}",
             player,
             async (progress, ct) =>
             {
@@ -120,8 +128,7 @@ internal sealed class AssetSyncService(
                 // A picture is had by its name alone: no revision, nothing from the client.
                 var context = new SyncContext(domain, HabboFileLists.STABLE, null, progress, tally);
 
-                await SyncAsync("Catalog pictures", pictures, known, context, ct)
-                    .ConfigureAwait(false);
+                await SyncAsync(what, pictures, known, context, ct).ConfigureAwait(false);
 
                 return tally.ToString();
             }

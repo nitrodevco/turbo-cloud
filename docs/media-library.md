@@ -34,9 +34,9 @@ field names one. The furniture's own pages show them.
 | Client (`client`) | the PNGs of the `habbo-window-manager-com` template bundle, which a notice names without a `/` | `client:<name>` |
 | Plugin (`plugin`) | each plugin's `wwwroot/src/styles/` images, the hotel's own data plugin's among them ([plugin data](plugin-data.md)) | `plugin:<key>/styles/<file>` |
 
-A picture Habbo's sync brought in says so (`habbo`, with its revision); one staff uploaded says
-`upload`. The library reads the folders and records again every 15 seconds, and at once after a
-change made through it.
+A picture Habbo's sync, or a pull of its hotel view, brought in says so (`habbo`, with its
+revision); one staff uploaded says `upload`. The library reads the folders and records again every
+15 seconds, and at once after a change made through it.
 
 ## What a field stores
 

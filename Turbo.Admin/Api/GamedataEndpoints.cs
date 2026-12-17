@@ -194,7 +194,10 @@ internal sealed class GamedataEndpoints(
         group
             .MapPost("/hotel-view/texts", HotelViewTextsAsync)
             .ViewIsEnough("It reads the texts the keys name, and changes nothing.");
-        group.MapGet("/hotel-view/habbo", HabboHotelViewAsync);
+        group.MapGet("/hotel-view/habbo", (bool? everything, CancellationToken ct) =>
+            HabboHotelViewAsync(everything ?? false, ct)
+        );
+        group.MapPost("/hotel-view/habbo/pictures", HabboHotelViewPictures);
         group.MapPost(
             "/hotel-view/habbo-texts",
             async (HotelViewTextsRequest request, CancellationToken ct) =>
@@ -249,25 +252,10 @@ internal sealed class GamedataEndpoints(
     }
 
     /// <summary>Starts a build from Habbo's HTML client; 409 while another asset job runs.</summary>
-    private IResult ClientBuild(HttpContext http, bool force, bool takeTemplates)
-    {
-        try
-        {
-            return Results.Ok(
-                AssetJobResponse.From(
-                    assetSync.StartClientBuild(
-                        AdminIdentity.Of(http).PlayerId,
-                        force,
-                        takeTemplates
-                    )
-                )
-            );
-        }
-        catch (InvalidOperationException ex)
-        {
-            return AdminResults.Error(StatusCodes.Status409Conflict, ex.Message);
-        }
-    }
+    private IResult ClientBuild(HttpContext http, bool force, bool takeTemplates) =>
+        AdminResults.StartJob(() =>
+            assetSync.StartClientBuild(AdminIdentity.Of(http).PlayerId, force, takeTemplates)
+        );
 
     private async Task<IResult> CompareTemplatesAsync(CancellationToken ct)
     {
@@ -1153,12 +1141,17 @@ internal sealed class GamedataEndpoints(
             }
         );
 
-    /// <summary>Habbo's reception now, beside the hotel's; 502 when Habbo can't be read.</summary>
-    private async Task<IResult> HabboHotelViewAsync(CancellationToken ct)
+    /// <summary>
+    /// Habbo's reception now, beside the hotel's: the view it shows and has scheduled next, or with
+    /// <paramref name="everything"/> every promo its variables keep; 502 when Habbo can't be read.
+    /// </summary>
+    private async Task<IResult> HabboHotelViewAsync(bool everything, CancellationToken ct)
     {
         try
         {
-            return Results.Ok(await hotelView.PreviewHabboAsync(ct).ConfigureAwait(false));
+            return Results.Ok(
+                await hotelView.PreviewHabboAsync(everything, ct).ConfigureAwait(false)
+            );
         }
         catch (HttpRequestException ex)
         {
@@ -1170,6 +1163,15 @@ internal sealed class GamedataEndpoints(
             );
         }
     }
+
+    /// <summary>
+    /// Habbo's image library pictures of these paths that this hotel lacks, taken in as an asset
+    /// job; 409 while another asset job runs.
+    /// </summary>
+    private IResult HabboHotelViewPictures(HabboPicturesRequest request, HttpContext http) =>
+        AdminResults.StartPictures(request, names =>
+            assetSync.StartLibraryPictures(AdminIdentity.Of(http).PlayerId, names)
+        );
 
     private async Task<IResult> SaveHotelViewAsync(
         HotelViewSaveRequest request,

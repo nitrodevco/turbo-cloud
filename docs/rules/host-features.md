@@ -54,6 +54,13 @@ configuration, asset discovery and jobs, the web host's routes, themes, and AI c
   failed the download that asked and left its environment on no release (the Windows quality job
   failed on it about two runs in five). A new read of those files takes the gate, or is a
   `...Held` method whose caller does.
+- Which of the reception's variables matter is said once, in `HotelViewInUse`: the served
+  `external_variables` and the pull of Habbo's current view both ask it. Habbo's variables keep
+  every promo it ever ran (2600 of them, about 80 in use), so a new variable the client reads under
+  a promo's or background set's code goes into its `CodeKeyPattern`, or the file fills up with the
+  old ones again.
+- A name is checked as its kind's (`IAssetBundleStore.IsValidName(kind, name)`): an image library
+  picture's has folders in it, which the check for a name alone refuses, and a sync then skips it.
 
 ## Shared host pieces
 

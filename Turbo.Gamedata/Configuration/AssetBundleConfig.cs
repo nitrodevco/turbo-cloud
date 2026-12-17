@@ -40,6 +40,14 @@ public sealed class AssetBundleConfig
     public string CatalogFileUrl { get; init; } =
         "https://images.habbo.{domain}/c_images/catalogue/{name}";
 
+    /// <summary>
+    /// Where a picture of the client's image library is (the hotel view's, the notices'):
+    /// <c>{domain}</c> and <c>{name}</c>, its path under the library
+    /// (<c>web_promo_small/summer.png</c>), are filled in.
+    /// </summary>
+    [UrlSetting]
+    public string LibraryFileUrl { get; init; } = "https://images.habbo.{domain}/c_images/{name}";
+
     /// <summary>Where a trax sample is: <c>{domain}</c> and <c>{name}</c> (<c>sound_machine_sample_&lt;n&gt;.mp3</c>) are filled in.</summary>
     [UrlSetting]
     public string SoundFileUrl { get; init; } =

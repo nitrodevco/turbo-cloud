@@ -110,6 +110,17 @@ internal static partial class HabboFileLists
                 .Select(x => new HabboLibrary(AssetBundleKind.CatalogImage, x, STABLE, null)),
         ];
 
+    /// <summary>Pictures of the client's image library, by their paths under it.</summary>
+    public static List<HabboLibrary> LibraryImages(IEnumerable<string> paths) =>
+        [
+            .. paths
+                .Select(x => x.Trim().TrimStart('/'))
+                .Where(x => x.Length > 0)
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal)
+                .Select(x => new HabboLibrary(AssetBundleKind.LibraryImage, x, STABLE, null)),
+        ];
+
     /// <summary>A numbered set: its kind, its file name with <c>{0}</c> for the number, and the first number.</summary>
     public sealed record NumberedSet(AssetBundleKind Kind, string Pattern, int First)
     {

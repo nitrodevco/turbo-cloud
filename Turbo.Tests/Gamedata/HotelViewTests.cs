@@ -15,8 +15,10 @@ using Turbo.Gamedata.Texts;
 using Turbo.Gamedata.Variables;
 using Turbo.Primitives.Figures;
 using Turbo.Primitives.Gamedata;
+using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
 using Turbo.Primitives.Players;
+using Turbo.Tests.Assets;
 using Turbo.Tests.Catalog;
 using Turbo.Tests.Support;
 using Xunit;
@@ -34,13 +36,24 @@ public sealed class HotelViewTests : IDisposable
     private readonly CatalogFixture _catalog = new();
     private readonly SettingsHarness _settings;
     private readonly HabboVariables _habbo = new();
+    private readonly AssetFolder _assets;
 
-    public HotelViewTests() => _settings = new SettingsHarness(_catalog.Db, "{}", (_, _) => { });
+    // December 2026: the schedules below are written around it.
+    private readonly ManualTimeProvider _time = new(
+        new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero)
+    );
+
+    public HotelViewTests()
+    {
+        _settings = new SettingsHarness(_catalog.Db, "{}", (_, _) => { });
+        _assets = new AssetFolder(_catalog.Db);
+    }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public void Dispose()
     {
+        _assets.Dispose();
         _habbo.Dispose();
         _settings.Dispose();
         _catalog.Dispose();
@@ -116,6 +129,84 @@ public sealed class HotelViewTests : IDisposable
     }
 
     [Fact]
+    public async Task the_client_is_sent_only_the_promos_and_backgrounds_a_schedule_still_shows()
+    {
+        var hotel = Hotel();
+        string[] always =
+        [
+            "landing.view.dynamic.slot.1.widget",
+            "landing.view.dynamic.slot.1.conf",
+            "landing.view.dynamic.slot.2.widget",
+            "landing.view.dynamic.slot.2.conf",
+            "landing.view.dynamic.slot.6.conf",
+            "landing.view.dynamic.leftPaneWidth",
+            "landing.view.bgtiming",
+            "landing.view.background_left.uri",
+            "landing.view.bgobject.1",
+            "landing.view.common.textcolor",
+            "landing.view.goal.avatarlist.1",
+        ];
+        string[] showing =
+        [
+            "landing.view.showing.widget",
+            "landing.view.showing.conf",
+            "landing.view.showing.layout",
+        ];
+        string[] coming = ["landing.view.coming.widget", "landing.view.coming.conf"];
+        string[] autumn =
+        [
+            "landing.view.autumn.background_left.uri",
+            "landing.view.autumn.background_hotel_top.visible",
+        ];
+        string[] winter = ["landing.view.winter.bgobject.1"];
+        string[] never =
+        [
+            "landing.view.over.widget",
+            "landing.view.over.conf",
+            "landing.view.over.layout",
+            "landing.view.forgotten.widget",
+            "landing.view.spring.background_left.uri",
+            "landing.view.spring.bgobject.2",
+            // Slot 2 shows a promo of its own: what its conf says is no schedule.
+            "landing.view.generic.widget",
+            "landing.view.old_goal.avatarlist.1",
+        ];
+        var variables = new[] { always, showing, coming, autumn, winter, never }
+            .SelectMany(x => x)
+            .ToDictionary(x => x, x => (string?)"\"x\"");
+
+        variables["landing.view.dynamic.slot.1.widget"] = "\"widgetcontainer\"";
+        variables["landing.view.dynamic.slot.1.conf"] =
+            "\"2026-11-01 10:00,over;2026-11-20 10:00,showing;2026-12-10 10:00,coming\"";
+        variables["landing.view.dynamic.slot.2.widget"] = "\"generic\"";
+        variables["landing.view.dynamic.slot.2.conf"] = "\"2026-11-01 10:00,generic\"";
+        variables["landing.view.dynamic.slot.6.conf"] =
+            "\"2026-10-01 10:00,old_goal;2026-11-01 10:00,goal\"";
+        variables["landing.view.bgtiming"] = "\"2026-11-01 00:00,autumn;2026-12-20 00:00,winter\"";
+
+        await hotel.View.SaveAsync(new HotelViewEdit { Variables = variables }, STAFF, Ct);
+
+        (await ReceptionAsync(hotel))
+            .Should()
+            .BeEquivalentTo([.. always, .. showing, .. coming, .. autumn, .. winter]);
+
+        // Each schedule moves on by itself: nobody saves anything.
+        _time.Advance(TimeSpan.FromDays(10));
+        (await ReceptionAsync(hotel))
+            .Should()
+            .BeEquivalentTo([.. always, .. coming, .. autumn, .. winter]);
+
+        _time.Advance(TimeSpan.FromDays(10));
+        (await ReceptionAsync(hotel)).Should().BeEquivalentTo([.. always, .. coming, .. winter]);
+
+        // What isn't sent is kept, for staff to schedule again.
+        (await hotel.View.GetVariablesAsync(Ct))
+            .Select(x => x.Key)
+            .Should()
+            .BeEquivalentTo(variables.Keys);
+    }
+
+    [Fact]
     public async Task a_save_removes_what_is_set_to_null_and_one_changing_nothing_makes_no_set()
     {
         var hotel = Hotel();
@@ -136,7 +227,7 @@ public sealed class HotelViewTests : IDisposable
         );
 
         removed!.ChangeCount.Should().Be(1);
-        (await VariablesAsync(hotel)).ContainsKey("landing.view.old.widget").Should().BeFalse();
+        (await hotel.View.GetVariablesAsync(Ct)).Should().BeEmpty();
 
         var again = await hotel.View.SaveAsync(
             new HotelViewEdit
@@ -222,7 +313,7 @@ public sealed class HotelViewTests : IDisposable
             "landing.view.=bare"
         );
 
-        var preview = await hotel.View.PreviewHabboAsync(Ct);
+        var preview = await hotel.View.PreviewHabboAsync(everything: true, Ct);
 
         // Only the reception's keys, each written as the hotel's is: a text, a number where ours
         // is one, a flag where ours is one or there is none and it reads as one.
@@ -238,10 +329,9 @@ public sealed class HotelViewTests : IDisposable
         preview.Missing.Should().Equal("landing.view.gone.widget");
 
         // Nothing changed by looking; taking Habbo's is an edit like any other.
-        (await VariablesAsync(hotel))["landing.view.promo.conf"]!
-            .GetValue<string>()
+        (await hotel.View.GetVariablesAsync(Ct))
             .Should()
-            .Be("old");
+            .Contain(x => x.Key == "landing.view.promo.conf" && x.Value == "\"old\"");
 
         await hotel.View.SaveAsync(
             new HotelViewEdit
@@ -255,10 +345,143 @@ public sealed class HotelViewTests : IDisposable
 
         var file = await VariablesAsync(hotel);
 
-        file["landing.view.promo.conf"]!.GetValue<string>().Should().Be("new;stuff");
+        (await hotel.View.GetVariablesAsync(Ct))
+            .Should()
+            .Contain(x => x.Key == "landing.view.promo.conf" && x.Value == "\"new;stuff\"");
         file["landing.view.slot.count"]!.GetValue<int>().Should().Be(5);
         file[HotelViewService.OTHER_KEYS[0]]!.GetValue<bool>().Should().BeFalse();
         file.Should().NotContainKey("socket.url");
+    }
+
+    [Fact]
+    public async Task habbos_current_view_is_what_its_schedules_still_show_with_the_pictures_we_lack()
+    {
+        var hotel = Hotel();
+
+        await hotel.Variables.SaveAsync(
+            "image.library.url",
+            "\"https://images.hotel.example/c_images/\"",
+            STAFF,
+            Ct
+        );
+        await hotel.Variables.SaveAsync("landing.view.mine.widget", "\"generic\"", STAFF, Ct);
+        await hotel.Variables.SaveAsync("landing.view.over.widget", "\"generic\"", STAFF, Ct);
+        await _assets.Store.WriteAsync(
+            AssetBundleKind.LibraryImage,
+            "web_promo_small/had_it.png",
+            [1],
+            Ct
+        );
+
+        _habbo.Text = string.Join(
+            '\n',
+            "image.library.url=//images.habbo.com/c_images/",
+            "socket.url=wss://habbo",
+            "landing.view.dynamic.slot.1.widget=widgetcontainer",
+            "landing.view.dynamic.slot.1.conf=2025-01-01 10:00,old;2026-11-01 10:00,over;2026-11-20 10:00,showing;2026-12-10 10:00,coming",
+            "landing.view.dynamic.slot.1.title=",
+            "landing.view.dynamic.slot.2.widget=generic",
+            "landing.view.dynamic.slot.2.conf=image,${image.library.url}web_promo_small/had_it.png;caption,landing.view.x",
+            "landing.view.old.widget=generic",
+            "landing.view.old.conf=image,${image.library.url}web_promo/old.png",
+            "landing.view.over.widget=generic",
+            "landing.view.showing.widget=generic",
+            "landing.view.showing.conf=image,${image.library.url}web_promo/showing.png?v=2;promoimage,https://images.habbo.com/c_images/web_promo/absolute.png",
+            "landing.view.coming.widget=generic",
+            "landing.view.coming.layout=${image.library.url}web_promo/coming.png,10,20",
+            "landing.view.bgtiming=2026-01-01 00:00,summer;2026-11-25 00:00,winter",
+            "landing.view.summer.background_left.uri=${image.library.url}reception/summer.png",
+            "landing.view.winter.background_left.uri=${image.library.url}reception/winter.png",
+            "landing.view.winter.bgobject.1=bird;animated;2;10;0;0",
+            "landing.view.winter.bgobject.2=cloud;line;1;2;3;4",
+            "landing.view.winter.bgobject.3=web_promo/flake;randomwalk;1;2;3;4",
+            "landing.view.winter.bgobject.4="
+        );
+
+        var preview = await hotel.View.PreviewHabboAsync(everything: false, Ct);
+
+        preview
+            .Variables.Select(x => x.Key)
+            .Should()
+            .Equal(
+                "landing.view.bgtiming",
+                "landing.view.coming.layout",
+                "landing.view.coming.widget",
+                "landing.view.dynamic.slot.1.conf",
+                "landing.view.dynamic.slot.1.widget",
+                "landing.view.dynamic.slot.2.conf",
+                "landing.view.dynamic.slot.2.widget",
+                "landing.view.showing.conf",
+                "landing.view.showing.widget",
+                "landing.view.winter.background_left.uri",
+                "landing.view.winter.bgobject.1",
+                "landing.view.winter.bgobject.2",
+                "landing.view.winter.bgobject.3"
+            );
+
+        // A schedule comes without the entries that are over, whose promos don't come either.
+        preview
+            .Variables.Where(x => x.Key.EndsWith("slot.1.conf") || x.Key.EndsWith("bgtiming"))
+            .Select(x => x.Value)
+            .Should()
+            .Equal(
+                "\"2026-11-25 00:00,winter\"",
+                "\"2026-11-20 10:00,showing;2026-12-10 10:00,coming\""
+            );
+        preview.Missing.Should().Equal("landing.view.mine.widget", "landing.view.over.widget");
+        preview
+            .Pictures.Should()
+            .Equal(
+                "reception/bird1.png",
+                "reception/bird2.png",
+                "reception/cloud.png",
+                "reception/winter.png",
+                "web_promo/coming.png",
+                "web_promo/flake.png",
+                "web_promo/showing.png"
+            );
+
+        // Everything is every promo Habbo keeps, those long over too.
+        var everything = await hotel.View.PreviewHabboAsync(everything: true, Ct);
+
+        everything
+            .Variables.Select(x => x.Key)
+            .Should()
+            .Contain(["landing.view.old.conf", "landing.view.summer.background_left.uri"]);
+        everything.Pictures.Should().Contain("web_promo/old.png");
+        everything.Missing.Should().Equal("landing.view.mine.widget");
+
+        // A client that loads its pictures from Habbo's library lacks none of them.
+        await hotel.Variables.SaveAsync(
+            "image.library.url",
+            "\"//images.habbo.com/c_images/\"",
+            STAFF,
+            Ct
+        );
+        (await hotel.View.PreviewHabboAsync(everything: false, Ct)).Pictures.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("2026-11-01 10:00,over;2026-11-20 10:00,showing", false)]
+    [InlineData("2026-11-20 10:00,showing", false)]
+    [InlineData("2026-11-20 10:00,ours", true)]
+    public async Task a_schedule_of_ours_that_differs_only_in_what_is_over_is_no_change(
+        string ours,
+        bool changes
+    )
+    {
+        var hotel = Hotel();
+
+        await hotel.Variables.SaveAsync("landing.view.bgtiming", $"\"{ours}\"", STAFF, Ct);
+        _habbo.Text = "landing.view.bgtiming=2025-01-01 10:00,old;2026-11-20 10:00,showing";
+
+        var schedule = (await hotel.View.PreviewHabboAsync(everything: false, Ct))
+            .Variables.Should()
+            .ContainSingle()
+            .Subject;
+
+        schedule.Current.Should().Be($"\"{ours}\"");
+        schedule.Value.Should().Be(changes ? "\"2026-11-20 10:00,showing\"" : schedule.Current);
     }
 
     [Fact]
@@ -364,7 +587,7 @@ public sealed class HotelViewTests : IDisposable
 
         _habbo.Text = null;
 
-        var preview = () => hotel.View.PreviewHabboAsync(Ct);
+        var preview = () => hotel.View.PreviewHabboAsync(everything: false, Ct);
 
         await preview.Should().ThrowAsync<System.Net.Http.HttpRequestException>();
     }
@@ -417,7 +640,7 @@ public sealed class HotelViewTests : IDisposable
             new FurnitureOfferCatalog(_catalog.NormalProvider(), _catalog.BuildersClubProvider()),
             _settings.Settings,
             new Fakes().Create<IAssetBundleStore>(),
-            TimeProvider.System,
+            _time,
             new LoadedPluginGamedata(),
             NullLogger<GamedataFileService>.Instance
         );
@@ -428,11 +651,14 @@ public sealed class HotelViewTests : IDisposable
             new HotelViewService(
                 _catalog.Db,
                 config,
+                Options.Create(_assets.Config),
                 files,
                 writes,
                 _settings.Settings,
                 hotelTexts,
                 new HabboGamedataClient(_habbo, NullLogger<HabboGamedataClient>.Instance),
+                _assets.Store,
+                _time,
                 NullLogger<HotelViewService>.Instance
             ),
             new GamedataVariableService(
@@ -475,6 +701,12 @@ public sealed class HotelViewTests : IDisposable
             .Parse(Encoding.UTF8.GetString(GamedataBytes.Decompress(current.Gzipped)))!
             .AsObject();
     }
+
+    /// <summary>The reception's variables in that file.</summary>
+    private static async Task<IEnumerable<string>> ReceptionAsync(HotelGamedata hotel) =>
+        (await VariablesAsync(hotel))
+            .Select(x => x.Key)
+            .Where(x => x.StartsWith("landing.view.", StringComparison.Ordinal));
 
     /// <summary>The external texts file the client would load now, a line per text.</summary>
     private static async Task<string[]> TextsAsync(HotelGamedata hotel)

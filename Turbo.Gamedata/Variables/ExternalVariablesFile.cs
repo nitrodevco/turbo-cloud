@@ -338,6 +338,25 @@ internal static class ExternalVariablesFile
     }
 
     /// <summary>
+    /// A kept value as the client reads it where it wants text: text as it is, a number or a flag
+    /// written out; empty for none, and for what is neither.
+    /// </summary>
+    public static string TextOf(string? value)
+    {
+        if (value is null)
+            return string.Empty;
+
+        try
+        {
+            return JsonNode.Parse(value) is JsonValue text ? text.ToString() : string.Empty;
+        }
+        catch (JsonException)
+        {
+            return string.Empty;
+        }
+    }
+
+    /// <summary>
     /// A client config's variables in its own order, each value kept as JSON; a key given twice
     /// is listed twice. Throws <see cref="ArgumentException"/> when the config isn't a JSON object.
     /// </summary>

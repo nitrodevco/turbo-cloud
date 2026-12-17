@@ -67,7 +67,7 @@ serves it, so it can itself be served, or published as it is:
 | Catalog icon | `images/catalog-icons/icon_<n>.png` | the icon's number | `catalog.icons.url` |
 | Badge | `images/badges/<code>.gif` | the badge code | `badge.asset.url` |
 | Catalog picture | `images/catalog/<name>.gif` | a page's `image_data` name | `asset.urls.catalog` |
-| Image library picture | `c_images/<folder>/<name>.png` (`.gif`, `.jpg`, `.webp`) | its path under the library, folders kept (`web_promo/summer.png`); uploaded on the [media library](media-library.md) | `image.library.url` |
+| Image library picture | `c_images/<folder>/<name>.png` (`.gif`, `.jpg`, `.webp`) | its path under the library, folders kept (`web_promo/summer.png`); uploaded on the [media library](media-library.md), or copied from Habbo with its [hotel view](gamedata.md#hotel-view) | `image.library.url` |
 | Trax sample | `sounds/sound_machine_sample_<n>.mp3` | the sample's number | `flash.dynamic.download.url` (the folder's root) and `flash.dynamic.download.samples.template` (`sounds/sound_machine_sample_%typeid%.mp3`) |
 
 This is the layout nitro-studio publishes a hotel's assets in, so a folder published from either is the
@@ -418,6 +418,7 @@ Each lists how many, and up to `CheckSampleLimit` of them.
 | `SyncPreviewItemLimit` | `500` | Libraries each kind of that view lists; its counts cover them all. |
 | `BadgeFileUrl` | `https://images.habbo.{domain}/c_images/album1584/{name}` | Where Habbo's badges are; `{name}` is `<code>.gif`. |
 | `CatalogFileUrl` | `https://images.habbo.{domain}/c_images/catalogue/{name}` | Where Habbo's catalog icons and pictures are. |
+| `LibraryFileUrl` | `https://images.habbo.{domain}/c_images/{name}` | Where Habbo's image library pictures are; `{name}` is the path under it (`web_promo_small/summer.png`). While `image.library.url` is on this host, a hotel view pulled from Habbo offers no pictures to copy. |
 | `SoundFileUrl` | `https://images.habbo.{domain}/dcr/hof_furni/mp3/{name}` | Where Habbo's trax samples are. |
 | `FurnitureIconUrl` | `https://images.habbo.{domain}/dcr/hof_furni/{revision}/{name}_icon.png` | Habbo's icon of a furniture, for a bundle with none to draw (`{name}` is the classname, `*` as `_`). |
 | `SecretKey` | empty | The key passwords are sealed with (secret). |

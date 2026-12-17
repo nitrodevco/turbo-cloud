@@ -1570,6 +1570,40 @@ public sealed class AssetSyncTests : IAsyncDisposable
             .Be(AssetBundleSource.Habbo, "a publish sends it, and a sync keeps it up to date");
     }
 
+    [Fact]
+    public async Task Image_library_pictures_are_taken_in_by_their_path_under_it()
+    {
+        const string LIBRARY = "https://images.habbo.com/c_images";
+        var png = (byte[])[0x89, .. "PNG"u8];
+
+        _habbo.Serve($"{LIBRARY}/web_promo_small/winter.png", png);
+        _habbo.Serve($"{LIBRARY}/reception/sky.png", png);
+        _sync.StartLibraryPictures(PlayerId.Parse(1), ["reception/sky.png"]);
+        (await WaitAsync()).Status.Should().Be(AssetJobStatus.Done);
+        _habbo.ClearRequests();
+
+        _sync.StartLibraryPictures(
+            PlayerId.Parse(1),
+            ["web_promo_small/winter.png", "reception/sky.png", "../../appsettings.json", " "]
+        );
+
+        var job = await WaitAsync();
+
+        job.Status.Should().Be(AssetJobStatus.Done, job.Error);
+        _habbo.Requests.Should().Equal($"{LIBRARY}/web_promo_small/winter.png");
+        (
+            await File.ReadAllBytesAsync(
+                Path.Combine(_folder.Store.Root, "c_images/web_promo_small/winter.png"),
+                Ct
+            )
+        )
+            .Should()
+            .Equal(png);
+        (await RowsAsync())[(AssetBundleKind.LibraryImage, "web_promo_small/winter.png")]
+            .Source.Should()
+            .Be(AssetBundleSource.Habbo, "a publish sends it");
+    }
+
     private AssetSyncService Sync(AssetBundleConfig config)
     {
         var catalog = new AssetDiscoveryCatalog(

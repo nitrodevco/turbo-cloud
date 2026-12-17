@@ -1795,9 +1795,14 @@ for **Save** and are one change set together; articles and campaigns save as you
 gamedata history. `docs/gamedata.md` has the details.
 
 **Pull from Habbo** reads Habbo's latest external variables and lists each reception variable
-(`landing.view.*` and the ones the reception reads besides) beside the hotel's, with the texts its
-new promos name. What you take goes into the draft, a number or switch kept as one, and is saved
-with **Save** like any other change.
+(`landing.view.*` and the ones the reception reads besides) that differs from the hotel's, with the
+texts its promos name. **Current view**, where it starts, is what Habbo shows now and has scheduled
+next: slots, backgrounds, look and the promos in them. **Everything Habbo has** adds every promo it
+ever ran, thousands of variables that nothing shows. What you take goes into the draft, a number or
+switch kept as one, and is saved with **Save** like any other change. On a hotel with an image
+library of its own, the view's pictures it lacks are copied from Habbo as an asset job at once;
+players see them once the assets are published. Ticking the hotel's variables that are not among
+Habbo's removes those too: promos that are over, and any staff made themselves.
 
 ## Plugins
 

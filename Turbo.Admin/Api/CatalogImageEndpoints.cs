@@ -186,26 +186,10 @@ internal sealed class CatalogImageEndpoints(
     /// Habbo's pictures of these names that this hotel lacks, taken in as an asset job; 409
     /// while another asset job runs.
     /// </summary>
-    private IResult FetchFromHabbo(CatalogPicturesRequest request, HttpContext http)
-    {
-        var names = (request.Names ?? []).Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
-
-        if (names.Count == 0)
-            return AdminResults.Error(StatusCodes.Status400BadRequest, "Name the pictures.");
-
-        try
-        {
-            return Results.Ok(
-                AssetJobResponse.From(
-                    assets.StartCatalogPictures(AdminIdentity.Of(http).PlayerId, names)
-                )
-            );
-        }
-        catch (InvalidOperationException ex)
-        {
-            return AdminResults.Error(StatusCodes.Status409Conflict, ex.Message);
-        }
-    }
+    private IResult FetchFromHabbo(HabboPicturesRequest request, HttpContext http) =>
+        AdminResults.StartPictures(request, names =>
+            assets.StartCatalogPictures(AdminIdentity.Of(http).PlayerId, names)
+        );
 
     private async Task<IResult> ListAsync(
         string? q,

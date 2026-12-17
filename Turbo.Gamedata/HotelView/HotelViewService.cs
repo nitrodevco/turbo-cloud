@@ -14,10 +14,12 @@ using Microsoft.Extensions.Options;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Database.Extensions;
+using Turbo.Gamedata.Assets;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.Texts;
 using Turbo.Gamedata.Variables;
+using Turbo.Primitives.Competition;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
@@ -36,11 +38,14 @@ namespace Turbo.Gamedata.HotelView;
 internal sealed class HotelViewService(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
     IOptions<GamedataConfig> config,
+    IOptions<AssetBundleConfig> assets,
     IGamedataFileService files,
     GamedataWriteLock writes,
     IServerSettings settings,
     IHotelTextProvider hotelTexts,
     HabboGamedataClient habbo,
+    IAssetBundleStore store,
+    TimeProvider time,
     ILogger<HotelViewService> logger
 ) : IHotelViewService
 {
@@ -121,7 +126,10 @@ internal sealed class HotelViewService(
         return [.. texts.OrderBy(x => x.Key, StringComparer.Ordinal)];
     }
 
-    public async Task<HotelViewHabboPreview> PreviewHabboAsync(CancellationToken ct)
+    public async Task<HotelViewHabboPreview> PreviewHabboAsync(
+        bool everything,
+        CancellationToken ct
+    )
     {
         var domain = config.Value.HabboDomain;
         var theirs = await habbo.GetExternalVariablesAsync(domain, ct).ConfigureAwait(false);
@@ -130,8 +138,12 @@ internal sealed class HotelViewService(
             x => x.Value,
             StringComparer.Ordinal
         );
-        var variables = theirs
-            .Where(x => IsReceptionKey(x.Key))
+        var reception = theirs.Where(x => IsReceptionKey(x.Key));
+
+        if (!everything)
+            reception = CurrentView(theirs, reception, ours);
+
+        var variables = reception
             .OrderBy(x => x.Key, StringComparer.Ordinal)
             .Select(x =>
             {
@@ -145,16 +157,83 @@ internal sealed class HotelViewService(
                 };
             })
             .ToImmutableArray();
+        var taken = variables.Select(x => x.Key).ToHashSet(StringComparer.Ordinal);
 
         return new HotelViewHabboPreview
         {
             Domain = domain,
             Variables = variables,
-            Missing =
-            [
-                .. ours.Keys.Where(x => !theirs.ContainsKey(x)).Order(StringComparer.Ordinal),
-            ],
+            Missing = [.. ours.Keys.Where(x => !taken.Contains(x)).Order(StringComparer.Ordinal)],
+            Pictures = await MissingPicturesAsync(variables, ct).ConfigureAwait(false),
         };
+    }
+
+    /// <summary>
+    /// Habbo's reception as it is now and is set to be: what <see cref="HotelViewInUse"/> has, each
+    /// schedule without the entries whose time is over, as their promos are not among it. A schedule
+    /// that differs from the hotel's only in those is the hotel's. An empty variable the hotel has
+    /// none of is left out: the client reads both the same.
+    /// </summary>
+    private IEnumerable<KeyValuePair<string, string>> CurrentView(
+        IReadOnlyDictionary<string, string> theirs,
+        IEnumerable<KeyValuePair<string, string>> reception,
+        Dictionary<string, string> ours
+    )
+    {
+        var now = time.GetUtcNow();
+        var inUse = HotelViewInUse.From(key => theirs.GetValueOrDefault(key) ?? "", now);
+
+        return reception
+            .Where(x => inUse.Has(x.Key) && (x.Value.Length > 0 || ours.ContainsKey(x.Key)))
+            .Select(x =>
+            {
+                if (!inUse.IsSchedule(x.Key))
+                    return x;
+
+                var schedule = ReceptionSchedule.WithoutPast(x.Value, now);
+                var current = ExternalVariablesFile.TextOf(ours.GetValueOrDefault(x.Key));
+
+                return KeyValuePair.Create(
+                    x.Key,
+                    current.Length > 0 && ReceptionSchedule.WithoutPast(current, now) == schedule
+                        ? current
+                        : schedule
+                );
+            });
+    }
+
+    /// <summary>
+    /// The pictures the variables show from the client's image library that the hotel's has no file
+    /// of; none while that library is Habbo's own, which has them.
+    /// </summary>
+    private async Task<ImmutableArray<string>> MissingPicturesAsync(
+        ImmutableArray<HotelViewHabboEntry> variables,
+        CancellationToken ct
+    )
+    {
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        var library = await dbCtx
+            .GamedataVariables.AsNoTracking()
+            .Where(x => x.Key == HotelViewPictures.LIBRARY)
+            .Select(x => x.Value)
+            .FirstOrDefaultAsync(ct)
+            .ConfigureAwait(false);
+
+        if (HabboAssetUrls.IsHabboLibrary(assets.Value, ExternalVariablesFile.TextOf(library)))
+            return [];
+
+        var had = store.NamesOnDisk(AssetBundleKind.LibraryImage);
+
+        return
+        [
+            .. variables
+                .SelectMany(x => HotelViewPictures.Of(x.Key, ExternalVariablesFile.TextOf(x.Value)))
+                .Where(x => store.IsValidName(AssetBundleKind.LibraryImage, x) && !had.Contains(x))
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal),
+        ];
     }
 
     public async Task<HotelViewHabboTexts> GetHabboTextsAsync(

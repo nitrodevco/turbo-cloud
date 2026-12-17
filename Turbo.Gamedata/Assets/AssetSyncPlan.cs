@@ -15,7 +15,7 @@ internal static class AssetSyncPlan
     public static Plan Classify(
         IEnumerable<HabboLibrary> libraries,
         IReadOnlyDictionary<(AssetBundleKind, string), Known> known,
-        Func<string, bool> isValidName
+        Func<AssetBundleKind, string, bool> isValidName
     )
     {
         var plan = new Plan();
@@ -23,7 +23,7 @@ internal static class AssetSyncPlan
 
         foreach (var library in libraries)
         {
-            if (!isValidName(library.Name) || !seen.Add((library.Kind, library.Name)))
+            if (!isValidName(library.Kind, library.Name) || !seen.Add((library.Kind, library.Name)))
             {
                 plan.Invalid++;
 

@@ -43,6 +43,15 @@ public interface IAssetSyncService
     AssetJobSnapshot StartCatalogPictures(PlayerId player, IReadOnlyCollection<string> names);
 
     /// <summary>
+    /// Starts taking in pictures of Habbo's image library by their paths under it
+    /// (<c>web_promo_small/summer.png</c>), those of <paramref name="names"/> the hotel lacks, and
+    /// returns its job at once: what a hotel view taken from Habbo shows, for a hotel whose client
+    /// loads them from a library of its own. A picture staff uploaded is left alone. Throws
+    /// <see cref="System.InvalidOperationException"/> while another asset job runs.
+    /// </summary>
+    AssetJobSnapshot StartLibraryPictures(PlayerId player, IReadOnlyCollection<string> names);
+
+    /// <summary>
     /// What a sync would download now, without downloading it: Habbo's lists, read again when
     /// <paramref name="relist"/> or when the last read is older than
     /// <c>Turbo:Assets:SyncPreviewMinutes</c>, against the hotel's bundles as they are. Throws

@@ -20,6 +20,7 @@ using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Figures;
 using Turbo.Gamedata.Furniture;
 using Turbo.Gamedata.Guilds;
+using Turbo.Gamedata.HotelView;
 using Turbo.Gamedata.Plugins;
 using Turbo.Gamedata.Products;
 using Turbo.Gamedata.Texts;
@@ -37,7 +38,8 @@ namespace Turbo.Gamedata.Files;
 /// The gamedata files built from the database (<see cref="IGamedataFileService"/>): FurnitureData
 /// from the definitions and the catalogs, the external texts from <c>gamedata_texts</c>, the
 /// external variables from <c>gamedata_variables</c>, each that follows a server setting or another
-/// file's address written with it, and the figure and effect maps from the clothing and effect
+/// file's address written with it and the reception's only while it is in use
+/// (<see cref="HotelViewInUse"/>), and the figure and effect maps from the clothing and effect
 /// bundles (<see cref="ClientMaps"/>), built again whenever one of those is kept, changed or removed.
 /// Each file's current build is held in memory and built again when what it is made from
 /// changes - a catalog snapshot replaced (a catalog published), another file's hash (for the
@@ -189,7 +191,7 @@ internal sealed class GamedataFileService(
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        var stamp = await ReadStampAsync(dbCtx, file, ct).ConfigureAwait(false);
+        var stamp = await ReadStampAsync(dbCtx, file, now, ct).ConfigureAwait(false);
 
         _stamps[file] = new Stamped(stamp, now);
 
@@ -204,6 +206,7 @@ internal sealed class GamedataFileService(
     private static async Task<object?> ReadStampAsync(
         TurboDbContext dbCtx,
         string file,
+        DateTimeOffset now,
         CancellationToken ct
     ) =>
         file switch
@@ -220,18 +223,38 @@ internal sealed class GamedataFileService(
             GamedataFiles.EXTERNAL_TEXTS => await RowsStamp
                 .ReadAsync(dbCtx, dbCtx.GamedataTexts, ct)
                 .ConfigureAwait(false),
-            // Who gets which theme changes what the variables give too, and a text staff change
-            // takes a theme's text of it away (text.overrides).
+            // Who gets which theme changes what the variables give too, a text staff change takes a
+            // theme's text of it away (text.overrides), and a schedule of the reception moving on
+            // takes the promo whose time is over away.
             GamedataFiles.EXTERNAL_VARIABLES => (
                 await RowsStamp.ReadAsync(dbCtx, dbCtx.GamedataVariables, ct).ConfigureAwait(false),
                 await ThemeRows.StampAsync(dbCtx, ct).ConfigureAwait(false),
-                await RowsStamp.ReadAsync(dbCtx, dbCtx.GamedataTexts, ct).ConfigureAwait(false)
+                await RowsStamp.ReadAsync(dbCtx, dbCtx.GamedataTexts, ct).ConfigureAwait(false),
+                await HotelViewCodesAsync(dbCtx, now, ct).ConfigureAwait(false)
             ),
             GamedataFiles.BADGE_PARTS => GamedataBytes.Hash(
                 (await BadgePartsAsync(dbCtx, ct).ConfigureAwait(false)).Content
             ),
             _ => null,
         };
+
+    /// <summary>The promos and backgrounds of the reception in use (<see cref="HotelViewInUse.Codes"/>), by its schedules' rows.</summary>
+    private static async Task<string> HotelViewCodesAsync(
+        TurboDbContext dbCtx,
+        DateTimeOffset now,
+        CancellationToken ct
+    )
+    {
+        var rows = await dbCtx
+            .GamedataVariables.AsNoTracking()
+            .Where(x => HotelViewInUse.DECIDED_BY.Contains(x.Key))
+            .ToDictionaryAsync(x => x.Key, x => x.Value, StringComparer.Ordinal, ct)
+            .ConfigureAwait(false);
+
+        return HotelViewInUse
+            .From(key => ExternalVariablesFile.TextOf(rows.GetValueOrDefault(key)), now)
+            .Codes;
+    }
 
     /// <summary>
     /// A file's rows as the database says it: the newest change set (every import, edit and
@@ -608,7 +631,8 @@ internal sealed class GamedataFileService(
     /// <summary>
     /// The hotel's variables, each that follows a setting or a file written with what it follows
     /// (<see cref="ExternalVariablesFile.Resolve"/>), but a plugin's own while it isn't loaded
-    /// (<see cref="WithheldAsync"/>).
+    /// (<see cref="WithheldAsync"/>), and without the reception's promos and background sets that no
+    /// schedule shows now or later (<see cref="HotelViewInUse"/>), which the client never reads.
     /// </summary>
     private async Task<(byte[] Content, int Count)> ExternalVariablesAsync(
         TurboDbContext dbCtx,
@@ -618,6 +642,13 @@ internal sealed class GamedataFileService(
     {
         var variables = await HotelVariablesAsync(dbCtx, addresses, ct).ConfigureAwait(false);
         var themes = await ThemesAsync(dbCtx, ct).ConfigureAwait(false);
+        var reception = HotelViewInUse.From(
+            key => ExternalVariablesFile.TextOf(variables.GetValueOrDefault(key)),
+            time.GetUtcNow()
+        );
+
+        foreach (var key in variables.Keys.Where(x => !reception.Has(x)).ToList())
+            variables.Remove(key);
 
         // The default theme's look (every Live theme's with none): a session drawing another is
         // given its own merged variables (ThemeVariablesAsync).

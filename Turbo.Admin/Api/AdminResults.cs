@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http;
 using Turbo.Admin.Api.Contracts;
+using Turbo.Primitives.Gamedata.Snapshots;
 
 namespace Turbo.Admin.Api;
 
@@ -30,6 +33,32 @@ internal static class AdminResults
 
     public static IResult Error(int status, string message) =>
         Results.Json(new ErrorResponse(message), statusCode: status);
+
+    /// <summary>Starts an asset job and answers it; 409 while another runs.</summary>
+    public static IResult StartJob(Func<AssetJobSnapshot> start)
+    {
+        try
+        {
+            return Results.Ok(AssetJobResponse.From(start()));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Error(StatusCodes.Status409Conflict, ex.Message);
+        }
+    }
+
+    /// <summary>Starts the job taking in the pictures a request names; 400 when it names none.</summary>
+    public static IResult StartPictures(
+        HabboPicturesRequest request,
+        Func<IReadOnlyCollection<string>, AssetJobSnapshot> start
+    )
+    {
+        var names = (request.Names ?? []).Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
+
+        return names.Count == 0
+            ? Error(StatusCodes.Status400BadRequest, "Name the pictures.")
+            : StartJob(() => start(names));
+    }
 
     /// <summary>An image a comparison names, a PNG or by its <paramref name="name"/> a GIF; 404 when that side has none.</summary>
     public static IResult Image(byte[]? image, string name) =>

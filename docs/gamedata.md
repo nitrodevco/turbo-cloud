@@ -465,6 +465,10 @@ longer publishes them.
   what it was: a setting's value, or a file's `/0` address (it redirects to the current build; an
   address by hash is pruned in time). An import leaves a variable that follows something alone.
   Links are change sets and roll back like edits.
+- **The hotel view's promos and backgrounds are sent only while in use.** A promo's variables
+  (`landing.view.<code>.widget`, `.conf`, `.layout`) or a background set's are in the file only if a
+  schedule shows the code now or later ([Hotel view](#hotel-view)); the hotel keeps the others, and
+  they come back when a schedule names them. Everything else the hotel keeps is written.
 - **`wired.timezones` always offers UTC**, the zone every room starts in: the file writes it
   first when the list doesn't name it, and staff see their list as they kept it. The client
   offers a zone that is not on the list only while it is the room's own, and habbo.com's list
@@ -497,6 +501,24 @@ client reads them (nitro-react's `HotelViewWidgets.ts`, after Flash's `WidgetCon
 - **Times** in schedules are UTC, as the server reads them (`ReceptionSchedule`): from each time on,
   its code shows, until a later one starts. The server answers the client's `GetCurrentTimingCode`
   and `GetSecondsUntil` from them; nothing else is kept.
+- **What the client is sent** (`HotelViewInUse`): the view's own variables (slots, background
+  layers, look, what the fixed widgets read), and of the promos and background sets only those a
+  schedule has left to show: the current one, and those still to start. A schedule is the `.conf`
+  of a slot 1-5 holding `widgetcontainer`, `landing.view.bgtiming`, and slot 6's `.conf`, which the
+  hall of fame reads. When a schedule moves on, the file is built again within `FileCheckSeconds`
+  without the promo that is over. Nothing is deleted: the page keeps every promo until staff remove
+  it.
+- **Pull from Habbo** (`GET /api/admin/gamedata/hotel-view/habbo`) reads Habbo's variables as they
+  are now and shows what would change. It takes the **current view** by the same rule, about 80
+  variables, each schedule without its entries that are over; a schedule of the hotel's that differs
+  from Habbo's only in those is no change. **Everything** (`?everything=true`) takes every promo
+  Habbo's variables keep, about 2600 variables, nearly all of them long over: a save of
+  about 400 KB, which a proxy in front of the panel must let through (`client_max_body_size` in
+  `turbo-admin/scripts/ploi/nginx.conf`), where the current view's is about 10 KB.
+  The pictures it shows from `${image.library.url}` that the hotel's own image library has no file
+  of are offered too, and are copied as an asset job
+  (`POST /api/admin/gamedata/hotel-view/habbo/pictures`, `{ names }`, their paths under the library;
+  409 while another runs); none are while `image.library.url` is Habbo's own.
 - **Pictures** are addresses, shown beside the field as the client would load them;
   `${image.library.url}` is the client's image library. The panel doesn't host pictures.
 - **Saving.** Changes stay in the panel until **Save**, then go together as one change set
