@@ -8,6 +8,7 @@ using Turbo.Primitives.Catalog.Snapshots;
 using Turbo.Primitives.Inventory;
 using Turbo.Primitives.Messages.Incoming.Handshake;
 using Turbo.Primitives.Messages.Outgoing.Availability;
+using Turbo.Primitives.Messages.Outgoing.Handshake;
 using Turbo.Primitives.Messages.Outgoing.Inventory.Achievements;
 using Turbo.Primitives.Messages.Outgoing.Moderation;
 using Turbo.Primitives.Messages.Outgoing.Notifications;
@@ -81,7 +82,8 @@ public class LoginAdmissionTests
             _fakes.Create<Turbo.Primitives.Tracking.IClientTelemetry>(),
             _policies,
             _fakes.Create<Turbo.Primitives.Campaigns.ICampaignCalendarService>(),
-            _events.System
+            _events.System,
+            new ManualTimeProvider(NOW)
         );
         _events.Record<Turbo.Primitives.Players.Events.PlayerLoggedInEvent>();
     }
@@ -128,14 +130,20 @@ public class LoginAdmissionTests
 
         await LogInAsync();
 
+        // The client has words of its own for a ban with an end, and puts the date in itself.
         SentToSession()
             .Should()
-            .ContainSingle()
-            .Which.Should()
-            .BeOfType<UserBannedMessageComposer>()
-            .Which.Message.Should()
-            .Be(
-                "You are banned from the hotel until 2026-10-04 12:00 UTC. Reason: spamming the lobby"
+            .Equal(
+                new BanInfoMessageComposer
+                {
+                    Reason = "spamming the lobby",
+                    SecondsLeft = 3 * 24 * 60 * 60,
+                    Text = "",
+                },
+                new DisconnectReasonEventMessageComposer
+                {
+                    Reason = DisconnectReasonEventMessageComposer.StillBanned,
+                }
             );
         Closed.Should().BeTrue();
         Bound.Should().BeFalse();
@@ -149,11 +157,10 @@ public class LoginAdmissionTests
 
         await LogInAsync();
 
-        SentToSession()
-            .OfType<UserBannedMessageComposer>()
-            .Single()
-            .Message.Should()
-            .Be("You are banned from the hotel. Reason: spam");
+        var told = SentToSession().OfType<BanInfoMessageComposer>().Single();
+
+        told.SecondsLeft.Should().Be(BanInfoMessageComposer.NO_END);
+        told.Text.Should().Be("You are banned from the hotel. Reason: spam");
     }
 
     [Fact]
@@ -164,11 +171,24 @@ public class LoginAdmissionTests
 
         await LogInAsync();
 
+        var told = SentToSession().OfType<BanInfoMessageComposer>().Single();
+
+        told.SecondsLeft.Should().Be(60 * 60);
+        told.Text.Should().Be("Banned until {expiryDate} (spam).");
+    }
+
+    [Fact]
+    public async Task ABanLongerThanTheClientCanCount_IsToldAsTheLongestItCan()
+    {
+        _ban = Ban(NOW.AddYears(100));
+
+        await LogInAsync();
+
         SentToSession()
-            .OfType<UserBannedMessageComposer>()
+            .OfType<BanInfoMessageComposer>()
             .Single()
-            .Message.Should()
-            .Be("Banned until 2026-10-01 13:00 UTC (spam).");
+            .SecondsLeft.Should()
+            .Be(int.MaxValue);
     }
 
     [Fact]
@@ -263,7 +283,7 @@ public class LoginAdmissionTests
 
         Bound.Should().BeTrue();
         Closed.Should().BeFalse();
-        SentToSession().OfType<UserBannedMessageComposer>().Should().BeEmpty();
+        SentToSession().OfType<BanInfoMessageComposer>().Should().BeEmpty();
         Steps.Should().Equal(Turbo.Primitives.Tracking.ClientLoginSteps.AUTH_OK);
     }
 

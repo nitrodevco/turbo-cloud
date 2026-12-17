@@ -520,6 +520,10 @@ and tells nobody else. A selector use is always logged, whether or not the execu
 and the shutdown and restart farewells are hotel texts (`moderation.ban.message`,
 `hotel.shutting_down`, `hotel.restarting`); a maintenance speaks with the client's own opening
 hours texts (`opening.hours.*`, `maintenance.shutdown`).
+A banned player who logs in is told by `BanInfo`: in the hotel's `moderation.ban.message` with the
+end in the player's own time or, when the hotel has none, in the client's own words
+(`login.banned.until`, `login.banned.reason`). A ban without an end is always told in
+`moderation.ban.message.permanent`, as the client has no words for one.
 What the help window's sanction info says about a silence or a trade lock is a hotel text too
 (`moderation.sanction.mute`, `moderation.sanction.trade_lock`, each with a `.permanent` form).
 A refused call for help says why in one too (`moderation.cfh.too_many`, `%0%` the reports

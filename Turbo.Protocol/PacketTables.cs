@@ -5729,6 +5729,12 @@ internal sealed class PacketTables(PacketIdMap ids)
                 )
             },
             {
+                typeof(BanInfoMessageComposer),
+                new BanInfoMessageComposerSerializer(
+                    ids.Outgoing(MessageComposer.BanInfoMessageComposer)
+                )
+            },
+            {
                 typeof(UserBannedMessageComposer),
                 new UserBannedMessageComposerSerializer(
                     ids.Outgoing(MessageComposer.UserBannedMessageComposer)

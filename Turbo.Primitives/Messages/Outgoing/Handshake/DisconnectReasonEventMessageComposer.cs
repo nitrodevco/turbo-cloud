@@ -8,6 +8,9 @@ public sealed record DisconnectReasonEventMessageComposer : IComposer
 {
     public const int ConcurrentLogin = 2;
 
+    /// <summary>"You've been banned!" (<c>disconnected.still_banned</c>): a login while banned.</summary>
+    public const int StillBanned = 10;
+
     /// <summary>"Idle disconnection!" (<c>disconnected.idle</c>; DisconnectReasonEvent.as:87, 147).</summary>
     public const int Idle = 112;
 

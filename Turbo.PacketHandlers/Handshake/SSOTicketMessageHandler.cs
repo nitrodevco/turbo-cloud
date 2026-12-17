@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
@@ -52,7 +53,8 @@ public class SSOTicketMessageHandler(
     IClientTelemetry telemetry,
     IPlayPolicies playPolicies,
     ICampaignCalendarService campaignCalendars,
-    EventSystem? events = null
+    EventSystem? events = null,
+    TimeProvider? time = null
 ) : IMessageHandler<SSOTicketMessage>
 {
     /// <summary>The notification type of a play policy's refusal at login; a hotel styles it with <c>notification.turbo.play.refused</c>.</summary>
@@ -65,6 +67,7 @@ public class SSOTicketMessageHandler(
     private readonly ISanctionService _sanctionService = sanctionService;
     private readonly IHotelAvailability _hotelAvailability = hotelAvailability;
     private readonly IHotelTextProvider _textProvider = textProvider;
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
 
     public async ValueTask HandleAsync(
         SSOTicketMessage message,
@@ -94,11 +97,16 @@ public class SSOTicketMessageHandler(
         if (await _sanctionService.GetActiveBanAsync(playerId, ct).ConfigureAwait(false) is { } ban)
         {
             await ctx.SendComposerAsync(
-                    new UserBannedMessageComposer
+                    await SanctionMessages
+                        .BanInfoAsync(ban, _textProvider, _time.GetUtcNow().UtcDateTime, ct)
+                        .ConfigureAwait(false),
+                    ct
+                )
+                .ConfigureAwait(false);
+            await ctx.SendComposerAsync(
+                    new DisconnectReasonEventMessageComposer
                     {
-                        Message = await SanctionMessages
-                            .BanMessageAsync(ban, _textProvider, ct)
-                            .ConfigureAwait(false),
+                        Reason = DisconnectReasonEventMessageComposer.StillBanned,
                     },
                     ct
                 )

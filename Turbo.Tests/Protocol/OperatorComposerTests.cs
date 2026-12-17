@@ -47,6 +47,26 @@ public class OperatorComposerTests
     }
 
     [Fact]
+    public void ABansDetails_AreAnUnusedShort_TheReason_TheSecondsLeft_AndTheHotelsText()
+    {
+        var packet = PacketHarness.Encode(
+            new BanInfoMessageComposer
+            {
+                Reason = "spam",
+                SecondsLeft = 3600,
+                Text = "Banned until {expiryDate}",
+            }
+        );
+
+        packet.Header.Should().Be(PacketHarness.Outgoing("BanInfoMessageComposer"));
+        packet.PopShort().Should().Be(0);
+        packet.PopString().Should().Be("spam");
+        packet.PopInt().Should().Be(3600);
+        packet.PopString().Should().Be("Banned until {expiryDate}");
+        packet.End.Should().BeTrue();
+    }
+
+    [Fact]
     public void AClosingNotice_IsTheMinutesLeft()
     {
         var packet = PacketHarness.Encode(
