@@ -6,12 +6,10 @@ using Turbo.Rooms.Grains;
 
 namespace Turbo.Rooms.Object;
 
-public abstract class RoomObjectLogic<TObject, TSelf, TContext>(TContext ctx)
+public abstract class RoomObjectLogic<TContext>(TContext ctx)
     : RoomGrainComponent((RoomGrain)ctx.Room),
-        IRoomObjectLogic<TObject, TSelf, TContext>
-    where TObject : IRoomObject<TObject, TSelf, TContext>
-    where TContext : IRoomObjectContext<TObject, TSelf, TContext>
-    where TSelf : IRoomObjectLogic<TObject, TSelf, TContext>
+        IRoomObjectLogic
+    where TContext : IRoomObjectContext
 {
     protected readonly TContext _ctx = ctx;
 

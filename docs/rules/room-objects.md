@@ -535,7 +535,9 @@ plugin authors.
   wired deleted a borrowed furni's stored values on detach, so a plugin reload lost them.
 - **Only furni have a logic.** An avatar has none: what users, pets and bots do is in the room's
   modules and tick systems, and a furni's `OnWalkOnAsync`, `OnWalkOffAsync` and `OnInvokeAsync` are
-  handed the avatar itself (`IRoomAvatar`). `ActionContext.CreateForAvatar` says who is behind what
+  handed the avatar itself (`IRoomAvatar`). The furni interfaces are not generic; a base class
+  takes one type parameter, its context, logic or object
+  (`FurnitureLogic<IRoomFloorItemContext>`). `ActionContext.CreateForAvatar` says who is behind what
   an avatar does: the player, or nobody for a pet or a bot. In a hook, `ctx` is the furni's own
   context and not the one who walks, and code that mixes them up compiles.
 - **"Every furni that is a X" is `FurniModule.LogicsOf<X>()`**, not a walk through `Items` that

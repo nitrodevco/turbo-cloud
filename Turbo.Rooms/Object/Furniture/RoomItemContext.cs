@@ -4,21 +4,15 @@ using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Furniture;
-using Turbo.Primitives.Rooms.Object.Logic.Furniture;
 using Turbo.Primitives.Rooms.Snapshots.Furniture;
 using Turbo.Rooms.Grains;
 
 namespace Turbo.Rooms.Object.Furniture;
 
-public abstract class RoomItemContext<TObject, TLogic, TSelf>(
-    RoomGrain roomGrain,
-    TObject roomObject
-)
-    : RoomObjectContext<TObject, TLogic, TSelf>(roomGrain, roomObject),
-        IRoomItemContext<TObject, TLogic, TSelf>
-    where TObject : IRoomItem<TObject, TLogic, TSelf>
-    where TSelf : IRoomItemContext<TObject, TLogic, TSelf>
-    where TLogic : IFurnitureLogic<TObject, TLogic, TSelf>
+public abstract class RoomItemContext<TObject>(RoomGrain roomGrain, TObject roomObject)
+    : RoomObjectContext<TObject>(roomGrain, roomObject),
+        IRoomItemContext
+    where TObject : IRoomItem
 {
     public FurnitureDefinitionSnapshot Definition => _roomObject.Definition;
 

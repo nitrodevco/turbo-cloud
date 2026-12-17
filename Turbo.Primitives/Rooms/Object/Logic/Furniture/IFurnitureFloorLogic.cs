@@ -5,17 +5,7 @@ using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 
 namespace Turbo.Primitives.Rooms.Object.Logic.Furniture;
 
-public interface IFurnitureFloorLogic<out TObject, out TLogic, out TContext>
-    : IFurnitureLogic<TObject, TLogic, TContext>
-    where TObject : IRoomFloorItem<TObject, TLogic, TContext>
-    where TContext : IRoomFloorItemContext<TObject, TLogic, TContext>
-    where TLogic : IFurnitureFloorLogic<TObject, TLogic, TContext>
-{
-    new TContext Context { get; }
-}
-
-public interface IFurnitureFloorLogic
-    : IFurnitureLogic<IRoomFloorItem, IFurnitureFloorLogic, IRoomFloorItemContext>
+public interface IFurnitureFloorLogic : IFurnitureLogic
 {
     new IRoomFloorItemContext Context { get; }
     public bool CanStack();

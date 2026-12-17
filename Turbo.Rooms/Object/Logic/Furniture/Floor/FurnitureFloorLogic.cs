@@ -16,14 +16,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 
 [RoomObjectLogic(DefaultFurnitureLogic.FLOOR)]
 public class FurnitureFloorLogic(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
-    : FurnitureLogic<IRoomFloorItem, IFurnitureFloorLogic, IRoomFloorItemContext>(
-        stuffDataFactory,
-        ctx
-    ),
+    : FurnitureLogic<IRoomFloorItemContext>(stuffDataFactory, ctx),
         IFurnitureFloorLogic
 {
-    IRoomFloorItemContext IFurnitureFloorLogic.Context => Context;
-
     public virtual bool CanStack() => _ctx.Definition.CanStack;
 
     public virtual bool CanWalk() => _ctx.Definition.CanWalk;

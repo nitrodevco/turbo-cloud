@@ -8,9 +8,7 @@ using Turbo.Primitives.Rooms.Snapshots.Furniture;
 
 namespace Turbo.Rooms.Object.Furniture.Wall;
 
-public class RoomWallItem
-    : RoomItem<IRoomWallItem, IFurnitureWallLogic, IRoomWallItemContext>,
-        IRoomWallItem
+public class RoomWallItem : RoomItem<IFurnitureWallLogic>, IRoomWallItem
 {
     public int WallOffset { get; private set; }
 

@@ -12,12 +12,8 @@ using Turbo.Primitives.Rooms.Snapshots.Furniture;
 
 namespace Turbo.Rooms.Object.Furniture;
 
-public abstract class RoomItem<TSelf, TLogic, TContext>
-    : RoomObject,
-        IRoomItem<TSelf, TLogic, TContext>
-    where TSelf : IRoomItem<TSelf, TLogic, TContext>
-    where TContext : IRoomItemContext<TSelf, TLogic, TContext>
-    where TLogic : IFurnitureLogic<TSelf, TLogic, TContext>
+public abstract class RoomItem<TLogic> : RoomObject, IRoomItem
+    where TLogic : IFurnitureLogic
 {
     public required PlayerId OwnerId { get; set; }
     public required string OwnerName { get; set; } = string.Empty;

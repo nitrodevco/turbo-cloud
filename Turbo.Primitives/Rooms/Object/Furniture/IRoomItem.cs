@@ -9,16 +9,6 @@ using Turbo.Primitives.Rooms.Snapshots.Furniture;
 
 namespace Turbo.Primitives.Rooms.Object.Furniture;
 
-public interface IRoomItem<TSelf, out TLogic, out TContext>
-    : IRoomObject<TSelf, TLogic, TContext>,
-        IRoomItem
-    where TSelf : IRoomItem<TSelf, TLogic, TContext>
-    where TContext : IRoomItemContext<TSelf, TLogic, TContext>
-    where TLogic : IFurnitureLogic<TSelf, TLogic, TContext>
-{
-    new TLogic Logic { get; }
-}
-
 public interface IRoomItem : IRoomObject
 {
     public IFurnitureLogic Logic { get; }

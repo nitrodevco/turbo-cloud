@@ -5,18 +5,14 @@ using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Events;
 using Turbo.Primitives.Rooms.Grains;
 using Turbo.Primitives.Rooms.Object;
-using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Rooms.Grains;
 
 namespace Turbo.Rooms.Object;
 
-public abstract class RoomObjectContext<TObject, TLogic, TSelf>(
-    RoomGrain roomGrain,
-    TObject roomObject
-) : RoomGrainComponent(roomGrain), IRoomObjectContext<TObject, TLogic, TSelf>
-    where TObject : IRoomObject<TObject, TLogic, TSelf>
-    where TSelf : IRoomObjectContext<TObject, TLogic, TSelf>
-    where TLogic : IRoomObjectLogic<TObject, TLogic, TSelf>
+public abstract class RoomObjectContext<TObject>(RoomGrain roomGrain, TObject roomObject)
+    : RoomGrainComponent(roomGrain),
+        IRoomObjectContext
+    where TObject : IRoomObject
 {
     protected readonly TObject _roomObject = roomObject;
 

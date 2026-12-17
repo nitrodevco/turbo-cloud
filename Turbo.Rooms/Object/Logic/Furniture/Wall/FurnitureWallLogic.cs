@@ -8,11 +8,5 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Wall;
 
 [RoomObjectLogic(DefaultFurnitureLogic.WALL)]
 public class FurnitureWallLogic(IStuffDataFactory stuffDataFactory, IRoomWallItemContext ctx)
-    : FurnitureLogic<IRoomWallItem, IFurnitureWallLogic, IRoomWallItemContext>(
-        stuffDataFactory,
-        ctx
-    ),
-        IFurnitureWallLogic
-{
-    IRoomWallItemContext IFurnitureWallLogic.Context => Context;
-}
+    : FurnitureLogic<IRoomWallItemContext>(stuffDataFactory, ctx),
+        IFurnitureWallLogic { }

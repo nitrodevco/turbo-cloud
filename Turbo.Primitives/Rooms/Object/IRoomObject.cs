@@ -1,24 +1,7 @@
 using System;
 using Turbo.Primitives.Rooms.Enums;
-using Turbo.Primitives.Rooms.Object.Logic;
 
 namespace Turbo.Primitives.Rooms.Object;
-
-public interface IRoomObject<TSelf, out TLogic, out TContext> : IRoomObject
-    where TSelf : IRoomObject<TSelf, TLogic, TContext>
-    where TContext : IRoomObjectContext<TSelf, TLogic, TContext>
-    where TLogic : IRoomObjectLogic<TSelf, TLogic, TContext>
-{
-    public TLogic Logic { get; }
-}
-
-public interface IMutableRoomObject<TSelf, TLogic, TContext> : IRoomObject<TSelf, TLogic, TContext>
-    where TSelf : IRoomObject<TSelf, TLogic, TContext>
-    where TContext : IRoomObjectContext<TSelf, TLogic, TContext>
-    where TLogic : IRoomObjectLogic<TSelf, TLogic, TContext>
-{
-    void SetLogic(TLogic logic);
-}
 
 public interface IRoomObject
 {

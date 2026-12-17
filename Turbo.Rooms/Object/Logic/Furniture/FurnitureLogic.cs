@@ -24,12 +24,8 @@ using Turbo.Primitives.Rooms.Object.Logic.Furniture;
 
 namespace Turbo.Rooms.Object.Logic.Furniture;
 
-public abstract class FurnitureLogic<TObject, TSelf, TContext>
-    : RoomObjectLogic<TObject, TSelf, TContext>,
-        IFurnitureLogic<TObject, TSelf, TContext>
-    where TObject : IRoomItem<TObject, TSelf, TContext>
-    where TContext : IRoomItemContext<TObject, TSelf, TContext>
-    where TSelf : IFurnitureLogic<TObject, TSelf, TContext>
+public abstract class FurnitureLogic<TContext> : RoomObjectLogic<TContext>, IFurnitureLogic
+    where TContext : IRoomItemContext
 {
     protected readonly IStuffDataFactory _stuffDataFactory;
 
@@ -94,9 +90,7 @@ public abstract class FurnitureLogic<TObject, TSelf, TContext>
             type.GetMethod(
                 nameof(OnUseAsync),
                 [typeof(ActionContext), typeof(int), typeof(CancellationToken)]
-            )?.DeclaringType
-                is not { IsGenericType: true } declaring
-            || declaring.GetGenericTypeDefinition() != typeof(FurnitureLogic<,,>)
+            )?.DeclaringType != typeof(FurnitureLogic<TContext>)
         );
 
     public virtual bool CanChangeState() => true;

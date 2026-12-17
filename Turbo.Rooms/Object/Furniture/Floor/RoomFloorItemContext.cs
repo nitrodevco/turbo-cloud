@@ -2,17 +2,13 @@ using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
-using Turbo.Primitives.Rooms.Object.Logic.Furniture;
 using Turbo.Primitives.Rooms.Snapshots.Mapping;
 using Turbo.Rooms.Grains;
 
 namespace Turbo.Rooms.Object.Furniture.Floor;
 
 public sealed class RoomFloorItemContext(RoomGrain roomGrain, IRoomFloorItem roomObject)
-    : RoomItemContext<IRoomFloorItem, IFurnitureFloorLogic, IRoomFloorItemContext>(
-        roomGrain,
-        roomObject
-    ),
+    : RoomItemContext<IRoomFloorItem>(roomGrain, roomObject),
         IRoomFloorItemContext
 {
     public int GetTileIdx() => _roomGrain.ToIdx(RoomObject.X, RoomObject.Y);

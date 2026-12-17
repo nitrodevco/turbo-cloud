@@ -10,9 +10,7 @@ using Turbo.Rooms.Object.Logic.Furniture.Floor;
 
 namespace Turbo.Rooms.Object.Furniture.Floor;
 
-public sealed class RoomFloorItem
-    : RoomItem<IRoomFloorItem, IFurnitureFloorLogic, IRoomFloorItemContext>,
-        IRoomFloorItem
+public sealed class RoomFloorItem : RoomItem<IFurnitureFloorLogic>, IRoomFloorItem
 {
     public new RoomFloorItemSnapshot GetSnapshot() => (RoomFloorItemSnapshot)base.GetSnapshot();
 
