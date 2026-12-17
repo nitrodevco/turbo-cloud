@@ -278,7 +278,7 @@ public sealed class WiredDoorTests
 
         item.SetLogic(_room.Harness.LogicProvider.CreateLogicInstance(GATE_LOGIC, context));
 
-        _room.Harness.State.ItemsById.Add((RoomObjectId)objectId, item);
+        _room.Harness.State.ItemsById.Add(item);
         _room.Map.AddItem(item);
 
         return item;

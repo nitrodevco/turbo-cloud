@@ -608,7 +608,8 @@ finishing a change, check it against this list; each line is a mistake that was 
   already refresh rights (`RefreshGuildMemberAsync`, `OnGuildChangedAsync`) and when the
   player leaves. Every furni use in a homeroom used to await the group grain.
 - **A cache of "which items are still in the room" keys on `RoomLiveState.ItemsVersion`**,
-  which moves on every attach and detach (the wired boxes' validated stuff ids use it).
+  which moves each time an item enters, leaves or is given another logic (the wired boxes'
+  validated stuff ids use it).
 - **A cheap trigger pre-match may only reject what `CanTriggerAsync` would reject**, and stays
   out of the way when the trigger's selection comes from the selector pool, which is not filled
   until the selectors have run.

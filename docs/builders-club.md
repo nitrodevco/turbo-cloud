@@ -302,9 +302,8 @@ furni cap, not by how many items the room has placed over its lifetime.
 
 **The id is stored, not re-derived at load.** Wired furni variable values persist with the room and
 are keyed by furni id. If ids were handed out fresh on each load, reload order would shift them
-and one Builders Club furni would inherit another's stored values. That is the failure
-`RoomWiredSystem.ForgetStoredValuesOfTemporaryFurni` exists to prevent for temporary furni, which
-only escapes it because temporary furni is gone when the room unloads. Builders Club furni is not.
+and one Builders Club furni would inherit another's stored values. Temporary furni escapes that
+only because it is gone when the room unloads. Builders Club furni is not.
 
 Because the stored id *is* the room-facing id, there is no mapping layer anywhere: no surrogate
 row id, no translation in the loader, the handlers or the persistence flush. `RoomPersistenceGrain`
@@ -312,9 +311,9 @@ is already keyed by room, so its updates and deletes are
 `WHERE room_id = @room AND room_object_id IN (...)`.
 
 Recycling a freed id within a room is safe only if the id carries nothing forward, so
-`ForgetStoredValuesOfTemporaryFurni` is generalised from its `objectId.Value >= 0` guard to
-"temporary **or** builders club". That is correct on its own terms — a picked-up Builders Club
-furni is destroyed, and its wired values should go with it.
+a pickup takes every wired value the furni held (`RoomWiredSystem.ForgetFurniValues`). Detaching
+takes none: a furni also detaches when its plugin reloads and when it fails to load. One that failed
+to load is not in the room, but its row is, so its id is not free (`RoomLiveState.LeftOutItemIds`).
 
 A `FurniIdBands` static class under `Turbo.Primitives/Furniture/` mirrors the client's `FurniId`,
 per the rule in [Room Object Logic Rules](rules/room-objects.md#logic-classes) about tables of protocol values the client interprets. It declares

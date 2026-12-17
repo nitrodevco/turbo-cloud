@@ -436,7 +436,7 @@ public sealed class CraftingTableTests
             )
         );
 
-        _room.Harness.State.ItemsById.Add((RoomObjectId)TABLE, item);
+        _room.Harness.State.ItemsById.Add(item);
         _room.Map.AddItem(item);
     }
 }

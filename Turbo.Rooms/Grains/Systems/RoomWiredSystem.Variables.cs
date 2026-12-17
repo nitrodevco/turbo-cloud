@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events;
 using Turbo.Primitives.Rooms.Events.Wired;
@@ -404,7 +403,10 @@ public sealed partial class RoomWiredSystem
     /// A furni taken out of the room loses every furni variable it held, permanent ones too: a
     /// chest given a variable available while the room is active and a permanent one, picked up
     /// to the inventory and placed again, held neither (official client capture 2026-10-24,
-    /// WIN63-202610201032, explore 17-45-05 / 17-45-29, wired matrix action.39.B3, 2/2).
+    /// WIN63-202610201032, explore 17-45-05 / 17-45-29, wired matrix action.39.B3, 2/2). A
+    /// temporary or borrowed one's id is handed out again, and the next furni to get it would
+    /// otherwise inherit them. Only a pickup takes them: a furni also detaches when its plugin
+    /// reloads and when it fails to load, and it is still the room's then.
     /// </summary>
     private void ForgetFurniValues(RoomObjectId objectId)
     {
@@ -421,22 +423,6 @@ public sealed partial class RoomWiredSystem
                     )
                 );
         }
-    }
-
-    /// <summary>
-    /// A temporary furni's id is handed out again the next time the room loads, and a borrowed
-    /// one's as soon as the room needs another, so whatever takes such a furni away, the next
-    /// furni to get that id would otherwise inherit its stored values.
-    /// </summary>
-    private void ForgetStoredValuesOfUnownedFurni(RoomObjectId objectId)
-    {
-        if (
-            !FurniIdBands.IsBuildersClub(objectId.Value)
-            && !FurniIdBands.IsTemporary(objectId.Value)
-        )
-            return;
-
-        ForgetFurniValues(objectId);
     }
 
     /// <summary>

@@ -1,10 +1,10 @@
-using System.Collections;
 using FluentAssertions;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Messages.Outgoing.Room.Engine;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
+using Turbo.Rooms.Grains;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables;
 using Turbo.Tests.Support;
 using Xunit;
@@ -49,11 +49,11 @@ public sealed class FurniturePickupConfirmTests
                     Confirmation = FurniturePickupConfirmation.WiredVariable,
                 }
             );
-        ItemsById.Contains((RoomObjectId)VARIABLE).Should().BeTrue();
+        ItemsById.ContainsKey((RoomObjectId)VARIABLE).Should().BeTrue();
 
         (await _room.Harness.Room.RemoveItemByIdAsync(Owner, VARIABLE, true, Ct)).Should().BeTrue();
 
-        ItemsById.Contains((RoomObjectId)VARIABLE).Should().BeFalse();
+        ItemsById.ContainsKey((RoomObjectId)VARIABLE).Should().BeFalse();
         ConfirmsSentToOwner().Should().ContainSingle("the confirmed pickup asks nothing more");
     }
 
@@ -65,7 +65,7 @@ public sealed class FurniturePickupConfirmTests
         (await _room.Harness.Room.RemoveItemByIdAsync(Owner, CHAIR, false, Ct)).Should().BeTrue();
 
         ConfirmsSentToOwner().Should().BeEmpty();
-        ItemsById.Contains((RoomObjectId)CHAIR).Should().BeFalse();
+        ItemsById.ContainsKey((RoomObjectId)CHAIR).Should().BeFalse();
     }
 
     [Fact]
@@ -87,7 +87,7 @@ public sealed class FurniturePickupConfirmTests
         packet.Remaining.Should().Be(0);
     }
 
-    private IDictionary ItemsById => _room.Harness.State.ItemsById;
+    private RoomItemIndex ItemsById => _room.Harness.State.ItemsById;
 
     private IEnumerable<ObjectRemoveConfirmMessageComposer> ConfirmsSentToOwner() =>
         _room.Harness.Fakes.SentToPlayer<ObjectRemoveConfirmMessageComposer>(OWNER);

@@ -193,7 +193,7 @@ public sealed class WiredRotationLabTests
                 new RoomFloorItemContext(_room.Harness.Room, item)
             )
         );
-        _room.Harness.State.ItemsById.Add(id, item);
+        _room.Harness.State.ItemsById.Add(item);
         _room.Map.AddItem(item);
 
         return item;

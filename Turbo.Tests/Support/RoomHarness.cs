@@ -10,7 +10,6 @@ using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
-using Turbo.Primitives.Rooms.Object.Furniture;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Primitives.Rooms.Snapshots.Mapping;
@@ -90,7 +89,7 @@ public sealed class RoomHarness
         where T : class =>
         (T)typeof(RoomGrain).GetFields(All).First(f => f.FieldType == typeof(T)).GetValue(Room)!;
 
-    public Dictionary<RoomObjectId, IRoomItem> ItemsById => State.ItemsById;
+    internal RoomItemIndex ItemsById => State.ItemsById;
 
     /// <summary>The room's <c>NowMs</c>: where its monotonic clock stands.</summary>
     public long NowMs() => Room.NowMs();
@@ -190,7 +189,7 @@ public sealed class RoomHarness
     /// <summary>Registers the item with the room and puts it on the map where it stands.</summary>
     public void AddToRoom(IRoomFloorItem item)
     {
-        ItemsById.Add(item.ObjectId, item);
+        ItemsById.Add(item);
         Room.MapModule.AddItem(item);
     }
 

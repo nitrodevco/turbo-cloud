@@ -215,7 +215,7 @@ public sealed class VendingMachineTests
             )
         );
 
-        _room.Harness.State.ItemsById.Add((RoomObjectId)FRIDGE, item);
+        _room.Harness.State.ItemsById.Add(item);
         _room.Map.AddItem(item);
 
         return item;

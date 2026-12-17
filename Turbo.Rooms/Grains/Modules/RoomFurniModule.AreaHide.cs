@@ -36,12 +36,7 @@ public sealed partial class RoomFurniModule
     private HashSet<int> _areaHiddenTiles = [];
 
     internal List<FurnitureAreaHideLogic> GetActiveAreaHiders() =>
-        [
-            .. Items
-                .Select(x => x.Logic)
-                .OfType<FurnitureAreaHideLogic>()
-                .Where(x => x.GetActiveArea() is not null),
-        ];
+        [.. LogicsOf<FurnitureAreaHideLogic>().Where(x => x.GetActiveArea() is not null)];
 
     public bool IsHidden(IRoomItem item) => IsHidden(item, GetActiveAreaHiders());
 

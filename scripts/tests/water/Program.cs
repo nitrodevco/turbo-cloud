@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -263,8 +262,8 @@ static class Program
 
     private static void Add(object state, RoomFloorItem item)
     {
-        var items = (IDictionary)state.GetType().GetProperty("ItemsById")!.GetValue(state)!;
-        items.Add(item.ObjectId, item);
+        var items = state.GetType().GetProperty("ItemsById")!.GetValue(state)!;
+        items.GetType().GetMethod("Add")!.Invoke(items, [item]);
     }
 
     private static void Move(RoomFloorItem item, int x, int y) => item.SetPosition(x, y);

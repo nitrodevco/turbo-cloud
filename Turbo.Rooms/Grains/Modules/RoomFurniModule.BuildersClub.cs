@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -314,20 +313,18 @@ public sealed partial class RoomFurniModule
 
     /// <summary>
     /// The lowest free id of the Builders Club band in this room. Ids only have to be unique
-    /// within a room, and a freed one is safe to hand out again because a borrowed furni takes
-    /// its stored wired values with it when it leaves
-    /// (<c>RoomWiredSystem.ForgetStoredValuesOfUnownedFurni</c>). Null when the room has somehow
-    /// filled the band, which the room's own furni limits should reach first.
+    /// within a room, and a freed one is safe to hand out again because a furni that is picked up
+    /// loses its stored wired values (<c>RoomWiredSystem.ForgetFurniValues</c>). One whose furni
+    /// failed to load is not free: its row and its values are still there. Null when the room has
+    /// somehow filled the band, which the room's own furni limits should reach first.
     /// </summary>
     private RoomObjectId? NextBuildersClubItemId()
     {
-        var used = new HashSet<int>();
-
-        foreach (var item in Items)
-        {
-            if (item.IsBuildersClub)
-                used.Add(item.ObjectId.Value);
-        }
+        var used = State
+            .ItemsById.Keys.Concat(State.LeftOutItemIds)
+            .Select(x => x.Value)
+            .Where(FurniIdBands.IsBuildersClub)
+            .ToHashSet();
 
         // The lowest free id is never further from the band's floor than the number of ids in
         // use, so this walks at most one more step than there are borrowed furni.

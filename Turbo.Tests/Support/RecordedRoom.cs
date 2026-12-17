@@ -202,7 +202,7 @@ public sealed class RecordedRoom
         if (row.GetArrayLength() > at + 7 && row[at + 7].ValueKind == JsonValueKind.Number)
             item.Logic.StuffData.SetState(row[at + 7].GetInt32().ToString());
 
-        Room.Harness.State.ItemsById.Add(id, item);
+        Room.Harness.State.ItemsById.Add(item);
         map.AddItem(item);
     }
 

@@ -69,7 +69,7 @@ public sealed partial class RoomFurniModule
     /// <summary>
     /// The lowest free id of the temporary band. A removed temporary furni's id is handed out
     /// again, as a borrowed one's is, and its stored wired values leave with it
-    /// (<c>RoomWiredSystem.ForgetStoredValuesOfUnownedFurni</c>). Null when the band is full,
+    /// (<c>RoomWiredSystem.ForgetFurniValues</c>). Null when the band is full,
     /// which <c>RoomConfig.TemporaryFurniMax</c> should reach first.
     /// </summary>
     private RoomObjectId? NextTemporaryItemId()

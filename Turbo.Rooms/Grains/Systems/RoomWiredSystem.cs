@@ -483,7 +483,6 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
                 break;
             case RoomItemDetachedEvent detatchedEvt:
                 _furnitureActiveStore.RemoveFurnitureStore(detatchedEvt.ObjectId);
-                ForgetStoredValuesOfUnownedFurni(detatchedEvt.ObjectId);
                 ForgetProjectileFlight(detatchedEvt.ObjectId);
                 ForgetTimedTrigger(detatchedEvt.ObjectId);
                 ForgetFurniVisualization(detatchedEvt.ObjectId);

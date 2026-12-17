@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
@@ -5,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Turbo.Furniture.Custody;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Snapshots;
@@ -37,6 +39,10 @@ public sealed partial class RoomFurniModule(RoomGrain roomGrain) : RoomGrainComp
     public IReadOnlyCollection<IRoomItem> Items => State.ItemsById.Values;
 
     public int ItemCount => State.ItemsById.Count;
+
+    /// <inheritdoc cref="RoomItemIndex.LogicsOf{T}"/>
+    public ImmutableArray<T> LogicsOf<T>()
+        where T : class => State.ItemsById.LogicsOf<T>();
 
     public bool HasItem(RoomObjectId itemId) => State.ItemsById.ContainsKey(itemId);
 
@@ -284,23 +290,67 @@ public sealed partial class RoomFurniModule(RoomGrain roomGrain) : RoomGrainComp
         foreach (var (id, name) in ownerNames)
             State.OwnerNamesById.TryAdd(id, name);
 
+        State.LeftOutItemIds.Clear();
         State.IsTileComputationPaused = true;
 
-        foreach (var item in floorItems)
-            await ObjectModule.AttatchObjectAsync(item, ct);
-
-        State.IsTileComputationPaused = false;
+        try
+        {
+            foreach (var item in floorItems)
+                await AttachLoadedItemAsync(item, ct);
+        }
+        finally
+        {
+            State.IsTileComputationPaused = false;
+        }
 
         MapModule.ComputeAllTiles();
         State.DirtyHeightTileIds.Clear();
         State.DirtyHeightSentValues.Clear();
 
         foreach (var item in wallItems)
-            await ObjectModule.AttatchObjectAsync(item, ct);
+            await AttachLoadedItemAsync(item, ct);
 
         CaptureLoadedItems();
 
         State.IsFurniLoaded = true;
+    }
+
+    /// <summary>
+    /// Takes a furni the room read from the database into it. One that cannot be is logged and
+    /// left out, its row as it was, and the room loads without it; the next load tries it again.
+    /// </summary>
+    private async Task AttachLoadedItemAsync(IRoomItem item, CancellationToken ct)
+    {
+        // A load cut short (whoever was on the way in gave up) is taken up where it stopped.
+        if (HasItem(item.ObjectId))
+            return;
+
+        try
+        {
+            if (await ObjectModule.AttatchObjectAsync(item, ct))
+                return;
+
+            Logger.LogError(
+                "Item {ItemId} ({DefinitionName}) names no logic and is left out of room {RoomId}",
+                item.ObjectId,
+                item.Definition.Name,
+                _roomGrain.RoomId
+            );
+        }
+        catch (Exception ex)
+            when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            Logger.LogError(
+                ex,
+                "Item {ItemId} ({DefinitionName}, logic {LogicType}) failed to load and is left out of room {RoomId}",
+                item.ObjectId,
+                item.Definition.Name,
+                item.Definition.LogicName,
+                _roomGrain.RoomId
+            );
+        }
+
+        State.LeftOutItemIds.Add(item.ObjectId);
     }
 
     /// <summary>

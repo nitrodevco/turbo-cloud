@@ -25,7 +25,6 @@ using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums;
-using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Providers;
 using Turbo.Primitives.Texts;
 using Turbo.Rooms.Object.Furniture.Floor;
@@ -652,7 +651,7 @@ public sealed partial class GamedataImportTests : IDisposable
                 new RoomFloorItemContext(room.Harness.Room, item)
             )
         );
-        room.Harness.State.ItemsById.Add((RoomObjectId)60, item);
+        room.Harness.State.ItemsById.Add(item);
         room.Map.AddItem(item);
         await room.Harness.Room.UseItemByIdAsync(
             ActionContext.CreateForPlayer(101, 1),

@@ -1,7 +1,4 @@
 using Orleans;
-using Turbo.Primitives.Players;
-using Turbo.Primitives.Rooms.Object.Furniture.Floor;
-using Turbo.Primitives.Rooms.Object.Furniture.Wall;
 using Turbo.Primitives.Rooms.Snapshots.Furniture;
 using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Grains.Modules;
@@ -64,34 +61,23 @@ public sealed class RoomLoads(int width = 8, int height = 8, WiredConfig? wiredC
 
         var room = new WiredRoom(width, height, clock: Clock);
 
-        room.Harness.State.IsFurniLoaded = false;
-
         if (wiredConfig is not null)
             room.Harness.Room.UseWiredConfig(wiredConfig);
 
-        room.Harness.Fakes.Handlers["LoadByRoomIdAsync"] = _ =>
-            Task.FromResult<(
-                IReadOnlyList<IRoomFloorItem>,
-                IReadOnlyList<IRoomWallItem>,
-                IReadOnlyDictionary<PlayerId, string>
-            )>(
-                (
-                    [
-                        .. _rows.Values.Select(row =>
-                            WiredRoom.NewFloorItem(
-                                row.Id,
-                                row.X,
-                                row.Y,
-                                row.LogicName,
-                                totalStates: row.TotalStates,
-                                extraData: row.ExtraData
-                            )
-                        ),
-                    ],
-                    [],
-                    new Dictionary<PlayerId, string>()
-                )
-            );
+        room.ReadsFurni(() =>
+            [
+                .. _rows.Values.Select(row =>
+                    WiredRoom.NewFloorItem(
+                        row.Id,
+                        row.X,
+                        row.Y,
+                        row.LogicName,
+                        totalStates: row.TotalStates,
+                        extraData: row.ExtraData
+                    )
+                ),
+            ]
+        );
         room.Harness.Fakes.Handlers["EnqueueDirtyItemsAsync"] = call =>
         {
             foreach (var snapshot in (IEnumerable<RoomItemSnapshot>)call.Args[1]!)

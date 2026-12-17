@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Runtime.CompilerServices;
 using FluentAssertions;
 using Turbo.Primitives.Action;
@@ -9,6 +8,7 @@ using Turbo.Primitives.Messages.Outgoing.Notifications;
 using Turbo.Primitives.Messages.Outgoing.Room.Engine;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Object;
+using Turbo.Rooms.Grains;
 using Turbo.Rooms.Grains.Modules;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables;
 using Turbo.Tests.Support;
@@ -60,7 +60,7 @@ public sealed class VariablePickupPermissionTests
             .Should()
             .BeFalse();
 
-        ItemsById.Contains((RoomObjectId)VARIABLE).Should().BeTrue();
+        ItemsById.ContainsKey((RoomObjectId)VARIABLE).Should().BeTrue();
         _room
             .Harness.Fakes.SentToPlayer<NotificationDialogMessageComposer>(ADMIN)
             .Should()
@@ -81,7 +81,7 @@ public sealed class VariablePickupPermissionTests
             .Should()
             .BeTrue();
 
-        ItemsById.Contains((RoomObjectId)CHAIR).Should().BeFalse();
+        ItemsById.ContainsKey((RoomObjectId)CHAIR).Should().BeFalse();
         _room
             .Harness.Fakes.SentToPlayer<NotificationDialogMessageComposer>(ADMIN)
             .Should()
@@ -105,7 +105,7 @@ public sealed class VariablePickupPermissionTests
         (await _room.Harness.Room.RemoveItemByIdAsync(As(ADMIN), VARIABLE, true, Ct))
             .Should()
             .BeTrue();
-        ItemsById.Contains((RoomObjectId)VARIABLE).Should().BeFalse();
+        ItemsById.ContainsKey((RoomObjectId)VARIABLE).Should().BeFalse();
         _room
             .Harness.Fakes.SentToPlayer<NotificationDialogMessageComposer>(ADMIN)
             .Should()
@@ -122,7 +122,7 @@ public sealed class VariablePickupPermissionTests
             .Should()
             .BeTrue();
 
-        ItemsById.Contains((RoomObjectId)VARIABLE).Should().BeFalse();
+        ItemsById.ContainsKey((RoomObjectId)VARIABLE).Should().BeFalse();
     }
 
     [Fact]
@@ -138,11 +138,11 @@ public sealed class VariablePickupPermissionTests
             .Should()
             .Be(1);
 
-        ItemsById.Contains((RoomObjectId)VARIABLE).Should().BeTrue();
-        ItemsById.Contains((RoomObjectId)CHAIR).Should().BeFalse();
+        ItemsById.ContainsKey((RoomObjectId)VARIABLE).Should().BeTrue();
+        ItemsById.ContainsKey((RoomObjectId)CHAIR).Should().BeFalse();
     }
 
     private static ActionContext As(int playerId) => ActionContext.CreateForPlayer(playerId, 1);
 
-    private IDictionary ItemsById => _room.Harness.State.ItemsById;
+    private RoomItemIndex ItemsById => _room.Harness.State.ItemsById;
 }

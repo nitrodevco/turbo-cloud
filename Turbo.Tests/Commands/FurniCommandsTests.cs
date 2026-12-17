@@ -257,7 +257,7 @@ public class FurniCommandsTests
             )
         );
 
-        _room.Harness.State.ItemsById.Add((RoomObjectId)id, item);
+        _room.Harness.State.ItemsById.Add(item);
         _room.Harness.Module<RoomMapModule>().AddItem(item);
     }
 
@@ -302,7 +302,7 @@ public class FurniCommandsTests
             )
         );
 
-        _room.Harness.State.ItemsById.Add((RoomObjectId)id, item);
+        _room.Harness.State.ItemsById.Add(item);
         _room.Harness.Module<RoomMapModule>().AddItem(item);
     }
 

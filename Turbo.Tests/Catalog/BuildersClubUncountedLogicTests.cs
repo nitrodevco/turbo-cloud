@@ -8,6 +8,7 @@ using Turbo.Database.Extensions;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Catalog.Grains;
 using Turbo.Primitives.Catalog.Snapshots;
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Messages.Outgoing.Catalog;
@@ -121,6 +122,31 @@ public sealed class BuildersClubUncountedLogicTests
 
         CountsSent().Should().Equal([1], "picking the stack tile up reports nothing either");
         (await grain.GetBorrowedCountAsync(OWNER, Ct)).Should().Be(1);
+    }
+
+    /// <summary>
+    /// Its row still has the id, and the wired values stored under it: a borrow that took the id
+    /// could not be written, and taking the new furni away again would have deleted the values.
+    /// </summary>
+    [Fact]
+    public async Task A_borrow_does_not_take_the_id_of_a_borrowed_furni_that_failed_to_load()
+    {
+        _room.Harness.Fakes.Instances[(typeof(IBuildersClubGrain), SingletonGrainId.GLOBAL)] =
+            await NewGrainAsync();
+        StubWarehouse(furniLimit: 5);
+        _room.ReadsFurni(() => [WiredRoom.NewFloorItem(FurniIdBands.BuildersClubMin, 50, 50)]);
+
+        var furni = _room.Harness.Module<RoomFurniModule>();
+        await furni.EnsureFurniLoadedAsync(Ct);
+        furni.Items.Should().BeEmpty("it stands off the map");
+
+        (await PlaceAsync(TABLE_OFFER, 4, 4)).Should().BeTrue();
+
+        furni
+            .Items.Should()
+            .ContainSingle()
+            .Which.ObjectId.Value.Should()
+            .Be(FurniIdBands.BuildersClubMin + 1);
     }
 
     private async Task<IBuildersClubGrain> NewGrainAsync()

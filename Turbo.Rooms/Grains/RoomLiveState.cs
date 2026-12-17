@@ -7,7 +7,6 @@ using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
-using Turbo.Primitives.Rooms.Object.Furniture;
 using Turbo.Primitives.Rooms.Snapshots;
 using Turbo.Primitives.Rooms.Snapshots.Chat;
 using Turbo.Primitives.Rooms.Snapshots.Furniture;
@@ -24,10 +23,19 @@ internal sealed class RoomLiveState
     /// <summary>The owner's account level when the room loaded; it sizes the wired usage cap.</summary>
     public int OwnerAccountLevel { get; set; } = PlayerAccountLevel.DEFAULT;
 
-    public Dictionary<RoomObjectId, IRoomItem> ItemsById { get; } = [];
+    public RoomItemIndex ItemsById { get; } = new();
 
-    /// <summary>Counts up each time an item enters or leaves the room; caches of "which of these are here" key on it.</summary>
-    public long ItemsVersion { get; set; }
+    /// <summary>
+    /// Counts up each time an item enters or leaves the room or is given another logic; caches of
+    /// "which of these are here" key on it.
+    /// </summary>
+    public long ItemsVersion => ItemsById.Version;
+
+    /// <summary>
+    /// Furni the room's load left out because they failed to come in. Their rows still name this
+    /// room, so their ids are taken (<c>RoomFurniModule.NextBuildersClubItemId</c>).
+    /// </summary>
+    public HashSet<RoomObjectId> LeftOutItemIds { get; } = [];
     public Dictionary<RoomObjectId, IRoomAvatar> AvatarsByObjectId { get; } = [];
     public Dictionary<PlayerId, RoomObjectId> AvatarsByPlayerId { get; } = [];
     public Dictionary<int, RoomObjectId> AvatarsByPetId { get; } = [];

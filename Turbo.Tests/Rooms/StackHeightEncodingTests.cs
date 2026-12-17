@@ -124,7 +124,7 @@ public sealed class StackHeightEncodingTests
             )
         );
 
-        _room.Harness.State.ItemsById.Add((RoomObjectId)objectId, item);
+        _room.Harness.State.ItemsById.Add(item);
         _room.Map.AddItem(item);
 
         return item;

@@ -63,17 +63,67 @@ public sealed class PluginLogicReloadTests
         }
     }
 
+    [Fact]
+    public async Task A_furni_whose_new_logic_fails_keeps_its_old_one_and_the_rest_are_rebound()
+    {
+        var room = new WiredRoom();
+        var provider = room.Harness.LogicProvider;
+        var furni = room.Harness.Room.FurniModule;
+        var first = Register<OldLoadLogic>(room);
+        var failing = Add(1);
+        var other = Add(2);
+        await TickAsync(room);
+        furni.LogicsOf<OldLoadLogic>().Cast<object>().Should().Equal(failing.Logic, other.Logic);
+        furni.LogicsOf<NewLoadLogic>().Should().BeEmpty();
+
+        first.Dispose();
+        using (
+            Register(room, (sp, ctx) =>
+                ctx.ObjectId == failing.ObjectId
+                    ? throw new InvalidOperationException("the new load is broken")
+                    : Make<NewLoadLogic>(sp, ctx)
+            )
+        )
+        {
+            await TickAsync(room);
+
+            failing.Logic.Should().BeOfType<OldLoadLogic>("it has no other, and none is without");
+            other.Logic.Should().BeOfType<NewLoadLogic>();
+            furni.LogicsOf<OldLoadLogic>().Cast<object>().Should().Equal(failing.Logic);
+            furni.LogicsOf<NewLoadLogic>().Cast<object>().Should().Equal(other.Logic);
+        }
+
+        // The plugin is mended and loaded again: the furni that was left behind takes it.
+        using (Register<NewLoadLogic>(room))
+        {
+            await TickAsync(room);
+
+            furni.LogicsOf<OldLoadLogic>().Should().BeEmpty();
+            furni.LogicsOf<NewLoadLogic>().Should().HaveCount(2);
+        }
+
+        IRoomFloorItem Add(int id) =>
+            room.AddFloorItem(id, id, 2, LOGIC, createLogic: (_, ctx) =>
+                provider.CreateLogicInstance(LOGIC, ctx)
+            );
+    }
+
     /// <summary>What the room's tick starts with.</summary>
     private static Task TickAsync(WiredRoom room) =>
         room.Harness.Room.ObjectModule.RebindStaleLogicsAsync(Ct);
 
     private static IDisposable Register<T>(WiredRoom room)
-        where T : IRoomObjectLogic =>
+        where T : IRoomObjectLogic => Register(room, Make<T>);
+
+    private static IDisposable Register(
+        WiredRoom room,
+        Func<IServiceProvider, IRoomObjectContext, IRoomObjectLogic> make
+    ) =>
         room.Harness.LogicProvider.RegisterLogic(
             LOGIC,
             room.Harness.Services,
             typeof(IRoomFloorItemContext),
-            Make<T>
+            make
         );
 
     private static IRoomObjectLogic Make<T>(IServiceProvider sp, IRoomObjectContext ctx)

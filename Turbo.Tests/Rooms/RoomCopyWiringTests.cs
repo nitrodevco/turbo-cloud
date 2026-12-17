@@ -332,14 +332,14 @@ public sealed class RoomCopyWiringTests : IDisposable
         {
             FurnitureWiredLogic? box = null;
 
-            room.AddFloorItem(100 + snapshot.Count, 0, 0, logic, createLogic: (_, ctx) =>
+            var item = room.AddFloorItem(100 + snapshot.Count, 0, 0, logic, createLogic: (_, ctx) =>
             {
                 var made = harness.LogicProvider.CreateLogicInstance(logic, ctx);
                 box = made as FurnitureWiredLogic;
 
                 return made;
             });
-            room.Harness.State.ItemsById.Clear();
+            room.Harness.State.ItemsById.Remove(item.ObjectId);
 
             if (box is null)
                 continue;

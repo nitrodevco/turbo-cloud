@@ -98,7 +98,7 @@ public sealed class WiredRoomStateTests
         var builder = new RoomHarness();
         var item = builder.CreateFloorItem(50, 1, 1, 0);
         item.SetExtraData("""{"state":"0"}""");
-        _room.Harness.State.ItemsById[item.ObjectId] = item;
+        _room.Harness.State.ItemsById.Add(item);
         // What the furni load does once the room has read its furni.
         _room.Harness.Module<RoomFurniModule>().CaptureLoadedItems();
 

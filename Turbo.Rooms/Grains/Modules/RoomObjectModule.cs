@@ -16,6 +16,7 @@ using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Object.Furniture;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Furniture.Wall;
+using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Primitives.Rooms.Providers;
 using Turbo.Rooms.Object.Avatars.Bot;
 using Turbo.Rooms.Object.Avatars.Pet;
@@ -32,32 +33,7 @@ public sealed partial class RoomObjectModule(RoomGrain roomGrain) : RoomGrainCom
         switch (roomObject)
         {
             case IRoomItem item:
-            {
-                if (!State.ItemsById.TryAdd(item.ObjectId, item))
-                    throw new TurboException(TurboErrorCodeEnum.FloorItemNotFound);
-
-                State.ItemsVersion++;
-
-                if (!State.OwnerNamesById.TryGetValue(item.OwnerId, out string? value))
-                {
-                    var ownerName = await _roomGrain
-                        ._grainFactory.GetPlayerDirectoryGrain()
-                        .GetPlayerNameAsync(item.OwnerId, ct);
-
-                    value = ownerName;
-                    State.OwnerNamesById[item.OwnerId] = value;
-                }
-
-                item.SetOwnerName(value ?? string.Empty);
-
-                // A temporary furni has no row to write, so its changes are not queued.
-                if (!item.IsTemporary)
-                    item.SetAction(objectId => State.DirtyItemIds.Add(objectId));
-
-                if (!await AttatchLogicAsync(roomObject, ct) || !MapModule.AddItem(item))
-                    return false;
-                break;
-            }
+                return await AttachItemAsync(item, ct);
             case IRoomAvatar avatar:
             {
                 if (!State.AvatarsByObjectId.TryAdd(avatar.ObjectId, avatar))
@@ -68,7 +44,9 @@ public sealed partial class RoomObjectModule(RoomGrain roomGrain) : RoomGrainCom
                 else if (avatar is IRoomBot bot)
                     State.Bots.Add(bot);
 
-                await AttatchLogicAsync(avatar, ct);
+                if (EnsureLogic(avatar))
+                    await avatar.Logic.OnAttachAsync(ct);
+
                 await AvatarModule.ProcessNextAvatarStepAsync(avatar, ct);
 
                 var users = new UsersMessageComposer { Avatars = [avatar.GetSnapshot()] };
@@ -93,6 +71,85 @@ public sealed partial class RoomObjectModule(RoomGrain roomGrain) : RoomGrainCom
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Takes a furni into the room, all the way or not at all: one that fails on the way in is
+    /// taken out again (<see cref="UndoAttachAsync"/>), and the failure is the caller's.
+    /// </summary>
+    private async Task<bool> AttachItemAsync(IRoomItem item, CancellationToken ct)
+    {
+        if (State.ItemsById.ContainsKey(item.ObjectId))
+            throw new TurboException(TurboErrorCodeEnum.FloorItemNotFound);
+
+        if (!State.OwnerNamesById.TryGetValue(item.OwnerId, out string? value))
+        {
+            var ownerName = await _roomGrain
+                ._grainFactory.GetPlayerDirectoryGrain()
+                .GetPlayerNameAsync(item.OwnerId, ct);
+
+            value = ownerName;
+            State.OwnerNamesById[item.OwnerId] = value;
+        }
+
+        item.SetOwnerName(value ?? string.Empty);
+
+        var attached = false;
+
+        try
+        {
+            // A temporary furni has no row to write, so its changes are not queued.
+            if (!item.IsTemporary)
+                item.SetAction(objectId => State.DirtyItemIds.Add(objectId));
+
+            // Its logic before it is in the room: the room finds a furni by what its logic is.
+            if (!EnsureLogic(item))
+                return false;
+
+            State.ItemsById.Add(item);
+
+            await item.Logic.OnAttachAsync(ct);
+
+            attached = MapModule.AddItem(item);
+
+            return attached;
+        }
+        finally
+        {
+            if (!attached)
+                await UndoAttachAsync(item);
+        }
+    }
+
+    /// <summary>
+    /// Takes out a furni that did not get all the way in. Whoever its logic told that it came is
+    /// told that it went, while it is still in the room as any furni that leaves is. It was not
+    /// picked up, so what is stored for it stays.
+    /// </summary>
+    private async Task UndoAttachAsync(IRoomItem item)
+    {
+        if (State.ItemsById.ContainsKey(item.ObjectId))
+        {
+            try
+            {
+                await item.Logic.OnDetachAsync(CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(
+                    ex,
+                    "Item {ItemId}, which could not be attached to room {RoomId}, failed to detach",
+                    item.ObjectId,
+                    State.RoomId
+                );
+            }
+
+            State.ItemsById.Remove(item.ObjectId);
+        }
+
+        TimerSystem.Cancel(item.ObjectId);
+        item.SetAction(null);
+        State.DirtyItemIds.Remove(item.ObjectId);
     }
 
     /// <param name="reportBorrow">
@@ -149,7 +206,6 @@ public sealed partial class RoomObjectModule(RoomGrain roomGrain) : RoomGrainCom
                 item.SetAction(null);
 
                 State.ItemsById.Remove(item.ObjectId);
-                State.ItemsVersion++;
 
                 // Nobody owns a borrowed furni, so leaving the room is the end of it, and the
                 // borrow goes back to the club.
@@ -199,7 +255,9 @@ public sealed partial class RoomObjectModule(RoomGrain roomGrain) : RoomGrainCom
     /// unloading), gives each furni whose logic is no longer what its type makes
     /// (<see cref="IRoomObjectLogicProvider.IsCurrent"/>) a new one: the old one is detached (a
     /// failure, as from a reloaded plugin's disposed services, is logged), and the new one made
-    /// and attached as the room's load does. A no-op until the provider's version moves.
+    /// and attached as the room's load does. One that fails is logged and the rest go on: a furni
+    /// keeps its old logic until there is a new one, so none is ever without. A no-op until the
+    /// provider's version moves.
     /// </summary>
     internal async Task RebindStaleLogicsAsync(CancellationToken ct)
     {
@@ -213,7 +271,7 @@ public sealed partial class RoomObjectModule(RoomGrain roomGrain) : RoomGrainCom
 
         foreach (var item in State.ItemsById.Values.ToList())
         {
-            if (item.Logic is null || provider.IsCurrent(item.Logic))
+            if (provider.IsCurrent(item.Logic))
                 continue;
 
             try
@@ -230,20 +288,27 @@ public sealed partial class RoomObjectModule(RoomGrain roomGrain) : RoomGrainCom
                 );
             }
 
-            item.SetLogic(null!);
+            try
+            {
+                if (CreateLogic(item) is not { } logic)
+                    continue;
 
-            await AttatchLogicAsync(item, ct);
+                State.ItemsById.SetLogic(item, logic);
+
+                await logic.OnAttachAsync(ct);
+            }
+            catch (Exception ex)
+                when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                Logger.LogError(
+                    ex,
+                    "Item {ItemId} in room {RoomId} failed to take the logic {LogicType} as it is now",
+                    item.ObjectId,
+                    State.RoomId,
+                    item.Definition.LogicName
+                );
+            }
         }
-    }
-
-    private async Task<bool> AttatchLogicAsync(IRoomObject roomObject, CancellationToken ct)
-    {
-        if (!EnsureLogic(roomObject))
-            return false;
-
-        await roomObject.Logic.OnAttachAsync(ct);
-
-        return true;
     }
 
     /// <summary>
@@ -257,6 +322,17 @@ public sealed partial class RoomObjectModule(RoomGrain roomGrain) : RoomGrainCom
         if (roomObject.Logic is not null)
             return true;
 
+        if (CreateLogic(roomObject) is not { } logic)
+            return false;
+
+        roomObject.SetLogic(logic);
+
+        return true;
+    }
+
+    /// <summary>A new logic for an object, of the type it names; null when it names none.</summary>
+    private IRoomObjectLogic? CreateLogic(IRoomObject roomObject)
+    {
         var logicType = string.Empty;
         IRoomObjectContext? ctx = null;
 
@@ -284,11 +360,8 @@ public sealed partial class RoomObjectModule(RoomGrain roomGrain) : RoomGrainCom
                 break;
         }
 
-        if (string.IsNullOrWhiteSpace(logicType) || ctx is null)
-            return false;
-
-        roomObject.SetLogic(_roomGrain._logicProvider.CreateLogicInstance(logicType, ctx));
-
-        return true;
+        return string.IsNullOrWhiteSpace(logicType) || ctx is null
+            ? null
+            : _roomGrain._logicProvider.CreateLogicInstance(logicType, ctx);
     }
 }

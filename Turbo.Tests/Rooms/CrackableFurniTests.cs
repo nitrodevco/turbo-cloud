@@ -663,7 +663,7 @@ public sealed class CrackableFurniTests
             )
         );
 
-        _room.Harness.State.ItemsById.Add((RoomObjectId)id, item);
+        _room.Harness.State.ItemsById.Add(item);
         _room.Map.AddItem(item);
 
         return item;

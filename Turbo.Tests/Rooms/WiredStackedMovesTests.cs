@@ -195,7 +195,7 @@ public sealed class WiredStackedMovesTests
                 new RoomFloorItemContext(_room.Harness.Room, trophy)
             )
         );
-        _room.Harness.State.ItemsById.Add(TROPHY, trophy);
+        _room.Harness.State.ItemsById.Add(trophy);
         _room.Map.AddItem(trophy);
     }
 

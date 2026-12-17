@@ -60,7 +60,7 @@ public sealed class DimmerOnWallTests
     {
         var dimmer = Dimmer();
         EnsureLogic(dimmer);
-        _room.State.ItemsById.Add((RoomObjectId)DIMMER, dimmer);
+        _room.State.ItemsById.Add(dimmer);
 
         (
             await _room.Room.InteractWithItemAsync(
@@ -97,7 +97,7 @@ public sealed class DimmerOnWallTests
     {
         var dimmer = Dimmer();
         EnsureLogic(dimmer);
-        _room.State.ItemsById.Add((RoomObjectId)DIMMER, dimmer);
+        _room.State.ItemsById.Add(dimmer);
         var ctx = ActionContext.CreateForPlayer(OWNER, 1);
 
         (
@@ -394,7 +394,7 @@ public sealed class DimmerOnWallTests
         var dimmer = Dimmer(extraData);
 
         EnsureLogic(dimmer);
-        _room.State.ItemsById.Add((RoomObjectId)DIMMER, dimmer);
+        _room.State.ItemsById.Add(dimmer);
 
         return dimmer;
     }

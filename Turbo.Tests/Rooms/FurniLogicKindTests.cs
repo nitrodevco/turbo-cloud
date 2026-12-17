@@ -7,8 +7,6 @@ using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
-using Turbo.Primitives.Rooms.Object.Furniture.Floor;
-using Turbo.Primitives.Rooms.Object.Furniture.Wall;
 using Turbo.Rooms.Grains.Modules;
 using Turbo.Rooms.Object.Furniture.Wall;
 using Turbo.Rooms.Object.Logic.Furniture.Floor;
@@ -185,19 +183,7 @@ public sealed class FurniLogicKindTests
     {
         var room = new WiredRoom();
 
-        room.Harness.State.IsFurniLoaded = false;
-        room.Harness.Fakes.Handlers["LoadByRoomIdAsync"] = _ =>
-            Task.FromResult<(
-                IReadOnlyList<IRoomFloorItem>,
-                IReadOnlyList<IRoomWallItem>,
-                IReadOnlyDictionary<PlayerId, string>
-            )>(
-                (
-                    [WiredRoom.NewFloorItem(CHAIR, 1, 1, "gate")],
-                    [wallItem],
-                    new Dictionary<PlayerId, string>()
-                )
-            );
+        room.ReadsFurni(() => [WiredRoom.NewFloorItem(CHAIR, 1, 1, "gate")], () => [wallItem]);
         await room.Harness.Module<RoomFurniModule>().EnsureFurniLoadedAsync(Ct);
 
         return room;

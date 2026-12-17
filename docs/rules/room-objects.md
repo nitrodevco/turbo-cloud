@@ -409,8 +409,8 @@ plugin authors.
   a repeater would otherwise fill the room. Reaching the cap or a blocked tile is not an error.
 - The ids start again at -1 each time the room loads, so anything keyed by furni id that
   outlives the room must let go when one leaves: the wired system drops the stored variable
-  values of a temporary furni on detach (`ForgetStoredValuesOfUnownedFurni`), or the next
-  furni to get that id would inherit them.
+  values of a furni that is picked up (`ForgetFurniValues`), or the next furni to get that id
+  would inherit them.
 - A new item has no logic until it is attached, and a check that type-tests `Logic` before
   then silently answers "not mine": the wired and variable-fx placement caps tested it and so
   refused nothing for as long as they existed. Placement calls `RoomObjectModule.EnsureLogic`
@@ -517,6 +517,21 @@ plugin authors.
 
 ## Room runtime
 
+- **A furni is in the room all the way or not at all.** `RoomObjectModule.AttatchObjectAsync` gives
+  it its logic before it joins and takes it out again when anything fails on the way in, and the
+  room's load logs a furni that fails and goes on without it. One that threw used to stay half in:
+  the room never finished loading, and each later try stopped at the first furni the try before
+  had added. A load that is cut short is taken up where it stopped. A furni left out keeps its row,
+  so its id is still taken (`RoomLiveState.LeftOutItemIds`).
+- **Detaching is not leaving.** A furni's logic detaches when the furni is picked up, when its
+  plugin reloads and when it fails to come in; only the first takes it out of the room for good. What
+  is stored for a furni is deleted in `OnPickupAsync` or on `RoomItemPickupEvent`, never on detach:
+  wired deleted a borrowed furni's stored values on detach, so a plugin reload lost them.
+- **"Every furni that is a X" is `FurniModule.LogicsOf<X>()`**, not a walk through `Items` that
+  type-tests each one's `Logic`. X is a logic class, a base class, or an interface for something
+  furni can do (`IRoomGameFurni`). The room keeps the answer up to date as furni come, go and change
+  logic, so it is safe to ask in a tick and to walk while furni come and go. An item in the room is
+  only given another logic through `RoomItemIndex.SetLogic`, never `item.SetLogic`.
 - **A room grain that is up is not a room that is read.** `OnActivateAsync` hydrates the room's
   row and lists it in the directory; only an entry (`EnsureRoomActiveAsync`) reads its map, furni,
   pets and bots. A call from outside the room (another room, a service, the Web API) reads what

@@ -299,7 +299,7 @@ public sealed class OneWayDoorTests
             )
         );
 
-        _room.Harness.State.ItemsById.Add((RoomObjectId)GATE, item);
+        _room.Harness.State.ItemsById.Add(item);
         _room.Map.AddItem(item);
 
         return item;

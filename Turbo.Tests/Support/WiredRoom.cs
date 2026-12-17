@@ -8,11 +8,13 @@ using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
+using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
+using Turbo.Primitives.Rooms.Object.Furniture.Wall;
 using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Primitives.Rooms.Object.Logic.Avatars;
 using Turbo.Primitives.Rooms.Snapshots.Mapping;
@@ -206,10 +208,28 @@ public sealed class WiredRoom
                 )
         );
 
-        Harness.State.ItemsById.Add(id, item);
+        Harness.State.ItemsById.Add(item);
         Map.AddItem(item);
 
         return item;
+    }
+
+    /// <summary>
+    /// The room has not read its furni, and these are its rows when it does
+    /// (<c>RoomFurniModule.EnsureFurniLoadedAsync</c>): read anew each time, as a database is.
+    /// </summary>
+    public void ReadsFurni(
+        Func<IReadOnlyList<IRoomFloorItem>> floorItems,
+        Func<IReadOnlyList<IRoomWallItem>>? wallItems = null
+    )
+    {
+        Harness.State.IsFurniLoaded = false;
+        Harness.Fakes.Handlers["LoadByRoomIdAsync"] = _ =>
+            Task.FromResult<(
+                IReadOnlyList<IRoomFloorItem>,
+                IReadOnlyList<IRoomWallItem>,
+                IReadOnlyDictionary<PlayerId, string>
+            )>((floorItems(), wallItems?.Invoke() ?? [], new Dictionary<PlayerId, string>()));
     }
 
     /// <summary>
@@ -323,7 +343,7 @@ public sealed class WiredRoom
                 new Turbo.Rooms.Object.Furniture.Wall.RoomWallItemContext(Harness.Room, item)
             )
         );
-        Harness.State.ItemsById.Add(id, item);
+        Harness.State.ItemsById.Add(item);
 
         return item;
     }
