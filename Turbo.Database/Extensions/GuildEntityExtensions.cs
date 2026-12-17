@@ -57,6 +57,33 @@ public static class GuildEntityExtensions
             CreatedAt = entity.CreatedAt,
         };
 
+    public static GuildInvitationSnapshot ToSnapshot(this GuildInvitationEntity entity) =>
+        new()
+        {
+            InvitationId = entity.Id,
+            GuildId = GuildId.Parse(entity.GuildEntityId),
+            PlayerId = PlayerId.Parse(entity.PlayerEntityId),
+            InviterId = PlayerId.Parse(entity.InviterEntityId ?? 0),
+            CreatedAt = entity.CreatedAt,
+        };
+
+    /// <param name="rank">The viewer's rank in the group, null when they have none.</param>
+    public static GuildOverviewSnapshot ToOverviewSnapshot(
+        this GuildEntity entity,
+        int memberCount,
+        GuildMemberRank? rank
+    ) =>
+        new()
+        {
+            GuildId = GuildId.Parse(entity.Id),
+            Name = entity.Name,
+            Description = entity.Description,
+            BadgeCode = entity.BadgeCode,
+            MemberCount = memberCount,
+            Role = GuildOverviewRoles.FromRank(rank),
+            RoomId = RoomId.Parse(entity.RoomEntityId),
+        };
+
     public static GuildBadgePartDefinitionSnapshot ToSnapshot(this GuildBadgePartEntity entity) =>
         new()
         {

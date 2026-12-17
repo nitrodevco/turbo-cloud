@@ -108,7 +108,6 @@ public sealed class RoomCopyCaptureTests : IDisposable
         wrong
             .Should()
             .BeEquivalentTo(
-                "wf_trg_walks_on_furni at 1,1: ints [0] -> []",
                 "wf_act_match_to_sshot at 4,23: ints [0,0,0,0,1] -> [0,0,0,0,0]",
                 "wf_xtra_var_lvlup_system at 23,18: ints [0,1,100,50,50] -> [0,1,100,50,0]",
                 "wf_xtra_or_eval at 24,32: furni sources [] -> [100]"

@@ -85,6 +85,11 @@ MaxVariablesPerHolder = limit
 LinkNetworkLimit = limit
 LinkMessageMaxBytes = client
 LinkDeliversToUnloadedRooms = policy
+UiMaxOpenWindows = limit
+UiInputLimit = limit
+UiInputWindowMs = limit
+UserEffectIds = data
+BlockedSandboxEffectIds = data
 
 [WiredChestConfig]
 FurniInitialCapacity = policy

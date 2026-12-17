@@ -49,4 +49,10 @@ public enum WiredConditionType
     USER_LEVEL = 44,
     CHEST_HAS_ITEMS = 45,
     CHEST_HAS_ITEM_TYPES = 46,
+    UI_IS_OPEN = 47,
+    CAMERA_IS_CONTROLLED = 48,
+    USER_HAS_EFFECT = 49,
+    UI_NOT_OPEN = 50,
+    CAMERA_NOT_CONTROLLED = 51,
+    USER_HAS_NO_EFFECT = 52,
 }

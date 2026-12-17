@@ -118,6 +118,8 @@ second picker (101), "snapshot" the furni Place Furni copied (110).
 | 63 | `wf_act_send_message` | Send Link Message | `WiredActionSendMessage` | triggering, **picked**, selector, signal | none | no | `[0]` |
 | 64 | `wf_act_send_dataframe` | Send Link Dataframe | `WiredActionSendDataframe` | 13 slots, each triggering, picked, second pick, selector, signal; defaults **picked**, then **selector** | 12 slots, each **triggering**, selector, signal | yes | 37 ints |
 
+Codes 65 to 86 came later and are in [Wired of Client Build 140](wired-build-140.md).
+
 The room held two boxes each of codes 18, 36, 63 and 64; each pair answered alike.
 
 ## Each effect's options
@@ -257,7 +259,7 @@ the room, and no recording has them either. Their options are read from the edit
 - **Mute User (20):** "Message:", 100 characters, and "Length: N minutes", 0 to 10.
 - **Progress Achievement (51):** "Progression mode:" add (1) or set (0), the progress as a number
   or a variable, and the achievement, picked from those the room's enablers enable.
-- **Give Effect (52):** an effect id 0 to 10000 (default 13), a priority 0 to 2 and a type 0 or
+- **Give Effect (52):** an effect id 0 to 10000 (default 13), a priority 0 to 2 (default 1, as build 140's editor starts it) and a type 0 or
   1; the hotel has no text for any of them, and here only the effect id is used.
 - **Override Height (53):** a height 0 to 8000 and a type 0 or 1; no text and no recording, and
   here the box does nothing.

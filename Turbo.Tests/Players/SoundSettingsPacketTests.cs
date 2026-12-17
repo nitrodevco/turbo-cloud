@@ -14,14 +14,23 @@ namespace Turbo.Tests.Players;
 /// </summary>
 public sealed class SoundSettingsPacketTests
 {
-    [Fact]
-    public async Task TheVolumesAreReadSystemFurniTrax()
+    // Build 140 ends the packet with the wired volume; an older client's leaves it as it was.
+    [Theory]
+    [InlineData(null)]
+    [InlineData(40)]
+    public async Task TheVolumesAreReadSystemFurniTraxWired(int? wired)
     {
         var harness = new PacketHarness();
 
         await harness.SendAsync(
             PacketHarness.Incoming("SetSoundSettingsMessageEvent"),
-            PacketHarness.Payload(w => w.Int(10).Int(20).Int(30)),
+            PacketHarness.Payload(w =>
+            {
+                w.Int(10).Int(20).Int(30);
+
+                if (wired is { } volume)
+                    w.Int(volume);
+            }),
             playerId: 5
         );
 
@@ -31,6 +40,6 @@ public sealed class SoundSettingsPacketTests
             .ContainSingle()
             .Subject;
 
-        call.Args.Take(3).Should().Equal(10, 20, 30);
+        call.Args.Take(4).Should().Equal(10, 20, 30, wired);
     }
 }

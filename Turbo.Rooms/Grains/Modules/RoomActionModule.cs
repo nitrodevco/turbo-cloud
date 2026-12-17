@@ -20,6 +20,7 @@ using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Quests.Enums;
 using Turbo.Primitives.Rooms.Enums;
+using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.RoomItem;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Furniture;
@@ -381,6 +382,9 @@ public sealed partial class RoomActionModule(RoomGrain roomGrain) : RoomGrainCom
         if (!State.ItemsById.TryGetValue(itemId, out var item))
             throw new TurboException(TurboErrorCodeEnum.FloorItemNotFound);
 
+        if (!CinematicSystem.Allows(ctx, WiredCameraFreedoms.UseFurni))
+            return false;
+
         // A find task completes on the double-click itself ("find the BBQ and double-click on
         // it", quests.daily.FINDBBQ.hint), whether or not the player may change the furni.
         if (ctx.Origin == ActionOrigin.Player && ctx.PlayerId > 0)
@@ -537,7 +541,11 @@ public sealed partial class RoomActionModule(RoomGrain roomGrain) : RoomGrainCom
         if (!State.ItemsById.TryGetValue(itemId, out var item))
             return false;
 
+        if (!CinematicSystem.Allows(ctx, WiredCameraFreedoms.ClickFurni))
+            return false;
+
         await item.Logic.OnClickAsync(ctx, param, ct);
+        await WiredSystem.SendFurniMenuAsync(ctx, item, ct);
 
         return true;
     }

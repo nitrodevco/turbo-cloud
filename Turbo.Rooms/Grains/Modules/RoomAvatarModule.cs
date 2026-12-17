@@ -22,6 +22,7 @@ using Turbo.Primitives.Players.Snapshots.Permissions;
 using Turbo.Primitives.Policies;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
+using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Avatar;
 using Turbo.Primitives.Rooms.Events.Player;
 using Turbo.Primitives.Rooms.Object;
@@ -87,7 +88,9 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
         var permissionsTask = LoadPermissionsAsync(snapshot.PlayerId, ct);
         var guildTask = LoadFavouriteGuildAsync(snapshot.PlayerId, ct);
 
-        await Task.WhenAll(permissionsTask, guildTask);
+        var standingTask = LoadHomeroomStandingAsync(snapshot.PlayerId, ct);
+
+        await Task.WhenAll(permissionsTask, guildTask, standingTask);
 
         var avatar = _roomGrain._avatarProvider.CreateAvatarFromPlayerSnapshot(objectId, snapshot);
 
@@ -96,11 +99,14 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
         var (guild, guildStatus) = await guildTask;
 
         if (avatar is IRoomPlayer player)
+        {
             player.SetFavouriteGuild(
                 guild?.GuildId ?? -1,
                 guild is null ? WornGuildStatus.None : guildStatus,
                 guild?.Name ?? string.Empty
             );
+            player.SetHomeroomStanding(await standingTask);
+        }
 
         // The client draws a worn group only from a badge code it was sent, and the people
         // already standing here asked for theirs before this player arrived: the code goes out
@@ -214,6 +220,32 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
             );
 
             return ResolvedPermissionsSnapshot.EMPTY;
+        }
+    }
+
+    /// <summary>
+    /// What the player is to the group whose homeroom this is. One whose rank could not be read
+    /// is shown as none, and looked up again when their rights are next asked.
+    /// </summary>
+    private async Task<RoomGuildStandingType> LoadHomeroomStandingAsync(
+        PlayerId playerId,
+        CancellationToken ct
+    )
+    {
+        try
+        {
+            return await SecurityModule.GetHomeroomStandingAsync(playerId, ct);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(
+                ex,
+                "Could not load the group rank of player {PlayerId} entering room {RoomId}",
+                playerId,
+                _roomGrain.RoomId
+            );
+
+            return RoomGuildStandingType.None;
         }
     }
 
@@ -430,18 +462,39 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
 
     /// <summary>
     /// A player in the room joined or left a group. Nothing is drawn for it; it is what a group
-    /// gate answers their next step from.
+    /// gate answers their next step from, and what fires "Group membership changed".
     /// </summary>
-    public Task SetPlayerGuildMembershipsAsync(
+    public async Task SetPlayerGuildMembershipsAsync(
         PlayerId playerId,
         ImmutableArray<GuildId> guildIds,
         CancellationToken ct
     )
     {
-        if (TryGetPlayer(playerId, out var player))
-            player.SetGuildMemberships(guildIds);
+        if (!TryGetPlayer(playerId, out var player))
+            return;
 
-        return Task.CompletedTask;
+        var before = player.GuildMemberships;
+
+        player.SetGuildMemberships(guildIds);
+
+        foreach (var guildId in player.GuildMemberships.Except(before))
+            await PublishMembershipAsync(guildId, joined: true);
+
+        foreach (var guildId in before.Except(player.GuildMemberships))
+            await PublishMembershipAsync(guildId, joined: false);
+
+        Task PublishMembershipAsync(GuildId guildId, bool joined) =>
+            _roomGrain.PublishRoomEventAsync(
+                new PlayerGuildMembershipChangedEvent
+                {
+                    RoomId = _roomGrain.RoomId,
+                    CausedBy = ActionContext.CreateForPlayer(playerId, _roomGrain.RoomId),
+                    PlayerId = playerId,
+                    GuildId = guildId,
+                    Joined = joined,
+                },
+                ct
+            );
     }
 
     /// <summary>
@@ -485,7 +538,7 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
             State.AvatarsByPlayerId.Remove(playerId);
 
             // Keeps the group level cache to the people in the room; one who comes back is asked again.
-            SecurityModule.ForgetGroupLevel(playerId);
+            SecurityModule.ForgetGroupRank(playerId);
 
             await _roomGrain.PublishRoomEventAsync(
                 new PlayerLeftEvent
@@ -699,6 +752,7 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
             ctx.PlayerId <= 0
             || !TryGetPlayer(ctx.PlayerId, out var avatar)
             || avatar.IsTeleporting
+            || !CinematicSystem.Allows(ctx, WiredCameraFreedoms.Walk)
             || !await WalkAvatarToAsync(avatar, targetX, targetY, ct, keepWalkWhenRefused: true)
         )
             return false;

@@ -97,6 +97,19 @@ public sealed class RoomPlayerAvatar
         GuildName = guildName;
     }
 
+    public RoomGuildStandingType HomeroomStanding { get; private set; }
+
+    public void SetHomeroomStanding(RoomGuildStandingType standing)
+    {
+        if (HomeroomStanding == standing)
+            return;
+
+        HomeroomStanding = standing;
+
+        // It travels in the avatar's update, so a change has to reach the room.
+        MarkDirty();
+    }
+
     public IReadOnlySet<GuildId> GuildMemberships { get; private set; } = FrozenSet<GuildId>.Empty;
 
     public void SetGuildMemberships(IEnumerable<GuildId> guildIds) =>
@@ -160,6 +173,7 @@ public sealed class RoomPlayerAvatar
             IsModerator = IsModerator,
             BadgesRank = BadgesRank,
             Collectibles = Collectibles,
+            HomeroomStanding = HomeroomStanding,
         };
     }
 }

@@ -11,6 +11,7 @@ public enum WiredPlayerSourceType
     SelectorUsers = 6,
     SignalUsers = 7,
     AllRoomUsers = 8,
+    PetByName = 9,
 }
 
 public static class WiredPlayerSourceTypeExtensions
@@ -24,6 +25,7 @@ public static class WiredPlayerSourceTypeExtensions
             WiredPlayerSourceType.ClickedUser => WiredSourceType.ClickedUser,
             WiredPlayerSourceType.BotByName => WiredSourceType.BotByName,
             WiredPlayerSourceType.UserByName => WiredSourceType.UserByName,
+            WiredPlayerSourceType.PetByName => WiredSourceType.PetByName,
             WiredPlayerSourceType.SelectorUsers => WiredSourceType.SelectorUsers,
             WiredPlayerSourceType.SignalUsers => WiredSourceType.SignalUsers,
             WiredPlayerSourceType.AllRoomUsers => WiredSourceType.AllRoomUsers,
@@ -39,6 +41,7 @@ public static class WiredPlayerSourceTypeExtensions
             WiredSourceType.ClickedUser => WiredPlayerSourceType.ClickedUser,
             WiredSourceType.BotByName => WiredPlayerSourceType.BotByName,
             WiredSourceType.UserByName => WiredPlayerSourceType.UserByName,
+            WiredSourceType.PetByName => WiredPlayerSourceType.PetByName,
             WiredSourceType.SelectorUsers => WiredPlayerSourceType.SelectorUsers,
             WiredSourceType.SignalUsers => WiredPlayerSourceType.SignalUsers,
             WiredSourceType.AllRoomUsers => WiredPlayerSourceType.AllRoomUsers,

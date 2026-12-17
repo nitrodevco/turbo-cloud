@@ -151,7 +151,7 @@ public sealed partial class RoomGrain
         if (!await CanReadWiredAsync(ctx, ct))
             return null;
 
-        var snapshot = await WiredSystem.GetBoxSnapshotAsync(itemId, ct);
+        var snapshot = await WiredSystem.GetBoxSnapshotAsync(itemId, ctx.PlayerId, ct);
 
         // A Web API add-on's keys are seen by whoever may set them, and nobody else ("Nobody
         // else can see the contents of this box", wiredfurni.params.web_api.usage_info).

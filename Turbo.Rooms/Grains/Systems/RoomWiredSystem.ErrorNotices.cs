@@ -23,6 +23,10 @@ public sealed partial class RoomWiredSystem
             [WiredErrorKind.TransactionFailure] = "${room.error.wired.transaction_failure}",
             // Recorded as sent (official client capture 2026-10-20); Habbo has no text for it.
             [WiredErrorKind.VariableFxLimit] = "${room.error.wired.variable_fx_limit}",
+            [WiredErrorKind.GroupInvitationLimit] = "${room.error.wired.group_invitation_limit}",
+            [WiredErrorKind.CameraNotControlled] = "${room.error.wired.camera_not_controlled}",
+            [WiredErrorKind.CinematicSpeechLimit] = "${room.error.wired.cinematic_speech_limit}",
+            [WiredErrorKind.TraxPackNotInRoom] = "${room.error.wired.trax_pack_not_in_room}",
         }.ToImmutableDictionary();
 
     private readonly long[] _errorNoticeLastMs = new long[WiredErrors.All.Length];

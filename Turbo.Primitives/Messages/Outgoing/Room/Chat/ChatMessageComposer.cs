@@ -43,6 +43,14 @@ public record ChatMessageComposer : IComposer
     /// </summary>
     [Id(9)]
     public ChatBubbleLocation? Location { get; init; }
+
+    /// <summary>
+    /// The colour of the mark on a line only some can hear, 0 to 8: a "Set Speech Visibility"
+    /// box's (habbo-js 140 <c>ChatMessageParser</c> reads it after the tile). Null for a line
+    /// everyone hears.
+    /// </summary>
+    [Id(10)]
+    public int? SpeechVisibilityColor { get; init; }
 }
 
 /// <summary>A tile a chat bubble is drawn at.</summary>

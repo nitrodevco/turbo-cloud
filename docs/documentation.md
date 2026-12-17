@@ -99,6 +99,7 @@
     - [Wired Add-ons](wired-addons.md)
     - [Wired Selectors](wired-selectors.md)
     - [Wired Variables](wired-variables.md)
+    - [Wired of Client Build 140](wired-build-140.md)
     - [Wired Furni](wired-furni.md)
     - [Wired Stacks at Runtime](wired-stacks.md)
     - [Client Conventions](https://github.com/nitrodevco/nitro-next/blob/main/docs/client-conventions.md)

@@ -94,6 +94,9 @@ the furni the stack moved (901). The last column is how many variable ids the bo
 | 1205 | `wf_xtra_varfx_number` | Variable FX: Number Display | `WiredAddonVariableFxNumberDisplay` | none | none | no | 23 ints, below | 3 |
 | 2003 | `wf_xtra_link_speaker` | WIRED Link Speaker | `WiredAddonLinkSpeaker` | none | none | no | `[1, 1]` | 0 |
 
+Context Menu Item (2004) came later and is in
+[Wired of Client Build 140](wired-build-140.md#context-menus).
+
 ## Each add-on's options
 
 ### The stack

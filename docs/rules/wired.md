@@ -84,7 +84,8 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   (`WiredOfficialEditorContractTests`, [Wired Triggers](../wired-triggers.md),
   [Wired Effects](../wired-effects.md), [Wired Conditions](../wired-conditions.md),
   [Wired Add-ons](../wired-addons.md), [Wired Selectors](../wired-selectors.md),
-  [Wired Variables](../wired-variables.md); the furni that are not boxes in
+  [Wired Variables](../wired-variables.md), and build 140's in
+  [Wired of Client Build 140](../wired-build-140.md); the furni that are not boxes in
   [Wired Furni](../wired-furni.md)). No option of our
   own, not even to keep what another emulator's box could do: an imported room gets what
   Habbo's box can hold, and the importer reports the rest as lost (`WiredSettings`). User
@@ -181,8 +182,7 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   what was worn. It lives on the avatar only, so nothing saves it and a leaver takes it along.
   Everything that asks what an avatar *wears* (a game team, a freeze, the costume hopper,
   `@effect`) keeps reading `EffectId`. The ids of `@wired_effect` and `@is_camera_controlled`
-  in `HabboVariableIds` are the next free ones, not recorded from Habbo; nothing controls a
-  camera yet, so nobody holds the second.
+  in `HabboVariableIds` are the next free ones, not recorded from Habbo.
 - **A permanent variable's store is written once per execution.** The store is one extra data
   section, serialized whole; `RoomWiredSystem.StorageChanged` holds the write until the
   execution that changed it ends, and makes it at once outside one. A box that writes its

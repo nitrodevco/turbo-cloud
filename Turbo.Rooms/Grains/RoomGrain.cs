@@ -26,6 +26,7 @@ using Turbo.Primitives.Action;
 using Turbo.Primitives.Catalog;
 using Turbo.Primitives.Commands;
 using Turbo.Primitives.Furniture.Providers;
+using Turbo.Primitives.Guilds;
 using Turbo.Primitives.Moderation;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Networking.Extensions;
@@ -103,6 +104,9 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
     internal readonly IFurnitureCustody _custody;
     internal readonly IAssetMovementRecorder _movements;
 
+    // Null in a host without the group module: the wired that invites and removes does nothing.
+    internal readonly IGroupInvitationWiredGateway? _groupInvitations;
+
     // The room's clock: NowMs (monotonic) and UtcNow both read it, so a test can move room time.
     internal readonly TimeProvider _time;
 
@@ -140,6 +144,8 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
     public readonly RoomWaterAreaSystem WaterAreaSystem;
     public readonly RoomWiredChestSystem WiredChestSystem;
     public readonly RoomWiredTransactionSystem WiredTransactionSystem;
+    public readonly RoomWiredUiSystem WiredUiSystem;
+    public readonly RoomWiredCinematicSystem CinematicSystem;
 
     internal IAsyncStream<RoomOutboundSnapshot> _roomOutbound = default!;
 
@@ -204,7 +210,8 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
         IAssetMovementRecorder movements,
         IExtensionPacketRegistry extensions,
         TimeProvider time,
-        ILogger<IRoomGrain> logger
+        ILogger<IRoomGrain> logger,
+        IGroupInvitationWiredGateway? groupInvitations = null
     )
     {
         _dbCtxFactory = dbCtxFactory;
@@ -242,6 +249,7 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
         _movements = movements;
         _extensions = extensions;
         _time = time;
+        _groupInvitations = groupInvitations;
 
         _state = new() { RoomId = this.GetRoomId() };
         PathingSystem = new(this);
@@ -276,6 +284,8 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
         WaterAreaSystem = new(this);
         WiredChestSystem = new(this);
         WiredTransactionSystem = new(this);
+        WiredUiSystem = new(this);
+        CinematicSystem = new(this);
 
         EventModule.Register(WaterAreaSystem);
         EventModule.Register(RollerSystem);
@@ -290,6 +300,8 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
         FurniModule.RegisterPlacementLimit(RollerSystem);
         EventModule.Register(ChatSystem);
         EventModule.Register(WiredChestSystem);
+        EventModule.Register(WiredUiSystem);
+        EventModule.Register(CinematicSystem);
     }
 
     public override async Task OnActivateAsync(CancellationToken ct)

@@ -301,6 +301,7 @@ public class TurboDbContext(DbContextOptions<TurboDbContext> options)
 
     public DbSet<GuildEntity> Guilds { get; init; }
     public DbSet<GuildMemberEntity> GuildMembers { get; init; }
+    public DbSet<GuildInvitationEntity> GuildInvitations { get; init; }
     public DbSet<GuildBadgePartEntity> GuildBadgeParts { get; init; }
     public DbSet<GuildColorEntity> GuildColors { get; init; }
 

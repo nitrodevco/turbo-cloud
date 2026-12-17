@@ -4089,6 +4089,46 @@ namespace Turbo.Database.Migrations
                     b.ToTable("guild_forum_threads");
                 });
 
+            modelBuilder.Entity("Turbo.Database.Entities.Guilds.GuildInvitationEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<DateTime>("CreatedAt"));
+
+                    b.Property<int>("GuildEntityId")
+                        .HasColumnType("int")
+                        .HasColumnName("guild_id");
+
+                    b.Property<int?>("InviterEntityId")
+                        .HasColumnType("int")
+                        .HasColumnName("inviter_id");
+
+                    b.Property<int>("PlayerEntityId")
+                        .HasColumnType("int")
+                        .HasColumnName("player_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InviterEntityId");
+
+                    b.HasIndex("PlayerEntityId");
+
+                    b.HasIndex("GuildEntityId", "PlayerEntityId")
+                        .IsUnique();
+
+                    b.ToTable("guild_invitations");
+                });
+
             modelBuilder.Entity("Turbo.Database.Entities.Guilds.GuildMemberEntity", b =>
                 {
                     b.Property<int>("Id")
@@ -7428,9 +7468,19 @@ namespace Turbo.Database.Migrations
                         .HasDefaultValue(100)
                         .HasColumnName("generic_volume");
 
+                    b.Property<int>("GroupInvitationMode")
+                        .HasColumnType("int")
+                        .HasDefaultValue(0)
+                        .HasColumnName("group_invitation_mode");
+
                     b.Property<int?>("HomeRoomId")
                         .HasColumnType("int")
                         .HasColumnName("home_room_id");
+
+                    b.Property<int>("KeyboardLayout")
+                        .HasColumnType("int")
+                        .HasDefaultValue(0)
+                        .HasColumnName("keyboard_layout");
 
                     b.Property<bool>("NavigatorLeftPaneHidden")
                         .HasColumnType("tinyint(1)")
@@ -7528,6 +7578,11 @@ namespace Turbo.Database.Migrations
                         .HasColumnType("int")
                         .HasDefaultValue(1)
                         .HasColumnName("wired_variable_syntax_mode");
+
+                    b.Property<int>("WiredVolume")
+                        .HasColumnType("int")
+                        .HasDefaultValue(100)
+                        .HasColumnName("wired_volume");
 
                     b.Property<bool>("WiredWhisperDisabled")
                         .HasColumnType("tinyint(1)")
@@ -10749,6 +10804,32 @@ namespace Turbo.Database.Migrations
                         .IsRequired();
 
                     b.Navigation("Thread");
+                });
+
+            modelBuilder.Entity("Turbo.Database.Entities.Guilds.GuildInvitationEntity", b =>
+                {
+                    b.HasOne("Turbo.Database.Entities.Guilds.GuildEntity", "GuildEntity")
+                        .WithMany()
+                        .HasForeignKey("GuildEntityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Turbo.Database.Entities.Players.PlayerEntity", "InviterEntity")
+                        .WithMany()
+                        .HasForeignKey("InviterEntityId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Turbo.Database.Entities.Players.PlayerEntity", "PlayerEntity")
+                        .WithMany()
+                        .HasForeignKey("PlayerEntityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("GuildEntity");
+
+                    b.Navigation("InviterEntity");
+
+                    b.Navigation("PlayerEntity");
                 });
 
             modelBuilder.Entity("Turbo.Database.Entities.Guilds.GuildMemberEntity", b =>

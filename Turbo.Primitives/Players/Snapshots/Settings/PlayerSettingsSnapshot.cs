@@ -1,4 +1,5 @@
 using Orleans;
+using Turbo.Primitives.Guilds.Enums;
 using Turbo.Primitives.Navigator.Enums;
 using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Rooms;
@@ -113,4 +114,15 @@ public sealed record PlayerSettingsSnapshot
     /// <summary>Whether the player's friends may not follow them from room to room.</summary>
     [Id(33)]
     public bool FollowingDisabled { get; init; }
+
+    /// <summary>How loud the sounds wired plays are.</summary>
+    [Id(34)]
+    public required int WiredVolume { get; init; }
+
+    [Id(35)]
+    public required KeyboardLayoutType KeyboardLayout { get; init; }
+
+    /// <summary>Who may invite the player to a group.</summary>
+    [Id(36)]
+    public required GuildInvitationModeType GroupInvitationMode { get; init; }
 }

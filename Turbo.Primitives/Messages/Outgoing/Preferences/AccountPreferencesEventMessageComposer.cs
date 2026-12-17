@@ -67,4 +67,12 @@ public sealed record AccountPreferencesEventMessageComposer : IComposer
 
     [Id(19)]
     public required int OnlineIndicatorPreference { get; init; }
+
+    /// <summary>The keyboard the player types on; with the next one, read since client build 140.</summary>
+    [Id(20)]
+    public required KeyboardLayoutType KeyboardLayout { get; init; }
+
+    /// <summary>How loud the sounds wired plays are, 0 to 100.</summary>
+    [Id(21)]
+    public required int WiredVolume { get; init; }
 }

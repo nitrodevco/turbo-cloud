@@ -279,6 +279,11 @@ public static class GrainFactoryExtensions
         PlayerId playerId
     ) => factory.GetGrain<IPlayerGuildGrain>(playerId.Value);
 
+    public static IPlayerGuildInvitationGrain GetPlayerGuildInvitationGrain(
+        this IGrainFactory factory,
+        PlayerId playerId
+    ) => factory.GetGrain<IPlayerGuildInvitationGrain>(playerId.Value);
+
     public static IPlayerUnseenItemsGrain GetPlayerUnseenItemsGrain(
         this IGrainFactory factory,
         PlayerId playerId

@@ -52,30 +52,6 @@ public class JoinHabboGroupMessageHandler(IGrainFactory grainFactory)
             return;
         }
 
-        // Habbo answers a join with the joiner's groups and the group's details, then wears the
-        // group if they wore none and says their profile changed (official client capture
-        // 2026-10-13 20:55 and 21:07, both joins: WiredPermissions, RaidProtectionCapability,
-        // GuildMemberships, HabboGroupDetails with favourite still false, HabboGroupBadges,
-        // FavoriteMembershipUpdate, ExtendedProfileChanged). The rights come from the homeroom,
-        // the badge from the room they stand in. The details redraw the join button the window
-        // disabled when it was clicked (GroupDetailsCtrl.as:175).
-        var playerGuilds = _grainFactory.GetPlayerGuildGrain(ctx.PlayerId);
-        var guilds = await playerGuilds.GetMembershipsAsync(ct).ConfigureAwait(false);
-
-        await ctx.SendComposerAsync(new GuildMembershipsMessageComposer { Guilds = guilds }, ct)
-            .ConfigureAwait(false);
-        await ctx.SendHabboGroupDetailsAsync(_grainFactory, message.GuildId, false, ct)
-            .ConfigureAwait(false);
-        await playerGuilds.WearIfNoneAsync(message.GuildId, ct).ConfigureAwait(false);
-
-        // Through the player's presence, not the session: it follows the room's badge messages,
-        // which the wear only told the room to send (IPlayerPresenceGrain.HoldForRoomAsync).
-        await _grainFactory
-            .SendComposerToPlayerAsync(
-                ctx.PlayerId,
-                new ExtendedProfileChangedMessageComposer { UserId = ctx.PlayerId.Value },
-                ct
-            )
-            .ConfigureAwait(false);
+        await ctx.SendJoinedGroupAsync(_grainFactory, message.GuildId, ct).ConfigureAwait(false);
     }
 }

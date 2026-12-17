@@ -229,47 +229,82 @@ public sealed class RoomSecurityModule(
     /// room_rights rows are ignored, and giving or taking them is refused for a group room
     /// elsewhere in this file. Admins and the owner manage; a plain member gets whatever the
     /// group's decoration setting gives, which the room already holds on the group summary.
-    /// <para>
-    /// The rank is asked of the group once per player and kept, because every build, pick-up
-    /// and wired check asks it. The group tells the room whenever the answer can change
-    /// (<see cref="ForgetGroupLevel"/> from a member's rank, <see cref="ForgetGroupLevels"/>
-    /// from the group's own settings, which also re-reads the summary), and the room forgets a
-    /// player when they leave.
-    /// </para>
     /// </summary>
     private async Task<RoomControllerType> GetGroupLevelAsync(
         GuildSummarySnapshot guild,
         PlayerId playerId
     )
     {
-        var levels = State.GroupLevelByPlayerId;
-
-        if (levels.TryGetValue(playerId, out var known))
-            return known;
-
-        var rank = await _roomGrain
-            ._grainFactory.GetGuildGrain(guild.GuildId)
-            .GetMemberRankAsync(playerId, CancellationToken.None);
-
-        var level = rank switch
+        return await GetGroupRankAsync(guild, playerId, CancellationToken.None) switch
         {
             GuildMemberRank.Owner or GuildMemberRank.Admin => RoomControllerType.GroupAdmin,
             GuildMemberRank.Member when guild.RightsLevel == GuildRightsLevel.Members =>
                 RoomControllerType.GroupRights,
             _ => RoomControllerType.None,
         };
+    }
 
-        levels[playerId] = level;
+    /// <summary>
+    /// A player's rank in the group whose homeroom this is, asked of the group once per player
+    /// and kept, because every build, pick-up and wired check asks it. The group tells the room
+    /// whenever the answer can change (<see cref="ForgetGroupRank"/> for one member,
+    /// <see cref="ForgetGroupRanks"/> for the group itself, which also re-reads the summary), and
+    /// the room forgets a player when they leave.
+    /// </summary>
+    private async Task<GuildMemberRank?> GetGroupRankAsync(
+        GuildSummarySnapshot guild,
+        PlayerId playerId,
+        CancellationToken ct
+    )
+    {
+        var ranks = State.GroupRankByPlayerId;
 
-        return level;
+        if (ranks.TryGetValue(playerId, out var known))
+            return known;
+
+        var rank = await _roomGrain
+            ._grainFactory.GetGuildGrain(guild.GuildId)
+            .GetMemberRankAsync(playerId, ct);
+
+        ranks[playerId] = rank;
+
+        return rank;
     }
 
     /// <summary>One player's standing in the group changed, or they left the room.</summary>
-    internal void ForgetGroupLevel(PlayerId playerId) =>
-        State.GroupLevelByPlayerId.Remove(playerId);
+    internal void ForgetGroupRank(PlayerId playerId) => State.GroupRankByPlayerId.Remove(playerId);
 
     /// <summary>The group changed, or the room stopped or started being its homeroom.</summary>
-    internal void ForgetGroupLevels() => State.GroupLevelByPlayerId.Clear();
+    internal void ForgetGroupRanks() => State.GroupRankByPlayerId.Clear();
+
+    /// <summary>
+    /// What a player is to the group whose homeroom this is, as their avatar says it. Asked apart
+    /// from the controller level, which a room owner or staff have without the group.
+    /// </summary>
+    internal async Task<RoomGuildStandingType> GetHomeroomStandingAsync(
+        PlayerId playerId,
+        CancellationToken ct
+    )
+    {
+        if (await _roomGrain.GetGuildAsync(ct) is not { } guild)
+            return RoomGuildStandingType.None;
+
+        return RoomGuildStandings.FromRank(await GetGroupRankAsync(guild, playerId, ct));
+    }
+
+    /// <summary>
+    /// The group or a member's rank in it changed: the player's rights here and what their avatar
+    /// says they are to the group are worked out again. Nothing for a player who is not here.
+    /// </summary>
+    internal async Task RefreshGroupMemberAsync(PlayerId playerId, CancellationToken ct)
+    {
+        await RefreshControllerLevelForPlayerAsync(playerId, ct);
+
+        var standing = await GetHomeroomStandingAsync(playerId, ct);
+
+        if (AvatarModule.TryGetPlayer(playerId, out var player))
+            player.SetHomeroomStanding(standing);
+    }
 
     public async Task RefreshControllerLevelForPlayerAsync(PlayerId playerId, CancellationToken ct)
     {

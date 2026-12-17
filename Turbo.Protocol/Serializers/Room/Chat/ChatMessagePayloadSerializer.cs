@@ -11,6 +11,9 @@ internal static class ChatMessagePayloadSerializer
     /// <summary>What the client's parser holds as the bubble width when none was sent.</summary>
     private const int NO_BUBBLE_WIDTH = -1;
 
+    /// <summary>What build 140 reads as "no tile", and as "no mark", when a later field follows.</summary>
+    private const int NONE = -1;
+
     public static void Serialize(IServerPacket packet, ChatMessageComposer message)
     {
         packet
@@ -33,11 +36,14 @@ internal static class ChatMessagePayloadSerializer
         // WIN63-202610121624 reads a third, hideUsername, the same way, so hiding the name
         // fills both slots before it.
         // WIN63-202610201032 reads a fourth, the bubble's tile (two ints), after all three.
+        // Build 140 reads a fifth, the colour of a speech visibility mark; a line without a tile
+        // fills the tile's place with -1, -1 then.
         if (
             message.ReceiverRoomIndex is null
             && message.ChatBubbleWidthOverride is null
             && !message.HideUsername
             && message.Location is null
+            && message.SpeechVisibilityColor is null
         )
             return;
 
@@ -48,12 +54,21 @@ internal static class ChatMessagePayloadSerializer
             .WriteInteger(message.ReceiverRoomIndex ?? NO_RECEIVER)
             .WriteInteger(message.ChatBubbleWidthOverride ?? NO_BUBBLE_WIDTH);
 
-        if (!message.HideUsername && message.Location is null)
+        if (
+            !message.HideUsername
+            && message.Location is null
+            && message.SpeechVisibilityColor is null
+        )
             return;
 
         packet.WriteBoolean(message.HideUsername);
 
         if (message.Location is { } location)
             packet.WriteInteger(location.X).WriteInteger(location.Y);
+        else if (message.SpeechVisibilityColor is not null)
+            packet.WriteInteger(NONE).WriteInteger(NONE);
+
+        if (message.SpeechVisibilityColor is { } color)
+            packet.WriteInteger(color);
     }
 }

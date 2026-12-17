@@ -124,4 +124,35 @@ public class GuildConfig
     /// (groupforum.view.forums_description.0 / .1).
     /// </summary>
     public int ForumActivityDays { get; init; } = 7;
+
+    /// <summary>
+    /// Group invitations one player may send in <see cref="InvitationSendWindowMs"/>, over all
+    /// their groups; past it they are told too many were sent. The client has no figure of its own.
+    /// </summary>
+    public int InvitationsMaxPerWindow { get; init; } = 50;
+
+    public int InvitationSendWindowMs { get; init; } = 600000;
+
+    /// <summary>
+    /// Open invitations one player may have; further ones are refused as too many sent. A player
+    /// who answers none would otherwise collect them without end.
+    /// </summary>
+    public int OpenInvitationsMax { get; init; } = 100;
+
+    /// <summary>
+    /// Invitations wired may send one player in a minute: 10, as the client explains the refusal
+    /// (<c>wiredmenu.error_info.9</c>).
+    /// </summary>
+    public int WiredInvitationsMaxPerMinute { get; init; } = 10;
+
+    /// <summary>
+    /// Most rows of a page of the groups window. The client asks for 100 and takes no other size.
+    /// </summary>
+    public int OverviewPageSizeMax { get; init; } = 100;
+
+    /// <summary>Most groups the groups window's Trending and New lists hold.</summary>
+    public int DiscoverListMax { get; init; } = 100;
+
+    /// <summary>How far back a join counts towards a trending group.</summary>
+    public int TrendingDays { get; init; } = 7;
 }

@@ -1519,6 +1519,10 @@ internal sealed class PacketTables(PacketIdMap ids)
                 new SetOnlineIndicatorPreferenceMessageParser()
             },
             {
+                ids.Incoming(MessageEvent.SetKeyboardLayoutMessageEvent),
+                new SetKeyboardLayoutMessageParser()
+            },
+            {
                 ids.Incoming(MessageEvent.SetSoundSettingsMessageEvent),
                 new SetSoundSettingsMessageParser()
             },
@@ -2109,6 +2113,27 @@ internal sealed class PacketTables(PacketIdMap ids)
                 new WiredGenerateWebApiKeyMessageParser()
             },
             {
+                ids.Incoming(MessageEvent.GetWiredUiEditorMessageEvent),
+                new GetWiredUiEditorMessageParser()
+            },
+            { ids.Incoming(MessageEvent.SaveWiredUiMessageEvent), new SaveWiredUiMessageParser() },
+            {
+                ids.Incoming(MessageEvent.WiredUiInputMessageEvent),
+                new WiredUiInputMessageParser()
+            },
+            {
+                ids.Incoming(MessageEvent.SkipWiredCinematicMessageEvent),
+                new SkipWiredCinematicMessageParser()
+            },
+            {
+                ids.Incoming(MessageEvent.WiredCinematicSpeechDoneMessageEvent),
+                new WiredCinematicSpeechDoneMessageParser()
+            },
+            {
+                ids.Incoming(MessageEvent.WiredContextMenuSelectMessageEvent),
+                new WiredContextMenuSelectMessageParser()
+            },
+            {
                 ids.Incoming(MessageEvent.SetFurnitureLabelDataMessageEvent),
                 new SetFurnitureLabelDataMessageParser()
             },
@@ -2386,6 +2411,38 @@ internal sealed class PacketTables(PacketIdMap ids)
             {
                 ids.Incoming(MessageEvent.JoinHabboGroupMessageEvent),
                 new JoinHabboGroupMessageParser()
+            },
+            {
+                ids.Incoming(MessageEvent.GetGroupsOverviewMessageEvent),
+                new GetGroupsOverviewMessageParser()
+            },
+            {
+                ids.Incoming(MessageEvent.RespondGroupInvitationMessageEvent),
+                new RespondGroupInvitationMessageParser()
+            },
+            {
+                ids.Incoming(MessageEvent.CancelGroupInvitationMessageEvent),
+                new CancelGroupInvitationMessageParser()
+            },
+            {
+                ids.Incoming(MessageEvent.RejectAllGroupInvitationsMessageEvent),
+                new RejectAllGroupInvitationsMessageParser()
+            },
+            {
+                ids.Incoming(MessageEvent.GetGroupInvitationModeMessageEvent),
+                new GetGroupInvitationModeMessageParser()
+            },
+            {
+                ids.Incoming(MessageEvent.SetGroupInvitationModeMessageEvent),
+                new SetGroupInvitationModeMessageParser()
+            },
+            {
+                ids.Incoming(MessageEvent.InviteFriendToGroupMessageEvent),
+                new InviteFriendToGroupMessageParser()
+            },
+            {
+                ids.Incoming(MessageEvent.InviteRoomUserToGroupMessageEvent),
+                new InviteRoomUserToGroupMessageParser()
             },
             { ids.Incoming(MessageEvent.KickMemberMessageEvent), new KickMemberMessageParser() },
             {
@@ -4590,6 +4647,60 @@ internal sealed class PacketTables(PacketIdMap ids)
                 )
             },
             {
+                typeof(WiredUiEditorOpenMessageComposer),
+                new WiredUiEditorOpenMessageComposerSerializer(
+                    ids.Outgoing(MessageComposer.WiredUiEditorOpenMessageComposer)
+                )
+            },
+            {
+                typeof(WiredUiEditorMessageComposer),
+                new WiredUiEditorMessageComposerSerializer(
+                    ids.Outgoing(MessageComposer.WiredUiEditorMessageComposer)
+                )
+            },
+            {
+                typeof(WiredUiSaveResultMessageComposer),
+                new WiredUiSaveResultMessageComposerSerializer(
+                    ids.Outgoing(MessageComposer.WiredUiSaveResultMessageComposer)
+                )
+            },
+            {
+                typeof(WiredUiShowMessageComposer),
+                new WiredUiShowMessageComposerSerializer(
+                    ids.Outgoing(MessageComposer.WiredUiShowMessageComposer)
+                )
+            },
+            {
+                typeof(WiredUiHideMessageComposer),
+                new WiredUiHideMessageComposerSerializer(
+                    ids.Outgoing(MessageComposer.WiredUiHideMessageComposer)
+                )
+            },
+            {
+                typeof(WiredUiInputResultMessageComposer),
+                new WiredUiInputResultMessageComposerSerializer(
+                    ids.Outgoing(MessageComposer.WiredUiInputResultMessageComposer)
+                )
+            },
+            {
+                typeof(WiredCinematicMessageComposer),
+                new WiredCinematicMessageComposerSerializer(
+                    ids.Outgoing(MessageComposer.WiredCinematicMessageComposer)
+                )
+            },
+            {
+                typeof(WiredPlaySampleMessageComposer),
+                new WiredPlaySampleMessageComposerSerializer(
+                    ids.Outgoing(MessageComposer.WiredPlaySampleMessageComposer)
+                )
+            },
+            {
+                typeof(WiredFurniContextMenuMessageComposer),
+                new WiredFurniContextMenuMessageComposerSerializer(
+                    ids.Outgoing(MessageComposer.WiredFurniContextMenuMessageComposer)
+                )
+            },
+            {
                 typeof(FurnitureLabelsAndRegionsMessageComposer),
                 new FurnitureLabelsAndRegionsMessageComposerSerializer(
                     ids.Outgoing(MessageComposer.FurnitureLabelsAndRegionsMessageComposer)
@@ -6248,6 +6359,42 @@ internal sealed class PacketTables(PacketIdMap ids)
                 typeof(GuildEditorDataMessageComposer),
                 new GuildEditorDataMessageComposerSerializer(
                     ids.Outgoing(MessageComposer.GuildEditorDataMessageComposer)
+                )
+            },
+            {
+                typeof(GroupsOverviewMessageComposer),
+                new GroupsOverviewMessageComposerSerializer(
+                    ids.Outgoing(MessageComposer.GroupsOverviewMessageComposer)
+                )
+            },
+            {
+                typeof(GroupInvitationActionResultMessageComposer),
+                new GroupInvitationActionResultMessageComposerSerializer(
+                    ids.Outgoing(MessageComposer.GroupInvitationActionResultMessageComposer)
+                )
+            },
+            {
+                typeof(GroupInvitationUpdateMessageComposer),
+                new GroupInvitationUpdateMessageComposerSerializer(
+                    ids.Outgoing(MessageComposer.GroupInvitationUpdateMessageComposer)
+                )
+            },
+            {
+                typeof(GroupInvitationCountMessageComposer),
+                new GroupInvitationCountMessageComposerSerializer(
+                    ids.Outgoing(MessageComposer.GroupInvitationCountMessageComposer)
+                )
+            },
+            {
+                typeof(GroupInvitationModeMessageComposer),
+                new GroupInvitationModeMessageComposerSerializer(
+                    ids.Outgoing(MessageComposer.GroupInvitationModeMessageComposer)
+                )
+            },
+            {
+                typeof(GroupInviteResultMessageComposer),
+                new GroupInviteResultMessageComposerSerializer(
+                    ids.Outgoing(MessageComposer.GroupInviteResultMessageComposer)
                 )
             },
             {

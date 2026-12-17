@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using Microsoft.EntityFrameworkCore;
+using Turbo.Primitives.Guilds.Enums;
 using Turbo.Primitives.Navigator.Enums;
 using Turbo.Primitives.Players.Enums;
 
@@ -30,6 +31,9 @@ public class PlayerSettingsEntity : TurboEntity
     public const int DEFAULT_NAVIGATOR_WINDOW_WIDTH = 425;
     public const int DEFAULT_NAVIGATOR_WINDOW_HEIGHT = 400;
     public const NavigatorViewModeType DEFAULT_NAVIGATOR_RESULTS_MODE = NavigatorViewModeType.Tiles;
+    public const KeyboardLayoutType DEFAULT_KEYBOARD_LAYOUT = KeyboardLayoutType.Qwerty;
+    public const GuildInvitationModeType DEFAULT_GROUP_INVITATION_MODE =
+        GuildInvitationModeType.Friends;
 
     [Column("player_id")]
     public required int PlayerEntityId { get; set; }
@@ -45,6 +49,11 @@ public class PlayerSettingsEntity : TurboEntity
     [Column("trax_volume")]
     [DefaultValue(DEFAULT_VOLUME)]
     public int TraxVolume { get; set; } = DEFAULT_VOLUME;
+
+    /// <summary>How loud the sounds wired plays are.</summary>
+    [Column("wired_volume")]
+    [DefaultValue(DEFAULT_VOLUME)]
+    public int WiredVolume { get; set; } = DEFAULT_VOLUME;
 
     [Column("room_invites_ignored")]
     [DefaultValue(false)]
@@ -115,6 +124,18 @@ public class PlayerSettingsEntity : TurboEntity
     [Column("online_indicator_preference")]
     [DefaultValue(DEFAULT_ONLINE_INDICATOR_PREFERENCE)]
     public int OnlineIndicatorPreference { get; set; } = DEFAULT_ONLINE_INDICATOR_PREFERENCE;
+
+    [Column("keyboard_layout")]
+    [DefaultValue(DEFAULT_KEYBOARD_LAYOUT)]
+    [DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public KeyboardLayoutType KeyboardLayout { get; set; } = DEFAULT_KEYBOARD_LAYOUT;
+
+    /// <summary>Who may invite the player to a group (the groups window's settings).</summary>
+    [Column("group_invitation_mode")]
+    [DefaultValue(DEFAULT_GROUP_INVITATION_MODE)]
+    [DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public GuildInvitationModeType GroupInvitationMode { get; set; } =
+        DEFAULT_GROUP_INVITATION_MODE;
 
     [Column("wired_menu_button")]
     [DefaultValue(false)]

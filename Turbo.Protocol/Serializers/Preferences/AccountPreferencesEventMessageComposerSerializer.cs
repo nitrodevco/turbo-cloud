@@ -31,6 +31,8 @@ internal class AccountPreferencesEventMessageComposerSerializer(int header)
             .WriteInteger((int)message.ChatMode)
             .WriteInteger((int)message.ChatBubbleWidth)
             .WriteInteger((int)message.ChatScrollSpeed)
-            .WriteInteger(message.OnlineIndicatorPreference);
+            .WriteInteger(message.OnlineIndicatorPreference)
+            .WriteInteger((int)message.KeyboardLayout)
+            .WriteInteger(message.WiredVolume);
     }
 }

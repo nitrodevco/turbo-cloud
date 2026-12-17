@@ -11,4 +11,9 @@ public enum WiredContextType
     SharedGlobalPlaceholders = 6,
     TextPlaceholders = 7,
     VariableLeaderboard = 8,
+    Groups = 9,
+    UiInputs = 10,
+    ContextMenuItems = 11,
+    SpeechVisibility = 12,
+    Effects = 13,
 }

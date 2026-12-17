@@ -2,8 +2,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Events;
 using Turbo.Primitives.Rooms.Wired;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 using Turbo.Rooms.Wired;
 
@@ -48,10 +50,54 @@ public sealed partial class RoomWiredSystem
         IWiredTrigger trigger,
         RoomEvent evt,
         CancellationToken ct
+    ) => (await AskAsync(trigger, evt, ct)).Passes;
+
+    /// <summary>
+    /// Who may see a line, when the stack of a Says Keyword it fires holds "Set Speech
+    /// Visibility"; null when nothing narrows it. Asked like <see cref="WouldPassAsync"/>, before
+    /// the line goes out. Several of them: whoever one of them lets see it, with the first one's
+    /// colour (inference).
+    /// </summary>
+    internal async Task<WiredSpeechVisibility?> GetSpeechVisibilityAsync(
+        RoomEvent evt,
+        CancellationToken ct
+    )
+    {
+        HashSet<PlayerId>? audience = null;
+        var color = 0;
+
+        foreach (
+            var stack in _stacksById
+                .Values.Where(x => x.Actions.Any(y => y is WiredActionSetSpeechVisibility))
+                .ToList()
+        )
+        foreach (var trigger in stack.Triggers.OfType<WiredTriggerHabboSaysKeyword>().ToList())
+        {
+            if (await AskAsync(trigger, evt, ct) is not (true, { } ctx))
+                continue;
+
+            foreach (var action in stack.Actions.OfType<WiredActionSetSpeechVisibility>().ToList())
+            {
+                if (audience is null)
+                    color = action.Color;
+
+                audience ??= [];
+                audience.UnionWith(action.GetAudience(ctx).Select(x => x.PlayerId));
+            }
+        }
+
+        return audience is null ? null : new WiredSpeechVisibility(audience, color);
+    }
+
+    /// <summary>The answer, and the throwaway context it was found with when there is a stack.</summary>
+    private async Task<(bool Passes, WiredProcessingContext? Context)> AskAsync(
+        IWiredTrigger trigger,
+        RoomEvent evt,
+        CancellationToken ct
     )
     {
         if (_disabledBy.Count > 0 || IsKilled(NowMs()))
-            return false;
+            return (false, null);
 
         foreach (var stack in _stacksById.Values)
         {
@@ -59,7 +105,7 @@ public sealed partial class RoomWiredSystem
                 continue;
 
             if (!await trigger.MatchesEventAsync(evt, ct))
-                return false;
+                return (false, null);
 
             var ctx = await CreateFiringContextAsync(trigger, evt, stack, dryRun: true, ct);
             var outer = _contextValues;
@@ -75,7 +121,7 @@ public sealed partial class RoomWiredSystem
 
             try
             {
-                return await DecideAsync(ctx, calledByStack: false, ct) == true;
+                return (await DecideAsync(ctx, calledByStack: false, ct) == true, ctx);
             }
             finally
             {
@@ -84,6 +130,6 @@ public sealed partial class RoomWiredSystem
             }
         }
 
-        return await trigger.MatchesEventAsync(evt, ct);
+        return (await trigger.MatchesEventAsync(evt, ct), null);
     }
 }

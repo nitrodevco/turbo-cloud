@@ -24,6 +24,7 @@ using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Snapshots.Chat;
 using Turbo.Primitives.Texts;
+using Turbo.Rooms.Wired;
 
 namespace Turbo.Rooms.Grains.Systems;
 
@@ -164,6 +165,12 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
         // A box whose conditions fail does not hide it (official client video, nitro-tester
         // 2026-10-22: shown to the room beside the furni, whispered back to the speaker on it).
         var hidden = chatType != RoomChatType.Whisper && await IsHiddenByWiredAsync(evt, ct);
+        // Who a "Set Speech Visibility" of such a stack lets see the line; "this effect does not
+        // work for whispers" (wiredfurni.params.speech_visibility.usage_info).
+        var visibility =
+            chatType == RoomChatType.Whisper
+                ? null
+                : await WiredSystem.GetSpeechVisibilityAsync(evt, ct);
 
         // The room hears the line, and runs the stacks it fires, before the line goes out: a
         // Says stack's whisper and the bot lines it makes reach the room before the speaker's
@@ -172,20 +179,12 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
         await _roomGrain.PublishRoomEventAsync(evt, ct);
         await _roomGrain.RunRaisedWiredInCallAsync(ct);
 
-        if (hidden)
+        if (visibility is not null)
+            await SendToAudienceAsync(evt, speaker, visibility, hidden, ct);
+        else if (hidden)
             await GrainFactory.SendComposerToPlayerAsync(
                 speaker.PlayerId,
-                CreateComposer(
-                    RoomChatType.Whisper,
-                    speaker.ObjectId,
-                    evt.Text,
-                    evt.Gesture,
-                    evt.StyleId,
-                    evt.TrackingId,
-                    receiverRoomIndex: speaker.ObjectId,
-                    bubbleWidth: null,
-                    hideUsername: false
-                ),
+                CreateHiddenComposer(evt, evt.Text),
                 ct
             );
         else
@@ -411,6 +410,42 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
         return false;
     }
 
+    /// <summary>
+    /// A line only some may see: them and whoever said it (inference: they typed it), each with
+    /// their own word filter. With "Hide message" on the trigger as well "the speech keeps its
+    /// whisper appearance".
+    /// </summary>
+    private async Task SendToAudienceAsync(
+        PlayerChatEvent evt,
+        IRoomPlayer speaker,
+        WiredSpeechVisibility visibility,
+        bool hidden,
+        CancellationToken ct
+    )
+    {
+        var listeners = AvatarModule
+            .Players.Where(x =>
+                x.PlayerId == speaker.PlayerId || visibility.Audience.Contains(x.PlayerId)
+            )
+            .ToList();
+        var masked = MaskForListeners(evt, speaker, listeners);
+
+        await GrainFactory.SendComposerToPlayersAsync(
+            [.. listeners.Select(x => x.PlayerId).Except(masked.Select(x => x.PlayerId))],
+            Compose(evt.Text),
+            ct
+        );
+
+        foreach (var (playerId, text) in masked)
+            await GrainFactory.SendComposerToPlayerAsync(playerId, Compose(text), ct);
+
+        ChatMessageComposer Compose(string text) =>
+            (hidden ? CreateHiddenComposer(evt, text) : CreateComposer(evt, text)) with
+            {
+                SpeechVisibilityColor = visibility.Color,
+            };
+    }
+
     private async Task BroadcastAsync(
         PlayerChatEvent evt,
         IRoomPlayer speaker,
@@ -495,6 +530,20 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
 
         return masked;
     }
+
+    /// <summary>A line wired hides: a whisper over its speaker's own avatar.</summary>
+    private static ChatMessageComposer CreateHiddenComposer(PlayerChatEvent evt, string text) =>
+        CreateComposer(
+            RoomChatType.Whisper,
+            evt.ObjectId,
+            text,
+            evt.Gesture,
+            evt.StyleId,
+            evt.TrackingId,
+            receiverRoomIndex: evt.ObjectId,
+            bubbleWidth: null,
+            hideUsername: false
+        );
 
     private static ChatMessageComposer CreateComposer(PlayerChatEvent evt, string text) =>
         CreateComposer(

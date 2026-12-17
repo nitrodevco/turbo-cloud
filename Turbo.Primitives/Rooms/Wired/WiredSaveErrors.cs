@@ -207,4 +207,56 @@ public static class WiredSaveErrors
     /// <summary>A Darken strength the hotel does not offer (no text on Habbo: the key shows).</summary>
     public const string SET_FURNI_HIGHLIGHT_INVALID_STRENGTH =
         "wiredfurni.error.set_furni_highlight.invalid_strength";
+
+    /// <summary>"Select UI furniture"</summary>
+    public const string REQUIRE_UI_FURNITURE = "wiredfurni.error.require_ui_furniture";
+
+    /// <summary>"Choose between 1 and 10 valid UI inputs"</summary>
+    public const string UI_INPUTS_INVALID = "wiredfurni.error.ui.inputs_invalid";
+
+    /// <summary>A Context Menu Item saved with the button id another one in the room has.</summary>
+    public const string CONTEXT_MENU_DUPLICATE_ID = "wiredfurni.error.context_menu.duplicate_id";
+
+    /// <summary>A button id that is empty, too long or has other characters than its editor takes.</summary>
+    public const string CONTEXT_MENU_INVALID_ID = "wiredfurni.error.context_menu.invalid_id";
+
+    /// <summary>A "User clicks context menu" saved for a button the room does not have.</summary>
+    public const string CONTEXT_MENU_INVALID_ITEM = "wiredfurni.error.context_menu.invalid_item";
+
+    /// <summary>A variable condition of a Context Menu Item that cannot be asked.</summary>
+    public const string CONTEXT_MENU_INVALID_PREDICATE =
+        "wiredfurni.error.context_menu.invalid_predicate";
+
+    /// <summary>A Context Menu Item for nobody and nothing.</summary>
+    public const string CONTEXT_MENU_INVALID_RESTRICTIONS =
+        "wiredfurni.error.context_menu.invalid_restrictions";
+
+    /// <summary>A Context Menu Item without a text, or with one that is too long.</summary>
+    public const string CONTEXT_MENU_INVALID_TEXT = "wiredfurni.error.context_menu.invalid_text";
+
+    /// <summary>"Select an active group that you own"</summary>
+    public const string GROUP_NOT_OWNED = "wiredfurni.error.group_not_owned";
+
+    /// <summary>"Select a valid speech indicator colour."</summary>
+    public const string SPEECH_VISIBILITY_INVALID_COLOR =
+        "wiredfurni.error.speech_visibility.invalid_color";
+
+    /// <summary>"Select a valid Trax pack"</summary>
+    public const string TRAX_SOUND_INVALID_CONFIGURATION =
+        "wiredfurni.error.trax_sound.invalid_configuration";
+
+    /// <summary>"Place the selected Trax pack in the room before saving"</summary>
+    public const string TRAX_SOUND_PACK_NOT_IN_ROOM =
+        "wiredfurni.error.trax_sound.pack_not_in_room";
+
+    /// <summary>"Select an allowed effect"</summary>
+    public const string USER_EFFECT_INVALID_EFFECT = "wiredfurni.error.user_effect.invalid_effect";
+
+    /// <summary>"Enter a non-negative effect ID that is not blocked"</summary>
+    public const string USER_EFFECT_INVALID_SANDBOX_EFFECT =
+        "wiredfurni.error.user_effect.invalid_sandbox_effect";
+
+    /// <summary>"Select FX furniture"</summary>
+    public const string USER_EFFECT_REQUIRE_FX_FURNI =
+        "wiredfurni.error.user_effect.require_fx_furni";
 }

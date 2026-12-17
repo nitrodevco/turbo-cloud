@@ -115,6 +115,8 @@ Found by reading rather than by the tool. None of these is a packet.
 - **Free furni movement** (the third flag of `ConfigurationItemStates`) always goes out off. No
   configuration furni switches it; the only candidate, `free_placement_room`, is an internal
   "extras" item whose purpose is unproven.
+- **No photos here** (the last flag of `ConfigurationItemStates`, client build 140) always goes out
+  off as well: which furni or setting of Habbo's switches it is not known.
 
 ## 5. Wired
 

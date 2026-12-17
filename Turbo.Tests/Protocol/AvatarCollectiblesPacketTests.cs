@@ -14,9 +14,11 @@ namespace Turbo.Tests.Protocol;
 
 /// <summary>
 /// Client build 116 reads what a user wears that is a collectible: in the Users packet only when
-/// it named <c>avatar_collectibles</c>, where a real user then also carries a string and an
-/// integer the client keeps nothing of, and in UserChange always. The same build reads one more
-/// integer in each entry of UserUpdate. Any other client is written exactly what it was before.
+/// it named <c>avatar_collectibles</c>, where a real user then also carries a string the client
+/// keeps nothing of and an integer, and in UserChange always. The same build reads one more
+/// integer in each entry of UserUpdate. Build 140 is the first to keep the two integers: what the
+/// user is to the group whose homeroom the room is. Any other client is written exactly what it
+/// was before.
 /// </summary>
 public sealed class AvatarCollectiblesPacketTests
 {
@@ -79,7 +81,7 @@ public sealed class AvatarCollectiblesPacketTests
         (packet.PopInt(), packet.PopInt(), packet.PopInt()).Should().Be((5001, 12, 300));
         (packet.PopInt(), packet.PopInt(), packet.PopInt()).Should().Be((5002, 7, 0));
         packet.PopInt().Should().Be(BADGES_RANK);
-        packet.PopInt().Should().Be(0, "the client keeps nothing of this integer");
+        packet.PopInt().Should().Be((int)RoomGuildStandingType.Member);
         packet.End.Should().BeTrue();
     }
 
@@ -94,7 +96,7 @@ public sealed class AvatarCollectiblesPacketTests
         packet.PopString().Should().BeEmpty("no NFT avatar");
         packet.PopInt().Should().Be(0, "no numbered clothing");
         packet.PopInt().Should().Be(BADGES_RANK);
-        packet.PopInt().Should().Be(0);
+        packet.PopInt().Should().Be((int)RoomGuildStandingType.Member);
         packet.End.Should().BeTrue();
     }
 
@@ -127,7 +129,7 @@ public sealed class AvatarCollectiblesPacketTests
 
         packet.PopInt().Should().Be(2);
         ReadUpdateUpToTheStatus(packet).Should().Be(OBJECT);
-        packet.PopInt().Should().Be(0);
+        packet.PopInt().Should().Be((int)RoomGuildStandingType.Member);
         ReadUpdateUpToTheStatus(packet).Should().Be(OBJECT + 1);
         packet.PopInt().Should().Be(0);
         packet.End.Should().BeTrue();
@@ -272,6 +274,7 @@ public sealed class AvatarCollectiblesPacketTests
             IsModerator = true,
             BadgesRank = BADGES_RANK,
             Collectibles = collectibles ?? AvatarCollectiblesSnapshot.NONE,
+            HomeroomStanding = RoomGuildStandingType.Member,
         };
 
     private static RoomPetAvatarSnapshot Pet() =>

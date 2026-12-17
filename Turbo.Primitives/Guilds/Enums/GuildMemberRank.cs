@@ -21,4 +21,10 @@ public enum GuildMemberRank
 
     /// <summary>Kicked with blocking on. Cannot rejoin until unblocked.</summary>
     Blocked = 4,
+
+    /// <summary>
+    /// Has an open invitation. Only ever sent, for the rows of the members window's invited list;
+    /// never stored, since an invitation is a row of its own (<c>guild_invitations</c>).
+    /// </summary>
+    Invited = 5,
 }

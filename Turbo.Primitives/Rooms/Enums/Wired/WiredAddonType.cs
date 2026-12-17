@@ -39,4 +39,5 @@ public enum WiredAddonType
     ACHIEVEMENT_ENABLER = 2001,
     VARIABLES_WEB_API = 2002,
     LINK_SPEAKER = 2003,
+    CONTEXT_MENU_ITEM = 2004,
 }

@@ -18,4 +18,8 @@ public sealed record MessengerProfileRelationSnapshot
     /// <summary>The viewer has a friend request waiting with the owner.</summary>
     [Id(2)]
     public required bool IsFriendRequestSent { get; init; }
+
+    /// <summary>The owner gave the viewer a relationship status (love, smile or skull).</summary>
+    [Id(3)]
+    public required bool HasRelationshipStatus { get; init; }
 }

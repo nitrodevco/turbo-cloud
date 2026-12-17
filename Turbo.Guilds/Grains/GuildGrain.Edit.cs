@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
@@ -192,6 +193,7 @@ internal sealed partial class GuildGrain
     private async Task<bool> DeleteAsync(GuildSnapshot guild, CancellationToken ct)
     {
         var memberIds = _state.RankByPlayerId.Keys.Select(PlayerId.Parse).ToList();
+        List<GuildInvitationEntity> invitations;
 
         await using (var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct))
         {
@@ -207,6 +209,14 @@ internal sealed partial class GuildGrain
                 .ToListAsync(ct);
 
             dbCtx.GuildMembers.RemoveRange(members);
+
+            // Read for who to tell; the rows go with the group's (the key cascades). Not removed
+            // here: the players' own grains delete theirs, and one answered meanwhile would fail
+            // the whole save.
+            invitations = await dbCtx
+                .GuildInvitations.AsNoTracking()
+                .Where(x => x.GuildEntityId == GuildId.Value)
+                .ToListAsync(ct);
 
             // The forum goes with the group. Its row would be cascaded, but its threads, messages
             // and read markers hang off the group id alone and would outlive it.
@@ -273,6 +283,14 @@ internal sealed partial class GuildGrain
         await Task.WhenAll(
             memberIds.Select(playerId =>
                 _grainFactory.GetPlayerGuildGrain(playerId).OnMembershipsChangedAsync(ct)
+            )
+        );
+
+        await Task.WhenAll(
+            invitations.Select(invitation =>
+                _grainFactory
+                    .GetPlayerGuildInvitationGrain(PlayerId.Parse(invitation.PlayerEntityId))
+                    .OnGuildDeletedAsync(guild.GuildId, invitation.Id, ct)
             )
         );
 

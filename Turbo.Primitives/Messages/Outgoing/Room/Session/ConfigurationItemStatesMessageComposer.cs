@@ -6,7 +6,7 @@ namespace Turbo.Primitives.Messages.Outgoing.Room.Session;
 /// <summary>
 /// What the room's configuration furni switch on, for every client in it (Flash
 /// <c>RoomMessageHandler.onConfigurationItemStates</c>). The client reads the first flag and then
-/// each later one only while bytes are left, so all four always go out.
+/// each later one only while bytes are left, so all of them always go out.
 /// </summary>
 [GenerateSerializer, Immutable]
 public sealed record ConfigurationItemStatesMessageComposer : IComposer
@@ -38,4 +38,11 @@ public sealed record ConfigurationItemStatesMessageComposer : IComposer
     /// </summary>
     [Id(3)]
     public required bool InvisibleFurni { get; init; }
+
+    /// <summary>
+    /// Nobody may take photos here: clients close the camera (client build 140). No furni or
+    /// setting of this hotel's switches it, so it always goes out off.
+    /// </summary>
+    [Id(4)]
+    public required bool PhotosDisabled { get; init; }
 }

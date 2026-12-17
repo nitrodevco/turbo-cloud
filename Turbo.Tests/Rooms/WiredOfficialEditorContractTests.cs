@@ -75,7 +75,16 @@ public sealed class WiredOfficialEditorContractTests
     /// Where ours still differs, each named until it is fixed; the test fails once one is, so
     /// the entry goes with the fix.
     /// </summary>
-    private static readonly Dictionary<string, string[]> KnownDifferences = new();
+    private static readonly Dictionary<string, string[]> KnownDifferences = new()
+    {
+        // Build 140's client reads "Also trigger on each step across the same furni"; the
+        // recording is of a build before it.
+        ["wf_trg_walks_on_furni"] =
+        [
+            "defaultIntParams: official [], ours [0]",
+            "intParams: official [], ours [0]",
+        ],
+    };
 
     /// <summary>The fields the fixture holds that ours does not match: "field: official X, ours Y".</summary>
     private static List<string> Differences(JsonElement official, Dictionary<string, object?> ours)

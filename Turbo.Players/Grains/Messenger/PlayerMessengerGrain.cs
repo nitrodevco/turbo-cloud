@@ -582,6 +582,27 @@ internal sealed class PlayerMessengerGrain : Grain, IPlayerMessengerGrain
             },
             ct
         );
+
+        // Neither may invite the other to a group any more, so what they had open goes. Told, not
+        // awaited: that grain asks messengers who blocked whom.
+        _grainFactory
+            .GetPlayerGuildInvitationGrain(_state.PlayerId)
+            .RemoveFromInviterAsync(targetId, CancellationToken.None)
+            .LogAndForget(
+                _logger,
+                "drop the group invitations player {PlayerId} had from {BlockedId}",
+                _state.PlayerId.Value,
+                targetId.Value
+            );
+        _grainFactory
+            .GetPlayerGuildInvitationGrain(targetId)
+            .RemoveFromInviterAsync(_state.PlayerId, CancellationToken.None)
+            .LogAndForget(
+                _logger,
+                "drop the group invitations player {BlockedId} had from {PlayerId}",
+                targetId.Value,
+                _state.PlayerId.Value
+            );
     }
 
     public async Task UnblockPlayerAsync(PlayerId targetId, CancellationToken ct)
@@ -2129,6 +2150,9 @@ internal sealed class PlayerMessengerGrain : Grain, IPlayerMessengerGrain
                 FriendCount = _state.Friends.Count,
                 IsFriend = _state.Friends.ContainsKey(viewerId),
                 IsFriendRequestSent = _state.IncomingRequests.ContainsKey(viewerId),
+                HasRelationshipStatus =
+                    _state.Friends.TryGetValue(viewerId, out var friend)
+                    && friend.RelationshipStatus > MessengerFriendRelationType.Zero,
             }
         );
 

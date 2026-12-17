@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Orleans;
+using Turbo.Primitives.Guilds.Enums;
 using Turbo.Primitives.Navigator.Enums;
 using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Players.Snapshots.Settings;
@@ -51,10 +52,24 @@ public interface IPlayerSettingsGrain : IGrainWithIntegerKey
     /// <summary>Takes a word out of the player's own word filter; false when it was not there.</summary>
     public Task<bool> RemoveCustomFilterWordAsync(string word, CancellationToken ct);
 
+    /// <summary>Saves the volumes; a null <paramref name="wiredVolume"/> leaves that one as it is.</summary>
     public Task SetSoundSettingsAsync(
         int genericVolume,
         int furniVolume,
         int traxVolume,
+        int? wiredVolume,
+        CancellationToken ct
+    );
+
+    /// <summary>Saves the keyboard the player types on; an unknown layout is refused and logged.</summary>
+    public Task SetKeyboardLayoutAsync(KeyboardLayoutType layout, CancellationToken ct);
+
+    /// <summary>
+    /// Sets who may invite the player to a group. False, and nothing changed, for a mode there is
+    /// not: the client waits for an answer to this one.
+    /// </summary>
+    public Task<bool> SetGroupInvitationModeAsync(
+        GuildInvitationModeType mode,
         CancellationToken ct
     );
     public Task SetChatPreferencesAsync(

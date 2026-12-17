@@ -6,6 +6,7 @@ using Orleans.Concurrency;
 using Turbo.Primitives.Guilds.Enums;
 using Turbo.Primitives.Guilds.Snapshots;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Rooms;
 
 namespace Turbo.Primitives.Guilds.Grains;
 
@@ -142,6 +143,44 @@ public interface IGuildGrain : IGrainWithIntegerKey
     public Task<GuildMemberMgmtResultSnapshot> UnblockAsync(
         PlayerId actorId,
         PlayerId targetId,
+        CancellationToken ct
+    );
+
+    // Invitations. The open ones are the invited player's (IPlayerGuildInvitationGrain); who may
+    // invite, and whether the group takes another member, is the group's.
+
+    /// <summary>
+    /// Invites a player on behalf of the owner or an admin. <paramref name="source"/> is where
+    /// from; the caller has checked that the two are in the homeroom for that one.
+    /// </summary>
+    public Task<GuildInvitationResultType> InviteAsync(
+        PlayerId actorId,
+        PlayerId targetId,
+        GuildInvitationSourceType source,
+        CancellationToken ct
+    );
+
+    /// <summary>Makes a player with an open invitation a member, whatever the group's type.</summary>
+    public Task<GuildInvitationActionResultSnapshot> AcceptInvitationAsync(
+        PlayerId playerId,
+        int invitationId,
+        CancellationToken ct
+    );
+
+    /// <summary>The owner or an admin takes an open invitation back.</summary>
+    public Task<GuildInvitationActionResultSnapshot> CancelInvitationAsync(
+        PlayerId actorId,
+        int invitationId,
+        CancellationToken ct
+    );
+
+    /// <summary>See <see cref="IGroupInvitationWiredGateway.InviteByWiredAsync"/>.</summary>
+    public Task<bool> InviteByWiredAsync(PlayerId targetId, RoomId roomId, CancellationToken ct);
+
+    /// <summary>See <see cref="IGroupInvitationWiredGateway.RemoveByWiredAsync"/>.</summary>
+    public Task<bool> RemoveByWiredAsync(
+        PlayerId targetId,
+        bool cancelInvitation,
         CancellationToken ct
     );
 

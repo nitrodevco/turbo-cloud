@@ -43,6 +43,13 @@ public sealed class WiredMovePlan
     /// <summary>Where a furni stands once the moves planned before this one are made.</summary>
     public WiredFurniPlacement Where(IRoomFloorItem item) => _layout.Where(item);
 
+    /// <summary>
+    /// Whether a furni could be put on a tile as it stands turned now, moving nothing: for an
+    /// action that looks for a way before it takes it.
+    /// </summary>
+    internal bool CanMove(IRoomFloorItem item, int x, int y) =>
+        _layout.CanMove(item, x, y, Where(item).Rotation, _policy);
+
     /// <summary>A move the action makes once: refused, it is a blocked move.</summary>
     public bool Move(
         IRoomFloorItem item,

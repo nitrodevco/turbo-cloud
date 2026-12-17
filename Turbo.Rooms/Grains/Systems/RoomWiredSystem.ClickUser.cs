@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Messages.Outgoing.Userdefinedroomevents;
 using Turbo.Primitives.Orleans;
+using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Player;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
@@ -28,6 +29,8 @@ public sealed partial class RoomWiredSystem
     // What the room last told its players, so a rebuild that changes nothing sends nothing.
     private bool _hasClickUserWired;
     private ImmutableArray<string> _enabledAchievements = [];
+    private ImmutableArray<string> _uiInputPaths = [];
+    private bool _showsUiSafetyWarning;
 
     /// <summary>
     /// The achievements the room's Achievement Enabler add-ons enable, in stack order, as the
@@ -42,8 +45,9 @@ public sealed partial class RoomWiredSystem
     )
     {
         if (
-            !AvatarModule.TryGetPlayer(ctx.PlayerId, out _)
+            !AvatarModule.TryGetPlayer(ctx.PlayerId, out var clicker)
             || !AvatarModule.TryGetAvatar(targetObjectId, out var target)
+            || !CinematicSystem.Allows(ctx, WiredCameraFreedoms.ClickUsers)
         )
             return;
 
@@ -72,17 +76,20 @@ public sealed partial class RoomWiredSystem
             {
                 ObjectId = targetObjectId,
                 OpenMenu = !triggers.Any(x => x.BlocksAvatarMenu),
+                Options = await BuildMenuAsync(clicker, targetObjectId, isUser: true, ct),
             },
             ct
         );
     }
 
-    /// <summary>After the stacks were rebuilt: tells the room when the trigger or the enabled achievements changed.</summary>
+    /// <summary>After the stacks were rebuilt: tells the room when the trigger, the enabled achievements or the wired windows' half changed.</summary>
     private Task RefreshClickUserEnvironmentAsync(CancellationToken ct)
     {
-        var hasClickUserWired = _stacksById.Values.Any(x =>
-            x.Triggers.Any(t => t is WiredTriggerClickUser)
-        );
+        // The client waits for the room's answer to a click, and so for the room's own buttons in
+        // the menu, only where it was told that clicks on users are wired.
+        var hasClickUserWired =
+            HasUserMenuItems
+            || _stacksById.Values.Any(x => x.Triggers.Any(t => t is WiredTriggerClickUser));
         ImmutableArray<string> enabledAchievements =
         [
             .. _stacksById
@@ -91,15 +98,31 @@ public sealed partial class RoomWiredSystem
                 .SelectMany(x => x.EnabledAchievements)
                 .Distinct(StringComparer.Ordinal),
         ];
+        ImmutableArray<string> uiInputPaths =
+        [
+            .. _stacksById
+                .OrderBy(x => x.Key)
+                .SelectMany(x => x.Value.Triggers.OfType<WiredTriggerUiInput>())
+                .SelectMany(x => x.InputPaths)
+                .Distinct(StringComparer.Ordinal),
+        ];
+
+        // A keyboard shows no text of the room's builder but its title, so it needs no warning;
+        // the client makes the same difference when a window opens.
+        var showsUiSafetyWarning = WiredUiSystem.Furni.Any(x => x.UiType != WiredUiType.Keyboard);
 
         if (
             hasClickUserWired == _hasClickUserWired
             && enabledAchievements.SequenceEqual(_enabledAchievements)
+            && uiInputPaths.SequenceEqual(_uiInputPaths)
+            && showsUiSafetyWarning == _showsUiSafetyWarning
         )
             return Task.CompletedTask;
 
         _hasClickUserWired = hasClickUserWired;
         _enabledAchievements = enabledAchievements;
+        _uiInputPaths = uiInputPaths;
+        _showsUiSafetyWarning = showsUiSafetyWarning;
 
         return _roomGrain.SendComposerToRoomAsync(BuildEnvironment(), ct);
     }
@@ -114,5 +137,7 @@ public sealed partial class RoomWiredSystem
         {
             HasClickUserWired = _hasClickUserWired,
             EnabledAchievements = _enabledAchievements,
+            UiInputPaths = _uiInputPaths,
+            ShowUiSafetyWarning = _showsUiSafetyWarning,
         };
 }

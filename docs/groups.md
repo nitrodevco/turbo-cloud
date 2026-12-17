@@ -9,6 +9,8 @@
     - [Decoration rights](#decoration-rights)
     - [Leaving, kicking and blocking](#leaving-kicking-and-blocking)
     - [Deletion](#deletion)
+    - [Invitations](#invitations)
+    - [The groups window](#the-groups-window)
     - [Badges around the hotel](#badges-around-the-hotel)
     - [The windows](#the-windows)
 - [2. What already exists in the tree](#2-what-already-exists-in-the-tree)
@@ -120,6 +122,7 @@ server must keep to the same rules or the client will show a button that fails:
 | Member | 2 | |
 | Requested | 3 | Pending approval. Not a member. |
 | Blocked | 4 | Kicked with blocking on; cannot rejoin until unblocked. |
+| Invited | 5 | Only a row of the members window's invited list (client build 140); never stored. |
 
 ### Decoration rights
 
@@ -144,6 +147,52 @@ deletable from the client, and the server should hold the same line rather than 
 `group.deleteconfirm.desc` states the contract: **all** furni in the homeroom returns to its
 owners' inventories, members are kicked, and the forum is deleted. `HabboGroupDeactivated`
 follows.
+
+### Invitations
+
+Client build 140 can invite a player to a group. An open invitation is a row of
+`guild_invitations`, one per player and group; it goes when it is answered, taken back or
+pointless, so every row is open. `PlayerGuildInvitationGrain` of the **invited** player makes every
+change and tells their client; the group grain decides what is the group's to decide.
+
+There are three ways in:
+
+| From | Who | What the invited player's settings may refuse |
+| --- | --- | --- |
+| The invite friends window (`InviteFriendToGroup`) | the owner and the admins, friends only | everything: friends (the default), only those in their relationship status, nobody |
+| The info stand in the homeroom (`InviteRoomUserToGroup`) | the owner and the admins, both standing in it | nothing but a block |
+| Wired (`IGroupInvitationWiredGateway`) | nobody: "Invited by Wired" | nothing |
+
+`groups.settings.exception` is why the last two pass the settings. Only the owner invites to a
+private group by hand (`groups.invite_friends.result.16`). Every refusal is one of the client's own
+texts: `GuildInvitationResultType` is the numbers of `groups.result.<n>` and
+`groups.invite_friends.result.<n>`.
+
+Accepting makes a member whatever the group's type, so a private group is one players are invited
+to. The group's limit and the player's own are checked when inviting and again when accepting;
+there a full group leaves the invitation open ("You can try accepting the invitation later").
+
+An invitation goes by itself when the player becomes a member another way or is blocked from the
+group, when the group is deleted, and when the invited player and the inviter block each other. It
+stands when the group turns private or the inviter loses their rank: the owner sees it in the
+members window's invited list and can cancel it.
+
+The count is pushed at login (the client forgets it on `AuthenticationOK`), and every
+`GroupInvitationUpdate` and answer carries the new one. `GroupInvitationUpdate` names the room an
+invitation comes from; for 0, the invite friends window, the client shows a notification and no
+popup.
+
+### The groups window
+
+`GetGroupsOverview` asks for a page of one of six lists (`groups.list.<n>`): all the player's
+groups, those they own, those they are an admin of, their invitations, the trending groups and the
+new ones. `GuildOverviewService` reads them from the rows. Trending is the directory's: the groups
+most players joined in the last `TrendingDays` and are still in, counted when the directory
+reloads. Private groups are in neither of the last two lists, because nobody can join one. The
+score Habbo sends for a trending group is not known; here it is that number of joins.
+
+The answer repeats the request as it came, the search included: the client drops a page that is
+not the one it last asked for.
 
 ### Badges around the hotel
 
@@ -234,6 +283,13 @@ when any of it is touched.
 | `GetMemberGuildItemCount` | groupId, userId |
 | `KickMember` | groupId, userId, targetBlocked |
 | `UnblockGroupMember` | groupId, userId |
+| `GetGroupsOverview` | requestId, category, pageIndex, pageSize, query |
+| `RespondGroupInvitation` | invitationId, response (0 accept, 1 reject) |
+| `CancelGroupInvitation` | groupId, invitationId |
+| `RejectAllGroupInvitations` | — |
+| `GetGroupInvitationMode` / `SetGroupInvitationMode` | — / mode |
+| `InviteFriendToGroup` | groupId, userId |
+| `InviteRoomUserToGroup` | userId (the group is the room's) |
 | `GetGuildFurniContextMenuInfo` | objectId, category |
 | `GuildBaseSearch` | adIndex |
 | `MyGuildBasesSearch` | — |
@@ -283,6 +339,12 @@ checked against the SWF.
 | `GuildMembershipRejected` | groupId, userId |
 | `HabboGroupJoinFailed` | reason |
 | `GuildMemberMgmtFailed` | groupId, reason |
+| `GroupsOverview` | requestId, result, category, pageIndex, pageSize, query, totalEntries, then per group `GroupOverview` and, in the invitations, invitationId, inviterId, inviterName; in the trending groups, score; in the new ones, creationDate |
+| `GroupInvitationActionResult` | invitationId, groupId, action, result, stillPending, hasCount, [count], hasGroup, [`GroupOverview`] |
+| `GroupInvitationUpdate` | changeType, invitationId, groupId, pendingCount; for a new one also roomId, `GroupOverview`, inviterId (0 for wired), inviterName |
+| `GroupInvitationCount` | pendingCount |
+| `GroupInvitationMode` | result, mode |
+| `GroupInviteResult` | groupId, userId, result |
 | `GuildMemberFurniCountInHQ` | userId, furniCount |
 | `GuildFurniContextMenuInfo` | objectId, guildId, guildName, guildHomeRoomId, userIsMember, guildHasReadableForum |
 | `FavoriteMembershipUpdate` | roomIndex, groupId, status, groupName |
@@ -296,7 +358,11 @@ checked against the SWF.
 | `UnreadForumsCount` | count |
 
 `MemberData` is rank, userId, userName, figure, memberSince — one shape used by `GuildMembers`,
-`GroupMembershipRequested` and `GuildMembershipUpdated`, so it gets one serializer.
+`GroupMembershipRequested` and `GuildMembershipUpdated`, so it gets one serializer. A row of rank
+Invited, and only that, ends with one more int: the invitation's id.
+
+`GroupOverview` is groupId, name, description, badgeCode, memberCount, the viewer's role
+(`GuildOverviewRoleType`: 0 none, 1 member, 2 admin, 3 owner) and baseRoomId.
 
 `ForumBase` is groupId, name, description, icon, totalThreads, leaderboardScore, totalMessages,
 unreadMessages, lastMessageId, lastMessageAuthorId, lastMessageAuthorName,
@@ -321,9 +387,10 @@ site.
 
 - `GuildType` — `Regular = 0`, `Exclusive = 1`, `Private = 2`, `Large = 3`, `Open = 4`
 - `GuildMembershipStatus` — `NotMember = 0`, `Member = 1`, `Pending = 2`
-- `GuildMemberRank` — `Owner = 0`, `Admin = 1`, `Member = 2`, `Requested = 3`, `Blocked = 4`
-- `GuildMemberSearchType` — `All = 0`, `Admins = 1`, `Pending = 2`, `Blocked = 3`. The client
-  only offers Pending and Blocked when `allowedToManage`, and Blocked only when the hotel sets
+- `GuildMemberRank` — `Owner = 0`, `Admin = 1`, `Member = 2`, `Requested = 3`, `Blocked = 4`,
+  `Invited = 5`
+- `GuildMemberSearchType` — `All = 0`, `Admins = 1`, `Pending = 2`, `Blocked = 3`, `Invited = 4`.
+  The client only offers Pending, Blocked and Invited when `allowedToManage`, and Blocked only when the hotel sets
   `group.blocking.enabled`; a client that asks for them anyway is answered as `All`.
 - `GuildRightsLevel` — `Owner = 0`, `Admins = 1`, `Members = 2`
 - `GuildForumPermission` — `Everybody = 0`, `Members = 1`, `Admins = 2`, `Owner = 3`. Read may be
@@ -593,6 +660,12 @@ chooses (a page index, a page size it hopes for) are clamped against these.
 | `ForumPageSize` | 20 | the size the client asks for |
 | `ForumThreadHeaderMaxLength`, `ForumMessageMaxLength` | | |
 | `CreationRequiresClub` | true | edit failure 2 (Habbo refuses a group without HC) |
+| `InvitationsMaxPerWindow`, `InvitationSendWindowMs` | 50, 600000 | invitations one player sends in ten minutes; `groups.invite_friends.result.14`. The client has no figure |
+| `OpenInvitationsMax` | 100 | open invitations one player may have; the same answer |
+| `WiredInvitationsMaxPerMinute` | 10 | invitations wired sends one player (`wiredmenu.error_info.9`) |
+| `OverviewPageSizeMax` | 100 | the page size the groups window asks for |
+| `DiscoverListMax` | 100 | how many groups Trending and New hold |
+| `TrendingDays` | 7 | how far back a join counts for Trending |
 
 One refusal has no client text at all: failing to afford a group. The hotel publishes no
 `group.edit.fail.*` entry and no notification variable for it, so `GuildCreationFailureType`

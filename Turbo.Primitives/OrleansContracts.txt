@@ -122,6 +122,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Guilds.Grains.IGuildDirectoryGra
   45B8D0A6: GetOwnedCountAsync(Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task<int>
   7FCEBBC9: GetSummariesAsync(System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Guilds.GuildId>, System.Threading.CancellationToken) -> Task<System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Guilds.Snapshots.GuildSummarySnapshot>>
   9B3B748A: GetSummaryAsync(Turbo.Primitives.Guilds.GuildId, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Guilds.Snapshots.GuildSummarySnapshot?>
+  97D44A97: GetTrendingAsync(System.Threading.CancellationToken) -> Task<System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Guilds.Snapshots.GuildTrendSnapshot>>
   3268182C: OnGuildChangedAsync(Turbo.Primitives.Guilds.Snapshots.GuildSummarySnapshot, System.Threading.CancellationToken) -> Task
   143CCD59: OnGuildRemovedAsync(Turbo.Primitives.Guilds.GuildId, System.Threading.CancellationToken) -> Task
   FD93DFF5: ReloadAsync(System.Threading.CancellationToken) -> Task
@@ -141,8 +142,10 @@ interface [GrainInterfaceType("Turbo.Primitives.Guilds.Grains.IGuildForumGrain")
   7B31B286: UpdateThreadAsync(Turbo.Primitives.Players.PlayerId, int, bool, bool, System.Threading.CancellationToken) -> Task
 
 interface [GrainInterfaceType("Turbo.Primitives.Guilds.Grains.IGuildGrain")] Turbo.Primitives.Guilds.Grains.IGuildGrain [Version(0)]
+  0C534E44: AcceptInvitationAsync(Turbo.Primitives.Players.PlayerId, int, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Guilds.Snapshots.GuildInvitationActionResultSnapshot>
   E9A1A943: ApproveAllRequestsAsync(Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Guilds.Snapshots.GuildMemberMgmtResultSnapshot>
   A84DE798: ApproveRequestAsync(Turbo.Primitives.Players.PlayerId, Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Guilds.Snapshots.GuildMemberMgmtResultSnapshot>
+  A5D53B64: CancelInvitationAsync(Turbo.Primitives.Players.PlayerId, int, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Guilds.Snapshots.GuildInvitationActionResultSnapshot>
   497056D8: DeactivateAsync(Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task<bool>
   828CC0BA: GetBadgePartsAsync(System.Threading.CancellationToken) -> Task<System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Guilds.Snapshots.GuildBadgePartSnapshot>>
   B76A3A8D: GetMemberCountAsync(System.Threading.CancellationToken) -> Task<int>
@@ -150,12 +153,15 @@ interface [GrainInterfaceType("Turbo.Primitives.Guilds.Grains.IGuildGrain")] Tur
   74156C10: GetMembersPageAsync(Turbo.Primitives.Players.PlayerId, int, string, Turbo.Primitives.Guilds.Enums.GuildMemberSearchType, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Guilds.Snapshots.GuildMemberPageSnapshot?>
   D5744F16: GetSnapshotAsync(System.Threading.CancellationToken) -> Task<Turbo.Primitives.Guilds.Snapshots.GuildSnapshot?>
   B51498AD: GetViewAsync(Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Guilds.Snapshots.GuildViewSnapshot?>
+  42907A78: InviteAsync(Turbo.Primitives.Players.PlayerId, Turbo.Primitives.Players.PlayerId, Turbo.Primitives.Guilds.Enums.GuildInvitationSourceType, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Guilds.Enums.GuildInvitationResultType>
+  455A631B: InviteByWiredAsync(Turbo.Primitives.Players.PlayerId, Turbo.Primitives.Rooms.RoomId, System.Threading.CancellationToken) -> Task<bool>
   E842A1A1: JoinAsync(Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Guilds.Snapshots.GuildJoinResultSnapshot>
   57C83AD5: JoinChatAsync(Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task<bool>
   BF359D60: KickAsync(Turbo.Primitives.Players.PlayerId, Turbo.Primitives.Players.PlayerId, bool, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Guilds.Snapshots.GuildMemberMgmtResultSnapshot>
   47AD88BE: LeaveChatAsync(Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task
   A63F7590: OnForumOpenedAsync(System.Threading.CancellationToken) -> Task
   F4566792: RejectRequestAsync(Turbo.Primitives.Players.PlayerId, Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Guilds.Snapshots.GuildMemberMgmtResultSnapshot>
+  22C983A4: RemoveByWiredAsync(Turbo.Primitives.Players.PlayerId, bool, System.Threading.CancellationToken) -> Task<bool>
   D734CC0F: SendChatMessageAsync(Turbo.Primitives.Players.PlayerId, string, string, string, string, System.Threading.CancellationToken) -> Task<bool>
   0C08C9E1: SetAdminAsync(Turbo.Primitives.Players.PlayerId, Turbo.Primitives.Players.PlayerId, bool, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Guilds.Snapshots.GuildMemberMgmtResultSnapshot>
   3141B21B: StaffDeleteAsync(Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task<bool>
@@ -172,6 +178,18 @@ interface [GrainInterfaceType("Turbo.Primitives.Guilds.Grains.IPlayerGuildForumG
   753AC74A: MarkReadAsync(System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Guilds.Forums.Snapshots.GuildForumReadMarkerSnapshot>, System.Threading.CancellationToken) -> Task
   7472D283: SendForumsListAsync(int, int, int, System.Threading.CancellationToken) -> Task
   267657C9: SendUnreadForumsCountAsync(System.Threading.CancellationToken) -> Task
+
+interface [GrainInterfaceType("Turbo.Primitives.Guilds.Grains.IPlayerGuildInvitationGrain")] Turbo.Primitives.Guilds.Grains.IPlayerGuildInvitationGrain [Version(0)]
+  22A3642F: AddAsync(Turbo.Primitives.Guilds.Snapshots.GuildInvitationRequestSnapshot, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Guilds.Enums.GuildInvitationResultType>
+  FBD99B44: GetAsync(int, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Guilds.Snapshots.GuildInvitationSnapshot?>
+  F7A9711A: GetCountAsync(System.Threading.CancellationToken) -> Task<int>
+  DA544E2C: OnGuildDeletedAsync(Turbo.Primitives.Guilds.GuildId, int, System.Threading.CancellationToken) -> Task
+  904051ED: RemoveAllAsync(System.Threading.CancellationToken) -> Task
+  C184BDED: RemoveAsync(int, System.Threading.CancellationToken) -> Task<bool>
+  36E03CE8: RemoveForGuildAsync(Turbo.Primitives.Guilds.GuildId, System.Threading.CancellationToken) -> Task<bool>
+  83B8FFEE: RemoveFromInviterAsync(Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task
+  525B306C: SendCountAsync(System.Threading.CancellationToken) -> Task
+  4EE854DD: TryCountSentAsync(System.Threading.CancellationToken) -> Task<bool>
 
 interface [GrainInterfaceType("Turbo.Primitives.Habbicons.Grains.IPlayerHabbiconGrain")] Turbo.Primitives.Habbicons.Grains.IPlayerHabbiconGrain [Version(0)]
   BB9140D1: BuyAsync(int, System.Threading.CancellationToken) -> Task
@@ -477,13 +495,15 @@ interface [GrainInterfaceType("Turbo.Primitives.Players.Grains.Settings.IPlayerS
   C9FCE34F: SetDiscordPreferencesAsync(int, bool, bool, bool, bool, System.Threading.CancellationToken) -> Task
   F7601E75: SetFollowingDisabledAsync(bool, System.Threading.CancellationToken) -> Task
   1B033A04: SetFriendRequestsDisabledAsync(bool, System.Threading.CancellationToken) -> Task
+  1743C0B4: SetGroupInvitationModeAsync(Turbo.Primitives.Guilds.Enums.GuildInvitationModeType, System.Threading.CancellationToken) -> Task<bool>
   5E7D3636: SetHomeRoomAsync(Turbo.Primitives.Rooms.RoomId, System.Threading.CancellationToken) -> Task
   EA3D9F14: SetIgnoreRoomInvitesAsync(bool, System.Threading.CancellationToken) -> Task
+  5E257838: SetKeyboardLayoutAsync(Turbo.Primitives.Players.Enums.KeyboardLayoutType, System.Threading.CancellationToken) -> Task
   94052D06: SetNavigatorWindowPreferencesAsync(int, int, int, int, bool, Turbo.Primitives.Navigator.Enums.NavigatorViewModeType, System.Threading.CancellationToken) -> Task
   00535BE1: SetOnlineIndicatorPreferenceAsync(int, System.Threading.CancellationToken) -> Task
   5EC2343E: SetProfileHiddenAsync(bool, System.Threading.CancellationToken) -> Task
   09DDBE22: SetRoomCameraFollowDisabledAsync(bool, System.Threading.CancellationToken) -> Task
-  36E7D06F: SetSoundSettingsAsync(int, int, int, System.Threading.CancellationToken) -> Task
+  8335263F: SetSoundSettingsAsync(int, int, int, int?, System.Threading.CancellationToken) -> Task
   40C0C726: SetUIFlagsAsync(Turbo.Primitives.Players.Enums.UIFlags, System.Threading.CancellationToken) -> Task
   C2E024E1: SetWiredPreferencesAsync(bool, bool, bool, int, bool, bool, string, System.Threading.CancellationToken) -> Task
 
@@ -625,6 +645,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Rooms.Grains.IRoomGrain")] Turbo
   2612538C: GetWiredRoomLogsAsync(Turbo.Primitives.Action.ActionContext, int, int, int, int, string, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Snapshots.Wired.WiredRoomLogPageSnapshot?>
   3CF7F880: GetWiredRoomSettingsAsync(Turbo.Primitives.Action.ActionContext, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Snapshots.Wired.WiredRoomSettingsSnapshot?>
   600BAFAC: GetWiredRoomStatsAsync(Turbo.Primitives.Action.ActionContext, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Snapshots.Wired.WiredRoomStatsSnapshot?>
+  BDDB3181: GetWiredUiAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Object.RoomObjectId, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Snapshots.Wired.WiredUiSnapshot?>
   261186CE: GetWiredVariableHoldersAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Wired.Variable.WiredVariableId, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Snapshots.Wired.Variables.WiredVariableInfoAndHoldersSnapshot?>
   F9F59A54: GetWiredVariableOwnersPageAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Wired.Variable.WiredVariableId, int, int, int, int, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Snapshots.Wired.Variables.WiredVariableOwnersPageSnapshot?>
   7616249D: GetWiredVariablesSnapshotAsync(Turbo.Primitives.Action.ActionContext, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Snapshots.Wired.Variables.WiredVariablesSnapshot?>
@@ -700,7 +721,9 @@ interface [GrainInterfaceType("Turbo.Primitives.Rooms.Grains.IRoomGrain")] Turbo
   8300F4FE: SaveFloorPlanAsync(Turbo.Primitives.Action.ActionContext, string, Turbo.Primitives.Rooms.Snapshots.Mapping.FloorPlanPropertiesSnapshot?, System.Threading.CancellationToken) -> Task<System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Players.PlayerId>?>
   B6DB48CF: SaveRaidProtectionSettingsAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Snapshots.Settings.RaidProtectionSettingsUpdateSnapshot, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Snapshots.Settings.RaidProtectionSaveResultSnapshot>
   8DC218E2: SaveRoomSettingsAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Snapshots.Settings.RoomSettingsUpdateSnapshot, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Snapshots.Settings.RoomSettingsSaveResultSnapshot>
+  BF06D3C3: SaveWiredUiAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Snapshots.Wired.WiredUiSnapshot, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Enums.Wired.WiredUiSaveErrorType>
   A6B181EC: SelectPetAsync(Turbo.Primitives.Action.ActionContext, int, System.Threading.CancellationToken) -> Task<bool>
+  1867E7F4: SelectWiredContextMenuAsync(Turbo.Primitives.Action.ActionContext, bool, int, Turbo.Primitives.Rooms.Object.RoomObjectId, System.Threading.CancellationToken) -> Task
   B5343392: SendChatFromPlayerAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Enums.RoomChatType, string, int, int, string?, System.Threading.CancellationToken) -> Task<bool>
   CBB42162: SendComposerToRoomAsync(Turbo.Primitives.Networking.IComposer, System.Threading.CancellationToken) -> Task
   19200C5B: SendCraftingRecipeAsync(Turbo.Primitives.Action.ActionContext, string, System.Threading.CancellationToken) -> Task<bool>
@@ -728,6 +751,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Rooms.Grains.IRoomGrain")] Turbo
   8146B8DB: SetTradingStatusAsync(System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Players.PlayerId>, bool, System.Threading.CancellationToken) -> Task
   4A1ECFD8: SetWiredRoomSettingsAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Enums.Wired.WiredPermissionFlags, Turbo.Primitives.Rooms.Enums.Wired.WiredPermissionFlags, string, System.Threading.CancellationToken) -> Task<bool>
   DC7A14B3: ShowHabbiconAsync(Turbo.Primitives.Action.ActionContext, int, System.Threading.CancellationToken) -> Task<bool>
+  D2119AA1: SkipWiredCinematicAsync(Turbo.Primitives.Action.ActionContext, System.Threading.CancellationToken) -> Task
   88DA986E: StaffPickupBotAsync(int, System.Threading.CancellationToken) -> Task<bool>
   B1F7E6FC: StaffPickupItemAsync(int, int, System.Threading.CancellationToken) -> Task<bool>
   B70528FC: StaffPickupPetAsync(int, System.Threading.CancellationToken) -> Task<bool>
@@ -753,7 +777,9 @@ interface [GrainInterfaceType("Turbo.Primitives.Rooms.Grains.IRoomGrain")] Turbo
   1728DE5E: WalkAvatarToAsync(Turbo.Primitives.Action.ActionContext, int, int, System.Threading.CancellationToken) -> Task<bool>
   7C54AABD: WalkInFromLineAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Players.Snapshots.PlayerSummarySnapshot, System.Threading.CancellationToken) -> Task<System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Networking.IComposer>?>
   647C59A3: WhisperToPlayerAsync(Turbo.Primitives.Players.PlayerId, string, System.Threading.CancellationToken) -> Task<bool>
+  78B446D7: WiredCinematicSpeechDoneAsync(Turbo.Primitives.Action.ActionContext, int, Turbo.Primitives.Rooms.Enums.Wired.WiredSpeechDoneReasonType, System.Threading.CancellationToken) -> Task
   D8D03AB5: WiredClickAvatarAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Object.RoomObjectId, System.Threading.CancellationToken) -> Task
+  78DAAFD9: WiredUiInputAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Object.RoomObjectId, int, string, string, System.Threading.CancellationToken) -> Task
 
 interface [GrainInterfaceType("Turbo.Primitives.Rooms.Grains.IRoomPersistenceGrain")] Turbo.Primitives.Rooms.Grains.IRoomPersistenceGrain [Version(0)]
   F8B51D2C: ApplyPetNutritionOperationAsync(string, int, Turbo.Primitives.Players.PlayerId, Turbo.Primitives.Players.PlayerId, int, int, int, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Pets.Snapshots.PetNutritionOperationResult>

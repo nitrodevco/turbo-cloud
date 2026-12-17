@@ -52,7 +52,7 @@ while one user sat, stood, lay down and slept, and its flash showed what it fire
 | Code | Furni | Habbo's name | Box here | Furni sources | Wall | Default ints |
 |---|---|---|---|---|---|---|
 | 0 | `wf_trg_says_something` | User Says Keyword | `WiredTriggerHabboSaysKeyword` | none | no | `[0, 0, 1]` |
-| 1 | `wf_trg_walks_on_furni` | User Walks On Furni | `WiredTriggerWalkOnFurni` | picked, selector | no | `[]` |
+| 1 | `wf_trg_walks_on_furni` | User Walks On Furni | `WiredTriggerWalkOnFurni` | picked, selector | no | `[0]` |
 | 2 | `wf_trg_walks_off_furni` | Avatar walks off furni | `WiredTriggerWalksOffItem` | picked, selector | no | `[]` |
 | 3 | `wf_trg_at_given_time` | At Set Time | `WiredTriggerAtTime` | none | no | `[1]` |
 | 4 | `wf_trg_state_changed` | Furni Is Used | `WiredTriggerHabboChangesItemState` | picked, selector | yes | `[]` |
@@ -80,6 +80,9 @@ while one user sat, stood, lay down and slept, and its flash showed what it fire
 | 28 | `wf_trg_room_initializes` | Room Initialized | `WiredTriggerRoomInitialized` | none | no | `[]` |
 | 29 | `wf_trg_receive_message` | Receive Link Message | `WiredTriggerReceiveMessage` | picked, selector | no | `[]` |
 | 30 | `wf_trg_receive_dataframe` | Receive Link Dataframe | `WiredTriggerReceiveDataframe` | picked, selector | no | thirteen `0` |
+
+User Walks On Furni opened without ints when it was recorded; build 140's editor has one, "each
+step". Codes 31 to 35 came with it and are in [Wired of Client Build 140](wired-build-140.md).
 
 A box nobody saved opens with an empty text, except the dataframe trigger, whose twelve variable
 slots open as `"0"`, and Variable Changed, whose one opens as `"0"`.

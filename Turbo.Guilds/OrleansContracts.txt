@@ -19,3 +19,5 @@ class [GrainType("guild")] Turbo.Guilds.Grains.GuildGrain
 class [GrainType("playerguildforum")] Turbo.Guilds.Grains.PlayerGuildForumGrain
 
 class [GrainType("playerguild")] Turbo.Guilds.Grains.PlayerGuildGrain
+
+class [GrainType("playerguildinvitation")] Turbo.Guilds.Grains.PlayerGuildInvitationGrain

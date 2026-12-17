@@ -109,6 +109,8 @@ the furni picked with the editor's second picker (101), "by name" the user named
 | 45 | `wf_cnd_chest_has_items` | Chest Has X Items | `WiredConditionChestHasItems` | triggering, **picked**, selector, signal; triggering, picked, **selector**, signal | triggering, **selector**, signal | yes | `[0, 0, -20, 2]` | furni |
 | 46 | `wf_cnd_chest_has_item_type` | Chest Contains Furni Type | `WiredConditionChestHasItemTypes` | triggering, **picked**, second pick, selector, signal; triggering, picked, **second pick**, selector, signal; **triggering**, picked, second pick, selector, signal | **triggering**, selector, signal | yes | `[0, 0, -20, 2]` | furni |
 
+Codes 47 to 52 came later and are in [Wired of Client Build 140](wired-build-140.md).
+
 ## Each condition's options
 
 ### Furni

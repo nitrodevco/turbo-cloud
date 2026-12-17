@@ -4,15 +4,17 @@ using Turbo.Primitives.Rooms.Events.Wired;
 using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
+using Turbo.Rooms.Wired;
 using Turbo.Tests.Support;
 using Xunit;
 
 namespace Turbo.Tests.Rooms;
 
 /// <summary>
-/// The wired monitor's error list is always the same ten errors, in Habbo's order and with its
+/// The wired monitor's error list is always the same errors, in Habbo's order and with its
 /// ids and categories; an unused one has a count of 0 and -1 for its latest occurrence (official
-/// client capture of WiredErrorLogs, WIN63-202610121624). The info popup reads
+/// client capture of WiredErrorLogs, WIN63-202610121624; 9 to 12 are build 140's, their names
+/// inferred). The info popup reads
 /// <c>wiredmenu.error_info.&lt;id&gt;</c> (AS3 WiredErrorInfoView), so the ids must be Habbo's. A
 /// "write to logs" line belongs to the room's log, not to this list.
 /// </summary>
@@ -26,7 +28,7 @@ public sealed class WiredMonitorErrorListTests
     private RoomWiredSystem Wired => _room.Harness.Module<RoomWiredSystem>();
 
     [Fact]
-    public void A_quiet_room_lists_all_ten_errors_unused()
+    public void A_quiet_room_lists_every_error_unused()
     {
         var errors = Wired.GetErrorLogs(_now);
 
@@ -43,7 +45,11 @@ public sealed class WiredMonitorErrorListTests
                 (6, "TOO_MANY_VARIABLES", "ERROR"),
                 (7, "TRANSACTION_FAILURE", "ERROR"),
                 (8, "PLACEMENT_FAILURE", "ERROR"),
-                (8, "VARIABLE_FX_LIMIT", "ERROR")
+                (8, "VARIABLE_FX_LIMIT", "ERROR"),
+                (9, "GROUP_INVITATION_LIMIT", "ERROR"),
+                (10, "CAMERA_NOT_CONTROLLED", "ERROR"),
+                (11, "CINEMATIC_SPEECH_LIMIT", "ERROR"),
+                (12, "TRAX_PACK_NOT_IN_ROOM", "ERROR")
             );
         errors.Should().OnlyContain(x => x.ThrowCount == 0 && x.MsSinceLastOccurrence == -1);
     }
@@ -78,7 +84,7 @@ public sealed class WiredMonitorErrorListTests
 
         var errors = Wired.GetErrorLogs(_now);
 
-        errors.Should().HaveCount(10);
+        errors.Should().HaveCount(WiredErrors.All.Length);
         errors[0].ErrorName.Should().Be("EXECUTION_CAP");
         // Counted once per bubble, one per 20 s while over the cap (official client capture
         // 2026-10-20): the second cancellation right after the first is not counted again.
@@ -91,7 +97,7 @@ public sealed class WiredMonitorErrorListTests
         Wired
             .GetErrorLogs(_now)
             .Should()
-            .HaveCount(10)
+            .HaveCount(WiredErrors.All.Length)
             .And.OnlyContain(x => x.ThrowCount == 0 && x.MsSinceLastOccurrence == -1);
     }
 

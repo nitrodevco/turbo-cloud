@@ -6,8 +6,8 @@ namespace Turbo.Rooms.Wired.Variables.User;
 
 /// <summary>
 /// <c>@is_camera_controlled</c>: whether wired is steering the player's camera. Held or not,
-/// with no value and nothing to write. Nothing on this server controls a camera yet, so nobody
-/// holds it; the box that takes a camera over is what makes <see cref="HasFlag"/> answer yes.
+/// with no value and nothing to write: "Control User Camera" takes a camera, "Stop Camera
+/// Control", the user's skip or their leaving gives it back.
 /// </summary>
 public sealed class UserIsCameraControlledVariable(RoomGrain roomGrain)
     : UserFlagVariable<IRoomPlayer>(roomGrain)
@@ -20,5 +20,6 @@ public sealed class UserIsCameraControlledVariable(RoomGrain roomGrain)
     // Right after @is_trading (80), before @wired_effect (76).
     protected override ushort Order => 78;
 
-    protected override bool HasFlag(IRoomPlayer avatar) => false;
+    protected override bool HasFlag(IRoomPlayer avatar) =>
+        CinematicSystem.IsControlled(avatar.PlayerId);
 }

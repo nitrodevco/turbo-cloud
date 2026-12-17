@@ -138,12 +138,12 @@ public sealed partial class RoomBotModule
     }
 
     /// <summary>Whether the bot stands on any tile the furni covers.</summary>
-    public bool IsOnItem(IRoomBot bot, IRoomFloorItem item) =>
+    public bool IsOnItem(IRoomAvatar bot, IRoomFloorItem item) =>
         MapModule.TryGetTileIds(FloorFootprint.Of(item), out var tileIds)
         && tileIds.Contains(MapModule.ToIdx(bot.X, bot.Y));
 
     /// <summary>
-    /// Walks a bot onto a free tile of a furni, a random one of those it can reach (two bots
+    /// Walks a bot (or a pet or user wired sends there) onto a free tile of a furni, a random one of those it can reach (two bots
     /// sent to a 2x2 furni each took a free tile of it). When every tile it could stand on is
     /// taken by an avatar the bot walks next to it instead (a taken chair: the second bot stopped
     /// on the tile beside it); a furni nobody can stand on, or one there is no way to, moves no
@@ -152,7 +152,7 @@ public sealed partial class RoomBotModule
     /// nearest to the bot.
     /// </summary>
     internal async Task<bool> WalkTowardItemAsync(
-        IRoomBot bot,
+        IRoomAvatar bot,
         IRoomFloorItem item,
         CancellationToken ct
     )

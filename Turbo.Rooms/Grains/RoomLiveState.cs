@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Turbo.Primitives.Commands.Snapshots;
+using Turbo.Primitives.Guilds.Enums;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
@@ -57,10 +58,10 @@ internal sealed class RoomLiveState
     public HashSet<PlayerId> PlayerIdsWithRights { get; } = [];
 
     /// <summary>
-    /// In a group homeroom, each player's controller level as the group last answered it; see
-    /// <c>RoomSecurityModule.GetGroupLevelAsync</c> for what forgets an entry.
+    /// In a group homeroom, each player's rank as the group last answered it, null for one with
+    /// none; see <c>RoomSecurityModule.GetGroupRankAsync</c> for what forgets an entry.
     /// </summary>
-    public Dictionary<PlayerId, RoomControllerType> GroupLevelByPlayerId { get; } = [];
+    public Dictionary<PlayerId, GuildMemberRank?> GroupRankByPlayerId { get; } = [];
 
     public Dictionary<PlayerId, DateTime> MutedUntilByPlayerId { get; } = [];
     public Dictionary<PlayerId, DateTime> BannedUntilByPlayerId { get; } = [];

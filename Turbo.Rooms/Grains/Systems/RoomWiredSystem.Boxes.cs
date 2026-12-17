@@ -4,6 +4,7 @@ using Turbo.Logging;
 using Turbo.Primitives;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
+using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Furniture;
@@ -40,8 +41,15 @@ public sealed partial class RoomWiredSystem : IRoomPlacementLimit
     }
 
     /// <summary>A box's editor data, or null when the item is not a wired box.</summary>
+    public Task<WiredDataSnapshot?> GetBoxSnapshotAsync(
+        RoomObjectId itemId,
+        CancellationToken ct
+    ) => GetBoxSnapshotAsync(itemId, viewer: PlayerId.Invalid, ct);
+
+    /// <summary>The same for a player, with what the editor shows of them.</summary>
     public async Task<WiredDataSnapshot?> GetBoxSnapshotAsync(
         RoomObjectId itemId,
+        PlayerId viewer,
         CancellationToken ct
     )
     {
@@ -59,7 +67,11 @@ public sealed partial class RoomWiredSystem : IRoomPlacementLimit
         // box was last saved never reaches its picker.
         return wiredLogic.GetSnapshot() with
         {
-            ContextSnapshots = wiredLogic.GetWiredContextSnapshots(),
+            ContextSnapshots =
+            [
+                .. wiredLogic.GetWiredContextSnapshots(),
+                .. await wiredLogic.GetViewerContextSnapshotsAsync(viewer, ct),
+            ],
         };
     }
 

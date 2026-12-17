@@ -16,8 +16,9 @@ internal class ConfigurationItemStatesMessageComposerSerializer(int header)
             .WriteBoolean(message.ChooserDisabled)
             .WriteBoolean(message.FreeFurniMovementsEnabled)
             .WriteBoolean(message.InvisibleFurni)
-            // Habbo sends a fifth byte the client does not read yet
-            // (_-B4.as:50-65, WIN63-202610131318), zero in every official sample.
-            .WriteBoolean(false);
+            // A fifth byte the client reads and keeps nothing of, zero in every official sample
+            // (_-B4.as:50-65, WIN63-202610131318; build 140 still only skips it).
+            .WriteBoolean(false)
+            .WriteBoolean(message.PhotosDisabled);
     }
 }

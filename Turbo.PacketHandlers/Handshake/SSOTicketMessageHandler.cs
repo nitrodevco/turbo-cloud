@@ -368,6 +368,12 @@ public class SSOTicketMessageHandler(
             .GetPlayerHabbiconGrain(playerId)
             .SendLoginAsync(ct)
             .ConfigureAwait(false);
+        // How many group invitations wait, for the toolbar: the client forgets its count on
+        // AuthenticationOK and never asks for it.
+        await _grainFactory
+            .GetPlayerGuildInvitationGrain(playerId)
+            .SendCountAsync(ct)
+            .ConfigureAwait(false);
 
         // The campaign calendar the client opens on openView/calendar: it never asks for it
         // (HabboCampaigns only listens for CampaignCalendarData), so it comes at login.

@@ -31,6 +31,7 @@ behaviour goes in one extension class, not in each handler.
   | `RoomSettings/RoomFilterExtensions` | `SendRoomFilterAsync`, which sends the room's whole word filter |
   | `Inventory/Badges/BadgeRequestExtensions` | `SendBadgeRequestFulfilledAsync` |
   | `Users/GuildMemberMgmtResultExtensions` | `SendGuildMemberMgmtFailureAsync` |
+  | `Users/JoinedGroupExtensions` | `SendJoinedGroupAsync`, what follows becoming a member by joining or by an invitation |
   | `Userdefinedroomevents/Wiredmenu/WiredVariableHoldersExtensions` | `SendWiredVariableHoldersAsync`, which lists who holds a wired variable |
   | `Userdefinedroomevents/Wiredmenu/WiredVariablesForObjectExtensions` | `SendWiredVariablesForObjectAsync`, which lists the variables one target holds |
   | `Help/CallForHelpExtensions` | `SubmitCallForHelpAsync` (a report from the help window, the messenger or a photo, answered with `CallForHelpResult`) and `SendMyCfhReportStatusAsync`, which lists the player's own calls for help |

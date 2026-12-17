@@ -456,6 +456,7 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
             case PlayerControllerLevelChangedEvent levelEvt:
                 return SendPermissionsAsync(levelEvt.PlayerId, levelEvt.ControllerLevel, ct);
             case PlayerLeftEvent playerLeftEvt:
+                _menuPresses.Remove(playerLeftEvt.PlayerId);
                 OnAvatarLeft(evt, playerLeftEvt.ObjectId);
                 break;
             case RoomItemPickupEvent pickupEvt:
@@ -1001,12 +1002,35 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
                 AddPlayerById(ctx, tileEvt.PlayerId);
                 ctx.Selected.SelectedFurniIds.Add(tileEvt.FurniId);
                 break;
+            case PlayerWiredUiInputEvent uiInputEvt:
+                AddPlayerById(ctx, uiInputEvt.PlayerId);
+                ctx.Selected.SelectedFurniIds.Add(uiInputEvt.FurniId);
+                break;
+            case PlayerWiredUiClosedEvent uiClosedEvt:
+                AddPlayerById(ctx, uiClosedEvt.PlayerId);
+                ctx.Selected.SelectedFurniIds.Add(uiClosedEvt.FurniId);
+                break;
+            // Who pressed the button triggers; whose menu it was is the clicked user or the
+            // triggering furni.
+            case PlayerWiredContextMenuEvent menuEvt:
+                AddPlayerById(ctx, menuEvt.PlayerId);
+
+                if (!menuEvt.IsUser)
+                    ctx.Selected.SelectedFurniIds.Add(menuEvt.TargetId);
+                else if (AvatarModule.TryGetAvatar(menuEvt.TargetId, out _))
+                    ctx.EventTargets.SelectedAvatarIds.Add(menuEvt.TargetId);
+
+                break;
             case PlayerEvent playerEvt:
                 AddPlayerById(ctx, playerEvt.PlayerId);
                 break;
             case AvatarWalkOnFurniEvent walkOnEvt:
                 AddAvatarByObjectId(ctx, walkOnEvt.ObjectId);
                 ctx.Selected.SelectedFurniIds.Add(walkOnEvt.FurniId);
+                break;
+            case AvatarStepOnFurniEvent stepEvt:
+                AddAvatarByObjectId(ctx, stepEvt.ObjectId);
+                ctx.Selected.SelectedFurniIds.Add(stepEvt.FurniId);
                 break;
             case AvatarWalkOffFurniEvent walkOffEvt:
                 AddAvatarByObjectId(ctx, walkOffEvt.ObjectId);
@@ -1749,6 +1773,7 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
 
         ListGlobalPlaceholders();
         ListChatTriggers();
+        ListMenuItems();
 
         await RefreshClickUserEnvironmentAsync(ct);
     }

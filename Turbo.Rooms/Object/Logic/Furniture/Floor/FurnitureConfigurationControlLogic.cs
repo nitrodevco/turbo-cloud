@@ -74,6 +74,7 @@ public abstract class FurnitureConfigurationControlLogic(
             ChooserDisabled = IsOnInRoom<FurnitureChooserDisableLogic>(furni, leaving),
             FreeFurniMovementsEnabled = false,
             InvisibleFurni = IsOnInRoom<FurnitureInvisibleFurniControlLogic>(furni, leaving),
+            PhotosDisabled = false,
         };
 
     private Task AnnounceAsync(RoomObjectId? leaving, CancellationToken ct) =>

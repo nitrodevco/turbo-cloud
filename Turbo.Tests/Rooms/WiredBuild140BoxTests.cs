@@ -1,0 +1,310 @@
+using FluentAssertions;
+using Turbo.Commands;
+using Turbo.Primitives.Commands;
+using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
+using Turbo.Primitives.Messages.Outgoing.Room.Chat;
+using Turbo.Primitives.Messages.Outgoing.Userdefinedroomevents;
+using Turbo.Primitives.Rooms.Enums;
+using Turbo.Primitives.Rooms.Enums.Wired;
+using Turbo.Primitives.Rooms.Events.Avatar;
+using Turbo.Primitives.Rooms.Events.Player;
+using Turbo.Rooms.Object.Logic.Furniture.Floor;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Conditions;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
+using Turbo.Rooms.Wired;
+using Turbo.Tests.Support;
+using Xunit;
+
+namespace Turbo.Tests.Rooms;
+
+/// <summary>The boxes client build 140 added besides the windows, the menus and the camera.</summary>
+public sealed class WiredBuild140BoxTests
+{
+    private const int USER = 5;
+    private const int OTHER = 6;
+    private const int THIRD = 7;
+    private const int BOX = 1;
+
+    private readonly WiredStacks _stacks = new();
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private WiredRoom Room => _stacks.Room;
+
+    public WiredBuild140BoxTests()
+    {
+        var events = new TestEventBus();
+
+        events.Record<PlayerChatEvent>();
+        Room.Harness.Room.UseEventSystem(events.System);
+        Room.Harness.Room.UseCommands(
+            new CommandRegistryProvider(new CapturingLogger<ICommandRegistryProvider>())
+        );
+        Room.Enter(USER, 1, 1);
+        Room.Harness.State.PlayerIdsWithRights.Add(100 + USER);
+        Room.Harness.State.RoomSnapshot = Room.Harness.State.RoomSnapshot with
+        {
+            WiredModifyPermissionMask = WiredPermissionFlags.Rights,
+        };
+    }
+
+    [Theory]
+    [InlineData(1, 1, 1)]
+    [InlineData(72, 9, 648)]
+    [InlineData(80, 1, 737)]
+    [InlineData(80, 9, 745)]
+    [InlineData(81, 1, 746)]
+    public void A_packs_samples_have_the_clients_numbers(int pack, int sample, int id) =>
+        WiredTraxPacks.SampleIdOf(pack, sample).Should().Be(id);
+
+    [Fact]
+    public async Task Trax_needs_its_pack_in_the_room_when_saved_and_when_it_plays()
+    {
+        Room.AddBox<WiredActionPlayTraxSound>(BOX, 0, 0, "wf_act_play_trax_sound");
+
+        (await SaveErrorAsync([3, 0, 2, 1, 0, 0]))
+            .Should()
+            .Be("wiredfurni.error.trax_sound.pack_not_in_room");
+        (await SaveErrorAsync([79, 0, 2, 1, 0, 0]))
+            .Should()
+            .Be("wiredfurni.error.trax_sound.invalid_configuration");
+
+        Room.AddFloorItem(40, 8, 8, className: "sound_set_3");
+        (await SaveErrorAsync([3, 0, 2, 1, 0, 0])).Should().BeNull();
+        await _stacks.AddTriggerAsync(0, 0);
+        await _stacks.FireAsync(USER);
+
+        Room.Harness.Fakes.SentToRoom<WiredPlaySampleMessageComposer>()
+            .Should()
+            .ContainSingle()
+            .Which.SampleId.Should()
+            .Be(20);
+
+        Room.Harness.State.ItemsById.Remove(40);
+        await _stacks.FireAsync(USER);
+
+        Room.Harness.Fakes.SentToRoom<WiredPlaySampleMessageComposer>().Should().ContainSingle();
+        _stacks.ErrorCount("TRAX_PACK_NOT_IN_ROOM").Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_furni_goes_around_what_is_in_its_way_and_stops_beside_the_user()
+    {
+        Room.Enter(OTHER, 6, 3);
+        Room.AddFloorItem(40, 2, 3, canStack: true);
+        // A wall of furni nothing stands on, open at the bottom.
+        for (var y = 0; y < 7; y++)
+            Room.AddFloorItem(50 + y, 4, y, canStack: false);
+
+        await _stacks.AddTriggerAsync(0, 0);
+        await _stacks.AddActionAsync<WiredActionMoveFurniTowards>(
+            0,
+            0,
+            "wf_act_move_furni_towards",
+            [1, 100],
+            stuffIds: [40]
+        );
+
+        await _stacks.FireAsync(OTHER);
+
+        var mover = Room.FloorItem(40);
+        Math.Max(Math.Abs(mover.X - 6), Math.Abs(mover.Y - 3)).Should().Be(1);
+        mover.X.Should().BeGreaterThan(4);
+    }
+
+    [Fact]
+    public async Task A_furni_moves_the_tiles_it_is_told_to()
+    {
+        Room.AddFloorItem(40, 2, 8);
+        Room.AddFloorItem(41, 8, 8);
+        await _stacks.AddTriggerAsync(0, 0);
+        Room.AddBox<WiredActionMoveFurniTowards>(BOX, 0, 0, "wf_act_move_furni_towards");
+        (
+            await Room.SaveAsync<UpdateActionMessage>(
+                BOX,
+                [0, 2],
+                stuffIds: [40],
+                stuffIds2: [41],
+                definitionSpecifics: [0]
+            )
+        )
+            .Should()
+            .BeTrue();
+        await _stacks.BuildAsync(0, 0);
+
+        await _stacks.FireAsync(USER);
+
+        (Room.FloorItem(40).X, Room.FloorItem(40).Y).Should().Be((4, 8));
+    }
+
+    [Fact]
+    public async Task Only_its_audience_sees_a_line_set_speech_visibility_narrows()
+    {
+        Room.Enter(OTHER, 2, 2);
+        Room.Enter(THIRD, 3, 3);
+        Room.AddBox<WiredTriggerHabboSaysKeyword>(BOX, 0, 0, "wf_trg_says_something");
+        (await Room.SaveAsync<UpdateTriggerMessage>(BOX, [0, 0, 0], stringParam: "psst"))
+            .Should()
+            .BeTrue();
+        await _stacks.AddActionAsync<WiredActionSetSpeechVisibility>(
+            0,
+            0,
+            "wf_act_set_speech_visibility",
+            [4]
+        );
+
+        await SayAsync("psst, over here");
+        await SayAsync("hello");
+
+        // The audience is the triggering user alone.
+        Room.Harness.Fakes.SentToPlayer<ChatMessageComposer>(100 + USER)
+            .Should()
+            .ContainSingle()
+            .Which.SpeechVisibilityColor.Should()
+            .Be(4);
+        Room.Harness.Fakes.SentToPlayer<ChatMessageComposer>(100 + OTHER).Should().BeEmpty();
+        Room.Harness.Fakes.SentToRoom<ChatMessageComposer>()
+            .Should()
+            .ContainSingle()
+            .Which.Text.Should()
+            .Be("hello");
+    }
+
+    [Fact]
+    public async Task An_effect_furnis_effect_is_given_and_recognised()
+    {
+        Room.AddFloorItem(40, 8, 8, customParams: "116", createLogic: (factory, ctx) =>
+            new FurnitureEffectBoxLogic(factory, ctx)
+        );
+        Room.AddFloorItem(41, 8, 7);
+        Room.AddBox<WiredActionGiveUserEffect>(BOX, 0, 0, "wf_act_give_user_effect");
+
+        (await SaveErrorAsync([0, 1], stuffIds: [41]))
+            .Should()
+            .Be("wiredfurni.error.user_effect.require_fx_furni");
+        (await SaveErrorAsync([5, 0])).Should().Be("wiredfurni.error.user_effect.invalid_effect");
+        (await SaveErrorAsync([0, 1], stuffIds: [40])).Should().BeNull();
+        await _stacks.AddTriggerAsync(0, 0);
+
+        await _stacks.FireAsync(USER);
+
+        Room.Avatars[USER].WiredEffectId.Should().Be(116);
+        Room.Avatars[USER].ShownEffectId.Should().Be(116);
+    }
+
+    [Theory]
+    [InlineData(-1, true)]
+    [InlineData(0, false)]
+    [InlineData(int.MaxValue, true)]
+    public async Task The_sandbox_box_takes_an_effect_that_exists(int effectId, bool refused)
+    {
+        Room.AddBox<WiredActionGiveUserEffectSandbox>(BOX, 0, 0, "wf_act_give_user_effect_sandbox");
+
+        (await SaveErrorAsync([effectId]))
+            .Should()
+            .Be(refused ? "wiredfurni.error.user_effect.invalid_sandbox_effect" : null);
+    }
+
+    [Fact]
+    public async Task A_group_the_saver_does_not_own_is_refused()
+    {
+        Room.AddBox<WiredActionInviteToGroup>(BOX, 0, 0, "wf_act_invite_group");
+
+        (await SaveErrorAsync([12])).Should().Be("wiredfurni.error.group_not_owned");
+    }
+
+    [Theory]
+    [InlineData(0, true, true)]
+    [InlineData(0, false, false)]
+    [InlineData(1, false, true)]
+    [InlineData(1, true, false)]
+    public async Task Group_membership_fires_for_its_group_and_its_side(
+        int onLeaving,
+        bool joined,
+        bool fires
+    )
+    {
+        var box = Room.AddBox<WiredTriggerGroupMembership>(BOX, 0, 0, "wf_trg_group_membership");
+        (await Room.SaveAsync<UpdateTriggerMessage>(BOX, [onLeaving], stringParam: "12"))
+            .Should()
+            .BeTrue();
+        await box.LoadWiredAsync(Ct);
+
+        (await box.MatchesEventAsync(Membership(12, joined), Ct)).Should().Be(fires);
+        (await box.MatchesEventAsync(Membership(13, joined), Ct)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Walk_on_fires_on_each_step_only_when_told_to()
+    {
+        Room.AddFloorItem(40, 3, 3, width: 2, length: 2);
+        var box = Room.AddBox<WiredTriggerWalkOnFurni>(BOX, 0, 0, "wf_trg_walks_on_furni");
+        var step = new AvatarStepOnFurniEvent
+        {
+            RoomId = 1,
+            CausedBy = Room.ContextFor(USER),
+            ObjectId = USER,
+            FurniId = 40,
+        };
+
+        // A box of a client before build 140 sends no param.
+        (await Room.SaveAsync<UpdateTriggerMessage>(BOX, [], stuffIds: [40])).Should().BeTrue();
+        await box.LoadWiredAsync(Ct);
+        (await box.MatchesEventAsync(step, Ct)).Should().BeFalse();
+
+        (await Room.SaveAsync<UpdateTriggerMessage>(BOX, [1], stuffIds: [40])).Should().BeTrue();
+        (await box.MatchesEventAsync(step, Ct)).Should().BeTrue();
+        (await box.MatchesEventAsync(step with { FurniId = 41 }, Ct)).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Wired_invites_one_user_ten_times_a_minute()
+    {
+        for (var i = 0; i < 10; i++)
+            _stacks.Wired.TryTakeGroupInvitation(100 + USER).Should().BeTrue();
+
+        _stacks.Wired.TryTakeGroupInvitation(100 + USER).Should().BeFalse();
+        _stacks.Wired.TryTakeGroupInvitation(100 + OTHER).Should().BeTrue();
+        _stacks.ErrorCount("GROUP_INVITATION_LIMIT").Should().Be(1);
+
+        Room.Clock.AdvanceMs(60_000);
+        _stacks.Wired.TryTakeGroupInvitation(100 + USER).Should().BeTrue();
+    }
+
+    private static PlayerGuildMembershipChangedEvent Membership(int groupId, bool joined) =>
+        new()
+        {
+            RoomId = 1,
+            CausedBy = Turbo.Primitives.Action.ActionContext.CreateForSystem(1),
+            PlayerId = 100 + USER,
+            GuildId = Turbo.Primitives.Guilds.GuildId.Parse(groupId),
+            Joined = joined,
+        };
+
+    private Task SayAsync(string text) =>
+        Room.Harness.Room.ChatSystem.SendChatFromPlayerAsync(
+            Room.ContextFor(USER),
+            RoomChatType.Chat,
+            text,
+            0,
+            0,
+            null,
+            Ct
+        );
+
+    private async Task<string?> SaveErrorAsync(int[] intParams, int[]? stuffIds = null)
+    {
+        var result = await Room.SaveWithResultAsync<UpdateActionMessage>(
+            BOX,
+            intParams,
+            stuffIds,
+            definitionSpecifics: [0],
+            actor: Room.ContextFor(USER)
+        );
+
+        await _stacks.BuildAsync(0, 0);
+
+        return result.IsSaved ? null : result.ErrorKey;
+    }
+}

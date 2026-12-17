@@ -64,7 +64,7 @@ public class WiredAddonProjectile(IStuffDataFactory stuffDataFactory, IRoomFloor
     private const int TIME_PER_TILE_MAX_MS = 100000;
     private const int SPEED_INCREASE_MAX_MS = 100000;
     private const int ROTATION_OFFSET_MAX = 7;
-    private const int VARIABLES_MASK_MAX = 127;
+    private const int VARIABLES_MASK_MAX = 255;
     private const int DISTANCE_TILES_MIN = -64;
     private const int DISTANCE_TILES_MAX = 64;
     private const int CURVE_STRENGTH_MIN = -1000;

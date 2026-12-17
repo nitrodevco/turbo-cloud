@@ -405,6 +405,30 @@ public class WiredConfig
     /// empty room is dropped, not delivered when someone enters later).
     /// </summary>
     public bool LinkDeliversToUnloadedRooms { get; init; }
+
+    /// <summary>
+    /// Wired windows one user may have open at once; an "Open UI" past it opens nothing. Habbo's
+    /// limit, if it has one, is not known, so this default is ours.
+    /// </summary>
+    public int UiMaxOpenWindows { get; init; } = 10;
+
+    /// <summary>
+    /// Presses in wired windows taken from one user per <see cref="UiInputWindowMs"/>; more are
+    /// answered and dropped. A held key repeats ten times a second in the client.
+    /// </summary>
+    public int UiInputLimit { get; init; } = 20;
+
+    /// <summary>The time <see cref="UiInputLimit"/> counts over.</summary>
+    public int UiInputWindowMs { get; init; } = 1000;
+
+    /// <summary>
+    /// The avatar effects "Give User Effect" and "User Has Effect" offer. Empty, the effects of
+    /// the hotel's effect boxes (<c>fxbox_*</c>); Habbo's list is not known.
+    /// </summary>
+    public int[] UserEffectIds { get; init; } = [];
+
+    /// <summary>The avatar effects "Give User Effect (sandbox)" may not be saved with.</summary>
+    public int[] BlockedSandboxEffectIds { get; init; } = [];
 }
 
 /// <summary>Who is told when a room hits a wired limit (<see cref="WiredConfig.ErrorNoticeRecipients"/>).</summary>

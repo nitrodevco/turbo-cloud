@@ -45,8 +45,9 @@ internal class RoomAvatarSerializer
     /// <summary>
     /// A real user. With <paramref name="avatarCollectibles"/> build 116's
     /// <c>UsersMessageParser</c> reads, after the moderator flag, a string it keeps nothing of,
-    /// the collectibles, the badges rank and an integer it keeps nothing of. What that string and
-    /// integer stand for is not known, so they go out empty and zero.
+    /// the collectibles, the badges rank and an integer: what the user is to the group whose
+    /// homeroom the room is, which build 140 is the first to keep. What the string stands for is
+    /// not known, so it goes out empty.
     /// </summary>
     public static void SerializePlayerAvatar(
         IServerPacket packet,
@@ -72,7 +73,7 @@ internal class RoomAvatarSerializer
 
         packet.WriteString(string.Empty);
         AvatarCollectiblesSerializer.Serialize(packet, snapshot.Collectibles);
-        packet.WriteInteger(snapshot.BadgesRank).WriteInteger(0);
+        packet.WriteInteger(snapshot.BadgesRank).WriteInteger((int)snapshot.HomeroomStanding);
     }
 
     public static void SerializePetAvatar(IServerPacket packet, RoomPetAvatarSnapshot snapshot)

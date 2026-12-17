@@ -153,7 +153,8 @@ public abstract class WiredContext(RoomGrain roomGrain)
                             set.SelectedAvatarIds.Add(avatar.ObjectId);
                         break;
                     case WiredPlayerSourceType.BotByName:
-                        // Bots are not players; bot actions resolve the named bot themselves.
+                    case WiredPlayerSourceType.PetByName:
+                        // Neither is a player; the boxes resolve the bot or pet named themselves.
                         break;
                 }
             }

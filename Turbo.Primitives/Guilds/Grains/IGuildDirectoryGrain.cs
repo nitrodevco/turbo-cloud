@@ -53,6 +53,12 @@ public interface IGuildDirectoryGrain : IGrainWithStringKey
     public Task<ImmutableArray<RoomId>> GetGuildBaseRoomIdsAsync(CancellationToken ct);
 
     /// <summary>
+    /// The groups that grew most lately, fastest first, as of the last refresh; private groups are
+    /// left out. How many, and how lately, is the module's config.
+    /// </summary>
+    public Task<ImmutableArray<GuildTrendSnapshot>> GetTrendingAsync(CancellationToken ct);
+
+    /// <summary>
     /// Everything the badge editor may pick from. Hotel data that changes only when an operator
     /// edits it, so it is loaded with the rest of this grain and answered from memory.
     /// </summary>

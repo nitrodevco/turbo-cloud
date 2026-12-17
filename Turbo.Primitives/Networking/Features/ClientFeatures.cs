@@ -17,6 +17,7 @@ public static class ClientFeatures
     /// Build 116's layout of the room's user packets: a real user of
     /// <c>UsersMessageComposer</c> carries what they wear that is a collectible, and each entry
     /// of <c>UserUpdateMessageComposer</c> ends with one more integer.
+    /// Both say what the user is to the group whose homeroom the room is.
     /// </summary>
     public const string AVATAR_COLLECTIBLES = "avatar_collectibles";
 

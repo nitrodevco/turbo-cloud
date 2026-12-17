@@ -75,8 +75,8 @@ public sealed partial class RoomGrain
         _guildResolved = false;
         _guild = null;
 
-        // Levels the group gave are the group's settings applied; any of those may have moved.
-        SecurityModule.ForgetGroupLevels();
+        // The room may be another group's homeroom now, or nobody's.
+        SecurityModule.ForgetGroupRanks();
 
         // Cleared here as well as in GetGuildAsync: if the re-read fails, the room must not go
         // on advertising a group it can no longer confirm.
@@ -91,9 +91,7 @@ public sealed partial class RoomGrain
         await Task.WhenAll(
             _state
                 .AvatarsByPlayerId.Keys.ToList()
-                .Select(playerId =>
-                    SecurityModule.RefreshControllerLevelForPlayerAsync(playerId, ct)
-                )
+                .Select(playerId => SecurityModule.RefreshGroupMemberAsync(playerId, ct))
         );
     }
 
@@ -162,13 +160,13 @@ public sealed partial class RoomGrain
 
     public async Task RefreshGuildMemberAsync(PlayerId playerId, CancellationToken ct)
     {
-        // Forgotten whether or not they are here: a level is also asked for players elsewhere.
-        SecurityModule.ForgetGroupLevel(playerId);
+        // Forgotten whether or not they are here: a rank is also asked for players elsewhere.
+        SecurityModule.ForgetGroupRank(playerId);
 
         if (!_state.AvatarsByPlayerId.ContainsKey(playerId))
             return;
 
-        await SecurityModule.RefreshControllerLevelForPlayerAsync(playerId, ct);
+        await SecurityModule.RefreshGroupMemberAsync(playerId, ct);
     }
 
     public async Task RefreshGuildFurniAsync(GuildId guildId, CancellationToken ct)

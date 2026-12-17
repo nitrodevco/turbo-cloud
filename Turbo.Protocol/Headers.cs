@@ -75,6 +75,9 @@ internal static class MessageEvent
         CancelAllMarketplaceOffersMessageEvent
     );
     public const string CancelEventMessageEvent = nameof(CancelEventMessageEvent);
+    public const string CancelGroupInvitationMessageEvent = nameof(
+        CancelGroupInvitationMessageEvent
+    );
     public const string CancelMarketplaceOfferMessageEvent = nameof(
         CancelMarketplaceOfferMessageEvent
     );
@@ -323,6 +326,10 @@ internal static class MessageEvent
     public const string GetGiftWrappingConfigurationMessageEvent = nameof(
         GetGiftWrappingConfigurationMessageEvent
     );
+    public const string GetGroupInvitationModeMessageEvent = nameof(
+        GetGroupInvitationModeMessageEvent
+    );
+    public const string GetGroupsOverviewMessageEvent = nameof(GetGroupsOverviewMessageEvent);
     public const string GetGuestRoomMessageEvent = nameof(GetGuestRoomMessageEvent);
     public const string GetGuideReportingStatusMessageEvent = nameof(
         GetGuideReportingStatusMessageEvent
@@ -513,6 +520,10 @@ internal static class MessageEvent
     public const string InfoRetrieveMessageEvent = nameof(InfoRetrieveMessageEvent);
     public const string InitDiffieHandshakeMessageEvent = nameof(InitDiffieHandshakeMessageEvent);
     public const string InterstitialShownMessageEvent = nameof(InterstitialShownMessageEvent);
+    public const string InviteFriendToGroupMessageEvent = nameof(InviteFriendToGroupMessageEvent);
+    public const string InviteRoomUserToGroupMessageEvent = nameof(
+        InviteRoomUserToGroupMessageEvent
+    );
     public const string JoinHabboGroupMessageEvent = nameof(JoinHabboGroupMessageEvent);
     public const string KickMemberMessageEvent = nameof(KickMemberMessageEvent);
     public const string KickUserMessageEvent = nameof(KickUserMessageEvent);
@@ -673,6 +684,9 @@ internal static class MessageEvent
         RedeemMarketplaceOfferCreditsMessageEvent
     );
     public const string RedeemVoucherMessageEvent = nameof(RedeemVoucherMessageEvent);
+    public const string RejectAllGroupInvitationsMessageEvent = nameof(
+        RejectAllGroupInvitationsMessageEvent
+    );
     public const string RejectMembershipRequestMessageEvent = nameof(
         RejectMembershipRequestMessageEvent
     );
@@ -733,6 +747,9 @@ internal static class MessageEvent
     public const string ResetUnseenItemsMessageEvent = nameof(ResetUnseenItemsMessageEvent);
     public const string RespectPetMessageEvent = nameof(RespectPetMessageEvent);
     public const string RespectUserMessageEvent = nameof(RespectUserMessageEvent);
+    public const string RespondGroupInvitationMessageEvent = nameof(
+        RespondGroupInvitationMessageEvent
+    );
     public const string RetirePetMessageEvent = nameof(RetirePetMessageEvent);
     public const string RoomAdEventTabAdClickedMessageEvent = nameof(
         RoomAdEventTabAdClickedMessageEvent
@@ -798,6 +815,16 @@ internal static class MessageEvent
     public const string SetCustomStackingHeightMessageEvent = nameof(
         SetCustomStackingHeightMessageEvent
     );
+    public const string GetWiredUiEditorMessageEvent = nameof(GetWiredUiEditorMessageEvent);
+    public const string SaveWiredUiMessageEvent = nameof(SaveWiredUiMessageEvent);
+    public const string WiredUiInputMessageEvent = nameof(WiredUiInputMessageEvent);
+    public const string SkipWiredCinematicMessageEvent = nameof(SkipWiredCinematicMessageEvent);
+    public const string WiredCinematicSpeechDoneMessageEvent = nameof(
+        WiredCinematicSpeechDoneMessageEvent
+    );
+    public const string WiredContextMenuSelectMessageEvent = nameof(
+        WiredContextMenuSelectMessageEvent
+    );
     public const string SetFurnitureLabelDataMessageEvent = nameof(
         SetFurnitureLabelDataMessageEvent
     );
@@ -807,6 +834,10 @@ internal static class MessageEvent
     public const string SetFurnitureRegionDataMessageEvent = nameof(
         SetFurnitureRegionDataMessageEvent
     );
+    public const string SetGroupInvitationModeMessageEvent = nameof(
+        SetGroupInvitationModeMessageEvent
+    );
+    public const string SetKeyboardLayoutMessageEvent = nameof(SetKeyboardLayoutMessageEvent);
     public const string SynchronizeSharedAddonsMessageEvent = nameof(
         SynchronizeSharedAddonsMessageEvent
     );
@@ -1364,6 +1395,19 @@ internal static class MessageComposer
         FurniRentOrBuyoutOfferMessageComposer
     );
     public const string FurnitureAliasesMessageComposer = nameof(FurnitureAliasesMessageComposer);
+    public const string WiredUiEditorOpenMessageComposer = nameof(WiredUiEditorOpenMessageComposer);
+    public const string WiredUiEditorMessageComposer = nameof(WiredUiEditorMessageComposer);
+    public const string WiredUiSaveResultMessageComposer = nameof(WiredUiSaveResultMessageComposer);
+    public const string WiredUiShowMessageComposer = nameof(WiredUiShowMessageComposer);
+    public const string WiredUiHideMessageComposer = nameof(WiredUiHideMessageComposer);
+    public const string WiredUiInputResultMessageComposer = nameof(
+        WiredUiInputResultMessageComposer
+    );
+    public const string WiredCinematicMessageComposer = nameof(WiredCinematicMessageComposer);
+    public const string WiredPlaySampleMessageComposer = nameof(WiredPlaySampleMessageComposer);
+    public const string WiredFurniContextMenuMessageComposer = nameof(
+        WiredFurniContextMenuMessageComposer
+    );
     public const string FurnitureLabelsAndRegionsMessageComposer = nameof(
         FurnitureLabelsAndRegionsMessageComposer
     );
@@ -1467,9 +1511,23 @@ internal static class MessageComposer
     public const string GroupDetailsChangedMessageComposer = nameof(
         GroupDetailsChangedMessageComposer
     );
+    public const string GroupInvitationActionResultMessageComposer = nameof(
+        GroupInvitationActionResultMessageComposer
+    );
+    public const string GroupInvitationCountMessageComposer = nameof(
+        GroupInvitationCountMessageComposer
+    );
+    public const string GroupInvitationModeMessageComposer = nameof(
+        GroupInvitationModeMessageComposer
+    );
+    public const string GroupInvitationUpdateMessageComposer = nameof(
+        GroupInvitationUpdateMessageComposer
+    );
+    public const string GroupInviteResultMessageComposer = nameof(GroupInviteResultMessageComposer);
     public const string GroupMembershipRequestedMessageComposer = nameof(
         GroupMembershipRequestedMessageComposer
     );
+    public const string GroupsOverviewMessageComposer = nameof(GroupsOverviewMessageComposer);
     public const string GuestRoomSearchResultMessageComposer = nameof(
         GuestRoomSearchResultMessageComposer
     );

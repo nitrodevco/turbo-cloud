@@ -1,0 +1,313 @@
+using FluentAssertions;
+using Turbo.Primitives.Rooms.Enums.Wired;
+using Turbo.Primitives.Rooms.Events.Player;
+using Turbo.Rooms.Grains.Systems;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
+using Turbo.Tests.Support;
+using Xunit;
+
+namespace Turbo.Tests.Rooms;
+
+/// <summary>
+/// The camera effects of client build 140: the client plays them and drops most of them while it
+/// has no control, so the room has to know who has, refuse what the control box does not leave
+/// its user, and believe a speech card's end only when that card can have ended so.
+/// </summary>
+public sealed class WiredCinematicTests
+{
+    private const int USER = 5;
+    private const int OTHER = 6;
+
+    private static readonly int[] CONTROL = [0, 0, 0, 200, 800, 0, 0, 0, 0, 0];
+
+    private readonly WiredStacks _stacks = new();
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private RoomWiredCinematicSystem Cinematic => _stacks.Room.Harness.Room.CinematicSystem;
+
+    public WiredCinematicTests()
+    {
+        _stacks.Room.Enter(USER, 1, 1);
+        _stacks.Room.Enter(OTHER, 4, 4);
+    }
+
+    [Fact]
+    public async Task A_shake_without_control_is_not_sent_and_counts_as_the_rooms_error()
+    {
+        await AddAsync<WiredActionCinematicCameraShake>("wf_act_cine_camera_shake", [1000, 8]);
+
+        await _stacks.FireAsync(USER);
+
+        _stacks.OperationsOf(USER).Should().BeEmpty();
+        _stacks.ErrorCount("CAMERA_NOT_CONTROLLED").Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Control_comes_before_the_effects_of_its_own_stack()
+    {
+        await AddAsync<WiredActionCinematicZoomCamera>("wf_act_cine_zoom_camera", [500, 300]);
+        await AddAsync<WiredActionCinematicControlCamera>("wf_act_cine_control_camera", CONTROL);
+
+        await _stacks.FireAsync(USER);
+
+        var sent = _stacks.OperationsOf(USER);
+
+        sent.Select(x => x.Action)
+            .Should()
+            .Equal(WiredActionType.CINEMATIC_CONTROL_CAMERA, WiredActionType.CINEMATIC_ZOOM_CAMERA);
+        sent[0].Params.Should().Equal(CONTROL);
+        sent[1].Params.Should().Equal(500, 300);
+        Cinematic.IsControlled(_stacks.Room.Avatars[USER].PlayerId).Should().BeTrue();
+        Cinematic.IsControlled(_stacks.Room.Avatars[OTHER].PlayerId).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_stop_gives_the_camera_back_and_a_second_one_sends_nothing()
+    {
+        await ControlAsync(CONTROL);
+
+        await Cinematic.StopAsync(_stacks.Room.Avatars[USER], 400, stopEffects: false, Ct);
+        (await Cinematic.StopAsync(_stacks.Room.Avatars[USER], 400, stopEffects: false, Ct))
+            .Should()
+            .BeFalse();
+
+        Cinematic.IsControlled(_stacks.Room.Avatars[USER].PlayerId).Should().BeFalse();
+        _stacks.OperationsOf(USER)[^1].Params.Should().Equal(400, 0);
+    }
+
+    [Fact]
+    public async Task Moving_the_camera_sends_where_the_target_is_and_what_it_is()
+    {
+        await AddAsync<WiredActionCinematicControlCamera>("wf_act_cine_control_camera", CONTROL);
+        _stacks.Room.AddFloorItem(40, 6, 7);
+        await _stacks.AddActionAsync<WiredActionCinematicMoveCamera>(
+            0,
+            0,
+            "wf_act_cine_move_camera",
+            [800, 4, 0],
+            stuffIds: [40]
+        );
+
+        await _stacks.FireAsync(USER);
+
+        _stacks.OperationsOf(USER)[^1].Params.Should().Equal(800, 4, 6000, 7000, 0, 10, 40);
+    }
+
+    [Theory]
+    // Damage cannot stay active: a duration of 0 is its shortest. Poison can.
+    [InlineData(0, 0, 1000)]
+    [InlineData(1, 0, 0)]
+    [InlineData(1, 2500, 2500)]
+    public async Task An_effect_that_needs_no_control_plays_without_it(
+        int type,
+        int duration,
+        int sent
+    )
+    {
+        await AddAsync<WiredActionCinematicCameraFx>(
+            "wf_act_cine_camera_fx",
+            [type, duration, 50, 1]
+        );
+
+        await _stacks.FireAsync(USER);
+
+        // Only Shock shakes the screen.
+        _stacks
+            .OperationsOf(USER)
+            .Should()
+            .ContainSingle()
+            .Which.Params.Should()
+            .Equal(type, sent, 50, 0);
+    }
+
+    [Fact]
+    public async Task Darkness_is_lit_around_its_target_without_control()
+    {
+        await AddAsync<WiredActionCinematicDarkness>(
+            "wf_act_cine_darkness",
+            [0, 0, 70, 1, 0, 5, 1, 2, 1, 1, 1]
+        );
+
+        await _stacks.FireAsync(USER);
+
+        _stacks
+            .OperationsOf(USER)
+            .Should()
+            .ContainSingle()
+            .Which.Params.Should()
+            .Equal(0, 70, 5, 2, 1, 1, 100, USER);
+    }
+
+    [Fact]
+    public async Task A_controlled_user_walks_only_when_the_box_lets_them()
+    {
+        var room = _stacks.Room;
+
+        await ControlAsync(CONTROL);
+        (await room.Harness.Room.WalkAvatarToAsync(room.ContextFor(USER), 2, 2, Ct))
+            .Should()
+            .BeFalse();
+
+        await Cinematic.ControlAsync(
+            room.Avatars[USER],
+            WiredCameraFreedoms.Walk,
+            [.. CONTROL],
+            Ct
+        );
+        (await room.Harness.Room.WalkAvatarToAsync(room.ContextFor(USER), 2, 2, Ct))
+            .Should()
+            .BeTrue();
+    }
+
+    [Fact]
+    public async Task A_user_may_skip_only_when_the_box_lets_them()
+    {
+        var ctx = _stacks.Room.ContextFor(USER);
+
+        await ControlAsync(CONTROL);
+        await Cinematic.SkipAsync(ctx, canModifyWired: false, Ct);
+        Cinematic.IsControlled(ctx.PlayerId).Should().BeTrue();
+
+        // "Users with Wired modify rights can always skip."
+        await Cinematic.SkipAsync(ctx, canModifyWired: true, Ct);
+        Cinematic.IsControlled(ctx.PlayerId).Should().BeFalse();
+        _stacks.OperationsOf(USER)[^1].Action.Should().Be(WiredActionType.CINEMATIC_STOP_CAMERA);
+    }
+
+    [Fact]
+    public async Task Speech_without_control_is_not_shown_and_keeps_no_card()
+    {
+        await _stacks.AddTriggerAsync(0, 0);
+        await _stacks.AddActionAsync<WiredActionCinematicSpeech>(
+            0,
+            0,
+            "wf_act_cine_speech",
+            [1, 0, 4000, 1, 1, 0, 1, 0, 1, 1, 0, 1],
+            "Hello there"
+        );
+
+        await _stacks.FireAsync(USER);
+
+        _stacks.OperationsOf(USER).Should().BeEmpty();
+        _stacks.ErrorCount("CAMERA_NOT_CONTROLLED").Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Next_counts_once_and_not_before_it_shows()
+    {
+        var progress = await _stacks.AddUserVariableAsync("progress");
+        await _stacks.GiveAsync(progress, USER, 3);
+        // "Next" after 2 s; adds 1 when it is pressed.
+        await SpeakAsync(progress, [1, 0, 4000, 1, 1, 2000, 1, 0, 1, 1, 0, 1]);
+
+        var speech = _stacks.OperationsOf(USER)[^1];
+        speech.Action.Should().Be(WiredActionType.CINEMATIC_SPEECH);
+        speech.Text.Should().Be("Hello there");
+        speech.Params.Should().Equal(100, USER, 0, 1, 2000, speech.Params[5], 0);
+
+        await DoneAsync(speech.Params[5], WiredSpeechDoneReasonType.Next);
+        _stacks.ValueOf(progress, USER).Should().Be(3, "the button was not there yet");
+
+        _stacks.Room.Clock.AdvanceMs(2_000);
+        // The card has no timeout, and another card's id is nobody's.
+        await DoneAsync(speech.Params[5], WiredSpeechDoneReasonType.Timeout);
+        await DoneAsync(speech.Params[5] + 1, WiredSpeechDoneReasonType.Next);
+        _stacks.ValueOf(progress, USER).Should().Be(3);
+
+        await DoneAsync(speech.Params[5], WiredSpeechDoneReasonType.Next);
+        await DoneAsync(speech.Params[5], WiredSpeechDoneReasonType.Next);
+        _stacks.ValueOf(progress, USER).Should().Be(4);
+    }
+
+    [Fact]
+    public async Task A_card_given_up_while_its_speaker_is_there_changes_nothing()
+    {
+        var progress = await _stacks.AddUserVariableAsync("progress");
+        await _stacks.GiveAsync(progress, USER, 3);
+        await SpeakAsync(progress, [1, 0, 4000, 1, 1, 0, 1, 0, 1, 1, 0, 31]);
+        var id = _stacks.OperationsOf(USER)[^1].Params[5];
+
+        await DoneAsync(id, WiredSpeechDoneReasonType.Cancelled);
+
+        _stacks.ValueOf(progress, USER).Should().Be(3);
+    }
+
+    [Fact]
+    public async Task A_speakers_next_card_replaces_the_first_and_ends_it()
+    {
+        var progress = await _stacks.AddUserVariableAsync("progress");
+        await _stacks.GiveAsync(progress, USER, 3);
+        // Counts only when it is replaced (4).
+        await SpeakAsync(progress, [1, 0, 4000, 1, 1, 0, 1, 0, 1, 1, 0, 4]);
+        _stacks.ValueOf(progress, USER).Should().Be(3);
+
+        await _stacks.FireAsync(USER);
+
+        _stacks.ValueOf(progress, USER).Should().Be(4);
+    }
+
+    [Fact]
+    public async Task Leaving_forgets_the_control()
+    {
+        await ControlAsync(CONTROL);
+        var player = _stacks.Room.Avatars[USER];
+
+        await _stacks.Room.Harness.Room.PublishRoomEventAsync(
+            new PlayerLeftEvent
+            {
+                RoomId = 1,
+                CausedBy = _stacks.Room.ContextFor(USER),
+                PlayerId = player.PlayerId,
+                ObjectId = player.ObjectId,
+            },
+            Ct
+        );
+
+        Cinematic.IsControlled(player.PlayerId).Should().BeFalse();
+    }
+
+    private async Task AddAsync<T>(string logic, int[] intParams)
+        where T : class, Turbo.Primitives.Rooms.Object.Logic.IRoomObjectLogic
+    {
+        await _stacks.AddTriggerAsync(0, 0);
+        await _stacks.AddActionAsync<T>(0, 0, logic, intParams);
+    }
+
+    private async Task ControlAsync(int[] intParams)
+    {
+        await AddAsync<WiredActionCinematicControlCamera>("wf_act_cine_control_camera", intParams);
+        await _stacks.FireAsync(USER);
+    }
+
+    private async Task SpeakAsync(
+        Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables.WiredVariableUser variable,
+        int[] intParams
+    )
+    {
+        await _stacks.AddActionAsync<WiredActionCinematicControlCamera>(
+            0,
+            0,
+            "wf_act_cine_control_camera",
+            CONTROL
+        );
+        await _stacks.AddTriggerAsync(0, 0);
+        await _stacks.AddActionAsync<WiredActionCinematicSpeech>(
+            0,
+            0,
+            "wf_act_cine_speech",
+            intParams,
+            "Hello there",
+            variableIds: [variable.GetVarSnapshot().VariableId.ToString(), ""]
+        );
+        await _stacks.FireAsync(USER);
+    }
+
+    private Task DoneAsync(int speechId, WiredSpeechDoneReasonType reason) =>
+        _stacks.Room.Harness.Room.WiredCinematicSpeechDoneAsync(
+            _stacks.Room.ContextFor(USER),
+            speechId,
+            reason,
+            Ct
+        );
+}

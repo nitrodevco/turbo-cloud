@@ -34,4 +34,8 @@ public sealed record RoomPlayerAvatarSnapshot : RoomAvatarSnapshot
     /// <summary>What the user wears that is a collectible; <see cref="AvatarCollectiblesSnapshot.NONE"/> when nothing.</summary>
     [Id(22)]
     public AvatarCollectiblesSnapshot Collectibles { get; init; } = AvatarCollectiblesSnapshot.NONE;
+
+    /// <summary>What the user is to the group whose homeroom the room is.</summary>
+    [Id(23)]
+    public RoomGuildStandingType HomeroomStanding { get; init; }
 }

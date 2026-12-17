@@ -11,6 +11,7 @@ using Orleans;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Players;
 using Turbo.Players.Configuration;
+using Turbo.Primitives.Guilds.Enums;
 using Turbo.Primitives.Messages.Outgoing.Navigator;
 using Turbo.Primitives.Messages.Outgoing.Nft;
 using Turbo.Primitives.Messages.Outgoing.Room.Chat;
@@ -305,6 +306,7 @@ internal sealed class PlayerSettingsGrain : Grain, IPlayerSettingsGrain
         int genericVolume,
         int furniVolume,
         int traxVolume,
+        int? wiredVolume,
         CancellationToken ct
     )
     {
@@ -312,14 +314,16 @@ internal sealed class PlayerSettingsGrain : Grain, IPlayerSettingsGrain
             !IsValidVolume(genericVolume)
             || !IsValidVolume(furniVolume)
             || !IsValidVolume(traxVolume)
+            || wiredVolume is { } wired && !IsValidVolume(wired)
         )
         {
             _logger.LogWarning(
-                "Rejected sound settings for player {PlayerId}: volumes {Generic}/{Furni}/{Trax} outside {Min}..{Max}",
+                "Rejected sound settings for player {PlayerId}: volumes {Generic}/{Furni}/{Trax}/{Wired} outside {Min}..{Max}",
                 _state.PlayerId,
                 genericVolume,
                 furniVolume,
                 traxVolume,
+                wiredVolume,
                 PlayerSettingsEntity.VOLUME_MIN,
                 PlayerSettingsEntity.VOLUME_MAX
             );
@@ -333,10 +337,50 @@ internal sealed class PlayerSettingsGrain : Grain, IPlayerSettingsGrain
                 GenericVolume = genericVolume,
                 FurniVolume = furniVolume,
                 TraxVolume = traxVolume,
+                WiredVolume = wiredVolume ?? _state.Settings.WiredVolume,
             }
         );
 
         return Task.CompletedTask;
+    }
+
+    public Task SetKeyboardLayoutAsync(KeyboardLayoutType layout, CancellationToken ct)
+    {
+        if (!Enum.IsDefined(layout))
+        {
+            _logger.LogWarning(
+                "Rejected keyboard layout {Layout} for player {PlayerId}",
+                layout,
+                _state.PlayerId
+            );
+
+            return Task.CompletedTask;
+        }
+
+        Apply(_state.Settings with { KeyboardLayout = layout });
+
+        return Task.CompletedTask;
+    }
+
+    public Task<bool> SetGroupInvitationModeAsync(
+        GuildInvitationModeType mode,
+        CancellationToken ct
+    )
+    {
+        if (!Enum.IsDefined(mode))
+        {
+            _logger.LogWarning(
+                "Rejected group invitation mode {Mode} for player {PlayerId}",
+                mode,
+                _state.PlayerId
+            );
+
+            return Task.FromResult(false);
+        }
+
+        Apply(_state.Settings with { GroupInvitationMode = mode });
+
+        return Task.FromResult(true);
     }
 
     public Task SetChatPreferencesAsync(
@@ -670,6 +714,9 @@ internal sealed class PlayerSettingsGrain : Grain, IPlayerSettingsGrain
             RoomInvitesIgnored = entity.RoomInvitesIgnored,
             FriendRequestsDisabled = entity.FriendRequestsDisabled,
             FollowingDisabled = entity.FollowingDisabled,
+            WiredVolume = entity.WiredVolume,
+            KeyboardLayout = entity.KeyboardLayout,
+            GroupInvitationMode = entity.GroupInvitationMode,
             ProfileHidden = entity.ProfileHidden,
             RoomCameraFollowDisabled = entity.RoomCameraFollowDisabled,
             UIFlags = entity.UIFlags,
@@ -708,6 +755,9 @@ internal sealed class PlayerSettingsGrain : Grain, IPlayerSettingsGrain
         entity.RoomInvitesIgnored = settings.RoomInvitesIgnored;
         entity.FriendRequestsDisabled = settings.FriendRequestsDisabled;
         entity.FollowingDisabled = settings.FollowingDisabled;
+        entity.WiredVolume = settings.WiredVolume;
+        entity.KeyboardLayout = settings.KeyboardLayout;
+        entity.GroupInvitationMode = settings.GroupInvitationMode;
         entity.ProfileHidden = settings.ProfileHidden;
         entity.RoomCameraFollowDisabled = settings.RoomCameraFollowDisabled;
         entity.UIFlags = settings.UIFlags;

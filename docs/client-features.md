@@ -10,6 +10,7 @@
 - [avatar_collectibles](#avatar_collectibles)
 - [paid_name_change](#paid_name_change)
 - [Build 116 without a feature](#build-116-without-a-feature)
+- [Build 140 without a feature](#build-140-without-a-feature)
 - [Not client capabilities](#not-client-capabilities)
 
 ## Introduction
@@ -175,13 +176,19 @@ furni whose custom params hold the figure set, "#serial" and, for a series size 
 
 | Composer | Without the feature | With it |
 | --- | --- | --- |
-| `UsersMessageComposer`, a real user (type 1) | ..., `int achievementScore`, `bool isModerator`, `int badgesRank` | ..., `int achievementScore`, `bool isModerator`, `string` (empty), the block, `int badgesRank`, `int` (0) |
+| `UsersMessageComposer`, a real user (type 1) | ..., `int achievementScore`, `bool isModerator`, `int badgesRank` | ..., `int achievementScore`, `bool isModerator`, `string` (empty), the block, `int badgesRank`, `int homeroomStanding` |
 | `UsersMessageComposer`, a pet or a bot | unchanged | unchanged |
-| `UserUpdateMessageComposer`, each entry | `int id`, `int x`, `int y`, `string z`, `int headDirection`, `int bodyDirection`, `int jumpPower`, `string status` | the same, then `int` (0) |
+| `UserUpdateMessageComposer`, each entry | `int id`, `int x`, `int y`, `string z`, `int headDirection`, `int bodyDirection`, `int jumpPower`, `string status` | the same, then `int homeroomStanding` |
 | `UserChangeMessageComposer` | `int id`, `string figure`, `string sex`, `string customInfo`, `int achievementScore`, the block, `int badgesRank` | the same: not replaced |
 
-- The client reads the string before the block and the two trailing integers and keeps nothing
-  of them, so what they stand for is not known; they are written empty and zero.
+- The client reads the string before the block and keeps nothing of it, so what it stands for is
+  not known; it is written empty.
+- `homeroomStanding` is what a real user is to the group whose homeroom the room is, whichever
+  group they wear: 0 none, 1 owner, 2 admin, 3 member (`RoomGuildStandingType`). Build 116 reads
+  the integer and keeps nothing of it; build 140 keeps it, which is how "Invite to group" in the
+  info stand knows who is in the group. The room asks the group when a player walks in and again
+  when the group says a rank changed, and the change goes out with the next `UserUpdate`. It is 0
+  for pets and bots.
 - **The integer in `UserUpdate` is tied to this feature by assumption.** Nothing in the client
   says which feature it belongs to. It is written under `avatar_collectibles` so that one name
   selects build 116's layout of all the room's user packets; should a build name the features
@@ -383,6 +390,24 @@ newer-client packets:
   Stand button and stood up only by walking.
 - **The furni area menu** (a right click on the room lists the furni under the cursor, to select
   one) is the client's alone: it sends nothing new.
+
+## Build 140 without a feature
+
+Build 140 names no new feature either. What it added to a packet there was is a tail the client
+reads while bytes are left, so it always goes out and an older client ignores it.
+
+- **Group invitations and the groups window** are packets of their own, 7760 to 7767
+  ([groups.md](groups.md#invitations)). A row of the members window's invited list ends with the
+  invitation's id.
+- **`AccountPreferences`** ends with `int keyboardLayout` (`KeyboardLayoutType`: 0 QWERTY, 1 AZERTY,
+  2 QWERTZ) and `int wiredVolume` (0 to 100). The player sets the first with
+  `SetKeyboardLayoutMessage` (7786) and the second with a fourth `int` of `SetSoundSettings`; a
+  client that sends three leaves the wired volume as it was. The server only keeps them.
+- **`ConfigurationItemStates`** ends with a `bool` nobody reads and `bool photosDisabled`, which
+  closes the camera. Nothing on this hotel switches it
+  ([room-gaps.md](room-gaps.md#4-rules-written-but-not-enforced)).
+- **The integers build 116 left unexplained** in `Users` and `UserUpdate` are the user's standing
+  in the homeroom's group, [above](#avatar_collectibles).
 
 ## Not client capabilities
 

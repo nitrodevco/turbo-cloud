@@ -24,6 +24,7 @@ public class SetSoundSettingsMessageHandler(IGrainFactory grainFactory)
                 message.GenericVolume,
                 message.FurniVolume,
                 message.TraxVolume,
+                message.WiredVolume,
                 ct
             )
             .ConfigureAwait(false);

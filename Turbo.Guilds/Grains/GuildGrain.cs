@@ -30,7 +30,8 @@ namespace Turbo.Guilds.Grains;
 ///
 /// The grains it awaits are the directory (the badge palette its colour ids point into, and
 /// telling it the group changed), the players' own guild grains (their membership changed) and
-/// the presences it sends through. None of them calls back into a group. The room grain asks
+/// the presences it sends through, and the invited players' invitation grains. None of them calls
+/// back into a group. The room grain asks
 /// this grain for ranks, so rooms are only ever told, with <c>LogAndForget</c> (see
 /// <c>GuildGrain.Notify</c>), and never awaited.
 /// </summary>

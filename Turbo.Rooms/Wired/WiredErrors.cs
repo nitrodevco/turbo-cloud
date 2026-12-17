@@ -15,14 +15,19 @@ public enum WiredErrorKind
     TransactionFailure,
     PlacementFailure,
     VariableFxLimit,
+    GroupInvitationLimit,
+    CameraNotControlled,
+    CinematicSpeechLimit,
+    TraxPackNotInRoom,
 }
 
 /// <summary>
-/// Habbo's monitor always lists the same ten errors, unused ones with a count of 0 (official
+/// Habbo's monitor always lists the same errors, unused ones with a count of 0 (official
 /// client capture of WiredErrorLogs, WIN63-202610121624). The info popup picks its text by the
 /// numeric id (<c>wiredmenu.error_info.&lt;id&gt;</c>, WiredErrorInfoView) and the row icon by the
 /// category (<c>icon_wired_error_png</c> / <c>icon_wired_warning_png</c>). Placement failure and the
-/// variable fx limit share id 8.
+/// variable fx limit share id 8. Build 140's client has texts for four more, ids 9 to 12; their
+/// names here are inferred from the keys of their bubbles (<c>room.error.wired.*</c>).
 /// </summary>
 public static class WiredErrors
 {
@@ -41,6 +46,10 @@ public static class WiredErrors
         new(7, "TRANSACTION_FAILURE", CATEGORY_ERROR),
         new(8, "PLACEMENT_FAILURE", CATEGORY_ERROR),
         new(8, "VARIABLE_FX_LIMIT", CATEGORY_ERROR),
+        new(9, "GROUP_INVITATION_LIMIT", CATEGORY_ERROR),
+        new(10, "CAMERA_NOT_CONTROLLED", CATEGORY_ERROR),
+        new(11, "CINEMATIC_SPEECH_LIMIT", CATEGORY_ERROR),
+        new(12, "TRAX_PACK_NOT_IN_ROOM", CATEGORY_ERROR),
     ];
 }
 

@@ -12,5 +12,6 @@ internal class SetSoundSettingsMessageParser : IParser
             GenericVolume = packet.PopInt(),
             FurniVolume = packet.PopInt(),
             TraxVolume = packet.PopInt(),
+            WiredVolume = packet.Remaining > 0 ? packet.PopInt() : null,
         };
 }

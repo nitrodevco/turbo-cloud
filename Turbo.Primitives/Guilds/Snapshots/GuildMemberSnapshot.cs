@@ -28,4 +28,11 @@ public sealed record GuildMemberSnapshot
     /// <summary>When they joined, or asked to. The client shows it as given and does no parsing.</summary>
     [Id(4)]
     public required DateTime MemberSince { get; init; }
+
+    /// <summary>
+    /// The open invitation a row of the invited list stands for, which cancelling it names; 0 in
+    /// every other row. <see cref="MemberSince"/> is then when they were invited.
+    /// </summary>
+    [Id(5)]
+    public int InvitationId { get; init; }
 }

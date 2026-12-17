@@ -211,6 +211,33 @@ internal class WiredDataSerializer
                         .WriteBoolean(choice.HasValue)
                         .WriteInteger(choice.ApplicableLevelUpCount);
                 break;
+            case WiredGroupsContextSnapshot groups:
+                packet.WriteInteger(groups.Groups.Length);
+
+                foreach (var (groupId, name) in groups.Groups)
+                    packet.WriteInteger(groupId).WriteString(name);
+                break;
+            case WiredUiInputsContextSnapshot uiInputs:
+                packet.WriteInteger(uiInputs.InputPaths.Length);
+
+                foreach (var path in uiInputs.InputPaths)
+                    packet.WriteString(path);
+                break;
+            case WiredContextMenuItemsContextSnapshot menuItems:
+                packet.WriteInteger(menuItems.Items.Length);
+
+                foreach (var (furniId, name, forUsers) in menuItems.Items)
+                    packet.WriteInteger(furniId).WriteString(name).WriteBoolean(forUsers);
+                break;
+            case WiredSpeechVisibilityContextSnapshot speechVisibility:
+                packet.WriteBoolean(speechVisibility.IsInForce);
+                break;
+            case WiredEffectsContextSnapshot effects:
+                packet.WriteInteger(effects.EffectIds.Length);
+
+                foreach (var effectId in effects.EffectIds)
+                    packet.WriteInteger(effectId);
+                break;
             default:
                 break;
         }

@@ -171,6 +171,28 @@ public class WelcomeMessageLoginTests
             .Equal(TOPICS);
     }
 
+    // The client forgets its count on AuthenticationOK and never asks for it (build 140).
+    [Fact]
+    public async Task HowManyGroupInvitationsAreOpen_IsSentAtLogin_AfterAuthenticationOK()
+    {
+        await LogInAsync();
+
+        var calls = _fakes.Log.Calls.ToList();
+        var count = calls.FindIndex(x =>
+            x.Interface == typeof(Turbo.Primitives.Guilds.Grains.IPlayerGuildInvitationGrain)
+            && x.Method == "SendCountAsync"
+        );
+
+        count
+            .Should()
+            .BeGreaterThan(
+                calls.FindIndex(x =>
+                    x.Args.FirstOrDefault()
+                    is Turbo.Primitives.Messages.Outgoing.Handshake.AuthenticationOKMessage
+                )
+            );
+    }
+
     [Fact]
     public async Task TheRewardTracks_AreSentAtLogin_Unasked()
     {

@@ -1,5 +1,6 @@
 using Turbo.Primitives.Messages.Outgoing.Room.Engine;
 using Turbo.Primitives.Packets;
+using Turbo.Primitives.Rooms.Snapshots.Avatars;
 
 namespace Turbo.Protocol.Serializers.Room.Engine;
 
@@ -28,12 +29,14 @@ internal class UserUpdateMessageComposerSerializer(int header, bool avatarCollec
                 .WriteInteger((int)avatar.JumpPower)
                 .WriteString(avatar.Status);
 
-            // Build 116's UserUpdateMessageParser reads an integer after the status and keeps
-            // nothing of it, so what it stands for is not known. Nothing in the client ties it
-            // to avatar_collectibles either: it is written under that feature so that one name
-            // selects build 116's layout of all the room's user packets.
+            // What a real user is to the group whose homeroom the room is; build 116 reads the
+            // integer and keeps nothing of it, build 140 keeps it. Nothing in the client ties it
+            // to avatar_collectibles: it is written under that feature so that one name selects
+            // build 116's layout of all the room's user packets.
             if (_avatarCollectibles)
-                packet.WriteInteger(0);
+                packet.WriteInteger(
+                    avatar is RoomPlayerAvatarSnapshot player ? (int)player.HomeroomStanding : 0
+                );
         }
     }
 }

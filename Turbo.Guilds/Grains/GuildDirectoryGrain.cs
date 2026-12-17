@@ -137,6 +137,31 @@ internal sealed class GuildDirectoryGrain : Grain, IGuildDirectoryGrain
                 .ToImmutableArray()
         );
 
+    /// <summary>As of the last reload, like the member counts; a group deleted since is left out.</summary>
+    public Task<ImmutableArray<GuildTrendSnapshot>> GetTrendingAsync(CancellationToken ct)
+    {
+        var trends = ImmutableArray.CreateBuilder<GuildTrendSnapshot>(_state.Trending.Count);
+
+        foreach (var (guildId, recentJoins) in _state.Trending)
+        {
+            // Nobody can join a private group, so it is none to discover.
+            if (
+                _state.SummaryByGuildId.TryGetValue(guildId, out var summary)
+                && summary.Type != GuildType.Private
+            )
+                trends.Add(
+                    new GuildTrendSnapshot
+                    {
+                        GuildId = summary.GuildId,
+                        Name = summary.Name,
+                        RecentJoins = recentJoins,
+                    }
+                );
+        }
+
+        return Task.FromResult(trends.ToImmutable());
+    }
+
     public Task<GuildEditorDataSnapshot> GetEditorDataAsync(CancellationToken ct) =>
         Task.FromResult(_state.EditorData);
 
@@ -326,6 +351,7 @@ internal sealed class GuildDirectoryGrain : Grain, IGuildDirectoryGrain
 
         List<GuildEntity> guilds;
         List<(int GuildEntityId, int Members)> memberCounts;
+        List<(int GuildId, int RecentJoins)> trending;
         HashSet<int> forumGuildIds;
         GuildEditorDataSnapshot editorData;
 
@@ -353,6 +379,28 @@ internal sealed class GuildDirectoryGrain : Grain, IGuildDirectoryGrain
                 ).Select(x => (x.GuildEntityId, x.Members)),
             ];
 
+            var since = DateTime.UtcNow.AddDays(-_guildConfig.TrendingDays);
+
+            // The owner's own row is the group being made, not somebody joining it.
+            trending =
+            [
+                .. (
+                    await dbCtx
+                        .GuildMembers.AsNoTracking()
+                        .Where(x =>
+                            x.CreatedAt >= since
+                            && (x.Rank == GuildMemberRank.Member || x.Rank == GuildMemberRank.Admin)
+                            && x.GuildEntity!.GuildType != GuildType.Private
+                        )
+                        .GroupBy(x => x.GuildEntityId)
+                        .Select(g => new { GuildEntityId = g.Key, Joins = g.Count() })
+                        .OrderByDescending(x => x.Joins)
+                        .ThenByDescending(x => x.GuildEntityId)
+                        .Take(_guildConfig.DiscoverListMax)
+                        .ToListAsync(ct)
+                ).Select(x => (x.GuildEntityId, x.Joins)),
+            ];
+
             // The palette before the guilds: a guild row stores colour ids and the summary
             // carries the hex, so the mapping below needs it in hand.
             editorData = await ReadEditorDataAsync(dbCtx, ct);
@@ -364,6 +412,7 @@ internal sealed class GuildDirectoryGrain : Grain, IGuildDirectoryGrain
 
         _state.Clear();
         _state.EditorData = editorData;
+        _state.Trending = trending;
 
         foreach (var guild in guilds)
         {

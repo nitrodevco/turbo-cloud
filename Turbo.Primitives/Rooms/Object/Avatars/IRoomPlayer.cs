@@ -54,6 +54,13 @@ public interface IRoomPlayer : IRoomAvatar<IRoomPlayer, IRoomPlayerLogic, IRoomP
     public void SetFavouriteGuild(int guildId, WornGuildStatus guildStatus, string guildName);
 
     /// <summary>
+    /// What this player is to the group whose homeroom this is, whichever group they wear; none in
+    /// a room that is no homeroom. Sent with the avatar and with every update of it.
+    /// </summary>
+    public RoomGuildStandingType HomeroomStanding { get; }
+    public void SetHomeroomStanding(RoomGuildStandingType standing);
+
+    /// <summary>
     /// Every group this player is a member of, the worn one among them, which the group gate asks
     /// as they step up to it. Loaded when the avatar enters and replaced whole when the player
     /// joins or leaves a group.

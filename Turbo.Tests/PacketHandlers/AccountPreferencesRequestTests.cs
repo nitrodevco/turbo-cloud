@@ -7,6 +7,7 @@ using Turbo.Primitives.Messages.Incoming.Users;
 using Turbo.Primitives.Messages.Outgoing.Preferences;
 using Turbo.Primitives.Navigator.Enums;
 using Turbo.Primitives.Networking;
+using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Players.Snapshots.Settings;
 using Turbo.Tests.Support;
 using Xunit;
@@ -62,6 +63,31 @@ public sealed class AccountPreferencesRequestTests
         var sent = Assert.IsType<AccountPreferencesEventMessageComposer>(_fakes.Sent().Single());
         Assert.Equal(ChatModeType.Old, sent.ChatMode);
         Assert.False(sent.FreeFlowChatDisabled);
+    }
+
+    // Read by build 140 at the end, the keyboard before the volume.
+    [Fact]
+    public async Task the_preferences_end_with_the_keyboard_and_the_wired_volume()
+    {
+        _fakes.Handlers["GetSettingsAsync"] = _ =>
+            Task.FromResult(
+                Activator.CreateInstance<PlayerSettingsSnapshot>() with
+                {
+                    KeyboardLayout = KeyboardLayoutType.Qwertz,
+                    WiredVolume = 35,
+                }
+            );
+
+        await new GetSoundSettingsMessageHandler(_fakes.Create<IGrainFactory>()).HandleAsync(
+            new GetSoundSettingsMessage(),
+            Context(),
+            Ct
+        );
+
+        var packet = PacketHarness.Encode(_fakes.Sent().Single());
+        var tail = packet.PopBytes(packet.Remaining)[^8..];
+
+        Assert.Equal([0, 0, 0, 2, 0, 0, 0, 35], tail.ToArray());
     }
 
     [Fact]

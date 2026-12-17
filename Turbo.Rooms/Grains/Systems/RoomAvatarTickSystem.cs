@@ -9,6 +9,7 @@ using Turbo.Primitives.Messages.Outgoing.Room.Engine;
 using Turbo.Primitives.Messages.Outgoing.Room.Session;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Rooms.Enums;
+using Turbo.Primitives.Rooms.Events.Avatar;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Snapshots.Avatars;
@@ -272,10 +273,13 @@ public sealed class RoomAvatarTickSystem(RoomGrain roomGrain) : RoomGrainCompone
             // A step between two tiles of one furni neither leaves nor enters it: Walks Off and
             // Walks On both stayed quiet on a 2x2 floor (official client capture 2026-10-25, W2
             // lab trigger.2.B1, 3/3).
-            var withinOneFurni =
+            var across =
                 MapModule.TryGetHighestFloorItem(prevTileId, out var left)
                 && MapModule.TryGetHighestFloorItem(nextTileId, out var entered)
-                && ReferenceEquals(left, entered);
+                && ReferenceEquals(left, entered)
+                    ? entered
+                    : null;
+            var withinOneFurni = across is not null;
 
             if (!withinOneFurni && await IsTurnedAwayAsync(avatar, nextTileId, ct))
                 return;
@@ -290,8 +294,21 @@ public sealed class RoomAvatarTickSystem(RoomGrain roomGrain) : RoomGrainCompone
             MapModule.RemoveAvatarAtIdx(avatar, prevTileId, false);
             MapModule.AddAvatarAtIdx(avatar, nextTileId, false);
 
-            if (!withinOneFurni)
+            if (across is null)
                 await AvatarModule.NotifyWalkOnAsync(avatar, nextTileId, ct, prevTileId);
+            else
+                await _roomGrain.PublishRoomEventAsync(
+                    new AvatarStepOnFurniEvent
+                    {
+                        RoomId = _roomGrain.RoomId,
+                        CausedBy = ActionContext.CreateForObjectContext(
+                            (IRoomAvatarContext)avatar.Logic.Context
+                        ),
+                        ObjectId = avatar.ObjectId,
+                        FurniId = across.ObjectId,
+                    },
+                    ct
+                );
 
             var posture = RoomAvatarModule.PostureOf(avatar);
 

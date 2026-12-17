@@ -29,7 +29,7 @@ public sealed partial class RoomWiredSystem
     }
 
     /// <summary>
-    /// All ten monitor errors in their fixed order; one that never happened has a count of 0 and
+    /// All monitor errors in their fixed order; one that never happened has a count of 0 and
     /// -1 for the time since it last did.
     /// </summary>
     public ImmutableArray<WiredErrorLogSnapshot> GetErrorLogs(long now) =>

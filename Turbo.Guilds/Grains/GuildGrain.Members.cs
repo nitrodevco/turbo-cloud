@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Turbo.Database.Context;
 using Turbo.Database.Entities.Guilds;
 using Turbo.Primitives.Guilds;
 using Turbo.Primitives.Guilds.Enums;
@@ -230,6 +231,7 @@ internal sealed partial class GuildGrain
         foreach (var playerId in joining)
             NotifyHomeroomMemberChanged(playerId);
 
+        await Task.WhenAll(joining.Select(playerId => DropInvitationAsync(playerId, ct)));
         await PublishMembershipsUpdatedAsync(joining, ct);
 
         return result;
@@ -398,8 +400,8 @@ internal sealed partial class GuildGrain
 
         var allowedToManage = CanManage(viewerId);
 
-        // Pending and blocked are management views; a client that asks for one without the right
-        // to is answered with the whole roster rather than refused.
+        // Pending, blocked and invited are management views; a client that asks for one without the
+        // right to is answered with the whole roster rather than refused.
         var effectiveSearch =
             allowedToManage
             || searchType is GuildMemberSearchType.All or GuildMemberSearchType.Admins
@@ -419,6 +421,13 @@ internal sealed partial class GuildGrain
         var filter = nameFilter ?? string.Empty;
 
         await using var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct);
+
+        if (effectiveSearch == GuildMemberSearchType.Invited)
+        {
+            var (invited, invitedRows) = await GetInvitedAsync(dbCtx, page, pageSize, filter, ct);
+
+            return Page(invited, invitedRows);
+        }
 
         var query =
             from member in dbCtx.GuildMembers.AsNoTracking()
@@ -444,11 +453,8 @@ internal sealed partial class GuildGrain
             .Take(pageSize)
             .ToListAsync(ct);
 
-        return new GuildMemberPageSnapshot
-        {
-            Guild = guild,
-            TotalEntries = total,
-            Members =
+        return Page(
+            total,
             [
                 .. rows.Select(row => new GuildMemberSnapshot
                 {
@@ -458,13 +464,70 @@ internal sealed partial class GuildGrain
                     Figure = row.Figure ?? string.Empty,
                     MemberSince = row.CreatedAt,
                 }),
-            ],
-            AllowedToManage = allowedToManage,
-            PageSize = pageSize,
-            PageIndex = page,
-            SearchType = effectiveSearch,
-            NameFilter = filter,
-        };
+            ]
+        );
+
+        GuildMemberPageSnapshot Page(int entries, ImmutableArray<GuildMemberSnapshot> members) =>
+            new()
+            {
+                Guild = guild,
+                TotalEntries = entries,
+                Members = members,
+                AllowedToManage = allowedToManage,
+                PageSize = pageSize,
+                PageIndex = page,
+                SearchType = effectiveSearch,
+                NameFilter = filter,
+            };
+    }
+
+    /// <summary>The invited players as rows of the member window, the latest invitation first.</summary>
+    private async Task<(int Total, ImmutableArray<GuildMemberSnapshot> Rows)> GetInvitedAsync(
+        TurboDbContext dbCtx,
+        int page,
+        int pageSize,
+        string filter,
+        CancellationToken ct
+    )
+    {
+        var query =
+            from invitation in dbCtx.GuildInvitations.AsNoTracking()
+            join player in dbCtx.Players.AsNoTracking()
+                on invitation.PlayerEntityId equals player.Id
+            where invitation.GuildEntityId == GuildId.Value
+            select new
+            {
+                invitation.Id,
+                invitation.PlayerEntityId,
+                invitation.CreatedAt,
+                player.Name,
+                player.Figure,
+            };
+
+        if (!string.IsNullOrEmpty(filter))
+            query = query.Where(x => x.Name.Contains(filter));
+
+        var total = await query.CountAsync(ct);
+        var rows = await query
+            .OrderByDescending(x => x.Id)
+            .Skip(page * pageSize)
+            .Take(pageSize)
+            .ToListAsync(ct);
+
+        return (
+            total,
+            [
+                .. rows.Select(row => new GuildMemberSnapshot
+                {
+                    Rank = GuildMemberRank.Invited,
+                    PlayerId = PlayerId.Parse(row.PlayerEntityId),
+                    PlayerName = row.Name ?? string.Empty,
+                    Figure = row.Figure ?? string.Empty,
+                    MemberSince = row.CreatedAt,
+                    InvitationId = row.Id,
+                }),
+            ]
+        );
     }
 
     /// <summary>The owner and the group's admins act on members; nobody else does.</summary>
@@ -496,16 +559,16 @@ internal sealed partial class GuildGrain
         bool wearIfNone = true
     )
     {
+        var isNewMember =
+            GuildMemberRanks.IsMember(rank) && !GuildMemberRanks.IsMember(GetRank(playerId));
+
         // Someone who becomes a member while wearing no group wears this one: Habbo's join of an
         // open group by an account in no group lists it as the favourite straight away
         // (official client capture 2026-10-13, GuildMemberships favourite:true after joining
         // 402778), the same rule a new group's owner gets.
         var wearsNone =
             wearIfNone
-            && GuildMemberRanks.IsMember(rank)
-            && !GuildMemberRanks.IsMember(
-                _state.RankByPlayerId.TryGetValue(playerId.Value, out var current) ? current : null
-            )
+            && isNewMember
             && await _grainFactory.GetPlayerGuildGrain(playerId).GetFavouriteGuildIdAsync(ct)
                 is null;
 
@@ -548,6 +611,9 @@ internal sealed partial class GuildGrain
         await _grainFactory.GetPlayerGuildGrain(playerId).OnMembershipsChangedAsync(ct);
 
         NotifyHomeroomMemberChanged(playerId);
+
+        if (isNewMember || rank == GuildMemberRank.Blocked)
+            await DropInvitationAsync(playerId, ct);
     }
 
     private async Task RemoveMemberAsync(PlayerId playerId, CancellationToken ct)

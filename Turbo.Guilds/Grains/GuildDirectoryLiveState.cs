@@ -28,6 +28,12 @@ internal sealed class GuildDirectoryLiveState
     public Dictionary<int, int> OwnedCountByPlayerId { get; } = [];
 
     /// <summary>
+    /// The groups that grew most lately with how many joined them, most first, as of the last
+    /// reload.
+    /// </summary>
+    public List<(int GuildId, int RecentJoins)> Trending { get; set; } = [];
+
+    /// <summary>
     /// What the badge editor may pick from. Hotel data, reloaded with everything else, and
     /// never empty in a seeded hotel — an editor with no parts cannot make a badge.
     /// </summary>

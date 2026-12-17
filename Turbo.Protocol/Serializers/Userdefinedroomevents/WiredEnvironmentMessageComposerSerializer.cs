@@ -13,5 +13,12 @@ internal class WiredEnvironmentMessageComposerSerializer(int header)
 
         foreach (var name in message.EnabledAchievements)
             packet.WriteString(name);
+
+        packet.WriteInteger(message.UiInputPaths.Length);
+
+        foreach (var path in message.UiInputPaths)
+            packet.WriteString(path);
+
+        packet.WriteBoolean(message.ShowUiSafetyWarning);
     }
 }

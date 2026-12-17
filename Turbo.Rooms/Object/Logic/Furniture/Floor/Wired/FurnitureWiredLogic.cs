@@ -14,6 +14,7 @@ using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Messages.Outgoing.Userdefinedroomevents;
 using Turbo.Primitives.Orleans;
+using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Wired;
@@ -1274,6 +1275,15 @@ public abstract partial class FurnitureWiredLogic(
     /// </summary>
     public virtual Task<bool> RefreshEditorContextAsync(CancellationToken ct) =>
         Task.FromResult(false);
+
+    /// <summary>
+    /// What the editor shows of whoever opens it rather than of the box: the group boxes list the
+    /// groups that player owns. Added to <see cref="GetWiredContextSnapshots"/> for them alone.
+    /// </summary>
+    public virtual Task<List<WiredVariableContextSnapshot>> GetViewerContextSnapshotsAsync(
+        PlayerId viewer,
+        CancellationToken ct
+    ) => Task.FromResult<List<WiredVariableContextSnapshot>>([]);
 
     /// <summary>Drops the cached editor snapshot, so the next read builds it again.</summary>
     public void InvalidateSnapshot() => _snapshot = null;

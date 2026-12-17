@@ -1,6 +1,8 @@
+using System.Collections.Immutable;
 using Orleans;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Rooms.Object;
+using Turbo.Primitives.Rooms.Snapshots.Wired;
 
 namespace Turbo.Primitives.Messages.Outgoing.Userdefinedroomevents;
 
@@ -16,4 +18,8 @@ public sealed record WiredClickUserResponseMessageComposer : IComposer
 
     [Id(1)]
     public required bool OpenMenu { get; init; }
+
+    /// <summary>The buttons "Context Menu Item" add-ons put in the avatar's menu (build 140, read when bytes are left).</summary>
+    [Id(2)]
+    public ImmutableArray<WiredContextMenuOptionSnapshot> Options { get; init; } = [];
 }

@@ -7,6 +7,9 @@ public enum WiredSourceType
     ClickedUser = 11,
     BotByName = 100,
     UserByName = 101,
+
+    /// <summary>"Use the pet specified by name" (habbo-js 140).</summary>
+    PetByName = 102,
     SelectorUsers = 200,
     SignalUsers = 201,
     AllRoomUsers = 900,

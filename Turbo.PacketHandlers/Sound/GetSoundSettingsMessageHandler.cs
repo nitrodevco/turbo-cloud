@@ -52,6 +52,8 @@ public class GetSoundSettingsMessageHandler(IGrainFactory grainFactory)
                     ChatBubbleWidth = settings.ChatBubbleWidth,
                     ChatScrollSpeed = settings.ChatScrollSpeed,
                     OnlineIndicatorPreference = settings.OnlineIndicatorPreference,
+                    KeyboardLayout = settings.KeyboardLayout,
+                    WiredVolume = settings.WiredVolume,
                 },
                 ct
             )
