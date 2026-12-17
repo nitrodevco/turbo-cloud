@@ -10,4 +10,9 @@ public static class AchievementGrainExtensions
         this IGrainFactory factory,
         PlayerId playerId
     ) => factory.GetGrain<IPlayerAchievementGrain>(playerId.Value);
+
+    public static IPlayerResolutionGrain GetPlayerResolutionGrain(
+        this IGrainFactory factory,
+        PlayerId playerId
+    ) => factory.GetGrain<IPlayerResolutionGrain>(playerId.Value);
 }

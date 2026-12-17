@@ -395,6 +395,33 @@ public sealed class AchievementProgressionTests : IDisposable
         Assert.Equal(3, FriendTells().Count());
     }
 
+    /// <summary>
+    /// A level may be what one of the player's achievement resolutions waits for, so each is told
+    /// on; what fails there neither blocks the award nor the next level.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EveryLevelCompletedIsToldToThePlayersResolutions(bool throwsAtOnce)
+    {
+        _fakes.Handlers[nameof(IPlayerResolutionGrain.OnLevelCompletedAsync)] = _ =>
+            throwsAtOnce
+                ? throw new InvalidOperationException("resolution failure")
+                : Task.FromException(new InvalidOperationException("resolution failure"));
+        _catalog.Current = [Definition(100000)];
+        await RecordAsync("resolutions-1", AchievementSources.FIGURE, 3);
+        await NewGrain().ProcessAsync(Ct);
+
+        await using var db = await _database.CreateDbContextAsync(Ct);
+        Assert.Equal(3, (await db.AchievementProgress.SingleAsync(Ct)).CompletedLevel);
+        Assert.Equal(
+            [100000, 100000, 100000],
+            _fakes
+                .Log.Of(nameof(IPlayerResolutionGrain.OnLevelCompletedAsync))
+                .Select(x => (int)x.Args[0]!)
+        );
+    }
+
     private IEnumerable<FakeCall> FriendTells() =>
         _fakes
             .Log.On<IPlayerMessengerGrain>()

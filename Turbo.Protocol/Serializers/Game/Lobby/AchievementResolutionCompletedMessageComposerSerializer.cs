@@ -9,8 +9,5 @@ internal class AchievementResolutionCompletedMessageComposerSerializer(int heade
     protected override void Serialize(
         IServerPacket packet,
         AchievementResolutionCompletedMessageComposer message
-    )
-    {
-        //
-    }
+    ) => packet.WriteString(message.FurniName).WriteString(message.BadgeCode);
 }

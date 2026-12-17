@@ -10,6 +10,7 @@ using Turbo.Database.Context;
 using Turbo.Database.Entities.Achievements;
 using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Achievements.Enums;
+using Turbo.Primitives.Achievements.Orleans;
 using Turbo.Primitives.Movements;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players.Enums;
@@ -210,6 +211,7 @@ internal sealed partial class PlayerAchievementGrain
                 await tx.CommitAsync(ct);
                 NotifyObservers(definition, open, level);
                 TellFriends(definition, level);
+                TellResolutions(definition);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -320,6 +322,36 @@ internal sealed partial class PlayerAchievementGrain
                 _state.PlayerId,
                 definition.Id,
                 level.BadgeCode
+            );
+        }
+    }
+
+    /// <summary>
+    /// Tells the player's resolutions, one of which may have been waiting for this level. Told, not
+    /// awaited, and guarded, as <see cref="TellFriends"/>; a tell that is lost is made up for when
+    /// the resolution's furni is next asked about.
+    /// </summary>
+    private void TellResolutions(AchievementDefinition definition)
+    {
+        try
+        {
+            _grains
+                .GetPlayerResolutionGrain(_state.PlayerId)
+                .OnLevelCompletedAsync(definition.Id, CancellationToken.None)
+                .LogAndForget(
+                    _logger,
+                    "tell the resolutions of player {PlayerId} about achievement {AchievementId}",
+                    _state.PlayerId,
+                    definition.Id
+                );
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "The resolutions of player {PlayerId} were not told of achievement {AchievementId}",
+                _state.PlayerId,
+                definition.Id
             );
         }
     }

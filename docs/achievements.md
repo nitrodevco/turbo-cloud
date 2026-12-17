@@ -10,6 +10,7 @@
     - [What a definition can count](#what-a-definition-can-count)
 - [Packs](#packs)
 - [For plugins](#for-plugins)
+- [Achievement resolution furni](#achievement-resolution-furni)
 - [Published coverage and hotel extensions](#published-coverage-and-hotel-extensions)
 - [Administration and recovery](#administration-and-recovery)
 - [Verification scope](#verification-scope)
@@ -55,6 +56,7 @@ Configuration defaults:
 | `Turbo:Achievements:MaxDefinitions` | 1000 | Catalog size limit |
 | `Turbo:Achievements:MaxDistinctValues` | 100000 | Distinct reducer storage limit |
 | `Turbo:Achievements:MaxMatchValues` | 1000 | Most values a definition's match list may hold |
+| `Turbo:Achievements:ResolutionDays` | 30 | Days a player has for a resolution on a furni whose definition sets no end date ([Achievement resolution furni](#achievement-resolution-furni)) |
 | `Turbo:Achievements:DefaultCategory` | identity | List packet's default category |
 | `Turbo:Achievements:ShowCongratulationsDialog` | true | Level-up dialog flag; corner notifications remain enabled |
 | `Turbo:Players:AchievementOnlineIntervalSeconds` | 30 | Durable online checkpoints; also flushed on clean disconnect |
@@ -72,6 +74,8 @@ Seven achievement tables, plus four operation journals that belong to respect an
 | `achievement_distinct_values` | Values a player has contributed to a distinct counter | Unbounded, so a fact costs one key lookup |
 | `achievement_projections` | One row per player: score, earned levels, publication flag, catalog stamp, last observed state | Hot-path totals and the leaderboard |
 | `achievement_wallet_receipts` | One receipt per currency reward | Exactly-once credit, committed with the balance |
+
+`player_resolutions` holds what a player picked on an [achievement resolution furni](#achievement-resolution-furni), one row per furni; no achievement reads it.
 
 Levels deliver strictly in order, so there is no row per level. A level that is earned but not finished is an *open award* on the achievement's progress row. It freezes the definition revision it was earned under and tracks how many rewards are delivered; once the rewards, badge and score are durable it is marked completed, and it is forgotten when the player has been shown it. History per level is deliberately not kept: `CompletedLevel`, `ScoreEarned` and `LastLevelAtUtc` answer what a player has and when they last advanced, and operator actions stay in the audit.
 
@@ -177,6 +181,22 @@ await facts.RecordAsync(
 - **Ship definitions** as a pack (`IAchievementPackRegistry.Register`, then `achievement reload`), claiming a range of IDs below 100000 that no other pack uses, or just give hotel owners a JSON file to `achievement sync`.
 
 Reward handlers and observers are described below.
+
+## Achievement resolution furni
+
+The New Year's Resolution and Lunar Challenge statues (`ny2013_res`, `ny2013_extrares`, `ach_resolution_test`, `china_c24_resolution1`, `china_c24_resolution2`) have the logic `achievement_resolution`. Their owner picks an achievement on one and has until a date to reach its next level. In time, the furni becomes a trophy with that level's badge, the player's name and the date; too late, it withers. Until then they may drop the resolution and pick again. Nobody but the owner can use it, and wired cannot change its state.
+
+The hotel chooses what a furni offers in its definition's extra data:
+
+```json
+{ "achievement_resolution": { "achievements": ["RoomEntry", "Login"], "endsAt": "2027-01-31T00:00:00Z" } }
+```
+
+- `achievements` are definition keys, shown in that order; a key that is not in the catalogue, or whose achievement is not enabled now, is left out. Without it the first 20 of the catalogue are offered, which is what the client's window has room for: its grid does not scroll. Name no more than 20.
+- `endsAt` ends every resolution made on the furni, as Habbo's campaigns did; a furni nobody started by then withers when it is opened. Without it a player has `Turbo:Achievements:ResolutionDays` from the moment they pick.
+- A `Rank` achievement is never offered: a place in a ranking is no progress towards a level. One whose levels are all done, or that another of the player's furni runs already, is shown greyed out with the reason.
+
+The resolution belongs to the player (`PlayerResolutionGrain`, `player_resolutions`), so it goes on while the furni is in an inventory or an empty room. It is reached when the achievement grain completes the level; the furni is told at once when its room is loaded, and otherwise asks when it is placed or its room loads, as it does when the time is up. Whether a level was reached is read from `achievement_progress`, so nothing is lost if a message is. A furni given away unfinished starts over with its next owner; a trophy stays the first owner's.
 
 ## Published coverage and hotel extensions
 

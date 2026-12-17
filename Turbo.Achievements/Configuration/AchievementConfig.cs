@@ -56,4 +56,10 @@ public sealed class AchievementConfig
     /// row per level reward. False credits the purse directly. Other currencies always go to the purse.
     /// </summary>
     public bool DucketRewardsToVault { get; set; } = true;
+
+    /// <summary>
+    /// Days a player has for a resolution made on an achievement resolution furni whose
+    /// definition sets no end date of its own (<c>achievement_resolution.endsAt</c>).
+    /// </summary>
+    public int ResolutionDays { get; set; } = 30;
 }

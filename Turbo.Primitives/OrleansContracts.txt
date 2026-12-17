@@ -19,6 +19,13 @@ interface [GrainInterfaceType("Turbo.Primitives.Achievements.Grains.IPlayerAchie
   EB6AF38D: ReconcileAsync(System.Threading.CancellationToken) -> Task
   F5BA2F02: RetryAsync(System.Threading.CancellationToken) -> Task
 
+interface [GrainInterfaceType("Turbo.Primitives.Achievements.Grains.IPlayerResolutionGrain")] Turbo.Primitives.Achievements.Grains.IPlayerResolutionGrain [Version(0)]
+  3D6C5167: MakeAsync(Turbo.Primitives.Achievements.Snapshots.ResolutionFurniSnapshot, int, System.Threading.CancellationToken) -> Task
+  300CEE29: OnLevelCompletedAsync(int, System.Threading.CancellationToken) -> Task
+  116A6BEC: OpenAsync(Turbo.Primitives.Achievements.Snapshots.ResolutionFurniSnapshot, System.Threading.CancellationToken) -> Task
+  B118F4EA: ResetAsync(Turbo.Primitives.Achievements.Snapshots.ResolutionFurniSnapshot, System.Threading.CancellationToken) -> Task
+  63ED5EFD: SettleAsync(Turbo.Primitives.Achievements.Snapshots.ResolutionFurniSnapshot, System.Threading.CancellationToken) -> Task
+
 interface [GrainInterfaceType("Turbo.Primitives.Admin.Grains.IAdminAccountGrain")] Turbo.Primitives.Admin.Grains.IAdminAccountGrain [Version(0)]
   3E3AF383: AddPasskeyAsync(Turbo.Primitives.Admin.Snapshots.AdminPasskeyCredential, string, System.Threading.CancellationToken) -> Task
   93102815: GetAccountAsync(System.Threading.CancellationToken) -> Task<Turbo.Primitives.Admin.Snapshots.AdminAccountSnapshot>
@@ -834,14 +841,3 @@ interface [GrainInterfaceType("Turbo.Primitives.WiredTrading.Grains.IWiredTradeG
 interface [GrainInterfaceType("Turbo.Primitives.WiredTrading.Grains.IWiredTransactionLogGrain")] Turbo.Primitives.WiredTrading.Grains.IWiredTransactionLogGrain [Version(0)]
   F4B00E33: SendDetailsAsync(Turbo.Primitives.Players.PlayerId, long, System.Threading.CancellationToken) -> Task
   A8CBA1A1: SendLogsAsync(Turbo.Primitives.Players.PlayerId, Turbo.Primitives.Rooms.Object.RoomObjectId?, int, int, System.Threading.CancellationToken) -> Task
-
-# The Orleans 10.4 token-last reorder accepts this prior signature break on a coordinated full-cluster restart.
-# Previous declaration (Turbo.Primitives.Rooms.Grains.IRoomGrain): D3D6972A: ClickItemByIdAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Object.RoomObjectId, System.Threading.CancellationToken, int) -> Task<bool>
-# The Orleans 10.4 token-last reorder accepts this prior signature break on a coordinated full-cluster restart.
-# Previous declaration (Turbo.Primitives.Rooms.Grains.IRoomGrain): B2E682BF: SendChatFromPlayerAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Enums.RoomChatType, string, int, System.Threading.CancellationToken, int, string?) -> Task<bool>
-# The Orleans 10.4 token-last reorder accepts this prior signature break on a coordinated full-cluster restart.
-# Previous declaration (Turbo.Primitives.Rooms.Grains.IRoomGrain): F14128EE: UseItemByIdAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Object.RoomObjectId, System.Threading.CancellationToken, int) -> Task<bool>
-# Purchase policies (GrantLtdFurnitureAsync returns the granted item) accepts this prior signature break on a coordinated full-cluster restart.
-# Previous declaration (Turbo.Primitives.Inventory.Grains.IInventoryGrain): D9E3A80F: GrantLtdFurnitureAsync(int, int, int, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task
-# The chest deposit capacity check (StartChestDepositAsync takes the free capacity) accepts this prior signature break on a coordinated full-cluster restart.
-# Previous declaration (Turbo.Primitives.WiredTrading.Grains.IWiredTradeGrain): 371D88DA: StartChestDepositAsync(Turbo.Primitives.Rooms.RoomId, Turbo.Primitives.Rooms.Object.RoomObjectId, Turbo.Primitives.WiredTrading.Enums.WiredChestKind, System.Threading.CancellationToken) -> Task

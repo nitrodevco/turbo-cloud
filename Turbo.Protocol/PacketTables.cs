@@ -710,6 +710,10 @@ internal sealed class PacketTables(PacketIdMap ids)
                 ids.Incoming(MessageEvent.GetResolutionAchievementsMessageEvent),
                 new GetResolutionAchievementsMessageParser()
             },
+            {
+                ids.Incoming(MessageEvent.ResetResolutionAchievementMessageEvent),
+                new ResetResolutionAchievementMessageParser()
+            },
             /* {
                 ids.Incoming(MessageEvent.GetUserGameAchievementsMessageEvent),
                 new GetUserGameAchievementsMessageParser()

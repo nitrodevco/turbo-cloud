@@ -6,5 +6,10 @@ namespace Turbo.Protocol.Parsers.Game.Lobby;
 
 internal class GetResolutionAchievementsMessageParser : IParser
 {
-    public IMessageEvent Parse(IClientPacket packet) => new GetResolutionAchievementsMessage();
+    public IMessageEvent Parse(IClientPacket packet) =>
+        new GetResolutionAchievementsMessage
+        {
+            ObjectId = packet.PopInt(),
+            AchievementId = packet.PopInt(),
+        };
 }

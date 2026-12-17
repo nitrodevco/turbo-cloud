@@ -29,7 +29,8 @@ public sealed class AchievementModule : IHostPluginModule
                     && x.MaxDefinitions > 0
                     && x.MaxDistinctValues > 0
                     && x.MaxMatchValues > 0
-                    && x.FactRetentionDays >= 0,
+                    && x.FactRetentionDays >= 0
+                    && x.ResolutionDays > 0,
                 "Achievement limits must be positive."
             )
             .Validate(

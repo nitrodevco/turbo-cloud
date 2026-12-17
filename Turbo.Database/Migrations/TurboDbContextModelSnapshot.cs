@@ -256,6 +256,64 @@ namespace Turbo.Database.Migrations
                     b.ToTable("achievement_wallet_receipts");
                 });
 
+            modelBuilder.Entity("Turbo.Database.Entities.Achievements.PlayerResolutionEntity", b =>
+                {
+                    b.Property<int>("ItemEntityId")
+                        .HasColumnType("int")
+                        .HasColumnName("item_id");
+
+                    b.Property<int>("AchievementId")
+                        .HasColumnType("int")
+                        .HasColumnName("achievement_id");
+
+                    b.Property<string>("BadgeCode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("badge_code");
+
+                    b.Property<DateTime>("EndsAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("ends_at");
+
+                    b.Property<int>("Level")
+                        .HasColumnType("int")
+                        .HasColumnName("level");
+
+                    b.Property<int>("PlayerEntityId")
+                        .HasColumnType("int")
+                        .HasColumnName("player_id");
+
+                    b.Property<DateTime?>("ReachedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("reached_at");
+
+                    b.HasKey("ItemEntityId");
+
+                    b.HasIndex("PlayerEntityId", "AchievementId");
+
+                    b.ToTable("player_resolutions");
+                });
+
+            modelBuilder.Entity("Turbo.Database.Entities.Achievements.PlayerResolutionEntity", b =>
+                {
+                    b.HasOne("Turbo.Database.Entities.Furniture.FurnitureEntity", "ItemEntity")
+                        .WithMany()
+                        .HasForeignKey("ItemEntityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Turbo.Database.Entities.Players.PlayerEntity", "PlayerEntity")
+                        .WithMany()
+                        .HasForeignKey("PlayerEntityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ItemEntity");
+
+                    b.Navigation("PlayerEntity");
+                });
+
             modelBuilder.Entity("Turbo.Database.Entities.Admin.AdminPasskeyEntity", b =>
                 {
                     b.Property<int>("Id")

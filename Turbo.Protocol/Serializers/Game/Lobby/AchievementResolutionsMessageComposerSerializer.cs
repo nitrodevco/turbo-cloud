@@ -11,6 +11,16 @@ internal class AchievementResolutionsMessageComposerSerializer(int header)
         AchievementResolutionsMessageComposer message
     )
     {
-        //
+        packet.WriteInteger(message.ObjectId).WriteInteger(message.Achievements.Length);
+
+        foreach (var achievement in message.Achievements)
+            packet
+                .WriteInteger(achievement.AchievementId)
+                .WriteInteger(achievement.Level)
+                .WriteString(achievement.BadgeCode)
+                .WriteInteger(achievement.RequiredLevel)
+                .WriteInteger((int)achievement.State);
+
+        packet.WriteInteger(message.SecondsLeft);
     }
 }

@@ -11,7 +11,8 @@ namespace Turbo.Database.Furniture;
 /// The logics Habbo's stock furni are known by from their classnames, where the name is not the
 /// logic's own: the pet products (<c>MapPetFurnitureLogic</c>, <c>AddPetHasBred</c>), the wired
 /// chests and contracts (<c>AddWiredChests</c>) and the badge displays
-/// (<c>MapBadgeDisplayLogic</c>), the counters (<c>ConsolidateCounterLogics</c>,
+/// (<c>MapBadgeDisplayLogic</c>), the achievement resolutions
+/// (<c>MapAchievementResolutionLogic</c>), the counters (<c>ConsolidateCounterLogics</c>,
 /// <c>MapHourglassCounterLogic</c>), the furni a
 /// kick rolls (<c>ConsolidatePushableLogics</c>) and the wired doors and floor switches
 /// (<c>ConsolidateGateAndFloorSwitchLogics</c>), each by the SQL <c>LIKE</c> patterns its migration matched
@@ -52,6 +53,19 @@ public static class StockFurnitureLogics
         ("wired_contract_trade", ["wf_contract_trade"], []),
         ("wired_contract_reward", ["wf_contract_reward"], []),
         ("badge_display", ["badge_display%"], []),
+        // The New Year's Resolution and Lunar Challenge statues, all
+        // furniture_achievement_resolution to the client (MapAchievementResolutionLogic).
+        (
+            "achievement_resolution",
+            [
+                "ny2013\\_res",
+                "ny2013\\_extrares",
+                "ach\\_resolution\\_test",
+                "china\\_c24\\_resolution1",
+                "china\\_c24\\_resolution2",
+            ],
+            []
+        ),
         ("wf_trg_at_given_time", ["wf_proto_trg_at_given_time"], []),
         ("wf_cnd_trggrer_on_frn", ["wf_proto_cnd_trggrer_on_frn"], []),
         ("wf_act_toggle_state", ["wf_ltdproto_act_toggle_state"], []),

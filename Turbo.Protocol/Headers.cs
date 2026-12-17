@@ -726,6 +726,9 @@ internal static class MessageEvent
     public const string ResetPhoneNumberStateMessageEvent = nameof(
         ResetPhoneNumberStateMessageEvent
     );
+    public const string ResetResolutionAchievementMessageEvent = nameof(
+        ResetResolutionAchievementMessageEvent
+    );
     public const string ResetUnseenItemIdsMessageEvent = nameof(ResetUnseenItemIdsMessageEvent);
     public const string ResetUnseenItemsMessageEvent = nameof(ResetUnseenItemsMessageEvent);
     public const string RespectPetMessageEvent = nameof(RespectPetMessageEvent);
@@ -886,7 +889,6 @@ internal static class MessageEvent
     public const string UnknownOutgoing_HMMessageEvent = nameof(UnknownOutgoing_HMMessageEvent);
     public const string UnknownOutgoing_I1OMessageEvent = nameof(UnknownOutgoing_I1OMessageEvent);
     public const string UnknownOutgoing_K2HMessageEvent = nameof(UnknownOutgoing_K2HMessageEvent);
-    public const string UnknownOutgoing_KdMessageEvent = nameof(UnknownOutgoing_KdMessageEvent);
     public const string UnknownOutgoing_S1aMessageEvent = nameof(UnknownOutgoing_S1aMessageEvent);
     public const string UnknownOutgoing_S8MessageEvent = nameof(UnknownOutgoing_S8MessageEvent);
     public const string UnknownOutgoing_v1TMessageEvent = nameof(UnknownOutgoing_v1TMessageEvent);
