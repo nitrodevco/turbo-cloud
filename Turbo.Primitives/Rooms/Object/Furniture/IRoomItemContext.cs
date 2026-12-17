@@ -1,8 +1,5 @@
-using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Furniture.Snapshots;
-using Turbo.Primitives.Players;
-using Turbo.Primitives.Rooms.Snapshots.Furniture;
 
 namespace Turbo.Primitives.Rooms.Object.Furniture;
 
@@ -10,12 +7,6 @@ public interface IRoomItemContext : IRoomObjectContext
 {
     new IRoomItem RoomObject { get; }
     public FurnitureDefinitionSnapshot Definition { get; }
-    public Task<RoomFloorItemSnapshot?> GetFloorItemSnapshotByIdAsync(
-        RoomObjectId objectId,
-        CancellationToken ct
-    );
-    public Task AddItemAsync();
     public Task UpdateItemAsync();
     public Task RefreshStuffDataAsync();
-    public Task RemoveItemAsync(PlayerId pickerId, bool isExpired = false, int delay = 0);
 }
