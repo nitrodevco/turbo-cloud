@@ -27,8 +27,9 @@ namespace Turbo.Rooms.Grains.Systems;
 /// open" conditions ask here. The client reports every press and every close, whether a "UI Input
 /// received" box waits for it or not.
 /// <para>
-/// A window is what its furni held when it opened. Saving the furni or picking it up changes
-/// nothing about it: it stays, and takes the inputs it was opened with.
+/// A window is what its furni held when it opened, its texts filled in by the placeholders of the
+/// stack that opened it. Saving the furni or picking it up changes nothing about it: it stays, and
+/// takes the inputs it was opened with.
 /// </para>
 /// <para>
 /// A dialog closes on any of its buttons and a cutscene on its choice; a keyboard stays until
@@ -91,22 +92,23 @@ public sealed partial class RoomWiredUiSystem(RoomGrain roomGrain)
     /// of its Window Group.
     /// </summary>
     public bool IsOpen(PlayerId playerId, FurnitureWiredUiLogic ui, bool sameGroup) =>
-        Matching(playerId, ui, sameGroup).Any();
+        Matching(playerId, ui.Ui, sameGroup).Any();
 
     /// <summary>
-    /// Opens the furni's window for the player. When one of the same Window Group, or the window
-    /// itself, is open already, <paramref name="closeExisting"/> decides: on, it closes ("UI
-    /// Closed" fires, for the window itself as well) and the new one opens; off, what is open
+    /// Opens a furni's window for the player, showing <paramref name="ui"/>: what the furni holds,
+    /// its texts as the stack that opens it filled them in. When one of the same Window Group, or
+    /// the window itself, is open already, <paramref name="closeExisting"/> decides: on, it closes
+    /// ("UI Closed" fires, for the window itself as well) and the new one opens; off, what is open
     /// stays and nothing opens.
     /// </summary>
     public async Task<bool> ShowAsync(
         IRoomPlayer player,
-        FurnitureWiredUiLogic ui,
+        WiredUiSnapshot ui,
         bool closeExisting,
         CancellationToken ct
     )
     {
-        if (!ui.CanShow)
+        if (!CanShow(ui))
             return false;
 
         var existing = Matching(player.PlayerId, ui, sameGroup: true).ToList();
@@ -125,7 +127,7 @@ public sealed partial class RoomWiredUiSystem(RoomGrain roomGrain)
         if (windows.Open.Count >= WiredConfig.UiMaxOpenWindows)
             return false;
 
-        var window = new OpenWindow(ui.Ui);
+        var window = new OpenWindow(ui);
 
         windows.Open.Add(window);
 
@@ -146,7 +148,7 @@ public sealed partial class RoomWiredUiSystem(RoomGrain roomGrain)
         CancellationToken ct
     )
     {
-        var windows = Matching(player.PlayerId, ui, sameGroup).ToList();
+        var windows = Matching(player.PlayerId, ui.Ui, sameGroup).ToList();
 
         foreach (var window in windows)
             await CloseAsync(player.PlayerId, window, ct);
@@ -311,19 +313,22 @@ public sealed partial class RoomWiredUiSystem(RoomGrain roomGrain)
         );
     }
 
-    private IEnumerable<OpenWindow> Matching(
-        PlayerId playerId,
-        FurnitureWiredUiLogic ui,
-        bool sameGroup
-    )
+    /// <summary>
+    /// Whether there is anything to show. A cutscene nobody filled in has no choice to make and
+    /// would leave its user with a window they cannot answer; the others have the client's texts.
+    /// </summary>
+    private static bool CanShow(WiredUiSnapshot ui) =>
+        ui.Type != WiredUiType.Cutscene || ui.Options.Length > 0;
+
+    private IEnumerable<OpenWindow> Matching(PlayerId playerId, WiredUiSnapshot ui, bool sameGroup)
     {
         if (!_windowsByPlayer.TryGetValue(playerId, out var windows))
             return [];
 
-        var group = ui.Ui.WindowGroup;
+        var group = ui.WindowGroup;
 
         return windows.Open.Where(x =>
-            x.Ui.FurniId == ui.Ui.FurniId
+            x.Ui.FurniId == ui.FurniId
             || (sameGroup && group.Length > 0 && x.Ui.WindowGroup == group)
         );
     }

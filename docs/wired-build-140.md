@@ -84,6 +84,10 @@ Recorded on Habbo, except where it says otherwise:
 - An open window keeps what it was opened with: saving its furni changes nothing about it, and
   neither does picking the furni up. The triggers that had picked the furni still fire for it.
 - Title, message and labels are kept as written, spaces and line breaks included.
+- A window is shown with the placeholders of the stack that opens it filled in: a Variable
+  Placeholder `$(id)` of `@user_id` showed the user's id in the message. That the title, the
+  labels and a cutscene's choices take them too is inferred; the group, identifier and choice ids
+  stay as written, as the inputs go by them.
 - While WASD is bound, those four letters are no inputs of their own. A keyboard of nothing else is
   refused (error 19).
 - The six boxes take only the furni of the windows above as picked furni. A save with any other, or

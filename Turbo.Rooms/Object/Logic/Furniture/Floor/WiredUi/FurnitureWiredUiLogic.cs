@@ -36,12 +36,6 @@ public abstract class FurnitureWiredUiLogic(
 
     public abstract WiredUiType UiType { get; }
 
-    /// <summary>
-    /// Whether there is anything to show. A cutscene nobody filled in has no choice to make and
-    /// would leave its user with a window they cannot answer; the others have the client's texts.
-    /// </summary>
-    public bool CanShow => UiType != WiredUiType.Cutscene || Ui.Options.Length > 0;
-
     /// <summary>What the furni opens, as it was last saved.</summary>
     public WiredUiSnapshot Ui => _ui ??= BuildUi();
 

@@ -214,8 +214,10 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   order unless "Execute In Order" sets `IWiredPolicy.ExecuteInOrder`. Placement rules live once,
   in `RoomMapModule.EvaluateTile` and `CanPlaceFloorItem`; a ghost reads them through
   `IRoomTileView`, never through a copy. Text an action shows goes through `FormatTextAsync` so the
-  placeholder addons apply. Selections carry player ids and furni object ids; bots are not in
-  them, bot actions resolve the named bot from their string param.
+  placeholder addons apply, also when the text is another furni's: Open UI sent a window's texts
+  as the furni held them, so `$(id)` reached the user as written. Selections carry player ids and
+  furni object ids; bots are not in them, bot actions resolve the named bot from their string
+  param.
 - **An internal variable's place in the editor's list is its id.** The client sorts by variable
   id, and `WiredVariableIdBuilder.CreateInternalOrdered` builds one from the target's band, the
   box's `SubBandType` and its `Order`, highest first. So the order is declared, never

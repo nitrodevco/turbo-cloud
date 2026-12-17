@@ -9,6 +9,7 @@ using Turbo.Primitives.Rooms.Snapshots.Wired;
 using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Conditions;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables;
@@ -33,6 +34,7 @@ public sealed class WiredUiFurniTests
 
     private const int TRIGGER = 40;
     private const int CONDITION = 41;
+    private const int ADDON = 42;
 
     private readonly WiredStacks _stacks = new();
     private readonly WiredRoom _room;
@@ -94,8 +96,8 @@ public sealed class WiredUiFurniTests
         var player = _room.Avatars[USER];
         await OpenAsync(_dialog);
 
-        (await Ui.ShowAsync(player, _keyboard, closeExisting: false, Ct)).Should().BeFalse();
-        (await Ui.ShowAsync(player, _keyboard, closeExisting: true, Ct)).Should().BeTrue();
+        (await Ui.ShowAsync(player, _keyboard.Ui, closeExisting: false, Ct)).Should().BeFalse();
+        (await Ui.ShowAsync(player, _keyboard.Ui, closeExisting: true, Ct)).Should().BeTrue();
 
         Ui.IsOpen(player.PlayerId, _dialog, sameGroup: false).Should().BeFalse();
         Ui.IsOpen(player.PlayerId, _dialog, sameGroup: true).Should().BeTrue();
@@ -184,6 +186,63 @@ public sealed class WiredUiFurniTests
             .ContainSingle()
             .Which.Text.Should()
             .Be("Open it");
+    }
+
+    // A Variable Placeholder "$(id)" of @user_id on the stack: Habbo's window showed the user's id
+    // in its message, ours "$(id)" (official client, 2026-12-17).
+    [Fact]
+    public async Task A_window_shows_its_texts_with_the_stacks_placeholders_filled_in()
+    {
+        _room.Avatars[USER].UseName("Alice");
+        await SaveAsync(
+            _dialog.Ui with
+            {
+                Title = "Hey $(u)",
+                Body = "$(u) is here",
+                PrimaryLabel = "Yes $(u)",
+                SecondaryLabel = "No $(u)",
+            }
+        );
+        await SaveAsync(
+            _cutscene.Ui with
+            {
+                WindowId = "door",
+                Options = [new WiredUiOptionSnapshot { OptionId = "open", Text = "Open, $(u)" }],
+            }
+        );
+        await _stacks.AddTriggerAsync(6, 6);
+        _room.AddBox<WiredAddonUsernamePlaceholder>(ADDON, 6, 6, "wf_xtra_text_output_username");
+        (await _room.SaveAsync<UpdateAddonMessage>(ADDON, [0], stringParam: "u")).Should().BeTrue();
+        await _stacks.AddActionAsync<WiredActionOpenUi>(
+            6,
+            6,
+            "wf_act_open_ui",
+            [0],
+            stuffIds: [DIALOG, CUTSCENE]
+        );
+
+        await _stacks.FireAsync(USER);
+
+        var shown = Sent<WiredUiShowMessageComposer>().Select(x => x.Ui).ToList();
+        shown
+            .Single(x => x.FurniId == DIALOG)
+            .Should()
+            .BeEquivalentTo(
+                new
+                {
+                    Title = "Hey Alice",
+                    Body = "Alice is here",
+                    PrimaryLabel = "Yes Alice",
+                    SecondaryLabel = "No Alice",
+                }
+            );
+        var choice = shown.Single(x => x.FurniId == CUTSCENE).Options.Should().ContainSingle();
+        choice.Which.Text.Should().Be("Open, Alice");
+        choice.Which.OptionId.Should().Be("open");
+        _dialog.Ui.Body.Should().Be("$(u) is here", "the furni keeps what was written");
+
+        await PressAsync(CUTSCENE, "open");
+        Results().Should().Equal(WiredUiInputResultType.Accepted);
     }
 
     [Fact]
@@ -478,7 +537,7 @@ public sealed class WiredUiFurniTests
         Ui.IsOpen(_room.Avatars[USER].PlayerId, ui, sameGroup: false);
 
     private Task<bool> OpenAsync(FurnitureWiredUiLogic ui, bool closeExisting = false) =>
-        Ui.ShowAsync(_room.Avatars[USER], ui, closeExisting, Ct);
+        Ui.ShowAsync(_room.Avatars[USER], ui.Ui, closeExisting, Ct);
 
     private Task PressAsync(int furniId, string input) =>
         Ui.OnInputAsync(_room.ContextFor(USER), furniId, 1, input, string.Empty, Ct);
