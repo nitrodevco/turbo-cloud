@@ -188,14 +188,22 @@ patterns*.
 Before writing one, read `docs/rules/testing.md`: what each `Turbo.Tests/Support` helper
 (`RoomHarness`, `WiredRoom`, `GrainHarness`, `PacketHarness`, `Fakes`...) gives you.
 
-### Verification loop (once each, in this order)
-1. `dotnet test Turbo.Tests/Turbo.Tests.csproj --filter <YourTestClass>` until it passes.
-2. Show it catches the bug: save `git diff -- <the production files you changed>` to a patch
-   outside the repository, `git checkout -- <those files>`, run step 1 again and expect it to
-   fail, then `git apply` the patch. Do not use `git stash`: the stash list is shared by every
-   session and worktree on the machine, and a parallel agent's `pop` can take yours.
-3. At the end, one `TurboCloudQualityGate` build and one full test run, `python scripts/run_tests.py`
-   (the serial collections in a process beside the rest: `docs/testing.md`).
+Text, a config value or a cosmetic change needs no new test.
+
+### Verification loop
+Each test run rebuilds and takes the machine from every other session, so run no more than this:
+1. While working, build only. Run no tests between edits.
+2. When the change is finished, run the test classes it affects, once, in one command:
+   `dotnet test Turbo.Tests/Turbo.Tests.csproj --filter "ClassA|ClassB"`. Run them again only
+   after a failure you fixed.
+3. For a bug fix, not a new feature, show once that the test catches the bug: save
+   `git diff -- <the production files you changed>` to a patch outside the repository,
+   `git checkout -- <those files>`, run step 2 again and expect it to fail, then `git apply` the
+   patch. Do not use `git stash`: the stash list is shared by every session and worktree on the
+   machine, and a parallel agent's `pop` can take yours.
+4. The quality gate and the whole suite run once, when you are asked to commit or push
+   (*Required validation* below), and not again for a push of what was just checked. Otherwise
+   leave them out and say in your summary that they were not run.
 
 A change to markdown alone (root `*.md`, `docs/**/*.md`, `.claude/rules/*.md`) needs no build
 and no test run; CI skips them for it too (`scripts/ci_scope.py`). When it moves or renames a
@@ -245,16 +253,17 @@ taught it, and many more.
   follows and delete the other.
 - **A rule a fix teaches is written in the same change**, in the `docs/rules/` page for its area.
 
-## Required validation before completion
+## Required validation before a commit or push
+The gate includes `TurboCloudFastCheck`, so do not run that as well.
 ```bash
-dotnet build Turbo.Main/Turbo.Main.csproj -t:TurboCloudFastCheck
 dotnet build Turbo.Main/Turbo.Main.csproj -t:TurboCloudQualityGate
 python scripts/run_tests.py
 ```
 
 ## Definition of done for AI changes
 - All modified files match nearby patterns and contract rules.
-- Quality gates pass with no new warnings introduced by the change.
+- The build passes with no new warnings introduced by the change; the quality gate and the whole
+  suite pass before a commit or push.
 - Architecture invariants for touched areas are explicitly confirmed in PR.
 - Edge/failure behavior is addressed for logic changes.
 - A behaviour change has a regression test in `Turbo.Tests` that fails without it (*Tests* above).

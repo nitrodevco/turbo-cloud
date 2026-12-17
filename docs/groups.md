@@ -841,7 +841,4 @@ without them:
 
 ## Validation
 
-```bash
-dotnet build Turbo.Main/Turbo.Main.csproj -t:TurboCloudFastCheck
-dotnet build Turbo.Main/Turbo.Main.csproj -t:TurboCloudQualityGate
-```
+`AGENTS.md`, *Verification loop*, says what to run and when.

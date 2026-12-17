@@ -40,9 +40,7 @@ What to read and what not to change for the common kinds of change. The rules th
   - no direct DB access in handler
   - no direct session/socket sends
   - no ad-hoc grain key literals when extension methods exist
-- Validation:
-  - `dotnet build Turbo.Main/Turbo.Main.csproj -t:TurboCloudFastCheck`
-  - `dotnet build Turbo.Main/Turbo.Main.csproj -t:TurboCloudQualityGate`
+- Validation: `AGENTS.md`, *Verification loop*
 
 ### Change grain behavior
 - Required context files:
@@ -55,9 +53,7 @@ What to read and what not to change for the common kinds of change. The rules th
 - Forbidden changes:
   - no handler-layer fallback logic that bypasses grain ownership
   - no lifecycle changes that abuse `[KeepAlive]` without infrastructure justification
-- Validation:
-  - `dotnet build Turbo.Main/Turbo.Main.csproj -t:TurboCloudFastCheck`
-  - `dotnet build Turbo.Main/Turbo.Main.csproj -t:TurboCloudQualityGate`
+- Validation: `AGENTS.md`, *Verification loop*
 
 ### Add message/composer mapping
 - Required context files:
@@ -71,9 +67,7 @@ What to read and what not to change for the common kinds of change. The rules th
 - Forbidden changes:
   - no placeholder payload collections when source snapshot data exists
   - no implicit default-fallback contracts for mandatory incoming fields
-- Validation:
-  - `dotnet build Turbo.Main/Turbo.Main.csproj -t:TurboCloudFastCheck`
-  - `dotnet build Turbo.Main/Turbo.Main.csproj -t:TurboCloudQualityGate`
+- Validation: `AGENTS.md`, *Verification loop*
 
 ### Refactor lookup/cache logic
 - Required context files:
@@ -86,6 +80,4 @@ What to read and what not to change for the common kinds of change. The rules th
 - Forbidden changes:
   - no one-way cache updates; forward/reverse mappings must stay coherent
   - no loss of case-insensitive semantics for username lookups
-- Validation:
-  - `dotnet build Turbo.Main/Turbo.Main.csproj -t:TurboCloudFastCheck`
-  - `dotnet build Turbo.Main/Turbo.Main.csproj -t:TurboCloudQualityGate`
+- Validation: `AGENTS.md`, *Verification loop*
