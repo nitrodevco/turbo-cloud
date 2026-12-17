@@ -318,6 +318,8 @@ internal sealed class PlayerGuildGrain : Grain, IPlayerGuildGrain
             ct
         );
 
+        await TellRoomOfMembershipsAsync(ct);
+
         // The homeroom is very likely loaded — the wizard is usually opened from inside it — and
         // last resolved as an ordinary room, so the owner would have none of the rights their own
         // group just gave them. Told rather than awaited, for the reason above.
@@ -414,12 +416,43 @@ internal sealed class PlayerGuildGrain : Grain, IPlayerGuildGrain
             );
     }
 
+    /// <summary>
+    /// Tells the room the player is standing in which groups they are now a member of, so a group
+    /// gate there lets them through, or no longer does, without them walking in again.
+    /// </summary>
+    private async Task TellRoomOfMembershipsAsync(CancellationToken ct)
+    {
+        var activeRoom = await _grainFactory
+            .GetPlayerPresenceGrain(PlayerId)
+            .GetActiveRoomAsync(ct);
+
+        if (activeRoom.RoomId <= 0)
+            return;
+
+        // Told, not awaited, as the favourite is: the room reads the memberships from this grain
+        // when a player walks in (RoomAvatarModule.LoadGuildMembershipsAsync).
+        _grainFactory
+            .GetRoomGrain(activeRoom.RoomId)
+            .SetPlayerGuildMembershipsAsync(
+                PlayerId,
+                [.. _state.RankByGuildId.Keys.Select(GuildId.Parse)],
+                CancellationToken.None
+            )
+            .LogAndForget(
+                _logger,
+                "tell room {RoomId} that the groups of player {PlayerId} changed",
+                activeRoom.RoomId,
+                PlayerId.Value
+            );
+    }
+
     public Task<int> GetMembershipCountAsync(CancellationToken ct) =>
         Task.FromResult(_state.RankByGuildId.Count);
 
     public async Task OnMembershipsChangedAsync(CancellationToken ct)
     {
         var wornBefore = _state.FavouriteGuildId;
+        var memberOfBefore = _state.RankByGuildId.Keys.ToHashSet();
 
         try
         {
@@ -435,6 +468,9 @@ internal sealed class PlayerGuildGrain : Grain, IPlayerGuildGrain
 
             return;
         }
+
+        if (!memberOfBefore.SetEquals(_state.RankByGuildId.Keys))
+            await TellRoomOfMembershipsAsync(ct);
 
         // Left, kicked or the group removed: the badge they wore is gone from their memberships;
         // or a first group joined is worn at once. The room draws the change now rather than at

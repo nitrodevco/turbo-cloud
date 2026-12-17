@@ -154,7 +154,7 @@ public sealed partial class RoomMapModule
 
     /// <summary>
     /// The furni on a tile that turns this avatar away (<see cref="IRoomPassageLogic"/>: the HC
-    /// gate, to anyone but a member), or null. Its tile is open to every walk's plan: the step
+    /// gate or a group gate, to anyone but a member), or null. Its tile is open to every walk's plan: the step
     /// onto it is refused by the avatar tick, and a diagonal step past its corner counts it as a
     /// blocked side.
     /// </summary>

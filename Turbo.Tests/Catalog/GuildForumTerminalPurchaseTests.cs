@@ -4,6 +4,7 @@ using Orleans;
 using Orleans.Runtime;
 using Turbo.Catalog;
 using Turbo.Catalog.Editing;
+using Turbo.Catalog.Exceptions;
 using Turbo.Primitives.Catalog;
 using Turbo.Primitives.Catalog.Editing;
 using Turbo.Primitives.Catalog.Enums;
@@ -24,11 +25,13 @@ namespace Turbo.Tests.Catalog;
 /// <summary>
 /// "In order to start a group forum the group owner must first purchase a forum terminal for the
 /// group" (group.forum.description): buying a guild_forum furni for a group asks that group's
-/// forum to open, naming the buyer, which the forum grain checks is the owner.
+/// forum to open, naming the buyer, which the forum grain checks is the owner. The group gate is
+/// bought for a group the same way and opens none.
 /// </summary>
 public sealed class GuildForumTerminalPurchaseTests : IDisposable
 {
     private const int TERMINAL = 50;
+    private const int GATE = 51;
     private const int GROUP = 9;
     private const int BUYER = 7;
 
@@ -77,6 +80,38 @@ public sealed class GuildForumTerminalPurchaseTests : IDisposable
 
         await BuyAsync(offer, "");
 
+        _catalog.Fakes.Log.Of("OpenAsync").Should().BeEmpty();
+    }
+
+    // The group gate is group furni too: without a group of the buyer's it would admit nobody.
+    [Theory]
+    [InlineData("", GuildMemberRank.Owner)]
+    [InlineData("9", null)]
+    public async Task A_group_gate_is_not_sold_without_a_group_of_the_buyers(
+        string extraParam,
+        GuildMemberRank? rank
+    )
+    {
+        _catalog.AddDefinition(GATE, "gld_gate", set: x => x.Logic = GuildFurnitureLogicNames.GATE);
+        _catalog.Fakes.Handlers["GetMemberRankAsync"] = _ => Task.FromResult(rank);
+        var offer = await OfferAsync(GATE);
+
+        await FluentActions
+            .Awaiting(() => BuyAsync(offer, extraParam))
+            .Should()
+            .ThrowAsync<CatalogPurchaseException>();
+        _catalog.Fakes.Log.Of("TryDebitAsync").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_group_gate_is_sold_for_a_group_the_buyer_is_in()
+    {
+        _catalog.AddDefinition(GATE, "gld_gate", set: x => x.Logic = GuildFurnitureLogicNames.GATE);
+        var offer = await OfferAsync(GATE);
+
+        await BuyAsync(offer, GROUP.ToString());
+
+        _catalog.Fakes.Log.Of("TryDebitAsync").Should().ContainSingle();
         _catalog.Fakes.Log.Of("OpenAsync").Should().BeEmpty();
     }
 

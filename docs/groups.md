@@ -498,7 +498,7 @@ Everything below keeps to that.
 
 ## 8. Guild furni
 
-Two logic classes, registered the way every other logic is, by the name in the definition's
+Three logic classes, registered the way every other logic is, by the name in the definition's
 `logic` column:
 
 - `[RoomObjectLogic("guild_customized")]` — the recolouring furni. Its stuff data is a
@@ -507,6 +507,10 @@ Two logic classes, registered the way every other logic is, by the name in the d
   context menu rather than using the furni.
 - `[RoomObjectLogic("guild_forum")]` — the forum terminal; the same context menu, leading to the
   forum.
+- `[RoomObjectLogic("gld_gate")]` — the group gate: `guild_customized` that also decides who walks
+  through. Only members of its group do; it opens as one steps in and shuts behind them
+  ([Room Object Logic Rules](rules/room-objects.md#hoppers-gates-and-plates)). Its state slot is
+  shown and never stored.
 
 `GetGuildFurniContextMenuInfo` answers with `GuildFurniContextMenuInfo`: the object id, the
 guild's id, name and homeroom, whether the viewer is a member, and whether they may read the
@@ -760,7 +764,7 @@ without them:
 - `group.homepage.url`, `link.format.guild` — the external group page.
 - `groupforum.poll.period`.
 - A catalog page named `guild_custom_furni`, and furni definitions whose `logic` is
-  `guild_customized` and `guild_forum`.
+  `guild_customized`, `guild_forum` and `gld_gate`.
 
 ## Validation
 

@@ -169,7 +169,8 @@ public sealed class WiredRoom
         int width = 1,
         int length = 1,
         string? definitionExtraData = null,
-        bool canStack = true
+        bool canStack = true,
+        string? extraData = null
     )
     {
         var item = NewFloorItem(
@@ -185,6 +186,7 @@ public sealed class WiredRoom
             customParams,
             totalStates,
             className,
+            extraData,
             publicName: publicName,
             width: width,
             length: length,

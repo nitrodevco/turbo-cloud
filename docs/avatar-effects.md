@@ -92,7 +92,7 @@ Hotel settings, section `Turbo:Effects` (`EffectConfig`):
 |---|---|---|
 | `DefaultDurationSeconds` | `3600` | how long one use lasts |
 | `DurationOverrides` | none | seconds by effect id, for effects that differ |
-| `CostumeEffectIds` | none | effects stored as sub type 1, costumes: only a player wearing one gets into the Costume Hopper, and the client opens the avatar editor's effects tab instead of the costumes catalog page for a player who owns one |
+| `CostumeEffectIds` | `115` `119`-`128` `132`-`135`, which Habbo's texts call costumes | effects of sub type 1, costumes: only a player wearing one of theirs gets through the Costume Gate and into the Costume Hopper, and the client opens the avatar editor's effects tab instead of the costumes catalog page for a player who owns one. Entries you list are **added** to these, and count for effects players already own |
 | `ReservedEffectIds` | the ids the client special-cases | ids that cannot be given: water `28 29 30 184 185` (the splash and the swim menu), game teams `33`-`36`, the Freeze teams and their shields `40`-`43` `49`-`52`, the tag games' skaters and taggers `38` `39` `45` `46` `55`-`58` `68`, a rider `77`, snow war `95 96 98`, a snowboard `97` and a freeze `218`. Entries you list are **added** to these, never instead of them. Add your freeze ids (`Turbo:Wired:FreezeEffectIds`) and any changed team ids (`Turbo:Rooms:GameTeamEffectIds`) |
 | `MaxEffectId` | `10000` | highest id a player can be given or ask for |
 | `MaxCopiesPerType` | `99` | copies of one effect waiting |

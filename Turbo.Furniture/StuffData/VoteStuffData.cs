@@ -24,8 +24,6 @@ internal sealed class VoteStuffData : StuffDataBase, IVoteStuffData
         MarkDirty();
     }
 
-    public int GetResult() => Result;
-
     public void SetResult(int result)
     {
         Result = result;
@@ -40,6 +38,6 @@ internal sealed class VoteStuffData : StuffDataBase, IVoteStuffData
             UniqueNumber = UniqueNumber,
             UniqueSeries = UniqueSeries,
             Data = GetLegacyString(),
-            Result = GetResult(),
+            Result = Result,
         };
 }

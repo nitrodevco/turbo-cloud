@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using FluentAssertions;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Guilds;
@@ -12,6 +13,7 @@ using Turbo.Primitives.Players.Snapshots.Permissions;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
+using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Snapshots;
 using Turbo.Primitives.Rooms.Snapshots.Avatars;
 using Turbo.Rooms.Grains.Modules;
@@ -41,8 +43,6 @@ public sealed class FavouriteGroupOnEntryTests
     {
         var fakes = _room.Harness.Fakes;
 
-        fakes.Handlers["GetResolvedAsync"] = _ =>
-            Task.FromResult(ResolvedPermissionsSnapshot.EMPTY);
         fakes.Handlers["GetFavouriteGuildIdAsync"] = _ =>
             Task.FromResult<GuildId?>(GuildId.Parse(GROUP));
         fakes.Handlers["GetFavouriteGuildStatusAsync"] = _ =>
@@ -65,13 +65,62 @@ public sealed class FavouriteGroupOnEntryTests
                     RightsLevel = GuildRightsLevel.Admins,
                 }
             );
+
+        await EnterAsync();
+
+        var sent = _room.Harness.Fakes.SentToRoom<IComposer>().ToList();
+        var users = sent.OfType<UsersMessageComposer>().First();
+        var avatar = users.Avatars.OfType<RoomPlayerAvatarSnapshot>().Single();
+
+        avatar.GroupId.Should().Be(GROUP);
+        avatar.GroupName.Should().Be("grp e2e");
+        avatar.GroupStatus.Should().Be(WornGuildStatus.Admin);
+        sent.FindIndex(x => x is HabboGroupBadgesMessageComposer)
+            .Should()
+            .BeInRange(0, sent.IndexOf(users) - 1);
+    }
+
+    // What a group gate asks: every group they are in, worn or not.
+    [Fact]
+    public async Task The_avatar_knows_every_group_its_player_is_a_member_of()
+    {
+        _room.Harness.Fakes.Handlers["GetMembershipsAsync"] = _ =>
+            Task.FromResult<ImmutableArray<GuildInfoSnapshot>>([Member(GROUP), Member(GROUP + 1)]);
+
+        var player = (IRoomPlayer)await EnterAsync();
+
+        player.GuildId.Should().Be(-1, "they wear none");
+        player
+            .GuildMemberships.Should()
+            .BeEquivalentTo([GuildId.Parse(GROUP), GuildId.Parse(GROUP + 1)]);
+    }
+
+    private static GuildInfoSnapshot Member(int groupId) =>
+        new()
+        {
+            GroupId = GuildId.Parse(groupId),
+            GroupName = "group",
+            BadgeCode = "b01014",
+            PrimaryColor = "ffffff",
+            SecondaryColor = "ffffff",
+            Favourite = false,
+            OwnerId = 1,
+            HasForum = false,
+        };
+
+    private Task<IRoomAvatar> EnterAsync()
+    {
+        var fakes = _room.Harness.Fakes;
+
+        fakes.Handlers["GetResolvedAsync"] = _ =>
+            Task.FromResult(ResolvedPermissionsSnapshot.EMPTY);
         fakes.Handlers["CreateAvatarFromPlayerSnapshot"] = call => new RoomPlayerAvatar
         {
             ObjectId = (RoomObjectId)call.Args[0]!,
             PlayerId = ((PlayerSummarySnapshot)call.Args[1]!).PlayerId,
         };
 
-        await _room
+        return _room
             .Harness.Module<RoomAvatarModule>()
             .CreateAvatarFromPlayerAsync(
                 ActionContext.CreateForPlayer((PlayerId)PLAYER, (RoomId)1),
@@ -95,16 +144,5 @@ public sealed class FavouriteGroupOnEntryTests
                 new RoomEntrySnapshot { Method = RoomEntryMethodType.Default, TeleportId = 0 },
                 Ct
             );
-
-        var sent = _room.Harness.Fakes.SentToRoom<IComposer>().ToList();
-        var users = sent.OfType<UsersMessageComposer>().First();
-        var avatar = users.Avatars.OfType<RoomPlayerAvatarSnapshot>().Single();
-
-        avatar.GroupId.Should().Be(GROUP);
-        avatar.GroupName.Should().Be("grp e2e");
-        avatar.GroupStatus.Should().Be(WornGuildStatus.Admin);
-        sent.FindIndex(x => x is HabboGroupBadgesMessageComposer)
-            .Should()
-            .BeInRange(0, sent.IndexOf(users) - 1);
     }
 }

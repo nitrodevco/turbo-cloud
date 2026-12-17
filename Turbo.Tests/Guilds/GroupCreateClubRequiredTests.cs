@@ -7,8 +7,10 @@ using Turbo.Primitives.Guilds.Enums;
 using Turbo.Primitives.Guilds.Snapshots;
 using Turbo.Primitives.Navigator.Enums;
 using Turbo.Primitives.Players.Grains.Guilds;
+using Turbo.Primitives.Players.Wallet;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
+using Turbo.Primitives.Rooms.Snapshots;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -90,6 +92,42 @@ public sealed class GroupCreateClubRequiredTests
 
         result.Failure.Should().Be(GuildCreationFailureType.ClubRequired);
         _fakes.Log.Of("HasActiveAsync").Should().ContainSingle();
+    }
+
+    // A group gate in the room they made it from lets its owner through without them walking in
+    // again: creating a group is the one membership the group's own grain does not announce.
+    [Fact]
+    public async Task The_room_they_stand_in_hears_they_are_in_the_group_they_created()
+    {
+        _fakes.Handlers["HasActiveAsync"] = _ => Task.FromResult(true);
+        _fakes.Handlers["TryDebitAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
+        _fakes.Handlers["GetActiveRoomAsync"] = _ =>
+            Task.FromResult(
+                new RoomPointerSnapshot { RoomId = ROOM, ActiveSinceUtc = DateTime.UtcNow }
+            );
+        _fakes.Handlers["GetEditorDataAsync"] = _ =>
+            Task.FromResult(
+                new GuildEditorDataSnapshot
+                {
+                    BaseParts = [],
+                    SymbolParts = [],
+                    BadgeColors = [],
+                    PrimaryColors = [],
+                    SecondaryColors = [],
+                }
+            );
+        var grain = await OwnerOfARoomAsync();
+
+        var result = await grain.CreateGuildAsync(Request(), Ct);
+
+        result.Failure.Should().BeNull();
+        _fakes
+            .Log.Of("SetPlayerGuildMembershipsAsync")
+            .Should()
+            .ContainSingle()
+            .Which.Args[1]
+            .Should()
+            .BeEquivalentTo(new[] { result.GuildId });
     }
 
     [Fact]

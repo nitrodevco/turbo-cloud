@@ -241,11 +241,22 @@ Recorded so nobody goes looking:
   through and stops anyone else's walk in front of it with 3; the HC Room Hopper
   (`vip_hopper`, 2) and the Costume Hopper (`hween12_costume_hopper`, 1) send a player who
   meets their requirement to a random other room with a hopper of the same kind whose door
-  would let them in ([Room Object Logic Rules](rules/room-objects.md#hoppers-and-the-hc-gate)).
-  Not done: the Costume Gate (`costume_gate`), for which the client has no window to say why;
-  Morningstar's plain `hopper`; the room network hoppers (`val12_hopper*`, `horse_hopper`,
+  would let them in ([Room Object Logic Rules](rules/room-objects.md#hoppers-gates-and-plates)).
+  The Costume Gate (`costume_gate`) lets through only players wearing a costume, and stops the
+  rest without a word, as the client has no window for it. Not done: Morningstar's plain `hopper`; the room network hoppers (`val12_hopper*`, `horse_hopper`,
   whose custom params name a network); and the Freak Out achievement
   (`ACH_CostumeHopper`), which Morningstar counts on a costume hopper arrival.
+- **The group gate** (`gld_gate`) lets only members of the group it was bought for through, and
+  **the pressure, ring and arrow plates** (`wf_pressureplate`, `wf_ringplate`, `wf_arrowplate`,
+  `wf_arrowplate_8dir`) are down while a user, pet or bot stands on them. The gate was a plain gate anyone
+  could walk through once opened, the plates plain furniture. Not done: Morningstar's
+  `pressureplate_group`, down only while every one of its tiles is taken.
+- **The totems** (`totem_leg`, `totem_head`, `totem_planet`, and the Jungle Totem's
+  `lt_r26_totem1` to `3`) colour the head as the legs under it and give the planet's owner the
+  avatar effect of a right combination, and **the Vote Counter** (`vote_count_add`) adds up the
+  number signs held up in the room ([Room Object Logic Rules](rules/room-objects.md#totems-and-vote-counters)).
+  All were plain furniture. Not done: the two other voting furni, `vote_majority` and
+  `vote_machine`.
 - **`SpecialRoomEffect`** is the staff room command `:roomeffect rotate|shake|flip|disco`
   (`command.roomeffect`). The effect is the client's: a few seconds of play, nothing kept. It is
   not a snowstorm, as this page once said.

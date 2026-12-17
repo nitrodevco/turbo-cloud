@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Guilds;
 using Turbo.Primitives.Messages.Outgoing.Users;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Orleans;
@@ -105,6 +106,12 @@ public sealed partial class RoomGrain
         DateTime? expiresAt,
         CancellationToken ct
     ) => AvatarModule.SetPlayerHabboClubAsync(playerId, expiresAt, ct);
+
+    public Task SetPlayerGuildMembershipsAsync(
+        PlayerId playerId,
+        ImmutableArray<GuildId> guildIds,
+        CancellationToken ct
+    ) => AvatarModule.SetPlayerGuildMembershipsAsync(playerId, guildIds, ct);
 
     public Task SetPlayerPermissionsAsync(
         PlayerId playerId,
@@ -224,6 +231,7 @@ public sealed partial class RoomGrain
     public Task<bool> SetPlayerEffectAsync(
         ActionContext ctx,
         int effectId,
+        bool isCostume,
         ImmutableArray<int> ownedEffectIds,
         CancellationToken ct
     ) =>
@@ -232,6 +240,7 @@ public sealed partial class RoomGrain
             && await AvatarModule.SetPlayerEffectAsync(
                 avatar.ObjectId,
                 effectId,
+                isCostume,
                 ownedEffectIds,
                 ct
             )

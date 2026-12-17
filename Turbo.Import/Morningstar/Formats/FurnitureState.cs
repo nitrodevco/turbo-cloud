@@ -185,7 +185,9 @@ internal static class FurnitureState
                     ["Target"] = 0,
                 };
                 break;
-            case GuildFurnitureLogicNames.CUSTOMIZED or GuildFurnitureLogicNames.FORUM:
+            case GuildFurnitureLogicNames.CUSTOMIZED
+            or GuildFurnitureLogicNames.FORUM
+            or GuildFurnitureLogicNames.GATE:
                 data = Strings(
                     GuildFurnitureData.Compose(
                         SourceText.Int(raw).ToString(CultureInfo.InvariantCulture),
@@ -211,6 +213,20 @@ internal static class FurnitureState
 
                 data = Math.Max(0, SourceText.Int(parts.Length > 1 ? parts[1] : parts[0]))
                     .ToString(CultureInfo.InvariantCulture);
+                break;
+            }
+            case "vote_counter":
+            {
+                // frozen,votes, where Turbo has the state the client draws.
+                var parts = raw.Split(',');
+
+                sections[ExtraDataSectionType.STUFF] = new JsonObject
+                {
+                    ["Data"] = (
+                        parts is ["0", _] ? VoteCounterStates.COUNTING : VoteCounterStates.CLOSED
+                    ).ToString(CultureInfo.InvariantCulture),
+                    ["Result"] = parts.Length == 2 ? Math.Max(0, SourceText.Int(parts[1])) : 0,
+                };
                 break;
             }
             case "monsterplant_seed":

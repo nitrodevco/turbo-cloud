@@ -20,13 +20,17 @@ public class EffectConfig
     public Dictionary<int, int> DurationOverrides { get; init; } = [];
 
     /// <summary>
-    /// Effects that are costumes. The client reads sub type 1 to send a player who owns one to the
-    /// avatar editor's effects tab instead of the costumes catalog page; the sub type is the
-    /// hotel's to say, since nothing in an effect says what it is.
+    /// Effects that are costumes. Only a player wearing one of theirs gets through the Costume Gate
+    /// and into the Costume Hopper, and the client reads sub type 1 to send a player who owns one
+    /// to the avatar editor's effects tab instead of the costumes catalog page. Nothing in an
+    /// effect says what it is, so these are the fifteen Habbo's own texts call a costume
+    /// (<c>fx_115</c> "Ringmaster Costume" to <c>fx_135</c> "Puppeteer Costume"). Entries a hotel
+    /// lists are added to these, and count for the effects players already own.
     /// </summary>
-    public HashSet<int> CostumeEffectIds { get; init; } = [];
+    public HashSet<int> CostumeEffectIds { get; init; } =
+    [115, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 132, 133, 134, 135];
 
-    /// <summary>The sub type an effect is stored with: a costume, or a plain effect.</summary>
+    /// <summary>The sub type an effect has: a costume, or a plain effect.</summary>
     public int GetSubType(int effectId, int requested) =>
         (CostumeEffectIds.Contains(effectId) || requested == AvatarEffectSubTypes.COSTUME)
             ? AvatarEffectSubTypes.COSTUME

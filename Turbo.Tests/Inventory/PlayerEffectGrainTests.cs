@@ -29,6 +29,9 @@ public sealed class PlayerEffectGrainTests : IDisposable
     private const int EFFECT = 7;
     private const int OTHER_EFFECT = 9;
 
+    /// <summary><c>fx_115</c> "Ringmaster Costume" in Habbo's texts.</summary>
+    private const int RINGMASTER_COSTUME = 115;
+
     private readonly SqliteDb _db = new();
     private readonly Fakes _fakes = new();
     private readonly ManualTimeProvider _clock = new(
@@ -87,11 +90,13 @@ public sealed class PlayerEffectGrainTests : IDisposable
     private static EffectGrantRequest Request(int effectId, int copies) =>
         new() { EffectId = effectId, Copies = copies };
 
-    private IReadOnlyList<(int EffectId, ImmutableArray<int> Owned)> WornCalls() =>
+    private IReadOnlyList<(int EffectId, bool IsCostume, ImmutableArray<int> Owned)> WornCalls() =>
         [
             .. _fakes
                 .Log.Of(nameof(IPlayerPresenceGrain.OnWornEffectChangedAsync))
-                .Select(call => ((int)call.Args[0]!, (ImmutableArray<int>)call.Args[1]!)),
+                .Select(call =>
+                    ((int)call.Args[0]!, (bool)call.Args[1]!, (ImmutableArray<int>)call.Args[2]!)
+                ),
         ];
 
     private async Task<List<PlayerEffectEntity>> RowsAsync()
@@ -566,6 +571,27 @@ public sealed class PlayerEffectGrainTests : IDisposable
             .Single(x => x.Type == EFFECT)
             .SubType.Should()
             .Be(1);
+    }
+
+    // The Costume Gate asks the room, which knows an effect by its id alone.
+    [Fact]
+    public async Task TheRoomIsToldWhetherWhatThePlayerPutsOnIsACostume()
+    {
+        InsertRow(RINGMASTER_COSTUME, inactive: 1);
+        InsertRow(OTHER_EFFECT, permanent: true);
+        var (_, effects) = await NewGrainAsync();
+
+        await effects.ActivateEffectAsync(RINGMASTER_COSTUME, Ct);
+        await effects.SelectEffectAsync(OTHER_EFFECT, Ct);
+        await effects.SelectEffectAsync(RINGMASTER_COSTUME, Ct);
+
+        WornCalls()
+            .Select(x => (x.EffectId, x.IsCostume))
+            .Should()
+            .Equal(
+                [(RINGMASTER_COSTUME, true), (OTHER_EFFECT, false), (RINGMASTER_COSTUME, true)],
+                "a row stored as a plain effect is the costume Habbo's texts call it"
+            );
     }
 
     [Theory]

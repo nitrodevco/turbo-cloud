@@ -150,19 +150,26 @@ public class MorningstarFormatsTests
     private static JsonNode? Stuff(
         string logic,
         string extra,
-        FurnitureCategory category = FurnitureCategory.Default
+        FurnitureCategory category = FurnitureCategory.Default,
+        int guildId = 0
+    ) => Sections(logic, extra, category, guildId)?["stuff"]?["Data"];
+
+    private static JsonObject? Sections(
+        string logic,
+        string extra,
+        FurnitureCategory category = FurnitureCategory.Default,
+        int guildId = 0
     ) =>
-        FurnitureState
-            .Translate(
-                new DefinitionRef(1, "x", logic, ProductType.Floor, category, "default"),
-                new ItemState
-                {
-                    ExtraData = extra,
-                    Now = NOW,
-                    Limits = LIMITS,
-                }
-            )
-            ?["stuff"]?["Data"];
+        FurnitureState.Translate(
+            new DefinitionRef(1, "x", logic, ProductType.Floor, category, "default"),
+            new ItemState
+            {
+                ExtraData = extra,
+                GuildId = guildId,
+                Now = NOW,
+                Limits = LIMITS,
+            }
+        );
 
     /// <summary>
     /// A moodlight's line is five parts, or six when furni keep their lights (build 116); the
@@ -187,6 +194,37 @@ public class MorningstarFormatsTests
                 .AsArray()
                 .Select(x => x!.GetValue<string>())
         );
+    }
+
+    [Theory]
+    [InlineData("guild_customized")]
+    [InlineData("guild_forum")]
+    [InlineData("gld_gate")]
+    public void Group_furni_keeps_its_state_and_its_group(string logic)
+    {
+        Assert.Equal(
+            ["1", "901", "", "", ""],
+            Stuff(logic, "1", guildId: 901)!.AsArray().Select(x => x!.GetValue<string>())
+        );
+    }
+
+    // Morningstar writes frozen,votes; the client draws 1 for a counter that counts.
+    [Theory]
+    [InlineData("0,27", "1", 27)]
+    [InlineData("1,27", "0", 27)]
+    [InlineData("1,0", "0", 0)]
+    [InlineData("", "0", 0)]
+    [InlineData("1", "0", 0)]
+    public void A_vote_counter_keeps_whether_it_counts_and_its_total(
+        string raw,
+        string state,
+        int total
+    )
+    {
+        var stuff = Sections("vote_counter", raw)!["stuff"]!;
+
+        Assert.Equal(state, stuff["Data"]!.GetValue<string>());
+        Assert.Equal(total, stuff["Result"]!.GetValue<int>());
     }
 
     [Fact]

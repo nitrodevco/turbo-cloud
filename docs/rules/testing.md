@@ -21,6 +21,12 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
   `100 + objectId` by default), `.ContextFor(avatar or objectId)` is that user's `ActionContext`.
   `avatarContexts: true` makes a user's context answer `RoomObject` with the real avatar (walk-ons,
   teleports, doors).
+- `RoomWalks(wiredRoom)`: walks in that room as its tick runs them; `.WalkAsync(avatar, x, y,
+  ticks?)` returns where the avatar stood after each tick, `.PassTimeAsync(time)` runs the furni's
+  timers, `.AddPet(x, y)` and `.AddBot(x, y)` stand one in it. Assert the path as well as the
+  result: a step that throws is logged and ends the walk, so a test that a pet changes nothing
+  passed with a pet that never reached the furni. `RoomWalks.PetAt(x, y)` is that pet's snapshot,
+  for a room that loads it.
 - `GrainHarness.Create(assembly, typeName, fakes, db?, playerId?)`: any other grain with its live
   state, the given database, default configs and a recording grain factory; a `Random` field
   gets `Random.Shared`, and `GrainHarness.Replace(grain, scripted)` gives it a `Random` subclass

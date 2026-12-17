@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Guilds;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Snapshots;
@@ -101,6 +102,16 @@ public partial interface IRoomGrain
     );
 
     /// <summary>
+    /// A player in the room joined or left a group; <paramref name="guildIds"/> is every group
+    /// they are now a member of. Called by the player's guild grain, never awaited by it.
+    /// </summary>
+    public Task SetPlayerGuildMembershipsAsync(
+        PlayerId playerId,
+        ImmutableArray<GuildId> guildIds,
+        CancellationToken ct
+    );
+
+    /// <summary>
     /// A player in the room had their permissions change. Called by the presence, never awaited by
     /// it.
     /// </summary>
@@ -139,10 +150,12 @@ public partial interface IRoomGrain
     /// Puts an effect the player owns on their avatar, but only where the avatar is bare or wears
     /// another of <paramref name="ownedEffectIds"/>. An effect the hotel applied - riding, a game
     /// team, a freeze - is left alone. True when the avatar wears the effect afterwards.
+    /// <paramref name="isCostume"/> is kept on the avatar (<see cref="Object.Avatars.IRoomPlayer.WearsCostume"/>).
     /// </summary>
     public Task<bool> SetPlayerEffectAsync(
         ActionContext ctx,
         int effectId,
+        bool isCostume,
         ImmutableArray<int> ownedEffectIds,
         CancellationToken ct
     );

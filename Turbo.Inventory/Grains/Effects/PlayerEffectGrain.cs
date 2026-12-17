@@ -231,7 +231,7 @@ internal sealed class PlayerEffectGrain : Grain, IPlayerEffectGrain
 
         // The client takes activating to mean wearing and sends the select straight after, in
         // whichever order the two arrive; wearing is repeatable.
-        await Presence.OnWornEffectChangedAsync(effectId, OwnedEffectIds(), ct);
+        await WearAsync(effect, ct);
 
         return true;
     }
@@ -243,7 +243,7 @@ internal sealed class PlayerEffectGrain : Grain, IPlayerEffectGrain
         // The official client sends -1 to take an effect off, Nitro sends 0.
         if (effectId <= 0)
         {
-            await Presence.OnWornEffectChangedAsync(0, OwnedEffectIds(), ct);
+            await Presence.OnWornEffectChangedAsync(0, false, OwnedEffectIds(), ct);
             // Told as -1, the value Flash itself sends for none.
             await SendSelectedAsync(-1, ct);
 
@@ -256,11 +256,19 @@ internal sealed class PlayerEffectGrain : Grain, IPlayerEffectGrain
         )
             return false;
 
-        await Presence.OnWornEffectChangedAsync(effectId, OwnedEffectIds(), ct);
+        await WearAsync(effect, ct);
         await SendSelectedAsync(effectId, ct);
 
         return true;
     }
+
+    private Task WearAsync(OwnedEffect effect, CancellationToken ct) =>
+        Presence.OnWornEffectChangedAsync(
+            effect.EffectId,
+            effect.SubType == AvatarEffectSubTypes.COSTUME,
+            OwnedEffectIds(),
+            ct
+        );
 
     /// <summary>
     /// Tells the player's client which effect it now wears, as Habbo does once a select is taken,
@@ -340,7 +348,7 @@ internal sealed class PlayerEffectGrain : Grain, IPlayerEffectGrain
                         );
 
                         // Only the effect that ran out: another the player wears must stay on.
-                        await Presence.OnWornEffectChangedAsync(0, [effect.EffectId], ct);
+                        await Presence.OnWornEffectChangedAsync(0, false, [effect.EffectId], ct);
                     },
                     "expired"
                 );
@@ -389,7 +397,7 @@ internal sealed class PlayerEffectGrain : Grain, IPlayerEffectGrain
             foreach (var entity in entities)
                 _state.EffectsById[entity.EffectId] = new OwnedEffect(entity.Id, entity.EffectId)
                 {
-                    SubType = entity.SubType,
+                    SubType = _config.GetSubType(entity.EffectId, entity.SubType),
                     InactiveCount = entity.InactiveCount,
                     IsPermanent = entity.IsPermanent,
                     ExpiresAt = entity.ExpiresAt,

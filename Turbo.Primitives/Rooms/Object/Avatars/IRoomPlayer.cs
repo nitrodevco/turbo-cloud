@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using Turbo.Primitives.Guilds;
 using Turbo.Primitives.Guilds.Enums;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Permissions;
@@ -51,6 +52,23 @@ public interface IRoomPlayer : IRoomAvatar<IRoomPlayer, IRoomPlayerLogic, IRoomP
     public string GuildName { get; }
 
     public void SetFavouriteGuild(int guildId, WornGuildStatus guildStatus, string guildName);
+
+    /// <summary>
+    /// Every group this player is a member of, the worn one among them, which the group gate asks
+    /// as they step up to it. Loaded when the avatar enters and replaced whole when the player
+    /// joins or leaves a group.
+    /// </summary>
+    public IReadOnlySet<GuildId> GuildMemberships { get; }
+    public void SetGuildMemberships(IEnumerable<GuildId> guildIds);
+
+    /// <summary>
+    /// Whether the effect they wear is a costume of their own, which the costume gate and the
+    /// costume hopper ask. An effect the hotel put on them (a ride, a game team) is none.
+    /// </summary>
+    public bool WearsCostume { get; }
+
+    /// <summary>The costume of theirs they put on, by effect id, or 0 for an effect that is none.</summary>
+    public void SetCostume(int effectId);
 
     /// <summary>
     /// What the player holds, resolved: loaded before the avatar is made, so the moderator flag it

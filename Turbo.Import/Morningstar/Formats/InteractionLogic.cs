@@ -47,7 +47,7 @@ internal static class InteractionLogic
         ["crackable_subscription_box"] = FurnitureBehaviours.CRACKABLE,
         ["love_lock"] = "love_lock",
         ["guild_furni"] = GuildFurnitureLogicNames.CUSTOMIZED,
-        ["guild_gate"] = GuildFurnitureLogicNames.CUSTOMIZED,
+        ["guild_gate"] = GuildFurnitureLogicNames.GATE,
         ["jukebox"] = "jukebox",
         ["musicdisc"] = "song_disk",
         ["monsterplant_seed"] = "monsterplant_seed",
@@ -57,6 +57,11 @@ internal static class InteractionLogic
         ["pet_toy"] = "pet_toy",
         ["breeding_nest"] = "pet_breeding_nest",
         ["onewaygate"] = "one_way_door",
+        ["pressureplate"] = "pressure_plate",
+        ["totem_leg"] = "totem_leg",
+        ["totem_head"] = "totem_head",
+        ["totem_planet"] = "totem_planet",
+        ["vote_counter"] = "vote_counter",
         // Turbo's logics for these carry Habbo's classnames: the HC gate, the HC Room Hopper and
         // the Costume Hopper. Morningstar's plain "hopper", which asks nothing, has none.
         ["club_gate"] = "vip_gate",

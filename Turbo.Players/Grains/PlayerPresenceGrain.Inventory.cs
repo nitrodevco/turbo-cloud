@@ -46,6 +46,7 @@ internal sealed partial class PlayerPresenceGrain
 
     public Task OnWornEffectChangedAsync(
         int effectId,
+        bool isCostume,
         ImmutableArray<int> ownedEffectIds,
         CancellationToken ct
     )
@@ -60,7 +61,13 @@ internal sealed partial class PlayerPresenceGrain
         // Told, not awaited, as the badges are: the room may be waiting on this player's inventory.
         (
             effectId > 0
-                ? room.SetPlayerEffectAsync(ctx, effectId, ownedEffectIds, CancellationToken.None)
+                ? room.SetPlayerEffectAsync(
+                    ctx,
+                    effectId,
+                    isCostume,
+                    ownedEffectIds,
+                    CancellationToken.None
+                )
                 : room.ClearPlayerEffectIfAsync(ctx, ownedEffectIds, CancellationToken.None)
         ).LogAndForget(
             _logger,

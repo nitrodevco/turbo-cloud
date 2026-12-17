@@ -1,5 +1,3 @@
-using System.Threading;
-using System.Threading.Tasks;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object.Avatars;
@@ -23,6 +21,5 @@ public class FurnitureClubHopperLogic(IStuffDataFactory stuffDataFactory, IRoomF
     protected override CustomUserNotificationType RefusalCode =>
         CustomUserNotificationType.VipHopper;
 
-    protected override Task<bool> MeetsRequirementAsync(IRoomPlayer player, CancellationToken ct) =>
-        Task.FromResult(player.HasHabboClubAt(UtcNow));
+    protected override bool MeetsRequirement(IRoomPlayer player) => player.HasHabboClubAt(UtcNow);
 }

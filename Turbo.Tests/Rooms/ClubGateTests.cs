@@ -3,16 +3,8 @@ using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Snapshots.StuffData;
 using Turbo.Primitives.Messages.Outgoing.Room.Engine;
 using Turbo.Primitives.Messages.Outgoing.Room.Furniture;
-using Turbo.Primitives.Pets;
-using Turbo.Primitives.Pets.Snapshots;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums;
-using Turbo.Primitives.Rooms.Object.Avatars;
-using Turbo.Primitives.Rooms.Object.Logic.Avatars;
-using Turbo.Rooms.Grains.Modules;
-using Turbo.Rooms.Grains.Systems;
-using Turbo.Rooms.Object.Avatars.Bot;
-using Turbo.Rooms.Object.Avatars.Pet;
 using Turbo.Rooms.Object.Logic.Furniture.Floor;
 using Turbo.Tests.Support;
 using Xunit;
@@ -35,10 +27,11 @@ public sealed class ClubGateTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private readonly WiredRoom _room = new(10, 10, avatarContexts: true);
-    private long _now;
+    private readonly RoomWalks _walks;
 
     public ClubGateTests()
     {
+        _walks = new(_room);
         _room.AddFloorItem(
             GATE,
             5,
@@ -56,7 +49,7 @@ public sealed class ClubGateTests
         var avatar = _room.Enter(AVATAR, 6, 5);
         avatar.SetHabboClubExpiresAt(_room.Clock.GetUtcNow().UtcDateTime.AddDays(30));
 
-        var path = await WalkAsync(avatar, 4, 5);
+        var path = await _walks.WalkAsync(avatar, 4, 5);
 
         path.Distinct().Should().Equal((6, 5), (5, 5), (4, 5));
         StatesShown().Should().Equal("1", "0");
@@ -85,7 +78,7 @@ public sealed class ClubGateTests
                 OwnerId = (PlayerId)PLAYER,
             };
 
-        var path = await WalkAsync(avatar, 4, 5);
+        var path = await _walks.WalkAsync(avatar, 4, 5);
 
         path.Distinct().Should().Equal((6, 5));
         avatar.IsWalking.Should().BeFalse();
@@ -122,7 +115,7 @@ public sealed class ClubGateTests
 
         var avatar = _room.Enter(AVATAR, 4, 5);
 
-        var path = await WalkAsync(avatar, 5, 6);
+        var path = await _walks.WalkAsync(avatar, 5, 6);
 
         path.Should().OnlyContain(tile => tile.X + tile.Y < 10, "it never gets across");
         Notifications().Should().Equal(CustomUserNotificationType.VipGate);
@@ -132,9 +125,9 @@ public sealed class ClubGateTests
     public async Task A_pet_does_not_pass()
     {
         WallsBesideGate();
-        var pet = AddPet(6, 5);
+        var pet = _walks.AddPet(6, 5);
 
-        var path = await WalkAsync(pet, 4, 5);
+        var path = await _walks.WalkAsync(pet, 4, 5);
 
         path.Distinct().Should().Equal((6, 5));
         StatesShown().Should().BeEmpty();
@@ -145,9 +138,9 @@ public sealed class ClubGateTests
     public async Task A_bot_does_not_pass()
     {
         WallsBesideGate();
-        var bot = AddBot(6, 5);
+        var bot = _walks.AddBot(6, 5);
 
-        var path = await WalkAsync(bot, 4, 5);
+        var path = await _walks.WalkAsync(bot, 4, 5);
 
         path.Distinct().Should().Equal((6, 5));
         StatesShown().Should().BeEmpty();
@@ -162,13 +155,13 @@ public sealed class ClubGateTests
         var avatar = _room.Enter(AVATAR, 6, 5);
         avatar.SetHabboClubExpiresAt(_room.Clock.GetUtcNow().UtcDateTime.AddDays(30));
 
-        await WalkAsync(avatar, 5, 5, ticks: 3);
+        await _walks.WalkAsync(avatar, 5, 5, ticks: 3);
 
         (avatar.X, avatar.Y).Should().Be((5, 5));
         StatesShown().Should().Equal("1");
 
         await _room.Harness.Room.RemoveAvatarFromPlayerAsync(_room.ContextFor(avatar), PLAYER, Ct);
-        await PassTimeAsync(GateStates.CLOSE_DELAY);
+        await _walks.PassTimeAsync(GateStates.CLOSE_DELAY);
 
         StatesShown().Should().Equal("1", "0");
     }
@@ -178,115 +171,6 @@ public sealed class ClubGateTests
     {
         _room.AddFloorItem(91, 5, 4, canWalk: false);
         _room.AddFloorItem(92, 5, 6, canWalk: false);
-    }
-
-    /// <summary>
-    /// Walks the avatar towards a tile, a step a tick, and lets time pass; where it stood after
-    /// each tick.
-    /// </summary>
-    private async Task<List<(int X, int Y)>> WalkAsync(
-        IRoomAvatar avatar,
-        int x,
-        int y,
-        int ticks = 20
-    )
-    {
-        await _room.Harness.Module<RoomAvatarModule>().WalkAvatarToAsync(avatar, x, y, Ct);
-
-        var path = new List<(int, int)> { (avatar.X, avatar.Y) };
-
-        for (var tick = 0; tick < ticks; tick++)
-        {
-            _now += 10_000;
-            await _room.Harness.Room.AvatarTickSystem.ProcessAvatarsAsync(_now, Ct);
-            path.Add((avatar.X, avatar.Y));
-
-            await PassTimeAsync(TimeSpan.FromSeconds(1));
-        }
-
-        return path;
-    }
-
-    private Task PassTimeAsync(TimeSpan time)
-    {
-        _room.Clock.Advance(time);
-
-        return _room
-            .Harness.Module<RoomTimerSystem>()
-            .ProcessTimersAsync(_room.Harness.NowMs(), Ct);
-    }
-
-    private IRoomPet AddPet(int x, int y)
-    {
-        var pet = RoomPetAvatar.FromSnapshot(
-            50,
-            new PetSnapshot
-            {
-                Id = 5,
-                OwnerId = PLAYER,
-                OwnerName = "owner",
-                RoomId = null,
-                Name = "pet",
-                Figure = new PetFigureSnapshot
-                {
-                    TypeId = PetTypes.HORSE,
-                    PaletteId = 0,
-                    Color = "FFFFFF",
-                    BreedId = 0,
-                    CustomParts = [],
-                },
-                Level = 4,
-                Experience = 0,
-                Energy = 60,
-                Nutrition = 70,
-                Respect = 0,
-                RarityLevel = 0,
-                HasSaddle = false,
-                AnyoneCanRide = false,
-                HasBreedingPermission = false,
-                X = x,
-                Y = y,
-                Z = 0,
-                Rotation = 0,
-                CreatedAtUtc = DateTime.UtcNow,
-                WateredAtUtc = DateTime.UtcNow,
-                HarvestedAtUtc = null,
-            }
-        );
-        pet.SetLogic(_room.Harness.Fakes.Create<IRoomPetLogic>(50));
-        pet.SetPosition(x, y);
-
-        var state = _room.Harness.State;
-
-        state.AvatarsByObjectId[pet.ObjectId] = pet;
-        state.AvatarsByPetId[pet.PetId] = pet.ObjectId;
-        state.Pets.Add(pet);
-        _room.Map.AddAvatar(pet, false);
-
-        return pet;
-    }
-
-    private IRoomBot AddBot(int x, int y)
-    {
-        var bot = new RoomBotAvatar
-        {
-            ObjectId = 60,
-            BotId = 6,
-            OwnerId = PLAYER,
-            OwnerName = "owner",
-            RoomId = 1,
-            Skills = [],
-        };
-        bot.SetLogic(_room.Harness.Fakes.Create<IRoomBotLogic>(60));
-        bot.SetPosition(x, y);
-
-        var state = _room.Harness.State;
-
-        state.AvatarsByObjectId[bot.ObjectId] = bot;
-        state.Bots.Add(bot);
-        _room.Map.AddAvatar(bot, false);
-
-        return bot;
     }
 
     private IEnumerable<string> StatesShown() =>

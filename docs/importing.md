@@ -136,7 +136,8 @@ as Turbo's gamedata import matches Habbo's furnidata. A match keeps Turbo's defi
 its logic, its sprite id, its configuration. What is not matched is created from Morningstar's
 row: its size and flags, a logic chosen from its `interaction_type` (a teleport is `teleport`, a
 dimmer `dimmer`, `club_gate`, `club_hopper` and `costume_hopper` the HC gate's and the hoppers'
-logics, a wired box its own name), its vending items as a `vending` section and its
+logics, `guild_gate` the group gate's, `pressureplate` the plates', the totem's three pieces and
+`vote_counter` their own, a wired box its own name), its vending items as a `vending` section and its
 crackable rewards (`items_crackable`) as a `crackable` section. If its sprite id is taken, it is
 given the next free one.
 

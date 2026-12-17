@@ -51,7 +51,7 @@ public abstract class FurnitureHopperLogic(
     protected abstract CustomUserNotificationType RefusalCode { get; }
 
     /// <summary>Whether this player may use it.</summary>
-    protected abstract Task<bool> MeetsRequirementAsync(IRoomPlayer player, CancellationToken ct);
+    protected abstract bool MeetsRequirement(IRoomPlayer player);
 
     // Walkable only while it stands open for someone stepping in or out, whatever its asset
     // draws for the other steps.
@@ -63,7 +63,7 @@ public abstract class FurnitureHopperLogic(
         if (FreeFor(ctx) is not IRoomPlayer player)
             return;
 
-        if (!await MeetsRequirementAsync(player, ct))
+        if (!MeetsRequirement(player))
         {
             await GrainFactory.SendComposerToPlayerAsync(
                 player.PlayerId,

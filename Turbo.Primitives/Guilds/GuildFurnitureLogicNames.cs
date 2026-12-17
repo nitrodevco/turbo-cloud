@@ -15,7 +15,11 @@ public static class GuildFurnitureLogicNames
     public const string CUSTOMIZED = "guild_customized";
     public const string FORUM = "guild_forum";
 
+    /// <summary>The group gate's classname, which the gamedata import gives a new definition of it as its logic.</summary>
+    public const string GATE = "gld_gate";
+
     public static bool IsGuildFurniture(string? logicName) =>
         string.Equals(logicName, CUSTOMIZED, StringComparison.Ordinal)
-        || string.Equals(logicName, FORUM, StringComparison.Ordinal);
+        || string.Equals(logicName, FORUM, StringComparison.Ordinal)
+        || string.Equals(logicName, GATE, StringComparison.Ordinal);
 }

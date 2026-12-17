@@ -3,14 +3,16 @@
 - [Logic classes](#logic-classes)
 - [Furni that gives, rents or plays something](#furni-that-gives-rents-or-plays-something)
 - [Teleporters](#teleporters)
-- [Hoppers and the HC gate](#hoppers-and-the-hc-gate)
+- [Hoppers, gates and plates](#hoppers-gates-and-plates)
+- [Totems and vote counters](#totems-and-vote-counters)
 - [Temporary furni](#temporary-furni)
 - [Avatar effects](#avatar-effects)
 - [Pets and bots](#pets-and-bots)
 - [Room runtime](#room-runtime)
 
 Rules for furni logic under `Turbo.Rooms/Object/Logic/`, the furni that give, rent or play
-something, teleporters, temporary furni, avatar effects, pets and bots, and the room's runtime.
+something, teleporters, gates, totems, temporary furni, avatar effects, pets and bots, and the room's
+runtime.
 Wired has [a page of its own](wired.md); inventory, badges and trading are in
 [Inventory Rules](inventory.md). [Furni Logic & Room Turns](../furni-logic.md) is the tour for
 plugin authors.
@@ -253,13 +255,13 @@ plugin authors.
   step re-checks the player is still where it left them and lets go the moment they are not
   (left, disconnected, moved by wired). Picking it up lets them go.
 
-## Hoppers and the HC gate
+## Hoppers, gates and plates
 - A hopper (`FurnitureHopperLogic`) is stepped into like a teleporter and sends the player to a
   random other room where a hopper of the same definition stands, arriving inside that one.
   Its kinds differ only in their requirement (`MeetsRequirementAsync`) and the code they refuse
   with (`RefusalCode`): the HC Room Hopper (`vip_hopper`, a Habbo Club member,
   `CustomUserNotificationType.VipHopper`) and the Costume Hopper (`hween12_costume_hopper`, a
-  player wearing an effect of theirs whose sub type is `AvatarEffectSubTypes.COSTUME`,
+  player wearing a costume, `IRoomPlayer.WearsCostume`,
   `CostumeHopper`). A use without the requirement is answered with the code and nothing else.
   With it: open (1) as they step in, hop (2) while the room is looked for, shut once they have
   gone; at the other end hop, open, shut. That is what Arcturus Morningstar's hoppers send and
@@ -290,8 +292,9 @@ plugin authors.
   from the state shown (`DrawnState`), and decides by the step, never the state shown: the
   costume hopper is lit while it hops, yet nobody may walk onto it then.
 - **A furni that decides avatar by avatar who may step onto it implements `IRoomPassageLogic`**
-  (the HC gate). Its tile is open to every walk's plan; the avatar tick asks it at the step onto
-  it, and a walk it refuses stops in front of it while the furni says why (`TurnAwayAsync`).
+  (the HC, costume and group gates). Its tile is open to every walk's plan; the avatar tick asks it at
+  the step onto it, and a walk it refuses stops in front of it while the furni says why, when the
+  client has a window for it (`TurnAwayAsync`).
   Planned around instead, a player with no other way through would get no path and no word
   why, and saying why is what the client's window is for. A diagonal step past its corner
   counts it as a blocked side for whoever it would turn away
@@ -307,18 +310,74 @@ plugin authors.
   state is never stored, and wired cannot change it. Nobody is
   offered a use, but the client sends a double-click anyway: a non-member is answered with
   `VipGate`, a member with nothing.
+- The Costume Gate (`costume_gate`, `FurnitureCostumeGateLogic`) admits a player wearing a costume
+  (`IRoomPlayer.WearsCostume`) and is the HC gate in everything else, so the two share a base,
+  `FurniturePassageGateLogic`. It refuses in silence: the client's "No normals allowed!" window
+  (`CostumeHopper`) speaks of the hopper. How all three gates open and shut is `SelfShuttingGate`,
+  which each holds one of, since the group gate is group furni and has another base.
+- The group gate (`gld_gate`, `FurnitureGuildGateLogic`) is group furni (slots, badge, colours and
+  context menu as `guild_customized`) that admits the members of the group it was bought for
+  (`IRoomPlayer.GuildMemberships`), whichever group they wear. Room rights, staff and the room's
+  owner do not count, pets and bots never pass, and one of no group (bought while it was a plain
+  gate) or of a deleted group admits nobody. It refuses in silence: the client's notice has codes
+  for the hoppers, the HC gate and respect votes only.
+- **What a walk asks is in the room already.** An admission is decided inside the avatar tick, so
+  it reads what the avatar carries and never asks a grain. The groups a player is in are read once
+  as they enter and told to the room by `PlayerGuildGrain` when the set changes (a join, a leave,
+  a group created), with `LogAndForget`, since the room reads that grain on entry. Whether what
+  they wear is a costume comes with the effect as they put it on (`SetPlayerEffectAsync`): the
+  avatar keeps which effect that was and compares it with the one worn now, so an effect the hotel
+  puts over it is none, and nothing has to be told when it comes off.
+- A pressure, ring or arrow plate (`pressure_plate`, `FurniturePressurePlateLogic`) is down (1)
+  while anybody stands on it, a user, a pet or a bot, and up (0) once nobody does. It goes down at
+  the step on, or as it is placed or moved under somebody. A step off is told before the avatar is
+  off the tile, so it looks who is left on the next timer run, and while it is held down it looks
+  again every avatar tick, because leaving the room is no step off. That look only ever lets it
+  up, so a state wired sets holds until the next step. The state is never stored.
+- **Not everybody on a furni stepped onto it.** A pet put down by hand, and the pets and bots
+  standing there as a room loads, send it no `OnWalkOnAsync` (a placed bot does). `OnInvokeAsync`
+  comes for each of them at the next avatar tick, as it does whenever a tile with somebody on it
+  changes, so a logic that minds who stands on it listens to that too and must do nothing when it
+  hears it again. The plate stayed up under a pet that was there first.
 - Whether a player in the room holds Habbo Club is `HasHabboClubAt(UtcNow)` everywhere (chat
-  styles, `@is_hc`, the gate, the hopper), never the expiry compared by hand. Whether the
-  effect they wear is a costume is their effects grain's to say (`GetEffectsAsync`, interleaved
-  and from memory once the grain is active): the room knows only the effect id. The hopper
-  asks only when it could take the player, never while it holds someone, since the grain's
-  activation reads its rows inside the room's turn.
-- Their logics carry their classnames, so the gamedata import gives them to a new definition
-  ahead of the gate's furnidata category (`gate`) and the hoppers' client logic
-  (`furniture_random_teleport`, which names the Banzai teleporter's `random_teleport`). The
-  definitions a hotel had are mapped by `MapHopperAndClubGateLogic`, and Morningstar's
-  `club_gate`, `club_hopper` and `costume_hopper` by the import. The Costume Gate is not built:
-  the client has no window to say why it refuses.
+  styles, `@is_hc`, the gate, the hopper), never the expiry compared by hand. Whether they wear a
+  costume is `WearsCostume` in both furni that ask. Which effects are costumes is
+  `EffectConfig.CostumeEffectIds`, the fifteen Habbo's texts call one.
+- The hoppers' and gates' logics carry their classnames, so the gamedata import gives them to a new
+  definition ahead of the gates' furnidata category (`gate`), the group gate's client logic
+  (`furniture_guild_customized`) and the hoppers' (`furniture_random_teleport`, which names the
+  Banzai teleporter's `random_teleport`). The plates share one logic, so `StockFurnitureLogics`
+  names them. The definitions a hotel had are mapped by `MapHopperAndClubGateLogic`,
+  `MapGuildGateAndPressurePlateLogics` and `MapTotemCostumeGateAndVoteCounterLogics`, and Morningstar's `club_gate`, `club_hopper`,
+  `costume_hopper`, `guild_gate` and `pressureplate` by the import (its `pressureplate_group`, down
+  only while every tile is taken, has no logic here). Morningstar has no costume gate: one it
+  brings is plain furniture, which `StockFurnitureLogics` knows by its classname.
+
+## Totems and vote counters
+- A totem is three furni stacked on one tile, and what each does depends on those under it
+  (`FurnitureTotemPieceLogic.Under`, the nearest lower one of a kind). Their states are the
+  client's (`TotemStates`): the legs (`totem_leg`) are animal times four plus colour; the head
+  (`totem_head`) is one of the same animals, 0 to 2 by itself and from 3 on in the colour of the
+  legs under it; the planet (`totem_planet`) is the moon, the sun or the earth. The Jungle Totem
+  (`lt_r26_totem1` to `3`: base, body, head) is the same three pieces.
+- The head's colour is not its own: a use or a wired toggle turns it into the next animal, and it
+  takes its colour again whenever the legs under it change, move, are placed or leave, and when it
+  is placed or moved itself. A roller carries the stack as one and tells no logic.
+- The combinations that give an avatar effect are in the planet's `customparams`, as Habbo's furni
+  data has them: `(2,5,2=23)` is legs in state 2, head in 5, planet in 2, for effect 23. Its
+  owner's use then leaves the planet as it is, gives them one copy of the effect and puts it on;
+  with the effect running, it only puts it on again. Anyone else's use, and any use in another
+  combination, steps the planet on. That the effect is the owner's, lasts as any copy does and is
+  given again once it has run out is Arcturus Morningstar's, not seen on Habbo.
+- The Vote Counter (`vote_count_add`, `FurnitureVoteCounterLogic`, the client's
+  `furniture_vote_counter`) shows a state (closed 0, counting 1) and a total (`IVoteStuffData`).
+  Opening it starts from zero; while it is open the first number sign (0 to 10) each user and bot
+  holds up is added (`RoomAvatarModule.SetAvatarSignAsync`, the one way an avatar holds one up).
+  Who has voted is kept by player or bot id, not by avatar, so coming back in gives no second
+  vote, and only in memory. One vote a person and the start from zero are Morningstar's, not seen
+  on Habbo; Morningstar counts no bots.
+- `Altitude` has no order of its own: sorting by `x.Z` compiles and throws as soon as there are two
+  to compare. Sort by `x.Z.Value`.
 
 ## Temporary furni
 - A temporary furni is a floor item the room makes from a definition alone

@@ -319,8 +319,8 @@ public sealed class RoomAvatarTickSystem(RoomGrain roomGrain) : RoomGrainCompone
     }
 
     /// <summary>
-    /// Whether the furni the next step goes onto turns this avatar away (the HC gate, anyone but
-    /// a member): the walk stops in front of it and the furni says why. The way was planned
+    /// Whether the furni the next step goes onto turns this avatar away (the HC gate or a group
+    /// gate, anyone but a member): the walk stops in front of it and the furni says why. The way was planned
     /// through it like any open tile, so the refusal is met here, at the step.
     /// </summary>
     private async Task<bool> IsTurnedAwayAsync(

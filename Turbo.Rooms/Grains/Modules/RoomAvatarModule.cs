@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Guilds;
 using Turbo.Primitives.Guilds.Enums;
 using Turbo.Primitives.Guilds.Snapshots;
 using Turbo.Primitives.Messages.Outgoing.Room.Action;
@@ -156,11 +157,12 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
         else if (placed?.WalkTo is { } goal)
             await WalkAvatarToAsync(avatar, goal.X, goal.Y, ct);
 
-        // Three grains that answer from what they hold and never call a room, asked side by
+        // Four grains that answer from what they hold and never call a room, asked side by
         // side: each load only sets its own field on the avatar and logs its own failure.
         await Task.WhenAll(
             LoadBadgesAsync(avatar, ct),
             LoadHabboClubAsync(avatar, ct),
+            LoadGuildMembershipsAsync(avatar, ct),
             LoadCustomFilterWordsAsync(avatar, ct)
         );
 
@@ -324,6 +326,35 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
     }
 
     /// <summary>
+    /// The groups a player walks in a member of, which the group gate asks. Loaded on the way in,
+    /// like the badges.
+    /// </summary>
+    private async Task LoadGuildMembershipsAsync(IRoomAvatar avatar, CancellationToken ct)
+    {
+        if (avatar is not IRoomPlayer player)
+            return;
+
+        try
+        {
+            var memberships = await GrainFactory
+                .GetPlayerGuildGrain(player.PlayerId)
+                .GetMembershipsAsync(ct);
+
+            player.SetGuildMemberships(memberships.Select(x => x.GroupId));
+        }
+        catch (Exception ex)
+        {
+            // Unread, the player is a member of none: a group gate stays shut to them.
+            Logger.LogWarning(
+                ex,
+                "Could not load the groups of player {PlayerId} entering room {RoomId}",
+                player.PlayerId,
+                _roomGrain.RoomId
+            );
+        }
+    }
+
+    /// <summary>
     /// The group a player walks in wearing, or null for none. Loaded on the way in like the
     /// permissions: it feeds the two wired group boxes and the badge the client draws beside
     /// them, and putting it on <c>PlayerSummarySnapshot</c> would add a grain call to every hot
@@ -393,6 +424,22 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
     {
         if (TryGetPlayer(playerId, out var player))
             player.SetHabboClubExpiresAt(expiresAt);
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// A player in the room joined or left a group. Nothing is drawn for it; it is what a group
+    /// gate answers their next step from.
+    /// </summary>
+    public Task SetPlayerGuildMembershipsAsync(
+        PlayerId playerId,
+        ImmutableArray<GuildId> guildIds,
+        CancellationToken ct
+    )
+    {
+        if (TryGetPlayer(playerId, out var player))
+            player.SetGuildMemberships(guildIds);
 
         return Task.CompletedTask;
     }
@@ -1292,6 +1339,7 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
     public async Task<bool> SetPlayerEffectAsync(
         RoomObjectId objectId,
         int effectId,
+        bool isCostume,
         ImmutableArray<int> ownedEffectIds,
         CancellationToken ct
     )
@@ -1299,13 +1347,19 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
         if (objectId <= 0 || effectId <= 0 || !TryGetAvatar(objectId, out var avatar))
             return false;
 
-        if (avatar.EffectId == effectId)
-            return true;
+        if (avatar.EffectId != effectId)
+        {
+            if (avatar.EffectId != 0 && !ownedEffectIds.Contains(avatar.EffectId))
+                return false;
 
-        if (avatar.EffectId != 0 && !ownedEffectIds.Contains(avatar.EffectId))
-            return false;
+            if (!await SetAvatarEffectAsync(objectId, effectId, ct))
+                return false;
+        }
 
-        return await SetAvatarEffectAsync(objectId, effectId, ct);
+        if (avatar is IRoomPlayer player)
+            player.SetCostume(isCostume ? effectId : 0);
+
+        return true;
     }
 
     /// <summary>Takes an effect off, but only if the avatar wears one of the given ones.</summary>
@@ -1384,6 +1438,7 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
         return Task.FromResult(true);
     }
 
+    /// <summary>The avatar, a user or a bot, holds up a sign, which the room's vote counters count.</summary>
     public Task<bool> SetAvatarSignAsync(RoomObjectId objectId, int signType, CancellationToken ct)
     {
         if (objectId <= 0 || !TryGetAvatar(objectId, out var avatar))
@@ -1392,6 +1447,13 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
         avatar.AddStatus(AvatarStatusType.Sign, signType.ToString());
 
         PublishAction(avatar, AvatarActionType.Sign, signType);
+
+        foreach (
+            var counter in FurniModule
+                .Items.Select(x => x.Logic)
+                .OfType<FurnitureVoteCounterLogic>()
+        )
+            counter.CountSign(avatar, signType);
 
         return Task.FromResult(true);
     }

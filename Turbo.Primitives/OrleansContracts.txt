@@ -325,7 +325,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Players.Grains.IPlayerPresenceGr
   89311251: OnPlayerUpdatedAsync(Turbo.Primitives.Players.Snapshots.PlayerSummarySnapshot, System.Threading.CancellationToken) -> Task
   9A599C08: OnRemovedFromRoomAsync(Turbo.Primitives.Rooms.RoomId, bool, System.Threading.CancellationToken) -> Task
   CD1A0983: OnSelectedBadgesChangedAsync(System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Players.Snapshots.PlayerBadgeSnapshot>, System.Threading.CancellationToken) -> Task
-  1D7FFABE: OnWornEffectChangedAsync(int, System.Collections.Immutable.ImmutableArray<int>, System.Threading.CancellationToken) -> Task
+  153967AC: OnWornEffectChangedAsync(int, bool, System.Collections.Immutable.ImmutableArray<int>, System.Threading.CancellationToken) -> Task
   7555A313: RegisterSessionObserverAsync(Turbo.Primitives.Networking.SessionKey, Turbo.Primitives.Orleans.Observers.ISessionContextObserver, System.Threading.CancellationToken) -> Task
   6758D5B2: ReleaseHoldAsync(Turbo.Primitives.Players.OutboundHold, System.Threading.CancellationToken) -> Task
   504F327F: SendComposerAsync(System.Collections.Generic.IReadOnlyList<Turbo.Primitives.Networking.IComposer>, System.Threading.CancellationToken) -> Task
@@ -717,8 +717,9 @@ interface [GrainInterfaceType("Turbo.Primitives.Rooms.Grains.IRoomGrain")] Turbo
   B3825D43: SetObjectDataAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Object.RoomObjectId, System.Collections.Generic.IReadOnlyDictionary<string, string>, System.Threading.CancellationToken) -> Task<bool>
   2F7D4AC3: SetPlayerBadgesAsync(Turbo.Primitives.Players.PlayerId, System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Players.Snapshots.PlayerBadgeSnapshot>, System.Threading.CancellationToken) -> Task
   30F3232D: SetPlayerCustomFilterWordsAsync(Turbo.Primitives.Players.PlayerId, System.Collections.Generic.List<string>, System.Threading.CancellationToken) -> Task
-  70B8FFB5: SetPlayerEffectAsync(Turbo.Primitives.Action.ActionContext, int, System.Collections.Immutable.ImmutableArray<int>, System.Threading.CancellationToken) -> Task<bool>
+  C47D735C: SetPlayerEffectAsync(Turbo.Primitives.Action.ActionContext, int, bool, System.Collections.Immutable.ImmutableArray<int>, System.Threading.CancellationToken) -> Task<bool>
   488CA217: SetPlayerFavouriteGuildAsync(Turbo.Primitives.Players.PlayerId, int, Turbo.Primitives.Guilds.Enums.WornGuildStatus, string, Turbo.Primitives.Players.OutboundHold, System.Threading.CancellationToken) -> Task
+  FEC87B96: SetPlayerGuildMembershipsAsync(Turbo.Primitives.Players.PlayerId, System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Guilds.GuildId>, System.Threading.CancellationToken) -> Task
   2153CAF5: SetPlayerHabboClubAsync(Turbo.Primitives.Players.PlayerId, System.DateTime?, System.Threading.CancellationToken) -> Task
   D4AD0169: SetPlayerPermissionsAsync(Turbo.Primitives.Players.PlayerId, Turbo.Primitives.Players.Snapshots.Permissions.ResolvedPermissionsSnapshot, System.Threading.CancellationToken) -> Task
   CCB393B3: SetRoomMutedBySystemAsync(bool, System.Threading.CancellationToken) -> Task<bool>

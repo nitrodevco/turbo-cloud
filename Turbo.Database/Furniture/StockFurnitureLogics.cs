@@ -14,8 +14,10 @@ namespace Turbo.Database.Furniture;
 /// (<c>MapBadgeDisplayLogic</c>), the achievement resolutions
 /// (<c>MapAchievementResolutionLogic</c>), the counters (<c>ConsolidateCounterLogics</c>,
 /// <c>MapHourglassCounterLogic</c>), the furni a
-/// kick rolls (<c>ConsolidatePushableLogics</c>) and the wired doors and floor switches
-/// (<c>ConsolidateGateAndFloorSwitchLogics</c>), each by the SQL <c>LIKE</c> patterns its migration matched
+/// kick rolls (<c>ConsolidatePushableLogics</c>), the wired doors and floor switches
+/// (<c>ConsolidateGateAndFloorSwitchLogics</c>), the plates pressed by standing on them
+/// (<c>MapGuildGateAndPressurePlateLogics</c>), the Jungle Totem and the Vote Counter
+/// (<c>MapTotemCostumeGateAndVoteCounterLogics</c>), each by the SQL <c>LIKE</c> patterns its migration matched
 /// (<c>%</c> any run, <c>_</c> any one character, <c>\_</c> an underscore), and the Ancient boxes,
 /// LTD copies of a wired box, by the box's. Those migrations gave the logic to the definitions a
 /// hotel had when they ran, which on a new hotel is none: its furniture is imported from Habbo
@@ -92,6 +94,20 @@ public static class StockFurnitureLogics
         // (ConsolidateGateAndFloorSwitchLogics).
         ("gate", ["wf\\_glassdoor", "wf\\_firegate"], []),
         ("wf_floor_switch", ["wf\\_floor\\_switch1", "wf\\_floor\\_switch2"], []),
+        // The plates pressed by standing on them (MapGuildGateAndPressurePlateLogics).
+        (
+            "pressure_plate",
+            ["wf\\_pressureplate", "wf\\_ringplate", "wf\\_arrowplate", "wf\\_arrowplate\\_8dir"],
+            []
+        ),
+        // The Jungle Totem is the 2009 totem's three pieces again, and the Vote Counter's logic has
+        // the client's name for it (MapTotemCostumeGateAndVoteCounterLogics). The Costume Gate's is
+        // its classname; Morningstar has no interaction for it, so one it brings is plain furniture.
+        ("totem_leg", ["lt\\_r26\\_totem1"], []),
+        ("totem_head", ["lt\\_r26\\_totem2"], []),
+        ("totem_planet", ["lt\\_r26\\_totem3"], []),
+        ("vote_counter", ["vote\\_count\\_add"], []),
+        ("costume_gate", ["costume\\_gate"], []),
         // The furni a kick rolls, one furniture_pushable to the client (ConsolidatePushableLogics).
         (
             "pushable",

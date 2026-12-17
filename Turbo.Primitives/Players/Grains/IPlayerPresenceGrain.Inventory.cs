@@ -21,11 +21,13 @@ public partial interface IPlayerPresenceGrain
     /// takes off whichever of <paramref name="ownedEffectIds"/> the avatar wears. The room acts
     /// only where the avatar is bare or wears one of those, so an effect the hotel applied
     /// (riding, a game team, a freeze) is left alone. Nothing is remembered between calls: the
-    /// avatar is the record of what is worn.
+    /// avatar is the record of what is worn. <paramref name="isCostume"/> says what kind of effect
+    /// it is, since the room knows effects by id alone and its costume gate asks.
     /// </summary>
     [AlwaysInterleave]
     public Task OnWornEffectChangedAsync(
         int effectId,
+        bool isCostume,
         ImmutableArray<int> ownedEffectIds,
         CancellationToken ct
     );

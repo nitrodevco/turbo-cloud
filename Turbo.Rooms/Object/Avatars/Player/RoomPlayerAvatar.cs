@@ -3,6 +3,7 @@ using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using Turbo.Primitives.Badges;
+using Turbo.Primitives.Guilds;
 using Turbo.Primitives.Guilds.Enums;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Permissions;
@@ -95,6 +96,19 @@ public sealed class RoomPlayerAvatar
         GuildStatus = guildStatus;
         GuildName = guildName;
     }
+
+    public IReadOnlySet<GuildId> GuildMemberships { get; private set; } = FrozenSet<GuildId>.Empty;
+
+    public void SetGuildMemberships(IEnumerable<GuildId> guildIds) =>
+        GuildMemberships = guildIds.ToFrozenSet();
+
+    private int _costumeEffectId;
+
+    // By the effect worn now, so nothing has to be told when the costume comes off or the hotel
+    // puts an effect of its own on.
+    public bool WearsCostume => EffectId > 0 && EffectId == _costumeEffectId;
+
+    public void SetCostume(int effectId) => _costumeEffectId = effectId;
 
     public void SetPermissions(ResolvedPermissionsSnapshot permissions)
     {

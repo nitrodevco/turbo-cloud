@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using FluentAssertions;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture;
@@ -6,8 +5,6 @@ using Turbo.Primitives.Furniture.Interactions;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Furniture.Snapshots.StuffData;
 using Turbo.Primitives.Inventory;
-using Turbo.Primitives.Inventory.Grains;
-using Turbo.Primitives.Inventory.Snapshots;
 using Turbo.Primitives.Messages.Outgoing.Room.Engine;
 using Turbo.Primitives.Messages.Outgoing.Room.Furniture;
 using Turbo.Primitives.Players;
@@ -94,8 +91,8 @@ public sealed class HopperTests
     {
         AddCostumeHopper();
         var avatar = _room.Enter(AVATAR, 5, 2);
+        await PutOnAsync(avatar, COSTUME, isCostume: ownedSubType == AvatarEffectSubTypes.COSTUME);
         avatar.SetEffect(wornEffect);
-        OwnEffect(COSTUME, ownedSubType);
 
         await UseAsync(avatar);
         await RunAsync(20, () => Searches().Any());
@@ -234,8 +231,7 @@ public sealed class HopperTests
     {
         AddCostumeHopper();
         var avatar = _room.Enter(AVATAR, 5, 2);
-        avatar.SetEffect(COSTUME);
-        OwnEffect(COSTUME, AvatarEffectSubTypes.COSTUME);
+        await PutOnAsync(avatar, COSTUME, isCostume: true);
 
         await UseAsync(avatar);
         await RunAsync(20, () => Searches().Any());
@@ -340,29 +336,22 @@ public sealed class HopperTests
         ((IRoomArrivalLogic)_room.FloorItem(HOPPER).Logic).CanReceiveArrival.Should().BeTrue();
     }
 
-    // A hopper that holds someone takes nobody else, so it asks nothing about whoever else uses
-    // it: the costume check would ask the player's effects in the room's turn for nothing.
+    // A hopper that holds someone takes nobody else, so whoever else uses it is not told of a
+    // requirement either: meeting it would not let them in.
     [Fact]
-    public async Task A_busy_hopper_asks_nothing_of_another_player()
+    public async Task A_busy_hopper_tells_another_player_nothing()
     {
         AddCostumeHopper();
         var inside = _room.Enter(AVATAR, 5, 2);
-        inside.SetEffect(COSTUME);
-        OwnEffect(COSTUME, AvatarEffectSubTypes.COSTUME);
+        await PutOnAsync(inside, COSTUME, isCostume: true);
 
         await UseAsync(inside);
         await RunAsync(20, () => Searches().Any());
 
-        var asked = _room.Harness.Fakes.Log.Of(nameof(IPlayerEffectGrain.GetEffectsAsync)).Count();
         var other = _room.Enter(OTHER_AVATAR, 3, 3);
-        other.SetEffect(COSTUME);
 
         await _room.Harness.Room.UseItemByIdAsync(_room.ContextFor(other), HOPPER, 0, Ct);
 
-        _room
-            .Harness.Fakes.Log.Of(nameof(IPlayerEffectGrain.GetEffectsAsync))
-            .Should()
-            .HaveCount(asked);
         _room
             .Harness.Fakes.SentToPlayer<CustomUserNotificationMessageComposer>(OTHER_PLAYER)
             .Should()
@@ -427,22 +416,15 @@ public sealed class HopperTests
 
     private static int SearchIdOf(FakeCall search) => (int)search.Args[4]!;
 
-    /// <summary>The effects grain says the player owns this effect, with this sub type.</summary>
-    private void OwnEffect(int effectId, int subType) =>
-        _room.Harness.Fakes.Handlers[nameof(IPlayerEffectGrain.GetEffectsAsync)] = _ =>
-            Task.FromResult(
-                ImmutableArray.Create(
-                    new AvatarEffectSnapshot
-                    {
-                        Type = effectId,
-                        SubType = subType,
-                        Duration = 3600,
-                        InactiveEffectsInInventory = 0,
-                        SecondsLeftIfActive = 600,
-                        IsPermanent = false,
-                    }
-                )
-            );
+    /// <summary>The player puts on an effect of theirs, as their effects tell the room.</summary>
+    private Task PutOnAsync(RoomPlayerAvatar avatar, int effectId, bool isCostume) =>
+        _room.Harness.Room.SetPlayerEffectAsync(
+            _room.ContextFor(avatar),
+            effectId,
+            isCostume,
+            [effectId],
+            Ct
+        );
 
     /// <summary>
     /// Avatar ticks, each with a teleport step of room time and the item timers it brings due,
