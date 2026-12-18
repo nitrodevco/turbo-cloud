@@ -13,9 +13,11 @@ using Turbo.Rooms.Systems;
 namespace Turbo.Rooms.Grains.Systems;
 
 /// <summary>
-/// Maintains AS3 FurnitureWaterAreaVisualization neighbour masks as room items change.
+/// Maintains the client's FurnitureWaterAreaVisualization neighbour masks as room items change.
 /// Matching water definitions join at equal Z. Different water types retain their
 /// transition artwork instead of exposing a hard edge between their base textures.
+/// A side toward no floor (a wall, a hole in the model, the map's edge) joins too
+/// (<see cref="JoinsAt"/>).
 /// It is also what floating furni float on (<see cref="IsOnWater"/>): when water comes, moves or
 /// goes, the floating furni on its tiles look again (<see cref="FurnitureFloatingLogic"/>).
 /// </summary>
@@ -36,7 +38,9 @@ public sealed class RoomWaterAreaSystem(RoomGrain roomGrain)
                 if (TryGetWater(attachedEvent.ObjectId, out var attached))
                 {
                     Index(attached);
-                    await RecomputeAsync(attached, ct);
+                    // The room is shown the new water with this state (its add, or the room's
+                    // furni list), so only the neighbours it changes are announced.
+                    await RecomputeAsync(attached, announce: false, ct);
                     await RecomputeNeighborsAsync(attached, ct);
                     await SettleFloatingAsync(_tilesByItem[attached], ct);
                 }
@@ -58,7 +62,7 @@ public sealed class RoomWaterAreaSystem(RoomGrain roomGrain)
                     var oldFootprint = _tilesByItem[movedWater];
                     Unindex(movedWater);
                     Index(movedWater);
-                    await RecomputeAsync(movedWater, ct);
+                    await RecomputeAsync(movedWater, announce: true, ct);
                     await RecomputeAtTilesAsync(oldTiles, ct);
                     await RecomputeAtTilesAsync(GetAffectedTiles(movedWater), ct);
                     await SettleFloatingAsync([.. oldFootprint, .. _tilesByItem[movedWater]], ct);
@@ -66,7 +70,7 @@ public sealed class RoomWaterAreaSystem(RoomGrain roomGrain)
                 break;
             case RoomItemStateChangedEvent stateEvent
                 when TryGetWater(stateEvent.ObjectId, out var changed):
-                await RecomputeAsync(changed, ct);
+                await RecomputeAsync(changed, announce: true, ct);
                 break;
         }
     }
@@ -182,7 +186,7 @@ public sealed class RoomWaterAreaSystem(RoomGrain roomGrain)
             if (_itemsByTile.TryGetValue(idx, out var items))
                 foreach (var candidate in items)
                     if (seen.Add(candidate))
-                        await RecomputeAsync(candidate, ct);
+                        await RecomputeAsync(candidate, announce: true, ct);
     }
 
     private IEnumerable<int> GetRingTiles(IRoomFloorItem item)
@@ -218,28 +222,37 @@ public sealed class RoomWaterAreaSystem(RoomGrain roomGrain)
             yield return idx;
     }
 
-    private async Task RecomputeAsync(IRoomFloorItem item, CancellationToken ct)
+    private async Task RecomputeAsync(IRoomFloorItem item, bool announce, CancellationToken ct)
     {
         if (item.Logic is not FurnitureWaterAreaLogic water)
             return;
 
         var footprint = FloorFootprint.Of(item);
         var mask = WaterAreaMask.Build(footprint.Width, footprint.Length, (x, y) =>
-            IsWaterAt(item, x + footprint.X, y + footprint.Y)
+            JoinsAt(item, x + footprint.X, y + footprint.Y)
         );
 
         var old = water.GetState();
         water.SetDerivedState(mask);
-        if (old != mask && _roomGrain._roomOutbound is not null)
+        if (announce && old != mask && _roomGrain._roomOutbound is not null)
             await item.Logic.Context.RefreshStuffDataAsync();
     }
 
-    private bool IsWaterAt(IRoomFloorItem source, int x, int y)
+    /// <summary>
+    /// Whether a water area's shore leaves out the side toward a tile: the same water is there at
+    /// the same height, or no floor is (a wall, a hole in the model, or past the map's edge).
+    /// The shore bitmap reaches past the tile, so drawn toward a wall it climbs it; Habbo draws
+    /// water against a wall or the floor's edge with no shore.
+    /// </summary>
+    private bool JoinsAt(IRoomFloorItem source, int x, int y)
     {
         if (!MapModule.InBounds(x, y))
-            return false;
+            return true;
 
         var idx = MapModule.ToIdx(x, y);
+        if (MapModule.IsTileDisabled(idx))
+            return true;
+
         if (!_itemsByTile.TryGetValue(idx, out var items))
             return false;
 
