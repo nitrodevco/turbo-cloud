@@ -71,11 +71,6 @@ public sealed class ClientThemeTests
             .Should()
             .BeTrue(file["variants"]!["border"]!["0"]!.ToJsonString());
 
-        // The rules name style 9 too, with a colour of their own; the library describes no such row.
-        file["variants"]!["border"]!["9"]!
-            .ToJsonString()
-            .Should()
-            .Be("""{"tintColor":"#686661"}""");
         // The layout places a border at its own style: what style 0 cascades to that child.
         file["cascade"]!["border"]!["0"]!.ToJsonString().Should().Be("""{"border":"0"}""");
         file["icons"]!
@@ -86,6 +81,32 @@ public sealed class ClientThemeTests
             );
         file["version"]!.GetValue<int>().Should().Be(1);
         file["textures"]!.ToJsonString().Should().Be("{}");
+    }
+
+    /// <summary>
+    /// A rule's fields go over what the library says of its variant, and a rule naming a variant the
+    /// library does not describe makes one of the rule's fields alone.
+    /// </summary>
+    [Fact]
+    public void A_rule_corrects_a_variant_or_makes_one_the_library_lacks()
+    {
+        var rules = JsonNode
+            .Parse(
+                """
+                { "components": { "border": { "variants": {
+                    "0": { "set": { "textColor": "#445566" }, "unset": [ "layout.minWidth" ] },
+                    "9": { "set": { "tintColor": "#686661" } }
+                } } } }
+                """
+            )!
+            .AsObject();
+        var (file, _, _) = ThemeVariants.Build(new ThemeLibrary(Library()), rules);
+        var border = file["variants"]!["border"]!;
+
+        border["0"]!["textColor"]!.GetValue<string>().Should().Be("#445566");
+        border["0"]!["textStyle"]!.GetValue<string>().Should().Be("b_title");
+        border["0"]!["layout"]!.AsObject().ContainsKey("minWidth").Should().BeFalse();
+        border["9"]!.ToJsonString().Should().Be("""{"tintColor":"#686661"}""");
     }
 
     [Fact]
@@ -241,6 +262,228 @@ public sealed class ClientThemeTests
         variant!["layout"]!["minWidth"]!.GetValue<int>().Should().Be(40);
         variant["layout"]!["minHeight"]!.GetValue<int>().Should().Be(40);
         theme.LeftOut.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// A checkbox is drawn at its skin's own size (3 by 3 here), whatever its window layout's size:
+    /// that takes its caption in. The caption's margins stay its padding. The size was the rules'
+    /// for every control drawn so (checkboxes, radio buttons, scrollbar arrows), and a new one's had
+    /// none.
+    /// </summary>
+    [Fact]
+    public void A_control_drawn_at_its_skins_size_is_as_big_as_its_skin()
+    {
+        var theme = ClientTheme.Build(
+            HabLibrary.Read(
+                Hab(
+                    """<window type="checkbox" style="7" renderer="skin" asset="habbo_skin_border_xml" window_layout="habbo_window_layout_checkbox_xml" layout="border" />""",
+                    (
+                        "habbo_window_layout_checkbox_xml",
+                        """
+                        <layout width="50" height="21">
+                            <window>
+                                <text name="_CAPTION_TEXT" x="0" y="0" width="50" height="21" tags="title">
+                                    <variables>
+                                        <var key="margins">
+                                            <value>
+                                                <Map>
+                                                    <var key="left" value="23" type="int" />
+                                                    <var key="top" value="4" type="int" />
+                                                </Map>
+                                            </value>
+                                        </var>
+                                    </variables>
+                                </text>
+                            </window>
+                        </layout>
+                        """
+                    )
+                )
+            )
+        )!;
+        var layout = JsonNode.Parse(theme.Files[ClientTheme.VARIANTS])!["variants"]!["checkBox"]![
+            "7"
+        ]!["layout"]!.AsObject();
+
+        layout["width"]!.GetValue<int>().Should().Be(3);
+        layout["height"]!.GetValue<int>().Should().Be(3);
+        layout["paddingLeft"]!.GetValue<int>().Should().Be(23);
+        layout.ContainsKey("minWidth").Should().BeFalse();
+        layout.ContainsKey("minHeight").Should().BeFalse();
+    }
+
+    /// <summary>
+    /// A scrollbar's track is as wide across as its skin (3 here) and has no length of its own: the
+    /// rules had illumina's 9 pixel tracks 10 and 8 across, and its horizontal ones nothing.
+    /// </summary>
+    [Fact]
+    public void A_scrollbar_track_is_as_wide_across_as_its_skin()
+    {
+        var theme = ClientTheme.Build(
+            HabLibrary.Read(
+                Hab(
+                    """
+                    <window type="scrollbar_slider_track_vertical" style="7" renderer="skin" asset="habbo_skin_border_xml" layout="border" />
+                    <window type="scrollbar_slider_track_horizontal" style="7" renderer="skin" asset="habbo_skin_border_xml" layout="border" />
+                    """
+                )
+            )
+        )!;
+        var variants = JsonNode.Parse(theme.Files[ClientTheme.VARIANTS])!["variants"]!;
+        var vertical = variants["scrollbarSliderTrackVertical"]!["7"]!["layout"]!.AsObject();
+        var horizontal = variants["scrollbarSliderTrackHorizontal"]!["7"]!["layout"]!.AsObject();
+
+        vertical["minWidth"]!.GetValue<int>().Should().Be(3);
+        vertical.ContainsKey("minHeight").Should().BeFalse();
+        horizontal["minHeight"]!.GetValue<int>().Should().Be(3);
+        horizontal.ContainsKey("minWidth").Should().BeFalse();
+    }
+
+    /// <summary>
+    /// A header's fields are its window layout's: the caption's top and chip, the <c>_CONTROLS</c>
+    /// list's top, the menu and help buttons. Its close button names no style, so it is drawn in the
+    /// header's (<c>WindowParser</c>: a window with no style takes its parent's), as the black
+    /// header's black close button is. The frame that places it gives its margins and height.
+    /// </summary>
+    [Fact]
+    public void A_header_is_its_layouts_and_its_frame_places_it()
+    {
+        var theme = ClientTheme.Build(
+            HabLibrary.Read(
+                Hab(
+                    """
+                    <window type="header" style="1" renderer="skin" asset="habbo_skin_border_xml" window_layout="habbo_window_layout_header_xml" layout="border" />
+                    <window type="frame" style="1" renderer="skin" asset="habbo_skin_border_xml" window_layout="habbo_window_layout_frame_xml" layout="border" />
+                    """,
+                    (
+                        "habbo_window_layout_header_xml",
+                        """
+                        <layout width="100" height="15">
+                            <window>
+                                <container name="header_container" x="0" y="0" width="100" height="15">
+                                    <children>
+                                        <label name="header_title_text" x="4" y="0" width="12" height="15" background="true" tags="_TITLE">
+                                            <params><param name="relative_horizontal_scale_center" /></params>
+                                            <variables>
+                                                <var key="text_style" value="frame_title" />
+                                                <var key="margins">
+                                                    <value><Map><var key="left" value="8" type="int" /><var key="top" value="1" type="int" /></Map></value>
+                                                </var>
+                                            </variables>
+                                        </label>
+                                        <closebutton name="header_button_menu" style="5" x="1" y="0" width="15" height="15" tags="menu" />
+                                        <itemlist_horizontal x="60" y="2" width="40" height="15" tags="_CONTROLS">
+                                            <children>
+                                                <closebutton name="header_button_help" style="4" x="0" y="0" width="15" height="15" tags="help" />
+                                                <closebutton name="header_button_close" x="20" y="0" width="15" height="15" tags="close" />
+                                            </children>
+                                        </itemlist_horizontal>
+                                    </children>
+                                </container>
+                            </window>
+                        </layout>
+                        """
+                    ),
+                    (
+                        "habbo_window_layout_frame_xml",
+                        """
+                        <layout width="40" height="40">
+                            <window>
+                                <header name="titlebar" x="6" y="6" width="28" height="15" />
+                                <container name="content_area" x="6" y="25" width="28" height="8" />
+                            </window>
+                        </layout>
+                        """
+                    )
+                )
+            )
+        )!;
+        var json = JsonNode.Parse(theme.Files[ClientTheme.VARIANTS])!;
+        var header = json["variants"]!["header"]!["1"]!.AsObject();
+        var layout = header["layout"]!.AsObject();
+
+        header["captionTop"]!.GetValue<int>().Should().Be(1);
+        header["needsBgChip"]!.GetValue<bool>().Should().BeTrue();
+        header["controlsTop"]!.GetValue<int>().Should().Be(2);
+        header["menuButton"]!["variant"]!.GetValue<string>().Should().Be("5");
+        header["menuButton"]!["left"]!.GetValue<int>().Should().Be(1);
+        header["helpButton"]!.GetValue<string>().Should().Be("4");
+        json["cascade"]!["header"]!["1"]!["closeButton"]!.GetValue<string>().Should().Be("1");
+        layout["marginLeft"]!.GetValue<int>().Should().Be(6);
+        layout["marginTop"]!.GetValue<int>().Should().Be(6);
+        layout["marginRight"]!.GetValue<int>().Should().Be(6);
+        layout["height"]!.GetValue<int>().Should().Be(15);
+        layout
+            .Select(x => x.Key)
+            .Should()
+            .NotContain(["minWidth", "minHeight", "marginBottom", "paddingLeft", "paddingTop"]);
+    }
+
+    /// <summary>
+    /// A frame's content area is where its layout places <c>content_area</c>, its top below the title
+    /// bar; frames with the same margins share one variant. Its scaler sits where the layout pins
+    /// <c>_FRAME_SCALER</c>: a corner of its own size, or a strip along an edge it stretches with.
+    /// </summary>
+    [Fact]
+    public void A_frame_places_its_content_and_its_scaler()
+    {
+        static string Frame(string scaler) => $"""
+            <layout width="40" height="40">
+                <window>
+                    <header name="titlebar" x="6" y="6" width="28" height="15" />
+                    <container name="content_area" x="6" y="25" width="28" height="8" />
+                    {scaler}
+                </window>
+            </layout>
+            """;
+
+        var theme = ClientTheme.Build(
+            HabLibrary.Read(
+                Hab(
+                    """
+                    <window type="frame" style="0" renderer="skin" asset="habbo_skin_border_xml" window_layout="habbo_window_layout_frame_xml" layout="border" />
+                    <window type="frame" style="1" renderer="skin" asset="habbo_skin_border_xml" window_layout="habbo_window_layout_frame_strip_xml" layout="border" />
+                    <window type="scaler" style="0" renderer="skin" asset="habbo_skin_border_xml" layout="border" />
+                    <window type="scaler" style="1" renderer="null" />
+                    """,
+                    (
+                        "habbo_window_layout_frame_xml",
+                        Frame(
+                            """<scaler name="_FRAME_SCALER" x="25" y="25" width="15" height="15" />"""
+                        )
+                    ),
+                    (
+                        "habbo_window_layout_frame_strip_xml",
+                        Frame(
+                            """
+                            <scaler name="_FRAME_SCALER" x="0" y="30" width="40" height="10">
+                                <params><param name="relative_horizontal_scale_strech" /></params>
+                            </scaler>
+                            """
+                        )
+                    )
+                )
+            )
+        )!;
+        var json = JsonNode.Parse(theme.Files[ClientTheme.VARIANTS])!;
+        var variants = json["variants"]!;
+        var area = variants["contentArea"]!["0"]!["layout"]!;
+        var corner = variants["scaler"]!["0"]!["layout"]!.AsObject();
+        var strip = variants["scaler"]!["1"]!["layout"]!.AsObject();
+
+        area["marginLeft"]!.GetValue<int>().Should().Be(6);
+        area["marginTop"]!.GetValue<int>().Should().Be(4);
+        area["marginRight"]!.GetValue<int>().Should().Be(6);
+        area["marginBottom"]!.GetValue<int>().Should().Be(7);
+        json["cascade"]!["frame"]!["1"]!["contentArea"]!.GetValue<string>().Should().Be("0");
+        variants["contentArea"]!.AsObject().ContainsKey("1").Should().BeFalse();
+        corner["right"]!.GetValue<int>().Should().Be(0);
+        corner["bottom"]!.GetValue<int>().Should().Be(0);
+        corner["width"]!.GetValue<int>().Should().Be(15);
+        strip["left"]!.GetValue<int>().Should().Be(0);
+        strip["right"]!.GetValue<int>().Should().Be(0);
+        strip["height"]!.GetValue<int>().Should().Be(10);
+        strip.ContainsKey("width").Should().BeFalse();
     }
 
     [Fact]

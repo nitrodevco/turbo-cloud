@@ -261,14 +261,15 @@ What the hotel takes from the followed release:
   templates - `theme.png` (every sprite on one sheet, each edge extruded into a 1-pixel gutter),
   `theme_spritesheet.json` and `theme-variants.json` - with its `theme-*` sprites named in the asset
   data. Every row of the element description whose window type a theme component draws is a
-  variant, so a release's new skins are in the theme with no change here. `ThemeRules.cs` only
-  corrects a variant where nitro-react draws the component otherwise, or adds one the library has
-  no row for (a frame's content area). A row whose window layout draws a part with a skin no
-  component draws (build 140's dialog frame 8, whose title bar is a container) is left out, and
-  the build says so in `.habbo-client/build.json`. Which layer a group of skin entities becomes
-  (sprite, nine-slice, composite, tile) and where each entity sits in it is nitro-theme's rule,
-  `utils/skinLayers.ts`: `SkinArt`'s `GroupLayer` / `SlotLayer` follow it, and a change there is
-  made here too.
+  variant, so a release's new skins are in the theme with no change here. What a variant says is
+  the library's too: its row and window layout's fields, its skin's art and size, and where its
+  frame's layout places it (a header's margins, a scaler's corner, a frame's content area).
+  `ThemeRules.cs` only corrects a variant where nitro-react draws the component otherwise. A row
+  whose window layout draws a part with a skin no component draws (build 140's dialog frame 8,
+  whose title bar is a container) is left out, and the build says so in `.habbo-client/build.json`.
+  Which layer a group of skin entities becomes (sprite, nine-slice, composite, tile) and where each
+  entity sits in it is nitro-theme's rule, `utils/skinLayers.ts`: `SkinArt`'s `GroupLayer` /
+  `SlotLayer` follow it, and a change there is made here too.
 
 ## Publishing
 

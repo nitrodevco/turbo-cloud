@@ -76,8 +76,13 @@ internal sealed record SkinRolePiece(
     double Height
 );
 
-/// <summary>A variant's art: its layer fields, and the sprites they name by asset.</summary>
-internal sealed record SkinVariantArt(JsonObject Fields, Dictionary<string, RgbaImage> Sprites);
+/// <summary>A variant's art: its layer fields, the sprites they name by asset, and the size its skin is drawn at in its default state.</summary>
+internal sealed record SkinVariantArt(
+    JsonObject Fields,
+    Dictionary<string, RgbaImage> Sprites,
+    double Width,
+    double Height
+);
 
 /// <summary>
 /// A variant's art, read off its skin the way the client's <c>BitmapSkinRenderer</c> draws it, as
@@ -170,9 +175,12 @@ internal static partial class SkinArt
         var fields = new JsonObject();
         var roles = new Dictionary<string, Dictionary<string, SkinRolePiece>>();
         var states = new List<SkinState>();
+        var skinStates = SkinStates(skin, row.Layout);
+        var natural = skinStates.FirstOrDefault(x => x.Name == "default")
+            ?? skinStates.FirstOrDefault();
 
         // The entities the component draws itself are cut on their own and left out of every layer.
-        foreach (var state in SkinStates(skin, row.Layout))
+        foreach (var state in skinStates)
         {
             var sheet = state.Sheet.Length > 0 ? library.Sheet(state.Sheet) : null;
             var own = adapter is null
@@ -296,7 +304,9 @@ internal static partial class SkinArt
             fields,
             sprites
                 .Where(x => named.Contains(TextureKeyOf(x.Key)))
-                .ToDictionary(x => x.Key, x => x.Value)
+                .ToDictionary(x => x.Key, x => x.Value),
+            natural?.Width ?? 0,
+            natural?.Height ?? 0
         );
     }
 

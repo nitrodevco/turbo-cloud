@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -71,6 +72,38 @@ internal static partial class ThemeVariants
         .GroupBy(x => x.Value)
         .ToDictionary(x => x.Key, x => x.Last().Key);
 
+    /// <summary>
+    /// The components drawn at their skin's own size: every entity of their skin is <c>fixed</c>, so
+    /// <c>BitmapSkinRenderer</c> copies it as it is whatever the window's size, and nitro-theme sizes
+    /// the box to it. A window layout's size is not theirs: a checkbox's takes its caption in.
+    /// </summary>
+    private static readonly HashSet<string> SKIN_SIZED_COMPONENTS =
+    [
+        "checkBox",
+        "framePointerDown",
+        "iconButton",
+        "radioButton",
+        "scaler",
+        "scrollbarSliderButtonDown",
+        "scrollbarSliderButtonLeft",
+        "scrollbarSliderButtonRight",
+        "scrollbarSliderButtonUp",
+    ];
+
+    /// <summary>
+    /// The components drawn at their skin's own size across, as long as they are laid out along: a
+    /// scrollbar's track, whose skin is <c>fixed</c> across and stretches along. The value is the
+    /// minimum it takes across; nitro-theme's scrollbar sizes it no other way.
+    /// </summary>
+    private static readonly Dictionary<string, bool> SKIN_ACROSS_COMPONENTS = new()
+    {
+        ["scrollbarSliderTrackHorizontal"] = false,
+        ["scrollbarSliderTrackVertical"] = true,
+    };
+
+    /// <summary>The component a frame's content is: no window type of its own, the frame layout's <c>content_area</c>.</summary>
+    private const string CONTENT_AREA = "contentArea";
+
     /// <summary>The header variant a frame's own title bar is: <c>frame-&lt;style&gt;</c>.</summary>
     private const string TITLEBAR_PREFIX = "frame-";
 
@@ -94,8 +127,20 @@ internal static partial class ThemeVariants
         var sprites = new Dictionary<string, RgbaImage>();
         var leftOut = new List<string>();
         var components = rules["components"] as JsonObject ?? [];
+        var frameRows = RowsByStyle(rows, COMPONENT_ELEMENTS["frame"]).Values.ToList();
+        var placements = new Dictionary<string, Dictionary<string, JsonObject>>
+        {
+            ["header"] = HeaderPlacements(library, frameRows),
+            ["scaler"] = ScalerPlacements(library, frameRows),
+        };
+        var contentAreas = ContentAreas(library, frameRows);
 
-        foreach (var key in JsKeys(components).Concat(COMPONENT_ELEMENTS.Keys).Distinct())
+        foreach (
+            var key in JsKeys(components)
+                .Concat(COMPONENT_ELEMENTS.Keys)
+                .Append(CONTENT_AREA)
+                .Distinct()
+        )
         {
             var component = components[key] as JsonObject ?? [];
             var element = component.TryGetPropertyValue("element", out var named)
@@ -105,8 +150,12 @@ internal static partial class ThemeVariants
             var componentVariants = component["variants"] as JsonObject ?? [];
             var componentCascade = component["cascade"] as JsonObject;
             var target = ThemeJson.Ensure(variants, key);
+            var derived = key == CONTENT_AREA ? contentAreas.Variants : [];
             var variantStyles = JsOrder(
-                described.Keys.Concat(componentVariants.Select(x => x.Key)).Distinct()
+                described
+                    .Keys.Concat(derived.Keys)
+                    .Concat(componentVariants.Select(x => x.Key))
+                    .Distinct()
             );
 
             foreach (var style in variantStyles)
@@ -136,7 +185,9 @@ internal static partial class ThemeVariants
                 }
 
                 target[style] = ApplyRule(
-                    row is null ? [] : DeriveAll(library, key, row, sprites),
+                    row is null
+                        ? derived.GetValueOrDefault(style)?.DeepClone().AsObject() ?? []
+                        : DeriveAll(library, key, row, sprites, placements),
                     rule
                 );
             }
@@ -151,6 +202,9 @@ internal static partial class ThemeVariants
                 var row = described.GetValueOrDefault(style);
                 var rule = componentCascade?[style] as JsonObject;
                 var cascade = row is null ? [] : DeriveCascade(library, row);
+
+                if (key == "frame" && contentAreas.ByFrame.TryGetValue(style, out var area))
+                    cascade[CONTENT_AREA] = area;
 
                 ThemeJson.Assign(cascade, rule?["set"] as JsonObject);
                 Unset(cascade, rule);
@@ -281,7 +335,8 @@ internal static partial class ThemeVariants
         ThemeLibrary library,
         string key,
         ThemeElementRow row,
-        Dictionary<string, RgbaImage> sprites
+        Dictionary<string, RgbaImage> sprites,
+        Dictionary<string, Dictionary<string, JsonObject>> placements
     )
     {
         var art = SkinArt.DeriveArt(
@@ -296,7 +351,53 @@ internal static partial class ThemeVariants
 
         var variant = DeriveVariant(library, row);
 
+        // A container button's children are its template's, placed where the template puts them:
+        // its window layout's caption (`habbo_window_layout_button_shiny` for style 7) is not
+        // where they go, so neither its text nor its margins and size are the button's.
+        if (key == "containerButton")
+        {
+            _ = variant.Remove("layout");
+            _ = variant.Remove("textStyle");
+            _ = variant.Remove("textColor");
+        }
+
         ThemeJson.Assign(variant, art?.Fields);
+
+        if (art is not null && SKIN_SIZED_COMPONENTS.Contains(key))
+        {
+            var box = variant["layout"] as JsonObject ?? [];
+
+            _ = box.Remove("minWidth");
+            _ = box.Remove("minHeight");
+            box["width"] = ThemeNumbers.Json(art.Width);
+            box["height"] = ThemeNumbers.Json(art.Height);
+            variant["layout"] = box;
+        }
+
+        if (art is not null && SKIN_ACROSS_COMPONENTS.TryGetValue(key, out var vertical))
+        {
+            var box = variant["layout"] as JsonObject ?? [];
+
+            box[vertical ? "minWidth" : "minHeight"] = ThemeNumbers.Json(
+                vertical ? art.Width : art.Height
+            );
+            variant["layout"] = box;
+        }
+
+        if (key == "header")
+            DeriveHeader(library, row, variant);
+
+        // Where its frame places it: a placed header is as tall as the frame makes it.
+        if (placements.GetValueOrDefault(key)?.GetValueOrDefault(row.Style) is { } placed)
+        {
+            var box = variant["layout"] as JsonObject ?? [];
+
+            if (key == "header")
+                _ = box.Remove("minHeight");
+
+            ThemeJson.Assign(box, placed.DeepClone().AsObject());
+            variant["layout"] = box;
+        }
 
         return variant;
     }
@@ -372,22 +473,313 @@ internal static partial class ThemeVariants
         )?.Node;
     }
 
-    /// <summary>What a variant cascades to its children: each themed window its layout places, at its own style or the row's.</summary>
+    /// <summary>
+    /// What a variant cascades to its children: each themed window its layout places, in the style it
+    /// is drawn in. The close button is the one tagged <c>close</c>: a header's menu and help buttons
+    /// are close buttons too.
+    /// </summary>
     private static JsonObject DeriveCascade(ThemeLibrary library, ThemeElementRow row)
     {
         var layout = row.WindowLayout is null ? null : library.WindowLayout(row.WindowLayout);
         var cascade = new JsonObject();
 
-        foreach (var window in layout is null ? [] : ThemeLibrary.LayoutWindows(layout))
+        if (layout is null)
+            return cascade;
+
+        var styles = Styles(layout, row.Style);
+
+        foreach (
+            var window in ThemeLibrary
+                .LayoutWindows(layout)
+                .OrderBy(x => x.Tags.Contains("close") ? 0 : 1)
+        )
         {
             if (
                 ELEMENT_COMPONENTS.TryGetValue(window.Node.Tag, out var key)
                 && !cascade.ContainsKey(key)
             )
-                cascade[key] = window.Node.Attr("style") ?? row.Style;
+                cascade[key] = styles[window.Node];
         }
 
         return cascade;
+    }
+
+    /// <summary>
+    /// The style each window of a layout is drawn in: its own, else its parent's. <c>WindowParser</c>
+    /// gives a window with no <c>style</c> its parent's, and a window builds its layout with itself as
+    /// the parent, so the layout's top windows take the row's.
+    /// </summary>
+    private static Dictionary<ThemeXmlNode, string> Styles(
+        ThemeWindowLayout layout,
+        string rowStyle
+    )
+    {
+        var styles = new Dictionary<ThemeXmlNode, string>(ReferenceEqualityComparer.Instance);
+
+        void Visit(ThemeXmlNode node, string parent)
+        {
+            foreach (var entry in node.Children)
+            {
+                if (entry.Tag is "variables" or "params" or "filters" or "scale")
+                    continue;
+
+                if (entry.Tag == "children")
+                {
+                    Visit(entry, parent);
+
+                    continue;
+                }
+
+                var style = entry.Attr("style") ?? parent;
+
+                styles[entry] = style;
+                Visit(entry, style);
+            }
+        }
+
+        Visit(layout.Root, rowStyle);
+
+        return styles;
+    }
+
+    /// <summary>
+    /// A header row's own fields, off its window layout (<c>habbo_window_layout_header</c>): where its
+    /// caption and <c>_CONTROLS</c> list sit, its menu and help buttons, and whether the caption has a
+    /// chip of its own (<c>background="true"</c>). It is as tall as its <c>header_container</c>, and
+    /// no wider than its frame makes it: the layout's width is the frame's to stretch. The caption's
+    /// margins are nitro-theme's <c>Header</c>'s, not the box's padding.
+    /// </summary>
+    private static void DeriveHeader(ThemeLibrary library, ThemeElementRow row, JsonObject variant)
+    {
+        var layout = row.WindowLayout is null ? null : library.WindowLayout(row.WindowLayout);
+
+        if (layout is null)
+            return;
+
+        var styles = Styles(layout, row.Style);
+        var windows = ThemeLibrary.LayoutWindows(layout);
+        var named = windows
+            .Where(x => x.Node.Attr("name") is not null)
+            .GroupBy(x => x.Node.Attr("name")!)
+            .ToDictionary(x => x.Key, x => x.First().Node);
+        var container = named.GetValueOrDefault("header_container");
+        var title = named.GetValueOrDefault("header_title_text");
+        var controls = windows.FirstOrDefault(x => x.Tags.Contains("_CONTROLS"))?.Node;
+        var box = variant["layout"] as JsonObject ?? [];
+
+        foreach (
+            var key in new[]
+            {
+                "minWidth",
+                "paddingLeft",
+                "paddingTop",
+                "paddingRight",
+                "paddingBottom",
+            }
+        )
+            _ = box.Remove(key);
+
+        box["minHeight"] = ThemeNumbers.Json(
+            container is null
+                ? layout.Height
+                : WindowRect(container).Y + WindowRect(container).Height
+        );
+        variant["layout"] = box;
+
+        if (title is not null)
+        {
+            var at = WindowRect(title);
+            var top =
+                at.Y
+                + (
+                    ThemeLibrary.WindowVars(title).GetValueOrDefault("margins")
+                        is Dictionary<string, string?> margins
+                        ? ThemeNumbers.Parse(margins.GetValueOrDefault("top") ?? "0")
+                        : 0
+                );
+
+            // `relative_horizontal_scale_center` centres the title across the header whatever its `x`.
+            if (ParamsOf(title).Contains("relative_horizontal_scale_center"))
+                variant["captionTop"] = ThemeNumbers.Json(top);
+            else
+                variant["captionAt"] = new JsonObject
+                {
+                    ["left"] = ThemeNumbers.Json(at.X),
+                    ["top"] = ThemeNumbers.Json(top),
+                };
+
+            if (title.Attr("background") == "true")
+                variant["needsBgChip"] = true;
+        }
+
+        if (controls is not null)
+            variant["controlsTop"] = ThemeNumbers.Json(WindowRect(controls).Y);
+
+        if (named.GetValueOrDefault("header_button_menu") is { } menu)
+            variant["menuButton"] = new JsonObject
+            {
+                ["variant"] = styles[menu],
+                ["left"] = ThemeNumbers.Json(WindowRect(menu).X),
+                ["top"] = ThemeNumbers.Json(WindowRect(menu).Y),
+            };
+
+        if (named.GetValueOrDefault("header_button_help") is { } help)
+            variant["helpButton"] = styles[help];
+
+        // A close button outside the `_CONTROLS` list keeps its own distance to the right edge.
+        if (
+            named.GetValueOrDefault("header_button_close") is { } close
+            && controls is null
+            && ParamsOf(close).Contains("relative_horizontal_scale_move")
+        )
+            variant["closeAt"] = new JsonObject
+            {
+                ["right"] = ThemeNumbers.Json(
+                    layout.Width - (WindowRect(close).X + WindowRect(close).Width)
+                ),
+                ["top"] = ThemeNumbers.Json(WindowRect(close).Y),
+            };
+    }
+
+    /// <summary>
+    /// Where a frame's layout places its <c>header</c> window (<c>titlebar</c>, at 6, 6 in
+    /// <c>habbo_window_layout_frame</c>), as that header variant's margins and height: the header is
+    /// in the frame's flow, with the content area below it, and keeps its distance to either side
+    /// (<c>relative_horizontal_scale_strech</c>). By the header style each places; each is placed by
+    /// the frames of one layout, and the first frame to place it wins.
+    /// </summary>
+    private static Dictionary<string, JsonObject> HeaderPlacements(
+        ThemeLibrary library,
+        IEnumerable<ThemeElementRow> frames
+    ) => FramePlacements(library, frames, x => x.Tag == "header", PlaceHeader);
+
+    private static JsonObject PlaceHeader(ThemeWindowLayout layout, ThemeXmlNode header)
+    {
+        var at = WindowRect(header);
+
+        return new JsonObject
+        {
+            ["marginLeft"] = ThemeNumbers.Json(at.X),
+            ["marginTop"] = ThemeNumbers.Json(at.Y),
+            ["marginRight"] = ThemeNumbers.Json(layout.Width - (at.X + at.Width)),
+            ["height"] = ThemeNumbers.Json(at.Height),
+        };
+    }
+
+    /// <summary>
+    /// Where a frame's layout places its <c>_FRAME_SCALER</c>, as that scaler variant's place over the
+    /// frame: against the edges it keeps its distance to (<c>illumina_light_frame</c>'s is a strip
+    /// along the bottom, stretched with the frame).
+    /// </summary>
+    private static Dictionary<string, JsonObject> ScalerPlacements(
+        ThemeLibrary library,
+        IEnumerable<ThemeElementRow> frames
+    ) =>
+        FramePlacements(
+            library,
+            frames,
+            x => x.Tag == "scaler",
+            (layout, scaler) =>
+            {
+                var at = WindowRect(scaler);
+                var placed = ParamsOf(scaler);
+                var box = new JsonObject
+                {
+                    ["position"] = "absolute",
+                    ["right"] = ThemeNumbers.Json(layout.Width - (at.X + at.Width)),
+                    ["bottom"] = ThemeNumbers.Json(layout.Height - (at.Y + at.Height)),
+                };
+
+                // Along an edge it stretches with, from edge to edge; along the other, as long as the
+                // layout makes it (a skinned corner's skin is that size: 15 by 15, 20 by 20).
+                if (placed.Contains("relative_horizontal_scale_strech"))
+                    box["left"] = ThemeNumbers.Json(at.X);
+                else
+                    box["width"] = ThemeNumbers.Json(at.Width);
+
+                if (placed.Contains("relative_vertical_scale_strech"))
+                    box["top"] = ThemeNumbers.Json(at.Y);
+                else
+                    box["height"] = ThemeNumbers.Json(at.Height);
+
+                return box;
+            }
+        );
+
+    /// <summary>
+    /// Each frame's <c>content_area</c>, as its margins: from the frame's edges, the top from its
+    /// title bar's bottom (the <c>header</c> window or the <c>titlebar</c> container), since the
+    /// content follows the title bar in nitro-theme's <c>Frame</c>. By the frame style; frames with the
+    /// same margins share the first one's variant.
+    /// </summary>
+    private static (
+        Dictionary<string, JsonObject> Variants,
+        Dictionary<string, string> ByFrame
+    ) ContentAreas(ThemeLibrary library, IEnumerable<ThemeElementRow> frames)
+    {
+        var variants = new Dictionary<string, JsonObject>();
+        var byFrame = new Dictionary<string, string>();
+
+        foreach (var row in frames)
+        {
+            var layout = row.WindowLayout is null ? null : library.WindowLayout(row.WindowLayout);
+            var windows = layout is null
+                ? []
+                : ThemeLibrary.LayoutWindows(layout).Select(x => x.Node).ToList();
+            var content = windows.FirstOrDefault(x => x.Attr("name") == "content_area");
+            var bar = windows.FirstOrDefault(x => x.Tag == "header")
+                ?? windows.FirstOrDefault(x => x.Attr("name") == "titlebar");
+
+            if (layout is null || content is null)
+                continue;
+
+            var at = WindowRect(content);
+            var barBottom = bar is null ? 0 : WindowRect(bar).Y + WindowRect(bar).Height;
+            var margins = new JsonObject
+            {
+                ["marginLeft"] = ThemeNumbers.Json(at.X),
+                ["marginTop"] = ThemeNumbers.Json(at.Y - barBottom),
+                ["marginRight"] = ThemeNumbers.Json(layout.Width - (at.X + at.Width)),
+                ["marginBottom"] = ThemeNumbers.Json(layout.Height - (at.Y + at.Height)),
+            };
+            var name = variants
+                .FirstOrDefault(x => JsonNode.DeepEquals(x.Value["layout"], margins))
+                .Key;
+
+            if (name is null)
+            {
+                name = row.Style;
+                variants[name] = new JsonObject { ["layout"] = margins };
+            }
+
+            byFrame[row.Style] = name;
+        }
+
+        return (variants, byFrame);
+    }
+
+    /// <summary>A window each frame's layout places, by the style it is drawn in: the first frame to place a style wins.</summary>
+    private static Dictionary<string, JsonObject> FramePlacements(
+        ThemeLibrary library,
+        IEnumerable<ThemeElementRow> frames,
+        Func<ThemeXmlNode, bool> placed,
+        Func<ThemeWindowLayout, ThemeXmlNode, JsonObject> place
+    )
+    {
+        var placements = new Dictionary<string, JsonObject>();
+
+        foreach (var row in frames)
+        {
+            var layout = row.WindowLayout is null ? null : library.WindowLayout(row.WindowLayout);
+            var window = layout is null
+                ? null
+                : ThemeLibrary.LayoutWindows(layout).FirstOrDefault(x => placed(x.Node))?.Node;
+
+            if (layout is not null && window is not null)
+                _ = placements.TryAdd(Styles(layout, row.Style)[window], place(layout, window));
+        }
+
+        return placements;
     }
 
     private static HashSet<string> ParamsOf(ThemeXmlNode node) =>
@@ -467,7 +859,7 @@ internal static partial class ThemeVariants
         if (menu is not null)
             variant["menuButton"] = new JsonObject
             {
-                ["variant"] = menu.Attr("style") ?? row.Style,
+                ["variant"] = Styles(layout, row.Style)[menu],
                 ["left"] = ThemeNumbers.Json(WindowRect(menu).X),
                 ["top"] = ThemeNumbers.Json(WindowRect(menu).Y),
             };
@@ -495,7 +887,7 @@ internal static partial class ThemeVariants
                     ["top"] = ThemeNumbers.Json(box.Y),
                 };
 
-            cascade["closeButton"] = close.Attr("style") ?? row.Style;
+            cascade["closeButton"] = Styles(layout, row.Style)[close];
         }
 
         return (variant, cascade);
