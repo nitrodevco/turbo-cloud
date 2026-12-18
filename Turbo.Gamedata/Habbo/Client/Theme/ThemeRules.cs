@@ -28,16 +28,6 @@ internal static class ThemeRules
                     }
                   }
                 }
-              },
-              "cascade": {
-                "0": {
-                  "unset": [
-                    "bubblePointerUp",
-                    "bubblePointerDown",
-                    "bubblePointerLeft",
-                    "bubblePointerRight"
-                  ]
-                }
               }
             },
             "droplist": {
@@ -179,83 +169,6 @@ internal static class ThemeRules
                 }
               }
             },
-            "frame": {
-              "cascade": {
-                "1": {
-                  "unset": [
-                    "scaler"
-                  ]
-                },
-                "2": {
-                  "unset": [
-                    "scaler"
-                  ]
-                },
-                "3": {
-                  "set": {
-                    "tabContext": "3",
-                    "tabContent": "3"
-                  }
-                },
-                "4": {
-                  "set": {
-                    "tabContext": "3",
-                    "tabContent": "3"
-                  }
-                },
-                "7": {
-                  "set": {
-                    "tabContext": "3",
-                    "tabContent": "3",
-                    "scaler": "3"
-                  },
-                  "unset": [
-                    "framePointerDown"
-                  ]
-                },
-                "100": {
-                  "unset": [
-                    "closeButton",
-                    "scaler"
-                  ]
-                },
-                "101": {
-                  "unset": [
-                    "border",
-                    "closeButton",
-                    "scaler"
-                  ]
-                },
-                "102": {
-                  "unset": [
-                    "border",
-                    "closeButton",
-                    "scaler"
-                  ]
-                },
-                "103": {
-                  "unset": [
-                    "closeButton",
-                    "scaler"
-                  ]
-                },
-                "200": {
-                  "unset": [
-                    "closeButton",
-                    "scaler"
-                  ]
-                }
-              }
-            },
-            "scaler": {
-              "variants": {
-                "100": {
-                  "set": {
-                    "zIndex": 20
-                  }
-                }
-              }
-            },
             "tabButton": {
               "variants": {
                 "3": {
@@ -336,43 +249,6 @@ internal static class ThemeRules
                   "unset": [
                     "layout.minWidth",
                     "layout.minHeight"
-                  ]
-                }
-              },
-              "cascade": {
-                "0": {
-                  "unset": [
-                    "tabContent"
-                  ]
-                },
-                "3": {
-                  "set": {
-                    "tabButton": "3"
-                  },
-                  "unset": [
-                    "tabContent"
-                  ]
-                },
-                "7": {
-                  "set": {
-                    "tabButton": "3"
-                  }
-                }
-              }
-            },
-            "tooltip": {
-              "variants": {
-                "0": {
-                  "set": {
-                    "layout": {
-                      "flex": 1,
-                      "justifyContent": "center",
-                      "alignItems": "center"
-                    }
-                  },
-                  "unset": [
-                    "layout.paddingTop",
-                    "layout.paddingBottom"
                   ]
                 }
               }

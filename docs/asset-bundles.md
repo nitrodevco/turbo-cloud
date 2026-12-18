@@ -232,8 +232,9 @@ What the hotel takes from the followed release:
 - **The window templates** (`ClientTemplates.cs`, nitro-studio's `packTemplateBundles`): a bundle
   for each library with a `<layout>`, and the window manager's, which every one draws from. Each has
   `templates.json` - every layout converted as nitro-theme's `layoutToTemplate` converts it, keyed
-  `<library>/<asset>`, a frame's content area from its window layout and a composite window's
-  window layouts (`skins`) from the window manager's element description - the asset data, and
+  `<library>/<asset>`, each window with its style (its own, 0 included, else its parent's, as
+  Flash's `WindowParser` gives it), a frame's content area from its window layout and a composite
+  window's window layouts (`skins`) from the window manager's element description - the asset data, and
   every bitmap the library has as `<library>-<asset>.png` (a layout's bitmap is found in its own
   library, else the window manager's). A layout the client would refuse and a bitmap no library has
   are listed in the sync's log as template problems. The bundles are stamped with the release's
@@ -263,8 +264,10 @@ What the hotel takes from the followed release:
   data. Every row of the element description whose window type a theme component draws is a
   variant, so a release's new skins are in the theme with no change here. What a variant says is
   the library's too: its row and window layout's fields, its skin's art and size, and where its
-  frame's layout places it (a header's margins, a scaler's corner, a frame's content area).
-  `ThemeRules.cs` only corrects a variant where nitro-react draws the component otherwise. A row
+  frame's layout places it (a header's margins, a scaler's corner, a frame's content area). A frame
+  cascades only the parts nitro-theme's `Frame` draws from it: the windows of its content carry
+  their template's styles. `ThemeRules.cs` only corrects a variant where nitro-react draws the
+  component otherwise. A row
   whose window layout draws a part with a skin no component draws (build 140's dialog frame 8,
   whose title bar is a container) is left out, and the build says so in `.habbo-client/build.json`.
   Which layer a group of skin entities becomes (sprite, nine-slice, composite, tile) and where each

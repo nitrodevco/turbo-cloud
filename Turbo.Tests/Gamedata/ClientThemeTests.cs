@@ -423,6 +423,9 @@ public sealed class ClientThemeTests
     /// A frame's content area is where its layout places <c>content_area</c>, its top below the title
     /// bar; frames with the same margins share one variant. Its scaler sits where the layout pins
     /// <c>_FRAME_SCALER</c>: a corner of its own size, or a strip along an edge it stretches with.
+    /// It cascades only what nitro-theme's <c>Frame</c> draws from it, its scaler in the frame's
+    /// style: the rest of its layout (an illumina frame's close button, a border in style 0) is the
+    /// frame's own, and the windows of its content have their template's styles.
     /// </summary>
     [Fact]
     public void A_frame_places_its_content_and_its_scaler()
@@ -445,6 +448,8 @@ public sealed class ClientThemeTests
                     <window type="frame" style="1" renderer="skin" asset="habbo_skin_border_xml" window_layout="habbo_window_layout_frame_strip_xml" layout="border" />
                     <window type="scaler" style="0" renderer="skin" asset="habbo_skin_border_xml" layout="border" />
                     <window type="scaler" style="1" renderer="null" />
+                    <window type="closebutton" style="0" renderer="skin" asset="habbo_skin_border_xml" layout="border" />
+                    <window type="border" style="0" renderer="skin" asset="habbo_skin_border_xml" layout="border" />
                     """,
                     (
                         "habbo_window_layout_frame_xml",
@@ -459,6 +464,8 @@ public sealed class ClientThemeTests
                             <scaler name="_FRAME_SCALER" x="0" y="30" width="40" height="10">
                                 <params><param name="relative_horizontal_scale_strech" /></params>
                             </scaler>
+                            <closebutton name="close" x="30" y="6" width="8" height="8" tags="close" />
+                            <border style="0" x="0" y="0" width="40" height="40" />
                             """
                         )
                     )
@@ -484,6 +491,60 @@ public sealed class ClientThemeTests
         strip["right"]!.GetValue<int>().Should().Be(0);
         strip["height"]!.GetValue<int>().Should().Be(10);
         strip.ContainsKey("width").Should().BeFalse();
+        json["cascade"]!["frame"]!["1"]!
+            .AsObject()
+            .Select(x => x.Key)
+            .Should()
+            .BeEquivalentTo("header", "scaler", "contentArea");
+        json["cascade"]!["frame"]!["1"]!["scaler"]!.GetValue<string>().Should().Be("1");
+    }
+
+    /// <summary>
+    /// A caption its layout centres both ways (a tooltip's: <c>relative_horizontal_scale_center</c> and
+    /// <c>relative_vertical_scale_center</c>) stays in the middle of the window whatever its size; one
+    /// centred one way only says nothing of the other.
+    /// </summary>
+    [Fact]
+    public void A_caption_centred_both_ways_is_in_the_middle_of_its_window()
+    {
+        static string Tooltip(string parameters) => $"""
+            <layout width="20" height="22">
+                <window>
+                    <label name="_BTN_TEXT" x="0" y="6" width="20" height="22" tags="title">
+                        <params>{parameters}</params>
+                    </label>
+                </window>
+            </layout>
+            """;
+
+        var theme = ClientTheme.Build(
+            HabLibrary.Read(
+                Hab(
+                    """
+                    <window type="tooltip" style="0" renderer="skin" asset="habbo_skin_border_xml" window_layout="habbo_window_layout_tooltip_xml" layout="border" />
+                    <window type="tooltip" style="1" renderer="skin" asset="habbo_skin_border_xml" window_layout="habbo_window_layout_tooltip_1_xml" layout="border" />
+                    """,
+                    (
+                        "habbo_window_layout_tooltip_xml",
+                        Tooltip(
+                            """<param name="relative_horizontal_scale_center" /><param name="relative_vertical_scale_center" />"""
+                        )
+                    ),
+                    (
+                        "habbo_window_layout_tooltip_1_xml",
+                        Tooltip("""<param name="relative_horizontal_scale_center" />""")
+                    )
+                )
+            )
+        )!;
+        var variants = JsonNode.Parse(theme.Files[ClientTheme.VARIANTS])!["variants"]!["tooltip"]!;
+        var centred = variants["0"]!["layout"]!;
+        var across = variants["1"]!["layout"]!.AsObject();
+
+        centred["justifyContent"]!.GetValue<string>().Should().Be("center");
+        centred["alignItems"]!.GetValue<string>().Should().Be("center");
+        across.ContainsKey("justifyContent").Should().BeFalse();
+        across.ContainsKey("alignItems").Should().BeFalse();
     }
 
     [Fact]

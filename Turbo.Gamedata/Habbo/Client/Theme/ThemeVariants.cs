@@ -101,6 +101,15 @@ internal static partial class ThemeVariants
         ["scrollbarSliderTrackVertical"] = true,
     };
 
+    /// <summary>
+    /// The parts of a frame's layout nitro-theme's <c>Frame</c> draws through its cascade: its title
+    /// bar, its scaler and its pointer. The rest of the layout (an illumina frame's close button, the
+    /// modal frame's body) is the frame's own, drawn by its title bar or not at all: a frame cascades
+    /// none of it, or the windows of its content would take the frame layout's styles. They take
+    /// their template's, which gives each one its parent's when it names none.
+    /// </summary>
+    private static readonly HashSet<string> FRAME_PARTS = ["header", "scaler", "framePointerDown"];
+
     /// <summary>The component a frame's content is: no window type of its own, the frame layout's <c>content_area</c>.</summary>
     private const string CONTENT_AREA = "contentArea";
 
@@ -202,6 +211,12 @@ internal static partial class ThemeVariants
                 var row = described.GetValueOrDefault(style);
                 var rule = componentCascade?[style] as JsonObject;
                 var cascade = row is null ? [] : DeriveCascade(library, row);
+
+                if (key == "frame")
+                {
+                    foreach (var part in cascade.Select(x => x.Key).Except(FRAME_PARTS).ToList())
+                        _ = cascade.Remove(part);
+                }
 
                 if (key == "frame" && contentAreas.ByFrame.TryGetValue(style, out var area))
                     cascade[CONTENT_AREA] = area;
@@ -442,6 +457,19 @@ internal static partial class ThemeVariants
                 box["paddingTop"] = Margin(margins, "top");
                 box["paddingRight"] = Margin(margins, "right");
                 box["paddingBottom"] = Margin(margins, "bottom");
+            }
+
+            // Its caption centred both ways (a tooltip's): it stays in the middle of the window
+            // whatever the window's size, as the relative scale params keep it.
+            var captionParams = ParamsOf(caption);
+
+            if (
+                captionParams.Contains("relative_horizontal_scale_center")
+                && captionParams.Contains("relative_vertical_scale_center")
+            )
+            {
+                box["justifyContent"] = "center";
+                box["alignItems"] = "center";
             }
         }
 

@@ -143,7 +143,7 @@ public static partial class LayoutTemplateMapper
             ["elements"] = new JsonArray([
                 .. window
                     .Children.Where(x => !STRUCTURE.Contains(x.Tag))
-                    .Select(x => (JsonNode)Element(x, resolveAsset, frameMargins)),
+                    .Select(x => (JsonNode)Element(x, resolveAsset, frameMargins, "0")),
             ]),
         };
     }
@@ -282,13 +282,22 @@ public static partial class LayoutTemplateMapper
         ];
     }
 
+    /// <param name="parentStyle">
+    /// Its parent's style, which it has when its layout gives it none: the root's is 0, the window
+    /// being built on its own.
+    /// </param>
     private static JsonObject Element(
         Node node,
         Func<string, string?>? resolveAsset,
-        Func<JsonObject, int[]?>? frameMargins
+        Func<JsonObject, int[]?>? frameMargins,
+        string parentStyle
     )
     {
         var attrs = node.Attrs;
+        // WindowParser.parseAndConstruct: its style, 0 included, else its parent's.
+        var style = attrs.TryGetValue("style", out var own)
+            ? (own.Length > 0 ? own : "0")
+            : parentStyle;
         var variables = Child(node, "variables")?.Children.Where(x => x.Tag == "var").ToList()
             ?? [];
         var vars = new JsonObject();
@@ -309,10 +318,14 @@ public static partial class LayoutTemplateMapper
             ["vars"] = vars,
             ["children"] = new JsonArray([
                 .. (Child(node, "children")?.Children ?? []).Select(x =>
-                    (JsonNode)Element(x, resolveAsset, frameMargins)
+                    (JsonNode)Element(x, resolveAsset, frameMargins, style)
                 ),
             ]),
+            ["style"] = style,
         };
+
+        if (own is null)
+            element["styleInherited"] = true;
 
         if (attrs.GetValueOrDefault("name") is { Length: > 0 } name)
             element["name"] = Unescape(name);
@@ -323,9 +336,6 @@ public static partial class LayoutTemplateMapper
             element["limits"] = new JsonArray([
                 .. limits.Select(x => attrs.TryGetValue(x, out var limit) ? Number(limit) : null),
             ]);
-
-        if (attrs.GetValueOrDefault("style") is { Length: > 0 } style && style != "0")
-            element["style"] = style;
 
         if (attrs.GetValueOrDefault("dynamic_style") is { Length: > 0 } dynamicStyle)
             element["dynamicStyle"] = dynamicStyle;
