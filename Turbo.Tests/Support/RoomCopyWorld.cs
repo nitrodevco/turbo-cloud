@@ -127,7 +127,6 @@ internal sealed class RoomCopyWorld : IDisposable
             World.Fakes.Create<INavigatorService>(),
             World.Fakes.Create<IRoomService>(),
             World.Fakes.Create<IFurnitureDefinitionProvider>(),
-            _logics.LogicProvider,
             Models,
             World.Fakes.Create<IPetBreedProvider>(),
             TestCustody.Over(World.Db, recorder),

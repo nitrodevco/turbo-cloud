@@ -28,7 +28,6 @@ public class FurnitureFreezeBlockLogic(
 ) : FurnitureFloorLogic(stuffDataFactory, ctx), IRoomGameFurni
 {
     public const string LOGIC_NAME = "freeze_block";
-    public const string CLASSNAME = "es_box";
 
     private const int STATE_PER_POWER_UP = 1000;
 

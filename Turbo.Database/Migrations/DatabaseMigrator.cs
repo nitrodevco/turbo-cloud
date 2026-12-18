@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -27,6 +28,8 @@ namespace Turbo.Database.Migrations;
 /// applied and timed on its own, so a long one shows progress and a failed one is named; the
 /// state read again once the lock is held, so a migration another process applied meanwhile is
 /// not applied twice.</item>
+/// <item>A migration the context took back (<see cref="IRetiredMigrations"/>) is neither unknown
+/// nor applied: a run that may write takes its row out of the history.</item>
 /// </list>
 /// Every refusal is a <see cref="MigrationException"/> whose message is the whole report.
 /// </summary>
@@ -50,12 +53,14 @@ public sealed class DatabaseMigrator(
             .ExistsAsync(ct)
             .ConfigureAwait(false);
 
-        var applied = exists
+        var history = exists
             ? (await db.Database.GetAppliedMigrationsAsync(ct).ConfigureAwait(false))
                 .Order(StringComparer.Ordinal)
                 .ToList()
             : [];
 
+        var retired = (db as IRetiredMigrations)?.RetiredMigrations ?? FrozenSet<string>.Empty;
+        var applied = history.Where(id => !retired.Contains(id)).ToList();
         var knownSet = known.ToHashSet(StringComparer.Ordinal);
         var appliedSet = applied.ToHashSet(StringComparer.Ordinal);
 
@@ -63,7 +68,8 @@ public sealed class DatabaseMigrator(
             applied,
             [.. known.Where(id => !appliedSet.Contains(id))],
             [.. applied.Where(id => !knownSet.Contains(id))],
-            exists
+            exists,
+            [.. history.Where(retired.Contains)]
         );
     }
 
@@ -114,7 +120,7 @@ public sealed class DatabaseMigrator(
 
         RefuseUnknown(label, state);
 
-        if (state.Pending.Count == 0)
+        if (state.Pending.Count == 0 && (state.Retired.Count == 0 || mode == MigrationMode.Check))
             return UpToDate(label, state, run, clock);
 
         if (mode == MigrationMode.Check)
@@ -148,6 +154,7 @@ public sealed class DatabaseMigrator(
             state = await InspectAsync(db, ct).ConfigureAwait(false);
 
             RefuseUnknown(label, state);
+            await ForgetRetiredAsync(db, label, state, ct).ConfigureAwait(false);
 
             if (state.Pending.Count == 0)
                 return UpToDate(label, state, run, clock);
@@ -202,6 +209,35 @@ public sealed class DatabaseMigrator(
         );
 
         return new MigrationResult(MigrationOutcome.UpToDate, [], state.Current, clock.Elapsed);
+    }
+
+    /// <summary>
+    /// Takes the retired migrations the database applied out of its history: what they did stays,
+    /// and the history names only what this build ships.
+    /// </summary>
+    private async Task ForgetRetiredAsync(
+        DbContext db,
+        string label,
+        MigrationState state,
+        CancellationToken ct
+    )
+    {
+        if (state.Retired.Count == 0)
+            return;
+
+        var history = db.GetService<IHistoryRepository>();
+
+        foreach (var id in state.Retired)
+            await db
+                .Database.ExecuteSqlRawAsync(history.GetDeleteScript(id), ct)
+                .ConfigureAwait(false);
+
+        logger.LogInformation(
+            "Database {Label}: {Count} retired migration(s) taken out of the history: {Retired}",
+            label,
+            state.Retired.Count,
+            Join(state.Retired)
+        );
     }
 
     private static void RefuseUnknown(string label, MigrationState state)

@@ -4,6 +4,8 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Text.Json.Nodes;
 using Turbo.Assets.Furniture;
+using Turbo.Database.Entities.Furniture;
+using Turbo.Database.Furniture;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
 
@@ -21,7 +23,10 @@ internal static class FurnitureDrafts
 
     // Client logics whose server key is spelt otherwise: the credit furni exchange themselves,
     // the dimmer is a room dimmer, the wheel and the random state keep their own names, and the
-    // multi-height furni keeps the client's whole.
+    // multi-height furni keeps the client's whole. The walk-in furni (the tents, vans and
+    // cottages) open in the walking player's own client alone, as it heads onto them, and tell
+    // the server nothing: they are plain furniture to it, whatever their category says (Habbo's
+    // test item change_state_on_step is a teleport there).
     private static readonly Dictionary<string, string> CLIENT_LOGIC_ALIASES = new(
         StringComparer.Ordinal
     )
@@ -31,6 +36,7 @@ internal static class FurnitureDrafts
         ["furniture_habbowheel"] = "habbo_wheel",
         ["furniture_randomstate"] = "random_state",
         ["furniture_multiheight"] = MultiHeightFurniture.LOGIC_NAME,
+        ["furniture_change_state_when_step_on"] = DefaultFurnitureLogic.FLOOR,
     };
 
     // Behaviours the client knows nothing of: a vending machine, a gate, a teleport and a roller
@@ -62,34 +68,54 @@ internal static class FurnitureDrafts
             : ProductType.Floor;
 
     /// <summary>
-    /// The server logic it gets: the one registered under its classname, else the one of the
-    /// client logic its data names when the server has it, else plain furniture.
+    /// The server logic a bundle's definition gets, as <see cref="LogicOf(FurnitureDefinitionEntity, string?, IReadOnlySet{string})"/>
+    /// for a definition of its classname with nothing but what its asset data says.
     /// </summary>
     public static string LogicOf(
         ProductType type,
         string className,
         FurnitureAssetInfo info,
         IReadOnlySet<string> logics
-    ) => LogicOf(type, className, info.Logic, clientCategory: null, logics);
+    ) =>
+        LogicOf(
+            FurnitureRecords.Blank(type, 0, className, DefaultFurnitureLogic.For(type)),
+            info.Logic,
+            logics
+        );
 
     /// <summary>
-    /// As the other, from the client logic its asset file names (<c>furniture_*</c>, or an alias
-    /// of it the server spells otherwise) and, failing that, from the furnidata's client
-    /// category: a <c>gate</c> or a <c>vending_machine</c> the client only knows as multistate
-    /// furniture.
+    /// The server logic a definition gets: the one registered under its classname, else the one
+    /// the server knows it by (<see cref="StockFurnitureLogics"/>: by its classname, its custom
+    /// params or its special type), else the one of the client logic its asset file names
+    /// (<c>furniture_*</c>, or an alias of it the server spells otherwise), else the one its
+    /// furnidata's client category stands for (a <c>gate</c> or a <c>vending_machine</c> the
+    /// client only knows as multistate furniture), else plain furniture. Only a logic the server
+    /// has for its kind (<paramref name="logics"/>) is given. The furni library gives a definition
+    /// it imports this one, and tags one on the default whose logic this finds.
     /// </summary>
     public static string LogicOf(
-        ProductType type,
-        string className,
+        FurnitureDefinitionEntity definition,
         string? clientLogic,
-        string? clientCategory,
         IReadOnlySet<string> logics
     )
     {
-        var logic = FurnitureRecords.LogicFor(type, className, logics);
+        var type = definition.ProductType;
+        var logic = FurnitureRecords.LogicFor(type, definition.Name, logics);
 
         if (!DefaultFurnitureLogic.IsDefault(logic))
             return logic;
+
+        if (
+            StockFurnitureLogics.LogicOf(
+                definition.Name,
+                definition.FurniCategory,
+                definition.TotalStates,
+                definition.CustomParams
+            )
+                is { } stock
+            && logics.Contains(stock)
+        )
+            return stock;
 
         if (clientLogic is { } client)
         {
@@ -105,7 +131,7 @@ internal static class FurnitureDrafts
 
         if (
             type == ProductType.Floor
-            && clientCategory is { } category
+            && definition.ClientCategory is { } category
             && CATEGORY_LOGICS.TryGetValue(category, out var byCategory)
             && logics.Contains(byCategory)
         )

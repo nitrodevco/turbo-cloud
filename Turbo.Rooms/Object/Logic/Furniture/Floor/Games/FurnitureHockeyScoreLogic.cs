@@ -29,7 +29,6 @@ public class FurnitureHockeyScoreLogic(
 ) : FurnitureWalkToUseLogic(stuffDataFactory, ctx)
 {
     public const string LOGIC_NAME = "hockey_score";
-    public const string CLASSNAME = "hockey_score";
 
     public override FurnitureUsageType GetUsagePolicy() => FurnitureUsageType.Everybody;
 

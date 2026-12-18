@@ -1,7 +1,6 @@
 using FluentAssertions;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Rooms.Snapshots.Furniture;
-using Turbo.Rooms.Object.Furniture.Floor;
 using Turbo.Rooms.Object.Logic.Furniture.Floor;
 using Turbo.Tests.Support;
 using Xunit;
@@ -30,22 +29,11 @@ public sealed class WiredRoomLinkerTests
     ) => TeleportFurniture.IsLinkedPair(logicName, classname).Should().Be(pair);
 
     [Fact]
-    public void A_room_linker_gets_the_room_linker_logic()
-    {
-        var room = new WiredRoom();
-        var item = room.AddFloorItem(40, 1, 1, TeleportFurniture.ROOM_LINKER_CLASSNAME);
-
-        item.GetType()
-            .GetProperty(nameof(item.Definition))!
-            .SetValue(item, item.Definition with { LogicName = "default_floor" });
-
-        room.Harness.LogicProvider.CreateLogicInstance(
-                "default_floor",
-                new RoomFloorItemContext(room.Harness.Room, item)
-            )
+    public void A_room_linker_gets_the_room_linker_logic() =>
+        NewDefinitions
+            .LogicOf(TeleportFurniture.ROOM_LINKER_CLASSNAME)
             .Should()
-            .BeOfType<FurnitureRoomLinkerLogic>();
-    }
+            .Be(NewDefinitions.KeyOf(typeof(FurnitureRoomLinkerLogic)));
 
     [Fact]
     public void A_placed_linker_tells_the_client_its_partner()

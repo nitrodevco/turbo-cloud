@@ -61,6 +61,19 @@ internal sealed class GamedataFurnitureService(
     // Colour variants are named name*N (chair*2).
     private const string COLOUR_VARIANT_MARK = "*";
 
+    /// <summary>
+    /// The fields a logic change may write: the logic, and what <see cref="FurnitureBehaviourApplier"/>
+    /// gives the new one (a crackable's states, usage and walking, a section of extra data).
+    /// </summary>
+    private static readonly string[] LOGIC_CHANGE_KEYS =
+    [
+        FurnitureRecords.LOGIC_KEY,
+        "states",
+        "usagepolicy",
+        "canstandon",
+        "extradata",
+    ];
+
     private static readonly JsonSerializerOptions DRAFT_JSON = new(JsonSerializerDefaults.Web);
 
     private readonly GamedataConfig _config = config.Value;
@@ -164,9 +177,9 @@ internal sealed class GamedataFurnitureService(
                     item.Habbo
                 );
 
-                // What Sulake's data says the class does: a fridge's drinks, a crackable's
+                // What its logic needs from Sulake's data: a fridge's drinks, a crackable's
                 // contents. Habbo's fields were written first, so a state count or usage the
-                // behaviour knows better replaces them, as the migration's SQL did.
+                // behaviour knows better replaces them.
                 FurnitureBehaviourApplier.Apply(definition);
 
                 dbCtx.FurnitureDefinitions.Add(definition);
@@ -601,12 +614,17 @@ internal sealed class GamedataFurnitureService(
                 type,
                 spriteId,
                 variant,
-                givenLogic?.GetValue<string>()
-                    ?? FurnitureRecords.LogicFor(type, variant, registered)
+                givenLogic?.GetValue<string>() ?? DefaultFurnitureLogic.For(type)
             );
 
             foreach (var (key, value) in values)
                 FurnitureFields.ByKey[key].Write(definition, value);
+
+            // No logic given: the one the server knows it by, over the fields it was given.
+            if (givenLogic is null)
+                definition.Logic = FurnitureDrafts.LogicOf(definition, null, registered);
+
+            FurnitureBehaviourApplier.Apply(definition);
 
             await CheckIdentityAsync(
                     dbCtx,
@@ -1011,7 +1029,6 @@ internal sealed class GamedataFurnitureService(
             return null;
 
         var field = FurnitureFields.ByKey[FurnitureRecords.LOGIC_KEY];
-        string[] keys = [FurnitureRecords.LOGIC_KEY];
         List<GamedataChangeEntity> changes = [];
         var changeSet = GamedataChangeSets.Create(
             GamedataChangeKind.Edit,
@@ -1024,15 +1041,32 @@ internal sealed class GamedataFurnitureService(
 
         foreach (var definition in definitions)
         {
-            var before = FurnitureRecords.Fields(definition, keys);
+            var before = FurnitureRecords.Fields(definition, LOGIC_CHANGE_KEYS);
 
             field.Write(definition, field.Normalize(JsonValue.Create(wanted[definition.Id])));
+
+            // What the new logic needs from Sulake's data: a crackable's contents, a vending
+            // machine's hand items. Each field it changed goes in the history with the logic.
+            FurnitureBehaviourApplier.Apply(definition);
+
+            var after = FurnitureRecords.Fields(definition, LOGIC_CHANGE_KEYS);
+
+            foreach (
+                var key in LOGIC_CHANGE_KEYS.Where(key =>
+                    FurnitureField.Same(before[key], after[key])
+                )
+            )
+            {
+                before.Remove(key);
+                after.Remove(key);
+            }
+
             changes.Add(
                 GamedataChangeSets.Change(
                     GamedataRecordType.FurnitureDefinition,
                     definition.Name,
                     before.ToJsonString(),
-                    FurnitureRecords.Fields(definition, keys).ToJsonString(),
+                    after.ToJsonString(),
                     definition.Id
                 )
             );
@@ -1291,18 +1325,18 @@ internal sealed class GamedataFurnitureService(
                         fields,
                         action,
                         // Only a definition being made gets a logic: an existing one keeps the
-                        // logic staff gave it.
+                        // logic staff gave it. It is decided over Habbo's fields, as it will be made.
                         definition is null
-                            ? FurnitureBehaviourApplier.LogicOf(
-                                type,
-                                className,
-                                FurnitureDrafts.LogicOf(
+                            ? FurnitureDrafts.LogicOf(
+                                FurnitureRecords.Create(
                                     type,
+                                    spriteId,
                                     className,
-                                    HabboFurnitureFiles.ClientLogicOf(habbo, files),
-                                    habbo["category"]?.GetValue<string>(),
-                                    registered
-                                )
+                                    DefaultFurnitureLogic.For(type),
+                                    habbo
+                                ),
+                                HabboFurnitureFiles.ClientLogicOf(habbo, files),
+                                registered
                             )
                             : null
                     )

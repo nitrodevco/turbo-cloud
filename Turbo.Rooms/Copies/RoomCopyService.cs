@@ -36,7 +36,6 @@ internal sealed class RoomCopyService(
     INavigatorService navigator,
     IRoomService rooms,
     IFurnitureDefinitionProvider definitions,
-    IRoomObjectLogicProvider logics,
     IRoomModelProvider models,
     IPetBreedProvider breeds,
     IFurnitureCustody custody,
@@ -70,7 +69,7 @@ internal sealed class RoomCopyService(
         // as often; what was handed over is written now, so only the last of those is missed.
         await grainFactory.GetRoomPersistenceGrain(roomId).FlushNowAsync(ct).ConfigureAwait(false);
 
-        return await new RoomCopyExporter(definitions, new(logics), logger)
+        return await new RoomCopyExporter(definitions, logger)
             .WriteAsync(dbCtx, room, ct)
             .ConfigureAwait(false);
     }
@@ -215,9 +214,7 @@ internal sealed class RoomCopyService(
     }
 
     private RoomCopyOutcome<RoomCopyDraft> Draft(RoomCopy copy) =>
-        new RoomCopyDrafter(definitions, logics, models, _roomConfig, wiredConfig.Value).Draft(
-            copy
-        );
+        new RoomCopyDrafter(definitions, models, _roomConfig, wiredConfig.Value).Draft(copy);
 
     private RoomCopyWiring WiringOf(RoomCopyDraft draft) =>
         new(draft, new RoomCopyContracts(definitions, chestConfig.Value), time.GetUtcNow());

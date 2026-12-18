@@ -1,7 +1,4 @@
 using FluentAssertions;
-using Microsoft.Data.Sqlite;
-using Turbo.Database.Furniture;
-using Turbo.Database.Migrations;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Snapshots;
@@ -46,99 +43,21 @@ public sealed class WiredDoorTests
         };
     }
 
-    // A definition still on the default logic, or on the logic of its classname that no class
-    // answers to any more, is a gate in the room.
+    // The doors were a class of their own registered under their classnames, and the two switches
+    // one each: the furni library gives them the gate and the one switch, on import and in its fix
+    // for a definition still on the default or the old names no class answers to any more.
     [Theory]
-    [InlineData("wf_glassdoor", "default_floor")]
-    [InlineData("wf_firegate", "default_floor")]
-    [InlineData("wf_glassdoor", "wf_glassdoor")]
-    [InlineData("wf_firegate", "wf_firegate")]
-    [InlineData("wf_glassdoor*2", "default_floor")]
-    public void Each_door_gets_the_gate_logic_by_its_name(string name, string logic)
-    {
-        var item = _room.AddFloorItem(40, 1, 1, logic, className: name);
-
-        _room
-            .Harness.LogicProvider.CreateLogicInstance(
-                logic,
-                new RoomFloorItemContext(_room.Harness.Room, item)
-            )
-            .Should()
-            .BeOfType<FurnitureGateLogic>();
-    }
+    [InlineData("wf_glassdoor")]
+    [InlineData("wf_firegate")]
+    [InlineData("wf_glassdoor*2")]
+    public void Each_door_gets_the_gate_logic_by_its_name(string name) =>
+        NewDefinitions.LogicOf(name).Should().Be(NewDefinitions.KeyOf(typeof(FurnitureGateLogic)));
 
     [Theory]
-    [InlineData("wf_floor_switch1", "default_floor")]
-    [InlineData("wf_floor_switch2", "default_floor")]
-    [InlineData("wf_floor_switch1", "wf_floor_switch1")]
-    [InlineData("wf_floor_switch2", "wf_floor_switch2")]
-    public void Each_floor_switch_gets_the_one_switch_logic_by_its_name(string name, string logic)
-    {
-        var item = _room.AddFloorItem(40, 1, 1, logic, className: name);
-
-        _room
-            .Harness.LogicProvider.CreateLogicInstance(
-                logic,
-                new RoomFloorItemContext(_room.Harness.Room, item)
-            )
-            .Should()
-            .BeOfType<FurnitureFloorSwitchLogic>();
-        StockFurnitureLogics.LogicOf(name).Should().Be(FurnitureFloorSwitchLogic.LOGIC_NAME);
-    }
-
-    // Up: a definition on the default logic or on its classname's gets its new one; one staff
-    // put on something else is left as it is.
-    [Fact]
-    public void The_migration_makes_the_doors_gates_and_the_switches_one_switch()
-    {
-        using var connection = new SqliteConnection("Data Source=:memory:");
-        connection.Open();
-        DataMigrations.Exec(
-            connection,
-            "CREATE TABLE furniture_definitions (name TEXT, logic TEXT);"
-                + "INSERT INTO furniture_definitions VALUES "
-                + "('wf_glassdoor', 'wf_glassdoor'), ('wf_firegate', 'default_floor'), "
-                + "('wf_glassdoor*2', 'dice'), ('wf_glassdoorX', 'default_floor'), "
-                + "('wf_floor_switch1', 'wf_floor_switch1'), "
-                + "('wf_floor_switch2', 'wf_floor_switch2'), "
-                + "('wf_floor_switch3', 'default_floor');"
-        );
-
-        DataMigrations.Run(connection, new ConsolidateGateAndFloorSwitchLogics(), up: true);
-        DataMigrations.Run(connection, new ConsolidateGateAndFloorSwitchLogics(), up: true);
-
-        Rows(connection)
-            .Should()
-            .Equal(
-                "wf_firegate=gate",
-                "wf_floor_switch1=wf_floor_switch",
-                "wf_floor_switch2=wf_floor_switch",
-                "wf_floor_switch3=default_floor",
-                "wf_glassdoor=gate",
-                "wf_glassdoor*2=dice",
-                "wf_glassdoorX=default_floor"
-            );
-
-        DataMigrations.Run(connection, new ConsolidateGateAndFloorSwitchLogics(), up: false);
-
-        Rows(connection)
-            .Should()
-            .Equal(
-                "wf_firegate=wf_firegate",
-                "wf_floor_switch1=wf_floor_switch1",
-                "wf_floor_switch2=wf_floor_switch2",
-                "wf_floor_switch3=default_floor",
-                "wf_glassdoor=wf_glassdoor",
-                "wf_glassdoor*2=dice",
-                "wf_glassdoorX=default_floor"
-            );
-    }
-
-    private static List<string> Rows(SqliteConnection connection) =>
-        DataMigrations.Column(
-            connection,
-            "SELECT name || '=' || logic FROM furniture_definitions ORDER BY name;"
-        );
+    [InlineData("wf_floor_switch1")]
+    [InlineData("wf_floor_switch2")]
+    public void Each_floor_switch_gets_the_one_switch_logic_by_its_name(string name) =>
+        NewDefinitions.LogicOf(name).Should().Be(FurnitureFloorSwitchLogic.LOGIC_NAME);
 
     [Theory]
     [InlineData("wf_glassdoor", 0.2)]

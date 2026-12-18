@@ -6,9 +6,8 @@ namespace Turbo.Database.Migrations
 {
     /// <summary>
     /// A definition's extra data holds named JSON sections, and a crackable's rewards or a vending
-    /// machine's items run past 512 characters (one reward list is 1763), so
-    /// <c>MapFurnitureBehaviours</c> stopped on MySQL with "Data too long for column 'extra_data'".
-    /// Ordered just before it, so a hotel stopped there widens the column and then carries on.
+    /// machine's items run past 512 characters (one reward list is 1763): MySQL refused them with
+    /// "Data too long for column 'extra_data'".
     /// </summary>
     public partial class WidenDefinitionExtraData : Migration
     {

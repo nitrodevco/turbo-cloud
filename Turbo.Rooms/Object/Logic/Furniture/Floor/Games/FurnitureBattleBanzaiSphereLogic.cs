@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Frozen;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Furniture.Enums;
@@ -23,14 +21,6 @@ public class FurnitureBattleBanzaiSphereLogic(
 ) : FurnitureFloorLogic(stuffDataFactory, ctx), IRoomGameFurni
 {
     public const string LOGIC_NAME = "battlebanzai_sphere";
-
-    /// <summary>The classnames of Sulake's spheres.</summary>
-    public static readonly FrozenSet<string> CLASSNAMES = FrozenSet.Create(
-        StringComparer.Ordinal,
-        "bb_apparatus",
-        "bb_apparatus_rc1",
-        "nft_bb_apparatus_rc1"
-    );
 
     private const int IDLE_STATE = 0;
     private const int GAME_STATE = 1;

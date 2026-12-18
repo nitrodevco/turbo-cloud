@@ -43,7 +43,8 @@ internal class RoomObjectLogicFeatureProcessor(IRoomObjectLogicProvider roomObje
                     sp,
                     RoomObjectLogics.ContextOf(concrete),
                     (sp, ctx) =>
-                        (IRoomObjectLogic)ActivatorUtilities.CreateInstance(sp, concrete, ctx)
+                        (IRoomObjectLogic)ActivatorUtilities.CreateInstance(sp, concrete, ctx),
+                    concrete.GetCustomAttribute<RoomObjectLogicAttribute>(false)!.NeedsCustomParams
                 )
             );
         }

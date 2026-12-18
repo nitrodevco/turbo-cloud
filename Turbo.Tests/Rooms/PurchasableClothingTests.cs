@@ -237,26 +237,11 @@ public class PurchasableClothingTests
     }
 
     [Fact]
-    public void Clothing_furni_get_the_clothing_logic_whatever_their_logic_column_says()
-    {
-        var room = new LiveRoomHarness();
-        var item = new RoomHarness().CreateFloorItem(
-            ITEM,
-            2,
-            2,
-            Altitude.Zero,
-            name: NAME,
-            category: FurnitureCategory.FigurePurchasableSet,
-            customParams: "6621,6622"
-        );
-
-        room.LogicProvider.CreateLogicInstance(
-                "default_floor",
-                new RoomFloorItemContext(room.Room, item)
-            )
+    public void Clothing_furni_get_the_clothing_logic_by_their_special_type() =>
+        NewDefinitions
+            .LogicOf(NAME, FurnitureCategory.FigurePurchasableSet)
             .Should()
-            .BeOfType<FurniturePurchasableClothingLogic>();
-    }
+            .Be(FurniturePurchasableClothingLogic.LOGIC_NAME);
 
     private static IPlayerClothingService CreateClothingService(SqliteDb db, Fakes fakes)
     {

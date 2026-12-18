@@ -13,7 +13,7 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// the advert tiles, the flying carpet). State 1 while anyone stands on it, 0 once nobody does,
 /// for an asset with two states. The effect is its definition's <c>customparams</c>.
 /// </summary>
-[RoomObjectLogic("effect_tile")]
+[RoomObjectLogic("effect_tile", NeedsCustomParams = true)]
 public class FurnitureEffectTileLogic(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
     : FurnitureEffectAreaLogic(stuffDataFactory, ctx)
 {

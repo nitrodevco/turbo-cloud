@@ -420,7 +420,8 @@ public sealed partial class GamedataImportTests : IDisposable
     // Installed from nothing 2026-10-29: 206 vending machines, 226 gates, 59 teleports and 14
     // rollers arrived as plain furniture, as did the credit furni, dimmers and wheels. The client
     // knows the first four as furniture_multistate; only the furnidata's category says what they
-    // are. The others' client logic is spelt otherwise than the server's key.
+    // are. The others' client logic is spelt otherwise than the server's key. A walk-in furni the
+    // client opens by itself is plain furniture, though Habbo's test one is in the teleports.
     [Fact]
     public async Task a_new_item_takes_the_logic_its_client_category_or_client_logic_names()
     {
@@ -441,6 +442,15 @@ public sealed partial class GamedataImportTests : IDisposable
         _db.Insert(AssetFile(4, "CF_50_goldbar", 61856, states: 1, logic: "furniture_credit"));
         _db.Insert(AssetFile(5, "edice", 61856, states: 7, logic: "furniture_dice"));
         _db.Insert(AssetFile(6, "one_way_door", 61856, states: 2, logic: "furniture_one_way_door"));
+        _db.Insert(
+            AssetFile(
+                7,
+                "change_state_on_step",
+                61856,
+                states: 2,
+                logic: "furniture_change_state_when_step_on"
+            )
+        );
 
         var release = Release(
             1,
@@ -452,6 +462,7 @@ public sealed partial class GamedataImportTests : IDisposable
             Categorised(Item(Chair(xdim: 1), 45, "edice"), "fortuna"),
             // The client logic wins over the category: a one-way door is a gate to the furnidata.
             Categorised(Item(Chair(xdim: 1), 46, "one_way_door"), "gate"),
+            Categorised(Item(Chair(xdim: 1), 48, "change_state_on_step"), "teleport"),
             // A category with no logic behind it, and one of a wall item, give plain furniture.
             Categorised(Item(Chair(xdim: 1), 47, "chair_norja"), "chair"),
             Categorised(Item(Poster(), 4002, "wall_gate"), "gate")
@@ -472,6 +483,7 @@ public sealed partial class GamedataImportTests : IDisposable
                     ["CF_50_goldbar"] = "exchange",
                     ["edice"] = "dice",
                     ["one_way_door"] = "one_way_door",
+                    ["change_state_on_step"] = "default_floor",
                     ["chair_norja"] = "default_floor",
                     ["wall_gate"] = "default_wall",
                 }
@@ -488,17 +500,19 @@ public sealed partial class GamedataImportTests : IDisposable
                     ["country_gate"] = "gate",
                     ["fridge"] = "vending_machine",
                     ["CF_50_goldbar"] = "exchange",
+                    ["change_state_on_step"] = "default_floor",
                     ["wall_gate"] = "default_wall",
                 }
             );
     }
 
-    // Installed from nothing 2026-10-29: MapFurnitureBehaviours had run on an empty table, so
-    // the fridges the import then made handed nothing out, and the crackables held nothing.
+    // Installed from nothing 2026-10-29: a data migration had run on an empty table, so the
+    // fridges the import then made handed nothing out, and the crackables held nothing.
     // The import gives a new definition its class's behaviour itself.
     [Fact]
     public async Task a_new_item_gets_the_behaviour_sulakes_data_gives_its_class()
     {
+        _fakes.RegisterLogics([.. LOGICS, "vending_machine", "crackable", "floor_hole"]);
         var release = Release(
             1,
             Categorised(Item(Chair(xdim: 1), 40, "fridge"), "vending_machine"),
@@ -548,6 +562,14 @@ public sealed partial class GamedataImportTests : IDisposable
     [Fact]
     public async Task a_new_item_gets_the_logic_its_stock_name_stands_for()
     {
+        _fakes.RegisterLogics([
+            .. LOGICS,
+            "pet_food",
+            "wired_chest_furni",
+            "badge_display",
+            "monsterplant_seed",
+            "pet_rebreed",
+        ]);
         var release = Release(
             1,
             Item(Chair(xdim: 1), 40, "petfood1"),
@@ -673,7 +695,10 @@ public sealed partial class GamedataImportTests : IDisposable
     [Fact]
     public async Task vending_defaults_require_a_known_floor_item_using_the_vending_logic()
     {
-        _fakes.RegisterLogics(["default_floor", "default_wall", "vending_machine", "bling_fridge"]);
+        _fakes.RegisterLogics(
+            floor: ["default_floor", "vending_machine", "bling_fridge"],
+            wall: ["default_wall"]
+        );
         var release = Release(
             1,
             Categorised(Item(Chair(1), 40, "unknown_dispenser"), "vending_machine"),

@@ -61,11 +61,17 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
   interface, so a grain method returning a record or class gives null. Stub it with
   `Fakes.Handlers["MethodName"] = call => ...` or `Fakes.Instances[(typeof(IMyGrain), key)] = ...`;
   `Fakes.RegisterLogics(names)` is the furni logics a faked logic provider says it has, and its
-  `(floor, wall)` overload says which kind of furni each is for.
+  `(floor, wall)` overload says which kind of furni each is for; `RegisterNeedsCustomParams(names)`
+  the ones it says need custom params.
   `Fakes.Log` records the calls made. What was sent, in order (`SentComposers`):
   `.Sent<T>(route?)` by any route (`SendRoute.Session`, `.Player`, `.Room`, `.Direct`, `.Any`),
   `.SentToRoom<T>()` (each room publish unwrapped), `.SentToPlayer<T>(playerId)` (presence sends,
   batches unwrapped), `.RoomPublishes()` (whole `RoomOutboundSnapshot`s) and `.AvatarUpdates()`
   (each `UserUpdateMessageComposer`'s avatars). `TrySendComposerAsync` is not a send there; read
   the log for it.
+- `NewDefinitions.LogicOf(className, category?)` is the logic the furni library gives a new floor
+  definition of that classname from core's registered logics (`.FloorLogics`), and
+  `NewDefinitions.KeyOf(typeof(TLogic))` the key a logic class registers under. A room runs the
+  logic its definition names, so a test of which logic a furni gets asks this, and a room test
+  gives its furni that logic.
 - Copy the shape of the one example test closest to your subject; there is no need to read them all.

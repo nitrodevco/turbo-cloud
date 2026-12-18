@@ -125,7 +125,7 @@ internal sealed class RoomCopyWiring
                 if (_keptVariablesByBox.TryGetValue(i, out var variables))
                     Store(sections, variables, ids[i], ids, notes);
 
-                if (furni.Logic == FurnitureWiredLinkLogic.CLASSNAME)
+                if (furni.Definition.LogicName == FurnitureWiredLinkLogic.CLASSNAME)
                     notes.Add("WIRED Links are connected to no network yet");
             }
 
@@ -143,7 +143,7 @@ internal sealed class RoomCopyWiring
         RoomCopyNotes notes
     )
     {
-        if (!TeleportFurniture.IsLinkedPair(furni.Logic, furni.Definition.Name))
+        if (!TeleportFurniture.IsLinkedPair(furni.Definition.LogicName, furni.Definition.Name))
             return;
 
         if (_furniByCopyId.TryGetValue(item.Extra, out var partner))
@@ -164,21 +164,21 @@ internal sealed class RoomCopyWiring
         RoomCopyNotes notes
     )
     {
-        if (!RoomCopyFurniState.IsWiredBox(box.Logic))
+        if (!RoomCopyFurniState.IsWiredBox(box.Definition.LogicName))
         {
             notes.Add($"This hotel has no logic for the wired box {box.Definition.Name}");
 
             return;
         }
 
-        if (STAFF_BOXES.Contains(box.Logic))
+        if (STAFF_BOXES.Contains(box.Definition.LogicName))
         {
             notes.Add("Boxes that give rewards come unset: only staff may set them");
 
             return;
         }
 
-        if (box.Logic == WiredWebApiKeys.ADDON_LOGIC)
+        if (box.Definition.LogicName == WiredWebApiKeys.ADDON_LOGIC)
         {
             notes.Add("Web API add-ons come unset: their keys are made again in the room");
 
@@ -188,13 +188,13 @@ internal sealed class RoomCopyWiring
         var picks = Picks(wired.Furni, notes);
         var text = wired.Text ?? string.Empty;
 
-        if (SNAPSHOT_BOXES.Contains(box.Logic))
+        if (SNAPSHOT_BOXES.Contains(box.Definition.LogicName))
         {
-            Remember(sections, box.Logic, picks, text, ids, notes);
+            Remember(sections, box.Definition.LogicName, picks, text, ids, notes);
 
             text = string.Empty;
         }
-        else if (GROUP_BOXES.Contains(box.Logic) && text.Length > 0)
+        else if (GROUP_BOXES.Contains(box.Definition.LogicName) && text.Length > 0)
         {
             notes.Add("Boxes that ask for one group ask for the room's own group here");
 
@@ -203,13 +203,13 @@ internal sealed class RoomCopyWiring
 
         var variables = wired.Variables.Select(x => VariableId(x, ids, notes));
 
-        if (box.Logic == WiredVariableReference.LOGIC_NAME)
+        if (box.Definition.LogicName == WiredVariableReference.LOGIC_NAME)
         {
             notes.Add("References to a variable of another room refer to none until they are set");
 
             variables = [];
         }
-        else if (box.Logic == WiredAddonVariableShare.LOGIC_NAME)
+        else if (box.Definition.LogicName == WiredAddonVariableShare.LOGIC_NAME)
             notes.Add("Variables shared with other rooms are shared with none until those are set");
 
         sections[ExtraDataSectionType.WIRED] = JsonSerializer.SerializeToNode(
@@ -383,7 +383,7 @@ internal sealed class RoomCopyWiring
             var furni = _draft.Furni[i];
 
             if (
-                furni.Logic.StartsWith(VARIABLE_BOX_PREFIX, StringComparison.Ordinal)
+                furni.Definition.LogicName.StartsWith(VARIABLE_BOX_PREFIX, StringComparison.Ordinal)
                 && furni.Floor?.Wired?.Text is { Length: > 0 } text
             )
                 boxes.TryAdd(
@@ -451,7 +451,7 @@ internal sealed class RoomCopyWiring
             if (furni.Position.X != tile.X || furni.Position.Y != tile.Y)
                 continue;
 
-            var index = DerivedBy(furni.Logic).IndexOf(part);
+            var index = DerivedBy(furni.Definition.LogicName).IndexOf(part);
 
             if (index >= 0)
                 return new(i, index);

@@ -1,6 +1,5 @@
-using System;
 using System.Collections.Generic;
-using Turbo.Primitives.Furniture.Snapshots;
+using Turbo.Primitives.Furniture.Enums;
 
 namespace Turbo.Import.Morningstar;
 
@@ -32,17 +31,11 @@ public sealed record MorningstarImportOptions
     public required PetRules Pets { get; init; }
 
     /// <summary>
-    /// The furni logic keys the target registers (<c>[RoomObjectLogic]</c>): a definition the
-    /// import creates gets one of these, never a key the server would not find.
+    /// The furni logic keys the target registers (<c>[RoomObjectLogic]</c>) for each kind of
+    /// furni: a definition the import creates gets one of these, never a key the server would not
+    /// find or a floor furni's logic on a wall furni.
     /// </summary>
-    public required IReadOnlySet<string> LogicKeys { get; init; }
-
-    /// <summary>
-    /// The logic the target's rooms run for a definition: its logic column, or what the room
-    /// swaps that for by classname, category or custom params (a game timer, a highscore board, a
-    /// wired box...). An item's state is written for this logic.
-    /// </summary>
-    public required Func<FurnitureDefinitionSnapshot, string> LogicOf { get; init; }
+    public required IReadOnlyDictionary<ProductType, IReadOnlySet<string>> LogicKeys { get; init; }
 
     /// <summary>The target's limits what is copied is held to (<see cref="ImportLimits"/>).</summary>
     public required ImportLimits Limits { get; init; }

@@ -20,7 +20,7 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// only puts it on again. It is theirs as any effect is, so the furni must be too: one lent by the
 /// Builders Club or placed by wired gives nothing. Anyone else with rights steps the planet on.
 /// </summary>
-[RoomObjectLogic(LOGIC_NAME)]
+[RoomObjectLogic(LOGIC_NAME, NeedsCustomParams = true)]
 public class FurnitureTotemPlanetLogic(
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx

@@ -37,8 +37,8 @@ To the client they are all one thing, `furniture_counter_clock`, but the Hourgla
 2 held), and which a click while it runs puts back to rest
 ([Wired Furni](wired-furni.md#counters)). The furni of a kind share one
 logic, so their start, hold and reset are the same. Which logic a furni runs is its
-definition's `logic` column: the `ConsolidateCounterLogics` migration sets it for the
-definitions a hotel has, and `StockFurnitureLogics` names it for one imported later. A counter
+definition's `logic` column, which the furni library sets by `StockFurnitureLogics`, on import
+and in its logic fix. A counter
 that counts down goes through the times its definition's custom params list
 (`30,60,120,180,300,600` in Sulake's furni data); with none it has the one time
 `GameDefaultDurationSeconds`. A football counter does nothing to football; it runs the room's
@@ -201,10 +201,9 @@ Still Arcturus's, an inference:
 
 To the client the footballs, the pucks and a few others are one thing, `furniture_pushable`,
 and they run one logic, `pushable` (`FurniturePushableLogic`). Which furni runs it is its
-definition's `logic` column: the `ConsolidatePushableLogics` migration sets it for the
-definitions a hotel has (the old `football`, `hockey_puck` and `battlebanzai_puck` too, a
-hotel's own balls included), `StockFurnitureLogics` names it for one imported later, and the
-gamedata import gives it to anything whose asset says `furniture_pushable`.
+definition's `logic` column: `StockFurnitureLogics` names it for the stock balls and pucks,
+which the furni library gives them on import and in its logic fix, and the gamedata import
+gives it to anything whose asset says `furniture_pushable`.
 
 | Furni | Custom params | Kick | Double click | Turns to face its roll | A turn is a step | Past an avatar |
 |---|---|---|---|---|---|---|

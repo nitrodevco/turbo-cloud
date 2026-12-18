@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Turbo.Database.Furniture;
 using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Players;
@@ -6,7 +7,6 @@ using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Events;
 using Turbo.Primitives.Rooms.Events.Game;
 using Turbo.Primitives.Rooms.Events.Player;
-using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Avatars.Player;
@@ -328,7 +328,7 @@ public sealed class TagGameTests
     [InlineData("easter11_tag", FurnitureTagPoleLogic.LOGIC_NAME)]
     [InlineData("easter11_basket", null)]
     public void Tag_furni_have_the_logic_of_their_class(string className, string? logic) =>
-        GameFurniture.LogicOf(className).Should().Be(logic);
+        StockFurnitureLogics.LogicOf(className).Should().Be(logic);
 
     [Fact]
     public async Task Being_tagged_on_the_ice_and_the_minutes_skated_count_for_the_skater()

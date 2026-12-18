@@ -57,7 +57,7 @@ internal sealed class RoomCopyFurniExport(
             Y = item.Row.Y,
             Z = item.Row.Z,
             Rotation = (int)item.Row.Rotation,
-            Extra = TeleportFurniture.IsLinkedPair(item.Logic, item.Definition.Name)
+            Extra = TeleportFurniture.IsLinkedPair(item.Definition.LogicName, item.Definition.Name)
                 ? Section<RoomLinkerData>(item, RoomLinkerData.SECTION)?.ItemId ?? 0
                 : 0,
             Data = IsTold(item) ? StateOf(item) : null,
@@ -80,7 +80,7 @@ internal sealed class RoomCopyFurniExport(
     private RoomCopyWallItem WallItem(RoomCopySourceFurni item)
     {
         var state = RoomCopyFurniState.TextOf(StateOf(item));
-        var note = item.Logic == FurnitureStickieLogic.LOGIC_NAME;
+        var note = item.Definition.LogicName == FurnitureStickieLogic.LOGIC_NAME;
         var (color, text) = StickieColors.Split(state ?? string.Empty);
 
         return new()
@@ -98,7 +98,7 @@ internal sealed class RoomCopyFurniExport(
             State = note ? color : state,
             Sticky = note ? new() { Color = color, Text = text } : null,
             Presets =
-                item.Logic == FurnitureDimmerLogic.LOGIC_NAME
+                item.Definition.LogicName == FurnitureDimmerLogic.LOGIC_NAME
                     ?
                     [
                         .. DimmerStates
@@ -126,7 +126,8 @@ internal sealed class RoomCopyFurniExport(
     /// present's, which names who it is from.
     /// </summary>
     private static bool IsTold(RoomCopySourceFurni item) =>
-        !RoomCopyFurniState.IsWiredBox(item.Logic) && item.Logic != PresentData.LOGIC_NAME;
+        !RoomCopyFurniState.IsWiredBox(item.Definition.LogicName)
+        && item.Definition.LogicName != PresentData.LOGIC_NAME;
 
     private RoomCopyStuffData? StateOf(RoomCopySourceFurni item)
     {

@@ -212,9 +212,8 @@ public sealed class RecordedRoom
         {
             // Where boxes are as high as Habbo's, a game's tile stands with its own logic too:
             // wired moves it by other rules.
-            FurnitureFreezeTileLogic.CLASSNAME when _boxHeights => typeof(FurnitureFreezeTileLogic),
-            FurnitureBattleBanzaiTileLogic.CLASSNAME when _boxHeights =>
-                typeof(FurnitureBattleBanzaiTileLogic),
+            "es_tile" when _boxHeights => typeof(FurnitureFreezeTileLogic),
+            "bb_patch1" when _boxHeights => typeof(FurnitureBattleBanzaiTileLogic),
             FurnitureWiredLinkLogic.CLASSNAME when _boxHeights => typeof(FurnitureWiredLinkLogic),
             _ => WiredBoxLogic(classname),
         };

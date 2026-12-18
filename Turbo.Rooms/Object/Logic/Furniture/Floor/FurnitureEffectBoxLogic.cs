@@ -20,7 +20,7 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// <c>customparams</c>) is the owner's for good, and they wear it at once. A box whose effect
 /// the owner already has for good, or that the hotel cannot give, is left as it is.
 /// </summary>
-[RoomObjectLogic("effect_box")]
+[RoomObjectLogic("effect_box", NeedsCustomParams = true)]
 public class FurnitureEffectBoxLogic(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
     : FurnitureFloorLogic(stuffDataFactory, ctx)
 {

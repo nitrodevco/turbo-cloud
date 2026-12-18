@@ -25,6 +25,7 @@ public static class FurnitureTagNames
         (FurnitureTag.NotSold, "not-sold"),
         (FurnitureTag.LogicMismatch, "logic-mismatch"),
         (FurnitureTag.VendingConfigMissing, "vending-config-missing"),
+        (FurnitureTag.CustomParamsMissing, "custom-params-missing"),
     ];
 
     public static string Of(FurnitureTag tag) =>

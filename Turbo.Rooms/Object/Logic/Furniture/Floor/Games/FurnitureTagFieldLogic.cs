@@ -16,7 +16,7 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
 /// furni data's <c>customparams</c> are the game's effects and number (<see cref="TagEffects"/>).
 /// A player who steps on it skates in the game; the room's <see cref="RoomTagSystem"/> plays it.
 /// </summary>
-[RoomObjectLogic(LOGIC_NAME)]
+[RoomObjectLogic(LOGIC_NAME, NeedsCustomParams = true)]
 public class FurnitureTagFieldLogic : FurnitureFloorLogic
 {
     public const string LOGIC_NAME = "tag_field";

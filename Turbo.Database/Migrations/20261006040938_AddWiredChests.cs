@@ -146,31 +146,11 @@ namespace Turbo.Database.Migrations
                 principalColumn: "id",
                 onDelete: ReferentialAction.SetNull
             );
-
-            // The stock chests and contracts, which stood as plain furni until now.
-            foreach (var (logic, pattern) in STOCK_LOGICS)
-                migrationBuilder.Sql(
-                    $"UPDATE furniture_definitions SET logic = '{logic}' WHERE logic = 'default_floor' AND name LIKE '{pattern}';"
-                );
         }
-
-        private static readonly (string Logic, string Pattern)[] STOCK_LOGICS =
-        [
-            ("wired_chest_furni", "wf_storage_furni%"),
-            ("wired_chest_coins", "wf_storage_coins%"),
-            ("wired_contract_payment", "wf_contract_payment"),
-            ("wired_contract_trade", "wf_contract_trade"),
-            ("wired_contract_reward", "wf_contract_reward"),
-        ];
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            foreach (var (logic, _) in STOCK_LOGICS)
-                migrationBuilder.Sql(
-                    $"UPDATE furniture_definitions SET logic = 'default_floor' WHERE logic = '{logic}';"
-                );
-
             migrationBuilder.DropForeignKey(
                 name: "FK_furniture_furniture_chest_item_id",
                 table: "furniture"

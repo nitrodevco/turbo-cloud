@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Turbo.Database.Furniture;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Snapshots.StuffData;
 using Turbo.Primitives.Messages.Outgoing.Room.Engine;
@@ -234,7 +235,7 @@ public sealed class BattleBanzaiSceneryTests
     [InlineData("nft_bb_apparatus_rc1", FurnitureBattleBanzaiSphereLogic.LOGIC_NAME)]
     [InlineData("bb_knj1", null)]
     public void The_classname_names_the_logic(string className, string? logic) =>
-        GameFurniture.LogicOf(className).Should().Be(logic);
+        StockFurnitureLogics.LogicOf(className).Should().Be(logic);
 
     private async Task<FurnitureBattleBanzaiPyramidLogic> AddPyramidAsync(
         string? customParams = PYRAMID_PARAMS
@@ -245,7 +246,7 @@ public sealed class BattleBanzaiSceneryTests
             4,
             4,
             FurnitureBattleBanzaiPyramidLogic.LOGIC_NAME,
-            className: FurnitureBattleBanzaiPyramidLogic.CLASSNAME,
+            className: "bb_pyramid",
             customParams: customParams,
             createLogic: (s, c) => new FurnitureBattleBanzaiPyramidLogic(s, c)
         );

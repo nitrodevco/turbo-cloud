@@ -141,7 +141,7 @@ public sealed class HockeyScoreTests
             y,
             FurnitureHockeyScoreLogic.LOGIC_NAME,
             canWalk: false,
-            className: FurnitureHockeyScoreLogic.CLASSNAME,
+            className: "hockey_score",
             totalStates: 101,
             createLogic: (s, c) => new FurnitureHockeyScoreLogic(s, c)
         );

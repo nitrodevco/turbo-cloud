@@ -9,9 +9,10 @@ namespace Turbo.Database.Furniture;
 /// <summary>
 /// The behaviour Habbo's furni have in Sulake's furni data (github 80O/FurniData: the XML data
 /// to 2021, the Unity data since), by classname, which a hotel otherwise has to set by hand:
-/// every new item is plain furniture until staff give it a logic. The import gives a new
-/// definition its behaviour from here (<c>FurnitureBehaviourApplier</c> in Turbo.Gamedata), and
-/// <c>MapFurnitureBehaviours</c> gave it to the definitions a hotel had before.
+/// every new item is plain furniture until staff give it a logic. Their logic is known through
+/// <see cref="StockFurnitureLogics"/>; what else it needs (a crackable's states and contents, a
+/// vending machine's hand items) a definition on it is given from here when the furni library
+/// imports it or fixes its logic (<c>FurnitureBehaviourApplier</c> in Turbo.Gamedata).
 /// <list type="bullet">
 /// <item><c>crackable</c>: the six crackable classes. Each gets its asset's state count, its usage
 /// (<c>&lt;everyone-can-use/&gt;</c> makes it everyone's, else room rights), whether it is walked on
@@ -29,19 +30,17 @@ namespace Turbo.Database.Furniture;
 /// <c>&lt;drinks&gt;</c> list; for those newer than the XML data, an NFT copy's original's, the
 /// hotel's own <c>handitemN</c> name for an item added with it, or the Habbox Wiki's list. All
 /// everyone's, as 277 of the 280 in the XML data are.</item>
-/// <item><c>effect_box</c>, <c>effect_provider</c> (everyone's), <c>effect_area</c>,
-/// <c>effect_tile</c>, <c>random_teleport</c> (the Banzai teleporter) and <c>floor_hole</c> (the
-/// Black Hole), by class.</item>
+/// <item><c>effect_provider</c>: everyone's. Its classes are in the stock table, with the rest of
+/// the effect furni, the Banzai teleporter and the Black Hole.</item>
 /// </list>
 /// A furni the hotel only has as colour variants (<c>rare_icecream*0</c> to <c>*12</c>) is matched
-/// by the name before its <c>*</c>. Only a definition still on a default logic, or already on the
-/// one given, is changed, so applying it again changes nothing and staff choices stand.
+/// by the name before its <c>*</c>.
 /// </summary>
 public static class FurnitureBehaviours
 {
-    public const string CRACKABLE = FurnitureBehaviourDefaults20261008.CRACKABLE;
-    public const string VENDING_MACHINE = FurnitureBehaviourDefaults20261008.VENDING_MACHINE;
-    public const string EFFECT_PROVIDER = FurnitureBehaviourDefaults20261008.EFFECT_PROVIDER;
+    public const string CRACKABLE = FurnitureBehaviourDefaults.CRACKABLE;
+    public const string VENDING_MACHINE = FurnitureBehaviourDefaults.VENDING_MACHINE;
+    public const string EFFECT_PROVIDER = FurnitureBehaviourDefaults.EFFECT_PROVIDER;
 
     /// <summary>The classname before its colour variant mark (<c>rare_icecream*3</c> is <c>rare_icecream</c>).</summary>
     public static string BaseName(string className)
@@ -55,10 +54,20 @@ public static class FurnitureBehaviours
     public static bool MayTake(string logic, string behaviourLogic) =>
         logic is DefaultFurnitureLogic.FLOOR or "none" or "" || logic == behaviourLogic;
 
+    /// <summary><see cref="CRACKABLE"/> or <see cref="VENDING_MACHINE"/> for a class of either, else null.</summary>
+    public static string? LogicOf(string className)
+    {
+        var name = BaseName(className);
+
+        return CrackablesByName.ContainsKey(name) ? CRACKABLE
+            : VendingByName.ContainsKey(name) ? VENDING_MACHINE
+            : null;
+    }
+
     public static readonly FrozenDictionary<
         string,
         (int States, int Usage, bool Walkable, string Crackable)
-    > CrackablesByName = FurnitureBehaviourDefaults20261008
+    > CrackablesByName = FurnitureBehaviourDefaults
         .Crackables.ToDictionary(
             x => x.Name,
             x => (x.States, x.Usage, x.Walkable, x.Crackable),
@@ -67,12 +76,7 @@ public static class FurnitureBehaviours
         .ToFrozenDictionary(StringComparer.Ordinal);
 
     public static readonly FrozenDictionary<string, (int Usage, string Vending)> VendingByName =
-        FurnitureVendingDefaults20261008
+        FurnitureVendingDefaults
             .Entries.ToDictionary(x => x.Name, x => (x.Usage, x.Vending), StringComparer.Ordinal)
-            .ToFrozenDictionary(StringComparer.Ordinal);
-
-    public static readonly FrozenDictionary<string, string> LogicsByName =
-        FurnitureBehaviourDefaults20261008
-            .Logics.ToDictionary(x => x.Name, x => x.Logic, StringComparer.Ordinal)
             .ToFrozenDictionary(StringComparer.Ordinal);
 }

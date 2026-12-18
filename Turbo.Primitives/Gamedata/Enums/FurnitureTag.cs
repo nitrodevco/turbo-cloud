@@ -38,4 +38,7 @@ public enum FurnitureTag
 
     /// <summary>A floor vending definition has no valid list of positive hand-item ids.</summary>
     VendingConfigMissing = 8,
+
+    /// <summary>Its logic does nothing without custom params, and it has none.</summary>
+    CustomParamsMissing = 9,
 }

@@ -1,11 +1,6 @@
 using System.Collections.Immutable;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using FluentAssertions;
-using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore.Migrations;
-using Microsoft.EntityFrameworkCore.Migrations.Operations;
-using Turbo.Database.Migrations;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Catalog.Snapshots;
 using Turbo.Primitives.Furniture;
@@ -288,43 +283,6 @@ public sealed class RecolorableFurniTests
     }
 
     [Fact]
-    public void The_migration_gives_every_recolorable_class_the_logic_and_leaves_staff_choices()
-    {
-        using var connection = new SqliteConnection("Data Source=:memory:");
-        connection.Open();
-        Exec(
-            connection,
-            "CREATE TABLE furniture_definitions (name TEXT, logic TEXT);"
-                + "INSERT INTO furniture_definitions VALUES "
-                + "('bc_block_0_recolorable', 'default_floor'), ('bc_alpha1_z_recolorable', 'default_floor'), "
-                + "('bc_block_0*1', 'default_floor'), ('xrecolorable', 'default_floor'), "
-                + "('bc_stick_recolorable', 'dice');"
-        );
-
-        foreach (var sql in MigrationSql(new MapRecolorableFurnitureLogic(), up: true))
-            Exec(connection, sql);
-
-        Logics(connection)
-            .Should()
-            .Equal(
-                ("bc_alpha1_z_recolorable", "recolorable"),
-                ("bc_block_0*1", "default_floor"),
-                ("bc_block_0_recolorable", "recolorable"),
-                ("bc_stick_recolorable", "dice"),
-                ("xrecolorable", "default_floor")
-            );
-        typeof(FurnitureRecolorableLogic)
-            .GetCustomAttribute<Turbo.Primitives.Rooms.Object.Logic.RoomObjectLogicAttribute>()!
-            .Key.Should()
-            .Be("recolorable");
-
-        foreach (var sql in MigrationSql(new MapRecolorableFurnitureLogic(), up: false))
-            Exec(connection, sql);
-
-        Logics(connection).Count(x => x.Logic == "recolorable").Should().Be(0);
-    }
-
-    [Fact]
     public void The_default_palettes_are_habbos()
     {
         var config = new RoomConfig();
@@ -345,29 +303,22 @@ public sealed class RecolorableFurniTests
             .Equal(0xB0B1AE, 0x6AB18E, 0x57832E, 0x30B106, 0x929E12, 0xB19626, 0xB15501);
     }
 
+    // A building block whose custom params are a negative step goes down by it with each state.
     [Fact]
-    public async Task An_imported_block_on_the_default_logic_is_recolorable_and_steps_down_by_state()
+    public async Task A_block_whose_custom_params_are_a_negative_step_steps_down_by_state()
     {
-        var item = _room.AddFloorItem(20, 2, 2, BLOCK, BLOCK_DEFINITION);
+        var item = Block(20, BLOCK, BLOCK_DEFINITION);
         item.UseDefinition(
             item.Definition with
             {
-                LogicName = "default_floor",
                 TotalStates = 5,
                 StackHeight = Altitude.FromInt(100),
                 CustomParams = "-0.25",
             }
         );
-        item.SetLogic(
-            _room.Harness.LogicProvider.CreateLogicInstance(
-                "default_floor",
-                new RoomFloorItemContext(_room.Harness.Room, item)
-            )
-        );
 
         await item.Logic.SetStateAsync(2);
 
-        item.Logic.Should().BeOfType<FurnitureRecolorableLogic>();
         item.GetStackHeight().ToInt().Should().Be(50);
         _room
             .Harness.Fakes.SentToRoom<ObjectUpdateMessageComposer>()
@@ -547,38 +498,4 @@ public sealed class RecolorableFurniTests
 
     private static int ColorOf(IRoomFloorItem item) =>
         ((FurnitureRecolorableLogic)item.Logic).Color;
-
-    private static IEnumerable<string> MigrationSql(Migration migration, bool up)
-    {
-        var builder = new MigrationBuilder("Microsoft.EntityFrameworkCore.Sqlite");
-        typeof(Migration)
-            .GetMethod(
-                up ? "Up" : "Down",
-                BindingFlags.Instance | BindingFlags.NonPublic,
-                [typeof(MigrationBuilder)]
-            )!
-            .Invoke(migration, [builder]);
-
-        return builder.Operations.OfType<SqlOperation>().Select(x => x.Sql.Replace('`', '"'));
-    }
-
-    private static void Exec(SqliteConnection connection, string sql)
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText = sql;
-        command.ExecuteNonQuery();
-    }
-
-    private static List<(string Name, string Logic)> Logics(SqliteConnection connection)
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT name, logic FROM furniture_definitions ORDER BY name;";
-        using var reader = command.ExecuteReader();
-        var rows = new List<(string, string)>();
-
-        while (reader.Read())
-            rows.Add((reader.GetString(0), reader.GetString(1)));
-
-        return rows;
-    }
 }

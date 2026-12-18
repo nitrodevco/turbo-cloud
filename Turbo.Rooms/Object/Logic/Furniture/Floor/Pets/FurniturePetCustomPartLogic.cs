@@ -17,7 +17,7 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Pets;
 /// style (<c>horse_hairdye_06</c> "15 2,3 54,54", <c>horse_hairstyle_3</c> "15 2,3 103,103 1,1"),
 /// changing every layer they list (<see cref="PetProductParams.ApplyCustomParts"/>).
 /// </summary>
-[RoomObjectLogic("pet_custom_part")]
+[RoomObjectLogic("pet_custom_part", NeedsCustomParams = true)]
 public class FurniturePetCustomPartLogic(
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx

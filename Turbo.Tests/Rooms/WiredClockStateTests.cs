@@ -89,9 +89,15 @@ public sealed class WiredClockStateTests
     public async Task A_game_timer_counts_the_game_down_and_holds_for_itself_once_another_counter_owns_the_game()
     {
         var game = Add<FurnitureGameCounterLogic>(GAME, "wf_game_upcounter1");
-        var item = _room.AddFloorItem(BANZAI, 5, 5, "bb_counter");
+        var item = _room.AddFloorItem(
+            BANZAI,
+            5,
+            5,
+            FurnitureGameTimerLogic.LOGIC_NAME,
+            className: "bb_counter"
+        );
         var timer = _room.Harness.LogicProvider.CreateLogicInstance(
-            "default_floor",
+            FurnitureGameTimerLogic.LOGIC_NAME,
             new RoomFloorItemContext(_room.Harness.Room, item)
         );
 

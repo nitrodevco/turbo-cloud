@@ -264,36 +264,22 @@ public sealed class WiredLogicNamesTests
     /// On the test hotel the definitions of eight boxes (Variable Changed, both text output
     /// placeholders, Give / Remove / Change Variable, Unfreeze, Actor Direction) name no wired
     /// logic, so double-clicking them opened nothing. A wired classname with a logic of its own
-    /// name gets that logic, whatever the definition's logic column says.
+    /// name gets that logic from the furni library: on import, and in its fix for one left on the
+    /// default or on a name never registered (<c>FurnitureListTests</c>).
     /// </summary>
-    [Theory]
-    [InlineData("default_floor")]
-    [InlineData("not_a_logic")]
-    public void A_wired_box_gets_its_classnames_logic_whatever_its_definition_names(
-        string definitionLogic
-    )
-    {
-        var room = new WiredRoom();
-        var item = room.AddFloorItem(40, 1, 1, "wf_trg_var_changed");
-
-        item.GetType()
-            .GetProperty(nameof(item.Definition))!
-            .SetValue(item, item.Definition with { LogicName = definitionLogic });
-
-        room.Harness.LogicProvider.CreateLogicInstance(
-                definitionLogic,
-                new RoomFloorItemContext(room.Harness.Room, item)
-            )
+    [Fact]
+    public void A_wired_box_gets_its_classnames_logic() =>
+        NewDefinitions
+            .LogicOf("wf_trg_var_changed")
             .Should()
-            .BeOfType<WiredTriggerVariableChanged>();
-    }
+            .Be(NewDefinitions.KeyOf(typeof(WiredTriggerVariableChanged)));
 
     /// <summary>
     /// A definition the furnidata import adds is <c>default_floor</c>, and the chests and contracts
     /// were given their logic only by the migration that added it, to the rows there were then: on a
     /// hotel that imported them later a chest was plain furni and every Give From Chest, chest
     /// condition and transaction on it did nothing. The Ancient boxes (LTD copies of a box) were
-    /// plain furni everywhere. Each gets the logic its classname stands for.
+    /// plain furni everywhere. Each gets the logic its classname stands for, and the room runs it.
     /// </summary>
     [Theory]
     [InlineData("wf_storage_furni1", typeof(FurnitureWiredFurniChestLogic))]
@@ -305,20 +291,15 @@ public sealed class WiredLogicNamesTests
     [InlineData("wf_proto_trg_at_given_time", typeof(WiredTriggerAtTime))]
     [InlineData("wf_proto_cnd_trggrer_on_frn", typeof(WiredConditionExecutorOnItem))]
     [InlineData("wf_ltdproto_act_toggle_state", typeof(WiredActionToggleItemState))]
-    public void A_wired_furni_imported_as_plain_furni_gets_the_logic_of_its_classname(
-        string classname,
-        Type expected
-    )
+    public void A_wired_furni_gets_the_logic_of_its_classname(string classname, Type expected)
     {
+        var logic = NewDefinitions.LogicOf(classname);
         var room = new WiredRoom();
-        var item = room.AddFloorItem(40, 1, 1, classname);
+        var item = room.AddFloorItem(40, 1, 1, logic, className: classname);
 
-        item.GetType()
-            .GetProperty(nameof(item.Definition))!
-            .SetValue(item, item.Definition with { LogicName = "default_floor" });
-
+        logic.Should().Be(NewDefinitions.KeyOf(expected));
         room.Harness.LogicProvider.CreateLogicInstance(
-                "default_floor",
+                logic,
                 new RoomFloorItemContext(room.Harness.Room, item)
             )
             .Should()

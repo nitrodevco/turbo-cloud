@@ -142,15 +142,14 @@ public sealed class BattleBanzaiGameTests
                 ("es_gate_b", FurnitureTeamGateLogic.LOGIC_NAME),
                 ("bb_score_g", FurnitureTeamScoreLogic.LOGIC_NAME),
                 ("es_score_y", FurnitureTeamScoreLogic.LOGIC_NAME),
-                ("bb_counter", "none"),
+                ("bb_counter", FurnitureGameTimerLogic.LOGIC_NAME),
                 ("bb_gate_x", "none"),
             }
-                .Where(x => (GameFurniture.LogicOf(x.Name) ?? "none") != x.Logic)
+                .Where(x => (StockFurnitureLogics.LogicOf(x.Name) ?? "none") != x.Logic)
                 .Select(x => x.Name),
         ];
 
         offenders.Should().BeEmpty();
-        StockFurnitureLogics.LogicOf("bb_counter").Should().Be(FurnitureGameTimerLogic.LOGIC_NAME);
     }
 
     // The red player on 6,4 four times: 3, 4, 5 = locked with SCORE_R=1 in the same
@@ -617,7 +616,7 @@ public sealed class BattleBanzaiGameTests
             y,
             FurnitureBattleBanzaiTileLogic.LOGIC_NAME,
             definitionId: 3633,
-            className: FurnitureBattleBanzaiTileLogic.CLASSNAME,
+            className: "bb_patch1",
             totalStates: 16,
             createLogic: (s, c) => new FurnitureBattleBanzaiTileLogic(s, c)
         );

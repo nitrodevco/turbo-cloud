@@ -1,11 +1,8 @@
 using System.Reflection;
-using System.Security.Cryptography;
-using System.Text.Json;
 using FluentAssertions;
-using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.Logging.Abstractions;
+using Turbo.Database.Furniture;
 using Turbo.Database.Furniture.Defaults;
-using Turbo.Database.Migrations;
 using Turbo.Furniture;
 using Turbo.Primitives.Furniture.ExtraData;
 using Turbo.Primitives.Players.Enums;
@@ -16,44 +13,22 @@ using Xunit;
 namespace Turbo.Tests.Rooms;
 
 /// <summary>
-/// What <c>FurnitureBehaviours</c> holds (and <c>MapFurnitureBehaviours</c> wrote) is what the logics read: every crackable and vending
-/// section parses, every reward can be given, every logic it names is one the room registers,
-/// and no furni is mapped twice.
+/// What <c>FurnitureBehaviours</c> holds is what the logics read: every crackable and vending
+/// section parses, every reward can be given, and no furni is listed twice. The effect furni
+/// Sulake's data names are known by the stock table (<see cref="StockFurnitureLogics"/>).
 /// </summary>
-public sealed class FurnitureBehaviourMigrationTests
+public sealed class FurnitureBehaviourDataTests
 {
-    [Fact]
-    public void Shared_defaults_keep_the_historical_migration_sql_unchanged()
-    {
-        var migration = new MapFurnitureBehaviours();
-        var up = migration.UpOperations.Cast<SqlOperation>().Select(x => x.Sql).ToArray();
-        var down = migration.DownOperations.Cast<SqlOperation>().Select(x => x.Sql).ToArray();
-        up.Should().HaveCount(766);
-        down.Should().HaveCount(766);
-        // Fingerprints captured from the migration before its data was extracted.
-        Convert
-            .ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(up)))
-            .Should()
-            .Be("ea909d526111886573a4e25b0517fff0b8bd3864f5e25921769da941c8f4371b");
-        Convert
-            .ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(down)))
-            .Should()
-            .Be("d8de7227ccbfd56e53104c615ed9b5eafb6a53342f8abece865f61681c324630");
-    }
-
     private static (
         string Name,
         int States,
         int Usage,
         bool Walkable,
         string Crackable
-    )[] Crackables() => FurnitureBehaviourDefaults20261008.Crackables.ToArray();
+    )[] Crackables() => FurnitureBehaviourDefaults.Crackables.ToArray();
 
     private static (string Name, int Usage, string Vending)[] Vending() =>
-        FurnitureVendingDefaults20261008.Entries.ToArray();
-
-    private static (string Name, string Logic)[] Logics() =>
-        FurnitureBehaviourDefaults20261008.Logics.ToArray();
+        FurnitureVendingDefaults.Entries.ToArray();
 
     private static T Read<T>(string section, string json)
         where T : class =>
@@ -77,33 +52,24 @@ public sealed class FurnitureBehaviourMigrationTests
         );
 
     [Fact]
-    public void Every_furni_is_mapped_once_to_a_logic_the_room_registers()
+    public void Every_furni_is_listed_once_and_known_by_its_logic()
     {
         var registered = typeof(FurnitureEffectAreaLogic)
             .Assembly.GetTypes()
             .Select(x => x.GetCustomAttribute<RoomObjectLogicAttribute>()?.Key)
             .OfType<string>()
             .ToHashSet();
-        var names = Crackables()
+
+        Crackables()
             .Select(x => x.Name)
             .Concat(Vending().Select(x => x.Name))
-            .Concat(Logics().Select(x => x.Name));
-
-        names.Should().OnlyHaveUniqueItems();
-        registered.Should().Contain(["crackable", "vending_machine"]);
-        Logics().Select(x => x.Logic).Should().OnlyContain(x => registered.Contains(x));
-        Logics()
-            .Select(x => x.Logic)
-            .Distinct()
             .Should()
-            .BeEquivalentTo([
-                "effect_box",
-                "effect_provider",
-                "effect_area",
-                "effect_tile",
-                "random_teleport",
-                "floor_hole",
-            ]);
+            .OnlyHaveUniqueItems();
+        registered.Should().Contain(["crackable", "vending_machine"]);
+        Crackables().Should().OnlyContain(x => StockFurnitureLogics.LogicOf(x.Name) == "crackable");
+        Vending()
+            .Should()
+            .OnlyContain(x => StockFurnitureLogics.LogicOf(x.Name) == "vending_machine");
     }
 
     [Fact]
@@ -266,13 +232,15 @@ public sealed class FurnitureBehaviourMigrationTests
         data.Animates.Should().Be(animates);
     }
 
-    [Fact]
-    public void The_effect_furni_and_the_new_user_rooms_tiles_are_mapped()
-    {
-        Logics().Count(x => x.Logic.StartsWith("effect_")).Should().Be(81);
-        Logics().Should().Contain(("room_noob_fxremove", "effect_tile"));
-        Logics().Should().Contain(("cpunk15_gunvender", "effect_provider"));
-        Logics().Should().Contain(("bb_rnd_tele", "random_teleport"));
-        Logics().Should().Contain(("hole", "floor_hole"));
-    }
+    [Theory]
+    [InlineData("room_noob_fxremove", "effect_tile")]
+    [InlineData("cpunk15_gunvender", "effect_provider")]
+    [InlineData("fxbox_fx116", "effect_box")]
+    [InlineData("hotel_c18_pool", "effect_area")]
+    [InlineData("bb_rnd_tele", "random_teleport")]
+    [InlineData("hole", "floor_hole")]
+    public void The_effect_furni_and_the_new_user_rooms_tiles_are_known(
+        string name,
+        string logic
+    ) => StockFurnitureLogics.LogicOf(name).Should().Be(logic);
 }

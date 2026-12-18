@@ -1,5 +1,8 @@
 using FluentAssertions;
+using Turbo.Database.Furniture;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Furniture;
+using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Messages.Outgoing.Room.Engine;
 using Turbo.Primitives.Rooms.Enums.Wired;
@@ -333,7 +336,10 @@ public sealed class MultiHeightBlockTests
     private IRoomFloorItem AddBlock(int id = BLOCK) =>
         AddFurni(id, "bc_block_1*1", 100, 5, "-0.25");
 
-    /// <summary>A furni still on the default logic at (2, 2), with the logic the room gives it.</summary>
+    /// <summary>
+    /// A furni at (2, 2) on the logic the furni library gives Habbo's definition of it
+    /// (<see cref="StockFurnitureLogics"/>), plain furniture where it knows none.
+    /// </summary>
     private IRoomFloorItem AddFurni(
         int id,
         string name,
@@ -343,12 +349,18 @@ public sealed class MultiHeightBlockTests
     )
     {
         var item = _room.AddFloorItem(id, 2, 2, name);
+        var logic = StockFurnitureLogics.LogicOf(
+            name,
+            FurnitureCategory.Default,
+            states,
+            customParams
+        ) ?? DefaultFurnitureLogic.FLOOR;
 
         item.UseDefinition(
             item.Definition with
             {
                 Name = name,
-                LogicName = "default_floor",
+                LogicName = logic,
                 TotalStates = states,
                 StackHeight = Altitude.FromInt(stackHeight),
                 CustomParams = customParams,
@@ -356,7 +368,7 @@ public sealed class MultiHeightBlockTests
         );
         item.SetLogic(
             _room.Harness.LogicProvider.CreateLogicInstance(
-                "default_floor",
+                logic,
                 new RoomFloorItemContext(_room.Harness.Room, item)
             )
         );

@@ -276,7 +276,7 @@ public sealed class GameCounterOwnershipTests
             y,
             FurnitureBattleBanzaiTileLogic.LOGIC_NAME,
             definitionId: 3633,
-            className: FurnitureBattleBanzaiTileLogic.CLASSNAME,
+            className: "bb_patch1",
             totalStates: 16,
             createLogic: (s, c) => new FurnitureBattleBanzaiTileLogic(s, c)
         );

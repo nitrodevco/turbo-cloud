@@ -21,8 +21,8 @@ namespace Turbo.Tests.Rooms;
 /// <summary>
 /// The Invisible Furni Controller and the Room Area Hider (tester report 2026-10-09: the
 /// controller "doesn't work correctly", the hider "doesn't work at all"). Their definitions had
-/// no logic (<c>MapConfigurationFurniLogic</c>); the controller had none to have, and the hider
-/// never told a player walking in, nor hid what stood in its area.
+/// no logic (the furni library now knows them by their classnames); the controller had none to
+/// have, and the hider never told a player walking in, nor hid what stood in its area.
 /// </summary>
 public sealed class RoomConfigurationFurniTests
 {

@@ -9,6 +9,7 @@ using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Avatars.Player;
+using Turbo.Rooms.Object.Logic.Furniture.Floor;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 using Turbo.Tests.Support;
@@ -326,10 +327,15 @@ public sealed class FloorSwitchUseTests
             SWITCH,
             x,
             y,
-            name,
+            FurnitureFloorSwitchLogic.LOGIC_NAME,
             canWalk: false,
-            createLogic: (_, ctx) => _room.Harness.LogicProvider.CreateLogicInstance(name, ctx),
-            totalStates: totalStates
+            createLogic: (_, ctx) =>
+                _room.Harness.LogicProvider.CreateLogicInstance(
+                    FurnitureFloorSwitchLogic.LOGIC_NAME,
+                    ctx
+                ),
+            totalStates: totalStates,
+            className: name
         );
 
     private async Task WalkUntilStoppedAsync(RoomPlayerAvatar avatar)

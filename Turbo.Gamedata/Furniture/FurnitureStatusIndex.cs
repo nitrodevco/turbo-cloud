@@ -187,7 +187,9 @@ internal sealed class FurnitureStatusIndex(
                             asset == FurnitureAssetNames.POSTER && hasPosters,
                             stamps.Sold.Contains(definition.Id),
                             IsMismatch(definition.Logic, matching, registered),
-                            IsVendingConfigurationMissing(definition)
+                            IsVendingConfigurationMissing(definition),
+                            logics.NeedsCustomParams(definition.Logic)
+                                && string.IsNullOrWhiteSpace(definition.CustomParams)
                         ),
                     };
                 })
@@ -209,7 +211,8 @@ internal sealed class FurnitureStatusIndex(
         bool drawnFromPosters,
         bool sold,
         bool logicMismatch,
-        bool vendingConfigurationMissing
+        bool vendingConfigurationMissing,
+        bool customParamsMissing
     )
     {
         var tags = ImmutableArray.CreateBuilder<FurnitureTag>();
@@ -261,6 +264,9 @@ internal sealed class FurnitureStatusIndex(
         if (vendingConfigurationMissing)
             tags.Add(FurnitureTag.VendingConfigMissing);
 
+        if (customParamsMissing)
+            tags.Add(FurnitureTag.CustomParamsMissing);
+
         return tags.ToImmutable();
     }
 
@@ -278,9 +284,9 @@ internal sealed class FurnitureStatusIndex(
     }
 
     /// <summary>
-    /// The logic the server has for a definition as a new one would get it: registered under its
-    /// classname, else the one its asset file's client logic names, else the one its client
-    /// category stands for; null when that is the default.
+    /// The logic the server has for a definition as an import would give it
+    /// (<see cref="FurnitureDrafts.LogicOf(FurnitureDefinitionEntity, string?, IReadOnlySet{string})"/>);
+    /// null when that is the default.
     /// </summary>
     public static string? MatchingLogic(
         FurnitureDefinitionEntity definition,
@@ -288,13 +294,7 @@ internal sealed class FurnitureStatusIndex(
         IReadOnlySet<string> registered
     )
     {
-        var logic = FurnitureDrafts.LogicOf(
-            definition.ProductType,
-            definition.Name,
-            clientLogic,
-            definition.ClientCategory,
-            registered
-        );
+        var logic = FurnitureDrafts.LogicOf(definition, clientLogic, registered);
 
         return DefaultFurnitureLogic.IsDefault(logic) ? null : logic;
     }

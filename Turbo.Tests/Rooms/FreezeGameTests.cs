@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Turbo.Database.Furniture;
 using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
@@ -68,7 +69,7 @@ public sealed class FreezeGameTests
                     x,
                     y,
                     FurnitureFreezeTileLogic.LOGIC_NAME,
-                    className: FurnitureFreezeTileLogic.CLASSNAME,
+                    className: "es_tile",
                     totalStates: 12,
                     createLogic: (s, c) => new FurnitureFreezeTileLogic(s, c)
                 );
@@ -79,7 +80,7 @@ public sealed class FreezeGameTests
             10,
             8,
             FurnitureFreezeExitLogic.LOGIC_NAME,
-            className: FurnitureFreezeExitLogic.CLASSNAME,
+            className: "es_exit",
             createLogic: (s, c) => new FurnitureFreezeExitLogic(s, c)
         );
     }
@@ -528,7 +529,7 @@ public sealed class FreezeGameTests
     [InlineData("es_box", FurnitureFreezeBlockLogic.LOGIC_NAME)]
     [InlineData("es_exit", FurnitureFreezeExitLogic.LOGIC_NAME)]
     public void Freeze_furni_have_the_logic_of_their_class(string className, string logic) =>
-        GameFurniture.LogicOf(className).Should().Be(logic);
+        StockFurnitureLogics.LogicOf(className).Should().Be(logic);
 
     private static int TileId(int x, int y) => 100 + x * 10 + y;
 
@@ -551,7 +552,7 @@ public sealed class FreezeGameTests
             6,
             7,
             FurnitureBattleBanzaiTileLogic.LOGIC_NAME,
-            className: FurnitureBattleBanzaiTileLogic.CLASSNAME,
+            className: "bb_patch1",
             totalStates: 16,
             createLogic: (s, c) => new FurnitureBattleBanzaiTileLogic(s, c)
         );
@@ -593,7 +594,7 @@ public sealed class FreezeGameTests
                     x,
                     y,
                     FurnitureFreezeBlockLogic.LOGIC_NAME,
-                    className: FurnitureFreezeBlockLogic.CLASSNAME,
+                    className: "es_box",
                     totalStates: 18,
                     createLogic: (s, c) => new FurnitureFreezeBlockLogic(s, c)
                 )

@@ -1,8 +1,5 @@
 using FluentAssertions;
-using Microsoft.Data.Sqlite;
-using Turbo.Database.Migrations;
 using Turbo.Primitives.Action;
-using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -57,18 +54,11 @@ public sealed class GameCounterKindsTests
     [InlineData("wf_upcounter1", FurnitureCounterClockLogic.LOGIC_NAME)]
     [InlineData("wf_upcounter2", FurnitureHourglassCounterLogic.LOGIC_NAME)]
     [InlineData("hockey_score", FurnitureHockeyScoreLogic.LOGIC_NAME)]
-    public void A_counter_of_plain_furniture_runs_the_logic_of_its_class(
-        string className,
-        string logic
-    )
-    {
-        var definition = _room.AddFloorItem(COUNTER, 5, 5, className: className).Definition;
-
-        RoomObjectLogics
-            .Resolve(DefaultFurnitureLogic.FLOOR, definition, REGISTERED.Contains)
+    public void A_new_counter_gets_the_logic_of_its_class(string className, string logic) =>
+        NewDefinitions
+            .LogicOf(className, "furniture_counter_clock", "other", REGISTERED)
             .Should()
             .Be(logic);
-    }
 
     [Theory]
     [InlineData("fball_c26_standlesscounter")]
@@ -166,95 +156,6 @@ public sealed class GameCounterKindsTests
         counter.GetState().Should().Be(new RoomConfig().GameDefaultDurationSeconds);
     }
 
-    // Up: a definition on the default logic, on the one it had, or on its own gets its kind's;
-    // one staff put on something else is left. A timer with no times gets Sulake's.
-    [Fact]
-    public void The_migration_gives_each_counter_its_kinds_logic_and_a_timer_its_times()
-    {
-        using var connection = new SqliteConnection("Data Source=:memory:");
-        connection.Open();
-        DataMigrations.Exec(
-            connection,
-            "CREATE TABLE furniture_definitions (name TEXT, logic TEXT, custom_params TEXT);"
-                + "INSERT INTO furniture_definitions VALUES "
-                + "('wf_upcounter1', 'wf_upcounter1', NULL), ('wf_upcounter2', 'default_floor', NULL), "
-                + "('wf_game_upcounter1', 'wf_game_upcounter1', NULL), "
-                + "('wf_game_upcounter2', 'dice', NULL), "
-                + "('fball_c26_counterup', 'game_upcounter', NULL), "
-                + "('fball_c26_standlesscounterup', 'default_floor', NULL), "
-                + "('bb_counter', 'default_floor', NULL), ('es_counter', 'game_timer', ''), "
-                + "('fball_counter', 'default_floor', '10,20'), "
-                + "('fball_c26_standlesscounter', 'default_floor', NULL), "
-                + "('bbXcounter', 'default_floor', NULL), ('shop_counter', 'default_floor', NULL);"
-        );
-
-        DataMigrations.Run(connection, new ConsolidateCounterLogics(), up: true);
-
-        Rows(connection)
-            .Should()
-            .Equal(
-                "bbXcounter=default_floor|",
-                "bb_counter=game_timer|30,60,120,180,300,600",
-                "es_counter=game_timer|30,60,120,180,300,600",
-                "fball_c26_counterup=game_up_counter|",
-                "fball_c26_standlesscounter=game_timer|30,60,120,180,300,600",
-                "fball_c26_standlesscounterup=game_up_counter|",
-                "fball_counter=game_timer|10,20",
-                "shop_counter=default_floor|",
-                "wf_game_upcounter1=game_up_counter|",
-                "wf_game_upcounter2=dice|",
-                "wf_upcounter1=up_counter|",
-                "wf_upcounter2=up_counter|"
-            );
-
-        DataMigrations.Run(connection, new ConsolidateCounterLogics(), up: false);
-
-        Rows(connection)
-            .Should()
-            .Contain([
-                "wf_upcounter1=wf_upcounter1|",
-                "wf_game_upcounter1=wf_game_upcounter1|",
-                "fball_c26_counterup=game_upcounter|",
-                "bb_counter=default_floor|30,60,120,180,300,600",
-                "wf_game_upcounter2=dice|",
-            ]);
-    }
-
-    // Up: the hourglass leaves the Small Wired Counter's logic; one staff put on something else
-    // is left as it is. Down puts it back.
-    [Fact]
-    public void The_migration_gives_the_hourglass_its_own_logic()
-    {
-        using var connection = new SqliteConnection("Data Source=:memory:");
-        connection.Open();
-        DataMigrations.Exec(
-            connection,
-            "CREATE TABLE furniture_definitions (name TEXT, logic TEXT, custom_params TEXT);"
-                + "INSERT INTO furniture_definitions VALUES "
-                + "('wf_upcounter1', 'up_counter', NULL), ('wf_upcounter2', 'up_counter', NULL), "
-                + "('wf_upcounter2*1', 'default_floor', NULL), ('wf_upcounter2*2', 'dice', NULL), "
-                + "('wfXupcounter2', 'up_counter', NULL);"
-        );
-
-        DataMigrations.Run(connection, new MapHourglassCounterLogic(), up: true);
-
-        Rows(connection)
-            .Should()
-            .Equal(
-                "wfXupcounter2=up_counter|",
-                "wf_upcounter1=up_counter|",
-                "wf_upcounter2=hourglass_counter|",
-                "wf_upcounter2*1=hourglass_counter|",
-                "wf_upcounter2*2=dice|"
-            );
-
-        DataMigrations.Run(connection, new MapHourglassCounterLogic(), up: false);
-
-        Rows(connection)
-            .Should()
-            .Contain(["wf_upcounter2=up_counter|", "wf_upcounter2*1=up_counter|"]);
-    }
-
     /// <summary>
     /// The Hourglass Counter's state is where its clock is, not its time: 1 while it runs, 2
     /// held or stopped, 0 at rest; a click starts it or runs it on, and a click while it runs
@@ -291,13 +192,6 @@ public sealed class GameCounterKindsTests
         await hourglass.ControlAsync(WiredClockControlType.Reset, Ct);
         hourglass.GetState().Should().Be(0);
     }
-
-    private static List<string> Rows(SqliteConnection connection) =>
-        DataMigrations.Column(
-            connection,
-            "SELECT name || '=' || logic || '|' || COALESCE(custom_params, '') "
-                + "FROM furniture_definitions ORDER BY name;"
-        );
 
     [Fact]
     public async Task The_small_wired_counter_counts_up_and_runs_no_game()

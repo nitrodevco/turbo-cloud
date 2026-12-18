@@ -281,6 +281,57 @@ public class MorningstarImportFurnitureTests
         Assert.False(logics.ContainsKey("fx_badge"));
     }
 
+    // Morningstar's "default" says nothing of what a furni does; the classname does, as the furni
+    // library knows it. A definition Turbo already has keeps the logic its column names.
+    [Fact]
+    public async Task A_created_definition_gets_the_logic_its_classname_stands_for()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var ms = Hotel();
+        using var target = Target();
+
+        target.Insert(
+            new FurnitureDefinitionEntity
+            {
+                SpriteId = 232,
+                Name = "bw_boat",
+                ProductType = ProductType.Floor,
+                FurniCategory = FurnitureCategory.Default,
+                Logic = DefaultFurnitureLogic.FLOOR,
+                TotalStates = 1,
+                Width = 1,
+                Length = 1,
+                StackHeight = 1,
+                CanStack = true,
+                CanWalk = false,
+                CanSit = false,
+                CanLay = false,
+                CanRecycle = false,
+                CanTrade = true,
+                CanGroup = true,
+                CanSell = true,
+            }
+        );
+        Base(ms, 15, "hs_stage_blue", "s", "default");
+        Base(ms, 16, "cpunk15_gunvender", "s", "default");
+        Base(ms, 17, "bc_block_0", "s", "default");
+        Base(ms, 18, "ads_background", "s", "default");
+        Base(ms, 19, "my_own_chair", "s", "default");
+        Base(ms, 20, "bw_boat", "s", "default");
+
+        await ImportAsync(ms, target);
+
+        await using var db = await target.CreateDbContextAsync(ct);
+        var logics = await db.FurnitureDefinitions.ToDictionaryAsync(x => x.Name, x => x.Logic, ct);
+
+        Assert.Equal(MultiHeightFurniture.LOGIC_NAME, logics["hs_stage_blue"]);
+        Assert.Equal("effect_provider", logics["cpunk15_gunvender"]);
+        Assert.Equal(MultiHeightFurniture.LOGIC_NAME, logics["bc_block_0"]);
+        Assert.Equal("room_branding", logics["ads_background"]);
+        Assert.Equal(DefaultFurnitureLogic.FLOOR, logics["my_own_chair"]);
+        Assert.Equal(DefaultFurnitureLogic.FLOOR, logics["bw_boat"]);
+    }
+
     [Fact]
     public async Task Items_stand_where_they_stood_with_state_their_logic_reads()
     {
@@ -439,8 +490,8 @@ public class MorningstarImportFurnitureTests
         using var ms = Hotel();
         using var target = Target();
 
-        // Turbo's own counter is plain furniture by its logic column; the room makes it a game
-        // timer by its classname, and its state is the timer's seconds.
+        // Turbo's own counter is a game timer by its logic column, and its state is the timer's
+        // seconds.
         target.Insert(
             new FurnitureDefinitionEntity
             {
@@ -448,7 +499,7 @@ public class MorningstarImportFurnitureTests
                 Name = "bb_counter",
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.Default,
-                Logic = DefaultFurnitureLogic.FLOOR,
+                Logic = "game_timer",
                 TotalStates = 1,
                 Width = 1,
                 Length = 1,

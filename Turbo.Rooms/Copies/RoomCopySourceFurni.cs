@@ -10,7 +10,6 @@ internal sealed record RoomCopySourceFurni(
     int Id,
     IPlacedFurnitureEntity Row,
     FurnitureDefinitionSnapshot Definition,
-    string Logic,
     IExtraData ExtraData
 )
 {

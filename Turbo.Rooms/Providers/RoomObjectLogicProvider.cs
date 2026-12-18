@@ -10,7 +10,6 @@ using Turbo.Primitives;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Rooms.Object;
-using Turbo.Primitives.Rooms.Object.Furniture;
 using Turbo.Primitives.Rooms.Object.Furniture.Wall;
 using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Primitives.Rooms.Providers;
@@ -43,6 +42,9 @@ public sealed class RoomObjectLogicProvider(
                 .Order(StringComparer.Ordinal),
         ];
 
+    public bool NeedsCustomParams(string logicType) =>
+        _logics.TryGetValue(logicType, out var reg) && reg.NeedsCustomParams;
+
     public int Version => Volatile.Read(ref _version);
 
     public bool IsCurrent(IRoomObjectLogic logic) =>
@@ -53,10 +55,11 @@ public sealed class RoomObjectLogicProvider(
         string logicType,
         IServiceProvider sp,
         Type contextType,
-        Func<IServiceProvider, IRoomObjectContext, IRoomObjectLogic> factory
+        Func<IServiceProvider, IRoomObjectContext, IRoomObjectLogic> factory,
+        bool needsCustomParams = false
     )
     {
-        var reg = new RoomObjectLogicReg(sp, contextType, factory);
+        var reg = new RoomObjectLogicReg(sp, contextType, factory, needsCustomParams);
 
         _logics[logicType] = reg;
         Interlocked.Increment(ref _version);
@@ -70,11 +73,6 @@ public sealed class RoomObjectLogicProvider(
 
     public IRoomObjectLogic CreateLogicInstance(string logicType, IRoomObjectContext ctx)
     {
-        if (ctx.RoomObject is IRoomItem item)
-            logicType = RoomObjectLogics.Resolve(logicType, item.Definition, type =>
-                RegistrationFor(type, ctx) is not null
-            );
-
         var named = _logics.GetValueOrDefault(logicType);
         var reg = RegistrationFor(logicType, ctx);
 

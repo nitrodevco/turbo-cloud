@@ -72,7 +72,9 @@ non-zero code (so a supervisor can see the server did not come up), in these cas
 - **The database was made by a newer version.** It has migrations this build does not ship.
   Migrations cannot run backwards, so an older server must not touch it: run the newer version, or
   restore a backup taken before the upgrade. (Minecraft refuses a world saved by a newer version
-  for the same reason.) Applies in `Auto` and `Check`.
+  for the same reason.) Applies in `Auto` and `Check`. A migration this build took back is not
+  one of these: it is retired (see [For people writing migrations](#for-people-writing-migrations)),
+  and `Auto` takes it out of the history.
 - **A migration would delete data.** A pending migration that drops a table or a column is
   refused on a database that already has migrations applied. Back up, then set
   `AllowDestructiveMigrations` to `true` (or run `Turbo.Main migrate --allow-destructive`) for
@@ -125,7 +127,13 @@ mid-way never leaves the next start waiting on a lock nobody holds.
 The migrator's guarantees rest on how migrations are written:
 
 - **A shipped migration is never edited.** A hotel that has applied it will not apply it again.
-  A fix is a new migration.
+  A fix is a new migration. The one exception is taking out what the emulator no longer does by
+  migration (2026-12-17: setting furni logics, now the furni library's): a hotel that applied it
+  keeps what it did, and one that had not gets the rest.
+- **A migration taken back is retired, not only deleted.** Its id goes in the context's retired
+  list (`IRetiredMigrations`; the emulator's are `CoreRetiredMigrations`), so a database that
+  applied it is not refused as a newer version's. The migrator takes its row out of the history
+  the next time it may write.
 - **Migrations only move forward.** There is no promise that `Down` works; a backup is the way
   back.
 - **Add the migration with the change.** `dotnet ef migrations add Name` from `Turbo.Database`

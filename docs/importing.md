@@ -137,15 +137,18 @@ its logic, its sprite id, its configuration. What is not matched is created from
 row: its size and flags, a logic chosen from its `interaction_type` (a teleport is `teleport`, a
 dimmer `dimmer`, `club_gate`, `club_hopper` and `costume_hopper` the HC gate's and the hoppers'
 logics, `guild_gate` the group gate's, `pressureplate` the plates', the totem's three pieces and
-`vote_counter` their own, a wired box its own name), its vending items as a `vending` section and its
-crackable rewards (`items_crackable`) as a `crackable` section. If its sprite id is taken, it is
-given the next free one.
+`vote_counter` their own, a wired box its own name); for one whose interaction says nothing
+(`default`), the logic core registers under its classname, else the one the furni library knows
+it by (`StockFurnitureLogics`: its classname, a building block's step down, the clothing and song
+disc categories). Its vending items become a `vending` section and its crackable rewards
+(`items_crackable`) a `crackable` section. If its sprite id is taken, it is given the next free
+one.
 
-The logic an item's state is written for is the one its room will run: the definition's logic,
-or what the room makes of it by classname, category or custom params (a `bb_counter` left on
-the default logic is a game timer in a room). The import asks the server's own
-rules (`RoomObjectLogics`), with the logic core registers; plugins are not loaded for an import,
-so a plugin's furni logic is not known to it.
+The logic an item's state is written for is the one its room will run: its definition's `logic`
+column, as it is. A definition Turbo already had keeps its own, so a hotel on an older version
+runs the furni library's logic fix before an import (a `bb_counter` left on the default logic is
+plain furniture, and its state is written as plain furniture's). Only the logics core registers are known: plugins are
+not loaded for an import.
 
 Each item's state is rewritten as its Turbo logic reads it ([Furni Logic](furni-logic.md)):
 trophies, badge displays, post-its, mannequins, background toners, room ads, love locks, group
@@ -211,7 +214,7 @@ imported into Turbo's SQLite test database, and one test against a real MySQL se
 What the importer needs from the server comes in `MorningstarImportOptions`, which
 `ImportStartup.Options` builds from the host's configuration (the tests build theirs the same way,
 from the default configuration): how pets level (`PetRules`), the limits what is copied keeps to
-(`ImportLimits`), and which furni logic exists and which one a definition runs. A value the server
+(`ImportLimits`), and which furni logics exist for each kind of furni. A value the server
 already names comes from where the server keeps it: an extra data section is written as its
 record (`FurnitureExtraDataSections.ToNode`), a logic or section name, a length or a default
 figure is the shared constant, text is cut with `ClientText.Truncate`, and a limit an operator

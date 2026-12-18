@@ -141,18 +141,11 @@ public sealed class HighscoreBoardTests
     }
 
     [Fact]
-    public void A_board_gets_the_highscore_logic_by_its_classname()
-    {
-        var room = new WiredRoom();
-        var item = room.AddFloorItem(40, 1, 1, "highscore_classic*2");
-
-        room.Harness.LogicProvider.CreateLogicInstance(
-                "default_floor",
-                new Turbo.Rooms.Object.Furniture.Floor.RoomFloorItemContext(room.Harness.Room, item)
-            )
+    public void A_board_gets_the_highscore_logic_by_its_classname() =>
+        NewDefinitions
+            .LogicOf("highscore_classic*2")
             .Should()
-            .BeOfType<FurnitureHighscoreLogic>();
-    }
+            .Be(NewDefinitions.KeyOf(typeof(FurnitureHighscoreLogic)));
 
     private static RoomPlayerAvatar Player(WiredRoom room, int index, string name)
     {

@@ -108,10 +108,10 @@ public sealed class MigrateCommandLineTests
     [Fact]
     public void AStateIsOutOfOrderOnlyWhenSomethingPendingIsOlderThanSomethingApplied()
     {
-        new MigrationState(["b", "c"], ["a"], [], true).HasOutOfOrderPending.Should().BeTrue();
-        new MigrationState(["a", "b"], ["c"], [], true).HasOutOfOrderPending.Should().BeFalse();
-        new MigrationState([], ["a", "b"], [], false).HasOutOfOrderPending.Should().BeFalse();
-        new MigrationState(["a"], [], [], true).HasOutOfOrderPending.Should().BeFalse();
+        new MigrationState(["b", "c"], ["a"], [], true, []).HasOutOfOrderPending.Should().BeTrue();
+        new MigrationState(["a", "b"], ["c"], [], true, []).HasOutOfOrderPending.Should().BeFalse();
+        new MigrationState([], ["a", "b"], [], false, []).HasOutOfOrderPending.Should().BeFalse();
+        new MigrationState(["a"], [], [], true, []).HasOutOfOrderPending.Should().BeFalse();
     }
 
     [Fact]

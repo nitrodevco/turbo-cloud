@@ -2,6 +2,7 @@ using System.Reflection;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Turbo.Database.Furniture;
 using Turbo.Database.Migrations;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.StuffData;
@@ -85,30 +86,34 @@ public sealed class RoomBrandingTests
     [Fact]
     public void The_branding_and_toner_furni_get_logics_the_room_registers()
     {
-        var logics = ((string Name, string Logic)[])
-            typeof(MapRoomBrandingAndTonerLogic)
-                .GetField("LOGICS", BindingFlags.NonPublic | BindingFlags.Static)!
-                .GetValue(null)!;
         var registered = typeof(FurnitureRoomBrandingLogic)
             .Assembly.GetTypes()
             .Select(x => x.GetCustomAttribute<RoomObjectLogicAttribute>()?.Key)
             .OfType<string>()
             .ToHashSet();
+        var logics = new[]
+        {
+            "ads_background",
+            "ads_mpu_160",
+            "ads_mpu_300",
+            "ads_mpu_720",
+            "ads_background*3",
+            "roombg_color",
+            "room_info15_bg",
+        }.Select(x => (x, StockFurnitureLogics.LogicOf(x)));
 
         logics
             .Should()
-            .BeEquivalentTo(
-                new[]
-                {
-                    ("ads_background", "room_branding"),
-                    ("ads_mpu_160", "room_branding"),
-                    ("ads_mpu_300", "room_branding"),
-                    ("ads_mpu_720", "room_branding"),
-                    ("roombg_color", "background_toner"),
-                    ("room_info15_bg", "background_toner"),
-                }
+            .Equal(
+                ("ads_background", "room_branding"),
+                ("ads_mpu_160", "room_branding"),
+                ("ads_mpu_300", "room_branding"),
+                ("ads_mpu_720", "room_branding"),
+                ("ads_background*3", "room_branding"),
+                ("roombg_color", "background_toner"),
+                ("room_info15_bg", "background_toner")
             );
-        logics.Select(x => x.Logic).Should().OnlyContain(x => registered.Contains(x));
+        registered.Should().Contain(["room_branding", "background_toner"]);
     }
 
     /// <summary>

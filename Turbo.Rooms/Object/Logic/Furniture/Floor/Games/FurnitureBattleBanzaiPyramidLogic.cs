@@ -34,8 +34,6 @@ public class FurnitureBattleBanzaiPyramidLogic(
 ) : FurnitureGateLogic(stuffDataFactory, ctx)
 {
     public const string LOGIC_NAME = "battlebanzai_pyramid";
-    public const string CLASSNAME = "bb_pyramid";
-    public const string GEYSER_CLASSNAME = "es_geysir";
 
     // The fields of the custom params, and Habbo's for a definition that lists none.
     private const int OPEN_LEAST = 0;

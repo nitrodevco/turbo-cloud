@@ -30,7 +30,7 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// those events, which leaves a player in the kit when it misses one. Saving a look in the
 /// avatar editor takes the kit off, as there. Inference: no official capture of a gate.
 /// </summary>
-[RoomObjectLogic(LOGIC_NAME)]
+[RoomObjectLogic(LOGIC_NAME, NeedsCustomParams = true)]
 public class FurnitureClothingChangeLogic(
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx

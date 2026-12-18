@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 
@@ -65,35 +64,11 @@ namespace Turbo.Database.Migrations
                 column: "code",
                 unique: true
             );
-
-            // The stock jukeboxes and trax machines, which stood as plain furni.
-            foreach (var (logic, pattern) in STOCK_LOGICS)
-                migrationBuilder.Sql(
-                    $"UPDATE `furniture_definitions` SET `logic` = '{logic}' WHERE `logic` = 'default_floor' AND `name` LIKE '{pattern}';"
-                );
-
-            // Every trax song furni is a song disk, whatever it is called (category 8, TraxSong).
-            migrationBuilder.Sql(
-                "UPDATE `furniture_definitions` SET `logic` = 'song_disk' WHERE `logic` = 'default_floor' AND `category` = 8;"
-            );
         }
-
-        private static readonly (string Logic, string Pattern)[] STOCK_LOGICS =
-        [
-            ("jukebox", "%jukebox%"),
-            ("sound_machine", "sound_machine%"),
-            ("sound_machine", "nouvelle_trax"),
-            ("sound_machine", "ads_idol_trax"),
-        ];
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            foreach (var logic in STOCK_LOGICS.Select(x => x.Logic).Append("song_disk").Distinct())
-                migrationBuilder.Sql(
-                    $"UPDATE `furniture_definitions` SET `logic` = 'default_floor' WHERE `logic` = '{logic}';"
-                );
-
             migrationBuilder.DropTable(name: "songs");
 
             migrationBuilder.DropColumn(name: "held_position", table: "furniture");

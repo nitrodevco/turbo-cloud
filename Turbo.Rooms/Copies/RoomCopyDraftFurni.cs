@@ -13,9 +13,6 @@ internal sealed record RoomCopyDraftFurni
 
     public required FurnitureDefinitionSnapshot Definition { get; init; }
 
-    /// <summary>The logic the room will run it on (<c>RoomObjectLogics.Resolve</c>).</summary>
-    public required string Logic { get; init; }
-
     public required RoomPosition Position { get; init; }
 
     /// <summary>The state it stood in, for a wired box that remembers it.</summary>

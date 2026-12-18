@@ -35,7 +35,6 @@ public class FurnitureBattleBanzaiTileLogic(
 ) : FurnitureFloorLogic(stuffDataFactory, ctx), IRoomGameFurni
 {
     public const string LOGIC_NAME = "battlebanzai_tile";
-    public const string CLASSNAME = "bb_patch1";
 
     public const int OFF_STATE = 0;
     public const int LIT_STATE = 1;

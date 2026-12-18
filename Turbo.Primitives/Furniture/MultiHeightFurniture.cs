@@ -24,17 +24,21 @@ public static class MultiHeightFurniture
     /// number of the custom params, or null when they give none. Only for a furni known to be one
     /// of these: a positive number is an avatar effect, a team or a trap's time on other furni.
     /// </summary>
-    public static double? StepOf(FurnitureDefinitionSnapshot definition)
+    public static double? StepOf(FurnitureDefinitionSnapshot definition) =>
+        StepOf(definition.TotalStates, definition.CustomParams);
+
+    /// <summary>As the other, from a definition's state count and custom params.</summary>
+    public static double? StepOf(int totalStates, string? customParams)
     {
-        if (definition.TotalStates <= 1)
+        if (totalStates <= 1)
             return null;
 
-        var customParams = definition.CustomParams.AsSpan();
-        var comma = customParams.IndexOf(',');
+        var text = customParams.AsSpan();
+        var comma = text.IndexOf(',');
 
         return
             double.TryParse(
-                comma < 0 ? customParams : customParams[..comma],
+                comma < 0 ? text : text[..comma],
                 NumberStyles.Float,
                 CultureInfo.InvariantCulture,
                 out var step
@@ -51,6 +55,10 @@ public static class MultiHeightFurniture
     /// </summary>
     public static bool LowersByState(FurnitureDefinitionSnapshot definition) =>
         StepOf(definition) < 0;
+
+    /// <summary>As the other, from a definition's state count and custom params.</summary>
+    public static bool LowersByState(int totalStates, string? customParams) =>
+        StepOf(totalStates, customParams) < 0;
 
     /// <summary>
     /// The height of one of these furni in a state: its stack height and a step per state, never

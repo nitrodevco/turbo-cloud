@@ -1,5 +1,7 @@
 using FluentAssertions;
+using Turbo.Database.Furniture;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Snapshots.StuffData;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Messages.Outgoing.Room.Engine;
@@ -248,7 +250,10 @@ public sealed class FloatingFurniTests
             .Where(x => x.ObjectId == CHAIR || x.ObjectId == CHAIR + 1)
             .Select(x => ((LegacyStuffSnapshot)x.StuffData).Data);
 
-    /// <summary>A 2x2 water furni as Habbo's definitions have it: 0 high, on the default logic.</summary>
+    /// <summary>
+    /// A 2x2 water furni as Habbo's definitions have it, 0 high, on the logic the furni library
+    /// gives it.
+    /// </summary>
     private static RoomFloorItem Water(int id, string name = "bw_water_1")
     {
         var item = WiredRoom.NewFloorItem(id, 0, 0, className: name, width: 2, length: 2);
@@ -256,6 +261,7 @@ public sealed class FloatingFurniTests
         item.UseDefinition(
             item.Definition with
             {
+                LogicName = LibraryLogicOf(name),
                 StackHeight = Altitude.Zero,
                 TotalStates = 1,
                 CustomParams = "30,0.5",
@@ -265,7 +271,7 @@ public sealed class FloatingFurniTests
         return item;
     }
 
-    /// <summary>A floating furni still on the default logic, given its logic by its name.</summary>
+    /// <summary>A floating furni on the logic the furni library gives it by its name.</summary>
     private static RoomFloorItem Floating(
         int id,
         string name,
@@ -285,10 +291,19 @@ public sealed class FloatingFurniTests
             width: width
         );
 
-        item.UseDefinition(item.Definition with { StackHeight = Altitude.FromInt(stackHeight) });
+        item.UseDefinition(
+            item.Definition with
+            {
+                LogicName = LibraryLogicOf(name),
+                StackHeight = Altitude.FromInt(stackHeight),
+            }
+        );
 
         return item;
     }
+
+    private static string LibraryLogicOf(string name) =>
+        StockFurnitureLogics.LogicOf(name) ?? DefaultFurnitureLogic.FLOOR;
 
     private static RoomFloorItem At(RoomFloorItem item, int x, int y)
     {

@@ -25,7 +25,7 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// put on something else meanwhile keeps it.
 /// </para>
 /// </summary>
-[RoomObjectLogic("effect_area")]
+[RoomObjectLogic("effect_area", NeedsCustomParams = true)]
 public class FurnitureEffectAreaLogic(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
     : FurnitureFloorLogic(stuffDataFactory, ctx)
 {

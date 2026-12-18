@@ -242,6 +242,65 @@ public sealed class DatabaseMigratorTests : IDisposable
         (await _h.HistoryAsync()).Should().NotContain(NOTE);
     }
 
+    // --- migrations this build took back ---
+
+    [Theory]
+    [InlineData(MigrationMode.Auto)]
+    [InlineData(MigrationMode.Check)]
+    public async Task ADatabaseThatAppliedARetiredMigration_IsNotRefused_NorCountsIt(
+        MigrationMode mode
+    )
+    {
+        await using var db = _h.Context<ThingsContext>();
+        await _h.Migrator().MigrateAsync(db, "things", null, Ct);
+        await _h.Run(
+            $"INSERT INTO __EFMigrationsHistory (MigrationId, ProductVersion) VALUES ('{ThingsContext.RETIRED}', '11.0.0')"
+        );
+
+        var state = await _h.Migrator().InspectAsync(db, Ct);
+        var result = await _h.Migrator(c => c.Mode = mode).MigrateAsync(db, "things", null, Ct);
+
+        state.Unknown.Should().BeEmpty();
+        state.Retired.Should().Equal(ThingsContext.RETIRED);
+        state.Applied.Should().Equal(CREATE, NOTE, DROP);
+        result.Outcome.Should().Be(MigrationOutcome.UpToDate);
+        result.Current.Should().Be(DROP);
+    }
+
+    [Fact]
+    public async Task ARetiredMigration_IsTakenOutOfTheHistory_WhenTheMigratorMayWrite()
+    {
+        await using var db = _h.Context<ThingsContext>();
+        await _h.Migrator().MigrateAsync(db, "things", null, Ct);
+        await _h.Run(
+            $"INSERT INTO __EFMigrationsHistory (MigrationId, ProductVersion) VALUES ('{ThingsContext.RETIRED}', '11.0.0')"
+        );
+
+        await _h.Migrator().MigrateAsync(db, "things", null, Ct);
+
+        (await _h.HistoryAsync()).Should().Equal(CREATE, NOTE, DROP);
+        (await _h.Migrator().InspectAsync(db, Ct)).Retired.Should().BeEmpty();
+        Messages(LogLevel.Information)
+            .Should()
+            .Contain(x => x.Contains("retired") && x.Contains(ThingsContext.RETIRED));
+    }
+
+    [Fact]
+    public async Task ACheckOnlyRun_LeavesARetiredMigrationInTheHistory_AndTakesNoLock()
+    {
+        await using var db = _h.Context<ThingsContext>();
+        await _h.Migrator().MigrateAsync(db, "things", null, Ct);
+        await _h.Run(
+            $"INSERT INTO __EFMigrationsHistory (MigrationId, ProductVersion) VALUES ('{ThingsContext.RETIRED}', '11.0.0')"
+        );
+        var locks = _h.Lock.Acquired;
+
+        await _h.Migrator(c => c.Mode = MigrationMode.Check).MigrateAsync(db, "things", null, Ct);
+
+        (await _h.HistoryAsync()).Should().Contain(ThingsContext.RETIRED);
+        _h.Lock.Acquired.Should().Be(locks);
+    }
+
     // --- destructive migrations ---
 
     [Fact]

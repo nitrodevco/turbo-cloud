@@ -37,15 +37,18 @@ internal sealed class RoomCopyWiredExport
     /// <summary>What the box's editor holds; null for any other furni, and for a box nobody has set.</summary>
     public RoomCopyWired? WiredOf(RoomCopySourceFurni box)
     {
-        if (!RoomCopyFurniState.IsWiredBox(box.Logic) || StoredOf(box) is not { } wired)
+        if (
+            !RoomCopyFurniState.IsWiredBox(box.Definition.LogicName)
+            || StoredOf(box) is not { } wired
+        )
             return null;
 
-        var kind = KindOf(box.Logic);
+        var kind = KindOf(box.Definition.LogicName);
 
         // Written unset, so building the room says that it comes unset.
         if (
-            RoomCopyWiring.STAFF_BOXES.Contains(box.Logic)
-            || box.Logic == WiredWebApiKeys.ADDON_LOGIC
+            RoomCopyWiring.STAFF_BOXES.Contains(box.Definition.LogicName)
+            || box.Definition.LogicName == WiredWebApiKeys.ADDON_LOGIC
         )
             return new() { Kind = kind };
 
@@ -55,7 +58,7 @@ internal sealed class RoomCopyWiredExport
         {
             Kind = kind,
             Ints = wired.IntParams,
-            Text = RoomCopyWiring.SNAPSHOT_BOXES.Contains(box.Logic)
+            Text = RoomCopyWiring.SNAPSHOT_BOXES.Contains(box.Definition.LogicName)
                 ? Remembered(box, wired.StuffIds)
                 : wired.StringParam,
             Furni = Picks(wired.StuffIds),
@@ -88,8 +91,10 @@ internal sealed class RoomCopyWiredExport
         foreach (var box in _furni.Values)
         {
             if (
-                !box.Logic.StartsWith(RoomCopyWiring.VARIABLE_BOX_PREFIX, StringComparison.Ordinal)
-                || StoredOf(box) is not { StringParam: { Length: > 0 } text } wired
+                !box.Definition.LogicName.StartsWith(
+                    RoomCopyWiring.VARIABLE_BOX_PREFIX,
+                    StringComparison.Ordinal
+                ) || StoredOf(box) is not { StringParam: { Length: > 0 } text } wired
             )
                 continue;
 
@@ -100,7 +105,7 @@ internal sealed class RoomCopyWiredExport
             if (name.Length == 0)
                 continue;
 
-            var (target, availability) = KeptFor(box.Logic, wired);
+            var (target, availability) = KeptFor(box.Definition.LogicName, wired);
 
             variables.Add(
                 new()
@@ -128,7 +133,7 @@ internal sealed class RoomCopyWiredExport
         from addon in _furni.Values
         where addon.Row.X == box.Row.X && addon.Row.Y == box.Row.Y && !addon.IsWall
         from part in RoomCopyWiring
-            .DerivedBy(addon.Logic)
+            .DerivedBy(addon.Definition.LogicName)
             .Select((partName, index) => (Name: partName, Index: index))
         select new RoomCopyVariable
         {

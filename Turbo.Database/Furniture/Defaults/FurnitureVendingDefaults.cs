@@ -3,11 +3,11 @@ using System.Collections.Immutable;
 namespace Turbo.Database.Furniture.Defaults;
 
 /// <summary>
-/// Frozen vending defaults for migration <c>20261008170000_MapFurnitureBehaviours</c>.
-/// Runtime defaults may change without altering this historical snapshot. The vending data
-/// reuses the migration's public FurniData and Habbox Wiki sources.
+/// The vending furni of Sulake's furni data and the hand items each gives, which
+/// <see cref="FurnitureBehaviours"/> gives a definition on the vending logic. Where a furni is
+/// newer than the XML data, its hand items are from the Habbox Wiki.
 /// </summary>
-public static class FurnitureVendingDefaults20261008
+public static class FurnitureVendingDefaults
 {
     public static ImmutableArray<(string Name, int Usage, string Vending)> Entries { get; } =
     [

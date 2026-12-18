@@ -8,6 +8,7 @@ using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Wired;
 using Turbo.Rooms.Grains.Systems;
+using Turbo.Rooms.Object.Logic.Furniture.Floor;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 using Turbo.Tests.Support;
@@ -66,11 +67,15 @@ public sealed class WiredToggleFloorSwitchTests
             SWITCH,
             3,
             3,
-            switchName,
+            FurnitureFloorSwitchLogic.LOGIC_NAME,
             canWalk: false,
             createLogic: (_, ctx) =>
-                _room.Harness.LogicProvider.CreateLogicInstance(switchName, ctx),
-            totalStates: switchName == "wf_floor_switch2" ? 4 : 2
+                _room.Harness.LogicProvider.CreateLogicInstance(
+                    FurnitureFloorSwitchLogic.LOGIC_NAME,
+                    ctx
+                ),
+            totalStates: switchName == "wf_floor_switch2" ? 4 : 2,
+            className: switchName
         );
         _room.AddFloorItem(LAMP, 4, 3, canWalk: false);
         _room.AddBox<WiredTriggerClickFurni>(TRIGGER, 0, 0, "wf_trg_click_furni");

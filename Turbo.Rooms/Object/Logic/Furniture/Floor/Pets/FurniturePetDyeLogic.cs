@@ -16,7 +16,7 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Pets;
 /// is the item's or definition's extra data section, else the definition's <c>customparams</c> as
 /// Habbo's furni data gives every body dye (<c>horse_dye_08</c> "15 Gold", <see cref="PetProductParams"/>).
 /// </summary>
-[RoomObjectLogic("pet_dye")]
+[RoomObjectLogic("pet_dye", NeedsCustomParams = true)]
 public class FurniturePetDyeLogic(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
     : FurniturePetProductLogic(stuffDataFactory, ctx)
 {

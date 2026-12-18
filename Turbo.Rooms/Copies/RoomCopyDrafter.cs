@@ -22,14 +22,11 @@ namespace Turbo.Rooms.Copies;
 /// </summary>
 internal sealed class RoomCopyDrafter(
     IFurnitureDefinitionProvider definitions,
-    IRoomObjectLogicProvider logics,
     IRoomModelProvider models,
     RoomConfig roomConfig,
     WiredConfig wiredConfig
 )
 {
-    private readonly RoomCopyLogics _logics = new(logics);
-
     public RoomCopyOutcome<RoomCopyDraft> Draft(RoomCopy copy)
     {
         if (copy.Format != RoomCopy.FORMAT)
@@ -186,7 +183,7 @@ internal sealed class RoomCopyDrafter(
             return null;
         }
 
-        var logic = _logics.Of(definition);
+        var logic = definition.LogicName;
 
         if (!MayBeMade(definition, logic, notes))
             return null;
@@ -195,7 +192,6 @@ internal sealed class RoomCopyDrafter(
         {
             CopyId = item.Id,
             Definition = definition,
-            Logic = logic,
             Position = new(
                 item.X,
                 item.Y,
@@ -228,7 +224,7 @@ internal sealed class RoomCopyDrafter(
             return null;
         }
 
-        var logic = _logics.Of(definition);
+        var logic = definition.LogicName;
 
         if (!MayBeMade(definition, logic, notes))
             return null;
@@ -237,7 +233,6 @@ internal sealed class RoomCopyDrafter(
         {
             CopyId = -item.Id,
             Definition = definition,
-            Logic = logic,
             Position = new(at.X, at.Y, at.Z, at.Rotation, at.WallOffset),
             State = RoomCopyFurniState.StateOf(item.State),
             Sections = RoomCopyFurniState.OfWall(item, logic, notes),

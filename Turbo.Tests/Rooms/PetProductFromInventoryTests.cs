@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using FluentAssertions;
 using Microsoft.Extensions.Options;
+using Turbo.Database.Furniture;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Snapshots;
@@ -204,11 +205,11 @@ public sealed class PetProductFromInventoryTests
     }
 
     /// <summary>
-    /// A saddle the furnidata import made after <c>MapPetFurnitureLogic</c> ran is plain furniture
-    /// by its logic column; its classname says it is a saddle, so it saddles the horse all the same.
+    /// A saddle a hotel has on the default logic is plain furniture: a room runs the logic column
+    /// as it is. The furni library knows it by its classname, and its fix gives it the saddle's.
     /// </summary>
     [Fact]
-    public async Task A_saddle_imported_as_plain_furniture_is_still_a_saddle()
+    public async Task A_saddle_left_on_the_default_logic_saddles_nothing_until_the_library_fixes_it()
     {
         await PlaceAsync();
         Holds(
@@ -218,9 +219,11 @@ public sealed class PetProductFromInventoryTests
             }
         );
 
-        (await UseAsync(OWNER)).Should().BeTrue();
+        (await UseAsync(OWNER)).Should().BeFalse();
 
-        Pet().HasSaddle.Should().BeTrue();
+        Pet().HasSaddle.Should().BeFalse();
+        NothingConsumed();
+        StockFurnitureLogics.LogicOf(Saddle().Definition.Name).Should().Be("pet_saddle");
     }
 
     [Fact]

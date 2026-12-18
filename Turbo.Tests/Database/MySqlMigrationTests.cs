@@ -297,7 +297,7 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
     {
         RequireServer();
         await using var db = Context();
-        await db.Database.MigrateAsync("20261007200000_MapBadgeDisplayLogic", Ct);
+        await db.Database.MigrateAsync("20261007195550_AddSongs", Ct);
         await db.Database.OpenConnectionAsync(Ct);
         await db.Database.ExecuteSqlRawAsync("SET FOREIGN_KEY_CHECKS = 0", Ct);
         await db.Database.ExecuteSqlRawAsync(

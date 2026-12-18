@@ -30,14 +30,21 @@ plugin authors.
   for a definition. The fallback was `default_floor` for a wall item too, which threw and stopped
   its room's whole furni load; the one furni that met it was the wheel of fortune, a wall furni
   whose logic had been written for the floor.
-- A stock furni whose logic has another name than its classname (the pet products, the wired
-  chests and contracts, the badge displays, the Ancient boxes) is named in
-  `StockFurnitureLogics` (Turbo.Database), by the `LIKE` patterns of the migration that mapped
-  it: the import gives a definition it makes that logic (`FurnitureBehaviourApplier`), and
-  `RoomObjectLogics.Resolve` gives it to one still on `default_floor`. A migration reaches only the
-  rows a hotel has when it runs, which on a new hotel is none: a chest imported after
-  `AddWiredChests` was plain furni until both read the table. A new mapping goes into the table
-  and, for the rows hotels already have, a migration of its own.
+- **A room runs the logic a definition's `logic` column names, as it is.** What a classname
+  stands for is the furni library's to know: `StockFurnitureLogics` (Turbo.Database) names each
+  stock furni whose logic has another name than its classname (the pet products, the wired
+  chests and contracts, the badge displays, the Ancient boxes, the effect furni), by `LIKE`
+  patterns, and says what the rest of its rule decides (a negative step, the clothing and song
+  disc categories). The gamedata import and the Morningstar import give a definition they make
+  that logic, and the furni library tags one left on the default (`LogicMismatch`) for its fix,
+  which also gives the definition what its logic reads (`FurnitureBehaviourApplier`). A new
+  mapping is a line in the table and nothing else: never a data migration, which reaches only the
+  rows a hotel has when it runs (on a new hotel none: a chest imported after `AddWiredChests` was
+  plain furni), and never a classname list the room reads. The logic migrations the emulator had
+  are retired (`CoreRetiredMigrations`); a hotel that ran them keeps what they did.
+- A logic that does nothing without its definition's custom params says so
+  (`[RoomObjectLogic(..., NeedsCustomParams = true)]`), and the furni library tags a definition on
+  it with none (`CustomParamsMissing`). It refuses no save: a hotel's own furni may be mid-edit.
 - A client action with its own packet (dice, dimmer preset, mannequin outfit, love-lock answer)
   is a `FurnitureInteraction` record under `Turbo.Primitives/Furniture/Interactions/` carrying
   that packet's payload, routed through the single `IRoomGrain.InteractWithItemAsync`; the logic
@@ -85,10 +92,10 @@ plugin authors.
   [Wired Furni](../wired-furni.md#counters)); they had been eight classes, four of
   them empty subclasses registered under a classname, plus two classname lists in
   `RoomObjectLogics`. The Glass Door and the Wall Of Flame are `gate` (they were a class of
-  their own that did what a gate does), and the two floor switches one `wf_floor_switch`
-  (`ConsolidateGateAndFloorSwitchLogics`). A new furni of a kind is a line in `StockFurnitureLogics` and a data
-  migration, not a class and not a list of classnames in a config class: the water furni were a
-  `RoomConfig` list, which held four of the fifteen (`MapWaterAreaLogic`). What differs
+  their own that did what a gate does), and the two floor switches one `wf_floor_switch`. A new
+  furni of a kind is a line in `StockFurnitureLogics`, not a class and not a list of classnames
+  in a config class: the water furni were a `RoomConfig` list, which held four of the fifteen.
+  What differs
   between furni of one logic comes from the definition (a timer's times are its custom params),
   not from a constant. Name a logic after the
   client's only when every furni of the client's logic runs it: the gamedata import gives a
@@ -113,9 +120,8 @@ plugin authors.
   a roller moves it, which reaches no `OnMoveAsync`, as water a roller moves keeps its shores
   where they were). The state is `RoomActive`: picked up, it keeps none. The client has the floats
   and the water furni (every furni whose visualization is `furniture_water_area`) as plain
-  multistate, so both are named in `StockFurnitureLogics` (`MapFloatingLogic`,
-  `MapWaterAreaLogic`). The floats were plain furniture, switched to their ripples by hand on dry
-  ground.
+  multistate, so both are named in `StockFurnitureLogics`. The floats were plain furniture,
+  switched to their ripples by hand on dry ground.
 - **A furni a kick rolls is the one `pushable` logic (`FurniturePushableLogic`).** The
   footballs, the two pucks, the beach ball and the footballs under another look were three
   classes, a base class and three classname checks in `GameFurniture`. What differs between
@@ -381,9 +387,9 @@ plugin authors.
   definition ahead of the gates' furnidata category (`gate`), the group gate's client logic
   (`furniture_guild_customized`) and the hoppers' (`furniture_random_teleport`, which names the
   Banzai teleporter's `random_teleport`). The plates share one logic, so `StockFurnitureLogics`
-  names them. The definitions a hotel had are mapped by `MapHopperAndClubGateLogic`,
-  `MapGuildGateAndPressurePlateLogics` and `MapTotemCostumeGateAndVoteCounterLogics`, and Morningstar's `club_gate`, `club_hopper`,
-  `costume_hopper`, `guild_gate` and `pressureplate` by the import (its `pressureplate_group`, down
+  names them. The furni library's fix gives them to the definitions a hotel had, and the import
+  maps Morningstar's `club_gate`, `club_hopper`, `costume_hopper`, `guild_gate` and
+  `pressureplate` (its `pressureplate_group`, down
   only while every tile is taken, has no logic here). Morningstar has no costume gate: one it
   brings is plain furniture, which `StockFurnitureLogics` knows by its classname.
 
@@ -488,9 +494,8 @@ plugin authors.
 - Pet-related furniture is a `[RoomObjectLogic]` like any other: `pet_food`, `pet_drink`,
   `pet_toy`, `pet_nest` (`IPetSupplyLogic`), `pet_breeding_nest`, `pet_package`, `pet_saddle`,
   `pet_revive`, `pet_rebreed`, `pet_fertilizer`, `pet_dye`, `pet_custom_part`, `monsterplant_seed`.
-  The stock Habbo names are mapped to these by the data migration `MapPetFurnitureLogic`
-  (`pet_rebreed` by `AddPetHasBred`), and by `StockFurnitureLogics` for a definition imported
-  after them; map new ones in both rather than editing rows by hand. A product used on a pet is a
+  The stock Habbo names are mapped to these by `StockFurnitureLogics`, which the imports and
+  the furni library's fix read; map new ones there rather than editing rows by hand. A product used on a pet is a
   `UseWithPetInteraction` on the item; what an item applies (package contents, a hair part) is
   a JSON section read with `FurnitureExtraDataSections.Read` from the item's extra data, with
   the definition's extra data as the per-type default.

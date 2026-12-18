@@ -17,10 +17,19 @@ public sealed class Thing
     public string Name { get; set; } = string.Empty;
 }
 
-/// <summary>A context whose last migration drops a table: the destructive case.</summary>
-public sealed class ThingsContext(DbContextOptions<ThingsContext> options) : DbContext(options)
+/// <summary>
+/// A context whose last migration drops a table: the destructive case. It took one back, newer
+/// than the rest, as the emulator took back its logic migrations.
+/// </summary>
+public sealed class ThingsContext(DbContextOptions<ThingsContext> options)
+    : DbContext(options),
+        IRetiredMigrations
 {
+    public const string RETIRED = "20260101000004_MapOldLogic";
+
     public DbSet<Thing> Things => Set<Thing>();
+
+    public IReadOnlySet<string> RetiredMigrations { get; } = new HashSet<string> { RETIRED };
 }
 
 /// <summary>A context whose second migration is not SQL: the failing case.</summary>

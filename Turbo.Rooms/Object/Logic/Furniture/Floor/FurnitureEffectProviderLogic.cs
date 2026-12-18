@@ -14,7 +14,7 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// owns, so it is not added to their effects. How it serves is
 /// <see cref="FurnitureServingLogic"/>'s.
 /// </summary>
-[RoomObjectLogic("effect_provider")]
+[RoomObjectLogic("effect_provider", NeedsCustomParams = true)]
 public class FurnitureEffectProviderLogic(
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx

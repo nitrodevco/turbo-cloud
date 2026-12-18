@@ -14,7 +14,7 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Pets;
 /// wears (<see cref="PetProductParams.ParseSaddle"/>); the pet keeps which saddle it wears, to
 /// give that one back when it is taken off.
 /// </summary>
-[RoomObjectLogic("pet_saddle")]
+[RoomObjectLogic("pet_saddle", NeedsCustomParams = true)]
 public class FurniturePetSaddleLogic(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
     : FurniturePetProductLogic(stuffDataFactory, ctx)
 {

@@ -37,11 +37,17 @@ public enum MigrationOutcome
 /// <param name="Pending">What this build ships that the database has not applied, oldest first.</param>
 /// <param name="Unknown">What the database has applied that this build does not ship.</param>
 /// <param name="DatabaseExists">False when the database itself is not there yet.</param>
+/// <param name="Retired">
+/// What the database's history table says is applied that this build took back
+/// (<see cref="IRetiredMigrations"/>): in none of the others, and taken out of the table when the
+/// migrator may write.
+/// </param>
 public sealed record MigrationState(
     IReadOnlyList<string> Applied,
     IReadOnlyList<string> Pending,
     IReadOnlyList<string> Unknown,
-    bool DatabaseExists
+    bool DatabaseExists,
+    IReadOnlyList<string> Retired
 )
 {
     /// <summary>

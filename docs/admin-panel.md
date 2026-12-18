@@ -1208,8 +1208,8 @@ the price, club level, gift and shown flags sent, and is bought in bulk where it
 - **Posters** (`default_3x3`): every `poster <id>` code, by id, as the `poster` item with the id
   as its extra parameter.
 - **Badge displays** (`badge_display`): floor items with the `badge_display` logic, or, until
-  `MapBadgeDisplayLogic` has run, those named `badge_display...`; named `a0 <name>` when the
-  product data has it.
+  the furni library's logic fix has given it to them, those named `badge_display...`; named
+  `a0 <name>` when the product data has it.
 
 - **Song discs** (`soundmachine`): a disk of every official song (every song, with a warning,
   while none is marked official), by name: the song disk item (category 8, `song_disk` preferred)

@@ -22,7 +22,6 @@ public class FurnitureFreezeTileLogic(IStuffDataFactory stuffDataFactory, IRoomF
     : FurnitureFloorLogic(stuffDataFactory, ctx)
 {
     public const string LOGIC_NAME = "freeze_tile";
-    public const string CLASSNAME = "es_tile";
 
     // What lies on it is the running game's, which does not outlive the room.
     protected override StuffPersistanceType _stuffPersistanceType =>

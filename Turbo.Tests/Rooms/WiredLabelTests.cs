@@ -1,9 +1,4 @@
-using System.Reflection;
 using FluentAssertions;
-using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore.Migrations;
-using Microsoft.EntityFrameworkCore.Migrations.Operations;
-using Turbo.Database.Migrations;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.ExtraData;
 using Turbo.Primitives.Furniture.Interactions;
@@ -381,32 +376,6 @@ public sealed class WiredLabelTests
         packet.Remaining.Should().Be(0);
     }
 
-    [Fact]
-    public void The_migration_gives_wf_label_its_logic_and_leaves_staff_choices()
-    {
-        using var connection = new SqliteConnection("Data Source=:memory:");
-        connection.Open();
-        Exec(
-            connection,
-            "CREATE TABLE furniture_definitions (name TEXT, logic TEXT);"
-                + "INSERT INTO furniture_definitions VALUES ('wf_label', 'default_floor'), ('wf_label_x', 'default_floor');"
-        );
-
-        foreach (var sql in MigrationSql(new MapWiredLabelLogic(), up: true))
-            Exec(connection, sql);
-
-        Logics(connection)
-            .Should()
-            .Equal(("wf_label", "wf_label"), ("wf_label_x", "default_floor"));
-
-        foreach (var sql in MigrationSql(new MapWiredLabelLogic(), up: false))
-            Exec(connection, sql);
-
-        Logics(connection)
-            .Should()
-            .Equal(("wf_label", "default_floor"), ("wf_label_x", "default_floor"));
-    }
-
     private IRoomFloorItem Label(int id) =>
         _room.AddFloorItem(id, id % 8, 2, "wf_label", createLogic: (factory, ctx) =>
             new FurnitureLabelLogic(factory, ctx)
@@ -441,38 +410,4 @@ public sealed class WiredLabelTests
             },
             Ct
         );
-
-    private static IEnumerable<string> MigrationSql(Migration migration, bool up)
-    {
-        var builder = new MigrationBuilder("Microsoft.EntityFrameworkCore.Sqlite");
-        typeof(Migration)
-            .GetMethod(
-                up ? "Up" : "Down",
-                BindingFlags.Instance | BindingFlags.NonPublic,
-                [typeof(MigrationBuilder)]
-            )!
-            .Invoke(migration, [builder]);
-
-        return builder.Operations.OfType<SqlOperation>().Select(x => x.Sql.Replace('`', '"'));
-    }
-
-    private static void Exec(SqliteConnection connection, string sql)
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText = sql;
-        command.ExecuteNonQuery();
-    }
-
-    private static List<(string Name, string Logic)> Logics(SqliteConnection connection)
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT name, logic FROM furniture_definitions ORDER BY name;";
-        using var reader = command.ExecuteReader();
-        var rows = new List<(string, string)>();
-
-        while (reader.Read())
-            rows.Add((reader.GetString(0), reader.GetString(1)));
-
-        return rows;
-    }
 }

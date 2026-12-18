@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Figures;
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Interactions;
 using Turbo.Primitives.Furniture.Providers;
@@ -27,14 +28,14 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// (its stuff data's) are kept with each of those sets, for the collectibles the info stand lists
 /// (<c>docs/client-features.md</c>, <c>avatar_collectibles</c>).
 /// </summary>
-[RoomObjectLogic(LOGIC_NAME)]
+[RoomObjectLogic(LOGIC_NAME, NeedsCustomParams = true)]
 public class FurniturePurchasableClothingLogic(
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx,
     IPlayerClothingService clothing
 ) : FurnitureFloorLogic(stuffDataFactory, ctx)
 {
-    public const string LOGIC_NAME = "purchasable_clothing";
+    public const string LOGIC_NAME = PurchasableClothing.LOGIC_NAME;
 
     private readonly IPlayerClothingService _clothing = clothing;
 

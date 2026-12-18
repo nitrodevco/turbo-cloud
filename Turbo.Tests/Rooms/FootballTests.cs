@@ -1,10 +1,7 @@
 using FluentAssertions;
-using Microsoft.Data.Sqlite;
 using Turbo.Database.Furniture;
-using Turbo.Database.Migrations;
 using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Action;
-using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
@@ -436,8 +433,8 @@ public sealed class FootballTests
         (Ball.X, Ball.Y).Should().Be((endsAtX, 3));
     }
 
-    // Every furniture_pushable of Habbo's is the one logic, by its definition's logic column:
-    // named for one still on the default, and for one the import makes.
+    // Every furniture_pushable of Habbo's is the one logic, by its definition's logic column: the
+    // one the import gives it, which the client knows only as multistate.
     [Theory]
     [InlineData("fball_ball")]
     [InlineData("fball_ball6")]
@@ -449,15 +446,11 @@ public sealed class FootballTests
     [InlineData("xmas_c18_snowfootball")]
     [InlineData("wisp_c23_lilwisp")]
     [InlineData("disco_c26_glitterball")]
-    public void A_pushable_of_plain_furniture_runs_the_one_logic(string className)
-    {
-        var definition = _room.AddFloorItem(40, 5, 5, className: className).Definition;
-
-        RoomObjectLogics
-            .Resolve(DefaultFurnitureLogic.FLOOR, definition, REGISTERED.Contains)
+    public void A_new_pushable_gets_the_one_logic(string className) =>
+        NewDefinitions
+            .LogicOf(className, "furniture_multistate", "other", REGISTERED)
             .Should()
             .Be(FurniturePushableLogic.LOGIC_NAME);
-    }
 
     [Theory]
     [InlineData("fball_ball7")]
@@ -467,93 +460,17 @@ public sealed class FootballTests
     public void A_furni_named_like_a_pushable_is_none(string className) =>
         StockFurnitureLogics.LogicOf(className).Should().BeNull();
 
-    // Up: a definition on the default logic or an old one becomes a pushable, a hotel's own ball
-    // too; one staff put on something else is left. A stock one with no custom params gets
-    // Sulake's, and the Banzai puck the extra data that tells it from a football.
-    [Fact]
-    public void The_migration_gives_each_pushable_the_one_logic_its_params_and_the_puck_its_play()
-    {
-        using var connection = new SqliteConnection("Data Source=:memory:");
-        connection.Open();
-        DataMigrations.Exec(
-            connection,
-            "CREATE TABLE furniture_definitions (name TEXT, logic TEXT, custom_params TEXT, extra_data TEXT);"
-                + "INSERT INTO furniture_definitions VALUES "
-                + "('fball_ball', 'default_floor', NULL, NULL), "
-                + "('fball_ball2', 'football', '7,1', NULL), "
-                + "('fball_ball3', 'dice', NULL, NULL), "
-                + "('es_puck', 'hockey_puck', '', NULL), "
-                + "('bb_puck', 'default_floor', NULL, NULL), "
-                + "('my_puck', 'battlebanzai_puck', NULL, ''), "
-                + "('my_ball', 'football', NULL, NULL), "
-                + "('bw_bball', 'default_floor', NULL, NULL), "
-                + "('yarn*2', 'default_floor', NULL, NULL), "
-                + "('yarnX', 'default_floor', NULL, NULL), "
-                + "('fballXball', 'default_floor', NULL, NULL);"
-        );
-
-        DataMigrations.Run(connection, new ConsolidatePushableLogics(), up: true);
-
-        const string puck = StockFurnitureLogics.BANZAI_PUCK;
-
-        PushableRows(connection)
-            .Should()
-            .Equal(
-                $"bb_puck=pushable|6,1,0.5,0.0,0.8|{puck}",
-                "bw_bball=pushable|4,1,0.5,0.1|",
-                "es_puck=pushable|9,0,0.2,0.8|",
-                "fballXball=default_floor||",
-                "fball_ball=pushable|6,1,0.5,0.5|",
-                "fball_ball2=pushable|7,1|",
-                "fball_ball3=dice||",
-                "my_ball=pushable||",
-                $"my_puck=pushable||{puck}",
-                "yarn*2=pushable|6,1,0.5,0.5|",
-                "yarnX=default_floor||"
-            );
-
-        DataMigrations.Run(connection, new ConsolidatePushableLogics(), up: true);
-
-        PushableRows(connection).Should().Contain("fball_ball2=pushable|7,1|", "run again");
-
-        DataMigrations.Run(connection, new ConsolidatePushableLogics(), up: false);
-
-        PushableRows(connection)
-            .Select(x => x.Split('|')[0])
-            .Should()
-            .Equal(
-                "bb_puck=battlebanzai_puck",
-                "bw_bball=default_floor",
-                "es_puck=hockey_puck",
-                "fballXball=default_floor",
-                "fball_ball=football",
-                "fball_ball2=football",
-                "fball_ball3=dice",
-                "my_ball=football",
-                "my_puck=football",
-                "yarn*2=default_floor",
-                "yarnX=default_floor"
-            );
-    }
-
-    private static List<string> PushableRows(SqliteConnection connection) =>
-        DataMigrations.Column(
-            connection,
-            "SELECT name || '=' || logic || '|' || COALESCE(custom_params, '') || '|' "
-                + "|| COALESCE(extra_data, '') FROM furniture_definitions ORDER BY name;"
-        );
-
     [Theory]
-    [InlineData("es_puck", null)]
-    [InlineData("bb_puck", null)]
-    [InlineData("fball_ball", null)]
+    [InlineData("es_puck", FurniturePushableLogic.LOGIC_NAME)]
+    [InlineData("bb_puck", FurniturePushableLogic.LOGIC_NAME)]
+    [InlineData("fball_ball", FurniturePushableLogic.LOGIC_NAME)]
     [InlineData("es_geysir", FurnitureBattleBanzaiPyramidLogic.LOGIC_NAME)]
     [InlineData("fball_goal_g", FurnitureFootballGoalLogic.LOGIC_NAME)]
     [InlineData("fball_score_y", FurnitureFootballScoreLogic.LOGIC_NAME)]
     [InlineData("fball_bench", null)]
-    [InlineData("fball_gate", null)]
+    [InlineData("fball_gate", FurnitureClothingChangeLogic.LOGIC_NAME)]
     public void Football_furni_have_the_logic_of_their_class(string className, string? logic) =>
-        GameFurniture.LogicOf(className).Should().Be(logic);
+        StockFurnitureLogics.LogicOf(className).Should().Be(logic);
 
     private void AddBall(
         int x,

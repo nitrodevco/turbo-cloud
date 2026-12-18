@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore;
 using Turbo.Database.Entities.Achievements;
 using Turbo.Database.Entities.Admin;
@@ -32,12 +33,16 @@ using Turbo.Database.Entities.Sound;
 using Turbo.Database.Entities.Tracking;
 using Turbo.Database.Entities.WiredLink;
 using Turbo.Database.Entities.WiredTrading;
+using Turbo.Database.Migrations;
 
 namespace Turbo.Database.Context;
 
 public class TurboDbContext(DbContextOptions<TurboDbContext> options)
-    : DbContextBase<TurboDbContext>(options)
+    : DbContextBase<TurboDbContext>(options),
+        IRetiredMigrations
 {
+    IReadOnlySet<string> IRetiredMigrations.RetiredMigrations => CoreRetiredMigrations.Ids;
+
     public DbSet<AchievementDefinitionEntity> AchievementDefinitions { get; init; }
     public DbSet<AchievementFactEntity> AchievementFacts { get; init; }
     public DbSet<AchievementProgressEntity> AchievementProgress { get; init; }

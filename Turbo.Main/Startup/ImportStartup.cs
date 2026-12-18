@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -14,6 +15,7 @@ using Turbo.Import;
 using Turbo.Import.Morningstar;
 using Turbo.Inventory.Configuration;
 using Turbo.Players.Configuration;
+using Turbo.Primitives.Furniture.Enums;
 using Turbo.Rooms;
 using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Object.Logic;
@@ -39,9 +41,8 @@ internal static class ImportStartup
     /// <summary>
     /// What an import is told about this server: the command's choices, and from the host's
     /// configuration how pets level, the limits what it copies is held to, and which furni logic
-    /// exists and which one a definition runs, as the room decides it
-    /// (<see cref="RoomObjectLogics"/>). Plugins are not loaded for an import, so only core's
-    /// logic counts.
+    /// exists for each kind of furni (<see cref="RoomObjectLogics"/>). Plugins are not loaded for
+    /// an import, so only core's logic counts.
     /// </summary>
     internal static MorningstarImportOptions Options(
         ImportCommandOptions command,
@@ -91,13 +92,18 @@ internal static class ImportStartup
                 GiftBoxTypes = gifts.BoxTypes.ToHashSet(),
                 GiftRibbonTypes = gifts.RibbonTypes.ToHashSet(),
             },
-            LogicKeys = logics.Keys.ToHashSet(StringComparer.Ordinal),
-            LogicOf = definition =>
-                RoomObjectLogics.Resolve(definition.LogicName, definition, logic =>
-                    logics.TryGetValue(logic, out var context)
-                    && RoomObjectLogics.CanRun(definition.ProductType, context)
-                ),
+            LogicKeys = new Dictionary<ProductType, IReadOnlySet<string>>
+            {
+                [ProductType.Floor] = KeysFor(ProductType.Floor),
+                [ProductType.Wall] = KeysFor(ProductType.Wall),
+            },
         };
+
+        IReadOnlySet<string> KeysFor(ProductType type) =>
+            logics
+                .Where(x => RoomObjectLogics.CanRun(type, x.Value))
+                .Select(x => x.Key)
+                .ToHashSet(StringComparer.Ordinal);
     }
 
     private static T Config<T>(IServiceProvider services)

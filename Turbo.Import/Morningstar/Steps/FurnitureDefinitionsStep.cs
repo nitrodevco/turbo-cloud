@@ -7,10 +7,10 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Turbo.Database.Entities.Furniture;
-using Turbo.Database.Extensions;
 using Turbo.Database.Furniture;
 using Turbo.Import.Morningstar.Formats;
 using Turbo.Import.Source;
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.ExtraData;
 using Turbo.Primitives.Rooms.Enums;
@@ -49,7 +49,7 @@ internal sealed class FurnitureDefinitionsStep : IImportStep
             .ConfigureAwait(false);
 
         // The oldest definition of a classname wins, as in Turbo's own import. Logic here is the
-        // one the definition runs (MorningstarImportOptions.LogicOf).
+        // definition's logic column, which its room runs.
         var byName =
             new Dictionary<
                 (ProductType, string),
@@ -63,7 +63,7 @@ internal sealed class FurnitureDefinitionsStep : IImportStep
         {
             byName.TryAdd(
                 (def.ProductType, def.Name.ToLowerInvariant()),
-                (def.Id, def.Name, LogicOf(ctx, def), def.FurniCategory)
+                (def.Id, def.Name, def.Logic, def.FurniCategory)
             );
             names.Add(def.Name);
             sprites.Add((def.SpriteId, def.ProductType, def.FurniCategory));
@@ -129,18 +129,17 @@ internal sealed class FurnitureDefinitionsStep : IImportStep
             names.Add(entity.Name);
 
             var id = await ctx.AddSetupAsync(entity, TABLE, ct).ConfigureAwait(false);
-            var logic = LogicOf(ctx, entity);
 
             byName[(item.Type, item.Name.ToLowerInvariant())] = (
                 id,
                 entity.Name,
-                logic,
+                entity.Logic,
                 entity.FurniCategory
             );
             ctx.Definitions[item.Id] = new DefinitionRef(
                 id,
                 entity.Name,
-                logic,
+                entity.Logic,
                 item.Type,
                 entity.FurniCategory,
                 item.Interaction
@@ -148,9 +147,38 @@ internal sealed class FurnitureDefinitionsStep : IImportStep
         }
     }
 
-    /// <summary>The logic the target's rooms run for a definition (its stack height does not matter here).</summary>
-    private static string LogicOf(ImportContext ctx, FurnitureDefinitionEntity definition) =>
-        ctx.Options.LogicOf(definition.ToSnapshot(minimumStackHeight: 0));
+    /// <summary>
+    /// The logic a definition the import makes gets: the one its interaction stands for, else the
+    /// one the target registers under its classname (a colour variant's, its base item's), else
+    /// the one the target knows it by (<see cref="StockFurnitureLogics"/>: by its classname, its
+    /// custom params or its special type), else plain furniture.
+    /// </summary>
+    private static string LogicOf(
+        ImportContext ctx,
+        BaseItem item,
+        FurnitureCategory category,
+        int totalStates,
+        string customParams
+    )
+    {
+        var registered = ctx.Options.LogicKeys[item.Type];
+        var logic = InteractionLogic.For(item.Interaction, item.Type, registered);
+
+        if (!DefaultFurnitureLogic.IsDefault(logic))
+            return logic;
+
+        var baseName = FurnitureBehaviours.BaseName(item.Name);
+
+        if (registered.Contains(baseName))
+            return baseName;
+
+        return
+            StockFurnitureLogics.LogicOf(item.Name, category, totalStates, customParams)
+                is { } stock
+            && registered.Contains(stock)
+            ? stock
+            : logic;
+    }
 
     private static FurnitureDefinitionEntity Create(
         ImportContext ctx,
@@ -159,12 +187,13 @@ internal sealed class FurnitureDefinitionsStep : IImportStep
         IReadOnlyDictionary<int, JsonObject> crackables
     )
     {
-        var logic = InteractionLogic.For(item.Interaction, item.Type, ctx.Options.LogicKeys);
         var category = InteractionLogic.Category(item.Interaction, item.Name, item.Type);
         var row = item.Row;
         var sections = new JsonObject();
+        var totalStates = Math.Max(0, row.Int("interaction_modes_count", 1));
 
         var customParams = row.Text("customparams").Trim();
+        var logic = LogicOf(ctx, item, category, totalStates, customParams);
 
         if (logic.StartsWith("effect_", StringComparison.Ordinal))
         {
@@ -227,7 +256,7 @@ internal sealed class FurnitureDefinitionsStep : IImportStep
             ProductType = item.Type,
             FurniCategory = category,
             Logic = logic,
-            TotalStates = Math.Max(0, row.Int("interaction_modes_count", 1)),
+            TotalStates = totalStates,
             Width = Math.Max(1, row.Int("width", 1)),
             Length = Math.Max(1, row.Int("length", 1)),
             StackHeight = Math.Max(0, row.Double("stack_height")),

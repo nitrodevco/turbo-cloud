@@ -20,7 +20,7 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// 2026-10-24, WIN63-202610201032: covered 0/5, top 2/2, again after the top one was picked up
 /// 2/2; with a user on it 5/5; action.0.B4, action.0.B3).
 /// </summary>
-[RoomObjectLogic(MultiHeightFurniture.LOGIC_NAME)]
+[RoomObjectLogic(MultiHeightFurniture.LOGIC_NAME, NeedsCustomParams = true)]
 public class FurnitureMultiHeightLogic(
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx

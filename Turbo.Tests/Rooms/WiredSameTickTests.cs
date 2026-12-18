@@ -18,6 +18,7 @@ using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Grains;
 using Turbo.Rooms.Grains.Systems;
+using Turbo.Rooms.Object.Logic.Furniture.Floor;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
@@ -447,10 +448,14 @@ public sealed class WiredSameTickTests
             SWITCH,
             x,
             y,
-            "wf_floor_switch1",
+            FurnitureFloorSwitchLogic.LOGIC_NAME,
             canWalk: false,
             createLogic: (_, ctx) =>
-                _room.Harness.LogicProvider.CreateLogicInstance("wf_floor_switch1", ctx),
-            totalStates: 2
+                _room.Harness.LogicProvider.CreateLogicInstance(
+                    FurnitureFloorSwitchLogic.LOGIC_NAME,
+                    ctx
+                ),
+            totalStates: 2,
+            className: "wf_floor_switch1"
         );
 }

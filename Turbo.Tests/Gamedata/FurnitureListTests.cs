@@ -16,12 +16,15 @@ using Turbo.Gamedata.Habbo;
 using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Catalog.Providers;
 using Turbo.Primitives.Catalog.Tags;
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Providers;
+using Turbo.Primitives.Sound;
 using Turbo.Tests.Catalog;
 using Turbo.Tests.Support;
 using Xunit;
@@ -400,6 +403,118 @@ public sealed class FurnitureListTests : IDisposable
 
         (await _furniture.SetLogicAsync(null, null, STAFF, Ct))!.ChangeCount.Should().Be(4);
         (await LogicsAsync())["fridge*2"].Should().Be("vending_machine");
+    }
+
+    // A hotel's definitions left on the default logic where the furni library knows better: by
+    // its classname (ahead of the client category's gate), by a block's step down, by the
+    // clothing and song disc categories. Rooms run the logic column as it is, so the fix is what
+    // makes them work; it gives each what its logic reads, and the history says what it changed.
+    [Fact]
+    public async Task a_definition_the_furni_library_knows_by_its_classname_or_category_is_flagged_and_fixed()
+    {
+        _fakes.RegisterLogics([
+            "gate",
+            "one_way_door",
+            "effect_provider",
+            "crackable",
+            MultiHeightFurniture.LOGIC_NAME,
+            PurchasableClothing.LOGIC_NAME,
+            SongDisks.LOGIC,
+        ]);
+        _db.Insert(Categorised(Own(1, "onewaydoor_c22_rosegold", "default_floor"), "gate"));
+        _db.Insert(Own(2, "cpunk15_gunvender", "default_floor"));
+        _db.Insert(Own(3, "bc_gift_14days", "default_floor"));
+        var block = Own(4, "my_block", "default_floor");
+        block.TotalStates = 5;
+        block.CustomParams = "-0.25";
+        _db.Insert(block);
+        var clothing = Own(5, "clothing_wavy", "default_floor");
+        clothing.FurniCategory = FurnitureCategory.FigurePurchasableSet;
+        _db.Insert(clothing);
+        var song = Own(6, "song_disk", "default_floor");
+        song.FurniCategory = FurnitureCategory.TraxSong;
+        _db.Insert(song);
+        _db.Insert(Own(7, "my_chair", "default_floor"));
+
+        var listed = (await _furniture.ListAsync(null, null, null, 0, Ct)).Items.ToDictionary(x =>
+            x.ClassName
+        );
+
+        listed
+            .Where(x => x.Value.Tags.Contains(FurnitureTag.LogicMismatch))
+            .Select(x => (x.Key, x.Value.MatchingLogic))
+            .Should()
+            .BeEquivalentTo([
+                ("onewaydoor_c22_rosegold", "one_way_door"),
+                ("cpunk15_gunvender", "effect_provider"),
+                ("bc_gift_14days", "crackable"),
+                ("my_block", MultiHeightFurniture.LOGIC_NAME),
+                ("clothing_wavy", PurchasableClothing.LOGIC_NAME),
+                ("song_disk", SongDisks.LOGIC),
+            ]);
+        listed["my_chair"].MatchingLogic.Should().BeNull();
+
+        (await _furniture.SetLogicAsync(null, null, STAFF, Ct))!.ChangeCount.Should().Be(6);
+
+        await using var db = await _db.CreateDbContextAsync(Ct);
+        var gift = await db.FurnitureDefinitions.SingleAsync(x => x.Id == 3, Ct);
+        var provider = await db.FurnitureDefinitions.SingleAsync(x => x.Id == 2, Ct);
+        var history = await db.GamedataChanges.SingleAsync(
+            x => x.RecordId == 3 && x.RecordType == GamedataRecordType.FurnitureDefinition,
+            Ct
+        );
+
+        gift.Logic.Should().Be("crackable");
+        gift.TotalStates.Should().Be(3);
+        gift.UsagePolicy.Should().Be(FurnitureUsageType.Controller);
+        JsonNode.Parse(gift.ExtraData!)!["crackable"]!["rewardSet"]!
+            .GetValue<string>()
+            .Should()
+            .Be("bcgift_1");
+        provider.UsagePolicy.Should().Be(FurnitureUsageType.Everybody);
+        // The gift was not walked on, before or after: only what changed is in the history.
+        JsonNode
+            .Parse(history.After!)!
+            .AsObject()
+            .Select(x => x.Key)
+            .Should()
+            .BeEquivalentTo(["logic", "states", "usagepolicy", "extradata"]);
+        (await LogicsAsync())["my_chair"].Should().Be("default_floor");
+    }
+
+    // A logic that reads its custom params does nothing without them. The list says so, and the
+    // tag goes once staff fill them in; nothing refuses a save.
+    [Fact]
+    public async Task a_definition_whose_logic_needs_custom_params_and_has_none_is_tagged()
+    {
+        _fakes.RegisterLogics(["effect_tile", "gate"]);
+        _fakes.RegisterNeedsCustomParams(["effect_tile"]);
+        _db.Insert(Own(1, "tile_empty", "effect_tile"));
+        var filled = Own(2, "tile_filled", "effect_tile");
+        filled.CustomParams = "30";
+        _db.Insert(filled);
+        var blank = Own(3, "tile_blank", "effect_tile");
+        blank.CustomParams = " ";
+        _db.Insert(blank);
+        _db.Insert(Own(4, "door", "gate"));
+
+        var page = await _furniture.ListAsync(null, null, FurnitureTag.CustomParamsMissing, 0, Ct);
+
+        page.Items.Select(x => x.ClassName).Should().Equal("tile_blank", "tile_empty");
+        page.TagCounts[FurnitureTag.CustomParamsMissing].Should().Be(2);
+
+        var saved = await _furniture.UpdateDefinitionAsync(
+            1,
+            new JsonObject { ["customparams"] = "30" },
+            STAFF,
+            Ct
+        );
+
+        saved!.Tags.Should().NotContain(FurnitureTag.CustomParamsMissing);
+        (await _furniture.ListAsync(null, null, FurnitureTag.CustomParamsMissing, 0, Ct))
+            .Items.Select(x => x.ClassName)
+            .Should()
+            .Equal("tile_blank");
     }
 
     [Theory]

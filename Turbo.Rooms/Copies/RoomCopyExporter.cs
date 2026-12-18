@@ -19,11 +19,7 @@ namespace Turbo.Rooms.Copies;
 /// Club lent, its bots and pets. Furni go in the order of their ids, which a room made from the copy
 /// gives them again: where wired asks which box or furni is first, the new room answers as this one.
 /// </summary>
-internal sealed class RoomCopyExporter(
-    IFurnitureDefinitionProvider definitions,
-    RoomCopyLogics logics,
-    ILogger logger
-)
+internal sealed class RoomCopyExporter(IFurnitureDefinitionProvider definitions, ILogger logger)
 {
     /// <summary>The room with the plan and the owner a copy names; null when there is none.</summary>
     public static Task<RoomEntity?> FindAsync(
@@ -136,7 +132,7 @@ internal sealed class RoomCopyExporter(
             if (extraData.TryGetSection(YoutubeDisplayData.SECTION, out _))
                 notes.Add("Video displays come without the playlist they were set to");
 
-            furni.Add(new(id, row, definition, logics.Of(definition), extraData));
+            furni.Add(new(id, row, definition, extraData));
         }
     }
 }

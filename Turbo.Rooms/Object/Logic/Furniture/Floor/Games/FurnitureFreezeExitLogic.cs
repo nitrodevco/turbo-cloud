@@ -20,7 +20,6 @@ public class FurnitureFreezeExitLogic(IStuffDataFactory stuffDataFactory, IRoomF
         IRoomGameFurni
 {
     public const string LOGIC_NAME = "freeze_exit";
-    public const string CLASSNAME = "es_exit";
 
     private const int IDLE_STATE = 0;
     private const int GAME_STATE = 1;

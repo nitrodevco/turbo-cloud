@@ -32,28 +32,36 @@ The page's **Furniture** tab lists every floor and wall definition with its tags
 (that release changes fields the hotel left alone), `edited` (it holds values of the hotel's own),
 `no-bundle`, `bundle-failed`, `bundle-outdated` (Habbo names a newer revision of its asset), and
 `not-sold` (no visible offer on a reachable page sells it, alone or in a pack, in either catalog),
-and `logic-mismatch` (below). The list is filtered by words, kind and tag, with each tag counted,
+`logic-mismatch` (below), and `custom-params-missing` (its logic reads the definition's custom
+params, a step, an effect or a set of clothes, and it has none: the logic does nothing; nothing
+refuses the save). The list is filtered by words, kind and tag, with each tag counted,
 and shows each definition's server logic; the tags are worked out once and kept until a
 definition, a bundle, an asset file, Habbo's release, a published catalog or the registered logics
 change.
 
 Each definition has a **matching logic**: the one a new definition of it would get, the logic the
-server registers under its classname (colour variants: their base item's), else the server logic
-its asset file's client logic names (`furniture_guild_customized` -> `guild_customized`, from the
+server registers under its classname (colour variants: their base item's), else the one the
+furni library knows it by (`StockFurnitureLogics`: its classname, a building block's step down,
+the clothing and song disc categories), else the server logic its asset file's client logic names (`furniture_guild_customized` -> `guild_customized`, from the
 newest read file in `habbo_furniture_assets`; `furniture_credit`, `furniture_roomdimmer`,
 `furniture_habbowheel` and `furniture_randomstate` name `exchange`, `dimmer`, `habbo_wheel` and
-`random_state`), else the logic its furnidata category stands for: a floor item in the client
+`random_state`; `furniture_change_state_when_step_on`, the tents and vans the walking player's
+own client opens, names plain furniture), else the logic its furnidata category stands for: a floor item in the client
 category `vending_machine`, `gate`, `teleport` or `roller` is one, which its file never says
-(to the client a fridge, a gate and a teleport are all `furniture_multistate`). An import gives a
-new definition that logic. A definition running the default logic, or a logic the server has not
+(to the client a fridge, a gate and a teleport are all `furniture_multistate`). The library's
+names come before the client's: the client has the rose gold one-way door as a gate, and the
+floats and the water as plain multistate. An import gives a new definition that logic. A definition running the default logic, or a logic the server has not
 registered, where it has a matching one is tagged `logic-mismatch`: definitions made before
 matching by classname existed (a group forum terminal sold as plain furniture opens no forum),
 or whose logic a plugin later registered. A registered logic staff chose over the matching
 one is left alone. The panel's Overview counts them, and `POST /api/admin/gamedata/furniture/logic`
 fixes them: `{}` gives every tagged definition its matching logic, `{ "ids": [...] }` those
 definitions theirs, and `{ "ids": [...], "logic": "..." }` those definitions one registered logic
-(the panel's picked rows). Each call is one change set in the history, rolled back as a whole;
-rooms load the new logic as they load again.
+(the panel's picked rows). A definition also gets what its new logic reads from Sulake's data (a
+crackable's states, usage and contents; a vending machine's hand items; an effect provider's
+usage), and each field it changed is in the history. Each call is one change set, rolled back as
+a whole; rooms load the new logic as they load again. A room runs the `logic` column as it is,
+so run the fix once after an upgrade that taught the library new furni.
 
 **Hand items** in the Library are discovered from the avatar template's locally stored carry
 actions and the hotel's figure bundles. Names come from imported `handitemN` texts; an unnamed
@@ -140,31 +148,28 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   - An item the hotel has no definition of is added under Habbo's sprite id. If one of the
     hotel's own definitions holds that id, it gets the next free one.
     A new floor definition assigned `vending_machine` also receives the known hand-item list,
-    dispensing animation setting and usage policy from the frozen vending defaults used by
-    `MapFurnitureBehaviours`. Colour variants use their base classname. Unknown machines keep
+    dispensing animation setting and usage policy from the vending defaults
+    (`FurnitureVendingDefaults`). Colour variants use their base classname. Unknown machines keep
     their empty defaults; existing definitions retain their saved configuration on later imports.
     The per-furniture server configuration supplies the IDs: for example,
     [fridge.xml](https://github.com/80O/FurniData/blob/77aa627c7e05e2699442d06d1772386270f63fc1/Data/fridge.xml)
     lists drinks `3,4,5,6`, and
     [rare_icecream.xml](https://github.com/80O/FurniData/blob/77aa627c7e05e2699442d06d1772386270f63fc1/Data/rare_icecream.xml)
-    lists `4`. Newer entries retain the migration's mappings from original NFT counterparts,
-    external texts and Habbox documentation; those entries do not all have direct XML evidence.
+    lists `4`. Newer entries are mapped from original NFT counterparts, external texts and Habbox
+    documentation; those entries do not all have direct XML evidence.
   - Definitions Habbo dropped are left alone.
 
   The first import of a hotel that already had definitions has nothing to compare with. The
   client-only columns take Habbo's values; the server's columns keep the hotel's, and are
   reported. From then on Habbo's updates reach them too.
-- **What a class does.** A definition the import makes gets the behaviour Sulake's furni data
-  gives its class (`FurnitureBehaviours`, in Turbo.Database): a vending machine's hand items and
-  usage, a crackable's state count, usage and contents, the effect furni's logics, the Banzai
-  teleporter and the Black Hole. A colour variant takes its base item's. The
-  `MapFurnitureBehaviours` migration gave the same to the definitions a hotel had before it; a
-  hotel that imports after it ran gets it from the import, and a logic staff chose is left alone.
-  So does a stock furni whose logic has another name (`StockFurnitureLogics`, in Turbo.Database):
-  the pet products (with the rare seed's and the rebreed products' rarities), the wired chests
-  and contracts, the badge displays and the Ancient boxes, by the names their migrations
-  matched. A room gives the same logic to such a definition it finds still on `default_floor`,
-  so one a hotel imported before this has it too.
+- **What a class does.** A definition the import makes gets the logic its class stands for
+  (`StockFurnitureLogics`, in Turbo.Database), ahead of its client logic and client category:
+  the effect furni, the Banzai teleporter and the Black Hole, the pet products (with the rare
+  seed's and the rebreed products' rarities), the wired chests and contracts, the badge
+  displays, the Ancient boxes, a building block whose custom params step down, the clothing and
+  song disc categories. It gets what that logic reads from Sulake's furni data too
+  (`FurnitureBehaviours`): a vending machine's hand items and usage, a crackable's state count,
+  usage and contents. A colour variant takes its base item's.
 - **Furniture files.** Taking an update in runs in the background. It first reads the asset file
   of each furniture it needs (`FurnitureFileUrl`, `hof_furni/<revision>/<name>.swf`), once per
   asset and revision; a furniture's colours share one file. What a file says is kept in

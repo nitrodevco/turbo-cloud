@@ -18,7 +18,7 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
 /// no tagger without one (<see cref="RoomTagSystem"/>), and it lights for <see cref="FLASH_MS"/>
 /// when its place is handed on, as in Arcturus Morningstar (<c>TagGame.tagged</c>).
 /// </summary>
-[RoomObjectLogic(LOGIC_NAME)]
+[RoomObjectLogic(LOGIC_NAME, NeedsCustomParams = true)]
 public class FurnitureTagPoleLogic(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
     : FurnitureFloorLogic(stuffDataFactory, ctx)
 {

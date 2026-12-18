@@ -39,10 +39,12 @@ public sealed class PressurePlateTests
     [InlineData("wf_ringplate")]
     [InlineData("wf_arrowplate")]
     [InlineData("wf_arrowplate_8dir")]
-    public void Each_plate_on_the_default_logic_gets_it_by_its_name(string name)
+    public void Each_plate_gets_it_by_its_name_and_nobody_uses_it(string name)
     {
-        var item = _room.AddFloorItem(40, 1, 1, className: name);
+        var logic = NewDefinitions.LogicOf(name);
+        var item = _room.AddFloorItem(40, 1, 1, logic, className: name);
 
+        logic.Should().Be(FurniturePressurePlateLogic.LOGIC_NAME);
         _room
             .Harness.LogicProvider.CreateLogicInstance(
                 item.Definition.LogicName,

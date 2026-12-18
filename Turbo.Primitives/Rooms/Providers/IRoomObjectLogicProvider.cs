@@ -14,12 +14,15 @@ public interface IRoomObjectLogicProvider
     /// context the logic is made with, and so the kind of object it is for: floor furni's
     /// (<see cref="IRoomFloorItemContext"/>), wall furni's, a player's. A furni of the other kind
     /// whose definition names the type runs plain furniture's logic instead.
+    /// <paramref name="needsCustomParams"/> says a furni of it does nothing without its
+    /// definition's custom params (<see cref="RoomObjectLogicAttribute.NeedsCustomParams"/>).
     /// </summary>
     public IDisposable RegisterLogic(
         string logicType,
         IServiceProvider sp,
         Type contextType,
-        Func<IServiceProvider, IRoomObjectContext, IRoomObjectLogic> factory
+        Func<IServiceProvider, IRoomObjectContext, IRoomObjectLogic> factory,
+        bool needsCustomParams = false
     );
     public IRoomObjectLogic CreateLogicInstance(string logicType, IRoomObjectContext ctx);
 
@@ -31,6 +34,9 @@ public interface IRoomObjectLogicProvider
     /// floor furni's logic, nor the reverse.
     /// </summary>
     public IReadOnlyList<string> LogicTypesFor(ProductType type);
+
+    /// <summary>Whether a furni of this registered logic does nothing without custom params.</summary>
+    public bool NeedsCustomParams(string logicType);
 
     /// <summary>
     /// Moves on whenever a logic type is registered or taken away (a plugin loading, reloading or

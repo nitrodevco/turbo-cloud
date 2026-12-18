@@ -136,7 +136,7 @@ A furni here does what Habbo's does and nothing more
   client refuses it.
 - The Hourglass Counter ran as a Small Wired Counter: its state was the seconds counted, so the
   sand ran for the first second and stood still, and a click while it ran held it. It has its
-  own logic now (`hourglass_counter`, the `MapHourglassCounterLogic` migration).
+  own logic now (`hourglass_counter`).
 
 Not known, because the client never sends it or the answer is the server's alone:
 

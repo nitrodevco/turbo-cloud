@@ -28,8 +28,8 @@ public sealed class WiredGameTileMoveTests
     [Fact]
     public async Task A_Freeze_tile_is_not_moved_onto_another_furni()
     {
-        _room.AddBox<FurnitureFreezeTileLogic>(MOVER, 1, 1, FurnitureFreezeTileLogic.CLASSNAME);
-        _room.AddBox<FurnitureFreezeTileLogic>(TARGET, 5, 7, FurnitureFreezeTileLogic.CLASSNAME);
+        _room.AddBox<FurnitureFreezeTileLogic>(MOVER, 1, 1, "es_tile");
+        _room.AddBox<FurnitureFreezeTileLogic>(TARGET, 5, 7, "es_tile");
 
         await SendMoverOntoTargetAsync();
 
@@ -39,12 +39,7 @@ public sealed class WiredGameTileMoveTests
     [Fact]
     public async Task A_Battle_Banzai_tile_is_not_moved_onto_another_furni()
     {
-        _room.AddBox<FurnitureBattleBanzaiTileLogic>(
-            MOVER,
-            1,
-            1,
-            FurnitureBattleBanzaiTileLogic.CLASSNAME
-        );
+        _room.AddBox<FurnitureBattleBanzaiTileLogic>(MOVER, 1, 1, "bb_patch1");
         _room.AddFloorItem(TARGET, 5, 7);
 
         await SendMoverOntoTargetAsync();
@@ -56,7 +51,7 @@ public sealed class WiredGameTileMoveTests
     public async Task Another_furni_is_moved_onto_a_game_tile()
     {
         _room.AddFloorItem(MOVER, 1, 1, canWalk: false, canStack: false);
-        _room.AddBox<FurnitureFreezeTileLogic>(TARGET, 5, 7, FurnitureFreezeTileLogic.CLASSNAME);
+        _room.AddBox<FurnitureFreezeTileLogic>(TARGET, 5, 7, "es_tile");
 
         await SendMoverOntoTargetAsync();
 

@@ -1,9 +1,4 @@
-using System.Reflection;
 using FluentAssertions;
-using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore.Migrations;
-using Microsoft.EntityFrameworkCore.Migrations.Operations;
-using Turbo.Database.Migrations;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Interactions;
@@ -200,46 +195,6 @@ public sealed class OneWayDoorTests
         packet.Remaining.Should().Be(0);
     }
 
-    [Fact]
-    public void The_migration_gives_the_one_way_gates_their_logic_and_leaves_staff_choices()
-    {
-        using var connection = new SqliteConnection("Data Source=:memory:");
-        connection.Open();
-        Exec(
-            connection,
-            "CREATE TABLE furniture_definitions (name TEXT, logic TEXT);"
-                + "INSERT INTO furniture_definitions VALUES ('one_way_door*1', 'gate'), "
-                + "('one_way_door*9', 'default_floor'), ('onewaydoor_c22_rosegold', 'gate'), "
-                + "('one_way_door*5', 'teleport'), ('gate_x', 'gate');"
-        );
-
-        foreach (var sql in MigrationSql(new MapOneWayDoorLogic(), up: true))
-            Exec(connection, sql);
-
-        Logics(connection)
-            .Should()
-            .Equal(
-                ("gate_x", "gate"),
-                ("one_way_door*1", "one_way_door"),
-                ("one_way_door*5", "teleport"),
-                ("one_way_door*9", "one_way_door"),
-                ("onewaydoor_c22_rosegold", "one_way_door")
-            );
-
-        foreach (var sql in MigrationSql(new MapOneWayDoorLogic(), up: false))
-            Exec(connection, sql);
-
-        Logics(connection)
-            .Should()
-            .Equal(
-                ("gate_x", "gate"),
-                ("one_way_door*1", "gate"),
-                ("one_way_door*5", "teleport"),
-                ("one_way_door*9", "gate"),
-                ("onewaydoor_c22_rosegold", "gate")
-            );
-    }
-
     private Task<bool> EnterAsync() =>
         _room.Harness.Room.InteractWithItemAsync(
             ActionContext.CreateForPlayer(OWNER, 1),
@@ -303,39 +258,5 @@ public sealed class OneWayDoorTests
         _room.Map.AddItem(item);
 
         return item;
-    }
-
-    private static IEnumerable<string> MigrationSql(Migration migration, bool up)
-    {
-        var builder = new MigrationBuilder("Microsoft.EntityFrameworkCore.Sqlite");
-        typeof(Migration)
-            .GetMethod(
-                up ? "Up" : "Down",
-                BindingFlags.Instance | BindingFlags.NonPublic,
-                [typeof(MigrationBuilder)]
-            )!
-            .Invoke(migration, [builder]);
-
-        return builder.Operations.OfType<SqlOperation>().Select(x => x.Sql.Replace('`', '"'));
-    }
-
-    private static void Exec(SqliteConnection connection, string sql)
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText = sql;
-        command.ExecuteNonQuery();
-    }
-
-    private static List<(string Name, string Logic)> Logics(SqliteConnection connection)
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT name, logic FROM furniture_definitions ORDER BY name;";
-        using var reader = command.ExecuteReader();
-        var rows = new List<(string, string)>();
-
-        while (reader.Read())
-            rows.Add((reader.GetString(0), reader.GetString(1)));
-
-        return rows;
     }
 }

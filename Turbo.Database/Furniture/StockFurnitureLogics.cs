@@ -4,36 +4,213 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using Turbo.Primitives.Furniture;
+using Turbo.Primitives.Furniture.Enums;
+using Turbo.Primitives.Sound;
 
 namespace Turbo.Database.Furniture;
 
 /// <summary>
-/// The logics Habbo's stock furni are known by from their classnames, where the name is not the
-/// logic's own: the pet products (<c>MapPetFurnitureLogic</c>, <c>AddPetHasBred</c>), the wired
-/// chests and contracts (<c>AddWiredChests</c>) and the badge displays
-/// (<c>MapBadgeDisplayLogic</c>), the achievement resolutions
-/// (<c>MapAchievementResolutionLogic</c>), the counters (<c>ConsolidateCounterLogics</c>,
-/// <c>MapHourglassCounterLogic</c>), the furni a
-/// kick rolls (<c>ConsolidatePushableLogics</c>), the wired doors and floor switches
-/// (<c>ConsolidateGateAndFloorSwitchLogics</c>), the plates pressed by standing on them
-/// (<c>MapGuildGateAndPressurePlateLogics</c>), the Jungle Totem and the Vote Counter
-/// (<c>MapTotemCostumeGateAndVoteCounterLogics</c>), the elevation blocks, stages and stairs
-/// (<c>MapMultiHeightLogic</c>), the furni that float on water (<c>MapFloatingLogic</c>), the water
-/// furni (<c>MapWaterAreaLogic</c>), each by the SQL <c>LIKE</c> patterns its migration matched (<c>%</c> any run, <c>_</c> any one
-/// character, <c>\_</c> an underscore), and the Ancient boxes,
-/// LTD copies of a wired box, by the box's. Those migrations gave the logic to the definitions a
-/// hotel had when they ran, which on a new hotel is none: its furniture is imported from Habbo
-/// after. So the import gives a definition it makes its logic from here
-/// (<c>FurnitureBehaviourApplier</c> in Turbo.Gamedata), and a room gives it to a definition still
-/// on the default logic (<c>RoomObjectLogics.Resolve</c> in Turbo.Rooms), so one imported before
-/// has it too. A colour variant (<c>petfood1*2</c>) is matched by its name, then by the name before
-/// its <c>*</c>.
+/// The logics the server knows Habbo's stock furni by where nothing the client gives names one: a
+/// furni whose classname is not its logic's name and whose asset file names no client logic the
+/// server has. The pet products, the wired chests and contracts, the badge displays, the effect
+/// furni, the game furni and highscore boards, the counters, the balls and pucks, the plates
+/// pressed by standing on them, the furni that rise with their state, float or are water, the
+/// configuration furni, the room branding, the jukeboxes and the recolorable blocks are known by the SQL <c>LIKE</c> patterns below (<c>%</c> any run, <c>_</c>
+/// any one character, <c>\_</c> an underscore); the crackables and vending machines by Sulake's
+/// furni data (<see cref="FurnitureBehaviours"/>); a building block that lowers by its custom
+/// params; a clothing furni and a song disk by their special type. A colour variant (<c>petfood1*2</c>) is matched
+/// by its name, then by the name before its <c>*</c>. The furni library gives a definition it
+/// imports from Habbo its logic from here (<c>FurnitureDrafts.LogicOf</c> in Turbo.Gamedata),
+/// and so does the Morningstar import; one already on the default whose logic is known here is
+/// tagged wrong logic in the furni library, whose fix gives it this one. A room runs the logic
+/// its definition's column names, and nothing else.
 /// </summary>
 public static class StockFurnitureLogics
 {
     /// <summary>Logics by name, the first that matches given: a name matching one of <c>Like</c> and none of <c>NotLike</c>.</summary>
     private static readonly (string Logic, string[] Like, string[] NotLike)[] NAMED =
     [
+        // The effect furni, the Banzai teleporter and the Black Hole of Sulake's furni data, by
+        // class (FurnitureBehaviours has the crackables and vending machines of that data).
+        (
+            "effect_box",
+            [
+                "fxbox\\_fx116",
+                "fxbox\\_fx123",
+                "fxbox\\_fx125",
+                "fxbox\\_fx126",
+                "fxbox\\_fx127",
+                "fxbox\\_fx14",
+                "fxbox\\_fx143",
+                "fxbox\\_fx147",
+                "fxbox\\_fx152",
+                "fxbox\\_fx153",
+                "fxbox\\_fx16",
+                "fxbox\\_fx183",
+                "fxbox\\_fx192",
+                "fxbox\\_fx238",
+                "fxbox\\_fx239",
+                "fxbox\\_fx240",
+                "fxbox\\_fx241",
+                "fxbox\\_fx92",
+                "wildwest\\_tarbucket",
+            ],
+            []
+        ),
+        (
+            "effect_provider",
+            [
+                "cpunk15\\_gunvender",
+                "hblooza14\\_shotgall",
+                "hween\\_c23\\_cursedcatdoll",
+                "nft\\_ff23\\_scooter",
+                "nft\\_ff23\\_scooter2",
+                "nft\\_ff23\\_scooter3",
+                "pirate\\_gunrack",
+                "pirate\\_swordrack",
+                "skorea\\_c22\\_lightstick1",
+                "skorea\\_c22\\_lightstick2",
+                "skorea\\_c22\\_lightstick3",
+                "tiki\\_c15\\_leigiver",
+                "vikings\\_weapon",
+            ],
+            []
+        ),
+        (
+            "effect_area",
+            [
+                "bc\\_block\\_water",
+                "greek\\_r19\\_tiledbath",
+                "hblooza14\\_dance",
+                "hotel\\_c18\\_pool",
+                "hs\\_dnctile\\_1",
+                "hs\\_marswalk",
+                "hween\\_r20\\_hourglass",
+                "mushroom\\_c21\\_bouncymushroom",
+                "nft\\_greek\\_r19\\_tiledbath",
+                "nft\\_h25\\_monkeybzn\\_pond",
+                "nft\\_h26\\_discobed",
+                "nft\\_val15\\_hottub",
+                "olympics\\_c16\\_trampoline",
+                "room\\_noob\\_pool",
+                "smiley\\_c23\\_trampoline1",
+                "smiley\\_c23\\_trampoline2",
+                "smiley\\_c23\\_trampoline3",
+                "smiley\\_c23\\_trampoline4",
+                "val15\\_hottub",
+                "xmas\\_c18\\_bounceycastle",
+                "xmas\\_c24\\_pogoball",
+            ],
+            []
+        ),
+        (
+            "effect_tile",
+            [
+                "ads\\_clearasil\\_tile1",
+                "ads\\_nick\\_faketile",
+                "bazaar\\_c17\\_flycarpet",
+                "celestial\\_c19\\_starshower",
+                "circus\\_c24\\_clowncar",
+                "circus\\_r24\\_clownmirror",
+                "coralking\\_r18\\_turtleride",
+                "easter14\\_effectgiver",
+                "effect\\_faketile",
+                "hblooza14\\_planepadb",
+                "hblooza14\\_planepadr",
+                "hween12\\_guillotine",
+                "hween\\_c17\\_bonfire",
+                "hween\\_c17\\_fallingrocks",
+                "hween\\_c23\\_cursedeye",
+                "js\\_r16\\_shark",
+                "lt\\_c26\\_trunkswing",
+                "matic\\_sanitizer",
+                "mystics\\_btile1",
+                "mystics\\_gtile1",
+                "room\\_noob\\_fx1",
+                "room\\_noob\\_fx2",
+                "room\\_noob\\_fx3",
+                "room\\_noob\\_fx4",
+                "room\\_noob\\_fxremove",
+                "uni\\_wobench",
+                "xmas\\_c24\\_baubletrap",
+                "xmas\\_c24\\_presentrap",
+            ],
+            []
+        ),
+        (
+            "random_teleport",
+            ["bb\\_rnd\\_tele", "hween13\\_tile1", "hween13\\_tile2", "room\\_gh15\\_rtele"],
+            []
+        ),
+        ("floor_hole", ["hole", "hole1x1", "hole2", "hole3"], []),
+        // Habbo's recolorable furni, the 2026-10 building and alphabet blocks, by their class.
+        ("recolorable", ["%\\_recolorable"], []),
+        // The room games' furni, as their server classes are in Sulake's furni data (GameFurniture
+        // in Turbo.Rooms): Banzai, Freeze, tag, football and the team gates and scoreboards.
+        ("battlebanzai_tile", ["bb\\_patch1"], []),
+        ("battlebanzai_pyramid", ["bb\\_pyramid", "es\\_geysir"], []),
+        (
+            "battlebanzai_sphere",
+            ["bb\\_apparatus", "bb\\_apparatus\\_rc1", "nft\\_bb\\_apparatus\\_rc1"],
+            []
+        ),
+        (
+            "game_team_gate",
+            [
+                "bb\\_gate\\_r",
+                "bb\\_gate\\_g",
+                "bb\\_gate\\_b",
+                "bb\\_gate\\_y",
+                "es\\_gate\\_r",
+                "es\\_gate\\_g",
+                "es\\_gate\\_b",
+                "es\\_gate\\_y",
+            ],
+            []
+        ),
+        (
+            "game_team_score",
+            [
+                "bb\\_score\\_r",
+                "bb\\_score\\_g",
+                "bb\\_score\\_b",
+                "bb\\_score\\_y",
+                "es\\_score\\_r",
+                "es\\_score\\_g",
+                "es\\_score\\_b",
+                "es\\_score\\_y",
+            ],
+            []
+        ),
+        ("freeze_tile", ["es\\_tile"], []),
+        ("freeze_block", ["es\\_box"], []),
+        ("freeze_exit", ["es\\_exit"], []),
+        ("tag_field", ["es\\_skating\\_ice", "val11\\_floor", "easter11\\_grasspatch"], []),
+        ("tag_pole", ["es\\_tagging", "easter11\\_tag"], []),
+        (
+            "football_goal",
+            ["fball\\_goal\\_r", "fball\\_goal\\_g", "fball\\_goal\\_b", "fball\\_goal\\_y"],
+            []
+        ),
+        (
+            "football_score",
+            ["fball\\_score\\_r", "fball\\_score\\_g", "fball\\_score\\_b", "fball\\_score\\_y"],
+            []
+        ),
+        // The highscore boards, by kind (HighscoreBoards in Turbo.Rooms: highscore_perteam*2...).
+        (
+            "highscore",
+            [
+                "highscore\\_perteam",
+                "highscore\\_mostwin",
+                "highscore\\_classic",
+                "highscore\\_fastesttime",
+                "highscore\\_longesttime",
+            ],
+            []
+        ),
+        // Habbo's stock furni whose logic has another name than their class.
         ("pet_food", ["petfood%", "goodie%", "pet_food_corn", "horse_hay"], []),
         ("pet_drink", ["waterbowl%", "pet_waterbottle", "horse_trough"], []),
         ("pet_toy", ["toy1%", "toy2", "pet_toy_%", "pet_puppy_toy", "pet_ufo_toy"], []),
@@ -58,7 +235,7 @@ public static class StockFurnitureLogics
         ("wired_contract_reward", ["wf_contract_reward"], []),
         ("badge_display", ["badge_display%"], []),
         // The New Year's Resolution and Lunar Challenge statues, all
-        // furniture_achievement_resolution to the client (MapAchievementResolutionLogic).
+        // furniture_achievement_resolution to the client.
         (
             "achievement_resolution",
             [
@@ -73,8 +250,8 @@ public static class StockFurnitureLogics
         ("wf_trg_at_given_time", ["wf_proto_trg_at_given_time"], []),
         ("wf_cnd_trggrer_on_frn", ["wf_proto_cnd_trggrer_on_frn"], []),
         ("wf_act_toggle_state", ["wf_ltdproto_act_toggle_state"], []),
-        // The counters with digits, one furniture_counter_clock to the client
-        // (ConsolidateCounterLogics), and the hourglass, which has none (MapHourglassCounterLogic).
+        // The counters with digits, one furniture_counter_clock to the client, and the hourglass,
+        // which has none.
         ("up_counter", ["wf\\_upcounter1"], []),
         ("hourglass_counter", ["wf\\_upcounter2"], []),
         (
@@ -92,28 +269,28 @@ public static class StockFurnitureLogics
             ["bb\\_counter", "es\\_counter", "fball\\_counter", "fball\\_c26\\_standlesscounter"],
             []
         ),
-        // The Glass Door and the Wall Of Flame are gates, and the two floor switches one switch
-        // (ConsolidateGateAndFloorSwitchLogics).
+        // The Glass Door and the Wall Of Flame are gates, and the two floor switches one switch.
         ("gate", ["wf\\_glassdoor", "wf\\_firegate"], []),
         ("wf_floor_switch", ["wf\\_floor\\_switch1", "wf\\_floor\\_switch2"], []),
-        // The plates pressed by standing on them (MapGuildGateAndPressurePlateLogics).
+        // The plates pressed by standing on them.
         (
             "pressure_plate",
             ["wf\\_pressureplate", "wf\\_ringplate", "wf\\_arrowplate", "wf\\_arrowplate\\_8dir"],
             []
         ),
         // The Jungle Totem is the 2009 totem's three pieces again, and the Vote Counter's logic has
-        // the client's name for it (MapTotemCostumeGateAndVoteCounterLogics). The Costume Gate's is
+        // the client's name for it. The Costume Gate's is
         // its classname; Morningstar has no interaction for it, so one it brings is plain furniture.
         ("totem_leg", ["lt\\_r26\\_totem1"], []),
         ("totem_head", ["lt\\_r26\\_totem2"], []),
         ("totem_planet", ["lt\\_r26\\_totem3"], []),
         ("vote_counter", ["vote\\_count\\_add"], []),
         ("costume_gate", ["costume\\_gate"], []),
-        // The furni that rise with their state, by the step in their custom params
-        // (MultiHeightFurniture, MapMultiHeightLogic): first the client's furniture_multiheight,
-        // then the ones it knows only as multistate, whose art is drawn that step higher in each
-        // state. Those that go down are known by their negative step.
+        // The furni whose height follows their state, by the step in their custom params
+        // (MultiHeightFurniture): first those that rise, the client's furniture_multiheight, then
+        // the ones it knows only as multistate, whose art is drawn that step higher in each state;
+        // last the building blocks that go down. Any other that goes down is known by its negative
+        // step (LogicOf with its custom params).
         (
             "furniture_multiheight",
             [
@@ -202,11 +379,25 @@ public static class StockFurnitureLogics
                 "xmas\\_c18\\_stage",
                 "xmas\\_c20\\_stage",
                 "xmas\\_c22\\_elewoodv2",
+                "bc\\_block\\_0",
+                "bc\\_block\\_1",
+                "bc\\_block\\_small",
+                "bc\\_cylinder",
+                "bc\\_panel",
+                "bc\\_round",
+                "bc\\_standinghalfcylinder",
+                "bc\\_standingtriangularprism",
+                "bc\\_stick",
+                "nft\\_h25\\_boogieblast\\_stool",
+                "nft\\_regalblack\\_c25\\_blackpillow",
+                "nft\\_regalblack\\_c25\\_goldenpillow",
+                "regalblack\\_c25\\_blackpillow",
+                "regalblack\\_c25\\_goldenpillow",
             ],
             []
         ),
         // The furni that float on water, as their custom params (1,<sink>) and the art of their
-        // state 1 say (FloatingFurniture, MapFloatingLogic); the client knows them only as
+        // state 1 say (FloatingFurniture); the client knows them only as
         // multistate.
         (
             "floating",
@@ -349,7 +540,7 @@ public static class StockFurnitureLogics
             []
         ),
         // The water furni: every one whose visualization is furniture_water_area, which joins its
-        // neighbours' shores and floats the furni on it (MapWaterAreaLogic); multistate to the client.
+        // neighbours' shores and floats the furni on it; multistate to the client.
         (
             "furniture_water_area",
             [
@@ -371,7 +562,29 @@ public static class StockFurnitureLogics
             ],
             []
         ),
-        // The furni a kick rolls, one furniture_pushable to the client (ConsolidatePushableLogics).
+        // The configuration furni, each a logic of its own the client has no name for.
+        ("area_hide", ["conf\\_area\\_hide"], []),
+        ("invisible_furni_control", ["conf\\_invis\\_control"], []),
+        ("handitem_block", ["conf\\_handitem\\_block"], []),
+        ("chooser_disable", ["conf\\_chooser\\_disable"], []),
+        ("roller_speed_control", ["conf\\_queue\\_speed"], []),
+        ("wired_disable", ["conf\\_wired\\_disable"], []),
+        // The room branding furni (furniture_bg and furniture_bb to the client) and the room
+        // background toners (furniture_background_color).
+        (
+            "room_branding",
+            ["ads\\_background", "ads\\_mpu\\_160", "ads\\_mpu\\_300", "ads\\_mpu\\_720"],
+            []
+        ),
+        ("background_toner", ["roombg\\_color", "room\\_info15\\_bg"], []),
+        // The jukeboxes and the trax machines; a song disk is known by its special type.
+        ("jukebox", ["%jukebox%"], []),
+        ("sound_machine", ["sound\\_machine%", "nouvelle\\_trax", "ads\\_idol\\_trax"], []),
+        // The magic stack and walk tiles, the rose gold one-way door and the football gate.
+        ("custom_stack_height", ["tile\\_stackmagic%", "tile\\_walkmagic%"], []),
+        ("one_way_door", ["onewaydoor\\_c22\\_rosegold"], []),
+        ("clothing_change", ["fball\\_gate"], []),
+        // The furni a kick rolls, one furniture_pushable to the client.
         (
             "pushable",
             [
@@ -395,16 +608,16 @@ public static class StockFurnitureLogics
     ];
 
     /// <summary>
-    /// The extra data a definition starts with when it has none, by name: the rare seed and the
-    /// rebreed products reach only some rarities (<c>MapPetFurnitureLogic</c>, <c>AddPetHasBred</c>),
-    /// and the Banzai puck is the pushable that plays Banzai (<c>ConsolidatePushableLogics</c>).
-    /// </summary>
-    /// <summary>
     /// The Banzai puck's extra data: what Habbo's own was seen to do (a step every 150 ms)
     /// where a pushable is otherwise played as a football.
     /// </summary>
     public const string BANZAI_PUCK = """{"pushable":{"PlaysBanzai":true,"StepMs":150}}""";
 
+    /// <summary>
+    /// The extra data a definition starts with when it has none, by name: the rare seed and the
+    /// rebreed products reach only some rarities, and the Banzai puck is the pushable that plays
+    /// Banzai.
+    /// </summary>
     private static readonly (string Name, string ExtraData)[] EXTRA_DATA =
     [
         ("mnstr_seed_rare", """{"monsterplant_seed":{"MinRarityLevel":1}}"""),
@@ -428,13 +641,43 @@ public static class StockFurnitureLogics
             StringComparer.OrdinalIgnoreCase
         );
 
-    /// <summary>The logic a classname stands for here, or null for one it names none.</summary>
+    /// <summary>
+    /// The logic the server knows a definition by, or null when it knows none: by its classname,
+    /// else a building block's that lowers by its custom params, else a clothing furni's or a song
+    /// disk's by its special type, which hotels set without a logic of their own.
+    /// </summary>
+    public static string? LogicOf(
+        string className,
+        FurnitureCategory category,
+        int totalStates,
+        string? customParams
+    ) =>
+        LogicOf(className)
+        ?? (
+            MultiHeightFurniture.LowersByState(totalStates, customParams)
+                ? MultiHeightFurniture.LOGIC_NAME
+                : null
+        )
+        ?? category switch
+        {
+            FurnitureCategory.FigurePurchasableSet => PurchasableClothing.LOGIC_NAME,
+            FurnitureCategory.TraxSong => SongDisks.LOGIC,
+            _ => null,
+        };
+
+    /// <summary>
+    /// The logic a classname stands for here, or null for one it names none: a crackable or a
+    /// vending machine of Sulake's furni data, else the first of the table that matches it.
+    /// </summary>
     public static string? LogicOf(string className) =>
-        Match(className) ?? Match(FurnitureBehaviours.BaseName(className));
+        FurnitureBehaviours.LogicOf(className)
+        ?? Match(className)
+        ?? Match(FurnitureBehaviours.BaseName(className));
 
     /// <summary>The extra data a definition of this classname starts with when it has none, or null.</summary>
     public static string? ExtraDataOf(string className) =>
-        EXTRA_DATA_BY_NAME.GetValueOrDefault(className);
+        EXTRA_DATA_BY_NAME.GetValueOrDefault(className)
+        ?? EXTRA_DATA_BY_NAME.GetValueOrDefault(FurnitureBehaviours.BaseName(className));
 
     private static string? Match(string name)
     {

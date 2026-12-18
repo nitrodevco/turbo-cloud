@@ -22,4 +22,9 @@ internal static class RegisteredLogics
         fakes.Handlers[nameof(IRoomObjectLogicProvider.LogicTypesFor)] = call =>
             call.Args[0] is ProductType.Wall ? wall : floor;
     }
+
+    /// <summary>The logics that do nothing without a definition's custom params.</summary>
+    public static void RegisterNeedsCustomParams(this Fakes fakes, IReadOnlyList<string> logics) =>
+        fakes.Handlers[nameof(IRoomObjectLogicProvider.NeedsCustomParams)] = call =>
+            logics.Contains((string)call.Args[0]!);
 }
