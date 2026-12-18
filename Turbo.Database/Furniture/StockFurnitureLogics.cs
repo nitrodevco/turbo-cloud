@@ -146,8 +146,10 @@ public static class StockFurnitureLogics
         ("floor_hole", ["hole", "hole1x1", "hole2", "hole3"], []),
         // Habbo's recolorable furni, the 2026-10 building and alphabet blocks, by their class.
         ("recolorable", ["%\\_recolorable"], []),
-        // The room games' furni, as their server classes are in Sulake's furni data (GameFurniture
-        // in Turbo.Rooms): Banzai, Freeze, tag, football and the team gates and scoreboards.
+        // The room games' furni, by the classnames of Habbo's furnidata: Banzai, Freeze, tag,
+        // football and the team gates and scoreboards (GameFurniture in Turbo.Rooms reads their
+        // teams). A tag field's custom params there are its game's effects and number (val11_floor
+        // "55,56,57,58,2", roller skating), a pole's the number.
         ("battlebanzai_tile", ["bb\\_patch1"], []),
         ("battlebanzai_pyramid", ["bb\\_pyramid", "es\\_geysir"], []),
         (

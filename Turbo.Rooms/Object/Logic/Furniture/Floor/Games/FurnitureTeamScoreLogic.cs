@@ -8,8 +8,8 @@ using Turbo.Primitives.Rooms.Object.Logic;
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
 
 /// <summary>
-/// A team scoreboard (<c>bb_score_*</c>, <c>es_score_*</c>: Sulake's one
-/// <c>TeamScoreCounterFurniture</c> for both games, its <c>customparams</c> the team). "Displays
+/// A team scoreboard (<c>bb_score_*</c>, <c>es_score_*</c>: its furnidata <c>customparams</c> the
+/// team, "1" to "4"). "Displays
 /// the pink team's score" (furnidata <c>bb_score_r</c>): its state is the score, which the client
 /// draws in four digits and counts up or down to (<c>furniture_score</c>,
 /// <c>com/sulake/habbo/room/object/logic/furniture/_-M2C.as</c>, WIN63-202610201032). It follows

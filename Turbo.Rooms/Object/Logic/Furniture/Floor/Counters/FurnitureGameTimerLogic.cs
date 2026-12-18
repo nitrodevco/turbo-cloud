@@ -27,9 +27,10 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Counters;
 /// counter that does not own the game holds, runs out and resets for itself alone, and starting
 /// it takes the game over.
 /// Its reset ("2", the counter's reset sprite) picks the game's time: each one the next of the
-/// times its definition's custom params list, in seconds, and round again (Sulake's furni data
-/// <c>CountDownClockFurniture</c> "30,60,120,180,300,600"; a definition that lists none has
-/// the one time <c>GameDefaultDurationSeconds</c>); once a game ran down, the first reset
+/// times its definition's custom params list, in seconds, and round again (Habbo's furnidata
+/// gives <c>bb_counter</c>, <c>es_counter</c> and <c>fball_counter</c> "30,60,120,180,300,600";
+/// a definition that lists none has the one time <c>GameDefaultDurationSeconds</c>); once a
+/// game ran down, the first reset
 /// shows the chosen time again without moving on, and a start from 0 starts it (official client
 /// capture 2026-10-26, session 012541 t 250.3-263.1, 315-318, 1806.3-1821.0: 13/13 moves on,
 /// 1/1 back to the chosen time; start from 0, t 1444.7). A game that ends before its time (every

@@ -38,7 +38,7 @@ public sealed class BattleBanzaiGameTests
 
     private RoomGameSystem Game => _room.Harness.Module<RoomGameSystem>();
 
-    // The Banzai green gate wears Sulake's furni data's "2,34" (bb_gate_g: team 2, effect 34);
+    // The Banzai green gate wears Habbo's furnidata's "2,34" (bb_gate_g: team 2, effect 34);
     // a player on the Freeze red gate wore 40 (official client capture 2026-10-18T09-00-17).
     [Theory]
     [InlineData("bb_gate_g", GameTeamType.Green, 34)]

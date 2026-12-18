@@ -40,7 +40,7 @@ logic, so their start, hold and reset are the same. Which logic a furni runs is 
 definition's `logic` column, which the furni library sets by `StockFurnitureLogics`, on import
 and in its logic fix. A counter
 that counts down goes through the times its definition's custom params list
-(`30,60,120,180,300,600` in Sulake's furni data); with none it has the one time
+(`30,60,120,180,300,600` in Habbo's furnidata); with none it has the one time
 `GameDefaultDurationSeconds`. A football counter does nothing to football; it runs the room's
 game like the others.
 

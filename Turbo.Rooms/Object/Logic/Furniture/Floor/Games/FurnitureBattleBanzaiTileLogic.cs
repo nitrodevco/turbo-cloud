@@ -12,10 +12,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
 
 /// <summary>
 /// The Battle Banzai tile, <c>bb_patch1</c> ("Banzai Arena Tile: Light them up to score points";
-/// Sulake's <c>BattleBallFloorFurniture</c>, 16 states). Its asset draws state 0 dark, 1 lit
-/// grey, and three shades for each team, faint to bright: 3-5 pink (red), 6-8 green, 9-11 blue,
-/// 12-14 yellow (the mean colours of frames <c>bb_patch1_64_a_0_0</c> to <c>_14</c> of
-/// hof_furni 48082; frames 2 and 15 have no image).
+/// 16 states). Its asset draws state 0 dark, 1 lit grey, and three shades for each team, faint
+/// to bright: 3-5 pink (red), 6-8 green, 9-11 blue, 12-14 yellow (the mean colours of frames
+/// <c>bb_patch1_64_a_0_0</c> to <c>_14</c> of hof_furni 48082; frames 2 and 15 have no image).
 /// As Habbo plays it (official client capture 2026-10-26, session 012541, three games on a 4 x 4
 /// field): a game start lights every tile grey in one update (3/3); a team player's step gives a
 /// tile that is not yet theirs their faint shade, another team's unlocked shade included, each
