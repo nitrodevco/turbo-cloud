@@ -16,8 +16,8 @@ namespace Turbo.Rooms.Grains.Systems;
 /// Maintains the client's FurnitureWaterAreaVisualization neighbour masks as room items change.
 /// Matching water definitions join at equal Z. Different water types retain their
 /// transition artwork instead of exposing a hard edge between their base textures.
-/// A side toward no floor (a wall, a hole in the model, the map's edge) joins too
-/// (<see cref="JoinsAt"/>).
+/// A side toward no floor (a wall, a hole in the model, the map's edge) joins too, a corner
+/// only water (<see cref="JoinsAt"/>).
 /// It is also what floating furni float on (<see cref="IsOnWater"/>): when water comes, moves or
 /// goes, the floating furni on its tiles look again (<see cref="FurnitureFloatingLogic"/>).
 /// </summary>
@@ -229,7 +229,12 @@ public sealed class RoomWaterAreaSystem(RoomGrain roomGrain)
 
         var footprint = FloorFootprint.Of(item);
         var mask = WaterAreaMask.Build(footprint.Width, footprint.Length, (x, y) =>
-            JoinsAt(item, x + footprint.X, y + footprint.Y)
+            JoinsAt(
+                item,
+                x + footprint.X,
+                y + footprint.Y,
+                corner: (x < 0 || x >= footprint.Width) && (y < 0 || y >= footprint.Length)
+            )
         );
 
         var old = water.GetState();
@@ -243,14 +248,20 @@ public sealed class RoomWaterAreaSystem(RoomGrain roomGrain)
     /// the same height, or no floor is (a wall, a hole in the model, or past the map's edge).
     /// The shore bitmap reaches past the tile, so drawn toward a wall it climbs it; Habbo draws
     /// water against a wall or the floor's edge with no shore.
+    /// <para>
+    /// A <paramref name="corner"/> (a tile only diagonal to the water) joins the same water only.
+    /// It draws no shore of its own: it says how the shore beside it ends, cut square through the
+    /// water's corner as if water went on round it, or cut along the side next to it. A wall
+    /// there cut the shore of a pool's floor side square at the foot of the wall.
+    /// </para>
     /// </summary>
-    private bool JoinsAt(IRoomFloorItem source, int x, int y)
+    private bool JoinsAt(IRoomFloorItem source, int x, int y, bool corner)
     {
         if (!MapModule.InBounds(x, y))
-            return true;
+            return !corner;
 
         var idx = MapModule.ToIdx(x, y);
-        if (MapModule.IsTileDisabled(idx))
+        if (!corner && MapModule.IsTileDisabled(idx))
             return true;
 
         if (!_itemsByTile.TryGetValue(idx, out var items))

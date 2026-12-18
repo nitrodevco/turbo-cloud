@@ -21,6 +21,11 @@ namespace Turbo.Tests.Rooms;
 /// shore toward every other one. The shore bitmap reaches past the tile, so a shore toward a wall
 /// climbs it. Habbo draws water against a wall or the floor's edge with no shore; the room counted
 /// only the same water as joined, and the client drew the shore up the walls.
+/// <para>
+/// A corner (a tile only diagonal to the water) draws no shore: it says how the shore beside it
+/// ends. Joined, the shore is cut square through the water's corner, as if water went on round it,
+/// so a wall there cut a pool's floor side square at the foot of the wall.
+/// </para>
 /// </summary>
 public sealed class WaterShoreTests
 {
@@ -33,8 +38,11 @@ public sealed class WaterShoreTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     // Joined to the left and above, in the water's own tiles (0,0 its top left): a shore only
-    // toward the floor on its right and below.
-    private static readonly string JOINED_LEFT_AND_ABOVE = Joined((x, y) => x < 0 || y < 0);
+    // toward the floor on its right and below. Not at its corners, though the wall goes on there:
+    // the shores of its right and lower sides end along the wall's foot.
+    private static readonly string JOINED_LEFT_AND_ABOVE = Joined(
+        (x, y) => (x < 0 && y is 0 or 1) || (y < 0 && x is 0 or 1)
+    );
 
     [Fact]
     public async Task Against_a_wall_it_draws_no_shore()
@@ -81,6 +89,18 @@ public sealed class WaterShoreTests
                 [Joined((x, y) => x == -1 && y is 0 or 1)],
                 "the new water comes with its state, and is not told it again"
             );
+    }
+
+    [Fact]
+    public async Task Put_corner_to_corner_with_other_water_it_joins_it_at_the_corner()
+    {
+        var room = new WiredRoom(10, 10);
+
+        await PlaceAsync(room, WATER, 3, 3);
+        await PlaceAsync(room, WATER + 1, 5, 5);
+
+        ShownStates(room, WATER).Should().Equal("0", Joined((x, y) => (x, y) == (2, 2)));
+        ShownStates(room, WATER + 1).Should().Equal(Joined((x, y) => (x, y) == (-1, -1)));
     }
 
     private static string Joined(Func<int, int, bool> joins) =>

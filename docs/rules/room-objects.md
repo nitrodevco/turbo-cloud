@@ -126,9 +126,12 @@ plugin authors.
   (`RoomWaterAreaSystem.JoinsAt`): the same water at the same height, a wall, a hole in the model
   or the map's edge. The client draws the shore toward every other tile, and the shore bitmap
   reaches past the tile, so a shore toward a wall climbed it; Habbo draws water against a wall or
-  the floor's edge with no shore. Water is an effect area too (`FurnitureWaterAreaLogic` builds on
-  `FurnitureEffectAreaLogic`): whoever stands in it wears the first of its custom params, Wade (30)
-  in the shallow patches, Splash (28) in the deep ones. It gave none.
+  the floor's edge with no shore. A corner (a tile only diagonal to it) joins the same water only:
+  it says how the shore beside it ends, and joined it cuts that shore square through the water's
+  corner, which a wall there did at the foot of the wall. Water is an effect area too
+  (`FurnitureWaterAreaLogic` builds on `FurnitureEffectAreaLogic`): whoever stands in it wears
+  the first of its custom params, Wade (30) in the shallow patches, Splash (28) in the deep ones.
+  It gave none.
 - **A furni a kick rolls is the one `pushable` logic (`FurniturePushableLogic`).** The
   footballs, the two pucks, the beach ball and the footballs under another look were three
   classes, a base class and three classname checks in `GameFurniture`. What differs between
