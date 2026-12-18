@@ -832,9 +832,9 @@ internal sealed partial class ClientBundleBuilder(
     }
 
     /// <summary>
-    /// The UI theme (<see cref="Theme.ClientTheme"/>) put into the window manager's bundle, as
-    /// nitro-studio's <c>withTheme</c> puts it: its sheet, the sheet's frames and
-    /// <c>theme-variants.json</c> beside the templates, and its sprites named in the asset data.
+    /// The UI theme (<see cref="Theme.ClientTheme"/>) put into the window manager's bundle: its
+    /// sheet, the sheet's frames and <c>theme-variants.json</c> beside the templates, and its sprites
+    /// named in the asset data. Each row of the library the theme has no variant for is noted.
     /// </summary>
     private void WithTheme(
         Dictionary<string, byte[]> files,
@@ -861,6 +861,9 @@ internal sealed partial class ClientBundleBuilder(
 
         if (theme is null)
             return;
+
+        foreach (var row in theme.LeftOut)
+            log($"The UI theme has no variant for {row}.");
 
         var assetFile = $"{ClientTemplates.WINDOW_MANAGER}.json";
         var assetData = JsonNode.Parse(files[assetFile])!.AsObject();

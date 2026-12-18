@@ -3,13 +3,12 @@ using System.Text.Json.Nodes;
 namespace Turbo.Gamedata.Habbo.Client.Theme;
 
 /// <summary>
-/// The port's rules over what the client's files say of each themed component, copied from Nitro
-/// Studio's <c>server/theme/theme-rules.json</c>: per component (by cascade key) and style, the
-/// variants the theme has, the fields where nitro-react draws a component other than Flash does
-/// (<c>set</c>) or leaves one out (<c>unset</c>), the Flash window type when it is not the default
-/// one (<c>element</c>), and what a variant cascades to its children over the derived cascade. A
-/// variant the rules do not name is not in the theme. Kept as Studio's file is, so a change there is
-/// copied here whole.
+/// The port's corrections to what the window manager library says of each themed component, per
+/// component (by cascade key) and style: the fields where nitro-react draws a component other than
+/// Flash does (<c>set</c>) or leaves one out (<c>unset</c>), the Flash window type when it is not the
+/// default one (<c>element</c>), and what a variant cascades to its children over the derived
+/// cascade. Which variants the theme has is the library's (<see cref="ThemeVariants"/>): a style is
+/// named here only to correct it, or to add one the library has no row for (a content area).
 /// </summary>
 internal static class ThemeRules
 {
@@ -21,42 +20,15 @@ internal static class ThemeRules
           "components": {
             "border": {
               "variants": {
-                "0": {},
-                "1": {},
-                "2": {},
-                "3": {},
-                "4": {},
-                "5": {},
-                "6": {},
-                "7": {},
-                "8": {},
                 "9": {
                   "set": {
                     "tintColor": "#686661"
                   }
-                },
-                "10": {},
-                "11": {},
-                "12": {},
-                "13": {},
-                "14": {},
-                "15": {},
-                "16": {},
-                "100": {},
-                "101": {},
-                "102": {},
-                "103": {},
-                "104": {},
-                "105": {},
-                "106": {},
-                "107": {},
-                "108": {},
-                "200": {}
+                }
               }
             },
             "bubble": {
               "variants": {
-                "0": {},
                 "7": {
                   "set": {
                     "layout": {
@@ -75,60 +47,6 @@ internal static class ThemeRules
                     "bubblePointerRight"
                   ]
                 }
-              }
-            },
-            "button": {
-              "variants": {
-                "0": {},
-                "1": {},
-                "2": {},
-                "3": {},
-                "4": {},
-                "5": {},
-                "6": {},
-                "100": {},
-                "101": {},
-                "102": {},
-                "103": {},
-                "104": {},
-                "105": {},
-                "106": {},
-                "200": {}
-              }
-            },
-            "buttonGroupCenter": {
-              "variants": {
-                "0": {},
-                "1": {},
-                "2": {},
-                "100": {}
-              }
-            },
-            "buttonGroupLeft": {
-              "variants": {
-                "0": {},
-                "1": {},
-                "2": {},
-                "100": {}
-              }
-            },
-            "buttonGroupRight": {
-              "variants": {
-                "0": {},
-                "1": {},
-                "2": {},
-                "100": {}
-              }
-            },
-            "buttonThick": {
-              "variants": {
-                "0": {},
-                "1": {},
-                "2": {},
-                "3": {},
-                "4": {},
-                "5": {},
-                "6": {}
               }
             },
             "checkBox": {
@@ -186,28 +104,6 @@ internal static class ThemeRules
                     "layout.paddingRight"
                   ]
                 }
-              }
-            },
-            "closeButton": {
-              "variants": {
-                "0": {},
-                "1": {},
-                "2": {},
-                "3": {},
-                "4": {},
-                "5": {},
-                "100": {},
-                "101": {},
-                "102": {},
-                "103": {},
-                "10000": {},
-                "10001": {},
-                "10002": {},
-                "10003": {},
-                "10004": {},
-                "10005": {},
-                "10006": {},
-                "10007": {}
               }
             },
             "containerButton": {
@@ -519,11 +415,6 @@ internal static class ThemeRules
             },
             "frame": {
               "variants": {
-                "0": {},
-                "1": {},
-                "2": {},
-                "3": {},
-                "4": {},
                 "7": {
                   "unset": [
                     "tintColor"
@@ -1023,7 +914,6 @@ internal static class ThemeRules
                     "textColor": "#000000"
                   }
                 },
-                "frame-103": {},
                 "frame-101": {
                   "set": {
                     "layout": {
@@ -1033,8 +923,7 @@ internal static class ThemeRules
                   "unset": [
                     "layout.minHeight"
                   ]
-                },
-                "frame-200": {}
+                }
               },
               "cascade": {
                 "0": {
@@ -1138,11 +1027,6 @@ internal static class ThemeRules
                 }
               }
             },
-            "region": {
-              "variants": {
-                "0": {}
-              }
-            },
             "scaler": {
               "variants": {
                 "0": {
@@ -1225,24 +1109,6 @@ internal static class ThemeRules
                     "zIndex": 20
                   }
                 }
-              }
-            },
-            "scrollbarSliderBarHorizontal": {
-              "variants": {
-                "0": {},
-                "1": {},
-                "3": {},
-                "100": {},
-                "200": {}
-              }
-            },
-            "scrollbarSliderBarVertical": {
-              "variants": {
-                "0": {},
-                "1": {},
-                "3": {},
-                "100": {},
-                "200": {}
               }
             },
             "scrollbarSliderButtonDown": {
@@ -1382,9 +1248,7 @@ internal static class ThemeRules
                       "minHeight": 17
                     }
                   }
-                },
-                "100": {},
-                "200": {}
+                }
               }
             },
             "scrollbarSliderTrackVertical": {
@@ -1433,9 +1297,6 @@ internal static class ThemeRules
             },
             "tabButton": {
               "variants": {
-                "0": {},
-                "1": {},
-                "2": {},
                 "3": {
                   "set": {
                     "layout": {
@@ -1633,19 +1494,6 @@ internal static class ThemeRules
                   },
                   "note": "The port lays the pointer out in flow beside its bubble: this pulls it over the bubble's edge (and style 7's 6px transparent margin) where BubbleController.pointerOffset puts it."
                 }
-              }
-            },
-            "scrollableItemGridVertical": {
-              "variants": {
-                "0": {},
-                "3": {}
-              }
-            },
-            "scrollableItemListVertical": {
-              "variants": {
-                "0": {},
-                "3": {},
-                "100": {}
               }
             }
           }

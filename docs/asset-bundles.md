@@ -256,15 +256,19 @@ What the hotel takes from the followed release:
   the HTML client lacked - the window manager's `cursed_dragon_adoption_*` bitmaps, and the
   Progression menu's list named `menu_items` (`habbo-toolbar-com/prog_menu_view_xml`) - is in the
   HTML client's own libraries by release 116.
-- **The UI theme** (`Habbo/Client/Theme/`, nitro-studio's `clientTheme` / `themeVariants` /
-  `skinArt`): built from the window manager library's element description, window layouts and
-  skins, and put into `habbo-window-manager-com.nitro` beside its templates as Studio's `withTheme`
-  puts it - `theme.png` (every sprite on one sheet, each edge extruded into a 1-pixel gutter),
+- **The UI theme** (`Habbo/Client/Theme/`): built from the window manager library's element
+  description, window layouts and skins, and put into `habbo-window-manager-com.nitro` beside its
+  templates - `theme.png` (every sprite on one sheet, each edge extruded into a 1-pixel gutter),
   `theme_spritesheet.json` and `theme-variants.json` - with its `theme-*` sprites named in the asset
-  data. `ThemeRules.cs` is a copy of Studio's `theme-rules.json`. Which layer a group of skin
-  entities becomes (sprite, nine-slice, composite, tile) and where each entity sits in it is
-  nitro-theme's rule, `utils/skinLayers.ts`, which Studio's `skinArt` calls: `SkinArt`'s
-  `GroupLayer` / `SlotLayer` follow it, and a change there is made here too.
+  data. Every row of the element description whose window type a theme component draws is a
+  variant, so a release's new skins are in the theme with no change here. `ThemeRules.cs` only
+  corrects a variant where nitro-react draws the component otherwise, or adds one the library has
+  no row for (a frame's content area). A row whose window layout draws a part with a skin no
+  component draws (build 140's dialog frame 8, whose title bar is a container) is left out, and
+  the build says so in `.habbo-client/build.json`. Which layer a group of skin entities becomes
+  (sprite, nine-slice, composite, tile) and where each entity sits in it is nitro-theme's rule,
+  `utils/skinLayers.ts`: `SkinArt`'s `GroupLayer` / `SlotLayer` follow it, and a change there is
+  made here too.
 
 ## Publishing
 

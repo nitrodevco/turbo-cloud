@@ -16,21 +16,22 @@ namespace Turbo.Gamedata.Habbo.Client.Theme;
 /// What the UI theme adds to the window manager library's bundle: <see cref="ClientTheme.SHEET"/>,
 /// <see cref="ClientTheme.SPRITESHEET"/> and <see cref="ClientTheme.VARIANTS"/> by file name, and the
 /// sprites' asset names (<c>theme-...</c>), sorted, which go into the bundle's
-/// <c>habbo-window-manager-com.json</c> <c>assets</c> after the library's own.
+/// <c>habbo-window-manager-com.json</c> <c>assets</c> after the library's own. <c>LeftOut</c> names
+/// the library's rows the theme has no variant for, each with why.
 /// </summary>
 internal sealed record ClientThemeFiles(
     IReadOnlyDictionary<string, byte[]> Files,
-    IReadOnlyList<string> AssetNames
+    IReadOnlyList<string> AssetNames,
+    IReadOnlyList<string> LeftOut
 );
 
 /// <summary>
-/// The UI theme nitro-react draws its chrome with, built from a release of Habbo's HTML client the
-/// way Nitro Studio builds it (<c>server/theme/clientTheme.ts</c>, and <c>composeThemeBundle</c> /
-/// <c>withTheme</c> in <c>server/ui-theme.ts</c>), from the client's window manager library alone:
-/// Studio's workspace edits and own sprites have no counterpart here.
+/// The UI theme nitro-react draws its chrome with, built from a release of Habbo's HTML client: from
+/// its window manager library alone.
 /// <para>
-/// Every variant the port's rules name is built from the library's element description, window
-/// layouts and skins (<see cref="ThemeVariants"/>, <see cref="SkinArt"/>), with the icon set; a
+/// Every row of the library's element description that a theme component draws is a variant, built
+/// from the row, its window layout and its skin (<see cref="ThemeVariants"/>, <see cref="SkinArt"/>)
+/// with the port's corrections over it (<see cref="ThemeRules"/>), and the icon set is added; a
 /// bitmap cut in several places is kept once, under the first name in order, and every texture key
 /// naming a copy renamed to it. The sprites are packed into <c>theme.png</c> with each edge extruded
 /// into a gutter (<see cref="ThemeSheetPacker"/>), <c>theme_spritesheet.json</c> names their rects,
@@ -63,7 +64,7 @@ internal static class ClientTheme
         try
         {
             var library = new ThemeLibrary(windowManager);
-            var (file, sprites) = ThemeVariants.Build(library, ThemeRules.Read());
+            var (file, sprites, leftOut) = ThemeVariants.Build(library, ThemeRules.Read());
 
             if (ThemeVariants.IconSet(library) is { } iconSet)
             {
@@ -76,7 +77,7 @@ internal static class ClientTheme
             if (unique.Count == 0)
                 return null;
 
-            // Studio's build lays the workspace's texture keys over the client's; there are none here.
+            // The texture keys drawn from another sprite: the client's theme names none.
             variants["textures"] = new JsonObject();
 
             var names = unique.Keys.Order(StringComparer.Ordinal).ToList();
@@ -89,7 +90,8 @@ internal static class ClientTheme
                     [SPRITESHEET] = Encode(spritesheet),
                     [VARIANTS] = Encode(variants),
                 },
-                names
+                names,
+                leftOut
             );
         }
         catch (AssetFormatException ex)
@@ -157,7 +159,7 @@ internal static class ClientTheme
                     return result;
                 }
                 default:
-                    // A string in an array is left as it is, as Studio's rename leaves it.
+                    // A string in an array is left as it is.
                     return value?.DeepClone();
             }
         }

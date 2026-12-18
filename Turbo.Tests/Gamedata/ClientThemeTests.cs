@@ -10,8 +10,8 @@ using Xunit;
 namespace Turbo.Tests.Gamedata;
 
 /// <summary>
-/// The UI theme built from a window manager library as Nitro Studio builds it: a hand-made library
-/// with one themed element (a border, style 0) drawn by a nine-slice skin, and an icon set. What is
+/// The UI theme built from a window manager library: a hand-made library with one themed element
+/// (a border, style 0) drawn by a nine-slice skin, and an icon set. What is
 /// checked is what nitro-react reads out of the bundle: the variant and cascade in
 /// <c>theme-variants.json</c>, each sprite's pixels at its frame in <c>theme.png</c> with its edge
 /// extruded into the gutter round it, and the asset names the bundle lists.
@@ -137,6 +137,110 @@ public sealed class ClientThemeTests
 
             gutter.SameAs(extruded).Should().BeTrue($"{name}'s edge is extruded into its gutter");
         }
+    }
+
+    /// <summary>
+    /// Build 140's cutscene border (style 17) is a row the rules leave as it is. Only the styles the
+    /// rules listed were built, so the release's new skins (borders 17 and 109, which the groups
+    /// windows draw everywhere) were left out of the theme and drawn as border 0.
+    /// </summary>
+    [Fact]
+    public void A_row_the_rules_do_not_name_is_a_variant_as_the_library_describes_it()
+    {
+        var theme = ClientTheme.Build(
+            HabLibrary.Read(
+                Hab(
+                    """<window type="border" style="17" renderer="skin" asset="habbo_skin_border_xml" layout="border" />"""
+                )
+            )
+        )!;
+        var variant = JsonNode.Parse(theme.Files[ClientTheme.VARIANTS])!["variants"]!["border"]![
+            "17"
+        ];
+
+        variant.Should().NotBeNull();
+        variant!["layer"]!["kind"]!.GetValue<string>().Should().Be("nineSlice");
+        theme.LeftOut.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// Build 140's dialog frame (style 8) draws its title bar with a container of its own (style 10),
+    /// and nitro-theme draws no container: a variant for the frame would be drawn without its bar. It
+    /// is left out, and the build says so.
+    /// </summary>
+    [Fact]
+    public void A_row_whose_layout_places_a_skinned_container_is_left_out_and_said()
+    {
+        var theme = ClientTheme.Build(
+            HabLibrary.Read(
+                Hab(
+                    """
+                    <window type="border" style="17" renderer="skin" asset="habbo_skin_border_xml" layout="border" />
+                    <window type="frame" style="8" renderer="skin" asset="habbo_skin_border_xml" window_layout="habbo_window_layout_frame_dialog_xml" layout="border" />
+                    <window type="container" style="10" renderer="skin" asset="habbo_skin_border_xml" layout="border" />
+                    """,
+                    (
+                        "habbo_window_layout_frame_dialog_xml",
+                        """
+                        <layout width="160" height="96">
+                            <window>
+                                <container name="titlebar" style="10" x="0" y="0" width="160" height="47" />
+                                <label name="header_title_text" x="72" y="22" width="54" height="20" />
+                            </window>
+                        </layout>
+                        """
+                    )
+                )
+            )
+        )!;
+        var variants = JsonNode.Parse(theme.Files[ClientTheme.VARIANTS])!["variants"]!;
+
+        variants["frame"]!.AsObject().ContainsKey("8").Should().BeFalse();
+        variants["header"]!.AsObject().ContainsKey("frame-8").Should().BeFalse();
+        theme
+            .LeftOut.Should()
+            .Equal(
+                "frame 8: its window layout places titlebar (container 10), whose skin the theme does not draw"
+            );
+    }
+
+    /// <summary>
+    /// A scrollable list draws nothing itself and places a scrollbar, a window drawn with a skin of
+    /// its own that nitro-theme draws from the scrollbar's parts: the list is a variant all the same,
+    /// sized as its window layout says.
+    /// </summary>
+    [Fact]
+    public void A_row_whose_layout_places_a_skinned_control_is_a_variant()
+    {
+        var theme = ClientTheme.Build(
+            HabLibrary.Read(
+                Hab(
+                    """
+                    <window type="border" style="0" renderer="skin" asset="habbo_skin_border_xml" layout="border" />
+                    <window type="scrollable_itemlist_vertical" style="0" renderer="null" window_layout="habbo_window_layout_scrollable_itemlist_vertical_xml" />
+                    <window type="scrollbar_vertical" style="0" renderer="skin" asset="habbo_skin_border_xml" layout="border" />
+                    """,
+                    (
+                        "habbo_window_layout_scrollable_itemlist_vertical_xml",
+                        """
+                        <layout width="40" height="40">
+                            <window>
+                                <itemlist_vertical name="_ITEMLIST" x="0" y="0" width="23" height="40" style="0" />
+                                <scrollbar_vertical name="_SCROLLBAR" x="23" y="0" width="17" height="40" style="0" />
+                            </window>
+                        </layout>
+                        """
+                    )
+                )
+            )
+        )!;
+        var variant = JsonNode.Parse(theme.Files[ClientTheme.VARIANTS])!["variants"]![
+            "scrollableItemListVertical"
+        ]!["0"];
+
+        variant!["layout"]!["minWidth"]!.GetValue<int>().Should().Be(40);
+        variant["layout"]!["minHeight"]!.GetValue<int>().Should().Be(40);
+        theme.LeftOut.Should().BeEmpty();
     }
 
     [Fact]
@@ -312,6 +416,19 @@ public sealed class ClientThemeTests
             ),
             ("habbo_icons_png", PNG, ICON_SHEET.EncodePng())
         );
+
+    /// <summary>A window manager library of the given element rows, each drawn with the border's skin, and the other files given.</summary>
+    private static byte[] Hab(string rows, params (string Name, string Xml)[] files) =>
+        NitroConverterTests.Hab([
+            (
+                "habbo_element_description_xml",
+                XML,
+                Encoding.UTF8.GetBytes($"<elements>{rows}</elements>")
+            ),
+            ("habbo_skin_border_xml", XML, Encoding.UTF8.GetBytes(Skin())),
+            ("habbo_border_png", PNG, BORDER_SHEET.EncodePng()),
+            .. files.Select(x => (x.Name, XML, Encoding.UTF8.GetBytes(x.Xml))),
+        ]);
 
     /// <summary>A three by three nine-slice skin: each pixel of the sheet one cell, fixed, stretched or moving as its place says.</summary>
     private static string Skin()

@@ -8,15 +8,15 @@ namespace Turbo.Gamedata.Habbo.Client.Theme;
 
 /// <summary>
 /// The theme's variants (<c>theme-variants.json</c>), built from the client's window manager
-/// library and the port's rules (<see cref="ThemeRules"/>), as Studio's
-/// <c>server/theme/themeVariants.ts</c> builds them. A variant is a theme component's style
-/// (<c>frame</c> style 3, <c>button</c> style 0). What the client says of one is read off its row in
-/// the element description and the window layout the row names, the way <c>WindowManager</c>
-/// builds the window: its colour is the variant's <c>tintColor</c>, the layout's size its
+/// library, with the port's corrections over them (<see cref="ThemeRules"/>). A variant is a theme
+/// component's style (<c>frame</c> style 3, <c>button</c> style 0), and every row of the library's
+/// element description whose window type a component draws is one. What the client says of it is
+/// read off its row and the window layout the row names, the way <c>WindowManager</c> builds the
+/// window: its colour is the variant's <c>tintColor</c>, the layout's size its
 /// <c>layout.minWidth</c> / <c>minHeight</c>, the layout's caption its <c>textStyle</c>,
 /// <c>textColor</c> and padding, the layout's drop shadow its <c>dropShadow</c>, and the themed
-/// windows the layout places what it cascades to its children. The rules hold the rest, per
-/// component and style; a variant the rules do not name is not in the theme.
+/// windows the layout places what it cascades to its children. The rules only correct a variant,
+/// or add one the library has no row for (a frame's content area).
 /// </summary>
 internal static partial class ThemeVariants
 {
@@ -75,22 +75,27 @@ internal static partial class ThemeVariants
     private const string TITLEBAR_PREFIX = "frame-";
 
     /// <summary>
-    /// <c>theme-variants.json</c> (less its icon set) and the sprites it names: every variant the
-    /// rules name, built over what the client's files say of it, and the title bar of every frame
-    /// that draws its own.
+    /// <c>theme-variants.json</c> (less its icon set) and the sprites it names: a variant for every
+    /// row of a window type a component draws, and every variant the rules name, each built over
+    /// what the client's files say of it with the rule's corrections over that, and the title bar
+    /// of every frame that draws its own. <c>LeftOut</c> says which rows have no variant, and why:
+    /// one whose window layout places a container with a skin of its own (frame 8's title bar) would
+    /// be drawn without it.
     /// </summary>
-    public static (JsonObject File, Dictionary<string, RgbaImage> Sprites) Build(
-        ThemeLibrary library,
-        JsonObject rules
-    )
+    public static (
+        JsonObject File,
+        Dictionary<string, RgbaImage> Sprites,
+        List<string> LeftOut
+    ) Build(ThemeLibrary library, JsonObject rules)
     {
         var rows = library.ElementRows();
         var variants = new JsonObject();
         var cascades = new JsonObject();
         var sprites = new Dictionary<string, RgbaImage>();
+        var leftOut = new List<string>();
         var components = rules["components"] as JsonObject ?? [];
 
-        foreach (var key in JsKeys(components))
+        foreach (var key in JsKeys(components).Concat(COMPONENT_ELEMENTS.Keys).Distinct())
         {
             var component = components[key] as JsonObject ?? [];
             var element = component.TryGetPropertyValue("element", out var named)
@@ -100,8 +105,11 @@ internal static partial class ThemeVariants
             var componentVariants = component["variants"] as JsonObject ?? [];
             var componentCascade = component["cascade"] as JsonObject;
             var target = ThemeJson.Ensure(variants, key);
+            var variantStyles = JsOrder(
+                described.Keys.Concat(componentVariants.Select(x => x.Key)).Distinct()
+            );
 
-            foreach (var style in JsKeys(componentVariants))
+            foreach (var style in variantStyles)
             {
                 // A frame's title bar: built with the frames, below.
                 if (
@@ -111,10 +119,25 @@ internal static partial class ThemeVariants
                     continue;
 
                 var row = described.GetValueOrDefault(style);
+                var rule = componentVariants[style] as JsonObject;
+
+                // A row the rules leave as it is, but whose layout draws a part the variant cannot.
+                if (
+                    !componentVariants.ContainsKey(style)
+                    && row is not null
+                    && SkinnedContainer(library, rows, row) is { } part
+                )
+                {
+                    leftOut.Add(
+                        $"{key} {style}: its window layout places {part}, whose skin the theme does not draw"
+                    );
+
+                    continue;
+                }
 
                 target[style] = ApplyRule(
                     row is null ? [] : DeriveAll(library, key, row, sprites),
-                    componentVariants[style] as JsonObject
+                    rule
                 );
             }
 
@@ -139,13 +162,12 @@ internal static partial class ThemeVariants
 
         var frameRule = components["frame"] as JsonObject;
         var headerRule = components["header"] as JsonObject;
+        var frames = variants["frame"] as JsonObject ?? [];
 
         // The frames that draw their own title bar cascade to it, and it to its close button.
         foreach (var (style, row) in RowsByStyle(rows, COMPONENT_ELEMENTS["frame"]))
         {
-            var titlebar = Truthy((frameRule?["variants"] as JsonObject)?[style])
-                ? DeriveTitlebar(library, row)
-                : null;
+            var titlebar = frames.ContainsKey(style) ? DeriveTitlebar(library, row) : null;
 
             if (titlebar is null)
                 continue;
@@ -179,8 +201,39 @@ internal static partial class ThemeVariants
                 ["variants"] = variants,
                 ["cascade"] = cascades,
             },
-            sprites
+            sprites,
+            leftOut
         );
+    }
+
+    /// <summary>
+    /// The first container a row's layout places whose style is drawn with a skin of its own - frame
+    /// 8's <c>titlebar</c> (style 10), border 18's face and rim (17, 18) - named with its style; null
+    /// when there is none. nitro-theme lays a container out and draws none of it, so the variant would
+    /// be drawn without that part.
+    /// </summary>
+    private static string? SkinnedContainer(
+        ThemeLibrary library,
+        List<ThemeElementRow> rows,
+        ThemeElementRow row
+    )
+    {
+        var layout = row.WindowLayout is null ? null : library.WindowLayout(row.WindowLayout);
+        var containers = RowsByStyle(rows, "container");
+
+        foreach (var window in layout is null ? [] : ThemeLibrary.LayoutWindows(layout))
+        {
+            if (window.Node.Tag != "container")
+                continue;
+
+            var style = window.Node.Attr("style") ?? "0";
+            var skin = containers.GetValueOrDefault(style)?.Skin;
+
+            if (skin is not null && library.Skin(skin) is not null)
+                return $"{window.Node.Attr("name") ?? "a container"} (container {style})";
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -525,17 +578,19 @@ internal static partial class ThemeVariants
     }
 
     /// <summary>
-    /// An object's keys in the order JavaScript walks them: the integer-like keys (<c>"0"</c>,
-    /// <c>"100"</c>) ascending, then the rest as written. The order variants are built in decides
-    /// which of two sprites of one name is kept, so it is Studio's.
+    /// An object's keys in the order JavaScript walks them (<see cref="JsOrder"/>): the order
+    /// variants are built in decides which of two sprites of one name is kept.
     /// </summary>
-    public static IEnumerable<string> JsKeys(JsonObject obj)
+    public static IEnumerable<string> JsKeys(JsonObject obj) => JsOrder(obj.Select(x => x.Key));
+
+    /// <summary>Keys in the order JavaScript walks an object's: the integer-like keys (<c>"0"</c>, <c>"100"</c>) ascending, then the rest as given.</summary>
+    private static IEnumerable<string> JsOrder(IEnumerable<string> keys)
     {
-        var keys = obj.Select(x => x.Key).ToList();
-        var indices = keys.Where(IsArrayIndex)
+        var list = keys.ToList();
+        var indices = list.Where(IsArrayIndex)
             .OrderBy(x => uint.Parse(x, System.Globalization.CultureInfo.InvariantCulture));
 
-        return indices.Concat(keys.Where(x => !IsArrayIndex(x)));
+        return indices.Concat(list.Where(x => !IsArrayIndex(x)));
     }
 
     private static bool IsArrayIndex(string key) =>
