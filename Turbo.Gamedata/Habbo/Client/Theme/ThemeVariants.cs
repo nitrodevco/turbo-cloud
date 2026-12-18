@@ -9,15 +9,15 @@ namespace Turbo.Gamedata.Habbo.Client.Theme;
 
 /// <summary>
 /// The theme's variants (<c>theme-variants.json</c>), built from the client's window manager
-/// library, with the port's corrections over them (<see cref="ThemeRules"/>). A variant is a theme
+/// library alone. A variant is a theme
 /// component's style (<c>frame</c> style 3, <c>button</c> style 0), and every row of the library's
 /// element description whose window type a component draws is one. What the client says of it is
 /// read off its row and the window layout the row names, the way <c>WindowManager</c> builds the
 /// window: its colour is the variant's <c>tintColor</c>, the layout's size its
 /// <c>layout.minWidth</c> / <c>minHeight</c>, the layout's caption its <c>textStyle</c>,
 /// <c>textColor</c> and padding, the layout's drop shadow its <c>dropShadow</c>, and the themed
-/// windows the layout places what it cascades to its children. The rules only correct a variant,
-/// or add one the library has no row for (a frame's content area).
+/// windows the layout places what it cascades to its children. Where nitro-theme draws a component
+/// otherwise than Flash, it does so in its own code: nothing here corrects the library.
 /// </summary>
 internal static partial class ThemeVariants
 {
@@ -118,24 +118,23 @@ internal static partial class ThemeVariants
 
     /// <summary>
     /// <c>theme-variants.json</c> (less its icon set) and the sprites it names: a variant for every
-    /// row of a window type a component draws, and every variant the rules name, each built over
-    /// what the client's files say of it with the rule's corrections over that, and the title bar
-    /// of every frame that draws its own. <c>LeftOut</c> says which rows have no variant, and why:
-    /// one whose window layout places a container with a skin of its own (frame 8's title bar) would
-    /// be drawn without it.
+    /// row of a window type a component draws, built from what the client's files say of it, a
+    /// content area for every frame layout that places one, and the title bar of every frame that
+    /// draws its own. <c>LeftOut</c> says which rows have no variant, and why: one whose window
+    /// layout places a container with a skin of its own (frame 8's title bar) would be drawn without
+    /// it.
     /// </summary>
     public static (
         JsonObject File,
         Dictionary<string, RgbaImage> Sprites,
         List<string> LeftOut
-    ) Build(ThemeLibrary library, JsonObject rules)
+    ) Build(ThemeLibrary library)
     {
         var rows = library.ElementRows();
         var variants = new JsonObject();
         var cascades = new JsonObject();
         var sprites = new Dictionary<string, RgbaImage>();
         var leftOut = new List<string>();
-        var components = rules["components"] as JsonObject ?? [];
         var frameRows = RowsByStyle(rows, COMPONENT_ELEMENTS["frame"]).Values.ToList();
         var placements = new Dictionary<string, Dictionary<string, JsonObject>>
         {
@@ -144,30 +143,14 @@ internal static partial class ThemeVariants
         };
         var contentAreas = ContentAreas(library, frameRows);
 
-        foreach (
-            var key in JsKeys(components)
-                .Concat(COMPONENT_ELEMENTS.Keys)
-                .Append(CONTENT_AREA)
-                .Distinct()
-        )
+        // In this order: of two sprites of one name, the first built is kept.
+        foreach (var key in COMPONENT_ELEMENTS.Keys.Append(CONTENT_AREA))
         {
-            var component = components[key] as JsonObject ?? [];
-            var element = component.TryGetPropertyValue("element", out var named)
-                ? (string?)named
-                : COMPONENT_ELEMENTS.GetValueOrDefault(key);
-            var described = RowsByStyle(rows, element);
-            var componentVariants = component["variants"] as JsonObject ?? [];
-            var componentCascade = component["cascade"] as JsonObject;
+            var described = RowsByStyle(rows, COMPONENT_ELEMENTS.GetValueOrDefault(key));
             var target = ThemeJson.Ensure(variants, key);
             var derived = key == CONTENT_AREA ? contentAreas.Variants : [];
-            var variantStyles = JsOrder(
-                described
-                    .Keys.Concat(derived.Keys)
-                    .Concat(componentVariants.Select(x => x.Key))
-                    .Distinct()
-            );
 
-            foreach (var style in variantStyles)
+            foreach (var style in JsOrder(described.Keys.Concat(derived.Keys).Distinct()))
             {
                 // A frame's title bar: built with the frames, below.
                 if (
@@ -177,14 +160,9 @@ internal static partial class ThemeVariants
                     continue;
 
                 var row = described.GetValueOrDefault(style);
-                var rule = componentVariants[style] as JsonObject;
 
-                // A row the rules leave as it is, but whose layout draws a part the variant cannot.
-                if (
-                    !componentVariants.ContainsKey(style)
-                    && row is not null
-                    && SkinnedContainer(library, rows, row) is { } part
-                )
+                // A row whose layout draws a part the variant cannot.
+                if (row is not null && SkinnedContainer(library, rows, row) is { } part)
                 {
                     leftOut.Add(
                         $"{key} {style}: its window layout places {part}, whose skin the theme does not draw"
@@ -193,24 +171,17 @@ internal static partial class ThemeVariants
                     continue;
                 }
 
-                target[style] = ApplyRule(
+                target[style] = WithoutEmptyLayout(
                     row is null
                         ? derived.GetValueOrDefault(style)?.DeepClone().AsObject() ?? []
-                        : DeriveAll(library, key, row, sprites, placements),
-                    rule
+                        : DeriveAll(library, key, row, sprites, placements)
                 );
             }
 
-            // The cascade: derived for every described style, the rule's over it; kept where it names anything.
-            var styles = described
-                .Keys.Concat(componentCascade is null ? [] : JsKeys(componentCascade))
-                .Distinct();
-
-            foreach (var style in styles)
+            // The cascade of every described style, kept where it names anything.
+            foreach (var (style, row) in described)
             {
-                var row = described.GetValueOrDefault(style);
-                var rule = componentCascade?[style] as JsonObject;
-                var cascade = row is null ? [] : DeriveCascade(library, row);
+                var cascade = DeriveCascade(library, row);
 
                 if (key == "frame")
                 {
@@ -221,16 +192,11 @@ internal static partial class ThemeVariants
                 if (key == "frame" && contentAreas.ByFrame.TryGetValue(style, out var area))
                     cascade[CONTENT_AREA] = area;
 
-                ThemeJson.Assign(cascade, rule?["set"] as JsonObject);
-                Unset(cascade, rule);
-
                 if (cascade.Count > 0)
                     ThemeJson.Ensure(cascades, key)[style] = cascade;
             }
         }
 
-        var frameRule = components["frame"] as JsonObject;
-        var headerRule = components["header"] as JsonObject;
         var frames = variants["frame"] as JsonObject ?? [];
 
         // The frames that draw their own title bar cascade to it, and it to its close button.
@@ -242,25 +208,14 @@ internal static partial class ThemeVariants
                 continue;
 
             var key = TITLEBAR_PREFIX + style;
-            var rule = (headerRule?["cascade"] as JsonObject)?[key] as JsonObject;
             var cascade = titlebar.Value.Cascade;
 
-            ThemeJson.Assign(cascade, rule?["set"] as JsonObject);
-            Unset(cascade, rule);
-
-            ThemeJson.Ensure(variants, "header")[key] = ApplyRule(
-                titlebar.Value.Variant,
-                (headerRule?["variants"] as JsonObject)?[key] as JsonObject
-            );
+            ThemeJson.Ensure(variants, "header")[key] = WithoutEmptyLayout(titlebar.Value.Variant);
 
             if (cascade.Count > 0)
                 ThemeJson.Ensure(cascades, "header")[key] = cascade;
 
-            var frameCascadeSet =
-                ((frameRule?["cascade"] as JsonObject)?[style] as JsonObject)?["set"] as JsonObject;
-
-            if (frameCascadeSet?["header"] is null || !Truthy(frameCascadeSet["header"]))
-                ThemeJson.Ensure(ThemeJson.Ensure(cascades, "frame"), style)["header"] = key;
+            ThemeJson.Ensure(ThemeJson.Ensure(cascades, "frame"), style)["header"] = key;
         }
 
         return (
@@ -401,6 +356,9 @@ internal static partial class ThemeVariants
 
         if (key == "header")
             DeriveHeader(library, row, variant);
+
+        if (key == "dropmenu")
+            DeriveDropmenuList(library, row, variant);
 
         // Where its frame places it: a placed header is as tall as the frame makes it.
         if (placements.GetValueOrDefault(key)?.GetValueOrDefault(row.Style) is { } placed)
@@ -810,6 +768,38 @@ internal static partial class ThemeVariants
         return placements;
     }
 
+    /// <summary>
+    /// Where a drop menu's open list sits in its frame (<c>listInset</c>): its window layout's
+    /// <c>_DROPLIST_ITEMLIST</c>, which <c>DropBaseController.populateExpandedMenu</c> fills, as far
+    /// from the frame's left, top and right as the layout places it.
+    /// </summary>
+    private static void DeriveDropmenuList(
+        ThemeLibrary library,
+        ThemeElementRow row,
+        JsonObject variant
+    )
+    {
+        var layout = row.WindowLayout is null ? null : library.WindowLayout(row.WindowLayout);
+        var list = layout is null
+            ? null
+            : ThemeLibrary
+                .LayoutWindows(layout)
+                .FirstOrDefault(x => x.Node.Attr("name") == "_DROPLIST_ITEMLIST")
+                ?.Node;
+
+        if (layout is null || list is null)
+            return;
+
+        var rect = WindowRect(list);
+
+        variant["listInset"] = new JsonObject
+        {
+            ["left"] = ThemeNumbers.Json(rect.X),
+            ["top"] = ThemeNumbers.Json(rect.Y),
+            ["right"] = ThemeNumbers.Json(layout.Width - rect.X - rect.Width),
+        };
+    }
+
     private static HashSet<string> ParamsOf(ThemeXmlNode node) =>
         [
             .. (node.Child("params")?.ChildrenOf("param") ?? []).Select(x =>
@@ -921,67 +911,14 @@ internal static partial class ThemeVariants
         return (variant, cascade);
     }
 
-    /// <summary>The derived fields with the rule's <c>set</c> over them, <c>layout</c> key by key, then the rule's <c>unset</c> taken away.</summary>
-    private static JsonObject ApplyRule(JsonObject derived, JsonObject? rule)
+    /// <summary>A variant with no <c>layout</c> field where it would be empty.</summary>
+    private static JsonObject WithoutEmptyLayout(JsonObject variant)
     {
-        var set = rule?["set"] as JsonObject;
-        var variant = ThemeJson.Copy(derived);
-
-        ThemeJson.Assign(variant, set);
-
-        if (derived["layout"] is JsonObject || set?["layout"] is JsonObject)
-        {
-            var layout = new JsonObject();
-
-            ThemeJson.Assign(layout, derived["layout"] as JsonObject);
-            ThemeJson.Assign(layout, set?["layout"] as JsonObject);
-            variant["layout"] = layout;
-        }
-
-        foreach (var path in Strings(rule?["unset"]))
-        {
-            var parts = path.Split('.');
-            var (field, key) = (parts[0], parts.Length > 1 ? parts[1] : "");
-
-            if (key.Length > 0 && variant[field] is JsonObject inner)
-                _ = inner.Remove(key);
-            else if (key.Length == 0)
-                _ = variant.Remove(field);
-        }
-
         if (variant["layout"] is JsonObject { Count: 0 })
             _ = variant.Remove("layout");
 
         return variant;
     }
-
-    /// <summary>A cascade rule's <c>unset</c> taken out of a cascade.</summary>
-    private static void Unset(JsonObject cascade, JsonObject? rule)
-    {
-        foreach (var child in Strings(rule?["unset"]))
-            _ = cascade.Remove(child);
-    }
-
-    private static IEnumerable<string> Strings(JsonNode? array) =>
-        array is JsonArray list
-            ? list.Select(x =>
-                x is JsonValue value && value.TryGetValue<string>(out var text)
-                    ? text
-                    : x?.ToJsonString() ?? "null"
-            )
-            : [];
-
-    /// <summary>JavaScript's truthiness of a JSON value.</summary>
-    private static bool Truthy(JsonNode? node) =>
-        node switch
-        {
-            null => false,
-            JsonValue value when value.TryGetValue<bool>(out var flag) => flag,
-            JsonValue value when value.TryGetValue<string>(out var text) => text.Length > 0,
-            JsonValue value when value.TryGetValue<double>(out var number) => number != 0
-                && !double.IsNaN(number),
-            _ => true,
-        };
 
     /// <summary>The rows of one element type, by style: a later row of a style in the place of the first.</summary>
     private static Dictionary<string, ThemeElementRow> RowsByStyle(
@@ -996,12 +933,6 @@ internal static partial class ThemeVariants
 
         return byStyle;
     }
-
-    /// <summary>
-    /// An object's keys in the order JavaScript walks them (<see cref="JsOrder"/>): the order
-    /// variants are built in decides which of two sprites of one name is kept.
-    /// </summary>
-    public static IEnumerable<string> JsKeys(JsonObject obj) => JsOrder(obj.Select(x => x.Key));
 
     /// <summary>Keys in the order JavaScript walks an object's: the integer-like keys (<c>"0"</c>, <c>"100"</c>) ascending, then the rest as given.</summary>
     private static IEnumerable<string> JsOrder(IEnumerable<string> keys)

@@ -266,10 +266,10 @@ What the hotel takes from the followed release:
   the library's too: its row and window layout's fields, its skin's art and size, and where its
   frame's layout places it (a header's margins, a scaler's corner, a frame's content area). A frame
   cascades only the parts nitro-theme's `Frame` draws from it: the windows of its content carry
-  their template's styles. `ThemeRules.cs` only corrects a variant where nitro-react draws the
-  component otherwise. A row
-  whose window layout draws a part with a skin no component draws (build 140's dialog frame 8,
-  whose title bar is a container) is left out, and the build says so in `.habbo-client/build.json`.
+  their template's styles. Nothing hand-written corrects the library: where nitro-theme draws a
+  component otherwise than Flash, it does so in its own code. A row whose window layout draws a
+  part with a skin no component draws (build 140's dialog frame 8, whose title bar is a container)
+  is left out, and the build says so in `.habbo-client/build.json`.
   Which layer a group of skin entities becomes (sprite, nine-slice, composite, tile) and where each
   entity sits in it is nitro-theme's rule, `utils/skinLayers.ts`: `SkinArt`'s `GroupLayer` /
   `SlotLayer` follow it, and a change there is made here too.

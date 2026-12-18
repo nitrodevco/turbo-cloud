@@ -30,8 +30,8 @@ internal sealed record ClientThemeFiles(
 /// its window manager library alone.
 /// <para>
 /// Every row of the library's element description that a theme component draws is a variant, built
-/// from the row, its window layout and its skin (<see cref="ThemeVariants"/>, <see cref="SkinArt"/>)
-/// with the port's corrections over it (<see cref="ThemeRules"/>), and the icon set is added; a
+/// from the row, its window layout and its skin (<see cref="ThemeVariants"/>, <see cref="SkinArt"/>),
+/// and the icon set is added; a
 /// bitmap cut in several places is kept once, under the first name in order, and every texture key
 /// naming a copy renamed to it. The sprites are packed into <c>theme.png</c> with each edge extruded
 /// into a gutter (<see cref="ThemeSheetPacker"/>), <c>theme_spritesheet.json</c> names their rects,
@@ -64,7 +64,7 @@ internal static class ClientTheme
         try
         {
             var library = new ThemeLibrary(windowManager);
-            var (file, sprites, leftOut) = ThemeVariants.Build(library, ThemeRules.Read());
+            var (file, sprites, leftOut) = ThemeVariants.Build(library);
 
             if (ThemeVariants.IconSet(library) is { } iconSet)
             {

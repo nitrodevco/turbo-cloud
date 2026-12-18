@@ -83,32 +83,6 @@ public sealed class ClientThemeTests
         file["textures"]!.ToJsonString().Should().Be("{}");
     }
 
-    /// <summary>
-    /// A rule's fields go over what the library says of its variant, and a rule naming a variant the
-    /// library does not describe makes one of the rule's fields alone.
-    /// </summary>
-    [Fact]
-    public void A_rule_corrects_a_variant_or_makes_one_the_library_lacks()
-    {
-        var rules = JsonNode
-            .Parse(
-                """
-                { "components": { "border": { "variants": {
-                    "0": { "set": { "textColor": "#445566" }, "unset": [ "layout.minWidth" ] },
-                    "9": { "set": { "tintColor": "#686661" } }
-                } } } }
-                """
-            )!
-            .AsObject();
-        var (file, _, _) = ThemeVariants.Build(new ThemeLibrary(Library()), rules);
-        var border = file["variants"]!["border"]!;
-
-        border["0"]!["textColor"]!.GetValue<string>().Should().Be("#445566");
-        border["0"]!["textStyle"]!.GetValue<string>().Should().Be("b_title");
-        border["0"]!["layout"]!.AsObject().ContainsKey("minWidth").Should().BeFalse();
-        border["9"]!.ToJsonString().Should().Be("""{"tintColor":"#686661"}""");
-    }
-
     [Fact]
     public void Each_sprite_is_on_the_sheet_with_its_own_edge_round_it_under_the_names_the_bundle_lists()
     {
@@ -161,12 +135,12 @@ public sealed class ClientThemeTests
     }
 
     /// <summary>
-    /// Build 140's cutscene border (style 17) is a row the rules leave as it is. Only the styles the
-    /// rules listed were built, so the release's new skins (borders 17 and 109, which the groups
-    /// windows draw everywhere) were left out of the theme and drawn as border 0.
+    /// Build 140's cutscene border (style 17) is a variant as the library describes it. Only the styles
+    /// hand-written rules once listed were built, so the release's new skins (borders 17 and 109,
+    /// which the groups windows draw everywhere) were left out of the theme and drawn as border 0.
     /// </summary>
     [Fact]
-    public void A_row_the_rules_do_not_name_is_a_variant_as_the_library_describes_it()
+    public void A_new_row_is_a_variant_as_the_library_describes_it()
     {
         var theme = ClientTheme.Build(
             HabLibrary.Read(
@@ -545,6 +519,42 @@ public sealed class ClientThemeTests
         centred["alignItems"]!.GetValue<string>().Should().Be("center");
         across.ContainsKey("justifyContent").Should().BeFalse();
         across.ContainsKey("alignItems").Should().BeFalse();
+    }
+
+    /// <summary>
+    /// A drop menu's open list sits where its window layout places <c>_DROPLIST_ITEMLIST</c>: so far
+    /// from the frame's left, top and right.
+    /// </summary>
+    [Fact]
+    public void A_drop_menus_list_is_inset_as_its_layout_places_it()
+    {
+        var theme = ClientTheme.Build(
+            HabLibrary.Read(
+                Hab(
+                    """
+                    <window type="dropmenu" style="0" renderer="skin" asset="habbo_skin_border_xml" window_layout="habbo_window_layout_dropmenu_xml" layout="border" />
+                    """,
+                    (
+                        "habbo_window_layout_dropmenu_xml",
+                        """
+                        <layout width="40" height="22">
+                            <window>
+                                <label name="_DROPLIST_TITLETEXT" x="10" y="4" width="10" height="14" tags="title" />
+                                <scrollable_itemlist_vertical name="_DROPLIST_ITEMLIST" x="6" y="2" width="26" height="18" />
+                            </window>
+                        </layout>
+                        """
+                    )
+                )
+            )
+        )!;
+        var inset = JsonNode.Parse(theme.Files[ClientTheme.VARIANTS])!["variants"]!["dropmenu"]![
+            "0"
+        ]!["listInset"]!;
+
+        inset["left"]!.GetValue<int>().Should().Be(6);
+        inset["top"]!.GetValue<int>().Should().Be(2);
+        inset["right"]!.GetValue<int>().Should().Be(8);
     }
 
     [Fact]

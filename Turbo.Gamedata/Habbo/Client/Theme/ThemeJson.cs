@@ -20,9 +20,6 @@ internal static class ThemeJson
             target[key] = value?.DeepClone();
     }
 
-    /// <summary>A copy of an object, or a new empty one for none.</summary>
-    public static JsonObject Copy(JsonObject? source) => source?.DeepClone().AsObject() ?? [];
-
     /// <summary>Every string in a value, field names and values alike: what a search of its JSON text for a quoted name finds.</summary>
     public static HashSet<string> Strings(JsonNode? node)
     {
