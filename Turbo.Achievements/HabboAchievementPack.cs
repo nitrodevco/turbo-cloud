@@ -28,6 +28,7 @@ public sealed class HabboAchievementPack : IAchievementPack
         .. AchievementDefaults.Definitions,
         .. AchievementDefaults.Crackables,
         .. AchievementDefaults.RoomGames,
+        .. AchievementDefaults.Crafting,
         .. AchievementDefaults.Unhooked,
     ];
 }

@@ -67,7 +67,8 @@ public sealed class HabboAchievementPackTests
         AchievementDefaults.Definitions.Should().HaveCount(18);
         AchievementDefaults.Crackables.Should().HaveCount(9);
         AchievementDefaults.RoomGames.Should().HaveCount(17);
-        AchievementDefaults.Unhooked.Should().HaveCount(124);
+        AchievementDefaults.Crafting.Should().HaveCount(12);
+        AchievementDefaults.Unhooked.Should().HaveCount(112);
         Pack.Definitions.Should().HaveCount(168);
         Pack.Version.Should().Be(7);
     }
@@ -181,6 +182,24 @@ public sealed class HabboAchievementPackTests
     }
 
     [Fact]
+    public void TheCraftingRecordsACraftRecordsAreBoundByName()
+    {
+        var snapshot = Snapshot();
+        var byName = AchievementDefaults.Crafting.ToDictionary(x => NameOf(x, snapshot));
+
+        byName.Keys.Should().Contain(["Atcg", "AtcgSecret", "Tokyo", "bazaar17"]);
+        byName
+            .Values.Should()
+            .OnlyContain(x =>
+                x.Source == AchievementSources.CRAFTING_CRAFTED
+                && x.Reducer == AchievementReducer.Counter
+                && x.State == AchievementState.Enabled
+            );
+        byName["Atcg"].Match!.Values.Should().Equal("atcg");
+        byName["AtcgSecret"].Match!.Values.Should().Equal("atcgsecret");
+    }
+
+    [Fact]
     public void TheCrackablesRecordsCrackableFurniRecordAreBoundByName()
     {
         var snapshot = Snapshot();
@@ -223,7 +242,9 @@ public sealed class HabboAchievementPackTests
     public void ANameEndingInADigitTakesHabbosCodesWhenKnownElseAnUnderscoreBeforeTheLevel()
     {
         var snapshot = Snapshot();
-        var byName = AchievementDefaults.Unhooked.ToDictionary(x => NameOf(x, snapshot));
+        var byName = AchievementDefaults
+            .Unhooked.Concat(AchievementDefaults.Crafting)
+            .ToDictionary(x => NameOf(x, snapshot));
 
         // Official client capture: bazaar17 level 1 is ACH_bazaar171; hotel texts ACH_bazaar171..1710.
         byName["bazaar17"]

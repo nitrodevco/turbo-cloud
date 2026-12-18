@@ -45,6 +45,7 @@ internal static class InteractionLogic
         ["crackable_master"] = FurnitureBehaviours.CRACKABLE,
         ["crackable_monster"] = FurnitureBehaviours.CRACKABLE,
         ["crackable_subscription_box"] = FurnitureBehaviours.CRACKABLE,
+        ["crafting"] = FurnitureBehaviours.CRAFTING,
         ["love_lock"] = "love_lock",
         ["guild_furni"] = GuildFurnitureLogicNames.CUSTOMIZED,
         ["guild_gate"] = GuildFurnitureLogicNames.GATE,

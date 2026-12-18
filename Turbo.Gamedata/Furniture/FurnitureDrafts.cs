@@ -35,6 +35,7 @@ internal static class FurnitureDrafts
         ["furniture_roomdimmer"] = "dimmer",
         ["furniture_habbowheel"] = "habbo_wheel",
         ["furniture_randomstate"] = "random_state",
+        ["furniture_crafting_gizmo"] = FurnitureBehaviours.CRAFTING,
         ["furniture_multiheight"] = MultiHeightFurniture.LOGIC_NAME,
         ["furniture_change_state_when_step_on"] = DefaultFurnitureLogic.FLOOR,
     };

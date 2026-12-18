@@ -39,6 +39,7 @@ public static class CoreAchievementSources
         new(AchievementSources.ROOM_RANK, 1, AchievementReducer.Rank),
         new(AchievementSources.CRACKABLE_HIT, 1, AchievementReducer.Counter),
         new(AchievementSources.CRACKABLE_CRACKED, 1, AchievementReducer.Counter),
+        new(AchievementSources.CRAFTING_CRAFTED, 1, AchievementReducer.Counter),
         new(AchievementSources.BATTLEBALL_TILE_LOCKED, 1, AchievementReducer.Counter),
         new(AchievementSources.ROOM_GAME_POINTS, 1, AchievementReducer.Counter),
         new(AchievementSources.ROOM_GAME_ACTION, 1, AchievementReducer.Counter),

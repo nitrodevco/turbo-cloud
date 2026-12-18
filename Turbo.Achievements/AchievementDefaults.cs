@@ -58,6 +58,16 @@ public static class AchievementDefaults
     }.ToImmutableDictionary(StringComparer.Ordinal);
 
     /// <summary>
+    /// The published category whose records a craft on a crafting table counts towards, each
+    /// bound by name, the value of the fact: "For getting %roman% non-secret recipe items using a
+    /// crafting table" (<c>badge_desc_ACH_Atcg</c>) every listed recipe crafted, "secret recipe
+    /// items" (<c>_AtcgSecret</c>) every secret one, and the campaign records ("For making
+    /// %limit% clothing items using the Toolbot crafting table", <c>_Tokyo1</c>) the recipes a
+    /// hotel names them on, since Habbo's recipes are in no data it publishes.
+    /// </summary>
+    private const string CRAFTING_CATEGORY = "crafting";
+
+    /// <summary>
     /// The games records the room games record facts for, by published name, all when a game
     /// ends: "For locking %limit% tiles in Battle Banzai" (<c>badge_desc_ACH_BattleBallTilesLocked</c>)
     /// counts the tiles a player's steps locked; "participation points" and "victory points"
@@ -304,6 +314,19 @@ public static class AchievementDefaults
     ];
 
     /// <summary>
+    /// The published crafting records a craft on a crafting table records facts for
+    /// (<see cref="AchievementSources.CRAFTING_CRAFTED"/>), matched by name, in their published
+    /// state and thresholds.
+    /// </summary>
+    public static ImmutableArray<AchievementDefinition> Crafting { get; } =
+    [
+        .. PublishedCatalog
+            .Where(x => IsCrafting(x.Value) && WhyNotRepresentable(x.Value) is null)
+            .OrderBy(x => x.Value.GetProperty("achievement").GetProperty("id").GetInt32())
+            .Select(x => Hook(x.Key, x.Value, AchievementSources.CRAFTING_CRAFTED)),
+    ];
+
+    /// <summary>
     /// Published records that cannot be shipped faithfully, and why. They are listed in the
     /// coverage CSV instead.
     /// </summary>
@@ -330,6 +353,7 @@ public static class AchievementDefaults
                     !mapped.Contains(x.Key)
                     && !CrackableSources.ContainsKey(x.Key)
                     && !RoomGameSources.ContainsKey(x.Key)
+                    && !IsCrafting(x.Value)
                     && WhyNotRepresentable(x.Value) is null
                 )
                 .OrderBy(x => x.Value.GetProperty("achievement").GetProperty("id").GetInt32())
@@ -401,6 +425,10 @@ public static class AchievementDefaults
             }
         );
     }
+
+    private static bool IsCrafting(JsonElement published) =>
+        published.GetProperty("achievement").GetProperty("category").GetString()
+        == CRAFTING_CATEGORY;
 
     private static AchievementDefinition HookCrackable(string name, JsonElement published) =>
         Hook(name, published, CrackableSources[name]);

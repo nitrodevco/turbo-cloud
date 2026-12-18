@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using FluentAssertions;
+using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Crafting;
 using Turbo.Primitives.Furniture.Enums;
@@ -11,6 +12,7 @@ using Turbo.Primitives.Messages.Incoming.Crafting;
 using Turbo.Primitives.Messages.Outgoing.Crafting;
 using Turbo.Primitives.Messages.Outgoing.Inventory.Furni;
 using Turbo.Primitives.Networking;
+using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Rooms.Object.Furniture.Floor;
@@ -35,7 +37,7 @@ public sealed class CraftingTableTests
 
     private const string RECIPES = """
         {"crafting":{"recipes":[
-            {"code":"chair_recipe","product":"craft_chair","ingredients":[{"furni":"plank","amount":2},{"furni":"nail"}]},
+            {"code":"chair_recipe","product":"craft_chair","achievement":"Tokyo","ingredients":[{"furni":"plank","amount":2},{"furni":"nail"}]},
             {"code":"secret_throne","product":"craft_throne","productCode":"throne_product","secret":true,"ingredients":[{"furni":"plank","amount":2},{"furni":"gold"}]},
             {"code":"secret_stool","product":"craft_stool","secret":true,"ingredients":[{"furni":"plank"},{"furni":"nail"}]}
         ]}}
@@ -283,6 +285,32 @@ public sealed class CraftingTableTests
             .Harness.Fakes.SentToPlayer<FurniListInvalidateEventMessageComposer>(GUEST)
             .Should()
             .BeEmpty();
+    }
+
+    /// <summary>
+    /// "For getting %roman% non-secret recipe items using a crafting table" (Atcg), "secret recipe
+    /// items" (AtcgSecret), and the record the recipe itself names; a craft that fails counts none.
+    /// </summary>
+    [Fact]
+    public async Task A_craft_counts_towards_the_crafting_achievements()
+    {
+        Give(OWNER, "plank");
+        Give(OWNER, "plank");
+        Give(OWNER, "nail");
+
+        await InteractAsync(OWNER, new CraftInteraction { RecipeCode = "chair_recipe" });
+        await MixAsync([Give(OWNER, "plank"), Give(OWNER, "nail")], craft: true);
+        // Nothing left to craft it from.
+        await InteractAsync(OWNER, new CraftInteraction { RecipeCode = "chair_recipe" });
+
+        Results(OWNER).Should().Equal("craft_chair", "craft_stool", null);
+        _room
+            .Harness.Fakes.Log.Of("Record")
+            .Select(x => (Player: ((PlayerId)x.Args[1]!).Value, Fact: (AchievementFact)x.Args[2]!))
+            .Where(x => x.Fact.Source == AchievementSources.CRAFTING_CRAFTED)
+            .Select(x => (x.Player, x.Fact.Value, x.Fact.Amount))
+            .Should()
+            .Equal((OWNER, "atcg", 1L), (OWNER, "tokyo", 1L), (OWNER, "atcgsecret", 1L));
     }
 
     [Fact]

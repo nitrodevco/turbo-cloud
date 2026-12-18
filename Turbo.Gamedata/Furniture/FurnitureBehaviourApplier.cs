@@ -12,7 +12,7 @@ namespace Turbo.Gamedata.Furniture;
 /// Gives a definition what its logic needs from Sulake's furni data
 /// (<see cref="FurnitureBehaviours"/>) and the stock table (<see cref="StockFurnitureLogics"/>),
 /// by its classname: a crackable its states, usage and contents, a vending machine its hand
-/// items, an effect provider everyone's use, a rare seed or rebreed product the rarities it
+/// items, a crafting table its recipes, an effect provider everyone's use, a rare seed or rebreed product the rarities it
 /// reaches. The furni library applies it to each definition it imports from Habbo and each whose
 /// logic it sets, so a fridge arrives handing drinks out and a crackable knowing what it holds.
 /// The logic itself is decided before (<see cref="FurnitureDrafts"/>).
@@ -60,6 +60,17 @@ internal static class FurnitureBehaviourApplier
                 definition.ExtraData,
                 VendingMachineData.SECTION,
                 vending.Vending
+            );
+        }
+        else if (
+            definition.Logic == FurnitureBehaviours.CRAFTING
+            && FurnitureBehaviours.CraftingByName.TryGetValue(name, out var crafting)
+        )
+        {
+            definition.ExtraData = WithSection(
+                definition.ExtraData,
+                CraftingData.SECTION,
+                crafting
             );
         }
         else if (StockFurnitureLogics.LogicOf(definition.Name) == definition.Logic)

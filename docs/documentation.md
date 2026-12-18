@@ -93,6 +93,7 @@
     - [Code Patterns](patterns/README.md)
     - [Room System Gaps](room-gaps.md)
     - [Room Games](room-games.md)
+    - [Crafting](crafting.md)
     - [Wired Triggers](wired-triggers.md)
     - [Wired Effects](wired-effects.md)
     - [Wired Conditions](wired-conditions.md)

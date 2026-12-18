@@ -38,6 +38,13 @@ public static class AchievementSources
     public const string CRACKABLE_CRACKED = "crackables.cracked";
 
     /// <summary>
+    /// An item made on a crafting table, its value the achievement it counts towards, lower case:
+    /// <c>atcg</c> for a listed recipe, <c>atcgsecret</c> for a secret one, and the recipe's own
+    /// when it names one. One fact per achievement per craft.
+    /// </summary>
+    public const string CRAFTING_CRAFTED = "crafting.crafted";
+
+    /// <summary>
     /// The Battle Banzai tiles a player locked for their team in a game, counted when it ended,
     /// its value the achievement they count towards (<c>battleballtileslocked</c>).
     /// </summary>

@@ -162,6 +162,12 @@ plugin authors.
   when the room loads again, and are reset (closed, unspun) by a pickup and by being placed.
 
 ## Furni that gives, rents or plays something
+- **A crafting table's recipes are its definition's `crafting` section, and Habbo's are a stock
+  table** (`FurnitureCraftingDefaults`, generated from a published list, never typed in:
+  [Crafting](../crafting.md)). A new table of Habbo's is a new entry there, with its recipes; the
+  achievement its badge text names goes on the entry. Do not mark a stock recipe secret or give a
+  table recipes from another emulator's data: what the source does not say stays unsaid. The
+  tables had the logic and the packets and no recipes, so every one of them opened nothing.
 - `clothing_change` (a booth that dresses whoever walks in), `rentable_space` and `youtube` (a
   video display) are ordinary `[RoomObjectLogic]` classes whose client packets arrive as
   `FurnitureInteraction` records, like the dice and the dimmer.

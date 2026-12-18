@@ -11,6 +11,9 @@ public sealed record CraftingData
 {
     public const string SECTION = "crafting";
 
+    /// <summary>The logic that reads it (the client's <c>furniture_crafting_gizmo</c>).</summary>
+    public const string LOGIC_NAME = "crafting";
+
     public ImmutableArray<CraftingRecipeData> Recipes { get; init; } = [];
 }
 
@@ -26,6 +29,12 @@ public sealed record CraftingRecipeData
     public string? ProductCode { get; init; }
 
     public bool Secret { get; init; }
+
+    /// <summary>
+    /// The achievement a craft of this recipe counts towards besides the two every craft does
+    /// (<c>Tokyo</c>: "For making %limit% clothing items using the Toolbot crafting table").
+    /// </summary>
+    public string? Achievement { get; init; }
 
     public ImmutableArray<CraftingIngredientData> Ingredients { get; init; } = [];
 }

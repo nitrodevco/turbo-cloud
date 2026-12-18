@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
+using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Crafting;
 using Turbo.Primitives.Furniture.ExtraData;
@@ -33,9 +34,13 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// (<c>registerForFurniListInvalidate</c>).
 /// </para>
 /// </summary>
-[RoomObjectLogic("crafting")]
+[RoomObjectLogic(CraftingData.LOGIC_NAME)]
 public class FurnitureCraftingLogic : FurnitureFloorLogic
 {
+    /// <summary>The achievements every craft counts towards, as their facts carry them (lower case).</summary>
+    private const string LISTED_ACHIEVEMENT = "atcg";
+    private const string SECRET_ACHIEVEMENT = "atcgsecret";
+
     private readonly CraftingData _data;
 
     public FurnitureCraftingLogic(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
@@ -268,8 +273,65 @@ public class FurnitureCraftingLogic : FurnitureFloorLogic
             new FurniListInvalidateEventMessageComposer(),
             ct
         );
+        await RecordAchievementsAsync(ctx, recipe, ct);
 
         return true;
+    }
+
+    /// <summary>
+    /// The crafter's progress: "non-secret recipe items" towards Atcg, "secret recipe items"
+    /// towards AtcgSecret (their badge texts), and the recipe's own achievement when it names one.
+    /// Each is a fact the achievement system binds by its value. The item is made by now, so a
+    /// failure here is logged and the craft stands.
+    /// </summary>
+    private async Task RecordAchievementsAsync(
+        ActionContext ctx,
+        CraftingRecipeData recipe,
+        CancellationToken ct
+    )
+    {
+        if (ctx.Origin != ActionOrigin.Player)
+            return;
+
+        string[] names = string.IsNullOrWhiteSpace(recipe.Achievement)
+            ? [recipe.Secret ? SECRET_ACHIEVEMENT : LISTED_ACHIEVEMENT]
+            :
+            [
+                recipe.Secret ? SECRET_ACHIEVEMENT : LISTED_ACHIEVEMENT,
+                recipe.Achievement.Trim().ToLowerInvariant(),
+            ];
+
+        try
+        {
+            await using var db = await _roomGrain._dbCtxFactory.CreateDbContextAsync(ct);
+            var now = UtcNow.UtcDateTime;
+
+            foreach (var name in names.Distinct())
+                _roomGrain._achievementFacts.Record(
+                    db,
+                    ctx.PlayerId,
+                    new()
+                    {
+                        Source = AchievementSources.CRAFTING_CRAFTED,
+                        Value = name,
+                        OperationId = Guid.NewGuid().ToString("N"),
+                        OccurredAtUtc = now,
+                    }
+                );
+
+            await db.SaveChangesAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(
+                ex,
+                "Crafting {Recipe} on item {ItemId} in room {RoomId}: the achievement progress of player {PlayerId} could not be recorded",
+                recipe.Code,
+                _ctx.ObjectId,
+                _ctx.RoomId,
+                ctx.PlayerId
+            );
+        }
     }
 
     private async Task<bool> FailAsync(

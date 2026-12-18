@@ -98,7 +98,7 @@ room waits in the inventory. Each is counted in the report.
 - **Achievement progress.** Turbo counts achievements from facts it records itself
   ([Achievements](achievements.md)); the badges earned come across, the counters do not.
 - **The hotel's configuration** in `emulator_settings` and `emulator_texts`, the word filter, polls,
-  crafting recipes, calendar campaigns and YouTube playlists: set them up in the admin panel.
+  calendar campaigns and YouTube playlists: set them up in the admin panel.
 - **Logs** (room entries, trades, commands, CFH tickets, sanction history).
 - **Pets, bots and club offers in the catalog**, which Turbo sells its own way.
 - **Bot kinds.** A bartender or visitor log bot becomes a plain bot.
@@ -140,8 +140,9 @@ logics, `guild_gate` the group gate's, `pressureplate` the plates', the totem's 
 `vote_counter` their own, a wired box its own name); for one whose interaction says nothing
 (`default`), the logic core registers under its classname, else the one the furni library knows
 it by (`StockFurnitureLogics`: its classname, a building block's step down, the clothing and song
-disc categories). Its vending items become a `vending` section and its crackable rewards
-(`items_crackable`) a `crackable` section. If its sprite id is taken, it is given the next free
+disc categories). Its vending items become a `vending` section, its crackable rewards
+(`items_crackable`) a `crackable` section and a crafting table's recipes (`crafting_recipes`) a
+`crafting` section ([Crafting](crafting.md)). If its sprite id is taken, it is given the next free
 one.
 
 The logic an item's state is written for is the one its room will run: its definition's `logic`

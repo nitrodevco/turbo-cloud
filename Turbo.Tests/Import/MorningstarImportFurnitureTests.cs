@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -330,6 +331,101 @@ public class MorningstarImportFurnitureTests
         Assert.Equal("room_branding", logics["ads_background"]);
         Assert.Equal(DefaultFurnitureLogic.FLOOR, logics["my_own_chair"]);
         Assert.Equal(DefaultFurnitureLogic.FLOOR, logics["bw_boat"]);
+    }
+
+    /// <summary>
+    /// A hotel's own crafting table comes across with its recipes by classname; one of Habbo's
+    /// with none of the hotel's gets Habbo's. A disabled recipe and one whose ingredient is no
+    /// furni (a badge) are left out.
+    /// </summary>
+    [Fact]
+    public async Task A_crafting_table_is_created_with_its_recipes()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var ms = Hotel();
+        using var target = Target();
+
+        Base(ms, 20, "my_altar", "s", "crafting");
+        Base(ms, 21, "my_gem", "s", "default");
+        Base(ms, 22, "ranch_c26_workbench", "s", "crafting");
+        Recipe(ms, 1, 20, "golden_lamp", 12, [(21, 3), (1, 1)], secret: "1", achievement: "Chef");
+        Recipe(ms, 2, 20, "off_lamp", 12, [(21, 1)], enabled: "0");
+        Recipe(ms, 3, 20, "badge_lamp", 12, [(13, 1)]);
+
+        var report = await ImportAsync(ms, target);
+
+        await using var db = await target.CreateDbContextAsync(ct);
+        var altar = await db.FurnitureDefinitions.SingleAsync(x => x.Name == "my_altar", ct);
+        var workbench = await db.FurnitureDefinitions.SingleAsync(
+            x => x.Name == "ranch_c26_workbench",
+            ct
+        );
+
+        Assert.Equal(CraftingData.LOGIC_NAME, altar.Logic);
+        var recipe = Assert.Single(
+            JsonNode
+                .Parse(altar.ExtraData!)![CraftingData.SECTION]
+                .Deserialize<CraftingData>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!
+                .Recipes
+        );
+
+        Assert.Equal(
+            ("golden_lamp", "rare_dragonlamp", true, "Chef"),
+            (recipe.Code, recipe.Product, recipe.Secret, recipe.Achievement)
+        );
+        Assert.Equal(
+            [("my_gem", 3), ("throne", 1)],
+            recipe.Ingredients.Select(x => (x.Furni, x.Amount))
+        );
+        Assert.Equal(
+            1,
+            report.NotesOf("crafting recipe left out: its reward or an ingredient is no furni")
+        );
+        Assert.Equal(CraftingData.LOGIC_NAME, workbench.Logic);
+        Assert.Equal(
+            21,
+            JsonNode.Parse(workbench.ExtraData!)![CraftingData.SECTION]!["recipes"]!.AsArray().Count
+        );
+    }
+
+    private static void Recipe(
+        MorningstarDb ms,
+        int id,
+        int altar,
+        string code,
+        int reward,
+        (int Item, int Amount)[] ingredients,
+        string enabled = "1",
+        string secret = "0",
+        string achievement = ""
+    )
+    {
+        ms.Insert(
+            "crafting_recipes",
+            new
+            {
+                id,
+                product_name = code,
+                reward,
+                enabled,
+                achievement,
+                secret,
+                limited = "0",
+                remaining = 0,
+            }
+        );
+        ms.Insert("crafting_altars_recipes", new { altar_id = altar, recipe_id = id });
+
+        foreach (var (item, amount) in ingredients)
+            ms.Insert(
+                "crafting_recipes_ingredients",
+                new
+                {
+                    recipe_id = id,
+                    item_id = item,
+                    amount,
+                }
+            );
     }
 
     [Fact]

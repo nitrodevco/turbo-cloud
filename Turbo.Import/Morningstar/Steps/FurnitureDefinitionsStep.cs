@@ -76,6 +76,7 @@ internal sealed class FurnitureDefinitionsStep : IImportStep
         var bases = await ReadBasesAsync(ctx, ct).ConfigureAwait(false);
         var clothing = await ReadClothingAsync(ctx, ct).ConfigureAwait(false);
         var crackables = await ReadCrackablesAsync(ctx, bases, ct).ConfigureAwait(false);
+        var crafting = await ReadCraftingAsync(ctx, bases, ct).ConfigureAwait(false);
 
         foreach (var item in bases.Values)
         {
@@ -108,7 +109,7 @@ internal sealed class FurnitureDefinitionsStep : IImportStep
                 continue;
             }
 
-            var entity = Create(ctx, item, clothing, crackables);
+            var entity = Create(ctx, item, clothing, crackables, crafting);
 
             if (!sprites.Add((entity.SpriteId, entity.ProductType, entity.FurniCategory)))
             {
@@ -184,7 +185,8 @@ internal sealed class FurnitureDefinitionsStep : IImportStep
         ImportContext ctx,
         BaseItem item,
         IReadOnlyDictionary<string, string> clothing,
-        IReadOnlyDictionary<int, JsonObject> crackables
+        IReadOnlyDictionary<int, JsonObject> crackables,
+        IReadOnlyDictionary<int, JsonNode> crafting
     )
     {
         var category = InteractionLogic.Category(item.Interaction, item.Name, item.Type);
@@ -245,6 +247,20 @@ internal sealed class FurnitureDefinitionsStep : IImportStep
             && crackables.TryGetValue(item.Id, out var crackable)
         )
             sections[CrackableData.SECTION] = crackable;
+
+        // The hotel's own recipes for the table, else Habbo's when it is one of Habbo's tables.
+        if (logic == FurnitureBehaviours.CRAFTING)
+        {
+            if (crafting.TryGetValue(item.Id, out var recipes))
+                sections[CraftingData.SECTION] = recipes;
+            else if (
+                FurnitureBehaviours.CraftingByName.TryGetValue(
+                    FurnitureBehaviours.BaseName(item.Name),
+                    out var stock
+                )
+            )
+                sections[CraftingData.SECTION] = JsonNode.Parse(stock);
+        }
 
         return new FurnitureDefinitionEntity
         {
@@ -337,6 +353,126 @@ internal sealed class FurnitureDefinitionsStep : IImportStep
 
         return byName;
     }
+
+    /// <summary>
+    /// <c>crafting_altars_recipes</c>, <c>crafting_recipes</c> and
+    /// <c>crafting_recipes_ingredients</c> as Turbo's definition section, by the table's base
+    /// item: each enabled recipe under its <c>product_name</c>, the code the client asks for it
+    /// by, with its reward and ingredients by classname. A recipe whose reward or an ingredient
+    /// is no furni is left out and reported, and so is the limit of a limited one, which Turbo's
+    /// recipes do not have.
+    /// </summary>
+    private static async Task<Dictionary<int, JsonNode>> ReadCraftingAsync(
+        ImportContext ctx,
+        IReadOnlyDictionary<int, BaseItem> bases,
+        CancellationToken ct
+    )
+    {
+        var ingredients = new Dictionary<int, List<CraftingIngredientData>>();
+        var incomplete = new HashSet<int>();
+
+        await foreach (
+            var row in ctx
+                .Source.ReadAsync("crafting_recipes_ingredients", "recipe_id", ct)
+                .ConfigureAwait(false)
+        )
+        {
+            var recipeId = row.Int("recipe_id");
+
+            if (!bases.TryGetValue(row.Int("item_id"), out var ingredient) || !IsFurni(ingredient))
+            {
+                incomplete.Add(recipeId);
+
+                continue;
+            }
+
+            if (!ingredients.TryGetValue(recipeId, out var lines))
+                ingredients[recipeId] = lines = [];
+
+            lines.Add(
+                new CraftingIngredientData
+                {
+                    Furni = ingredient.Name,
+                    Amount = Math.Max(1, row.Int("amount", 1)),
+                }
+            );
+        }
+
+        var recipes = new Dictionary<int, CraftingRecipeData>();
+
+        await foreach (
+            var row in ctx.Source.ReadAsync("crafting_recipes", "id", ct).ConfigureAwait(false)
+        )
+        {
+            var id = row.Int("id");
+            var code = row.Text("product_name").Trim();
+
+            if (!row.Bool("enabled", true))
+                continue;
+
+            if (
+                code.Length == 0
+                || incomplete.Contains(id)
+                || !ingredients.TryGetValue(id, out var lines)
+                || !bases.TryGetValue(row.Int("reward"), out var reward)
+                || !IsFurni(reward)
+            )
+            {
+                ctx.Report.Note(
+                    "crafting recipe left out: its reward or an ingredient is no furni",
+                    $"crafting_recipes {id} '{code}'"
+                );
+
+                continue;
+            }
+
+            if (row.Bool("limited"))
+                ctx.Report.Note(
+                    "crafting recipe imported without its limit",
+                    $"crafting_recipes {id} '{code}' ({row.Int("remaining")} left)"
+                );
+
+            recipes[id] = new CraftingRecipeData
+            {
+                Code = code,
+                Product = reward.Name,
+                Secret = row.Bool("secret"),
+                Achievement = row.Text("achievement").Trim() is { Length: > 0 } achievement
+                    ? achievement
+                    : null,
+                Ingredients = [.. lines],
+            };
+        }
+
+        var byTable = new Dictionary<int, List<CraftingRecipeData>>();
+
+        await foreach (
+            var row in ctx
+                .Source.ReadAsync("crafting_altars_recipes", "altar_id", ct)
+                .ConfigureAwait(false)
+        )
+        {
+            if (!recipes.TryGetValue(row.Int("recipe_id"), out var recipe))
+                continue;
+
+            var tableId = row.Int("altar_id");
+
+            if (!byTable.TryGetValue(tableId, out var list))
+                byTable[tableId] = list = [];
+
+            // A table lists a recipe once: the client asks for it by its code.
+            if (!list.Exists(x => x.Code == recipe.Code))
+                list.Add(recipe);
+        }
+
+        return byTable.ToDictionary(
+            x => x.Key,
+            x => FurnitureExtraDataSections.ToNode(new CraftingData { Recipes = [.. x.Value] })!
+        );
+    }
+
+    private static bool IsFurni(BaseItem item) =>
+        item.Name.Length > 0 && item.Type is ProductType.Floor or ProductType.Wall;
 
     /// <summary>
     /// <c>items_crackable</c> as Turbo's definition section: the hits needed and each prize

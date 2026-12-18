@@ -44,8 +44,8 @@ server registers under its classname (colour variants: their base item's), else 
 furni library knows it by (`StockFurnitureLogics`: its classname, a building block's step down,
 the clothing and song disc categories), else the server logic its asset file's client logic names (`furniture_guild_customized` -> `guild_customized`, from the
 newest read file in `habbo_furniture_assets`; `furniture_credit`, `furniture_roomdimmer`,
-`furniture_habbowheel` and `furniture_randomstate` name `exchange`, `dimmer`, `habbo_wheel` and
-`random_state`; `furniture_change_state_when_step_on`, the tents and vans the walking player's
+`furniture_habbowheel`, `furniture_randomstate` and `furniture_crafting_gizmo` name `exchange`,
+`dimmer`, `habbo_wheel`, `random_state` and `crafting`; `furniture_change_state_when_step_on`, the tents and vans the walking player's
 own client opens, names plain furniture), else the logic its furnidata category stands for: a floor item in the client
 category `vending_machine`, `gate`, `teleport` or `roller` is one, which its file never says
 (to the client a fridge, a gate and a teleport are all `furniture_multistate`). The library's
@@ -58,8 +58,8 @@ one is left alone. The panel's Overview counts them, and `POST /api/admin/gameda
 fixes them: `{}` gives every tagged definition its matching logic, `{ "ids": [...] }` those
 definitions theirs, and `{ "ids": [...], "logic": "..." }` those definitions one registered logic
 (the panel's picked rows). A definition also gets what its new logic reads from Sulake's data (a
-crackable's states, usage and contents; a vending machine's hand items; an effect provider's
-usage), and each field it changed is in the history. Each call is one change set, rolled back as
+crackable's states, usage and contents; a vending machine's hand items; a crafting table's
+recipes ([Crafting](crafting.md)); an effect provider's usage), and each field it changed is in the history. Each call is one change set, rolled back as
 a whole; rooms load the new logic as they load again. A room runs the `logic` column as it is,
 so run the fix once after an upgrade that taught the library new furni.
 
@@ -169,7 +169,7 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   displays, the Ancient boxes, a building block whose custom params step down, the clothing and
   song disc categories. It gets what that logic reads from Sulake's furni data too
   (`FurnitureBehaviours`): a vending machine's hand items and usage, a crackable's state count,
-  usage and contents. A colour variant takes its base item's.
+  usage and contents, a crafting table's recipes. A colour variant takes its base item's.
 - **Furniture files.** Taking an update in runs in the background. It first reads the asset file
   of each furniture it needs (`FurnitureFileUrl`, `hof_furni/<revision>/<name>.swf`), once per
   asset and revision; a furniture's colours share one file. What a file says is kept in

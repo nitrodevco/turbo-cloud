@@ -73,6 +73,10 @@ internal sealed class MorningstarDb : IDisposable
             guild_id INTEGER);
         CREATE TABLE items_teleports (teleport_one_id INTEGER, teleport_two_id INTEGER);
         CREATE TABLE items_crackable (item_id INTEGER PRIMARY KEY, count INTEGER, prizes TEXT, required_effect INTEGER);
+        CREATE TABLE crafting_altars_recipes (altar_id INTEGER, recipe_id INTEGER);
+        CREATE TABLE crafting_recipes (id INTEGER PRIMARY KEY, product_name TEXT, reward INTEGER, enabled TEXT,
+            achievement TEXT, secret TEXT, limited TEXT, remaining INTEGER);
+        CREATE TABLE crafting_recipes_ingredients (recipe_id INTEGER, item_id INTEGER, amount INTEGER);
         CREATE TABLE trax_playlist (trax_item_id INTEGER, item_id INTEGER);
         CREATE TABLE soundtracks (id INTEGER PRIMARY KEY, name TEXT, author TEXT, code TEXT, track TEXT, length INTEGER);
         CREATE TABLE catalog_pages (id INTEGER PRIMARY KEY, parent_id INTEGER, caption_save TEXT, caption TEXT,
