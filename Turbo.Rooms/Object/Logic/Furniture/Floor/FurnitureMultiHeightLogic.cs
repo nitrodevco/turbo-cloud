@@ -11,13 +11,14 @@ using Turbo.Primitives.Rooms.Object.Logic;
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 
 /// <summary>
-/// A building block whose height follows its state (<see cref="MultiHeightFurniture"/>): each
-/// state stands one step lower, never below the floor. What stands or stacks on it goes with it,
-/// and the room is sent its new height, as the client draws stacking from the item's height. A
-/// user standing on it does not stop a change, but furni stacked on it does: Toggle Furni State
-/// leaves a block with another block on top out of its state update, and toggles the top one
-/// (official client capture 2026-10-24, WIN63-202610201032: covered 0/5, top 2/2, again after the
-/// top one was picked up 2/2; with a user on it 5/5; action.0.B4, action.0.B3).
+/// A furni whose height follows its state (<see cref="MultiHeightFurniture"/>): each state of a
+/// building block stands one step lower, never below the floor, and each state of an elevation
+/// block, a stage or stairs one step higher. Who stands on it goes with it, and the room is sent
+/// its new height, as the client draws stacking from the item's height. A user standing on it
+/// does not stop a change, but furni stacked on it does: Toggle Furni State leaves a block with
+/// another block on top out of its state update, and toggles the top one (official client capture
+/// 2026-10-24, WIN63-202610201032: covered 0/5, top 2/2, again after the top one was picked up
+/// 2/2; with a user on it 5/5; action.0.B4, action.0.B3).
 /// </summary>
 [RoomObjectLogic(MultiHeightFurniture.LOGIC_NAME)]
 public class FurnitureMultiHeightLogic(
@@ -25,18 +26,8 @@ public class FurnitureMultiHeightLogic(
     IRoomFloorItemContext ctx
 ) : FurnitureFloorLogic(stuffDataFactory, ctx)
 {
-    public override Altitude GetStackHeight()
-    {
-        var full = base.GetStackHeight();
-        var states = _ctx.Definition.TotalStates;
-
-        if (states <= 1)
-            return full;
-
-        var step = MultiHeightFurniture.StepOf(_ctx.Definition) ?? full.Value / (states - 1);
-
-        return MultiHeightFurniture.HeightAt(full.Value, GetState(), states, step);
-    }
+    public override Altitude GetStackHeight() =>
+        MultiHeightFurniture.HeightAt(_ctx.Definition, GetState());
 
     public override bool CanChangeState() => !IsCovered();
 

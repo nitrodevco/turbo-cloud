@@ -454,12 +454,7 @@ public sealed class FootballTests
         var definition = _room.AddFloorItem(40, 5, 5, className: className).Definition;
 
         RoomObjectLogics
-            .Resolve(
-                DefaultFurnitureLogic.FLOOR,
-                definition,
-                REGISTERED.Contains,
-                new Dictionary<string, string>()
-            )
+            .Resolve(DefaultFurnitureLogic.FLOOR, definition, REGISTERED.Contains)
             .Should()
             .Be(FurniturePushableLogic.LOGIC_NAME);
     }

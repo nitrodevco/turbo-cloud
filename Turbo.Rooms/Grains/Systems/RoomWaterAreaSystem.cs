@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Rooms;
@@ -15,6 +16,8 @@ namespace Turbo.Rooms.Grains.Systems;
 /// Maintains AS3 FurnitureWaterAreaVisualization neighbour masks as room items change.
 /// Matching water definitions join at equal Z. Different water types retain their
 /// transition artwork instead of exposing a hard edge between their base textures.
+/// It is also what floating furni float on (<see cref="IsOnWater"/>): when water comes, moves or
+/// goes, the floating furni on its tiles look again (<see cref="FurnitureFloatingLogic"/>).
 /// </summary>
 public sealed class RoomWaterAreaSystem(RoomGrain roomGrain)
     : RoomGrainComponent(roomGrain),
@@ -35,31 +38,77 @@ public sealed class RoomWaterAreaSystem(RoomGrain roomGrain)
                     Index(attached);
                     await RecomputeAsync(attached, ct);
                     await RecomputeNeighborsAsync(attached, ct);
+                    await SettleFloatingAsync(_tilesByItem[attached], ct);
                 }
                 break;
             case RoomItemDetachedEvent detachedEvent:
                 if (TryGetTrackedWater(detachedEvent.ObjectId, out var detached))
                 {
                     var oldTiles = new List<int>(GetAffectedTiles(detached));
+                    var oldFootprint = _tilesByItem[detached];
                     Unindex(detached);
                     await RecomputeAtTilesAsync(oldTiles, ct);
+                    await SettleFloatingAsync(oldFootprint, ct);
                 }
                 break;
             case RoomItemMovedEvent movedEvent:
                 if (TryGetWater(movedEvent.ObjectId, out var movedWater))
                 {
                     var oldTiles = new List<int>(GetAffectedTiles(movedWater));
+                    var oldFootprint = _tilesByItem[movedWater];
                     Unindex(movedWater);
                     Index(movedWater);
                     await RecomputeAsync(movedWater, ct);
                     await RecomputeAtTilesAsync(oldTiles, ct);
                     await RecomputeAtTilesAsync(GetAffectedTiles(movedWater), ct);
+                    await SettleFloatingAsync([.. oldFootprint, .. _tilesByItem[movedWater]], ct);
                 }
                 break;
             case RoomItemStateChangedEvent stateEvent
                 when TryGetWater(stateEvent.ObjectId, out var changed):
                 await RecomputeAsync(changed, ct);
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Whether a floor item stands on water: every tile under it holds a water area whose top is
+    /// the item's altitude. One lifted off the water (on a block, or a lily) does not.
+    /// </summary>
+    public bool IsOnWater(IRoomFloorItem item)
+    {
+        foreach (var (x, y) in FloorFootprint.Of(item).Tiles())
+        {
+            if (
+                !MapModule.InBounds(x, y)
+                || !_itemsByTile.TryGetValue(MapModule.ToIdx(x, y), out var waters)
+                || !waters.Any(water => water.Z + water.GetStackHeight() == item.Z)
+            )
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Has the floating furni on these tiles look at the water under them again. The room is
+    /// told once it has read its furni; while it reads them, water that comes in after a furni on
+    /// it only sets the state the room will be shown.
+    /// </summary>
+    private async Task SettleFloatingAsync(IEnumerable<int> tileIds, CancellationToken ct)
+    {
+        var floating = new List<FurnitureFloatingLogic>();
+
+        foreach (var idx in tileIds.Distinct())
+        foreach (var item in FurniModule.GetFloorItemsOnTile(idx))
+            if (item.Logic is FurnitureFloatingLogic logic && !floating.Contains(logic))
+                floating.Add(logic);
+
+        foreach (var logic in floating)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            await logic.SettleAsync(announce: State.IsFurniLoaded);
         }
     }
 

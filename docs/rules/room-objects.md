@@ -87,12 +87,35 @@ plugin authors.
   `RoomObjectLogics`. The Glass Door and the Wall Of Flame are `gate` (they were a class of
   their own that did what a gate does), and the two floor switches one `wf_floor_switch`
   (`ConsolidateGateAndFloorSwitchLogics`). A new furni of a kind is a line in `StockFurnitureLogics` and a data
-  migration, not a class. What differs between furni of one logic comes from the definition
-  (a timer's times are its custom params), not from a constant. Name a logic after the
+  migration, not a class and not a list of classnames in a config class: the water furni were a
+  `RoomConfig` list, which held four of the fifteen (`MapWaterAreaLogic`). What differs
+  between furni of one logic comes from the definition (a timer's times are its custom params),
+  not from a constant. Name a logic after the
   client's only when every furni of the client's logic runs it: the gamedata import gives a
   definition the logic registered under its client logic's name, so a `counter_clock` would
   have made every counter the one that runs no game, while `pushable` is given to every
   `furniture_pushable` and is meant to be.
+- **A furni whose height follows its state is the one `furniture_multiheight` logic
+  (`FurnitureMultiHeightLogic`)**, a building block that goes down and a stage that goes up
+  alike: its height is the definition's stack height and a step per state, and the step is the
+  first number of its custom params. Only a negative one says what the furni is. A positive one is
+  an avatar effect, a team or a trap's time on other furni, so one that rises is named in
+  `StockFurnitureLogics`, or known at import by the client's `furniture_multiheight`; the client
+  has about half of them as plain multistate. Before adding a name, check that its art is drawn
+  that step higher in each state. The elevation blocks, the stages and the stairs kept the height
+  of their first state, since the rule read a negative step only.
+- **A furni that floats is the one `floating` logic (`FurnitureFloatingLogic`)**: the boats,
+  lilos, gondolas, rafts and lilies, whose custom params are `1,<sink>`. Its state is the water's,
+  never a player's or a box's: state 1 while every tile under it holds a water area it stands on
+  (`RoomWaterAreaSystem.IsOnWater`), state 0 otherwise, and afloat its stack height is lower by
+  the sink, as the beach line's art is drawn. A water area that comes, goes or moves settles the
+  floats over its old and new tiles; a float settles as it comes in and as it moves (not yet when
+  a roller moves it, which reaches no `OnMoveAsync`, as water a roller moves keeps its shores
+  where they were). The state is `RoomActive`: picked up, it keeps none. The client has the floats
+  and the water furni (every furni whose visualization is `furniture_water_area`) as plain
+  multistate, so both are named in `StockFurnitureLogics` (`MapFloatingLogic`,
+  `MapWaterAreaLogic`). The floats were plain furniture, switched to their ripples by hand on dry
+  ground.
 - **A furni a kick rolls is the one `pushable` logic (`FurniturePushableLogic`).** The
   footballs, the two pucks, the beach ball and the footballs under another look were three
   classes, a base class and three classname checks in `GameFurniture`. What differs between

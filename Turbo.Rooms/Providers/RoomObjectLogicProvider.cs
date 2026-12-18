@@ -5,7 +5,6 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using Turbo.Logging;
 using Turbo.Primitives;
 using Turbo.Primitives.Furniture;
@@ -15,7 +14,6 @@ using Turbo.Primitives.Rooms.Object.Furniture;
 using Turbo.Primitives.Rooms.Object.Furniture.Wall;
 using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Primitives.Rooms.Providers;
-using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Object.Logic;
 using Turbo.Runtime;
 
@@ -23,15 +21,13 @@ namespace Turbo.Rooms.Providers;
 
 public sealed class RoomObjectLogicProvider(
     IServiceProvider host,
-    ILogger<IRoomObjectLogicProvider> logger,
-    IOptions<RoomConfig> roomConfig
+    ILogger<IRoomObjectLogicProvider> logger
 ) : IRoomObjectLogicProvider
 {
     private readonly IServiceProvider _host = host;
     private readonly IServiceProvider _hostForPlugins = new PluginHostServiceProvider(host);
     private readonly ILogger<IRoomObjectLogicProvider> _logger = logger;
     private readonly ConcurrentDictionary<string, RoomObjectLogicReg> _logics = [];
-    private readonly RoomConfig _roomConfig = roomConfig.Value;
 
     // The type each logic was asked for, and what that type was registered as then.
     private readonly ConditionalWeakTable<IRoomObjectLogic, Made> _made = [];
@@ -75,11 +71,8 @@ public sealed class RoomObjectLogicProvider(
     public IRoomObjectLogic CreateLogicInstance(string logicType, IRoomObjectContext ctx)
     {
         if (ctx.RoomObject is IRoomItem item)
-            logicType = RoomObjectLogics.Resolve(
-                logicType,
-                item.Definition,
-                type => RegistrationFor(type, ctx) is not null,
-                _roomConfig.WaterAreaLogicByDefinition
+            logicType = RoomObjectLogics.Resolve(logicType, item.Definition, type =>
+                RegistrationFor(type, ctx) is not null
             );
 
         var named = _logics.GetValueOrDefault(logicType);

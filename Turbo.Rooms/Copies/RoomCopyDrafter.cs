@@ -28,7 +28,7 @@ internal sealed class RoomCopyDrafter(
     WiredConfig wiredConfig
 )
 {
-    private readonly RoomCopyLogics _logics = new(logics, roomConfig);
+    private readonly RoomCopyLogics _logics = new(logics);
 
     public RoomCopyOutcome<RoomCopyDraft> Draft(RoomCopy copy)
     {

@@ -65,12 +65,7 @@ public sealed class GameCounterKindsTests
         var definition = _room.AddFloorItem(COUNTER, 5, 5, className: className).Definition;
 
         RoomObjectLogics
-            .Resolve(
-                DefaultFurnitureLogic.FLOOR,
-                definition,
-                REGISTERED.Contains,
-                new Dictionary<string, string>()
-            )
+            .Resolve(DefaultFurnitureLogic.FLOOR, definition, REGISTERED.Contains)
             .Should()
             .Be(logic);
     }

@@ -375,6 +375,25 @@ public sealed class RecolorableFurniTests
             .Contain(x => x.FloorItem.ObjectId == 20 && x.FloorItem.StackHeight.ToInt() == 50);
     }
 
+    // The recolorable water block's custom params are the avatar effect of standing in it.
+    [Fact]
+    public async Task A_recolorable_block_whose_custom_params_are_an_effect_keeps_its_height()
+    {
+        var item = Block(20, "bc_block_water_recolorable", BLOCK_DEFINITION);
+        item.UseDefinition(
+            item.Definition with
+            {
+                TotalStates = 2,
+                StackHeight = Altitude.FromInt(100),
+                CustomParams = "30",
+            }
+        );
+
+        await item.Logic.SetStateAsync(1);
+
+        item.GetStackHeight().ToInt().Should().Be(100);
+    }
+
     [Fact]
     public async Task The_smart_variables_read_the_colour_and_write_only_palette_colours()
     {

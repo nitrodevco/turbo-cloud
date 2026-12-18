@@ -20,7 +20,8 @@ internal static class FurnitureDrafts
     private const string CLIENT_LOGIC_PREFIX = "furniture_";
 
     // Client logics whose server key is spelt otherwise: the credit furni exchange themselves,
-    // the dimmer is a room dimmer, the wheel and the random state keep their own names.
+    // the dimmer is a room dimmer, the wheel and the random state keep their own names, and the
+    // multi-height furni keeps the client's whole.
     private static readonly Dictionary<string, string> CLIENT_LOGIC_ALIASES = new(
         StringComparer.Ordinal
     )
@@ -29,6 +30,7 @@ internal static class FurnitureDrafts
         ["furniture_roomdimmer"] = "dimmer",
         ["furniture_habbowheel"] = "habbo_wheel",
         ["furniture_randomstate"] = "random_state",
+        ["furniture_multiheight"] = MultiHeightFurniture.LOGIC_NAME,
     };
 
     // Behaviours the client knows nothing of: a vending machine, a gate, a teleport and a roller

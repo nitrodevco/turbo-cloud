@@ -70,7 +70,7 @@ internal sealed class RoomCopyService(
         // as often; what was handed over is written now, so only the last of those is missed.
         await grainFactory.GetRoomPersistenceGrain(roomId).FlushNowAsync(ct).ConfigureAwait(false);
 
-        return await new RoomCopyExporter(definitions, new(logics, _roomConfig), logger)
+        return await new RoomCopyExporter(definitions, new(logics), logger)
             .WriteAsync(dbCtx, room, ct)
             .ConfigureAwait(false);
     }

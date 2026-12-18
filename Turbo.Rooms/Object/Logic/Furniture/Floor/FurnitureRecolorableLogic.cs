@@ -122,20 +122,16 @@ public class FurnitureRecolorableLogic(
     /// recolorable Large Block -0.25 as the plain one) stands lower with each state, as
     /// <see cref="FurnitureMultiHeightLogic"/>; the others keep their height.
     /// </summary>
-    public override Altitude GetStackHeight()
-    {
-        var full = base.GetStackHeight();
-
-        return MultiHeightFurniture.StepOf(_ctx.Definition) is { } step
-            ? MultiHeightFurniture.HeightAt(full, GetState(), _ctx.Definition.TotalStates, step)
-            : full;
-    }
+    public override Altitude GetStackHeight() =>
+        MultiHeightFurniture.LowersByState(_ctx.Definition)
+            ? MultiHeightFurniture.HeightAt(_ctx.Definition, GetState())
+            : base.GetStackHeight();
 
     public override async Task OnStateChangedAsync(CancellationToken ct)
     {
         await base.OnStateChangedAsync(ct);
 
-        if (MultiHeightFurniture.StepOf(_ctx.Definition) is not null)
+        if (MultiHeightFurniture.LowersByState(_ctx.Definition))
             await _ctx.UpdateItemAsync();
     }
 

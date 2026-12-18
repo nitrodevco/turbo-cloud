@@ -21,7 +21,9 @@ namespace Turbo.Tests.Rooms;
 /// Large Block (<c>bc_block_1*1</c>, height 1, five states, customparams -0.25): its asset's
 /// logic is <c>furniture_multiheight</c> and each state draws it a quarter lower. Reported as
 /// "lowering the block keeps its original height": the block looked lower and everything still
-/// stood on it at height 1, since the server knew it only as plain furniture.
+/// stood on it at height 1, since the server knew it only as plain furniture. The elevation
+/// blocks, stages and stairs go the other way, by a positive step, and kept the height of their
+/// first state.
 /// </summary>
 public sealed class MultiHeightBlockTests
 {
@@ -44,6 +46,64 @@ public sealed class MultiHeightBlockTests
         block.Logic.Should().BeOfType<FurnitureMultiHeightLogic>();
         block.GetStackHeight().ToInt().Should().Be(height);
         _room.Map.GetTileHeight(_room.Map.ToIdx(2, 2)).ToInt().Should().Be(height);
+    }
+
+    // Stack height, states and customparams as the hotel's definitions have them; the heights are
+    // those their art is drawn at (eleblock1 0, 0.5 ... 2; hs_stage_blue 0.84, 1.47, 2.09).
+    [Theory]
+    [InlineData("eleblock1", 0, 5, "0.5", 0, 0)]
+    [InlineData("eleblock1", 0, 5, "0.5", 1, 50)]
+    [InlineData("eleblock1", 0, 5, "0.5", 4, 200)]
+    [InlineData("purablk_c16_eleblock*3", 0, 5, "0.5", 2, 100)]
+    [InlineData("hs_stage_blue", 80, 3, "0.64", 0, 80)]
+    [InlineData("hs_stage_blue", 80, 3, "0.64", 2, 208)]
+    [InlineData("newbie_stairs_pink", 50, 3, "0.64,1", 1, 114)]
+    [InlineData("snowb_slope", 0, 8, "1.2,97,97,0,0,4", 3, 360)]
+    [InlineData("jungle_c16_treestage", 95, 5, "2", 4, 895)]
+    public async Task Each_state_raises_a_stage_or_an_elevation_block_by_its_step(
+        string name,
+        int stackHeight,
+        int states,
+        string customParams,
+        int state,
+        int height
+    )
+    {
+        var stage = AddFurni(BLOCK, name, stackHeight, states, customParams);
+
+        await stage.Logic.SetStateAsync(state);
+
+        stage.Logic.Should().BeOfType<FurnitureMultiHeightLogic>();
+        HeightOf(stage.GetStackHeight()).Should().Be(height);
+        HeightOf(_room.Map.GetTileHeight(_room.Map.ToIdx(2, 2))).Should().Be(height);
+
+        if (state > 0)
+            _room
+                .Harness.Fakes.SentToRoom<ObjectUpdateMessageComposer>()
+                .Should()
+                .Contain(x =>
+                    x.FloorItem.ObjectId == BLOCK && HeightOf(x.FloorItem.StackHeight) == height
+                );
+    }
+
+    // A positive number is something else on other furni: the milk bowl's 1, a trap's effect and
+    // time, a team gate's team and effect.
+    [Theory]
+    [InlineData("milkbowl", 6, "1")]
+    [InlineData("pirate_sandtrap", 2, "163,3000")]
+    [InlineData("bb_gate_r", 6, "1,33")]
+    public async Task A_furni_whose_custom_params_are_no_step_keeps_its_height(
+        string name,
+        int states,
+        string customParams
+    )
+    {
+        var furni = AddFurni(BLOCK, name, 10, states, customParams);
+
+        await furni.Logic.SetStateAsync(1);
+
+        furni.Logic.Should().NotBeOfType<FurnitureMultiHeightLogic>();
+        HeightOf(furni.GetStackHeight()).Should().Be(10);
     }
 
     [Fact]
@@ -267,22 +327,33 @@ public sealed class MultiHeightBlockTests
         }
     }
 
-    private IRoomFloorItem AddBlock(int id = BLOCK)
-    {
-        var item = _room.AddFloorItem(id, 2, 2, "bc_block_1*1");
+    /// <summary>The height in hundredths, rounded: <c>Altitude.ToInt</c> cuts 8.95 to 894.</summary>
+    private static int HeightOf(Altitude height) => (int)Math.Round(height.Value * 100);
 
-        item.GetType()
-            .GetProperty(nameof(item.Definition))!
-            .SetValue(
-                item,
-                item.Definition with
-                {
-                    LogicName = "default_floor",
-                    TotalStates = 5,
-                    StackHeight = Altitude.FromInt(100),
-                    CustomParams = "-0.25",
-                }
-            );
+    private IRoomFloorItem AddBlock(int id = BLOCK) =>
+        AddFurni(id, "bc_block_1*1", 100, 5, "-0.25");
+
+    /// <summary>A furni still on the default logic at (2, 2), with the logic the room gives it.</summary>
+    private IRoomFloorItem AddFurni(
+        int id,
+        string name,
+        int stackHeight,
+        int states,
+        string customParams
+    )
+    {
+        var item = _room.AddFloorItem(id, 2, 2, name);
+
+        item.UseDefinition(
+            item.Definition with
+            {
+                Name = name,
+                LogicName = "default_floor",
+                TotalStates = states,
+                StackHeight = Altitude.FromInt(stackHeight),
+                CustomParams = customParams,
+            }
+        );
         item.SetLogic(
             _room.Harness.LogicProvider.CreateLogicInstance(
                 "default_floor",

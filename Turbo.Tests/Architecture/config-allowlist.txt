@@ -136,7 +136,6 @@ DefaultWallHeight = policy
 MaxStepHeight = legacy
 PlaceItemsOnAvatars = policy
 EnableDiagonalChecking = legacy
-WaterAreaLogicByDefinition = data
 MaxPlayersLimit = limit
 RoomNameMinLength = policy
 RoomNameMaxLength = client

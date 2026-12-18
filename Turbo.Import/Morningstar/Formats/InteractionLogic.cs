@@ -97,6 +97,8 @@ internal static class InteractionLogic
         ["clothing"] = "purchasable_clothing",
         ["youtube"] = "youtube",
         ["rentable_space"] = "rentable_space",
+        ["water"] = "furniture_water_area",
+        ["water_item"] = FloatingFurniture.LOGIC_NAME,
     };
 
     private static readonly Dictionary<string, string> WALL = new(StringComparer.OrdinalIgnoreCase)

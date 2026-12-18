@@ -93,13 +93,9 @@ internal static class ImportStartup
             },
             LogicKeys = logics.Keys.ToHashSet(StringComparer.Ordinal),
             LogicOf = definition =>
-                RoomObjectLogics.Resolve(
-                    definition.LogicName,
-                    definition,
-                    logic =>
-                        logics.TryGetValue(logic, out var context)
-                        && RoomObjectLogics.CanRun(definition.ProductType, context),
-                    rooms.WaterAreaLogicByDefinition
+                RoomObjectLogics.Resolve(definition.LogicName, definition, logic =>
+                    logics.TryGetValue(logic, out var context)
+                    && RoomObjectLogics.CanRun(definition.ProductType, context)
                 ),
         };
     }

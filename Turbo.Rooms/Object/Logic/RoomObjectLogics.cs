@@ -59,27 +59,22 @@ public static class RoomObjectLogics
     /// <summary>
     /// The logic a definition runs: the one its <c>logic</c> column names
     /// (<paramref name="logicType"/>), unless the definition says more. Plain furniture becomes a
-    /// water area named in <paramref name="waterLogicByDefinition"/>, a recolorable block by its
-    /// class, or a multi-height block by its custom params. Plain furniture, or a logic nothing
+    /// recolorable block by its class, or a building block that lowers by its custom params. Plain
+    /// furniture, or a logic nothing
     /// registered for its kind (<paramref name="isRegistered"/>), becomes game furni (team gates,
     /// scoreboards, Banzai tiles), clothing, a highscore board, a stock furni whose logic has another
-    /// name (a pet product, a wired chest or contract, a badge display, an Ancient box, a counter, a ball or puck, a pressure plate, a totem:
+    /// name (a pet product, a wired chest or contract, a badge display, an Ancient box, a counter,
+    /// a ball or puck, a pressure plate, a totem, a furni that rises with its state, floats or is
+    /// water:
     /// <see cref="StockFurnitureLogics"/>) or a registered wired box, by its classname or furnidata
     /// category. Each step sees what the step before it chose.
     /// </summary>
     public static string Resolve(
         string logicType,
         FurnitureDefinitionSnapshot definition,
-        Func<string, bool> isRegistered,
-        IReadOnlyDictionary<string, string> waterLogicByDefinition
+        Func<string, bool> isRegistered
     )
     {
-        if (
-            logicType == DefaultFurnitureLogic.FLOOR
-            && waterLogicByDefinition.TryGetValue(definition.Name, out var waterLogic)
-        )
-            logicType = waterLogic;
-
         // Habbo's recolorable furni (the 2026-10 building and alphabet blocks) are known by their
         // classnames, so a definition imported after MapRecolorableFurnitureLogic ran still keeps
         // a colour; their multi-height blocks step down in that logic too.
@@ -90,10 +85,12 @@ public static class RoomObjectLogics
             logicType = RecolorableData.LOGIC_NAME;
 
         // A building block's height follows its state; its definition says so only through
-        // its customparams (the step down per state), its logic column being the default.
+        // its customparams (the step down per state), its logic column being the default. A
+        // stage or an elevation block, which rises, is a stock furni by name (below): a positive
+        // number there is an avatar effect or a team on other furni.
         if (
             logicType == DefaultFurnitureLogic.FLOOR
-            && MultiHeightFurniture.StepOf(definition) is not null
+            && MultiHeightFurniture.LowersByState(definition)
         )
             logicType = MultiHeightFurniture.LOGIC_NAME;
 
