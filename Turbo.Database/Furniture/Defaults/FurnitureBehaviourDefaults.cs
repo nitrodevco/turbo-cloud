@@ -204,14 +204,14 @@ public static class FurnitureBehaviourDefaults
             3,
             1,
             false,
-            """{"rewardSet":"booster19_1_blue","target":1,"rewardPlacement":"Inventory"}"""
+            """{"rewardSet":"booster19_1_blue","target":1,"rewardPlacement":"Inventory","rewards":[{"furni":"greek_c19_vase1"},{"furni":"greek_c19_harp"},{"furni":"greek_c19_scrolls1"},{"furni":"greek_c19_pythagorascup"},{"furni":"greek_c19_harp2"},{"furni":"greek_c19_shield1"},{"furni":"greek_c19_fruitbowl"}]}"""
         ),
         (
             "booster_c19_box2",
             3,
             1,
             false,
-            """{"rewardSet":"booster19_1_red","target":1,"rewardPlacement":"Inventory"}"""
+            """{"rewardSet":"booster19_1_red","target":1,"rewardPlacement":"Inventory","rewards":[{"furni":"greek_c19_pythagorascup"},{"furni":"greek_c19_harp2"},{"furni":"greek_c19_fruitbowl"},{"furni":"greek_c19_harp"},{"furni":"greek_c19_shield2"},{"furni":"greek_c19_vase2"},{"furni":"greek_c19_scrolls2"}]}"""
         ),
         (
             "booster_c20_box",
@@ -239,28 +239,28 @@ public static class FurnitureBehaviourDefaults
             3,
             1,
             false,
-            """{"rewardSet":"diamond18","target":1,"rewards":[{"furni":"clothing_diafish","weight":10},{"furni":"clothing_dianoblecrown","weight":20},{"furni":"clothing_luscioushair","weight":70},{"furni":"clothing_twotonecardi","weight":75},{"furni":"clothing_cjersey","weight":75},{"furni":"clothing_sliponcanvas","weight":75},{"furni":"clothing_hipsterglasses","weight":75},{"furni":"jungle_c16_roof","weight":90},{"furni":"attic15_paintingfloor","weight":90},{"furni":"bazaar_c17_bubblejuiceblower","weight":90},{"furni":"cpunk_c15_traffic","weight":90},{"furni":"paris_c15_flowerstl","weight":100}]}"""
+            """{"rewardSet":"diamond18","target":1,"rewards":[{"furni":"clothing_diafish","weight":10},{"furni":"clothing_dianoblecrown","weight":20},{"furni":"clothing_luscioushair","weight":70},{"furni":"clothing_twotonecardi","weight":75},{"furni":"clothing_cjersey","weight":75},{"furni":"clothing_sliponcanvas","weight":75},{"furni":"clothing_hipsterglasses","weight":75},{"furni":"jungle_c16_roof","weight":90},{"furni":"attic15_paintingfloor","weight":90},{"furni":"bazaar_c17_bubblejuiceblower","weight":90},{"furni":"cpunk_c15_traffic","weight":90},{"furni":"paris_c15_flowerstl","weight":100},{"furni":"clothing_dialeafcrown","weight":50},{"furni":"waasa_aquarium","weight":90}]}"""
         ),
         (
             "easter13_egg_0",
             15,
             2,
             false,
-            """{"rewardSet":"egg_p1","target":1000,"incrementalHitAchievement":"EggCracker","finalHitAchievement":"EggMaster","rewards":[{"furni":"barchair_silo"},{"furni":"chair_silo"},{"furni":"divider_silo1"},{"furni":"divider_silo3"},{"furni":"safe_silo"},{"furni":"sofa_silo"},{"furni":"sofachair_silo"},{"furni":"table_silo_med"},{"furni":"table_silo_small"}]}"""
+            """{"rewardSet":"egg_p1","target":1000,"incrementalHitAchievement":"EggCracker","finalHitAchievement":"EggMaster","rewards":[{"furni":"table_silo_small*3"},{"furni":"table_silo_med*3"},{"furni":"sofachair_silo*3"},{"furni":"sofa_silo*3"},{"furni":"barchair_silo*3"},{"furni":"chair_silo*3"},{"furni":"divider_silo3*3"},{"furni":"divider_silo1*3"}]}"""
         ),
         (
             "easter13_egg_1",
             15,
             2,
             false,
-            """{"rewardSet":"egg_p2","target":5000,"incrementalHitAchievement":"EggCracker","finalHitAchievement":"EggMaster","rewards":[{"furni":"penguin_frank"},{"furni":"penguin_skele"},{"furni":"penguin_tribal"},{"furni":"penguin_wip"}]}"""
+            """{"rewardSet":"egg_p2","target":5000,"incrementalHitAchievement":"EggCracker","finalHitAchievement":"EggMaster","rewards":[{"furni":"easter13_floor_1"}]}"""
         ),
         (
             "easter13_egg_2",
             15,
             2,
             false,
-            """{"rewardSet":"egg_p3","target":10000,"incrementalHitAchievement":"EggCracker","finalHitAchievement":"EggMaster","rewards":[{"furni":"duck_zombie"},{"furni":"duck_scuba"},{"furni":"duck_frank"},{"furni":"duck_afro"}]}"""
+            """{"rewardSet":"egg_p3","target":10000,"incrementalHitAchievement":"EggCracker","finalHitAchievement":"EggMaster","rewards":[{"furni":"duck_frank"},{"furni":"penguin_frank"},{"furni":"penguin_wip"},{"furni":"duck_afro"},{"furni":"duck_zombie"},{"furni":"penguin_skele"},{"furni":"duck_scuba"}]}"""
         ),
         (
             "easter13_egg_3",
@@ -456,7 +456,7 @@ public static class FurnitureBehaviourDefaults
             3,
             1,
             false,
-            """{"rewardSet":"easter19_5","target":1,"requiredEffectId":186,"rewards":[{"furni":"easter_c19_book1"},{"furni":"easter_c19_book2"},{"furni":"easter_c19_book3"},{"furni":"easter_c19_book4"}]}"""
+            """{"rewardSet":"easter19_5","target":1,"requiredEffectId":186,"rewards":[{"furni":"easter_c19_book1"},{"furni":"easter_c19_book2"},{"furni":"easter_c19_book3"},{"furni":"easter_c19_book4a"}]}"""
         ),
         (
             "easter_c19_babyent",
@@ -610,9 +610,15 @@ public static class FurnitureBehaviourDefaults
             1,
             1,
             false,
-            """{"rewardSet":"habboanv_1","target":1,"incrementalHitAchievement":"PinataWhacker","finalHitAchievement":"PinataWhacker"}"""
+            """{"rewardSet":"habboanv_1","target":1,"incrementalHitAchievement":"PinataWhacker","finalHitAchievement":"PinataWhacker","rewards":[{"furni":"tray_champagne"},{"furni":"horse_poop_luxus"},{"furni":"habbo15_rare_crackable"},{"furni":"st_palooza_cake"},{"furni":"horse_poop"},{"furni":"st_palooza_cupcakes"},{"furni":"petfood10"},{"furni":"duck"}]}"""
         ),
-        ("habbo15_pumpkin1", 3, 1, false, """{"rewardSet":"habbocalypse_1","target":1}"""),
+        (
+            "habbo15_pumpkin1",
+            3,
+            1,
+            false,
+            """{"rewardSet":"habbocalypse_1","target":1,"rewards":[{"furni":"bath"},{"furni":"valeduck"},{"furni":"rela_rock"},{"furni":"vikings_spike"},{"furni":"hween09_chandelier"},{"furni":"duck"},{"furni":"hween08_manhole"},{"furni":"deadduck3"},{"furni":"LT_skull"},{"furni":"hween13_bldtrail"},{"furni":"xmas11_elewood"},{"furni":"rela_candles1"},{"furni":"sink"},{"furni":"hween11_pumpkin"},{"furni":"bathroom_shampoo"},{"furni":"xmas11_firewood"},{"furni":"deadduck"},{"furni":"hween14_skelepieces"},{"furni":"deadduck2"},{"furni":"studio_guitar"}]}"""
+        ),
         (
             "habbo15_pumpkin2",
             3,
@@ -674,14 +680,14 @@ public static class FurnitureBehaviourDefaults
             9,
             2,
             true,
-            """{"rewardSet":"pinata1","target":100,"hitOn":"Walk","requiredEffectId":158,"incrementalHitAchievement":"pinatawhacker","finalHitAchievement":"pinatabreaker"}"""
+            """{"rewardSet":"pinata1","target":100,"hitOn":"Walk","requiredEffectId":158,"incrementalHitAchievement":"pinatawhacker","finalHitAchievement":"pinatabreaker","rewards":[{"furni":"hblooza_guitar4"},{"furni":"hblooza_guitar1"},{"furni":"hblooza_guitar3"},{"furni":"hblooza_guitar2"}]}"""
         ),
         (
             "hblooza_pinata2",
             9,
             2,
             true,
-            """{"rewardSet":"pinata2","target":100,"hitOn":"Walk","requiredEffectId":158,"incrementalHitAchievement":"pinatawhacker","finalHitAchievement":"pinatabreaker"}"""
+            """{"rewardSet":"pinata2","target":100,"hitOn":"Walk","requiredEffectId":158,"incrementalHitAchievement":"pinatawhacker","finalHitAchievement":"pinatabreaker","rewards":[{"furni":"hblooza_guitar5"},{"furni":"hblooza_guitar10"},{"furni":"hblooza_guitar8"},{"furni":"hblooza_guitar9"},{"furni":"hblooza_guitar7"},{"furni":"hblooza_guitar6"}]}"""
         ),
         (
             "hc_gift_14days",
@@ -731,7 +737,7 @@ public static class FurnitureBehaviourDefaults
             21,
             2,
             false,
-            """{"rewardSet":"habboanv_1","target":10,"rewardTo":"Cracker"}"""
+            """{"rewardSet":"habboanv_1","target":10,"rewardTo":"Cracker","rewards":[{"furni":"hween_c16_ghostvial"},{"furni":"hween_c16_ghostash"},{"furni":"hween_c16_ghostorb"}]}"""
         ),
         (
             "hween_c17_flamingknight",
@@ -780,14 +786,14 @@ public static class FurnitureBehaviourDefaults
             3,
             1,
             false,
-            """{"rewardSet":"hween20_1","target":1,"rewards":[{"furni":"hween_r20_evilpandorabox","weight":5},{"furni":"clothing_bloodglasses","weight":7},{"furni":"clothing_bloodjacket","weight":7},{"furni":"clothing_bloodshoes","weight":7},{"furni":"clothing_brain","weight":7},{"furni":"clothing_witchhat2","weight":8},{"furni":"clothing_witchrobes","weight":8},{"furni":"clothing_possessedeyes","weight":8},{"furni":"hween_c18_labglovebox","weight":9},{"furni":"clothing_demonoutfit","weight":10},{"furni":"hween_c16_bed2","weight":10},{"furni":"hween_c15_busstop","weight":10},{"furni":"hween_c19_bewitchedcauldron","weight":13},{"furni":"hween_c17_torturebed","weight":13},{"furni":"hween_c19_fireplace","weight":15}]}"""
+            """{"rewardSet":"hween20_1","target":1,"rewards":[{"furni":"hween_r20_evilpandorabox","weight":5},{"furni":"clothing_bloodglasses","weight":7},{"furni":"clothing_bloodjacket","weight":7},{"furni":"clothing_bloodshoes","weight":7},{"furni":"clothing_brain","weight":7},{"furni":"clothing_witchhat2","weight":8},{"furni":"clothing_witchrobes","weight":8},{"furni":"clothing_possessedeyes","weight":8},{"furni":"hween_c18_labglovebox","weight":9},{"furni":"clothing_demonoutfit","weight":10},{"furni":"hween_c16_bed","weight":10},{"furni":"hween_c15_busstop","weight":10},{"furni":"hween_c19_bewitchedcauldron","weight":13},{"furni":"hween_c17_torturebed","weight":13},{"furni":"hween_c19_fireplace","weight":15}]}"""
         ),
         (
             "hween_r16_crackable2",
             21,
             1,
             false,
-            """{"rewardSet":"habboanv_1","target":10,"rewards":[{"furni":"hween_r16_grandpiano"},{"furni":"hween_r16_chandelier"},{"furni":"clothing_r16_catface"},{"furni":"clothing_r16_cyclops"}]}"""
+            """{"rewardSet":"habboanv_1","target":10,"rewards":[{"furni":"hween_r16_grandpiano"},{"furni":"hween_r16_chandelier2"},{"furni":"clothing_r16_catface"},{"furni":"clothing_r16_cyclops"}]}"""
         ),
         (
             "hween_r20_evilpandorabox",
@@ -1047,105 +1053,105 @@ public static class FurnitureBehaviourDefaults
             3,
             1,
             false,
-            """{"rewardSet":"xmas18_1","target":1,"rewards":[{"furni":"xmas_c18_doll2"},{"furni":"xmas_c18_doll3"},{"furni":"xmas_c18_doll4"},{"furni":"xmas_c18_doll5"}]}"""
+            """{"rewardSet":"xmas18_1","target":1,"rewards":[{"furni":"xmas_c18_doll2"}]}"""
         ),
         (
             "xmas_c18_doll10",
             3,
             1,
             false,
-            """{"rewardSet":"xmas18_10","target":1,"rewards":[{"furni":"xmas_c18_doll6"},{"furni":"xmas_c18_doll7"},{"furni":"xmas_c18_doll8"},{"furni":"xmas_c18_doll9"}]}"""
+            """{"rewardSet":"xmas18_10","target":1,"rewards":[{"furni":"xmas_c18_doll6"}]}"""
         ),
         (
             "xmas_c18_doll2",
             3,
             1,
             false,
-            """{"rewardSet":"xmas18_2","target":1,"rewards":[{"furni":"xmas_c18_doll1"},{"furni":"xmas_c18_doll3"},{"furni":"xmas_c18_doll4"},{"furni":"xmas_c18_doll5"}]}"""
+            """{"rewardSet":"xmas18_2","target":1,"rewards":[{"furni":"xmas_c18_doll3"}]}"""
         ),
         (
             "xmas_c18_doll3",
             3,
             1,
             false,
-            """{"rewardSet":"xmas18_3","target":1,"rewards":[{"furni":"xmas_c18_doll1"},{"furni":"xmas_c18_doll2"},{"furni":"xmas_c18_doll4"},{"furni":"xmas_c18_doll5"}]}"""
+            """{"rewardSet":"xmas18_3","target":1,"rewards":[{"furni":"xmas_c18_doll4"}]}"""
         ),
         (
             "xmas_c18_doll4",
             3,
             1,
             false,
-            """{"rewardSet":"xmas18_4","target":1,"rewards":[{"furni":"xmas_c18_doll1"},{"furni":"xmas_c18_doll2"},{"furni":"xmas_c18_doll3"},{"furni":"xmas_c18_doll5"}]}"""
+            """{"rewardSet":"xmas18_4","target":1,"rewards":[{"furni":"xmas_c18_doll5"}]}"""
         ),
         (
             "xmas_c18_doll5",
             3,
             1,
             false,
-            """{"rewardSet":"xmas18_5","target":1,"rewards":[{"furni":"xmas_c18_doll1"},{"furni":"xmas_c18_doll2"},{"furni":"xmas_c18_doll3"},{"furni":"xmas_c18_doll4"}]}"""
+            """{"rewardSet":"xmas18_5","target":1,"rewards":[{"furni":"xmas_c18_doll1"}]}"""
         ),
         (
             "xmas_c18_doll6",
             3,
             1,
             false,
-            """{"rewardSet":"xmas18_6","target":1,"rewards":[{"furni":"xmas_c18_doll7"},{"furni":"xmas_c18_doll8"},{"furni":"xmas_c18_doll9"},{"furni":"xmas_c18_doll10"}]}"""
+            """{"rewardSet":"xmas18_6","target":1,"rewards":[{"furni":"xmas_c18_doll7"}]}"""
         ),
         (
             "xmas_c18_doll7",
             3,
             1,
             false,
-            """{"rewardSet":"xmas18_7","target":1,"rewards":[{"furni":"xmas_c18_doll6"},{"furni":"xmas_c18_doll8"},{"furni":"xmas_c18_doll9"},{"furni":"xmas_c18_doll10"}]}"""
+            """{"rewardSet":"xmas18_7","target":1,"rewards":[{"furni":"xmas_c18_doll8"}]}"""
         ),
         (
             "xmas_c18_doll8",
             3,
             1,
             false,
-            """{"rewardSet":"xmas18_8","target":1,"rewards":[{"furni":"xmas_c18_doll6"},{"furni":"xmas_c18_doll7"},{"furni":"xmas_c18_doll9"},{"furni":"xmas_c18_doll10"}]}"""
+            """{"rewardSet":"xmas18_8","target":1,"rewards":[{"furni":"xmas_c18_doll9"}]}"""
         ),
         (
             "xmas_c18_doll9",
             3,
             1,
             false,
-            """{"rewardSet":"xmas18_9","target":1,"rewards":[{"furni":"xmas_c18_doll6"},{"furni":"xmas_c18_doll7"},{"furni":"xmas_c18_doll8"},{"furni":"xmas_c18_doll10"}]}"""
+            """{"rewardSet":"xmas18_9","target":1,"rewards":[{"furni":"xmas_c18_doll10"}]}"""
         ),
         (
             "xmas_c19_box1",
             3,
             1,
             false,
-            """{"rewardSet":"xmas19_box1","target":1,"rewards":[{"furni":"xmas_c19_box2","weight":5},{"furni":"xmas_c19_angelfigure"},{"furni":"xmas_c19_dragonfigure"},{"furni":"xmas_c19_reindeerfigure"},{"furni":"xmas_c19_robinfigure"},{"furni":"xmas_c19_unicornfigure"}]}"""
+            """{"rewardSet":"xmas19_box1","target":1,"rewards":[{"furni":"xmas_c19_robinfigure"},{"furni":"xmas_c19_box2"}]}"""
         ),
         (
             "xmas_c19_box2",
             3,
             1,
             false,
-            """{"rewardSet":"xmas19_box2","target":1,"rewards":[{"furni":"xmas_c19_box3","weight":5},{"furni":"xmas_c19_angelfigure"},{"furni":"xmas_c19_dragonfigure"},{"furni":"xmas_c19_reindeerfigure"},{"furni":"xmas_c19_robinfigure"},{"furni":"xmas_c19_unicornfigure"}]}"""
+            """{"rewardSet":"xmas19_box2","target":1,"rewards":[{"furni":"xmas_c19_reindeerfigure"},{"furni":"xmas_c19_box3"}]}"""
         ),
         (
             "xmas_c19_box3",
             3,
             1,
             false,
-            """{"rewardSet":"xmas19_box3","target":1,"rewards":[{"furni":"xmas_c19_box4","weight":5},{"furni":"xmas_c19_angelfigure"},{"furni":"xmas_c19_dragonfigure"},{"furni":"xmas_c19_reindeerfigure"},{"furni":"xmas_c19_robinfigure"},{"furni":"xmas_c19_unicornfigure"}]}"""
+            """{"rewardSet":"xmas19_box3","target":1,"rewards":[{"furni":"xmas_c19_angelfigure"},{"furni":"xmas_c19_box4"}]}"""
         ),
         (
             "xmas_c19_box4",
             3,
             1,
             false,
-            """{"rewardSet":"xmas19_box4","target":1,"rewards":[{"furni":"xmas_c19_box5","weight":5},{"furni":"xmas_c19_angelfigure"},{"furni":"xmas_c19_dragonfigure"},{"furni":"xmas_c19_reindeerfigure"},{"furni":"xmas_c19_robinfigure"},{"furni":"xmas_c19_unicornfigure"}]}"""
+            """{"rewardSet":"xmas19_box4","target":1,"rewards":[{"furni":"xmas_c19_unicornfigure"},{"furni":"xmas_c19_box5"}]}"""
         ),
         (
             "xmas_c19_box5",
             3,
             1,
             false,
-            """{"rewardSet":"xmas19_box5","target":1,"rewards":[{"furni":"xmas_c19_box6","weight":5},{"furni":"xmas_c19_angelfigure"},{"furni":"xmas_c19_dragonfigure"},{"furni":"xmas_c19_reindeerfigure"},{"furni":"xmas_c19_robinfigure"},{"furni":"xmas_c19_unicornfigure"}]}"""
+            """{"rewardSet":"xmas19_box5","target":1,"rewards":[{"furni":"xmas_c19_box6"},{"furni":"xmas_c19_dragonfigure"}]}"""
         ),
         (
             "xmas_c19_box6",
@@ -1377,14 +1383,14 @@ public static class FurnitureBehaviourDefaults
             3,
             1,
             false,
-            """{"target":1,"rewards":[{"furni":"clothing_diahermeshat","weight":10},{"furni":"clothing_diaelegantcrown","weight":20},{"furni":"exe_c15_telephone","weight":100},{"furni":"tokyo_c18_magazinerack","weight":90},{"furni":"hygge_c18_stove","weight":90},{"furni":"bling_shwr","weight":90},{"furni":"band_c19_drums","weight":90},{"furni":"attic15_carpet","weight":90},{"furni":"clothing_nutrainers","weight":75},{"furni":"clothing_denimshorts","weight":75},{"furni":"clothing_leathertrousers","weight":75},{"furni":"clothing_chestbag","weight":75},{"furni":"clothing_grandetail","weight":70}]}"""
+            """{"target":1,"rewards":[{"furni":"clothing_diahermeshat","weight":10},{"furni":"clothing_diaelegantcrown","weight":20},{"furni":"exe_c15_telephone","weight":100},{"furni":"tokyo_c18_magazinerack","weight":90},{"furni":"hygge_c18_stove","weight":90},{"furni":"bling_shwr","weight":90},{"furni":"band_c19_drums","weight":90},{"furni":"attic15_carpet","weight":90},{"furni":"clothing_nutrainers","weight":75},{"furni":"clothing_denimshorts","weight":75},{"furni":"clothing_leathertrousers","weight":75},{"furni":"clothing_chestbag","weight":75},{"furni":"clothing_grandetail","weight":70},{"furni":"clothing_diaicetiara","weight":50}]}"""
         ),
         (
             "diamond_c22_giftbox",
             3,
             1,
             false,
-            """{"target":1,"rewards":[{"furni":"clothing_diafeathercrown","weight":10},{"furni":"clothing_diaturban","weight":20},{"furni":"clothing_diahalo","weight":50},{"furni":"rainyday_c20_paintset","weight":100},{"furni":"bling_toilet","weight":90},{"furni":"olympics_c16_treadmill","weight":90},{"furni":"js_jetski2","weight":90},{"furni":"antique_c21_armchair","weight":90},{"furni":"clothing_elegantponytail","weight":70},{"furni":"clothing_pompomhat","weight":75},{"furni":"clothing_leatherhoodie","weight":75},{"furni":"clothing_beetshirt","weight":75},{"furni":"clothing_sportsshade","weight":75}]}"""
+            """{"target":1,"rewards":[{"furni":"clothing_diafeathercrown","weight":10},{"furni":"clothing_diaturban","weight":20},{"furni":"clothing_diahalo","weight":50},{"furni":"rainyday_c20_paintset","weight":100},{"furni":"bling_toilet","weight":90},{"furni":"olympics_c16_treadmill","weight":90},{"furni":"js_jetski2","weight":90},{"furni":"antique_c21_armchair","weight":90},{"furni":"clothing_elegantponytail","weight":70},{"furni":"clothing_pompomhat","weight":75},{"furni":"clothing_leatherhoodie","weight":75},{"furni":"clothing_beetshirt","weight":75},{"furni":"clothing_sportsshade","weight":75},{"furni":"romantique_c15_table*5","weight":90}]}"""
         ),
         (
             "diamond_c25_giftbox4",
@@ -1525,7 +1531,7 @@ public static class FurnitureBehaviourDefaults
             3,
             1,
             false,
-            """{"target":1,"rewards":[{"furni":"easter_c24_airseed"},{"furni":"easter_c24_earthseed"},{"furni":"easter_c24_fireseed"},{"furni":"easter_c24_waterseed"}]}"""
+            """{"target":1,"rewards":[{"furni":"easter_c24_airseed2"},{"furni":"easter_c24_earthseed2"},{"furni":"easter_c24_fireseed2"},{"furni":"easter_c24_waterseed2"}]}"""
         ),
         (
             "easter_c24_fairyseed",
@@ -1630,14 +1636,14 @@ public static class FurnitureBehaviourDefaults
             3,
             1,
             false,
-            """{"target":1,"rewards":[{"furni":"clothing_bunnyeyepatch","weight":5},{"furni":"clothing_bunnyface","weight":5},{"furni":"clothing_fashionsunglasses","weight":5},{"furni":"clothing_bunnyearrings","weight":5},{"furni":"clothing_thinscarf","weight":5},{"furni":"easter_c19_turnipbuddies","weight":10},{"furni":"easter_c22_barrelcactus","weight":15},{"furni":"easter_c19_meadow","weight":10},{"furni":"easter_c18_dragonflies","weight":10},{"furni":"easter_c20_heather","weight":10},{"furni":"easter_c17_appletree","weight":10}]}"""
+            """{"target":1,"rewards":[{"furni":"clothing_bunnyeyepatch","weight":5},{"furni":"clothing_bunnyface","weight":5},{"furni":"clothing_fashionsunglasses","weight":5},{"furni":"clothing_bunnyearrings","weight":5},{"furni":"clothing_thinscarf","weight":5},{"furni":"easter_c19_turnipbuddies","weight":10},{"furni":"easter_c22_barrelcactus","weight":15},{"furni":"easter_c19_meadow","weight":10},{"furni":"easter_c18_dragonflies","weight":10},{"furni":"easter_c20_heather","weight":10},{"furni":"easter_c17_appletree","weight":10},{"furni":"easter_c17_peartree","weight":10}]}"""
         ),
         (
             "giftbox_c25_crackable2",
             3,
             1,
             false,
-            """{"target":1,"rewards":[{"furni":"clothing_survivalbackpack","weight":10},{"furni":"clothing_zebratop","weight":10},{"furni":"clothing_backcap","weight":10},{"furni":"clothing_sportsshade","weight":10},{"furni":"tent_camo","weight":10},{"furni":"army_c15_compass","weight":10},{"furni":"xmas14_hammock","weight":10},{"furni":"jungle_c16_tele","weight":5},{"furni":"clothing_sunburntface","weight":5},{"furni":"clothing_brnecklace","weight":5}]}"""
+            """{"target":1,"rewards":[{"furni":"clothing_campingbackpack","weight":10},{"furni":"clothing_zebratop","weight":10},{"furni":"clothing_backcap","weight":10},{"furni":"clothing_sportsshade","weight":10},{"furni":"tent_camo","weight":10},{"furni":"army_c15_compass","weight":10},{"furni":"xmas14_hammock","weight":10},{"furni":"jungle_c16_tele","also":["jungle_c16_tele"],"weight":5},{"furni":"clothing_sunburntface","weight":5},{"furni":"clothing_brnecklace","weight":5},{"furni":"jungle_c16_swingsofa","weight":10}]}"""
         ),
         (
             "giftbox_c25_crackable3",
@@ -1660,7 +1666,7 @@ public static class FurnitureBehaviourDefaults
             3,
             1,
             false,
-            """{"target":1,"rewards":[{"furni":"clothing_survivalbackpack","weight":16},{"furni":"easter_c20_campingessentials","weight":16},{"furni":"army_c15_bed","weight":12},{"furni":"clothing_nosebandage","weight":10},{"furni":"clothing_cheekbandage","weight":10},{"furni":"clothing_bandagedtorso","weight":8},{"furni":"clothing_bandagedhead","weight":8},{"furni":"tent_blue","weight":6},{"furni":"tent_orange","weight":6},{"furni":"clothing_respirator","weight":5},{"furni":"clothing_mouldytoastbackpack","weight":3}]}"""
+            """{"target":1,"rewards":[{"furni":"clothing_campingbackpack","weight":16},{"furni":"easter_c20_campingessentials","weight":16},{"furni":"army_c15_bed","weight":12},{"furni":"clothing_nosebandage","weight":10},{"furni":"clothing_cheekbandage","weight":10},{"furni":"clothing_bandagedtorso","weight":8},{"furni":"clothing_bandagedhead","weight":8},{"furni":"tent_blue","weight":6},{"furni":"tent_orange","weight":6},{"furni":"clothing_respirator","weight":5},{"furni":"clothing_mouldytoastbackpack","weight":3}]}"""
         ),
         (
             "graffiti_c24_spraypaints",
@@ -1688,7 +1694,7 @@ public static class FurnitureBehaviourDefaults
             3,
             1,
             false,
-            """{"target":1,"rewards":[{"furni":"barrier*4","weight":13},{"furni":"minirare_sleepingbag*10","weight":13},{"furni":"minirare_scifirocket*1","weight":11},{"furni":"minirare_elephant_statue*4","weight":10},{"furni":"minirare_pillow*9","weight":10},{"furni":"minirare_dragonlamp*0","weight":9},{"furni":"scifiport*11","weight":8},{"furni":"rare_fountain*7","weight":8},{"furni":"rare_parasol*5","weight":7},{"furni":"rare_fan*11","weight":7},{"furni":"rare_icecream*12","weight":4}]}"""
+            """{"target":1,"rewards":[{"furni":"barrier*4","weight":13},{"furni":"minirare_sleepingbag*10","weight":13},{"furni":"minirare_scifirocket*1","weight":11},{"furni":"minirare_elephant_statue*4","weight":10},{"furni":"minirare_pillow*11","weight":10},{"furni":"minirare_dragonlamp*0","weight":9},{"furni":"scifiport*11","weight":8},{"furni":"rare_fountain*7","weight":8},{"furni":"rare_parasol*5","weight":7},{"furni":"rare_fan*11","weight":7},{"furni":"rare_icecream*12","weight":4}]}"""
         ),
         (
             "hhistory_c24_goldtimecapsule",
@@ -1702,7 +1708,7 @@ public static class FurnitureBehaviourDefaults
             3,
             1,
             false,
-            """{"target":1,"rewardPlacement":"Inventory","rewards":[{"furni":"hhistory_c24_megapencil","also":["hhistory_c24_megajazztape","hhistory_c24_cactus","hhistory_c24_lavalamp1"],"weight":12375},{"furni":"hhistory_c24_megapopsicle","also":["hhistory_c24_cheep","hhistory_c24_8bittrip","hhistory_c24_lavalamp2"],"weight":12375},{"furni":"hhistory_c24_megamooncake","also":["hhistory_c24_megasoap","hhistory_c24_megahorse","hhistory_c24_lavalamp3"],"weight":12375},{"furni":"hhistory_c24_megasushi","also":["hhistory_c24_megaflower","hhistory_c24_megaring"],"weight":12375},{"furni":"hhistory_c24_megasoap","also":["hhistory_c24_megaring","hhistory_c24_cactus"],"weight":12375},{"furni":"hhistory_c24_megapopsicle","also":["hhistory_c24_megasushi","hhistory_c24_megapencil"],"weight":12375},{"furni":"hhistory_c24_megajazztape","also":["hhistory_c24_megahorse","hhistory_c24_8bittrip"],"weight":12375},{"furni":"hhistory_c24_megamooncake","also":["hhistory_c24_cheep","hhistory_c24_megaflower"],"weight":12375},{"furni":"hhistory_c24_goldtimecapsule","weight":1000}]}"""
+            """{"target":1,"rewardPlacement":"Inventory","rewards":[{"furni":"hhistory_c24_megapencil","also":["hhistory_c24_megajazztape","hhistory_c24_cactus","hhistory_c24_lavalamp3"],"weight":12375},{"furni":"hhistory_c24_megapopsicle","also":["hhistory_c24_cheep","hhistory_c24_8bittrip","hhistory_c24_lavalamp2"],"weight":12375},{"furni":"hhistory_c24_megamooncake","also":["hhistory_c24_megasoap","hhistory_c24_megahorse","hhistory_c24_lavalamp3"],"weight":12375},{"furni":"hhistory_c24_megasushi","also":["hhistory_c24_megaflower","hhistory_c24_megaring"],"weight":12375},{"furni":"hhistory_c24_megasoap","also":["hhistory_c24_megaring","hhistory_c24_cactus"],"weight":12375},{"furni":"hhistory_c24_megapopsicle","also":["hhistory_c24_megasushi","hhistory_c24_megapencil"],"weight":12375},{"furni":"hhistory_c24_megajazztape","also":["hhistory_c24_megahorse","hhistory_c24_8bittrip"],"weight":12375},{"furni":"hhistory_c24_megamooncake","also":["hhistory_c24_cheep","hhistory_c24_megaflower"],"weight":12375},{"furni":"hhistory_c24_goldtimecapsuleb","weight":1000}]}"""
         ),
         (
             "hobbies_c26_boardgamescrackable",
@@ -1716,7 +1722,7 @@ public static class FurnitureBehaviourDefaults
             3,
             1,
             false,
-            """{"target":1,"rewardPlacement":"Inventory","rewards":[{"furni":"hobbies_c26_wateringcan","also":["hobbies_c26_rose","hobbies_c26_gloves"],"weight":15},{"furni":"hobbies_c26_tool3","also":["hobbies_c26_flower","hobbies_c26_flowerpot1"],"weight":15},{"furni":"hobbies_c26_tool2","also":["hobbies_c26_rose","hobbies_c26_flowerpot2"],"weight":15},{"furni":"hobbies_c26_tool1","also":["hobbies_c26_flower","hobbies_c26_flowerpot1"],"weight":15},{"furni":"hobbies_c26_shovel","also":["hobbies_c26_dirtpile","hobbies_c26_flowerpot2"],"weight":15},{"furni":"hobbies_c26_birdfeeder","also":["hobbies_c26_wheelbarrow","hobbies_c26_dirtpile"],"weight":10},{"furni":"hobbies_c26_lawnmover","also":["hobbies_c26_waterhose","hobbies_c26_gloves"],"weight":10},{"furni":"hobbies_c26_preciouswateringcan","weight":5}]}"""
+            """{"target":1,"rewardPlacement":"Inventory","rewards":[{"furni":"hobbies_c26_wateringcan","also":["hobbies_c26_rose","hobbies_c26_gloves"],"weight":15},{"furni":"hobbies_c26_tool3","also":["hobbies_c26_flower","hobbies_c26_flowerpot1"],"weight":15},{"furni":"hobbies_c26_tool2","also":["hobbies_c26_rose","hobbies_c26_flowerpot2"],"weight":15},{"furni":"hobbies_c26_tool1","also":["hobbies_c26_flower","hobbies_c26_flowerpot1"],"weight":15},{"furni":"hobbies_c26_shovel","also":["hobbies_c26_dirtpile","hobbies_c26_flowerpot2"],"weight":15},{"furni":"hobbies_c26_birdfeeder","also":["hobbies_c26_wheelbarrow","hobbies_c26_dirtpile"],"weight":10},{"furni":"hobbies_c26_lawnmover","also":["hobbies_c26_waterhose","hobbies_c26_gloves"],"weight":10},{"furni":"hobbies_c26_preciouswateringcanb","also":["clothing_flowereye","clothing_flowerheart"],"weight":5}]}"""
         ),
         (
             "hobbies_c26_preciouswateringcan",
@@ -1801,14 +1807,14 @@ public static class FurnitureBehaviourDefaults
             23,
             1,
             false,
-            """{"target":22,"rewardPlacement":"Inventory","rewards":[{"furni":"hween_c25_infected2","weight":25},{"furni":"hween_c25_scrapfabric","also":["hween_c25_scrapfabric","hween_c25_scrapfabric"],"weight":25},{"furni":"hween_c25_scrapwood","also":["hween_c25_scrapwood","hween_c25_scrapwood"],"weight":25},{"furni":"hween_c25_scrapmetal","also":["hween_c25_scrapmetal","hween_c25_scrapmetal"],"weight":25},{"furni":"hween_c25_scrapfabric","also":["hween_c25_scrapwood","hween_c25_scrapmetal"],"weight":25}]}"""
+            """{"target":22,"rewardPlacement":"Inventory","draws":[{"count":1,"rewards":[{"furni":"hween_c25_infected2"}]},{"count":1,"rewards":[{"furni":"hween_c25_scrapfabric","also":["hween_c25_scrapfabric","hween_c25_scrapfabric"],"weight":25},{"furni":"hween_c25_scrapwood","also":["hween_c25_scrapwood","hween_c25_scrapwood"],"weight":25},{"furni":"hween_c25_scrapmetal","also":["hween_c25_scrapmetal","hween_c25_scrapmetal"],"weight":25},{"furni":"hween_c25_scrapfabric","also":["hween_c25_scrapwood","hween_c25_scrapmetal"],"weight":25}]}]}"""
         ),
         (
             "hween_c25_infected2",
             23,
             1,
             false,
-            """{"target":22,"rewardPlacement":"Inventory","rewards":[{"furni":"hween_c25_infected3","weight":25},{"furni":"hween_c25_scrapclothing","also":["hween_c25_scrapclothing","hween_c25_scrapclothing"],"weight":25},{"furni":"hween_c25_tools","also":["hween_c25_tools","hween_c25_tools"],"weight":25},{"furni":"hween_c25_rope","also":["hween_c25_rope","hween_c25_rope"],"weight":25},{"furni":"hween_c25_scrapclothing","also":["hween_c25_tools","hween_c25_rope"],"weight":25}]}"""
+            """{"target":22,"rewardPlacement":"Inventory","draws":[{"count":1,"rewards":[{"furni":"hween_c25_infected3"}]},{"count":1,"rewards":[{"furni":"hween_c25_scrapclothing","also":["hween_c25_scrapclothing","hween_c25_scrapclothing"],"weight":25},{"furni":"hween_c25_tools","also":["hween_c25_tools","hween_c25_tools"],"weight":25},{"furni":"hween_c25_rope","also":["hween_c25_rope","hween_c25_rope"],"weight":25},{"furni":"hween_c25_scrapclothing","also":["hween_c25_tools","hween_c25_rope"],"weight":25}]}]}"""
         ),
         (
             "hween_c25_infected3",
@@ -1843,14 +1849,14 @@ public static class FurnitureBehaviourDefaults
             3,
             1,
             false,
-            """{"target":1,"rewardPlacement":"Inventory"}"""
+            """{"target":1,"rewardPlacement":"Inventory","rewards":[{"furni":"mini_c24_house","also":["clothing_pencilhair","clothing_keychain","mini_c24_windmill"],"weight":5},{"furni":"clothing_bigzipper","also":["mini_c24_bridgefront","mini_c24_house","mini_c24_bridgeback","mini_c24_bridgemid"],"weight":26},{"furni":"mini_c24_house","also":["mini_c24_cloud","clothing_bigzipper","mini_c24_tree"],"weight":26},{"furni":"clothing_yarnhair","also":["mini_c24_giantfootprint","mini_c24_tree","clothing_quill"],"weight":5},{"furni":"mini_c24_car","also":["clothing_bigbutton","mini_c24_house","mini_c24_tree"],"weight":26},{"furni":"mini_c24_bridgeback","also":["clothing_windupkey","mini_c24_tree","mini_c24_bridgemid","mini_c24_bridgefront"],"weight":12}]}"""
         ),
         (
             "mini_c24_magnifyingglass2",
             3,
             1,
             false,
-            """{"target":1,"rewardPlacement":"Inventory"}"""
+            """{"target":1,"rewardPlacement":"Inventory","rewards":[{"furni":"clothing_keychain","also":["mini_c24_giantfootprint","mini_c24_taxi","mini_c24_windmill"],"weight":26},{"furni":"mini_c24_bridgemid","also":["mini_c24_bridgeback","mini_c24_hotairballoon","mini_c24_bridgefront","clothing_quill"],"weight":26},{"furni":"clothing_inkbackpack","also":["mini_c24_windmill","mini_c24_hotairballoon","clothing_rosehat"],"weight":5},{"furni":"mini_c24_fountain","also":["clothing_bigbutton","clothing_windupkey","mini_c24_car"],"weight":26},{"furni":"mini_c24_house","also":["clothing_yarnhair","mini_c24_cloud","mini_c24_giantfootprint"],"weight":12},{"furni":"mini_c24_hotairballoon","also":["clothing_rosehat","clothing_inkbackpack","clothing_pencilhair"],"weight":5}]}"""
         ),
         (
             "mushroom_c21_crackable",
@@ -1962,7 +1968,7 @@ public static class FurnitureBehaviourDefaults
             3,
             1,
             false,
-            """{"target":1,"rewardPlacement":"Inventory","rewards":[{"furni":"rainbow_c21_lightbulbheart","weight":225},{"furni":"rainbow_c21_balloonarch","weight":225},{"furni":"rainbow_c21_rainbowroad","weight":225},{"furni":"rainbow_c21_bunting","weight":225},{"furni":"clothing_pridecape","weight":25},{"furni":"clothing_pridehoodie","weight":25},{"furni":"clothing_rainbowwings","weight":25},{"furni":"clothing_rainbowundercut","weight":25}]}"""
+            """{"target":1,"rewardPlacement":"Inventory","draws":[{"count":1,"rewards":[{"furni":"rainbow_c21_prideflags"}]},{"count":1,"rewards":[{"furni":"rainbow_c21_lightbulbheart","weight":225},{"furni":"rainbow_c21_balloonarch","weight":225},{"furni":"rainbow_c21_rainbowroad","weight":225},{"furni":"rainbow_c21_bunting","weight":225},{"furni":"clothing_pridecape","weight":25},{"furni":"clothing_pridehoodie","weight":25},{"furni":"clothing_rainbowwings","weight":25},{"furni":"clothing_rainbowundercut","weight":25}]}]}"""
         ),
         (
             "school_c22_crackable",
@@ -2020,7 +2026,13 @@ public static class FurnitureBehaviourDefaults
             false,
             """{"target":1,"rewards":[{"furni":"clothing_thaibunhair","weight":25},{"furni":"clothing_thaihat","weight":25},{"furni":"clothing_thaidress","weight":25},{"furni":"clothing_thaisuit","weight":25}]}"""
         ),
-        ("val_c22_brokenvan", 3, 1, false, """{"target":1}"""),
+        (
+            "val_c22_brokenvan",
+            3,
+            1,
+            false,
+            """{"target":1,"rewards":[{"furni":"val_c22_pastelvan"},{"furni":"val_c22_cosyvan"},{"furni":"val_c22_beachvan"},{"furni":"val_c22_punkvan"}]}"""
+        ),
         (
             "wonderland_c25_crackable",
             3,
@@ -2111,6 +2123,104 @@ public static class FurnitureBehaviourDefaults
             1,
             false,
             """{"target":1,"rewards":[{"furni":"xmas_r25_habubulove","weight":16},{"furni":"xmas_r25_habubufun","weight":14},{"furni":"xmas_r25_habubucosy","weight":13},{"furni":"xmas_r25_habubuhappiness","weight":12},{"furni":"xmas_r25_habubucalm","weight":11},{"furni":"xmas_r25_habubuhope","weight":10},{"furni":"xmas_r25_habubudream","weight":10},{"furni":"xmas_r25_habubuluck","weight":9},{"furni":"xmas_r25_habubuglam","also":["clothing_r25_habubuglam"],"weight":5}]}"""
+        ),
+        (
+            "easter_c19_babyent2",
+            25,
+            1,
+            false,
+            """{"target":12,"requiredEffectId":186,"finalHitAchievement":"EasterCreatures","rewards":[{"furni":"easter_c19_ent","weight":75},{"furni":"easter_c19_earthdrago","weight":25}]}"""
+        ),
+        (
+            "easter_c19_babyhippogriff2",
+            25,
+            1,
+            false,
+            """{"target":12,"requiredEffectId":186,"finalHitAchievement":"EasterCreatures","rewards":[{"furni":"easter_c19_bearowl","weight":75},{"furni":"easter_c19_hippogriff","weight":25}]}"""
+        ),
+        (
+            "easter_c19_babykelpie2",
+            25,
+            1,
+            false,
+            """{"target":12,"requiredEffectId":186,"finalHitAchievement":"EasterCreatures","rewards":[{"furni":"easter_c19_kelpie","weight":75},{"furni":"easter_c19_waterdrago","weight":25}]}"""
+        ),
+        (
+            "easter_c19_book4a",
+            3,
+            1,
+            false,
+            """{"target":1,"rewards":[{"furni":"easter_c19_habelina","weight":45},{"furni":"easter_c19_fairyprince","weight":45},{"furni":"clothing_flowerponytail","weight":10}]}"""
+        ),
+        (
+            "easter_c25_designerbag2b",
+            3,
+            1,
+            false,
+            """{"target":1,"rewardPlacement":"Inventory","rewards":[{"furni":"easter_c25_blueprint4","also":["easter_c25_blueprint2","easter_c25_hairgel"],"weight":40},{"furni":"easter_c25_blueprint2","also":["easter_c25_blueprint2","easter_c25_blueprint2"],"weight":20},{"furni":"easter_c25_blueprint4","also":["easter_c25_blueprint4","easter_c25_blueprint4"],"weight":20},{"furni":"easter_c25_hairgel","also":["easter_c25_hairgel","easter_c25_hairgel"],"weight":20}]}"""
+        ),
+        (
+            "hhistory_c24_goldtimecapsuleb",
+            3,
+            1,
+            false,
+            """{"target":1,"rewardPlacement":"Inventory","rewards":[{"furni":"hhistory_c24_megasoap","also":["clothing_cargopants","hhistory_c24_pupchi1","hhistory_c24_cactus"]},{"furni":"hhistory_c24_megapopsicle","also":["hhistory_c24_megasushi","hhistory_c24_indestructiblephone","clothing_frostedtipshair"]},{"furni":"hhistory_c24_megajazztape","also":["hhistory_c24_megahorse","clothing_butterflycliphair","hhistory_c24_fluffby1"]},{"furni":"hhistory_c24_cheep","also":["hhistory_c24_megaflower","clothing_couturetracksuit","hhistory_c24_fluffby2"]},{"furni":"clothing_cargopants","also":["hhistory_c24_megaring","hhistory_c24_pupchi2","hhistory_c24_fluffby3"]},{"furni":"hhistory_c24_megapencil","also":["hhistory_c24_lavalamp4","clothing_frostedtipshair","hhistory_c24_fluffby4"]},{"furni":"hhistory_c24_8bittrip","also":["hhistory_c24_lavalamp5","clothing_fluffybuckethat","hhistory_c24_fluffby5"]},{"furni":"hhistory_c24_megamooncake","also":["hhistory_c24_lavalamp6","clothing_digipetnecklace","hhistory_c24_fluffby6"]}]}"""
+        ),
+        (
+            "hween_c19_witchsatchel2",
+            3,
+            1,
+            false,
+            """{"target":1,"rewards":[{"furni":"hween_c19_bewitchedcandles"},{"furni":"hween_c19_herbs"},{"furni":"hween_c19_bewitchedskull"},{"furni":"hween_c19_crystalball"},{"furni":"hween_c19_feathers"},{"furni":"hween_c19_crystal"},{"furni":"hween_c19_tarot"}]}"""
+        ),
+        (
+            "mafia_c26_magazines",
+            3,
+            1,
+            false,
+            """{"target":1,"rewardPlacement":"Inventory","rewards":[{"furni":"mafia_c26_goldleaf","also":["mafia_c26_kit","mafia_c26_paint"]},{"furni":"mafia_c26_goldleaf","also":["mafia_c26_paint","mafia_c26_polish"]},{"furni":"mafia_c26_cash","also":["mafia_c26_kit","mafia_c26_polish"]},{"furni":"mafia_c26_cash","also":["mafia_c26_paint","mafia_c26_polish"]},{"furni":"mafia_c26_cash","also":["mafia_c26_goldleaf","mafia_c26_kit"]}]}"""
+        ),
+        (
+            "ranch_c26_farmtools",
+            3,
+            1,
+            false,
+            """{"target":1,"rewardPlacement":"Inventory","rewards":[{"furni":"ranch_c26_hammer","also":["ranch_c26_lumber","ranch_c26_nails"]},{"furni":"ranch_c26_basket","also":["ranch_c26_nails","ranch_c26_soil"]},{"furni":"ranch_c26_hammer","also":["ranch_c26_nails","ranch_c26_soil"]},{"furni":"ranch_c26_basket","also":["ranch_c26_lumber","ranch_c26_soil"]},{"furni":"ranch_c26_basket","also":["ranch_c26_hammer","ranch_c26_lumber"]}]}"""
+        ),
+        (
+            "seaside_c26_chest",
+            3,
+            1,
+            false,
+            """{"target":1,"rewardPlacement":"Inventory","rewards":[{"furni":"seaside_c26_bubbles","also":["seaside_c26_sandcastle","seaside_c26_starfish"]},{"furni":"seaside_c26_flag","also":["seaside_c26_pearl","seaside_c26_seashell"]},{"furni":"seaside_c26_conchshell","also":["seaside_c26_paintbucket","seaside_c26_pearl"]},{"furni":"seaside_c26_conchshell","also":["seaside_c26_sandcastle","seaside_c26_starfish"]},{"furni":"seaside_c26_bubbles","also":["seaside_c26_paintbucket","seaside_c26_seashell"]},{"furni":"seaside_c26_flag","also":["seaside_c26_flag","seaside_c26_sandcastle"]},{"furni":"seaside_c26_paintbucket","also":["seaside_c26_seashell","seaside_c26_starfish"]},{"furni":"seaside_c26_bubbles","also":["seaside_c26_conchshell","seaside_c26_pearl"]}]}"""
+        ),
+        (
+            "survival_c26_supplycrate",
+            3,
+            1,
+            false,
+            """{"target":1,"rewardPlacement":"Inventory","rewards":[{"furni":"survival_c26_rope","also":["survival_c26_sleepingbag","survival_c26_stonesymbol"]},{"furni":"survival_c26_firekit","also":["survival_c26_foodsupplies","survival_c26_stonesymbol"]},{"furni":"survival_c26_firekit","also":["survival_c26_rope","survival_c26_stonesymbol"]},{"furni":"survival_c26_firekit","also":["survival_c26_foodsupplies","survival_c26_sleepingbag"]},{"furni":"survival_c26_foodsupplies","also":["survival_c26_rope","survival_c26_sleepingbag"]}]}"""
+        ),
+        (
+            "seaside_c26_beachbag",
+            3,
+            1,
+            false,
+            """{"target":1,"rewards":[{"furni":"clothing_vintageswimsuit"},{"furni":"clothing_adorablepetshark"},{"furni":"clothing_letitgrow"},{"furni":"clothing_sunburntcheeks"},{"furni":"clothing_tentacledress"},{"furni":"clothing_beachvisor"},{"furni":"clothing_sturdylifejacket"},{"furni":"clothing_summerbraid"}]}"""
+        ),
+        (
+            "gift_mysterytrophy",
+            3,
+            1,
+            false,
+            """{"target":1,"rewards":[{"furni":"prizetrophy_fballbrazil*2"},{"furni":"prizetrophy_fballbrazil*1"},{"furni":"prizetrophy_fballbrazil*3"}]}"""
+        ),
+        (
+            "val_c22_brokenvan1",
+            3,
+            1,
+            false,
+            """{"target":1,"rewards":[{"furni":"val_c22_pastelvan"},{"furni":"val_c22_cosyvan"},{"furni":"val_c22_beachvan"},{"furni":"val_c22_punkvan"}]}"""
         ),
     ];
 }

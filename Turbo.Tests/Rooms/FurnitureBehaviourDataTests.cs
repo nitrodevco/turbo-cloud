@@ -77,11 +77,11 @@ public sealed class FurnitureBehaviourDataTests
     {
         var rows = Crackables();
 
-        // 170 in the XML data and 136 newer; contents for the club boxes and 284 a source lists.
-        rows.Should().HaveCount(306);
+        // 170 in the XML data and 150 newer; contents for the club boxes and 308 a source lists.
+        rows.Should().HaveCount(320);
         rows.Count(x => Read<CrackableData>(CrackableData.SECTION, x.Crackable).HasReward)
             .Should()
-            .Be(286);
+            .Be(310);
 
         foreach (var row in rows)
         {
@@ -179,6 +179,48 @@ public sealed class FurnitureBehaviourDataTests
             .ContainSingle()
             .Which.Furni.Should()
             .Be("clothing_icecrown");
+    }
+
+    [Theory]
+    [InlineData("hblooza_pinata1", 4)]
+    [InlineData("hblooza_pinata2", 6)]
+    [InlineData("booster_c19_box1", 7)]
+    [InlineData("habbo15_pumpkin1", 20)]
+    [InlineData("mini_c24_magnifyingglass1", 6)]
+    [InlineData("seaside_c26_chest", 8)]
+    [InlineData("val_c22_brokenvan1", 4)]
+    public void A_listed_crackable_holds_what_it_is_listed_with(string name, int rewards)
+    {
+        var data = Crackable(name);
+
+        data.HasReward.Should().BeTrue();
+        data.Rewards.Should().HaveCount(rewards);
+    }
+
+    [Fact]
+    public void A_reissued_crackable_opens_like_the_one_it_reissues()
+    {
+        var first = Crackable("easter_c19_babyent");
+        var second = Crackable("easter_c19_babyent2");
+
+        second.Target.Should().Be(first.Target);
+        second.RequiredEffectId.Should().Be(first.RequiredEffectId);
+        second.FinalHitAchievement.Should().Be(first.FinalHitAchievement);
+        second.Rewards.Should().BeEquivalentTo(first.Rewards);
+    }
+
+    [Fact]
+    public void An_infected_plant_gives_its_next_stage_with_every_set_of_scrap()
+    {
+        var data = Crackable("hween_c25_infected1");
+
+        data.Draws.Should().HaveCount(2);
+        data.Draws[0]
+            .Rewards.Should()
+            .ContainSingle()
+            .Which.Furni.Should()
+            .Be("hween_c25_infected2");
+        data.Draws[1].Rewards.Should().HaveCount(4).And.OnlyContain(x => x.Also.Length == 2);
     }
 
     [Fact]
