@@ -25,8 +25,8 @@ namespace Turbo.Tests.Rooms;
 /// them; the effect is each definition's <c>customparams</c>, as Habbo's furni data gives it.
 /// An effect box (<c>fxbox_fx116</c>, 116) is opened once by its owner and the effect is theirs
 /// for good; the Habbo Gun Vender (182) serves whoever uses it; the Builders Club water block
-/// (30) puts its effect on whoever stands on it; an advert tile (157) also lights up while
-/// stood on.
+/// (30) puts its effect on whoever stands on it, and so does each water furni (Wade, Splash...);
+/// an advert tile (157) also lights up while stood on.
 /// </summary>
 public sealed class EffectFurniTests
 {
@@ -151,6 +151,40 @@ public sealed class EffectFurniTests
             .Select(x => (Convert.ToInt32(x.Key), x.Args[0]))
             .Should()
             .Equal((OWNER, RewardTrackActionTypes.SWIM));
+    }
+
+    // The water furni, with the custom params Habbo's furni data gives them: the first is the
+    // effect (Wade, Splash, Wade in Swamp, Splash Evil, Swimming). They put on none.
+    [Theory]
+    [InlineData("bw_water_1", "30,0.5", 30)]
+    [InlineData("sunsetcafe_c20_shallow", "30,0", 30)]
+    [InlineData("bw_water_2", "28,1.5", 28)]
+    [InlineData("hween10_pond", "37,0.5,1", 37)]
+    [InlineData("hween_c15_sdwater", "184,1.5", 184)]
+    [InlineData("stellar_c23_galaxywater", "29,0.5", 29)]
+    public async Task Crossing_water_wears_its_effect_all_the_way_and_takes_it_off_after(
+        string name,
+        string customParams,
+        int effectId
+    )
+    {
+        var avatar = _room.Enter(OWNER_AVATAR, 1, 3);
+        AddWater(FURNI, 2, 3, customParams);
+        AddWater(FURNI + 1, 3, 3, customParams);
+
+        await WalkToAsync(avatar, 4, 3, onEachStep: () =>
+        {
+            var x = avatar.NextTileId >= 0 ? _room.Map.GetTileXY(avatar.NextTileId).x : avatar.X;
+
+            if (x is 2 or 3)
+                avatar.EffectId.Should().Be(effectId, $"standing in {name} at x {x}");
+        });
+
+        (avatar.X, avatar.Y).Should().Be((4, 3));
+        avatar.EffectId.Should().Be(0);
+        EffectMessages(avatar)
+            .Should()
+            .Equal([effectId, 0], "it is put on once and taken off once");
     }
 
     [Fact]
@@ -278,6 +312,17 @@ public sealed class EffectFurniTests
             "effect_area",
             "30",
             (s, c) => new FurnitureEffectAreaLogic(s, c),
+            canWalk: true
+        );
+
+    private IRoomFloorItem AddWater(int objectId, int x, int y, string customParams) =>
+        AddFurni(
+            objectId,
+            x,
+            y,
+            "furniture_water_area",
+            customParams,
+            (s, c) => new FurnitureWaterAreaLogic(s, c),
             canWalk: true
         );
 

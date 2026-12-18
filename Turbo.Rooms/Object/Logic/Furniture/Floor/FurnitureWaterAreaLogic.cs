@@ -10,14 +10,18 @@ using Turbo.Primitives.Rooms.Object.Logic;
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 
 /// <summary>
-/// Room-derived neighbour state consumed by AS3 FurnitureWaterAreaVisualization.
-/// Shore state belongs to the active room; definition walk and stack rules are inherited.
+/// A water area: its state is which tiles around it it joins, read by the client's
+/// FurnitureWaterAreaVisualization to cut its shore (<c>RoomWaterAreaSystem</c>), and it puts
+/// its effect on whoever stands in it, as a pool does: the first of its custom params, Wade (30)
+/// in the shallow patches, Splash (28) in the deep ones, the Halloween ponds' swamp effects. They
+/// gave none. Shore state belongs to the active room; definition walk and stack rules are
+/// inherited.
 /// </summary>
 [RoomObjectLogic("furniture_water_area")]
 public sealed class FurnitureWaterAreaLogic(
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
-) : FurnitureFloorLogic(stuffDataFactory, ctx)
+) : FurnitureEffectAreaLogic(stuffDataFactory, ctx)
 {
     private int _originalState;
     private bool _capturedOriginalState;
