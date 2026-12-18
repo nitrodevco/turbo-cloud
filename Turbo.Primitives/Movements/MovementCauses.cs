@@ -102,6 +102,7 @@ public static class MovementCauses
     public const string USE_CREDIT_FURNI = "use.credit_furni";
     public const string USE_CRACKABLE = "use.crackable";
     public const string USE_PRESENT = "use.present";
+    public const string USE_ECOTRON_BOX = "use.ecotron_box";
     public const string USE_CRAFTING = "use.crafting";
     public const string USE_DECORATION = "use.decoration";
     public const string USE_EFFECT_BOX = "use.effect_box";

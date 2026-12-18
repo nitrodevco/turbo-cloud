@@ -38,6 +38,7 @@ public sealed class RecyclerTests
     private const int COST = 10;
     private const int COMMON = 5000;
     private const int RARE = 5001;
+    private const int BOX = 5002;
 
     private readonly Fakes _fakes = new();
     private readonly ManualTimeProvider _time = new();
@@ -45,6 +46,9 @@ public sealed class RecyclerTests
     /// <summary>The player's inventory: item id to (recyclable, rented).</summary>
     private readonly Dictionary<int, (bool Recyclable, bool Rented)> _held = [];
     private readonly List<int> _granted = [];
+
+    /// <summary>The boxes made: the box's definition, the prize's, and the date it was wrapped.</summary>
+    private readonly List<(int Box, int Prize, DateTime WrappedAt)> _boxed = [];
     private readonly Queue<int> _rolls = [];
     private int _duckets = 100;
     private int _nextItemId = 900;
@@ -243,6 +247,33 @@ public sealed class RecyclerTests
     }
 
     [Fact]
+    public async Task With_the_hotels_prize_box_the_prize_comes_wrapped_in_one_dated_the_day_of_the_recycle()
+    {
+        HasThePrizeBox();
+
+        var result = await RecycleAsync([1, 2, 3], rolls: [7, 0]);
+
+        result.Status.Should().Be(RecyclerFinishedType.Recycled);
+        result.PrizeId.Should().Be(900, "the box is what was given");
+        _boxed.Should().Equal((BOX, COMMON, _time.GetUtcNow().UtcDateTime));
+        _granted.Should().BeEmpty("the prize is inside the box, not loose in the inventory");
+        _duckets.Should().Be(100 - COST);
+    }
+
+    [Fact]
+    public async Task A_box_that_cannot_be_made_gives_the_furni_and_the_cost_back()
+    {
+        HasThePrizeBox();
+        _prizeFails = true;
+
+        (await RecycleAsync([1, 2, 3])).Should().Be(RecyclerResultSnapshot.Failed);
+
+        _boxed.Should().BeEmpty();
+        _granted.Should().Equal(7001, 7002, 7003);
+        _duckets.Should().Be(100);
+    }
+
+    [Fact]
     public async Task A_higher_level_is_given_when_its_roll_comes_up()
     {
         await RecycleAsync([1, 2, 3], rolls: [0, 0]);
@@ -423,6 +454,27 @@ public sealed class RecyclerTests
             CooldownSeconds = cooldownSeconds,
             PrizeLevels = [new() { Level = 1, Furni = ["eco_fruits1"] }],
         };
+
+    /// <summary>The hotel has the furni its recycler wraps prizes in (RecyclerConfig.PrizeBox).</summary>
+    private void HasThePrizeBox()
+    {
+        var byName = _fakes.Handlers["TryGetDefinitionByName"];
+
+        _fakes.Handlers["TryGetDefinitionByName"] = call =>
+            (string)call.Args[0]! == "ecotron_box" ? Definition(BOX, "ecotron_box") : byName(call);
+        _fakes.Handlers["ReceiveEcotronBoxAsync"] = call =>
+        {
+            if (_prizeFails)
+                throw new InvalidOperationException("the inventory is down");
+
+            var id = _nextItemId++;
+
+            _held[id] = (false, false);
+            _boxed.Add(((int)call.Args[0]!, (int)call.Args[1]!, (DateTime)call.Args[2]!));
+
+            return Task.FromResult(Item(id, BOX));
+        };
+    }
 
     private void Roll(params int[] rolls)
     {

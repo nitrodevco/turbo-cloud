@@ -20,12 +20,12 @@ using Turbo.Rooms.Grains;
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 
 /// <summary>
-/// A love lock. Unlocked, a double-click by one of two adjacent players starts a confirmation
+/// A love lock, a Habboween lock or a Wild West wanted poster. Unlocked, a double-click by one of two adjacent players starts a confirmation
 /// both must answer within the configured time; when both agree the lock's string data is
 /// written with the two names, figures and the date, and it stays locked. Locked, the client
 /// opens the engraving on its own.
 /// </summary>
-[RoomObjectLogic("love_lock")]
+[RoomObjectLogic(FriendFurniData.LOGIC_NAME)]
 public class FurnitureFriendFurniLogic(
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx

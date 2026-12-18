@@ -23,8 +23,9 @@ namespace Turbo.Catalog.Grains;
 
 /// <summary>
 /// A player's recycler. A recycle is three steps in three grains - the cost from the wallet, the
-/// furni used up in the inventory, the prize made there - so each failure undoes the steps before
-/// it: the cost is refunded, the furni are given back. The cool down is kept in memory only; a
+/// furni used up in the inventory, the prize made there, wrapped in the box the player opens in a
+/// room (<see cref="RecyclerConfig.PrizeBox"/>) - so each failure undoes the steps before it: the
+/// cost is refunded, the furni are given back. The cool down is kept in memory only; a
 /// player whose grain was collected waits no longer than the idle time that collected it.
 /// </summary>
 internal sealed class PlayerRecyclerGrain : Grain, IPlayerRecyclerGrain
@@ -116,15 +117,19 @@ internal sealed class PlayerRecyclerGrain : Grain, IPlayerRecyclerGrain
         }
 
         FurnitureItemSnapshot? given = null;
+        var prizeCause = cause.StartingAt(cost.Count + used.Length);
 
         try
         {
-            given = await inventory.GrantFurnitureAsync(
-                prize.DefinitionId,
-                null,
-                cause.StartingAt(cost.Count + used.Length),
-                ct
-            );
+            given = PrizeBox() is { } box
+                ? await inventory.ReceiveEcotronBoxAsync(
+                    box.Id,
+                    prize.DefinitionId,
+                    _time.GetUtcNow().UtcDateTime,
+                    prizeCause,
+                    ct
+                )
+                : await inventory.GrantFurnitureAsync(prize.DefinitionId, null, prizeCause, ct);
         }
         catch (Exception ex)
         {
@@ -198,6 +203,12 @@ internal sealed class PlayerRecyclerGrain : Grain, IPlayerRecyclerGrain
                 })
                 .Where(x => !x.Prizes.IsEmpty),
         ];
+
+    /// <summary>The furni a prize is wrapped in, when the hotel names one it has.</summary>
+    private FurnitureDefinitionSnapshot? PrizeBox() =>
+        string.IsNullOrWhiteSpace(_config.PrizeBox)
+            ? null
+            : _definitions.TryGetDefinitionByName(_config.PrizeBox);
 
     /// <summary>
     /// The highest level whose one-in-odds roll comes up, else the lowest level; then one of its

@@ -22,11 +22,12 @@ internal static class FurnitureDrafts
     private const string CLIENT_LOGIC_PREFIX = "furniture_";
 
     // Client logics whose server key is spelt otherwise: the credit furni exchange themselves,
-    // the dimmer is a room dimmer, the wheel and the random state keep their own names, and the
-    // multi-height furni keeps the client's whole. The walk-in furni (the tents, vans and
-    // cottages) open in the walking player's own client alone, as it heads onto them, and tell
-    // the server nothing: they are plain furniture to it, whatever their category says (Habbo's
-    // test item change_state_on_step is a teleport there).
+    // the dimmer is a room dimmer, the wheel and the random state keep their own names, the
+    // multi-height furni keeps the client's whole, and the love locks, the Habboween locks and the
+    // Wild West wanted poster are the one friend furni, drawn on their own engraving cards. The
+    // walk-in furni (the tents, vans and cottages) open in the walking player's own client alone,
+    // as it heads onto them, and tell the server nothing: they are plain furniture to it, whatever
+    // their category says (Habbo's test item change_state_on_step is a teleport there).
     private static readonly Dictionary<string, string> CLIENT_LOGIC_ALIASES = new(
         StringComparer.Ordinal
     )
@@ -37,6 +38,9 @@ internal static class FurnitureDrafts
         ["furniture_randomstate"] = "random_state",
         ["furniture_crafting_gizmo"] = FurnitureBehaviours.CRAFTING,
         ["furniture_multiheight"] = MultiHeightFurniture.LOGIC_NAME,
+        ["furniture_lovelock"] = FriendFurniData.LOGIC_NAME,
+        ["furniture_hween_lovelock"] = FriendFurniData.LOGIC_NAME,
+        ["furniture_wildwest_wanted"] = FriendFurniData.LOGIC_NAME,
         ["furniture_change_state_when_step_on"] = DefaultFurnitureLogic.FLOOR,
     };
 

@@ -21,6 +21,12 @@ public sealed class RecyclerConfig
     public int CooldownSeconds { get; init; } = 0;
 
     /// <summary>
+    /// The furni a prize comes wrapped in, which the player opens in a room: Habbo's Furni-Matic
+    /// Box, <c>ecotron_box</c>. Empty, or a furni this hotel does not have, gives the prize as it is.
+    /// </summary>
+    public string PrizeBox { get; init; } = "ecotron_box";
+
+    /// <summary>
     /// The hotel's own prize table. Empty for the shipped one (<see cref="RecyclerPrizeDefaults"/>):
     /// a list in configuration is filled on top of what its class starts with, so a table that
     /// started with the shipped levels could only be added to, never replaced.

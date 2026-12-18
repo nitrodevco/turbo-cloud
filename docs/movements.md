@@ -225,7 +225,7 @@ A grant that follows a debit of the same action starts after the debit's seqs
 | `catalog.club_gift`, `catalog.bonus_rare`, `catalog.voucher` | a club gift (the offer), a bonus rare (the campaign), a voucher's furni (after its credits and currency) |
 | `use.decoration` | a room paper used up (cause ref: the room), and given back when the room could not take it |
 | `use.crafting` | each ingredient used up, then the product (cause ref: the crafting table) |
-| `recycler` | a recycle's duckets, each furni used up, then the prize; what a failed recycle gives back is its refund |
+| `recycler` | a recycle's duckets, each furni used up, then the prize (in its box, `RecyclerConfig.PrizeBox`); what a failed recycle gives back is its refund |
 | `use.crackable` | a cracked crackable's credits, then each furni prize (cause ref: the crackable) |
 | `use.present` | a present's content coming out to the opener (cause ref: the present) |
 | `room.give_back_used` | an item used up for a refused grant, given back (cause ref: the item) |
@@ -258,7 +258,7 @@ stays queued, ahead of the next flush's updates, and is written again with its m
 | `room.pickall_by_room` | "Pick up furni from here" on the inventory's By Room tab: `:pickall` asked from the inventory, wherever the player is, one operation (cause ref: the room) |
 | `room.delete`, `room.floorplan`, `room.rent_end`, `group.furni_removed` | furni sent home when the room goes (cause ref: the room), is left off a new floor plan (the room), a rented space ends (the rentable furni), the room's group goes (the room) |
 | `room.delete_item` | a furni the client deletes |
-| `use.credit_furni`, `use.crackable`, `use.present`, `use.effect_box`, `use.clothing`, `use.pet_product`, `use.pet_package`, `use.monsterplant_seed`, `pet.breed` | the furni a use takes out of the room (cause ref: the furni; `pet.breed`: the nest) |
+| `use.credit_furni`, `use.crackable`, `use.present`, `use.ecotron_box`, `use.effect_box`, `use.clothing`, `use.pet_product`, `use.pet_package`, `use.monsterplant_seed`, `pet.breed` | the furni a use takes out of the room (cause ref: the furni; `pet.breed`: the nest) |
 
 ## Holders, made-in-room and borrowed furni
 

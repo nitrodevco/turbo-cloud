@@ -308,7 +308,6 @@ internal sealed class PacketTables(PacketIdMap ids)
                 ids.Incoming(MessageEvent.BuildersClubQueryFurniCountMessageEvent),
                 new BuildersClubQueryFurniCountMessageParser()
             },
-            // charge firework?
             {
                 ids.Incoming(MessageEvent.GetBonusRareInfoMessageEvent),
                 new GetBonusRareInfoMessageParser()

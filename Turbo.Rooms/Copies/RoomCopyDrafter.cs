@@ -267,7 +267,10 @@ internal sealed class RoomCopyDrafter(
         return definition;
     }
 
-    /// <summary>Whether a copy may make one: not a furni that is money, nor a present nobody can say the contents of.</summary>
+    /// <summary>
+    /// Whether a copy may make one: not a furni that is money, nor a present nobody can say the
+    /// contents of, nor a recycler prize box, which would come out holding nothing.
+    /// </summary>
     private static bool MayBeMade(
         FurnitureDefinitionSnapshot definition,
         string logic,
@@ -284,6 +287,13 @@ internal sealed class RoomCopyDrafter(
         if (logic == PresentData.LOGIC_NAME)
         {
             notes.Add("Presents are left out: nobody but their owner is told what is in one");
+
+            return false;
+        }
+
+        if (logic == EcotronBox.LOGIC_NAME)
+        {
+            notes.Add("Recycler prize boxes are left out: a copy would hold no prize");
 
             return false;
         }

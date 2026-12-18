@@ -137,7 +137,7 @@ its logic, its sprite id, its configuration. What is not matched is created from
 row: its size and flags, a logic chosen from its `interaction_type` (a teleport is `teleport`, a
 dimmer `dimmer`, `club_gate`, `club_hopper` and `costume_hopper` the HC gate's and the hoppers'
 logics, `guild_gate` the group gate's, `pressureplate` the plates', the totem's three pieces and
-`vote_counter` their own, a wired box its own name); for one whose interaction says nothing
+`vote_counter` their own, `fireworks` the fireworks', a wired box its own name); for one whose interaction says nothing
 (`default`), the logic core registers under its classname, else the one the furni library knows
 it by (`StockFurnitureLogics`: its classname, a building block's step down, the clothing and song
 disc categories). Its vending items become a `vending` section, its crackable rewards

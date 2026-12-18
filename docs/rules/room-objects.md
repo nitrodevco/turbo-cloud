@@ -182,6 +182,20 @@ plugin authors.
   so a repeat pays nothing, and a grant that is refused gives the item back
   (`GiveBackUsedItemAsync`). Paid first, a delete that failed or a crash in between left the
   item to be used again.
+- A recycler prize comes in a box (`EcotronBox`, Habbo's `ecotron_box`), which holds it as a
+  present holds what it wraps: the prize is the row the box holds, and the box's legacy stuff
+  data is the date it was wrapped, which the client's card prints. `FurnitureEcotronBoxLogic`
+  opens it with the gifts' `PresentOpen`, at once, for its outright owner; the prize stays in the
+  inventory (the card cannot place it) and `PresentOpened` names it. A room copy leaves the boxes
+  out with the presents, since a copy would hold nothing.
+- A firework (`FurnitureFireworksLogic`) stands charged and is stored charged when it is placed,
+  loaded or picked up: today's client has no way to charge an empty one. A use launches it and
+  its launch lasts the seconds its custom params give (`FireworksFurniture.LaunchOf`).
+- A furni on `FurnitureWalkToUseLogic` keeps its own timed work in `NextWorkAtMs` and
+  `TickMoreAsync`. The base holds the furni's one room timer for the walks it waits on, and a
+  `TimerSystem.Schedule` of the furni's own would replace that timer, forgetting every walk.
+- The love locks, the Habboween locks and the Wild West wanted poster are one friend furni to
+  the client, drawn on three engraving cards, and one logic here (`FriendFurniData.LOGIC_NAME`).
 - A furni that lets a player build without room rights implements `IRoomBuildArea`; the
   placement path asks through `RoomFurniModule.HasBuildAreaRights` once room rights said no,
   for a new item and for moving one's own item inside the area. It does not check for a rentable

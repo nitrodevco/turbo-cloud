@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Immutable;
 using System.Threading;
 using System.Threading.Tasks;
@@ -197,6 +198,19 @@ public partial interface IInventoryGrain
     /// </summary>
     public Task<FurnitureItemSnapshot> ReceiveStaffPresentAsync(
         StaffPresentGrantRequest request,
+        MovementCause cause,
+        CancellationToken ct
+    );
+
+    /// <summary>
+    /// Wraps a recycler prize in a box (<see cref="Turbo.Primitives.Furniture.EcotronBox"/>) dated
+    /// <paramref name="wrappedAt"/> and gives it to this player: the box is listed, and the prize
+    /// inside is held by it, out of the list, until it is opened. Returns the box as listed.
+    /// </summary>
+    public Task<FurnitureItemSnapshot> ReceiveEcotronBoxAsync(
+        int boxDefinitionId,
+        int prizeDefinitionId,
+        DateTime wrappedAt,
         MovementCause cause,
         CancellationToken ct
     );

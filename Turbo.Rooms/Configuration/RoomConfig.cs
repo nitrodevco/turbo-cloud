@@ -192,6 +192,12 @@ public class RoomConfig
     public int HockeyScoreWalkTimeoutMs { get; init; } = 15000;
 
     /// <summary>
+    /// How long a firework launched from afar by a player without rights waits for the avatar it
+    /// sent to a tile beside it to arrive before it forgets the launch.
+    /// </summary>
+    public int FireworksWalkTimeoutMs { get; init; } = 15000;
+
+    /// <summary>
     /// How long after an avatar sent to a floor switch takes its last step onto the tile beside
     /// it the switch flips; at most <see cref="AvatarTickMs"/>, which is when the avatar stops.
     /// Habbo flipped ~300 ms after the last step update, 4 of 4 (official client capture,

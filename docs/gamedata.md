@@ -45,7 +45,9 @@ furni library knows it by (`StockFurnitureLogics`: its classname, a building blo
 the clothing and song disc categories), else the server logic its asset file's client logic names (`furniture_guild_customized` -> `guild_customized`, from the
 newest read file in `habbo_furniture_assets`; `furniture_credit`, `furniture_roomdimmer`,
 `furniture_habbowheel`, `furniture_randomstate` and `furniture_crafting_gizmo` name `exchange`,
-`dimmer`, `habbo_wheel`, `random_state` and `crafting`; `furniture_change_state_when_step_on`, the tents and vans the walking player's
+`dimmer`, `habbo_wheel`, `random_state` and `crafting`; `furniture_lovelock`,
+`furniture_hween_lovelock` and `furniture_wildwest_wanted` name `love_lock`, one friend furni
+drawn on three engraving cards; `furniture_change_state_when_step_on`, the tents and vans the walking player's
 own client opens, names plain furniture), else the logic its furnidata category stands for: a floor item in the client
 category `vending_machine`, `gate`, `teleport` or `roller` is one, which its file never says
 (to the client a fridge, a gate and a teleport are all `furniture_multistate`). The library's
