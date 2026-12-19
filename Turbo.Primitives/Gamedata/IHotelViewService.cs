@@ -46,7 +46,9 @@ public interface IHotelViewService
     /// the promos and background sets its schedules still show. With <paramref name="everything"/>,
     /// every promo Habbo's variables keep, thousands of variables that mostly nothing shows.
     /// Habbo's values are text; each is written as JSON the way the hotel's is (a flag or a
-    /// number where the hotel's is one, else a text). Throws
+    /// number where the hotel's is one, else a text), and a full address of Habbo's image library
+    /// in it as the client's own library's (<c>${image.library.url}reception/...</c>), so the
+    /// picture loads from the hotel's copy once its library is its own. Throws
     /// <see cref="System.Net.Http.HttpRequestException"/> when Habbo can't be read.
     /// </summary>
     public Task<HotelViewHabboPreview> PreviewHabboAsync(bool everything, CancellationToken ct);

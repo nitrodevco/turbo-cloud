@@ -32,6 +32,7 @@ internal sealed class AssetPublishService(
     PublishConnections connections,
     PublishedPets pets,
     PublishedFurnitureIcons icons,
+    PublishedAddresses addresses,
     CloudflarePurge cloudflare,
     IOptions<AssetBundleConfig> config,
     TimeProvider time,
@@ -590,8 +591,15 @@ internal sealed class AssetPublishService(
                         progress.Log(await pets.ApplyAsync(player, jobCt).ConfigureAwait(false));
                     }
 
-                    return await run.RunAsync(dryRun, deleteRemoved, progress, jobCt)
+                    var result = await run.RunAsync(dryRun, deleteRemoved, progress, jobCt)
                         .ConfigureAwait(false);
+
+                    // Only now does the target hold what the client would be sent to load.
+                    if (!dryRun)
+                        await PointClientAsync(target, run, player, progress, jobCt)
+                            .ConfigureAwait(false);
+
+                    return result;
                 }
                 finally
                 {
@@ -599,6 +607,45 @@ internal sealed class AssetPublishService(
                 }
             }
         );
+    }
+
+    /// <summary>
+    /// Points the client's picture addresses at the target a publish sent everything to
+    /// (<see cref="PublishedAddresses"/>), saying in the job's log what it did. The files were sent
+    /// either way, so a failure to point them is logged rather than failing the publish.
+    /// </summary>
+    private async Task PointClientAsync(
+        AssetPublishTargetEntity target,
+        AssetPublishRun run,
+        PlayerId player,
+        IAssetJobProgress progress,
+        CancellationToken ct
+    )
+    {
+        if (!run.Complete)
+        {
+            progress.Log(
+                "Some files were not sent, so the client's picture addresses are left as they are until a publish sends them all."
+            );
+
+            return;
+        }
+
+        try
+        {
+            if (await addresses.ApplyAsync(target, player, ct).ConfigureAwait(false) is { } done)
+                progress.Log(done);
+        }
+        catch (Exception ex)
+            when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogWarning(
+                ex,
+                "Pointing the client's picture addresses at publish target {TargetId} failed",
+                target.Id
+            );
+            progress.Log($"The client's picture addresses could not be pointed here: {ex.Message}");
+        }
     }
 
     public async Task<bool> ForgetHostKeyAsync(int targetId, CancellationToken ct)

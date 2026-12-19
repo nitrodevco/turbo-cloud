@@ -76,6 +76,45 @@ internal sealed class AssetPublishHotel : IDisposable
 
             return Task.FromResult<VariableEntrySnapshot>(null!);
         };
+        Fakes.Handlers[nameof(IGamedataVariableService.SetAsync)] = call =>
+        {
+            using var dbCtx = Db.CreateDbContext();
+            var changed = 0;
+
+            foreach (var (key, value) in (IReadOnlyDictionary<string, string>)call.Args[0]!)
+            {
+                var row = dbCtx.GamedataVariables.SingleOrDefault(x => x.Key == key);
+
+                if (row?.Value == value)
+                    continue;
+
+                if (row is null)
+                    dbCtx.GamedataVariables.Add(
+                        new GamedataVariableEntity { Key = key, Value = value }
+                    );
+                else
+                    row.Value = value;
+
+                changed++;
+            }
+
+            dbCtx.SaveChanges();
+
+            // As the service answers: the change set made, none when every one held its value.
+            return Task.FromResult<GamedataChangeSetSnapshot?>(
+                changed == 0
+                    ? null
+                    : new GamedataChangeSetSnapshot
+                    {
+                        Id = 1,
+                        Kind = GamedataChangeKind.Edit,
+                        Summary = (string)call.Args[1]!,
+                        PlayerId = ((PlayerId)call.Args[2]!).Value,
+                        ChangeCount = changed,
+                        CreatedAt = DateTime.UtcNow,
+                    }
+            );
+        };
         Jobs = new AssetJobs(
             config,
             new Fakes().Create<IHostApplicationLifetime>(),
@@ -106,6 +145,7 @@ internal sealed class AssetPublishHotel : IDisposable
                 Options.Create(new GamedataConfig()),
                 NullLogger<PublishedFurnitureIcons>.Instance
             ),
+            new PublishedAddresses(Db, Fakes.Create<IGamedataVariableService>()),
             new CloudflarePurge(
                 Fakes.Create<IHttpClientFactory>(),
                 config,
@@ -122,7 +162,10 @@ internal sealed class AssetPublishHotel : IDisposable
 
     public SqliteDb Db { get; } = new();
 
-    /// <summary>The variable service and pet breed provider the publish tells of its pets.</summary>
+    /// <summary>
+    /// The variable service and pet breed provider the publish tells of its pets and its picture
+    /// addresses: a variable saved or set is kept in the database.
+    /// </summary>
     public Fakes Fakes { get; } = new();
 
     /// <summary>What Habbo's hosts serve, by address; 404 for the rest.</summary>

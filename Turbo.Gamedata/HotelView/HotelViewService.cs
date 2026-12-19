@@ -139,6 +139,7 @@ internal sealed class HotelViewService(
             StringComparer.Ordinal
         );
         var reception = theirs.Where(x => IsReceptionKey(x.Key));
+        var onLibrary = HotelViewPictures.OntoLibrary(HabboAssetUrls.Library(assets.Value, domain));
 
         if (!everything)
             reception = CurrentView(theirs, reception, ours);
@@ -152,7 +153,7 @@ internal sealed class HotelViewService(
                 return new HotelViewHabboEntry
                 {
                     Key = x.Key,
-                    Value = JsonOf(x.Value, current),
+                    Value = JsonOf(onLibrary(x.Value), current),
                     Current = current,
                 };
             })
@@ -164,7 +165,7 @@ internal sealed class HotelViewService(
             Domain = domain,
             Variables = variables,
             Missing = [.. ours.Keys.Where(x => !taken.Contains(x)).Order(StringComparer.Ordinal)],
-            Pictures = await MissingPicturesAsync(variables, ct).ConfigureAwait(false),
+            Pictures = MissingPictures(variables),
         };
     }
 
@@ -204,26 +205,11 @@ internal sealed class HotelViewService(
 
     /// <summary>
     /// The pictures the variables show from the client's image library that the hotel's has no file
-    /// of; none while that library is Habbo's own, which has them.
+    /// of, whether its client loads them from that library yet or still from Habbo's: copied, they
+    /// are the hotel's to host, as the catalog's are.
     /// </summary>
-    private async Task<ImmutableArray<string>> MissingPicturesAsync(
-        ImmutableArray<HotelViewHabboEntry> variables,
-        CancellationToken ct
-    )
+    private ImmutableArray<string> MissingPictures(ImmutableArray<HotelViewHabboEntry> variables)
     {
-        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
-
-        var library = await dbCtx
-            .GamedataVariables.AsNoTracking()
-            .Where(x => x.Key == HotelViewPictures.LIBRARY)
-            .Select(x => x.Value)
-            .FirstOrDefaultAsync(ct)
-            .ConfigureAwait(false);
-
-        if (HabboAssetUrls.IsHabboLibrary(assets.Value, ExternalVariablesFile.TextOf(library)))
-            return [];
-
         var had = store.NamesOnDisk(AssetBundleKind.LibraryImage);
 
         return

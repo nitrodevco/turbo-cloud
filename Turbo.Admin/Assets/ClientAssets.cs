@@ -30,14 +30,9 @@ public sealed class ClientAssets(
     ILogger<ClientAssets> logger
 )
 {
-    public const string CATALOG_ICON = "catalog.icons.url";
-    public const string CATALOG_IMAGE = "asset.urls.catalog";
-    public const string FURNI_ICON = "asset.urls.icons.furni";
-    public const string BADGE = "badge.asset.url";
-    public const string IMAGE_LIBRARY = "image.library.url";
     public const string TEMPLATES = "asset.bundles.templates";
 
-    /// <summary>The placeholder of a furniture's furnidata revision in <see cref="FURNI_ICON"/>.</summary>
+    /// <summary>The placeholder of a furniture's furnidata revision in <see cref="ClientImageVariables.FURNI_ICON"/>.</summary>
     public const string REVISION = "%revision%";
 
     private const string KEY_OPEN = "${";
@@ -188,11 +183,11 @@ public sealed class ClientAssets(
                 : "";
 
         return new ClientAssetsResponse(
-            Value(CATALOG_ICON),
-            Value(CATALOG_IMAGE),
-            Value(FURNI_ICON),
-            Value(BADGE),
-            Value(IMAGE_LIBRARY),
+            Value(ClientImageVariables.CATALOG_ICON),
+            Value(ClientImageVariables.CATALOG_IMAGE),
+            Value(ClientImageVariables.FURNI_ICON),
+            Value(ClientImageVariables.BADGE),
+            Value(ClientImageVariables.IMAGE_LIBRARY),
             Value(TEMPLATES),
             options.ImagerUrl.TrimEnd('/'),
             PreviewUrl(options)

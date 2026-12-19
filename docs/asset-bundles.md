@@ -57,21 +57,22 @@ serves it, so it can itself be served, or published as it is:
 
 | Kind | Folder | Named as | Client setting |
 | --- | --- | --- | --- |
-| Furniture | `bundled/furniture/<name>.nitro` | the classname without its `*N` colour | `furni.asset.url` |
-| Effect | `bundled/effects/<lib>.nitro` | the effect map's `lib` | `avatar.asset.effect.url` |
-| Pet | `bundled/pet/<name>.nitro` | the name `pet.configuration` lists | `pet.asset.url` |
-| Figure (clothing) | `bundled/figures/<lib>.nitro` | the figure map's `lib` (`hh_human_body`, `shirt_U_...`) | `avatar.asset.url` |
+| Furniture | `bundled/furniture/<name>.nitro` | the classname without its `*N` colour | `asset.bundles.furni` |
+| Effect | `bundled/effects/<lib>.nitro` | the effect map's `lib` | `asset.bundles.effects` |
+| Pet | `bundled/pet/<name>.nitro` | the name `pet.configuration` lists | `asset.bundles.pets` |
+| Figure (clothing) | `bundled/figures/<lib>.nitro` | the figure map's `lib` (`hh_human_body`, `shirt_U_...`) | `asset.bundles.avatar` |
 | Template | `bundled/templates/<library>.nitro` | the client library (`habbo-free-flow-chat-com`) | `asset.bundles.templates` |
 | Room | `bundled/room/<Name>.nitro` | the room's own library (`HabboRoomContent`, `TileCursor`, `SelectionArrow`, `PlaceHolderFurniture`, `PlaceHolderWallItem`, `PlaceHolderPet`) | `asset.bundles.room` |
 | Furniture icon | `images/furni-icons/<asset>_icon.png`, `<asset>_<N>_icon.png` | the furniture's bundle, and its colour `*N` | `asset.urls.icons.furni` (`%libname%%param%_icon.png`) |
 | Catalog icon | `images/catalog-icons/icon_<n>.png` | the icon's number | `catalog.icons.url` |
 | Badge | `images/badges/<code>.gif` | the badge code | `badge.asset.url` |
 | Catalog picture | `images/catalog/<name>.gif` | a page's `image_data` name | `asset.urls.catalog` |
-| Image library picture | `c_images/<folder>/<name>.png` (`.gif`, `.jpg`, `.webp`) | its path under the library, folders kept (`web_promo/summer.png`); uploaded on the [media library](media-library.md), or copied from Habbo with its [hotel view](gamedata.md#hotel-view) | `image.library.url` |
+| Image library picture | `c_images/<folder>/<name>.png` (`.gif`, `.jpg`, `.webp`) | its path under the library, folders kept (`web_promo/summer.png`); uploaded on the [media library](media-library.md), taken by a sync while the client shows it (the [hotel view](gamedata.md#hotel-view)'s among them), or copied with a pull of Habbo's | `image.library.url` |
 | Trax sample | `sounds/sound_machine_sample_<n>.mp3` | the sample's number | `flash.dynamic.download.url` (the folder's root) and `flash.dynamic.download.samples.template` (`sounds/sound_machine_sample_%typeid%.mp3`) |
 
 This is the layout nitro-studio publishes a hotel's assets in, so a folder published from either is the
-same: point each client variable above at the target's public address with the path after it. The two
+same: each client variable above is the target's public address with the path after it. A publish
+points the picture addresses there itself ([Where players load them from](#where-players-load-them-from)). The two
 wall items the client loads under another name (`RoomContentLoader`: `post.it` as `post_it`,
 `post.it.vd` as `post_it_vd`) have their bundles and icons under the client's name; their files are
 downloaded under Habbo's.
@@ -138,6 +139,26 @@ A sync (`Turbo.Gamedata/Assets`):
      asks for none and lists what the last sync found.
    - **Catalog pictures** (`CatalogFileUrl`): each name the hotel's catalog pages give in their
      `image_data`, as `<name>.gif`.
+   - **Image library pictures** (`LibraryFileUrl`), as the catalog's: each picture the client is
+     shown from Habbo's image library, by its path under it, so a hotel that hosts its library
+     ([Where players load them from](#where-players-load-them-from)) has every one; the client has
+     no other host to fall back on. They are:
+     - **the reception's** (`HotelViewPictures.Shown`): what its `landing.view.*` variables the
+       client is sent name (a background layer's, a promo's layout and its elements' `image` and
+       `rewardbadge`, a moving object's, Habbo's snowflakes among them), each promo article's, each
+       expiring page's teaser (`reception/catalog_teaser_<page>.png`), each community goal's meter
+       (`reception/meter_level_<0-3>_<goal>.png`) and prize (`reception/<goal>Reward.png`), and what
+       it always draws (the hotel's top, the concurrent users meter). A promo no schedule shows is
+       not the client's, and its picture is not taken.
+     - **the rest of the client's** (`ClientLibraryPictures.Shown`): what its code names (room
+       plans, camera effects and frames, notification pictures, group type icons, the targeted
+       offers' defaults, a love lock's states); what the hotel's other variables address
+       (`${image.library.url}...` anywhere in a value, a notification's picture among them), the
+       `notifications/<type>.png` the client draws for a `notification.<type>` variable that names
+       no `image`, the targeted offers' preview pictures and the gift card; what the hotel's window templates draw (each template bundle's
+       layouts, `${image.library.url}catalogue/bc_top.png`); and each featured catalog item's and
+       calendar gift's picture. A targeted offer's or a new player's gift's picture named in the
+       server's settings is not listed.
 
    Pictures and sounds are kept as Habbo serves them, and have no revision: once had, one is not
    taken again.
@@ -284,7 +305,7 @@ A publish target is kept in `asset_publish_targets`, edited on the **Publish** t
 | Protocol | `folder` (a path on this server), `ftp`, `ftps` (explicit TLS) or `sftp`. |
 | Host, Port, User, Password | For FTP, FTPS and SFTP. Port 0 is the protocol's own. |
 | Remote path | The folder the asset host serves from; `bundled/...` goes under it. A path on this server for `folder`. |
-| Public URL | Where the client reaches it, for the addresses the panel shows. |
+| Public URL | Where the client reaches it (`https://...`): the addresses the panel shows, and the client's picture addresses a publish points at it ([Where players load them from](#where-players-load-them-from)). |
 | Allow self-signed | FTPS only. |
 | Cloudflare zone, token | Optional: the zone the public URL is served through, and an API token allowed to purge its cache. |
 
@@ -327,6 +348,38 @@ Then the pets:
   rarity and sellability, and the server's pet breeds are read again.
 
 The job's log says what changed; the history entry's error names the first file that failed, and why.
+
+### Where players load them from
+
+Once a publish has sent every file (not a dry run, and none failed), it points the client's picture
+addresses at the target (`PublishedAddresses`), so players load the hotel's pictures from its own host
+with no variable to set by hand. Each is the target's public URL with the kind's folder and the
+client's placeholders after it, as nitro-studio's `buildConfigUrls` writes them:
+
+| Variable | Pointed at |
+| --- | --- |
+| `image.library.url` | `<public URL>/c_images/` |
+| `asset.urls.catalog` | `<public URL>/images/catalog/%name%.gif` |
+| `catalog.icons.url` | `<public URL>/images/catalog-icons/icon_%name%.png` |
+| `asset.urls.icons.furni` | `<public URL>/images/furni-icons/%libname%%param%_icon.png` |
+| `badge.asset.url` | `<public URL>/images/badges/%badgename%.gif` |
+
+The client has no other host to fall back on, so an address moves only to a target that holds that
+kind of picture:
+
+- **only a kind the hotel has pictures of that are not all staff uploads.** A sync takes every picture
+  of a kind the hotel shows, and a publish draws every furniture icon; a few uploads alone are not the
+  whole kind, and the address may name a host that has the rest. The image library is taken whole by
+  a sync ([Syncing from Habbo](#syncing-from-habbo)), so it moves once a sync has taken it.
+- **only to a target whose public URL is an `http(s)` address.** One with none, or another kind of
+  address, leaves every address as it is, and the job's log says so.
+
+The addresses change as one change set by the staff member who published, in the gamedata history,
+and only when one differs. A hotel that publishes to two targets has its clients pointed at the one it
+published to last, so give the public URL only to the target players load from. A client config
+imported afterwards may point them elsewhere again until the next publish. The bundles' own addresses
+(`asset.bundles.*`) are not moved: a hotel's template and room libraries may be only some of the
+client's.
 
 ### Comparing with the target's copy
 
@@ -426,7 +479,7 @@ Each lists how many, and up to `CheckSampleLimit` of them.
 | `SyncPreviewItemLimit` | `500` | Libraries each kind of that view lists; its counts cover them all. |
 | `BadgeFileUrl` | `https://images.habbo.{domain}/c_images/album1584/{name}` | Where Habbo's badges are; `{name}` is `<code>.gif`. |
 | `CatalogFileUrl` | `https://images.habbo.{domain}/c_images/catalogue/{name}` | Where Habbo's catalog icons and pictures are. |
-| `LibraryFileUrl` | `https://images.habbo.{domain}/c_images/{name}` | Where Habbo's image library pictures are; `{name}` is the path under it (`web_promo_small/summer.png`). While `image.library.url` is on this host, a hotel view pulled from Habbo offers no pictures to copy. |
+| `LibraryFileUrl` | `https://images.habbo.{domain}/c_images/{name}` | Where Habbo's image library pictures are; `{name}` is the path under it (`web_promo_small/summer.png`). A hotel view pulled from Habbo writes its full addresses on this host under `${image.library.url}` instead. |
 | `SoundFileUrl` | `https://images.habbo.{domain}/dcr/hof_furni/mp3/{name}` | Where Habbo's trax samples are. |
 | `FurnitureIconUrl` | `https://images.habbo.{domain}/dcr/hof_furni/{revision}/{name}_icon.png` | Habbo's icon of a furniture, for a bundle with none to draw (`{name}` is the classname, `*` as `_`). |
 | `SecretKey` | empty | The key passwords are sealed with (secret). |
@@ -435,7 +488,7 @@ Each lists how many, and up to `CheckSampleLimit` of them.
 
 Under `/api/admin/assets`. Reading needs `admin.gamedata.view`; changing needs `gamedata.manage` as well.
 Kinds are `furniture`, `effect`, `pet`, `figure`, `template`, `room`, `furni-icon`, `catalog-icon`,
-`badge`, `catalog-image` and `sound`; protocols `folder`, `ftp`, `ftps`, `sftp`. Times are UTC.
+`badge`, `catalog-image`, `library-image` and `sound`; protocols `folder`, `ftp`, `ftps`, `sftp`. Times are UTC.
 A refusal is the panel's usual `{ "message": "..." }` (`AdminResults.Error`) with 400, 404 or 409.
 
 **Job** (`AssetJob`): `{ id, kind: "sync"|"publish", title, status: "running"|"done"|"failed"|"canceled",
@@ -450,7 +503,7 @@ runs at a time; starting another while one runs is 409.
 | `GET /assets/bundles/{kind}/{name}/file` | The `.nitro` file. |
 | `POST /assets/bundles` | Multipart `file` (a `.swf`, `.hab` or `.nitro`), `kind`, and `name` (default: the file's). Converts and keeps it as an upload; answers the `AssetBundle`. |
 | `POST /assets/upload` | Multipart `file` and `name` (default: the file's), any file, found by its content (see Uploading). `{ type: "bundle", bundle: AssetBundle }` or `{ type: "gamedata", gamedata: "furnidata"\|"productdata"\|"figuredata"\|"figuremap"\|"effectmap"\|"texts"\|"variables" }`; 422 with why when it can't be told what it is, 400 for a file it can't take. |
-| `GET /assets/pending?relist=` | What a sync would download, without downloading it: `{ domain, revision, listedAt, kinds: [ { kind, listed, habboLibraries, upToDate, uploads, new, updated, items: [ { name, reason: "new"\|"updated", habboRevision, hotelRevision, error } ], truncated } ] }`, furniture, clothing, effects, pets, room libraries, badges, catalog icons and pictures, and trax samples. Habbo's lists are read again after `SyncPreviewMinutes`, or now with `relist=true`; 502 when Habbo can't be read. |
+| `GET /assets/pending?relist=` | What a sync would download, without downloading it: `{ domain, revision, listedAt, kinds: [ { kind, listed, habboLibraries, upToDate, uploads, new, updated, items: [ { name, reason: "new"\|"updated", habboRevision, hotelRevision, error } ], truncated } ] }`, furniture, clothing, effects, pets, room libraries, badges, catalog icons and pictures, image library pictures and trax samples. Habbo's lists are read again after `SyncPreviewMinutes`, or now with `relist=true`; 502 when Habbo can't be read. |
 | `DELETE /assets/bundles/{kind}/{name}` | 204. A Habbo library is downloaded again by the next sync. |
 | `POST /assets/sync` | Starts a sync; answers the `AssetJob`. |
 | `GET /assets/job` | The job running or last run; 204 before the first. |

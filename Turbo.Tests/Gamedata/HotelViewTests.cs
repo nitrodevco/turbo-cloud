@@ -395,7 +395,12 @@ public sealed class HotelViewTests : IDisposable
             "landing.view.winter.bgobject.1=bird;animated;2;10;0;0",
             "landing.view.winter.bgobject.2=cloud;line;1;2;3;4",
             "landing.view.winter.bgobject.3=web_promo/flake;randomwalk;1;2;3;4",
-            "landing.view.winter.bgobject.4="
+            "landing.view.winter.bgobject.4=",
+            // Habbo's snow, as its December 2026 variables have it: moving objects of no set's.
+            "landing.view.bgobject.1=xmas2012/snowflake_size_1;randomwalk;50;-20;0;50;10;30;500",
+            // Its own layers and the bonus rare's picture are full addresses of its library.
+            "landing.view.background_left.uri=https://images.habbo.com/c_images/reception/background_left_xmas26.png",
+            "landing.view.bonus.rare.image.uri=//images.habbo.com/c_images/web_promo_small/bonusbag26_4.png"
         );
 
         var preview = await hotel.View.PreviewHabboAsync(everything: false, Ct);
@@ -404,7 +409,10 @@ public sealed class HotelViewTests : IDisposable
             .Variables.Select(x => x.Key)
             .Should()
             .Equal(
+                "landing.view.background_left.uri",
+                "landing.view.bgobject.1",
                 "landing.view.bgtiming",
+                "landing.view.bonus.rare.image.uri",
                 "landing.view.coming.layout",
                 "landing.view.coming.widget",
                 "landing.view.dynamic.slot.1.conf",
@@ -429,17 +437,39 @@ public sealed class HotelViewTests : IDisposable
                 "\"2026-11-20 10:00,showing;2026-12-10 10:00,coming\""
             );
         preview.Missing.Should().Equal("landing.view.mine.widget", "landing.view.over.widget");
+
+        // Habbo's full addresses come as the client's own library's, to load from the hotel's copy.
         preview
-            .Pictures.Should()
+            .Variables.Where(x =>
+                x.Key
+                    is "landing.view.background_left.uri"
+                        or "landing.view.bonus.rare.image.uri"
+                        or "landing.view.showing.conf"
+            )
+            .Select(x => x.Value)
+            .Should()
             .Equal(
-                "reception/bird1.png",
-                "reception/bird2.png",
-                "reception/cloud.png",
-                "reception/winter.png",
-                "web_promo/coming.png",
-                "web_promo/flake.png",
-                "web_promo/showing.png"
+                "\"${image.library.url}reception/background_left_xmas26.png\"",
+                "\"${image.library.url}web_promo_small/bonusbag26_4.png\"",
+                "\"image,${image.library.url}web_promo/showing.png?v=2;promoimage,${image.library.url}web_promo/absolute.png\""
             );
+
+        string[] pictures =
+        [
+            "reception/background_left_xmas26.png",
+            "reception/bird1.png",
+            "reception/bird2.png",
+            "reception/cloud.png",
+            "reception/winter.png",
+            "web_promo/absolute.png",
+            "web_promo/coming.png",
+            "web_promo/flake.png",
+            "web_promo/showing.png",
+            "web_promo_small/bonusbag26_4.png",
+            "xmas2012/snowflake_size_1.png",
+        ];
+
+        preview.Pictures.Should().Equal(pictures);
 
         // Everything is every promo Habbo keeps, those long over too.
         var everything = await hotel.View.PreviewHabboAsync(everything: true, Ct);
@@ -451,14 +481,17 @@ public sealed class HotelViewTests : IDisposable
         everything.Pictures.Should().Contain("web_promo/old.png");
         everything.Missing.Should().Equal("landing.view.mine.widget");
 
-        // A client that loads its pictures from Habbo's library lacks none of them.
+        // A client still loading its pictures from Habbo's library is offered them all the same:
+        // copied, they are the hotel's to host.
         await hotel.Variables.SaveAsync(
             "image.library.url",
             "\"//images.habbo.com/c_images/\"",
             STAFF,
             Ct
         );
-        (await hotel.View.PreviewHabboAsync(everything: false, Ct)).Pictures.Should().BeEmpty();
+        (await hotel.View.PreviewHabboAsync(everything: false, Ct))
+            .Pictures.Should()
+            .Equal(pictures);
     }
 
     [Theory]

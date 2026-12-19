@@ -59,6 +59,17 @@ configuration, asset discovery and jobs, the web host's routes, themes, and AI c
   every promo it ever ran (2600 of them, about 80 in use), so a new variable the client reads under
   a promo's or background set's code goes into its `CodeKeyPattern`, or the file fills up with the
   old ones again.
+- Which image library pictures the reception shows is said once, in `HotelViewPictures`: the
+  asset sync lists them from it (`Shown`) as it lists the catalog's pictures from the pages, and
+  the pull of Habbo's view offers them from it (`Of`). A widget that loads a library picture by a
+  name of its own (a teaser by page, a meter by goal) goes into `Shown`. The rest of the client's
+  library pictures are said once, in `ClientLibraryPictures`: a client view that loads one by a
+  path of its own code goes into its `FIXED`, and one named by a new table or variable into
+  `Shown`. A publish points `image.library.url` at the hotel's own copy and the client has no
+  fallback, so a picture left out of both is broken for players, not loaded from Habbo. The pull
+  also writes Habbo's full addresses of its library as `${image.library.url}...` (`OntoLibrary`):
+  a hotel could not host a picture whose variable named Habbo's host, and before, the pull copied
+  nothing at all while `image.library.url` was Habbo's.
 - A name is checked as its kind's (`IAssetBundleStore.IsValidName(kind, name)`): an image library
   picture's has folders in it, which the check for a name alone refuses, and a sync then skips it.
 

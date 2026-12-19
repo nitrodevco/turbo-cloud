@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -12,6 +13,9 @@ using Microsoft.Extensions.Options;
 using Turbo.Assets.Conversion;
 using Turbo.Assets.Nitro;
 using Turbo.Database.Entities.Assets;
+using Turbo.Database.Entities.Catalog;
+using Turbo.Database.Entities.Gamedata;
+using Turbo.Database.Entities.Hotel;
 using Turbo.Gamedata;
 using Turbo.Gamedata.Assets;
 using Turbo.Gamedata.Configuration;
@@ -158,11 +162,17 @@ public sealed class AssetSyncTests : IAsyncDisposable
     [Fact]
     public async Task A_sync_converts_what_Habbo_has_and_the_next_one_takes_only_what_may_pass_now()
     {
+        // The image library pictures the client always shows, which this Habbo has none of.
+        var library = (await _sync.PreviewAsync(relist: false, Ct))
+            .Kinds.Single(x => x.Kind == AssetBundleKind.LibraryImage)
+            .HabboLibraries;
         var first = await RunAsync();
 
         first.Status.Should().Be(AssetJobStatus.Done, first.Error);
         // The six room libraries this Habbo lacks are among the failed, kept as ones it has not.
-        first.Result.Should().Be("8 converted, 11 failed, 0 up to date, 1 uploads kept");
+        first
+            .Result.Should()
+            .Be($"8 converted, {11 + library} failed, 0 up to date, 1 uploads kept");
         first.Phase.Should().Be("Client libraries");
 
         var rows = await RowsAsync();
@@ -250,7 +260,9 @@ public sealed class AssetSyncTests : IAsyncDisposable
 
         var second = await RunAsync();
 
-        second.Result.Should().Be("0 converted, 1 failed, 18 up to date, 1 uploads kept");
+        second
+            .Result.Should()
+            .Be($"0 converted, 1 failed, {18 + library} up to date, 1 uploads kept");
         _habbo
             .Requests.Where(x => x.EndsWith(".swf", StringComparison.Ordinal))
             .Should()
@@ -277,6 +289,7 @@ public sealed class AssetSyncTests : IAsyncDisposable
                 AssetBundleKind.Badge,
                 AssetBundleKind.CatalogIcon,
                 AssetBundleKind.CatalogImage,
+                AssetBundleKind.LibraryImage,
                 AssetBundleKind.Sound
             );
         // The preview asks Habbo for no numbered file: it lists what the last sync found.
@@ -289,7 +302,17 @@ public sealed class AssetSyncTests : IAsyncDisposable
         before.Kinds.Should().OnlyContain(x => x.Listed && x.Updated == 0);
         // Everything the first sync goes on to try, and only that.
         // The six room libraries are new too.
-        before.Kinds.Sum(x => x.New).Should().Be(19);
+        before
+            .Kinds.Where(x => x.Kind != AssetBundleKind.LibraryImage)
+            .Sum(x => x.New)
+            .Should()
+            .Be(19);
+        // And the image library pictures the client always shows.
+        before
+            .Kinds.Single(x => x.Kind == AssetBundleKind.LibraryImage)
+            .Items.Select(x => x.Name)
+            .Should()
+            .Contain(ClientLibraryPictures.FIXED);
 
         var furniture = before.Kinds[0];
 
@@ -320,7 +343,11 @@ public sealed class AssetSyncTests : IAsyncDisposable
         var after = await _sync.PreviewAsync(relist: false, Ct);
 
         _habbo.Requests.Should().BeEmpty("the sync read Habbo's lists just now");
-        after.Kinds.Sum(x => x.UpToDate).Should().Be(18);
+        after
+            .Kinds.Where(x => x.Kind != AssetBundleKind.LibraryImage)
+            .Sum(x => x.UpToDate)
+            .Should()
+            .Be(18);
         after
             .Kinds.SelectMany(x => x.Items)
             .Should()
@@ -1602,6 +1629,173 @@ public sealed class AssetSyncTests : IAsyncDisposable
         (await RowsAsync())[(AssetBundleKind.LibraryImage, "web_promo_small/winter.png")]
             .Source.Should()
             .Be(AssetBundleSource.Habbo, "a publish sends it");
+    }
+
+    [Fact]
+    public async Task A_sync_takes_every_picture_the_client_shows_from_the_image_library()
+    {
+        const string LIBRARY = "https://images.habbo.com/c_images";
+        var png = (byte[])[0x89, .. "PNG"u8];
+
+        await using (var dbCtx = await _db.CreateDbContextAsync(Ct))
+        {
+            GamedataVariableEntity Variable(string key, string value) =>
+                new() { Key = key, Value = JsonSerializer.Serialize(value) };
+
+            dbCtx.GamedataVariables.AddRange(
+                // Habbo's snow: a moving object of no background set's, under the library itself.
+                Variable(
+                    "landing.view.bgobject.1",
+                    "xmas2012/snowflake_size_1;randomwalk;50;-20;0;50;10;30;500"
+                ),
+                Variable(
+                    "landing.view.background_left.uri",
+                    "${image.library.url}reception/background_left_xmas26.png"
+                ),
+                Variable("landing.view.dynamic.slot.2.widget", "widgetcontainer"),
+                Variable("landing.view.dynamic.slot.2.conf", "2020-01-01 00:00,shown"),
+                Variable(
+                    "landing.view.shown.layout",
+                    "bitmap.uri,${image.library.url}web_promo_small/shown.png;bitmap.x,50"
+                ),
+                // Its elements: the client puts an image's path and a badge under the library itself.
+                Variable(
+                    "landing.view.shown.conf",
+                    "image,web_promo_small/shown_image.png,20;rewardbadge,XMAS26"
+                ),
+                // A promo no schedule shows: the client is not sent it, and its picture is not taken.
+                Variable(
+                    "landing.view.over.layout",
+                    "bitmap.uri,${image.library.url}web_promo_small/over.png;bitmap.x,50"
+                ),
+                // A notification's picture, written with a / too many as Habbo writes it.
+                Variable(
+                    "notification.reward_received",
+                    """{"display":"BUBBLE","image":"${image.library.url}/notifications/reward_1.png"}"""
+                ),
+                // One with no picture of its own: the client draws its type's.
+                Variable("notification.cfh.created", """{"display":"BUBBLE"}"""),
+                Variable(
+                    "targeted.offer.override.preview_image.65",
+                    "targetedoffers/ufo_var_v1.png"
+                )
+            );
+            dbCtx.PromoArticles.Add(
+                new PromoArticleEntity
+                {
+                    Title = "News",
+                    BodyText = "",
+                    ButtonText = "",
+                    LinkContent = "",
+                    ImageUrl = "web_promo_small/article.png",
+                }
+            );
+            dbCtx.CommunityGoals.Add(
+                new CommunityGoalEntity
+                {
+                    Code = "xmas26",
+                    LevelScores = "",
+                    RewardRanks = "",
+                }
+            );
+            dbCtx.CatalogPages.Add(
+                new CatalogPageEntity
+                {
+                    Id = 1,
+                    Name = "xmas_shop",
+                    Localization = "Christmas",
+                    Icon = 1,
+                    Layout = "default_3x3",
+                    SortOrder = 0,
+                    Display = Turbo.Primitives.Catalog.Enums.CatalogPageDisplay.Regular,
+                }
+            );
+            dbCtx.CatalogPageExpiries.Add(
+                new CatalogPageExpiryEntity
+                {
+                    CatalogPageEntityId = 1,
+                    ExpiresAt = DateTime.UtcNow.AddDays(1),
+                    Image = "",
+                }
+            );
+            dbCtx.CatalogFeaturedItems.Add(
+                new CatalogFeaturedItemEntity
+                {
+                    Position = 1,
+                    Title = "Christmas",
+                    Image = "catalogue/feature_xmas26.png",
+                    Type = Turbo.Primitives.Catalog.Enums.CatalogFrontPageItemType.Page,
+                    Value = "xmas_shop",
+                }
+            );
+            await dbCtx.SaveChangesAsync(Ct);
+        }
+
+        // A window the hotel's templates draw names its picture under the library.
+        await _folder.Store.WriteAsync(
+            AssetBundleKind.Template,
+            "habbo-catalog-com",
+            NitroBundle
+                .Create(
+                    new Dictionary<string, byte[]>
+                    {
+                        ["habbo-catalog-com.json"] =
+                            """{"layouts":{"layout_bc":"<bitmap asset=\"${image.library.url}catalogue/bc_top.png\"/>"}}"""u8.ToArray(),
+                    }
+                )
+                .Write(),
+            Ct
+        );
+
+        string[] shown =
+        [
+            "album1584/XMAS26.png",
+            "catalogue/bc_top.png",
+            "catalogue/feature_xmas26.png",
+            "notifications/cfh_created.png",
+            "notifications/reward_1.png",
+            "reception/background_left_xmas26.png",
+            "reception/catalog_teaser_xmas_shop.png",
+            "reception/meter_level_0_xmas26.png",
+            "reception/meter_level_1_xmas26.png",
+            "reception/meter_level_2_xmas26.png",
+            "reception/meter_level_3_xmas26.png",
+            "reception/reception_backdrop_hotel_top_stretch.png",
+            "reception/xmas26Reward.png",
+            "targetedoffers/ufo_var_v1.png",
+            "web_promo_small/article.png",
+            "web_promo_small/shown.png",
+            "web_promo_small/shown_image.png",
+            "xmas2012/snowflake_size_1.png",
+        ];
+
+        foreach (var path in shown)
+            _habbo.Serve($"{LIBRARY}/{path}", png);
+
+        _habbo.Serve($"{LIBRARY}/web_promo_small/over.png", png);
+
+        var preview = (await _sync.PreviewAsync(relist: true, Ct)).Kinds.Single(x =>
+            x.Kind == AssetBundleKind.LibraryImage
+        );
+        var listed = preview.Items.Select(x => x.Name).ToList();
+
+        preview.Truncated.Should().BeFalse();
+        listed.Should().Contain(shown).And.Contain(ClientLibraryPictures.FIXED);
+        listed.Should().OnlyHaveUniqueItems().And.NotContain("web_promo_small/over.png");
+        listed.Should().NotContain("notifications/reward_received.png", "its variable names one");
+
+        var job = await RunAsync();
+
+        job.Status.Should().Be(AssetJobStatus.Done, job.Error);
+
+        foreach (var path in shown)
+            File.Exists(Path.Combine(_folder.Store.Root, "c_images", path)).Should().BeTrue(path);
+
+        _habbo.Requests.Should().NotContain($"{LIBRARY}/web_promo_small/over.png");
+        _habbo.Requests.Should().Contain($"{LIBRARY}/newroom/model_a.png", "the client draws it");
+        (await RowsAsync())[(AssetBundleKind.LibraryImage, "xmas2012/snowflake_size_1.png")]
+            .Source.Should()
+            .Be(AssetBundleSource.Habbo, "a publish sends it, for the hotel to host");
     }
 
     private AssetSyncService Sync(AssetBundleConfig config)

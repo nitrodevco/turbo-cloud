@@ -69,6 +69,12 @@ internal sealed class AssetPublishRun(
     private readonly ConcurrentQueue<string> _sent = new();
 
     /// <summary>
+    /// Whether the run sent everything it had to and no file failed: once it has run, the target
+    /// holds every file the hotel has.
+    /// </summary>
+    public bool Complete { get; private set; }
+
+    /// <summary>
     /// The bundles a target lacks or holds an older copy of, by what it recorded, and those it was
     /// found no longer to hold (<paramref name="gone"/>).
     /// </summary>
@@ -207,6 +213,8 @@ internal sealed class AssetPublishRun(
             _failed > 0
                 ? $"{_failed} files could not be sent or deleted. The first: {_firstFailure}"
                 : null;
+
+        Complete = _failed == 0;
 
         await FinishHistoryAsync(historyId, already, error).ConfigureAwait(false);
 

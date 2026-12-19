@@ -45,8 +45,8 @@ public interface IAssetSyncService
     /// <summary>
     /// Starts taking in pictures of Habbo's image library by their paths under it
     /// (<c>web_promo_small/summer.png</c>), those of <paramref name="names"/> the hotel lacks, and
-    /// returns its job at once: what a hotel view taken from Habbo shows, for a hotel whose client
-    /// loads them from a library of its own. A picture staff uploaded is left alone. Throws
+    /// returns its job at once: what a hotel view taken from Habbo shows, without a whole sync. A
+    /// picture staff uploaded is left alone. Throws
     /// <see cref="System.InvalidOperationException"/> while another asset job runs.
     /// </summary>
     AssetJobSnapshot StartLibraryPictures(PlayerId player, IReadOnlyCollection<string> names);

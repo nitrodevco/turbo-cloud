@@ -550,6 +550,77 @@ public sealed class GamedataVariableTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task setting_several_variables_is_one_change_set_that_leaves_a_linked_one_alone()
+    {
+        var hotel = Hotel(PUBLIC_URL);
+
+        SeedAddresses();
+        await hotel.Variables.SaveAsync(
+            "image.library.url",
+            "\"//images.habbo.com/c_images/\"",
+            STAFF,
+            Ct
+        );
+        await hotel.Variables.SaveAsync(
+            "badge.asset.url",
+            "\"https://a.example/%badgename%.gif\"",
+            STAFF,
+            Ct
+        );
+
+        var values = new Dictionary<string, string>
+        {
+            ["image.library.url"] = "\"https://assets.example/c_images/\"",
+            ["badge.asset.url"] = "\"https://a.example/%badgename%.gif\"",
+            ["catalog.icons.url"] =
+                "\"https://assets.example/images/catalog-icons/icon_%name%.png\"",
+            ["furnituredata.url"] = "\"https://assets.example/furnidata\"",
+        };
+        var before = (await hotel.History.PageAsync(0, [], Ct)).Total;
+
+        var set = await hotel.Variables.SetAsync(
+            values,
+            "Pointed the client's pictures at Web",
+            STAFF,
+            Ct
+        );
+
+        set.Should().NotBeNull();
+        set!.Summary.Should().Be("Pointed the client's pictures at Web");
+        (await hotel.History.PageAsync(0, [], Ct)).Total.Should().Be(before + 1);
+
+        var file = (await VariablesAsync(hotel)).Variables;
+
+        file["image.library.url"]!
+            .GetValue<string>()
+            .Should()
+            .Be("https://assets.example/c_images/");
+        file["catalog.icons.url"]!
+            .GetValue<string>()
+            .Should()
+            .Be("https://assets.example/images/catalog-icons/icon_%name%.png");
+        file["badge.asset.url"]!
+            .GetValue<string>()
+            .Should()
+            .Be("https://a.example/%badgename%.gif");
+        file["furnituredata.url"]!
+            .GetValue<string>()
+            .Should()
+            .StartWith(
+                $"{PUBLIC_URL}/gamedata/{GamedataFiles.FURNITURE_DATA}/",
+                "it follows its file"
+            );
+
+        (await hotel.Variables.SetAsync(values, "again", STAFF, Ct)).Should().BeNull();
+
+        await hotel.History.RollbackAsync(set.Id, STAFF, Ct);
+
+        file = (await VariablesAsync(hotel)).Variables;
+        file["image.library.url"]!.GetValue<string>().Should().Be("//images.habbo.com/c_images/");
+        file.ContainsKey("catalog.icons.url").Should().BeFalse();
+    }
+
+    [Fact]
     public async Task a_removed_variable_comes_back_when_its_removal_is_rolled_back()
     {
         var hotel = Hotel();

@@ -44,25 +44,12 @@ internal static class HabboAssetUrls
             .Replace("{name}", PathOf(name), StringComparison.Ordinal);
 
     /// <summary>
-    /// Whether an image library's address is Habbo's own, on whichever of its hotels: what
-    /// <see cref="AssetBundleConfig.LibraryFileUrl"/> starts with, with or without a scheme
-    /// (<c>//images.habbo.com/c_images/</c>, as Habbo's variables write it).
+    /// Where Habbo's image library is on <paramref name="domain"/>'s hotel:
+    /// <see cref="AssetBundleConfig.LibraryFileUrl"/> without a picture's path
+    /// (<c>https://images.habbo.com/c_images/</c>).
     /// </summary>
-    public static bool IsHabboLibrary(AssetBundleConfig config, string address)
-    {
-        var habbo = WithoutScheme(config.LibraryFileUrl);
-        var place = habbo.IndexOf('{');
-
-        return WithoutScheme(address)
-            .StartsWith(place < 0 ? habbo : habbo[..place], StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string WithoutScheme(string address)
-    {
-        var host = address.IndexOf("//", StringComparison.Ordinal);
-
-        return host < 0 ? address : address[(host + 2)..];
-    }
+    public static string Library(AssetBundleConfig config, string domain) =>
+        File(config, AssetBundleKind.LibraryImage, domain, "");
 
     /// <summary>A file's name in an address; an image library's picture is named with its folders.</summary>
     private static string PathOf(string name) =>

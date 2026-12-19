@@ -17,6 +17,7 @@ internal sealed record AssetDiscoveryResult(
     List<HabboLibrary>? Badges,
     List<HabboLibrary> CatalogIcons,
     List<HabboLibrary> CatalogImages,
+    List<HabboLibrary> LibraryImages,
     List<HabboLibrary> Sounds
 )
 {

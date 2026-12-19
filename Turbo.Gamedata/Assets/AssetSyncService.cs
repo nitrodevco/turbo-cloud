@@ -182,7 +182,7 @@ internal sealed class AssetSyncService(
 
         progress.Log(
             $"Habbo lists {lists.Furniture.Count} furniture, {lists.Figures?.Count ?? 0} clothing, {lists.Effects?.Count ?? 0} effect, {lists.Pets.Count} pet and {lists.Room.Count} room libraries, "
-                + $"{lists.Badges?.Count ?? 0} badges, {lists.CatalogIcons.Count} catalog icons, {lists.CatalogImages.Count} catalog pictures and {lists.Sounds.Count} trax samples."
+                + $"{lists.Badges?.Count ?? 0} badges, {lists.CatalogIcons.Count} catalog icons, {lists.CatalogImages.Count} catalog pictures, {lists.LibraryImages.Count} image library pictures and {lists.Sounds.Count} trax samples."
         );
 
         var known = await LoadKnownAsync(ct).ConfigureAwait(false);
@@ -200,6 +200,8 @@ internal sealed class AssetSyncService(
         await SyncAsync("Catalog icons", lists.CatalogIcons, known, context, ct)
             .ConfigureAwait(false);
         await SyncAsync("Catalog pictures", lists.CatalogImages, known, context, ct)
+            .ConfigureAwait(false);
+        await SyncAsync("Image library pictures", lists.LibraryImages, known, context, ct)
             .ConfigureAwait(false);
         await SyncAsync("Trax samples", lists.Sounds, known, context, ct).ConfigureAwait(false);
 
@@ -274,6 +276,7 @@ internal sealed class AssetSyncService(
                 Preview(AssetBundleKind.Badge, lists.Badges),
                 Preview(AssetBundleKind.CatalogIcon, lists.CatalogIcons),
                 Preview(AssetBundleKind.CatalogImage, lists.CatalogImages),
+                Preview(AssetBundleKind.LibraryImage, lists.LibraryImages),
                 Preview(AssetBundleKind.Sound, lists.Sounds),
             ],
         };

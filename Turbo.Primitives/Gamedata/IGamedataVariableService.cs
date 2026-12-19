@@ -104,6 +104,20 @@ public interface IGamedataVariableService
         CancellationToken ct
     );
 
+    /// <summary>
+    /// Sets each variable to its JSON value, adding the ones the hotel lacks, as one change set by
+    /// the player with <paramref name="summary"/>: what the server itself points the client at (a
+    /// publish's addresses). A variable that follows a setting or a file, or one the hotel keeps,
+    /// is left as it is. Null when every one already held its value. Throws
+    /// <see cref="System.ArgumentException"/> for a value that isn't JSON.
+    /// </summary>
+    public Task<GamedataChangeSetSnapshot?> SetAsync(
+        IReadOnlyDictionary<string, string> values,
+        string summary,
+        PlayerId player,
+        CancellationToken ct
+    );
+
     /// <summary>The hotel's own values of the keys it has, a variable that follows a setting or a file left out.</summary>
     public Task<IReadOnlyDictionary<string, string>> GetValuesAsync(
         IReadOnlyCollection<string> keys,

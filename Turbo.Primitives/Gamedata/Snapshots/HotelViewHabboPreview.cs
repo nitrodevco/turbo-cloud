@@ -24,8 +24,8 @@ public sealed record HotelViewHabboPreview
 
     /// <summary>
     /// The pictures the variables show that the hotel's own image library has no file of, by their
-    /// path under it (<c>web_promo_small/summer.png</c>); none when the hotel's client loads them
-    /// from Habbo's library.
+    /// path under it (<c>web_promo_small/summer.png</c>), wherever the hotel's client loads them
+    /// from now: copied, they are the hotel's to host.
     /// </summary>
     [Id(3)]
     public required ImmutableArray<string> Pictures { get; init; }

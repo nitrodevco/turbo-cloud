@@ -14,8 +14,8 @@ namespace Turbo.Gamedata.Assets;
 /// <summary>
 /// The files besides the furniture, clothing, effect and pet libraries that a hotel's asset host
 /// serves, as nitro-studio takes them from Habbo and names them: the room's own libraries, the
-/// badges, the catalog's icons and pictures, and the trax samples. A file has no revision of
-/// Habbo's: once had, it is had.
+/// badges, the catalog's icons and pictures, the image library's pictures and the trax samples.
+/// A file has no revision of Habbo's: once had, it is had.
 /// </summary>
 internal static partial class HabboFileLists
 {

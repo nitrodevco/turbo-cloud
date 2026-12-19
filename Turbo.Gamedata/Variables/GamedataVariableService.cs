@@ -520,6 +520,78 @@ internal sealed class GamedataVariableService(
         if (plan.Items.Count == 0 && plan.Removed.Count == 0)
             return null;
 
+        var changeSet = await ApplyAsync(
+                dbCtx,
+                plan,
+                plan.Removed.Count == 0
+                    ? $"Imported {plan.Items.Count} variables from a client config"
+                    : $"Imported {plan.Items.Count} variables from a client config and removed {plan.Removed.Count} it lacks",
+                player,
+                ct
+            )
+            .ConfigureAwait(false);
+
+        logger.LogInformation(
+            "Player {PlayerId} imported {Count} external variables and removed {Removed}",
+            player.Value,
+            plan.Items.Count,
+            plan.Removed.Count
+        );
+
+        return changeSet;
+    }
+
+    public Task<GamedataChangeSetSnapshot?> SetAsync(
+        IReadOnlyDictionary<string, string> values,
+        string summary,
+        PlayerId player,
+        CancellationToken ct
+    ) => writes.RunAsync(() => SetLockedAsync(values, summary, player, ct), ct);
+
+    private async Task<GamedataChangeSetSnapshot?> SetLockedAsync(
+        IReadOnlyDictionary<string, string> values,
+        string summary,
+        PlayerId player,
+        CancellationToken ct
+    )
+    {
+        var incoming = values
+            .OrderBy(x => x.Key, StringComparer.Ordinal)
+            .Select(x => (x.Key, ExternalVariablesFile.Normalize(x.Value)))
+            .ToList();
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        var plan = await PlanAsync(dbCtx, incoming, removeMissing: false, tracked: true, ct)
+            .ConfigureAwait(false);
+
+        if (plan.Items.Count == 0)
+            return null;
+
+        var changeSet = await ApplyAsync(dbCtx, plan, summary, player, ct).ConfigureAwait(false);
+
+        logger.LogInformation(
+            "Player {PlayerId} set {Count} external variables: {Summary}",
+            player.Value,
+            plan.Items.Count,
+            summary
+        );
+
+        return changeSet;
+    }
+
+    /// <summary>
+    /// Makes the plan's changes in one transaction, recorded as one change set by the player:
+    /// the rows first, so the changes can name the ids of the ones just added.
+    /// </summary>
+    private async Task<GamedataChangeSetSnapshot> ApplyAsync(
+        TurboDbContext dbCtx,
+        VariablePlan plan,
+        string summary,
+        PlayerId player,
+        CancellationToken ct
+    )
+    {
         var tx = await dbCtx.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
 
         await using var txScope = tx.ConfigureAwait(false);
@@ -545,14 +617,11 @@ internal sealed class GamedataVariableService(
 
         dbCtx.GamedataVariables.RemoveRange(plan.Removed);
 
-        // The rows first, so the changes can name the ids of the ones just added.
         await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
 
         var changeSet = GamedataChangeSets.Create(
             GamedataChangeKind.Edit,
-            plan.Removed.Count == 0
-                ? $"Imported {plan.Items.Count} variables from a client config"
-                : $"Imported {plan.Items.Count} variables from a client config and removed {plan.Removed.Count} it lacks",
+            summary,
             player,
             [
                 .. changes.Select(x => Change(x.Row.Key, x.Before, State(x.Row), x.Row.Id)),
@@ -564,13 +633,6 @@ internal sealed class GamedataVariableService(
 
         await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
         await tx.CommitAsync(ct).ConfigureAwait(false);
-
-        logger.LogInformation(
-            "Player {PlayerId} imported {Count} external variables and removed {Removed}",
-            player.Value,
-            plan.Items.Count,
-            plan.Removed.Count
-        );
 
         files.Invalidate(GamedataFiles.EXTERNAL_VARIABLES);
 
@@ -843,7 +905,7 @@ internal sealed class GamedataVariableService(
     internal static VariableState State(GamedataVariableEntity row) =>
         new(row.Value, row.SettingPath, row.LinkedFile);
 
-    private async Task<VariablePlan> PlanAsync(
+    private Task<VariablePlan> PlanAsync(
         TurboDbContext dbCtx,
         string json,
         bool removeMissing,
@@ -859,6 +921,21 @@ internal sealed class GamedataVariableService(
                 nameof(json)
             );
 
+        return PlanAsync(dbCtx, incoming, removeMissing, tracked, ct);
+    }
+
+    /// <summary>
+    /// What taking in the variables (JSON values, in order) would add and change, and with
+    /// <paramref name="removeMissing"/> remove; a key given twice keeps its last value.
+    /// </summary>
+    private async Task<VariablePlan> PlanAsync(
+        TurboDbContext dbCtx,
+        IReadOnlyList<(string Key, string Value)> incoming,
+        bool removeMissing,
+        bool tracked,
+        CancellationToken ct
+    )
+    {
         var query = dbCtx.GamedataVariables.AsQueryable();
 
         if (!tracked)

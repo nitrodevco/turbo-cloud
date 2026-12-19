@@ -522,12 +522,26 @@ client reads them (nitro-react's `HotelViewWidgets.ts`, after Flash's `WidgetCon
   Habbo's variables keep, about 2600 variables, nearly all of them long over: a save of
   about 400 KB, which a proxy in front of the panel must let through (`client_max_body_size` in
   `turbo-admin/scripts/ploi/nginx.conf`), where the current view's is about 10 KB.
-  The pictures it shows from `${image.library.url}` that the hotel's own image library has no file
-  of are offered too, and are copied as an asset job
+  Habbo writes some pictures as full addresses of its own library (its background layers
+  `https://images.habbo.com/c_images/reception/...`, the bonus rare's `//images.habbo.com/...`);
+  the pull writes each as the client's library's, `${image.library.url}reception/...`, so it loads
+  from wherever the hotel's library is. The pictures it shows from `${image.library.url}` that the
+  hotel's own image library has no file of are offered too, whether `image.library.url` is the
+  hotel's yet or still Habbo's, and are copied as an asset job
   (`POST /api/admin/gamedata/hotel-view/habbo/pictures`, `{ names }`, their paths under the library;
-  409 while another runs); none are while `image.library.url` is Habbo's own.
+  409 while another runs).
 - **Pictures** are addresses, shown beside the field as the client would load them;
-  `${image.library.url}` is the client's image library. The panel doesn't host pictures.
+  `${image.library.url}` is the client's image library. The hotel hosts the ones its reception
+  shows, as it does the catalog's: every asset sync takes those its library lacks from Habbo
+  (*Image library pictures*, [asset bundles](asset-bundles.md#syncing-from-habbo)) and a publish
+  sends them to `c_images/`, then points `image.library.url` at that folder on the publish target
+  ([Where players load them from](asset-bundles.md#where-players-load-them-from)). Until a publish
+  has, players load Habbo's.
+- **Habbo's snow** is moving objects of no background set's, `landing.view.bgobject.<1-15>`
+  (`xmas2012/snowflake_size_1;randomwalk;...`), which a pull of the current view takes. The client
+  draws those only while `landing.view.bgtiming` shows no code: a background set that is showing
+  draws its own (`landing.view.<code>.bgobject.<n>`) instead, so a schedule of the hotel's that Habbo
+  has none of (listed as the hotel's alone, and kept unless removed) hides the snow.
 - **Saving.** Changes stay in the panel until **Save**, then go together as one change set
   (`IHotelViewService`, `PUT /api/admin/gamedata/hotel-view`), variables and texts alike, and roll back
   as one from the history. Only `landing.view.*` variables can be saved there. Players see the

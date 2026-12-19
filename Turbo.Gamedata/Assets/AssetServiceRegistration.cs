@@ -59,6 +59,7 @@ internal static class AssetServiceRegistration
         services.AddSingleton<CloudflarePurge>();
         services.AddSingleton<PublishedPets>();
         services.AddSingleton<PublishedFurnitureIcons>();
+        services.AddSingleton<PublishedAddresses>();
         services.AddSingleton<IAssetPublishService, AssetPublishService>();
 
         return services;

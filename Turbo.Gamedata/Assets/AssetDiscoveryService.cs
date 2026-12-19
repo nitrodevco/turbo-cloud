@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,10 +12,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Turbo.Assets;
+using Turbo.Assets.Nitro;
 using Turbo.Database.Context;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.Habbo.Client;
+using Turbo.Gamedata.HotelView;
+using Turbo.Gamedata.Variables;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 
@@ -131,6 +135,7 @@ internal sealed class AssetDiscoveryService(
                     .ConfigureAwait(false),
             numbered[AssetBundleKind.CatalogIcon],
             await CatalogImagesAsync(ct).ConfigureAwait(false),
+            await LibraryImagesAsync(ct).ConfigureAwait(false),
             numbered[AssetBundleKind.Sound]
         )
         {
@@ -447,6 +452,123 @@ internal sealed class AssetDiscoveryService(
             .ConfigureAwait(false);
 
         return [.. HabboFileLists.CatalogImages(pages).Where(x => store.IsValidName(x.Name))];
+    }
+
+    /// <summary>
+    /// Every image library picture the hotel's clients are shown: the reception's
+    /// (<see cref="HotelViewPictures.Shown"/>: what its variables in use name, its promo articles',
+    /// its expiring pages' teasers, its community goals' meters and prizes) and the rest of the
+    /// client's (<see cref="ClientLibraryPictures.Shown"/>: what its code names, what the hotel's
+    /// other variables and window templates address, its featured items' and calendar gifts').
+    /// </summary>
+    private async Task<List<HabboLibrary>> LibraryImagesAsync(CancellationToken ct)
+    {
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        var variables = await dbCtx
+            .GamedataVariables.AsNoTracking()
+            .Where(x => x.SettingPath == null && x.LinkedFile == null)
+            .Select(x => new { x.Key, x.Value })
+            .ToDictionaryAsync(x => x.Key, x => x.Value, StringComparer.Ordinal, ct)
+            .ConfigureAwait(false);
+        var articles = await dbCtx
+            .PromoArticles.AsNoTracking()
+            .Select(x => x.ImageUrl)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        var pages = await dbCtx
+            .CatalogPageExpiries.AsNoTracking()
+            .Select(x => x.CatalogPageEntity!.Name)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        var goals = await dbCtx
+            .CommunityGoals.AsNoTracking()
+            .Select(x => x.Code)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        var featured = await dbCtx
+            .CatalogFeaturedItems.AsNoTracking()
+            .Select(x => x.Image)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        var gifts = await dbCtx
+            .CampaignCalendarRewards.AsNoTracking()
+            .Select(x => x.CustomImage)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        var reception = HotelViewPictures.Shown(
+            variables
+                .Where(x => x.Key.StartsWith(HotelViewService.PREFIX, StringComparison.Ordinal))
+                .ToDictionary(
+                    x => x.Key,
+                    x => ExternalVariablesFile.TextOf(x.Value),
+                    StringComparer.Ordinal
+                ),
+            time.GetUtcNow(),
+            articles,
+            pages.OfType<string>(),
+            goals
+        );
+        var client = ClientLibraryPictures.Shown(
+            variables
+                .Where(x => !GamedataVariableService.IsHotelView(x.Key))
+                .ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal),
+            await TemplateTextsAsync(ct).ConfigureAwait(false),
+            featured.Concat(gifts).Where(x => !x.Contains("//", StringComparison.Ordinal))
+        );
+
+        return
+        [
+            .. HabboFileLists
+                .LibraryImages(reception.Concat(client).Distinct(StringComparer.Ordinal))
+                .Where(x => store.IsValidName(AssetBundleKind.LibraryImage, x.Name)),
+        ];
+    }
+
+    /// <summary>
+    /// The texts of the hotel's window templates (each template bundle's <c>.json</c> and
+    /// <c>.xml</c>), where a window names the library's pictures it draws. A bundle that does not
+    /// read gives none, logged.
+    /// </summary>
+    private async Task<List<string>> TemplateTextsAsync(CancellationToken ct)
+    {
+        var texts = new List<string>();
+
+        foreach (
+            var name in store.NamesOnDisk(AssetBundleKind.Template).Order(StringComparer.Ordinal)
+        )
+        {
+            try
+            {
+                var bundle = NitroBundle.Read(
+                    await File.ReadAllBytesAsync(
+                            store.FullPathOf(AssetBundleKind.Template, name),
+                            ct
+                        )
+                        .ConfigureAwait(false)
+                );
+
+                texts.AddRange(
+                    bundle
+                        .Files.Where(x =>
+                            x.Key.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
+                            || x.Key.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)
+                        )
+                        .Select(x => Encoding.UTF8.GetString(x.Value))
+                );
+            }
+            catch (Exception ex) when (ex is IOException or AssetFormatException)
+            {
+                logger.LogWarning(
+                    ex,
+                    "The template bundle {Name} names no library pictures: it does not read",
+                    name
+                );
+            }
+        }
+
+        return texts;
     }
 
     /// <summary>
