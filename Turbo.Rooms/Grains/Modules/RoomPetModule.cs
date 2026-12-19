@@ -21,6 +21,7 @@ using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Rooms.Configuration;
+using Turbo.Rooms.Object.Logic.Furniture.Floor;
 
 namespace Turbo.Rooms.Grains.Modules;
 
@@ -774,6 +775,27 @@ public sealed partial class RoomPetModule(RoomGrain roomGrain) : RoomGrainCompon
 
     /// <summary>Whether the pet may sit or lie down: a saddled one stays on its feet.</summary>
     internal bool CanRest(IRoomPet pet) => PetConfig.SaddledPetsRest || !pet.HasSaddle;
+
+    /// <summary>
+    /// Whether a Pet Movement Disabler in the room is switched on: pets then take no walk of their
+    /// own (<see cref="FurniturePetMovementDisableLogic"/>).
+    /// </summary>
+    internal bool IsMovementDisabled =>
+        FurniModule.LogicsOf<FurniturePetMovementDisableLogic>().Any(x => x.IsOn);
+
+    /// <summary>
+    /// Stops every free pet walking where it chose to go, on the tile it is stepping onto. A pet
+    /// its owner sent somewhere, or that is ridden, goes on.
+    /// </summary>
+    internal async Task StopOwnWalksAsync(CancellationToken ct)
+    {
+        // Finishing a step can set off what stands on the tile, which may take a pet away.
+        foreach (var pet in Pets.ToList())
+        {
+            if (pet.IsWalking && pet.IsFreeRoaming && !pet.IsRiding)
+                await AvatarModule.StopWalkingAsync(pet, ct);
+        }
+    }
 
     /// <summary>
     /// A tile a free pet may wander to: any tile an NPC may stand on, and a free seat for a pet

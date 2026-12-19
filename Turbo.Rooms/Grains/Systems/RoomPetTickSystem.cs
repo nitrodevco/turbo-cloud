@@ -153,7 +153,8 @@ public sealed class RoomPetTickSystem(RoomGrain roomGrain) : RoomGrainComponent(
                 return;
         }
 
-        if (module.Chance(PetConfig.FreeRoamWalkChancePercent))
+        // A switched-on Pet Movement Disabler keeps it where it is: it idles instead.
+        if (!module.IsMovementDisabled && module.Chance(PetConfig.FreeRoamWalkChancePercent))
         {
             await WanderAsync(pet, ct);
 
@@ -278,10 +279,14 @@ public sealed class RoomPetTickSystem(RoomGrain roomGrain) : RoomGrainComponent(
     /// <summary>
     /// Sends the pet to a supply of the kind; one the official horses look forward to (a drink,
     /// a toy) it walks to with a smile, held until it gets there (official: "gst sml" from the
-    /// moment it sets off, through every step, 9 of 9 drinks and 6 of 6 plays).
+    /// moment it sets off, through every step, 9 of 9 drinks and 6 of 6 plays). False while a Pet
+    /// Movement Disabler is on, as when the room has none: the pet shows what it wants instead.
     /// </summary>
     private async Task<bool> GoToSupplyAsync(IRoomPet pet, PetSupplyType type, CancellationToken ct)
     {
+        if (PetModule.IsMovementDisabled)
+            return false;
+
         if (!PetConfig.SmileOnTheWayTo.Contains(type))
             return await PetModule.WalkToSupplyAsync(pet, type, ct);
 
@@ -337,10 +342,12 @@ public sealed class RoomPetTickSystem(RoomGrain roomGrain) : RoomGrainComponent(
         return false;
     }
 
-    // Still standing where it decided to go, smiling, and nothing has sent it elsewhere.
+    // Still standing where it decided to go, smiling, nothing has sent it elsewhere and no Pet
+    // Movement Disabler has been switched on since.
     private bool IsLeadingIn(IRoomPet pet) =>
         PetModule.TryGetPet(pet.PetId, out var current)
         && ReferenceEquals(current, pet)
+        && !PetModule.IsMovementDisabled
         && pet.IsFreeRoaming
         && !pet.IsWalking
         && !pet.IsRiding

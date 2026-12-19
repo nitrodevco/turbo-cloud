@@ -12,6 +12,7 @@ using Turbo.Primitives.Rooms.Snapshots.Avatars;
 using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Grains.Modules;
 using Turbo.Rooms.Object.Avatars.Player;
+using Turbo.Rooms.Object.Logic.Furniture.Floor;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Pets;
 using Turbo.Rooms.Providers;
 using Turbo.Tests.Support;
@@ -34,6 +35,7 @@ public sealed class PetFreeRoamTests
     private const int TOY = 42;
     private const int DRINK = 43;
     private const int FOOD = 44;
+    private const int DISABLER = 45;
 
     private readonly WiredRoom _room = new(10, 10);
     private readonly RoomPlayerAvatar _owner = new() { ObjectId = 5, PlayerId = OWNER };
@@ -644,6 +646,66 @@ public sealed class PetFreeRoamTests
 
         Status().Should().Contain("/gst sml");
     }
+
+    [Fact]
+    public async Task A_switched_on_pet_movement_disabler_keeps_a_free_pet_from_walking_of_its_own()
+    {
+        // Official client capture 2026-12-19: a free dog walked 7 times in 100 s while the
+        // disabler was off and never in 45 s while it was on, sitting, lying down and gesturing
+        // where it stood. Ours had no logic for it and the dog wandered on.
+        AddDrink(7, 7, canWalk: true);
+        var disabler = AddPetMovementDisabler();
+        await PlaceFreeAsync();
+        await SwitchAsync(disabler);
+
+        await DecideAsync(new ScriptedRandom(step: 1));
+        await SetOffAsync();
+        await WalkAsync();
+
+        (Pet().X, Pet().Y).Should().Be((4, 4), "it does not go for its drink");
+        Status().Should().Contain("/gst thr", "it shows it wants the drink it cannot go to");
+
+        NoDrinkWanted(toyEither: true);
+        await DecideAsync(new ScriptedRandom(step: 1));
+        await WalkAsync();
+
+        (Pet().X, Pet().Y).Should().Be((4, 4), "nor does it wander");
+
+        await SwitchAsync(disabler);
+        await DecideAsync(new ScriptedRandom(step: 1));
+        await WalkAsync();
+
+        (Pet().X, Pet().Y).Should().Be((5, 5), "switched off, it wanders again");
+    }
+
+    [Fact]
+    public async Task Switching_the_pet_movement_disabler_on_stops_a_wandering_pet_on_the_tile_it_is_stepping_onto()
+    {
+        // Official client capture 2026-12-19: switched on just after a free dog's step to 4,3 was
+        // sent, the dog stood on 4,3 and walked no further.
+        NoDrinkWanted(toyEither: true);
+        var disabler = AddPetMovementDisabler();
+        await PlaceFreeAsync();
+
+        // A wander three tiles right and down, to 7,7; one step of it is sent.
+        await DecideAsync(new ScriptedRandom(step: 3));
+        var stepping = await SentPetAsync();
+        stepping.Status.Should().Contain("mv 5,5", "it has set off for 7,7");
+
+        await SwitchAsync(disabler);
+        await WalkAsync();
+
+        Pet().IsWalking.Should().BeFalse();
+        (Pet().X, Pet().Y).Should().Be((5, 5), "it finishes the step it had begun, and no more");
+    }
+
+    private IRoomFloorItem AddPetMovementDisabler() =>
+        _room.AddFloorItem(DISABLER, 0, 9, "pet_movement_disable", createLogic: (factory, ctx) =>
+            new FurniturePetMovementDisableLogic(factory, ctx)
+        );
+
+    private Task SwitchAsync(IRoomFloorItem disabler) =>
+        disabler.Logic.OnUseAsync(ActionContext.CreateForSystem(1), 0, Ct);
 
     /// <summary>
     /// The pet never goes for a drink (nor a toy), so never asks for one in a room without.

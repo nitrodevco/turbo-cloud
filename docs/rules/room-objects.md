@@ -242,6 +242,14 @@ plugin authors.
   `ConfigurationItemStates`. The room is told whenever a switched-on one changes, arrives or
   leaves, and a player walking in only when one is on, because the client starts every room
   with all four off. Free furni movement has no furni and is sent as off.
+- **A furni that switches something for the whole room is a `FurnitureRoomSwitchLogic`**: two
+  states whatever its definition counts, switched by rights holders. The configuration furni, the
+  Wired Disabler and the Pet Movement Disabler build on it; the first two each had their own copy.
+- The Pet Movement Disabler (`pet_movement_disable`) is no flag of `ConfigurationItemStates`. While
+  one is on, the pet tick takes no walk of a pet's own (`RoomPetModule.IsMovementDisabled`: no
+  wander, no supply sought unasked), and switching it on stops a free pet's walk on the tile it is
+  stepping onto. Owner commands and wired still move pets: whether Habbo's holds back a command
+  was not seen, because the pets tried were too unhappy to obey.
 - A furni that loses something when picked up says so through
   `IFurnitureLogic.GetPickupConfirmation` (a wired variable box: its stored values and every
   reference to it). The room then answers an unconfirmed pickup with `ObjectRemoveConfirm` and
