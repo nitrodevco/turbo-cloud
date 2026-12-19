@@ -20,9 +20,11 @@ of build 140 (`habbo-js`) and its `ExternalTexts`. The windows and their boxes w
 on Habbo (official client capture 2026-12-17, WIN63-202612171457): `wf_ui_notification`,
 `wf_ui_warning`, `wf_ui_confirmation`, `wf_ui_keyboard`, Open UI, Close UI, both "UI is open"
 conditions, UI Input received and UI Closed. Their editor replies are in
-`WiredOfficialEditorContractTests`, with the newer one of User Walks On Furni. The other boxes were
-not for sale then: what Habbo's server does with them is taken from the texts, and where they say
-nothing the choice is ours and is listed under [Not known](#not-known).
+`WiredOfficialEditorContractTests`, with the newer one of User Walks On Furni. Pet Walks to Furni,
+User clicks context menu and Context Menu Item opened fresh on Habbo on 2026-12-19 (client
+WIN63-202612181410, read through QX), and their replies joined them; the ten above opened as before.
+The other boxes were not for sale then: what Habbo's server does with them is taken from the
+texts, and where they say nothing the choice is ours and is listed under [Not known](#not-known).
 
 ## The boxes
 
@@ -112,6 +114,11 @@ Recorded on Habbo, except where it says otherwise:
 for this kind of user or furni, and that its conditions hold. It then fires "User clicks context
 menu" with the item's button id, which no other item in the room may have.
 
+A fresh Context Menu Item is for users, in the menu of every kind (floor and wall furni, users,
+pets and bots, everyone and all pets), with no conditions. A condition reads the user who opens the
+menu, the user it is opened on, or the furni it is opened on; nothing is picked in the box, and no
+wall furni. Habbo names the clicked user twice in each slot's sources, and so does Turbo.
+
 ## The camera
 
 `RoomWiredCinematicSystem`. The client plays the operations; the room keeps whose camera wired has,
@@ -160,8 +167,6 @@ The monitor's list ends with four more, ids 9 to 12: `GROUP_INVITATION_LIMIT`,
 
 ## Not known
 
-- What a fresh Context Menu Item is for; here floor furni, wall furni and users, not pets or bots.
-- Which sources its conditions may read; here the furni clicked and the furni picked.
 - In what order buttons show; here by where their stacks stand.
 - How many windows Habbo lets one user have open; 14 opened. What its answer 1 to a press says; here
   it is never sent.

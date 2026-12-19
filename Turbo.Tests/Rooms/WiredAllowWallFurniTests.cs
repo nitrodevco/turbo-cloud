@@ -32,10 +32,9 @@ public sealed class WiredAllowWallFurniTests
             (WiredType.Action, c)
         ),
         // Build 140's camera target, spotlight target and speakers, whose client finds a wall
-        // item by its own category, and the context menu item, which is for wall items too
-        // (inference: unrecorded).
+        // item by its own category (inference: unrecorded). Its context menu item is not one,
+        // though it is for wall items too (official client capture 2026-12-19).
         .. new[] { 73, 79, 80, 86 }.Select(c => (WiredType.Action, c)),
-        (WiredType.Addon, 2004),
         .. new[] { 15, 18, 19, 20 }.Select(c => (WiredType.Addon, c)),
         .. new[] { 0, 8, 36, 40, 42, 43, 45, 46 }.Select(c => (WiredType.Condition, c)),
         // The negative States Match, Furni Type Matches and Has Variable use their positive's

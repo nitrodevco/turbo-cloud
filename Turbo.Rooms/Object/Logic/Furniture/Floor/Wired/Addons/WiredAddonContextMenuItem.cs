@@ -76,8 +76,6 @@ public class WiredAddonContextMenuItem(
 
     public override int WiredCode => (int)WiredAddonType.CONTEXT_MENU_ITEM;
 
-    protected override bool AllowsWallFurni => true;
-
     public override int GetMaxVariableIds() => CONDITION_COUNT * 2;
 
     protected override bool HasPositionalVariableIds => true;
@@ -111,13 +109,13 @@ public class WiredAddonContextMenuItem(
                 PredicateTarget(WiredVariableTargetType.Global),
             ]);
 
-        // What a fresh box is for is this server's choice: the kinds most rooms want a button on.
+        // A fresh box is in the menu of every kind (official client capture 2026-12-19).
         rules.AddRange([
             new WiredBoolParamRule(true),
             new WiredBoolParamRule(true),
             new WiredBoolParamRule(true),
-            new WiredBoolParamRule(false),
-            new WiredBoolParamRule(false),
+            new WiredBoolParamRule(true),
+            new WiredBoolParamRule(true),
             new WiredEnumParamRule<WiredMenuUserType>(WiredMenuUserType.Everyone)
             {
                 ErrorKey = WiredSaveErrors.CONTEXT_MENU_INVALID_RESTRICTIONS,
@@ -144,20 +142,26 @@ public class WiredAddonContextMenuItem(
             ErrorKey = WiredSaveErrors.CONTEXT_MENU_INVALID_PREDICATE,
         };
 
-    // A menu opens outside a running stack, so there is no selector or signal to read: a
-    // condition is about the furni clicked or furni picked in the box.
+    // A menu opens outside a running stack, so there is no selector, signal or pick to read: a
+    // condition is about the user who opens the menu, or the user or furni it is opened on.
     public override List<WiredFurniSourceType[]> GetAllowedFurniSources() =>
         [
             .. Enumerable.Repeat<WiredFurniSourceType[]>(
-                [WiredFurniSourceType.TriggeredItem, WiredFurniSourceType.SelectedItems],
+                [WiredFurniSourceType.TriggeredItem],
                 CONDITION_COUNT * 2
             ),
         ];
 
+    // Habbo sends the clicked user twice in every slot (official client capture 2026-12-19); the
+    // client's editor makes its own list of the two out of it.
     public override List<WiredPlayerSourceType[]> GetAllowedPlayerSources() =>
         [
             .. Enumerable.Repeat<WiredPlayerSourceType[]>(
-                [WiredPlayerSourceType.TriggeredUser, WiredPlayerSourceType.ClickedUser],
+                [
+                    WiredPlayerSourceType.TriggeredUser,
+                    WiredPlayerSourceType.ClickedUser,
+                    WiredPlayerSourceType.ClickedUser,
+                ],
                 CONDITION_COUNT * 2
             ),
         ];
@@ -290,7 +294,7 @@ public class WiredAddonContextMenuItem(
         switch (clicked)
         {
             case IRoomPet pet:
-                return GetIntParamOrDefault(PARAM_PETS, false)
+                return GetIntParamOrDefault(PARAM_PETS, true)
                     && GetIntParamOrDefault(PARAM_WHICH_PETS, WiredMenuPetType.All) switch
                     {
                         WiredMenuPetType.Mine => pet.OwnerId == viewer.PlayerId,
@@ -298,7 +302,7 @@ public class WiredAddonContextMenuItem(
                         _ => true,
                     };
             case IRoomBot:
-                return GetIntParamOrDefault(PARAM_BOTS, false);
+                return GetIntParamOrDefault(PARAM_BOTS, true);
         }
 
         if (!GetIntParamOrDefault(PARAM_USERS, true))
