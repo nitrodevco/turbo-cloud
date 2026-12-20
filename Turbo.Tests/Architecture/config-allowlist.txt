@@ -35,6 +35,7 @@ KilledDurationMs = limit
 MaxRoomLogEntries = limit
 MaxFloorItems = limit
 MaxWallItems = limit
+MaxVirtualItems = limit
 PermanentFurniVariablesPer10000Cap = limit
 PermanentUserVariablesPer10000Cap = limit
 PermanentGlobalVariablesPer10000Cap = limit
