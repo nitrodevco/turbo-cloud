@@ -4,24 +4,23 @@
  * right, and along the bottom what the room is running of it.
  */
 import { type ClientModuleWindowProps, useApi } from '@nitrodevco/client-module-sdk';
-import { Box, Frame, Region, ThemeText } from '@nitrodevco/client-module-sdk/theme';
-import { type ComponentType, type ReactNode, useEffect, useMemo, useState } from 'react';
+import { Box, Region } from '@nitrodevco/client-module-sdk/theme';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Canvas, CANVAS_HEIGHT, CANVAS_WIDTH, placeFromToolbox } from './Canvas';
 import { type Blueprint, type BlueprintComment, type BlueprintNode, type BoxKind, NODE_WIDTH, pinsOf, type ToolboxEntry } from './model';
+import { Btn, clip, Dot, Field, FRAME, Inset, Ruler, Text, useIllumina } from './kit';
 import { COLOR, FLOW_COLOR, KIND_COLOR, KIND_LABEL } from './palette';
 import { addBlueprint, addComment, clearPicked, configure, currentOf, deleteBlueprint, type EditorState, getState, kindOf, load, openBlueprint, redo, removeComment, removeNode, renameBlueprint, select, setCommentText, setLabel, setPicking, togglePicked, undo, useEditor } from './store';
 
 const TOOLBOX_WIDTH = 196;
 const INSPECTOR_WIDTH = 214;
-const TOOLBAR_HEIGHT = 28;
+const TOOLBAR_HEIGHT = 30;
 const STATUS_HEIGHT = 22;
 const PAD = 6;
-const WIDTH = TOOLBOX_WIDTH + 1 + CANVAS_WIDTH + 1 + INSPECTOR_WIDTH;
+const WIDTH = TOOLBOX_WIDTH + 2 + CANVAS_WIDTH + 2 + INSPECTOR_WIDTH;
 const BODY_HEIGHT = TOOLBAR_HEIGHT + CANVAS_HEIGHT;
-const HEIGHT = BODY_HEIGHT + 1 + STATUS_HEIGHT;
-/** What the frame's skin adds around its content. */
-const FRAME_CHROME = { width: 6, height: 37 };
+const HEIGHT = BODY_HEIGHT + 2 + STATUS_HEIGHT;
 const INSPECTOR_INNER = INSPECTOR_WIDTH - PAD * 2;
 
 /** The toolbox's sections, in a blueprint's reading order; the last is what a box can be pointed at. */
@@ -35,47 +34,12 @@ const SECTIONS: [ BoxKind, string ][] = [
     [ 'pick', 'Room references' ],
 ];
 
-/** The client's theme has more than the SDK types: a text field and a scrolling list. */
-interface MoreTheme {
-    TextInput: ComponentType<{ value: string; onChange: (value: string) => void; placeholder?: string; placeholderColor?: string; maxLength?: number; layout?: Record<string, unknown>; textColor?: string; backgroundColor?: string | null; focusedBackgroundColor?: string | null; caretColor?: string }>;
-    ScrollArea: ComponentType<{ layout?: Record<string, unknown>; contentLayout?: Record<string, unknown>; scrollResetKey?: unknown; children?: ReactNode }>;
-}
-
-const Text = ({ text, color = COLOR.text, bold = false, width }: { text: string; color?: string; bold?: boolean; width?: number }) => (
-    <ThemeText text={text} textStyle={bold ? 'u_bold' : 'u_regular'} textOptions={{ fill: color, ...(width ? { wordWrap: true, wordWrapWidth: width } : {}) }} />
-);
-
-const clip = (text: string, length: number) => (text.length > length ? `${text.slice(0, length - 1)}…` : text);
-
-const Line = ({ vertical = false }: { vertical?: boolean }) => <Region backgroundColor={COLOR.line} layout={vertical ? { width: 1, alignSelf: 'stretch' } : { height: 1, alignSelf: 'stretch' }} />;
-
-/** A flat button with a hairline edge, as the drawing board's own controls have. */
-const Pill = ({ label, onTap, color = COLOR.raised, textColor = COLOR.text, bold = false, enabled = true, width }: { label: string; onTap: () => void; color?: string; textColor?: string; bold?: boolean; enabled?: boolean; width?: number }) => (
-    <Region backgroundColor={COLOR.line} alpha={enabled ? 1 : 0.45} layout={{ padding: 1, ...(width ? { width } : {}) }} onPointerTap={() => enabled && onTap()}>
-        <Region backgroundColor={color} layout={{ height: 18, flexGrow: 1, paddingLeft: 8, paddingRight: 8, alignItems: 'center', justifyContent: 'center' }}>
-            <Text text={label} color={textColor} bold={bold} />
-        </Region>
-    </Region>
-);
-
-const Field = ({ value, onChange, placeholder, width, maxLength }: { value: string; onChange: (value: string) => void; placeholder?: string; width: number; maxLength: number }) => {
-    const { TextInput } = useApi().libs.theme as unknown as MoreTheme;
-
-    return (
-        <Region backgroundColor={COLOR.line} layout={{ padding: 1 }}>
-            <TextInput value={value} onChange={onChange} placeholder={placeholder} placeholderColor={COLOR.dim} maxLength={maxLength} textColor={COLOR.text} caretColor={COLOR.text} backgroundColor={COLOR.inset} focusedBackgroundColor={COLOR.inset} layout={{ width: width - 2, height: 20 }} />
-        </Region>
-    );
-};
-
-const Dot = ({ color, size = 8 }: { color: string; size?: number }) => <Region backgroundColor={color} layout={{ width: size, height: size }} />;
-
 // ----- toolbox -----
 
 const sectionOf = (entry: ToolboxEntry): BoxKind => (entry.kind === 'channel' ? 'pick' : (entry.kind as BoxKind));
 
 const Toolbox = () => {
-    const { ScrollArea } = useApi().libs.theme as unknown as MoreTheme;
+    const { ScrollArea } = useIllumina();
     const toolbox = useEditor(editor => editor.toolbox);
     const [ open, setOpen ] = useState<Partial<Record<BoxKind, boolean>>>({ trigger: true });
     const [ search, setSearch ] = useState('');
@@ -95,16 +59,14 @@ const Toolbox = () => {
     return (
         <Box layout={{ width: TOOLBOX_WIDTH, height: BODY_HEIGHT, flexDirection: 'column', gap: 6, padding: PAD }}>
             <Field value={search} onChange={setSearch} placeholder={`Search ${toolbox.length + 1} boxes...`} width={inner} maxLength={40} />
-            <ScrollArea layout={{ width: inner, flexGrow: 1, flexShrink: 1 }} contentLayout={{ flexDirection: 'column', gap: 1 }} scrollResetKey={words}>
+            <ScrollArea variant="100" layout={{ width: inner, flexGrow: 1, flexShrink: 1 }} contentLayout={{ flexDirection: 'column', gap: 1 }} scrollResetKey={words}>
                 { sections.map(section => ((words && !section.entries.length && !section.pick) ? null : (
                     <Box key={section.kind} layout={{ flexDirection: 'column', gap: 1, width: row }}>
-                        <Region backgroundColor={COLOR.line} layout={{ padding: 1, width: row, marginTop: 3 }} onPointerTap={() => setOpen({ ...open, [section.kind]: !open[section.kind] })}>
-                            <Region backgroundColor={COLOR.raised} layout={{ height: 20, flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 6, paddingRight: 6 }}>
-                                <Dot color={KIND_COLOR[section.kind]} />
-                                <Text text={section.label} color={COLOR.white} bold />
-                                <Box layout={{ flexGrow: 1 }} />
-                                <Text text={`${words ? section.entries.length + (section.pick ? 1 : 0) : section.total}`} color={COLOR.dim} />
-                            </Region>
+                        <Region backgroundColor={COLOR.band} interactive layout={{ width: row, height: 20, marginTop: 3, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 6, paddingRight: 6 }} onPointerTap={() => setOpen({ ...open, [section.kind]: !open[section.kind] })}>
+                            <Dot color={KIND_COLOR[section.kind]} />
+                            <Text text={section.label} color={COLOR.heading} bold />
+                            <Box layout={{ flexGrow: 1 }} />
+                            <Text text={`${words ? section.entries.length + (section.pick ? 1 : 0) : section.total}`} color={COLOR.dim} />
                         </Region>
                         { (words || open[section.kind]) ? (
                             <>
@@ -121,7 +83,7 @@ const Toolbox = () => {
 };
 
 const ToolboxRow = ({ name, color, width, onPress }: { name: string; color: string; width: number; onPress: () => void }) => (
-    <Region backgroundColor={COLOR.panel} interactive layout={{ width, height: 18, flexDirection: 'row', alignItems: 'center', gap: 7, paddingLeft: 12 }} onPointerDown={onPress}>
+    <Region interactive layout={{ width, height: 18, flexDirection: 'row', alignItems: 'center', gap: 7, paddingLeft: 12 }} onPointerDown={onPress}>
         <Dot color={color} size={6} />
         <Text text={clip(name, 21)} />
     </Region>
@@ -147,14 +109,14 @@ const Toolbar = () => {
     return (
         <Box layout={{ width: CANVAS_WIDTH, height: TOOLBAR_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: 3, paddingLeft: PAD, paddingRight: PAD }}>
             { blueprints.map(blueprint => (
-                <Pill key={blueprint.id} label={clip(blueprint.name || 'Unnamed', 18)} color={blueprint.id === currentId ? COLOR.board : COLOR.panel} textColor={blueprint.id === currentId ? COLOR.white : COLOR.dim} bold={blueprint.id === currentId} onTap={() => openBlueprint(blueprint.id)} />
+                <Btn pressed={blueprint.id === currentId} key={blueprint.id} label={clip(blueprint.name || 'Unnamed', 18)} onTap={() => openBlueprint(blueprint.id)} />
             )) }
-            <Pill label="+" textColor={COLOR.dim} color={COLOR.panel} onTap={addBlueprint} />
+            <Btn label="+" onTap={addBlueprint} />
             <Box layout={{ flexGrow: 1 }} />
-            <Pill label="Comment" onTap={commentHere} />
+            <Btn label="Comment" onTap={commentHere} />
             <Box layout={{ width: 6 }} />
-            <Pill label="Undo" enabled={!!steps?.undo.length} onTap={undo} />
-            <Pill label="Redo" enabled={!!steps?.redo.length} onTap={redo} />
+            <Btn label="Undo" enabled={!!steps?.undo.length} onTap={undo} />
+            <Btn label="Redo" enabled={!!steps?.redo.length} onTap={redo} />
         </Box>
     );
 };
@@ -164,7 +126,7 @@ const Toolbar = () => {
 const Heading = ({ text }: { text: string }) => (
     <Box layout={{ flexDirection: 'column', gap: 3, marginTop: 6, width: INSPECTOR_INNER }}>
         <Text text={text} color={COLOR.heading} bold />
-        <Line />
+        <Ruler />
     </Box>
 );
 
@@ -176,7 +138,7 @@ const PinRow = ({ color, label, other, fallback }: { color: string; label: strin
         <Box layout={{ marginTop: 4 }}><Dot color={color} /></Box>
         <Box layout={{ flexDirection: 'column' }}>
             <Text text={label} />
-            <Text text={other.length ? other.map(name => clip(name, 26)).join(', ') : fallback} color={other.length ? COLOR.heading : COLOR.dim} width={INSPECTOR_INNER - 16} />
+            <Text text={other.length ? other.map(name => clip(name, 26)).join(', ') : fallback} color={other.length ? COLOR.link : COLOR.dim} width={INSPECTOR_INNER - 16} />
         </Box>
     </Box>
 );
@@ -197,7 +159,7 @@ const NodeInspector = ({ node, blueprint }: { node: BlueprintNode; blueprint: Bl
         <>
             <Box layout={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Dot color={KIND_COLOR[kind]} size={10} />
-                <Text text={clip(titleOf(editor, node), 24)} color={COLOR.white} bold />
+                <Text text={clip(titleOf(editor, node), 24)} color={COLOR.heading} bold />
             </Box>
             <Text text={node.kind === 'pick' ? 'Furni of this room, for a box\'s furni pin.' : `${KIND_LABEL[kind]} - ${node.type}`} color={COLOR.dim} width={INSPECTOR_INNER} />
             { errors.map((error, index) => <Text key={index} text={error.message} color={COLOR.bad} width={INSPECTOR_INNER} />) }
@@ -208,13 +170,13 @@ const NodeInspector = ({ node, blueprint }: { node: BlueprintNode; blueprint: Bl
                     <Field value={node.label} onChange={label => setLabel(node.id, label)} placeholder="Room furni" width={INSPECTOR_INNER} maxLength={20} />
                     <Heading text="Picked furni" />
                     <Box layout={{ flexDirection: 'row', width: INSPECTOR_INNER }}>
-                        <Text text={picking ? 'Click furni in the room' : node.furni.length ? 'In the room' : 'None yet'} color={picking ? COLOR.select : COLOR.text} />
+                        <Text text={picking ? 'Click furni in the room' : node.furni.length ? 'In the room' : 'None yet'} color={picking ? COLOR.warn : undefined} />
                         <Box layout={{ flexGrow: 1 }} />
-                        <Text text={`${node.furni.length}`} color={COLOR.white} bold />
+                        <Text text={`${node.furni.length}`} color={COLOR.heading} bold />
                     </Box>
                     <Box layout={{ flexDirection: 'row', gap: 4 }}>
-                        <Pill label={picking ? 'Done' : 'Pick in room'} color={picking ? COLOR.select : COLOR.blue} textColor={picking ? COLOR.board : COLOR.white} bold onTap={() => setPicking(picking ? undefined : node.id)} />
-                        <Pill label="Clear" enabled={!!node.furni.length} onTap={() => clearPicked(node.id)} />
+                        <Btn label={picking ? 'Done' : 'Pick in room'} onTap={() => setPicking(picking ? undefined : node.id)} />
+                        <Btn label="Clear" enabled={!!node.furni.length} onTap={() => clearPicked(node.id)} />
                     </Box>
                 </>
             ) : (
@@ -224,13 +186,11 @@ const NodeInspector = ({ node, blueprint }: { node: BlueprintNode; blueprint: Bl
                         <>
                             <Text text={node.itemId ? 'The box\'s own wired form: its texts, numbers, options and what unwired pins use.' : 'This box is not built yet. It is built a moment after the drawing has no problems.'} color={COLOR.dim} width={INSPECTOR_INNER} />
                             { editor.summaries[node.id] ? (
-                                <Region backgroundColor={COLOR.line} layout={{ padding: 1, width: INSPECTOR_INNER }}>
-                                    <Region backgroundColor={COLOR.inset} layout={{ flexGrow: 1, padding: 5 }}>
-                                        <Text text={editor.summaries[node.id]} width={INSPECTOR_INNER - 14} />
-                                    </Region>
-                                </Region>
+                                <Inset width={INSPECTOR_INNER}>
+                                    <Text text={editor.summaries[node.id]} width={INSPECTOR_INNER - 14} />
+                                </Inset>
                             ) : null }
-                            <Pill label="Open wired form" color={COLOR.blue} textColor={COLOR.white} bold enabled={!!node.itemId} onTap={() => configure(node.id)} />
+                            <Btn label="Open wired form" enabled={!!node.itemId} onTap={() => configure(node.id)} />
                         </>
                     ) : <Text text="Nothing to set: boxes use it by being wired to it." color={COLOR.dim} width={INSPECTOR_INNER} /> }
                 </>
@@ -246,7 +206,7 @@ const NodeInspector = ({ node, blueprint }: { node: BlueprintNode; blueprint: Bl
             )) }
 
             <Box layout={{ flexGrow: 1 }} />
-            <Pill label="Remove from the blueprint" textColor={COLOR.bad} onTap={() => removeNode(node.id)} />
+            <Btn label="Remove from the blueprint" onTap={() => removeNode(node.id)} />
         </>
     );
 };
@@ -265,7 +225,7 @@ const BlueprintInspector = ({ blueprint }: { blueprint: Blueprint }) => {
 
     return (
         <>
-            <Text text="Blueprint" color={COLOR.white} bold />
+            <Text text="Blueprint" color={COLOR.heading} bold />
             <Text text="Select a node to see what it is wired to and open its settings." color={COLOR.dim} width={INSPECTOR_INNER} />
             <Heading text="Name" />
             <Field value={blueprint.name} onChange={renameBlueprint} placeholder="Unnamed" width={INSPECTOR_INNER} maxLength={24} />
@@ -275,16 +235,14 @@ const BlueprintInspector = ({ blueprint }: { blueprint: Blueprint }) => {
                     <Dot color={KIND_COLOR[entry.kind]} />
                     <Text text={entry.label} />
                     <Box layout={{ flexGrow: 1 }} />
-                    <Text text={`${entry.count}`} color={COLOR.white} bold />
+                    <Text text={`${entry.count}`} color={COLOR.heading} bold />
                 </Box>
             )) : <Text text="Nothing yet. Drag a trigger in from the toolbox to start." color={COLOR.dim} width={INSPECTOR_INNER} /> }
             <Heading text="Compiles to" />
-            <Region backgroundColor={COLOR.line} layout={{ padding: 1, width: INSPECTOR_INNER }}>
-                <Region backgroundColor={COLOR.inset} layout={{ flexGrow: 1, flexDirection: 'column', gap: 2, padding: 6 }}>
-                    <Text text={`${blueprint.owned.length} virtual wired${built ? ` in ${built.stacks} ${built.stacks === 1 ? 'stack' : 'stacks'}` : ''}`} color={COLOR.white} bold />
-                    { added ? <Text text={`${added} of them added by the build to join stacks (signals, calls)`} color={COLOR.dim} width={INSPECTOR_INNER - 16} /> : null }
-                </Region>
-            </Region>
+            <Inset width={INSPECTOR_INNER}>
+                <Text text={`${blueprint.owned.length} virtual wired${built ? ` in ${built.stacks} ${built.stacks === 1 ? 'stack' : 'stacks'}` : ''}`} color={COLOR.heading} bold />
+                { added ? <Text text={`${added} of them added by the build to join stacks (signals, calls)`} color={COLOR.dim} width={INSPECTOR_INNER - 16} /> : null }
+            </Inset>
             <Text text="No wired furni is placed in the room. These boxes run under the same limits as placed wired." color={COLOR.dim} width={INSPECTOR_INNER} />
             { errors.length ? <Heading text="Problems" /> : null }
             { errors.map((error, index) => (
@@ -293,19 +251,19 @@ const BlueprintInspector = ({ blueprint }: { blueprint: Blueprint }) => {
                 </Region>
             )) }
             <Box layout={{ flexGrow: 1 }} />
-            <Pill label={confirming ? 'Really delete? Its wired goes too' : 'Delete blueprint'} textColor={COLOR.bad} onTap={() => (confirming ? deleteBlueprint() : setConfirming(true))} />
+            <Btn label={confirming ? 'Really delete? Its wired goes too' : 'Delete blueprint'} onTap={() => (confirming ? deleteBlueprint() : setConfirming(true))} />
         </>
     );
 };
 
 const CommentInspector = ({ comment }: { comment: BlueprintComment }) => (
     <>
-        <Text text="Comment" color={COLOR.white} bold />
+        <Text text="Comment" color={COLOR.heading} bold />
         <Text text="A frame around nodes that belong together. Drag its title to move it and the nodes inside it, its corner to resize it. Nothing is built of it." color={COLOR.dim} width={INSPECTOR_INNER} />
         <Heading text="Text" />
         <Field value={comment.text} onChange={text => setCommentText(comment.id, text)} placeholder="Comment" width={INSPECTOR_INNER} maxLength={60} />
         <Box layout={{ flexGrow: 1 }} />
-        <Pill label="Remove the comment" textColor={COLOR.bad} onTap={() => removeComment(comment.id)} />
+        <Btn label="Remove the comment" onTap={() => removeComment(comment.id)} />
     </>
 );
 
@@ -335,30 +293,30 @@ const Status = () => {
     const [ color, text ] = first
         ? [ COLOR.bad, `${errors!.length > 1 ? `${errors!.length} problems - ` : ''}${clip(first.message, 70)}` ]
         : pending
-            ? [ COLOR.select, 'Building...' ]
+            ? [ COLOR.warn, 'Building...' ]
             : [ COLOR.good, 'Live' ];
 
     return (
-        <Box layout={{ width: WIDTH, height: STATUS_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: PAD + 2, paddingRight: PAD + 2 }}>
+        <Region backgroundColor={COLOR.band} layout={{ width: WIDTH, height: STATUS_HEIGHT, flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: PAD + 2, paddingRight: PAD + 2 }}>
             <Region backgroundColor={color} interactive layout={{ width: 7, height: 7 }} onPointerTap={() => first?.nodeId && select(first.nodeId)} />
-            <Text text={text} color={first ? COLOR.bad : COLOR.white} bold={!first} />
+            <Text text={text} color={first ? COLOR.bad : COLOR.heading} bold={!first} />
             { first || pending ? null : <Text text="- the room runs what is drawn" color={COLOR.dim} /> }
             { first ? null : (
                 <>
                     <Box layout={{ width: 12 }} />
                     <Text text="Boxes" color={COLOR.dim} />
-                    <Text text={`${blueprint?.owned.length ?? 0}`} color={COLOR.white} bold />
+                    <Text text={`${blueprint?.owned.length ?? 0}`} color={COLOR.heading} bold />
                     { built ? <Text text={`of ${built.roomBoxes} in the room`} color={COLOR.dim} /> : null }
                     <Box layout={{ width: 8 }} />
                     <Text text="Stacks" color={COLOR.dim} />
-                    <Text text={`${built?.stacks ?? 0}`} color={COLOR.white} bold />
+                    <Text text={`${built?.stacks ?? 0}`} color={COLOR.heading} bold />
                 </>
             ) }
             <Box layout={{ flexGrow: 1 }} />
             { picking
-                ? <Text text="Pick mode: click furni in the room to add or remove - Esc to finish" color={COLOR.select} />
+                ? <Text text="Pick mode: click furni in the room to add or remove - Esc to finish" color={COLOR.warn} bold />
                 : <Text text="Drag from a pin to connect, onto empty board to add - Double-click for settings - Del removes" color={COLOR.dim} /> }
-        </Box>
+        </Region>
     );
 };
 
@@ -394,27 +352,41 @@ export const EditorWindow = ({ close }: ClientModuleWindowProps) => {
 
     usePicking();
 
+    const { Frame } = useIllumina();
+    const ready = status === 'ready';
+
     return (
-        <Frame id={`${api.key}-editor`} variant="3" caption={room ? `${title}  -  ${room.name}  -  room ${room.id}${room.isOwner ? '  -  editing as owner' : ''}` : title} defaultPosition={{ x: 150, y: 60 }} resizeDirection="none" onClose={close} layout={status === 'ready' ? { width: WIDTH + FRAME_CHROME.width, height: HEIGHT + FRAME_CHROME.height } : { width: 400, height: 120 }} contentLayout={{ flexDirection: 'column', padding: 0 }}>
-            { status === 'ready' ? (
-                <Region backgroundColor={COLOR.panel} layout={{ width: WIDTH, height: HEIGHT, flexDirection: 'column' }}>
-                    <Box layout={{ flexDirection: 'row', height: BODY_HEIGHT }}>
+        <Frame
+            id={`${api.key}-editor`}
+            variant={FRAME.variant}
+            tintColor={FRAME.tintColor}
+            dropShadow={FRAME.dropShadow}
+            margins={FRAME.margins}
+            caption={room ? `${title}  -  ${room.name}  -  room ${room.id}${room.isOwner ? '  -  editing as owner' : ''}` : title}
+            defaultPosition={{ x: 150, y: 60 }}
+            resizeDirection="none"
+            onClose={close}
+            fitContent
+            contentLayout={{ flexDirection: 'column', padding: 0 }}>
+            { ready ? (
+                <Region backgroundColor={COLOR.panel} layout={{ width: WIDTH, height: HEIGHT, flexDirection: 'column', flexShrink: 0 }}>
+                    <Box layout={{ flexDirection: 'row', height: BODY_HEIGHT, flexShrink: 0 }}>
                         <Toolbox />
-                        <Line vertical />
+                        <Ruler vertical />
                         <Box layout={{ flexDirection: 'column', width: CANVAS_WIDTH }}>
                             <Toolbar />
                             <Canvas />
                         </Box>
-                        <Line vertical />
+                        <Ruler vertical />
                         <Inspector />
                     </Box>
-                    <Line />
+                    <Ruler />
                     <Status />
                 </Region>
             ) : (
-                <Box layout={{ width: 360, height: 60, alignItems: 'center', justifyContent: 'center' }}>
-                    <ThemeText text={status === 'refused' ? 'You may not build virtual wired in this room: it takes the wired.virtual permission and the right to change this room\'s wired.' : 'Asking the room for its blueprints...'} textOptions={{ wordWrap: true, wordWrapWidth: 340 }} />
-                </Box>
+                <Region backgroundColor={COLOR.panel} layout={{ width: 360, height: 70, alignItems: 'center', justifyContent: 'center', padding: 10 }}>
+                    <Text text={status === 'refused' ? 'You may not build virtual wired in this room: it takes the wired.virtual permission and the right to change this room\'s wired.' : 'Asking the room for its blueprints...'} width={330} />
+                </Region>
             ) }
         </Frame>
     );

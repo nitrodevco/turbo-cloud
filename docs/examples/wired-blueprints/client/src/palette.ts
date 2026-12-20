@@ -1,26 +1,32 @@
 /**
- * The editor's colours: a dark drawing board, each kind of wired in the colour its toolbox
+ * The editor's colours, on Illumina's light greys: a pale drawing board, each kind of wired in the colour its toolbox
  * section, its nodes' headers and the minimap share, and each kind of pin in the colour of what
  * it carries.
  */
 import type { BoxKind, PinFlow } from './model';
 
 export const COLOR = {
-    board: '#171a20',
-    grid: '#20252e',
-    gridStrong: '#262c37',
-    panel: '#1e222a',
-    raised: '#262b35',
-    inset: '#14171c',
-    line: '#343b47',
-    text: '#d7dde8',
-    dim: '#7d8797',
-    heading: '#8fd0ff',
-    white: '#ffffff',
-    select: '#ffd34d',
-    good: '#57c26a',
-    bad: '#ff6b6b',
-    blue: '#2f76c2',
+    /** The drawing board and its grid: a sheet lighter than the window it lies in. */
+    board: '#f1f1f1',
+    grid: '#e6e6e6',
+    gridStrong: '#d6d6d6',
+    /** The window (`IlluminaWiredStyle.backgroundColor`) and its darker band (`advancedBackgroundColor`). */
+    panel: '#e2e2e2',
+    band: '#cccccc',
+    /** A node's body, and what is set into it. */
+    raised: '#fafafa',
+    inset: '#ffffff',
+    edge: '#7a7a7a',
+    line: '#aaaaaa',
+    text: '#2e2e2e',
+    dim: '#666666',
+    heading: '#494949',
+    link: '#1f6fb5',
+    select: '#1f8fe0',
+    picking: '#ffe08a',
+    good: '#3d9a41',
+    warn: '#b45f06',
+    bad: '#ed3033',
 } as const;
 
 export const KIND_COLOR: Record<BoxKind, string> = {
@@ -46,11 +52,11 @@ export const KIND_LABEL: Record<BoxKind, string> = {
 };
 
 export const FLOW_COLOR: Record<PinFlow, string> = {
-    exec: '#ffffff',
-    selector: '#35d0c0',
-    furni: '#f2a23a',
-    users: '#4fb3ff',
-    addon: '#b48cf0',
+    exec: '#3e3e3e',
+    selector: '#17957f',
+    furni: '#dd7f1d',
+    users: '#2a82cf',
+    addon: '#8a63c9',
 };
 
 /** `#rrggbb` as the number Pixi's graphics take. */

@@ -4,11 +4,11 @@
  * apart here (a pin, a node, a wire, the background) rather than by a Pixi target per part: a
  * hundred nodes are then three graphics, not a thousand containers.
  */
-import { useApi } from '@nitrodevco/client-module-sdk';
-import { Box, Region, ThemeText } from '@nitrodevco/client-module-sdk/theme';
-import { type ComponentType, memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Box, Region } from '@nitrodevco/client-module-sdk/theme';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 
 import { type BlueprintNode, type BoxKind, canWire, CHIP_ROW, COMMENT_HEADER, HEADER_HEIGHT, NODE_WIDTH, nodeHeight, type Pin, PIN_RADIUS, PIN_ROW, type PinPlace, pinsOf, placePins, type ToolboxEntry } from './model';
+import { Dot, Field, Text } from './kit';
 import { COLOR, FLOW_COLOR, hex, KIND_COLOR } from './palette';
 import { addNode, addWire, checkpoint, configure, currentOf, type EditorState, getState, kindOf, moveNode, placeComment, redo, removeComment, removeNode, removeWire, select, setPicking, setView, undo, useEditor } from './store';
 
@@ -533,8 +533,8 @@ export const Canvas = () => {
         for (const comment of blueprint?.comments ?? []) {
             const chosen = comment.id === state.selectedComment;
 
-            g.roundRect(comment.x, comment.y, comment.width, comment.height, 4).fill({ color: 0xffffff, alpha: 0.035 }).stroke({ color: hex(chosen ? COLOR.select : COLOR.line), width: chosen ? 2 : 1 });
-            g.roundRect(comment.x + 1, comment.y + 1, comment.width - 2, COMMENT_HEADER, 3).fill({ color: 0xffffff, alpha: 0.07 });
+            g.roundRect(comment.x, comment.y, comment.width, comment.height, 4).fill({ color: 0x000000, alpha: 0.035 }).stroke({ color: hex(chosen ? COLOR.select : COLOR.line), width: chosen ? 2 : 1 });
+            g.roundRect(comment.x + 1, comment.y + 1, comment.width - 2, COMMENT_HEADER, 3).fill({ color: 0x000000, alpha: 0.07 });
             // The corner it is resized by.
             g.poly([ comment.x + comment.width - 3, comment.y + comment.height - 12, comment.x + comment.width - 3, comment.y + comment.height - 3, comment.x + comment.width - 12, comment.y + comment.height - 3 ]).fill({ color: hex(chosen ? COLOR.select : COLOR.line) });
         }
@@ -569,7 +569,7 @@ export const Canvas = () => {
         g.clear();
 
         for (const control of CONTROLS) {
-            g.rect(control.x, CONTROL_Y, control.width, CONTROL_HEIGHT).fill({ color: hex(COLOR.raised) }).stroke({ color: hex(COLOR.line), width: 1 });
+            g.rect(control.x, CONTROL_Y, control.width, CONTROL_HEIGHT).fill({ color: hex(COLOR.raised) }).stroke({ color: hex(COLOR.edge), width: 1 });
         }
 
         if (!laid.length) return;
@@ -624,15 +624,11 @@ export const Canvas = () => {
     );
 };
 
-/** The search field of the client's theme, which the SDK does not type. */
-type FieldType = ComponentType<{ value: string; onChange: (value: string) => void; placeholder?: string; placeholderColor?: string; maxLength?: number; focused?: boolean; layout?: Record<string, unknown>; textColor?: string; caretColor?: string; backgroundColor?: string | null; focusedBackgroundColor?: string | null }>;
-
 /**
  * What a wire let go over the empty canvas may be given: the boxes with a pin that takes it,
  * searched by name. The one pressed is added there, wired.
  */
 const QuickAddList = ({ quick, close }: { quick: QuickAdd; close: () => void }) => {
-    const { TextInput } = useApi().libs.theme as unknown as { TextInput: FieldType };
     const toolbox = useEditor(editor => editor.toolbox);
     const pins = useEditor(editor => editor.pins);
     const [ search, setSearch ] = useState('');
@@ -651,17 +647,17 @@ const QuickAddList = ({ quick, close }: { quick: QuickAdd; close: () => void }) 
     };
 
     return (
-        <Region backgroundColor={COLOR.line} interactive layout={{ position: 'absolute', left: Math.min(quick.cx, CANVAS_WIDTH - QUICK_WIDTH - 6), top: Math.min(quick.cy, CANVAS_HEIGHT - height - 6), width: QUICK_WIDTH, padding: 1 } as never}>
+        <Region backgroundColor={COLOR.edge} interactive layout={{ position: 'absolute', left: Math.min(quick.cx, CANVAS_WIDTH - QUICK_WIDTH - 6), top: Math.min(quick.cy, CANVAS_HEIGHT - height - 6), width: QUICK_WIDTH, padding: 1 } as never}>
             <Region backgroundColor={COLOR.panel} layout={{ flexGrow: 1, flexDirection: 'column', gap: 3, padding: 5 }}>
-                <TextInput value={search} onChange={setSearch} focused placeholder="Search..." placeholderColor={COLOR.dim} maxLength={30} textColor={COLOR.text} caretColor={COLOR.text} backgroundColor={COLOR.inset} focusedBackgroundColor={COLOR.inset} layout={{ width: QUICK_WIDTH - 12, height: 20 }} />
-                <ThemeText textStyle="u_regular" text={fitting.length ? 'Boxes that fit this pin' : 'Nothing fits this pin'} textOptions={{ fill: COLOR.dim }} />
+                <Field value={search} onChange={setSearch} focused placeholder="Search..." width={QUICK_WIDTH - 12} maxLength={30} />
+                <Text text={fitting.length ? 'Boxes that fit this pin' : 'Nothing fits this pin'} color={COLOR.dim} />
                 { fitting.slice(0, QUICK_ROWS).map(({ entry, pin }) => (
                     <Region key={entry.type} backgroundColor={COLOR.raised} interactive layout={{ width: QUICK_WIDTH - 12, height: 18, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 6 }} onPointerTap={() => place(entry, pin!)}>
-                        <Region backgroundColor={KIND_COLOR[entry.kind as BoxKind] ?? COLOR.dim} layout={{ width: 6, height: 6 }} />
-                        <ThemeText textStyle="u_regular" text={clip(entry.name, 24)} textOptions={{ fill: COLOR.text }} />
+                        <Dot color={KIND_COLOR[entry.kind as BoxKind] ?? COLOR.dim} size={6} />
+                        <Text text={clip(entry.name, 24)} />
                     </Region>
                 )) }
-                <ThemeText textStyle="u_regular" text={fitting.length > QUICK_ROWS ? `${fitting.length - QUICK_ROWS} more - type to narrow. Esc cancels` : 'Press one to add it - Esc cancels'} textOptions={{ fill: COLOR.dim }} />
+                <Text text={fitting.length > QUICK_ROWS ? `${fitting.length - QUICK_ROWS} more - type to narrow. Esc cancels` : 'Press one to add it - Esc cancels'} color={COLOR.dim} />
             </Region>
         </Region>
     );
@@ -682,21 +678,21 @@ const NodeView = memo(({ entry, title, selected, failed, picking, wired }: NodeV
     const built = (node.kind === 'pick') || !!node.itemId;
 
     const draw = (g: Graphics) => {
-        const edge = selected ? COLOR.select : failed ? COLOR.bad : '#0b0d11';
+        const edge = selected ? COLOR.select : failed ? COLOR.bad : COLOR.edge;
 
         g.clear();
 
         if (selected) g.roundRect(-4, -4, NODE_WIDTH + 8, height + 8, 7).fill({ color: hex(COLOR.select), alpha: 0.18 });
 
-        g.roundRect(2, 3, NODE_WIDTH, height, 4).fill({ color: 0x000000, alpha: 0.4 });
+        g.roundRect(2, 3, NODE_WIDTH, height, 4).fill({ color: 0x000000, alpha: 0.16 });
         g.roundRect(0, 0, NODE_WIDTH, height, 4).fill({ color: hex(COLOR.raised) }).stroke({ color: hex(edge), width: selected || failed ? 2 : 1 });
         g.roundRect(1, 1, NODE_WIDTH - 2, HEADER_HEIGHT, 3).fill({ color: hex(KIND_COLOR[kind]) });
         g.rect(1, HEADER_HEIGHT - 4, NODE_WIDTH - 2, 5).fill({ color: hex(KIND_COLOR[kind]) });
         // A light edge along the top of the header and a dark one under it, as a raised bar has.
         g.rect(2, 2, NODE_WIDTH - 4, 1).fill({ color: 0xffffff, alpha: 0.22 });
-        g.rect(1, HEADER_HEIGHT, NODE_WIDTH - 2, 1).fill({ color: 0x000000, alpha: 0.45 });
+        g.rect(1, HEADER_HEIGHT, NODE_WIDTH - 2, 1).fill({ color: 0x000000, alpha: 0.3 });
 
-        if ((kind === 'pick') || summary) g.roundRect(8, height - CHIP_ROW - 2, NODE_WIDTH - 16, CHIP_ROW - 4, 3).fill({ color: hex(picking ? COLOR.select : COLOR.inset) }).stroke({ color: hex(picking ? COLOR.select : COLOR.line), width: 1 });
+        if ((kind === 'pick') || summary) g.roundRect(8, height - CHIP_ROW - 2, NODE_WIDTH - 16, CHIP_ROW - 4, 3).fill({ color: hex(picking ? COLOR.picking : COLOR.inset) }).stroke({ color: hex(picking ? COLOR.warn : COLOR.line), width: 1 });
 
         for (const place of places) {
             const x = place.x - node.x;
@@ -735,7 +731,7 @@ const NodeView = memo(({ entry, title, selected, failed, picking, wired }: NodeV
                     x={NODE_WIDTH / 2}
                     y={height - CHIP_ROW / 2 - 4}
                     resolution={2}
-                    style={picking ? LABEL_DARK : LABEL} />
+                    style={LABEL} />
             ) : summary ? (
                 <pixiText text={clip(summary, 26)} anchor={{ x: 0, y: 0.5 }} x={14} y={height - CHIP_ROW / 2 - 4} resolution={2} style={LABEL} />
             ) : null }
@@ -746,7 +742,6 @@ const NodeView = memo(({ entry, title, selected, failed, picking, wired }: NodeV
 const clip = (text: string, length: number) => (text.length > length ? `${text.slice(0, length - 1)}…` : text);
 
 const FONT = 'Ubuntu, Arial, sans-serif';
-const TITLE = { fontFamily: FONT, fontSize: 12, fontWeight: 'bold', fill: 0xffffff, dropShadow: { color: 0x000000, alpha: 0.55, distance: 1, angle: Math.PI / 2, blur: 0 } };
+const TITLE = { fontFamily: FONT, fontSize: 12, fontWeight: 'bold', fill: 0xffffff, dropShadow: { color: 0x000000, alpha: 0.4, distance: 1, angle: Math.PI / 2, blur: 0 } };
 const LABEL = { fontFamily: FONT, fontSize: 11, fill: hex(COLOR.text) };
-const COMMENT = { fontFamily: FONT, fontSize: 12, fontWeight: 'bold', fill: hex(COLOR.text) };
-const LABEL_DARK = { fontFamily: FONT, fontSize: 11, fill: hex(COLOR.board) };
+const COMMENT = { fontFamily: FONT, fontSize: 12, fontWeight: 'bold', fill: hex(COLOR.heading) };

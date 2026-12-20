@@ -25,6 +25,7 @@ bundles `client/src/index.tsx`.
 | `server/Database/` | the plugin's table, `wiredblueprints_blueprints`, and its migration (`docs/database.md`) |
 | `client/src/model.ts` | the drawing as the editor holds it, and which pins may be wired |
 | `client/src/store.ts` | the editor's state, and saving to the server |
+| `client/src/kit.tsx` | the editor's controls in the client's Illumina style, as the wired setup forms use it: the frame, buttons, fields, rulers and inset boxes |
 | `client/src/palette.ts` | the colours of each kind of wired and each kind of pin |
 | `client/src/Canvas.tsx` | the canvas: nodes, pins, wires, pan and zoom, minimap |
 | `client/src/EditorWindow.tsx` | the window: toolbox, tabs, inspector, status bar, picking furni in the room |
