@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -57,6 +58,7 @@ internal sealed class FurnitureImportJobs(
 
     public async Task<GamedataImportJobSnapshot?> StartAsync(
         int releaseId,
+        IReadOnlyCollection<int> takeAsHabbo,
         PlayerId player,
         CancellationToken ct
     )
@@ -104,7 +106,7 @@ internal sealed class FurnitureImportJobs(
 
         // Not the request's token: the import outlives the request that started it.
         _ = Task.Run(
-            () => RunAsync(job, missing, player, lifetime.ApplicationStopping),
+            () => RunAsync(job, missing, [.. takeAsHabbo], player, lifetime.ApplicationStopping),
             CancellationToken.None
         );
 
@@ -257,7 +259,8 @@ internal sealed class FurnitureImportJobs(
 
     private async Task RunAsync(
         GamedataImportJobSnapshot job,
-        System.Collections.Generic.List<(string Asset, int Revision)> missing,
+        List<(string Asset, int Revision)> missing,
+        IReadOnlyCollection<int> takeAsHabbo,
         PlayerId player,
         CancellationToken ct
     )
@@ -294,7 +297,7 @@ internal sealed class FurnitureImportJobs(
             );
 
             var changeSet = await furniture
-                .ImportAsync(job.ReleaseId, player, ct)
+                .ImportAsync(job.ReleaseId, takeAsHabbo, player, ct)
                 .ConfigureAwait(false);
 
             Update(job, x =>

@@ -7,7 +7,6 @@ public sealed record CatalogAuditFurni(
     int Id,
     string Name,
     string? PublicName,
-    int SpriteId,
     string Type,
     string? Line,
     string? Category

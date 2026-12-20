@@ -11,6 +11,7 @@ using Orleans;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Room;
+using Turbo.Database.Extensions;
 using Turbo.Primitives.Commands;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
@@ -45,6 +46,12 @@ public sealed class AdminRewardTracks(
 
     private const string GENERIC_BOT_TYPE = "GENERIC";
 
+    /// <summary>
+    /// What a furni prize draws when the capture's furni is none the hotel has: no definition's
+    /// id, so Habbo's number is never read as one of the hotel's.
+    /// </summary>
+    private const string NO_FURNI = "0";
+
     public IReadOnlyList<RewardTrackListItem> List()
     {
         var now = time.GetUtcNow().UtcDateTime;
@@ -71,7 +78,13 @@ public sealed class AdminRewardTracks(
         store.Tracks.FirstOrDefault(x => x.Id == trackId);
 
     /// <summary>What the hotel cannot do of a track: tasks it does not count, prizes it cannot give.</summary>
-    public string[] Warnings(RewardTrackDefinition track) =>
+    public string[] Warnings(RewardTrackDefinition track) => Warnings(track, NO_NOTES);
+
+    /// <summary>As <see cref="Warnings(RewardTrackDefinition)"/>, an import saying of a prize what it knows better.</summary>
+    private string[] Warnings(
+        RewardTrackDefinition track,
+        IReadOnlyDictionary<string, string> prizeNotes
+    ) =>
         [
             .. track
                 .Tasks.Where(x =>
@@ -93,14 +106,16 @@ public sealed class AdminRewardTracks(
                     $"task {x.Id}: counted only by a wired Progress Reward Track box naming {track.Id}/{x.Id}"
                 ),
             .. track
-                .Prizes.Select(x => (x.Id, Problem: GiveProblem(x)))
+                .Prizes.Select(x =>
+                    (x.Id, Problem: prizeNotes.GetValueOrDefault(x.Id) ?? GiveProblem(x))
+                )
                 .Where(x => x.Problem is not null)
                 .Select(x => $"prize {x.Id}: {x.Problem}"),
         ];
 
     /// <summary>
-    /// The furni each furni prize gives here (its definition, else the hotel's furni of its
-    /// sprite), so the panel can show what the prize is.
+    /// The furni each furni prize gives here (the definition it names to give, else the one it
+    /// draws), so the panel can show what the prize is.
     /// </summary>
     public RewardTrackPrizeFurni[] PrizeFurni(RewardTrackDefinition track) =>
         [
@@ -155,8 +170,14 @@ public sealed class AdminRewardTracks(
     }
 
     /// <summary>What taking the capture in would do; nothing is changed.</summary>
-    public RewardTrackImportPlan Plan(RewardTrackImportRequest request) =>
-        new([.. Merge(request).Select(x => x.Change)], Saved: false);
+    public async Task<RewardTrackImportPlan> PlanAsync(
+        RewardTrackImportRequest request,
+        CancellationToken ct
+    ) =>
+        new(
+            [.. (await MergeAsync(request, ct).ConfigureAwait(false)).Select(x => x.Change)],
+            Saved: false
+        );
 
     /// <summary>Takes the capture in: every added or changed track is saved, in one transaction.</summary>
     public async Task<RewardTrackImportPlan> ImportAsync(
@@ -165,7 +186,7 @@ public sealed class AdminRewardTracks(
         CancellationToken ct
     )
     {
-        var merged = Merge(request);
+        var merged = await MergeAsync(request, ct).ConfigureAwait(false);
         var changed = merged
             .Where(x => x.Change.Action != RewardTrackImportChange.UNCHANGED)
             .ToList();
@@ -180,14 +201,19 @@ public sealed class AdminRewardTracks(
         return new([.. merged.Select(x => x.Change)], Saved: changed.Count > 0);
     }
 
-    private List<(RewardTrackDefinition Track, RewardTrackImportChange Change)> Merge(
-        RewardTrackImportRequest request
-    )
+    private async Task<
+        List<(RewardTrackDefinition Track, RewardTrackImportChange Change)>
+    > MergeAsync(RewardTrackImportRequest request, CancellationToken ct)
     {
         var captured = request.Capture?.Tracks
             ?? throw new ArgumentException("The capture has no RewardTracks tracks.");
         var only = request.Only is { Length: > 0 } ids ? ids.ToHashSet() : null;
         var result = new List<(RewardTrackDefinition, RewardTrackImportChange)>();
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        // Habbo names a furni prize by Habbo's number for the furni.
+        var habboNames = await dbCtx.HabboClassNamesByNumberAsync(ct).ConfigureAwait(false);
 
         foreach (var capture in captured)
         {
@@ -197,6 +223,7 @@ public sealed class AdminRewardTracks(
                 continue;
 
             var before = Get(track.Id);
+            var notes = new Dictionary<string, string>();
 
             if (before is not null)
             {
@@ -213,7 +240,11 @@ public sealed class AdminRewardTracks(
                     }
             }
 
-            result.Add((track, Change(before, track)));
+            foreach (var prize in track.Prizes)
+                if (FurniKind(prize) is { } kind)
+                    DrawHotelFurni(prize, kind, habboNames, notes);
+
+            result.Add((track, Change(before, track, notes)));
         }
 
         if (RewardTrackRules.Problem([.. result.Select(x => x.Item1)]) is { } problem)
@@ -222,9 +253,61 @@ public sealed class AdminRewardTracks(
         return result;
     }
 
+    /// <summary>
+    /// Makes a captured furni prize draw the hotel's furni: the capture's number is Habbo's, read
+    /// through Habbo's records. One the hotel has no furni for draws the furni the hotel chose
+    /// to give for it, or none, and is noted.
+    /// </summary>
+    private void DrawHotelFurni(
+        RewardTrackPrizeDefinition prize,
+        ProductType kind,
+        Dictionary<(ProductType Type, int Number), string> habboNames,
+        Dictionary<string, string> notes
+    )
+    {
+        var word = kind == ProductType.Wall ? "wall" : "floor";
+        var numbered = int.TryParse(
+            prize.RewardTypeId,
+            NumberStyles.None,
+            CultureInfo.InvariantCulture,
+            out var number
+        );
+        string? className = null;
+
+        if (numbered)
+            habboNames.TryGetValue((kind, number), out className);
+
+        var definition =
+            className is not null
+            && definitions.TryGetDefinitionByName(className) is { } named
+            && named.ProductType == kind
+                ? named
+                : null;
+
+        if (definition is null && prize.FurnitureDefinitionId is null)
+            notes[prize.Id] =
+                className is not null ? $"no {word} furni here is Habbo's {className}"
+                : numbered
+                    ? $"Habbo's {word} furni {number} is in no Habbo release taken in here, so nothing says which furni it is"
+                : $"{prize.RewardTypeId} is not a number";
+
+        prize.RewardTypeId = (definition?.Id ?? prize.FurnitureDefinitionId)?.ToString(
+            CultureInfo.InvariantCulture
+        ) ?? NO_FURNI;
+    }
+
+    private static ProductType? FurniKind(RewardTrackPrizeDefinition prize) =>
+        prize.ProductType switch
+        {
+            ProductDisplayType.FloorItem => ProductType.Floor,
+            ProductDisplayType.WallItem => ProductType.Wall,
+            _ => null,
+        };
+
     private RewardTrackImportChange Change(
         RewardTrackDefinition? before,
-        RewardTrackDefinition after
+        RewardTrackDefinition after,
+        IReadOnlyDictionary<string, string> prizeNotes
     )
     {
         var (tasksAdded, tasksChanged, tasksRemoved) = Diff(before?.Tasks ?? [], after.Tasks, x =>
@@ -265,7 +348,7 @@ public sealed class AdminRewardTracks(
             prizesAdded,
             prizesChanged,
             prizesRemoved,
-            Warnings(after)
+            Warnings(after, prizeNotes)
         );
     }
 
@@ -288,6 +371,8 @@ public sealed class AdminRewardTracks(
             [.. before.Select(id).Where(x => !next.ContainsKey(x))]
         );
     }
+
+    private static readonly Dictionary<string, string> NO_NOTES = [];
 
     private static string Json<T>(T value) => JsonSerializer.Serialize(value);
 
@@ -344,29 +429,20 @@ public sealed class AdminRewardTracks(
         };
     }
 
-    /// <summary>Why the server cannot give a prize, as <c>PlayerRewardTrackGrain</c> gives them, or null.</summary>
+    /// <summary>The furni a furni prize gives, as <c>PlayerRewardTrackGrain</c> gives it, or null.</summary>
     private FurnitureDefinitionSnapshot? FurniOf(RewardTrackPrizeDefinition prize) =>
-        prize.ProductType switch
-        {
-            ProductDisplayType.FloorItem
-            or ProductDisplayType.WallItem when prize.FurnitureDefinitionId is { } id =>
-                definitions.TryGetDefinition(id),
-            ProductDisplayType.FloorItem
-            or ProductDisplayType.WallItem
-                when int.TryParse(
-                    prize.RewardTypeId,
-                    NumberStyles.None,
-                    CultureInfo.InvariantCulture,
-                    out var sprite
-                ) => definitions.TryGetDefinitionBySprite(
-                prize.ProductType == ProductDisplayType.WallItem
-                    ? ProductType.Wall
-                    : ProductType.Floor,
-                sprite
-            ),
-            _ => null,
-        };
+        FurniKind(prize) is not { } kind ? null
+        : prize.FurnitureDefinitionId is { } id ? definitions.TryGetDefinition(id)
+        : int.TryParse(
+            prize.RewardTypeId,
+            NumberStyles.None,
+            CultureInfo.InvariantCulture,
+            out var typeId
+        )
+            ? definitions.TryGetDefinition(kind, typeId)
+        : null;
 
+    /// <summary>Why the server cannot give a prize, as <c>PlayerRewardTrackGrain</c> gives them, or null.</summary>
     private string? GiveProblem(RewardTrackPrizeDefinition prize)
     {
         var number = int.TryParse(
@@ -383,19 +459,9 @@ public sealed class AdminRewardTracks(
             ProductDisplayType.ActivityPoints or ProductDisplayType.Habbicon => null,
             ProductDisplayType.Badge when prize.RewardTypeId.Length == 0 => "no badge code",
             ProductDisplayType.Badge => null,
-            ProductDisplayType.FloorItem
-            or ProductDisplayType.WallItem when prize.FurnitureDefinitionId is not null => null,
-            ProductDisplayType.FloorItem
-            or ProductDisplayType.WallItem
-                when !number
-                    || definitions.TryGetDefinitionBySprite(
-                        prize.ProductType == ProductDisplayType.WallItem
-                            ? ProductType.Wall
-                            : ProductType.Floor,
-                        id
-                    )
-                        is null => $"no furni of sprite {prize.RewardTypeId} here",
-            ProductDisplayType.FloorItem or ProductDisplayType.WallItem => null,
+            ProductDisplayType.FloorItem or ProductDisplayType.WallItem => FurniOf(prize) is null
+                ? "it names no furni this hotel has"
+                : null,
             ProductDisplayType.Pet when prize.ExtraParams.Length == 0 => "a pet with no figure",
             ProductDisplayType.Pet => null,
             ProductDisplayType.Bot

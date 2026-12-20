@@ -250,7 +250,7 @@ public sealed class SoundPacketTests
         );
 
         packet.PopInt().Should().Be(30); // id
-        packet.PopInt(); // sprite
+        packet.PopInt(); // type
         packet.PopInt(); // x
         packet.PopInt(); // y
         packet.PopInt(); // direction
@@ -266,13 +266,11 @@ public sealed class SoundPacketTests
         new()
         {
             ItemId = id,
-            SpriteId = 2607,
             OwnerId = 1,
             OwnerName = "owner",
             Definition = new FurnitureDefinitionSnapshot
             {
                 Id = 1000 + id,
-                SpriteId = 2607,
                 Name = "song_disk",
                 ProductType = ProductType.Floor,
                 FurniCategory = category,

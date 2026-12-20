@@ -328,7 +328,6 @@ public sealed class RoomFurnitureCustodyTests : IDisposable
             OwnerId = OWNER,
             OwnerName = "owner",
             DefinitionId = CHAIR,
-            SpriteId = CHAIR,
             X = x,
             Y = y,
             Z = 0,

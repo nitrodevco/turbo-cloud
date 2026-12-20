@@ -248,7 +248,6 @@ public sealed class BuildersClubUncountedLogicTests
         new()
         {
             Id = id,
-            SpriteId = id,
             Name = logic == STACK_TILE ? "tile_stackmagic" : "table_plasto_square",
             ProductType = ProductType.Floor,
             FurniCategory = FurnitureCategory.Default,

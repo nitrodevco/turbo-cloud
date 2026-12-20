@@ -450,7 +450,7 @@ public sealed class BonusRareService(
         return new BonusRareSnapshot
         {
             ProductCode = campaign.ProductCode,
-            ProductClassId = definition.SpriteId,
+            ProductClassId = definition.Id,
             TotalCoinsForBonus = campaign.CreditsRequired,
             CoinsStillRequiredToBuy =
                 campaign.CreditsRequired - Math.Clamp(progress, 0, campaign.CreditsRequired),

@@ -224,7 +224,6 @@ public class FurniCommandsTests
             Definition = new FurnitureDefinitionSnapshot
             {
                 Id = 1000,
-                SpriteId = 1000,
                 Name = "chair",
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.Default,
@@ -272,7 +271,6 @@ public class FurniCommandsTests
             Definition = new FurnitureDefinitionSnapshot
             {
                 Id = 2000,
-                SpriteId = 2000,
                 Name = "wall_lamp",
                 ProductType = ProductType.Wall,
                 FurniCategory = FurnitureCategory.Default,

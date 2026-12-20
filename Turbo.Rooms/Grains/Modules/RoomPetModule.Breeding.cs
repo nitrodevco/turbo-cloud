@@ -754,7 +754,7 @@ public sealed partial class RoomPetModule
         var requesterResult = new PetBreedingResultSnapshot
         {
             StuffId = requesterSeed.ItemId,
-            ClassId = definition.SpriteId,
+            ClassId = definition.Id,
             ProductCode = definition.Name,
             OwnerId = request.RequesterId,
             OwnerName = requesterPlant.OwnerName,
@@ -764,7 +764,7 @@ public sealed partial class RoomPetModule
         var otherResult = new PetBreedingResultSnapshot
         {
             StuffId = otherSeed.ItemId,
-            ClassId = definition.SpriteId,
+            ClassId = definition.Id,
             ProductCode = definition.Name,
             OwnerId = request.OtherOwnerId,
             OwnerName = otherPlant.OwnerName,

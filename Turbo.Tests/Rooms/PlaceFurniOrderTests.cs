@@ -125,7 +125,7 @@ public sealed class PlaceFurniOrderTests
             ObjectId = 20,
             OwnerId = OWNER,
             OwnerName = "test",
-            Definition = _room.AddFloorItem(1, 7, 7).Definition with { Id = 30, SpriteId = 30 },
+            Definition = _room.AddFloorItem(1, 7, 7).Definition with { Id = 30 },
         };
         item.SetExtraData(null);
         _room.Harness.Fakes.Handlers["CreateFromFurnitureItemSnapshot"] = _ => item;

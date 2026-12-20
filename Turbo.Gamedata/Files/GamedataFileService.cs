@@ -399,8 +399,7 @@ internal sealed class GamedataFileService(
         var definitions = await dbCtx
             .FurnitureDefinitions.AsNoTracking()
             .Where(x => x.ProductType == ProductType.Floor || x.ProductType == ProductType.Wall)
-            .OrderBy(x => x.SpriteId)
-            .ThenBy(x => x.Id)
+            .OrderBy(x => x.Id)
             .ToListAsync(ct)
             .ConfigureAwait(false);
 

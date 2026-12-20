@@ -412,7 +412,6 @@ public sealed class DimmerOnWallTests
             Definition = new FurnitureDefinitionSnapshot
             {
                 Id = 4027,
-                SpriteId = 4027,
                 Name = "roomdimmer",
                 ProductType = ProductType.Wall,
                 FurniCategory = FurnitureCategory.Default,

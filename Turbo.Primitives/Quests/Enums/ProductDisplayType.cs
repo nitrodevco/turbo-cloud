@@ -9,10 +9,10 @@ public enum ProductDisplayType : short
 {
     Unknown = -1,
 
-    /// <summary>A wall furni; the item type id is its definition sprite id.</summary>
+    /// <summary>A wall furni; the item type id is its definition's id.</summary>
     WallItem = 0,
 
-    /// <summary>A floor furni; the item type id is its definition sprite id.</summary>
+    /// <summary>A floor furni; the item type id is its definition's id.</summary>
     FloorItem = 1,
 
     /// <summary>An avatar effect; the item type id is the effect id.</summary>

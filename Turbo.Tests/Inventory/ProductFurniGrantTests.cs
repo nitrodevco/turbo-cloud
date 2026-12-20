@@ -312,7 +312,6 @@ public sealed class ProductFurniGrantTests : IDisposable
         var definition = new FurnitureDefinitionEntity
         {
             Id = id,
-            SpriteId = id,
             Name = name,
             ProductType = type,
             FurniCategory = category,
@@ -346,7 +345,7 @@ public sealed class ProductFurniGrantTests : IDisposable
             OfferId = OFFER_ID,
             ProductType = definitionId is <= 4 or POST_IT ? ProductType.Wall : ProductType.Floor,
             FurniDefinitionId = definitionId,
-            SpriteId = definitionId,
+            ClassId = definitionId,
             ExtraParam = productParam,
             Quantity = productQuantity,
             UniqueSize = 0,

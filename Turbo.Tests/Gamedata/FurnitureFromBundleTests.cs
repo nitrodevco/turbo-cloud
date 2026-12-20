@@ -30,8 +30,8 @@ namespace Turbo.Tests.Gamedata;
 /// <summary>
 /// A definition made from an uploaded furniture bundle: the bundle's own data prefills it (its
 /// size, height, states, and the server logic its client logic names), staff change what they
-/// like and make it - with a <c>classname*N</c> for each colour, under sprite ids no other
-/// definition has - as one change set that rolls back as a whole.
+/// like and make it - with a <c>classname*N</c> for each colour - as one change set that rolls
+/// back as a whole.
 /// </summary>
 public sealed class FurnitureFromBundleTests : IDisposable
 {
@@ -120,8 +120,8 @@ public sealed class FurnitureFromBundleTests : IDisposable
             NullLogger<GamedataHistoryService>.Instance
         );
 
-        // A definition of the hotel's own already holds sprite id 500.
-        var chair = FurnitureRecords.Blank(ProductType.Floor, 500, "chair", "default_floor");
+        // The hotel has a definition of its own already.
+        var chair = FurnitureRecords.Blank(ProductType.Floor, "chair", "default_floor");
 
         chair.Id = 1;
         _db.Insert(chair);
@@ -170,7 +170,7 @@ public sealed class FurnitureFromBundleTests : IDisposable
     }
 
     [Fact]
-    public async Task A_definition_and_its_colours_are_made_under_free_sprite_ids_and_roll_back_whole()
+    public async Task A_definition_and_its_colours_are_made_and_roll_back_whole()
     {
         await KeepBundleAsync();
 
@@ -196,12 +196,10 @@ public sealed class FurnitureFromBundleTests : IDisposable
             var made = await ctx
                 .FurnitureDefinitions.AsNoTracking()
                 .Where(x => ids.Contains(x.Id))
-                .OrderBy(x => x.SpriteId)
+                .OrderBy(x => x.Id)
                 .ToListAsync(Ct);
 
-            made.Select(x => (x.Name, x.SpriteId))
-                .Should()
-                .Equal(("old_chest", 501), ("old_chest*1", 502), ("old_chest*2", 503));
+            made.Select(x => x.Name).Should().Equal("old_chest", "old_chest*1", "old_chest*2");
             made.Should()
                 .AllSatisfy(x =>
                 {
@@ -269,7 +267,8 @@ public sealed class FurnitureFromBundleTests : IDisposable
                 STAFF,
                 Ct
             );
-        var takenSprite = () =>
+        // The number the client knows a furni by is the definition's id, which nobody chooses.
+        var chosenId = () =>
             _furniture.CreateDefinitionsAsync(
                 ProductType.Floor,
                 new JsonObject { ["classname"] = "stool", ["id"] = 500 },
@@ -288,7 +287,7 @@ public sealed class FurnitureFromBundleTests : IDisposable
 
         await noName.Should().ThrowAsync<ArgumentException>().WithMessage("*classname*");
         await wallSize.Should().ThrowAsync<ArgumentException>().WithMessage("xdim*");
-        await takenSprite.Should().ThrowAsync<ArgumentException>().WithMessage("*500*");
+        await chosenId.Should().ThrowAsync<ArgumentException>().WithMessage("id is not a field*");
         await variantName.Should().ThrowAsync<ArgumentException>().WithMessage("*stool*2*N*");
 
         await using var ctx = await _db.CreateDbContextAsync(Ct);

@@ -90,7 +90,8 @@ Habbo's lobby (2026-10-12) was "Fresh Brew Coffee" by official_rooms, for 80, wi
 (`notifications.new_feature.active` `rewardtrack_intro`), shown while the `introduction` reward
 track is not complete. With no tracks of its own, Turbo offers Habbo's Introduction track as Habbo
 sent it to the new account (30 tasks, its points and premium) with the 16 of its 49 prizes Turbo can
-give: duckets, diamonds, badges and furni, found by sprite. Its 30 Habbicons, 2 pets and a bot are
+give: duckets, diamonds, badges and furni (on a new hotel staff first pick each furni prize's
+furni: [Reward tracks](reward-tracks.md)). Its 30 Habbicons, 2 pets and a bot are
 left out until Turbo can give those. Turbo counts 17 of the 30 task types so far.
 
 ### New user gifts

@@ -107,11 +107,11 @@ unavailable. All three require `admin.gamedata.view`. Saving configuration uses
 requires `gamedata.manage`.
 
 A definition opened from the list edits every column it has: the furnidata fields, and the
-server's own (`logic`, `usagepolicy`, `cangroup`, `cansell`, `extradata`, and its identity,
-`classname` and `id`, its sprite id). The server's own are `FurnitureField.ServerOnly`: no Habbo
+server's own (`logic`, `usagepolicy`, `cangroup`, `cansell`, `extradata`, and its identity, its
+`classname`). The server's own are `FurnitureField.ServerOnly`: no Habbo
 item says anything of them, so an import never compares or writes them, while edits to them are
-change sets that roll back like any other. A classname another definition of the kind has, and a
-sprite id another has with the same special type, are refused; extra data must be a JSON object.
+change sets that roll back like any other. A classname another definition of the kind has is
+refused; extra data must be a JSON object.
 The logic offered is every one the server has registered (`GET /api/admin/gamedata/furniture/logics`),
 plugins' included; a name none registered is kept, and the furniture behaves as plain furniture.
 One registered for the other kind of furniture (a floor furni's on a wall item) is refused, here and
@@ -136,6 +136,15 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   check that finds a file changed keeps a new version, and the variables change often in keys the
   hotel owns or changed itself (never offered, so never taken in), so without that their row would
   always say new. A check goes on without the hashes when the list can't be read.
+- **A furni's number is its definition's id.** The furnidata lists each item under the id of its
+  `furniture_definitions` row, every packet that names a furni's type carries that id, and a type
+  the client sends is looked up as one (`IFurnitureDefinitionProvider.TryGetDefinition`, with the
+  kind when the client said floor or wall). No two furni can share a number, whoever added them,
+  and nothing is numbered by hand. Habbo's own number for an item is kept in
+  `habbo_furniture.sprite_id` alone, as Habbo's record: it is read only to tell which furni a
+  capture of Habbo's hotel means (a catalogue or a reward track, which name furni by that
+  number), never sent to the client. The numbers differ from hotel to hotel, so nothing may name
+  a furni by one: code, a plugin and the client name it by classname.
 - **The definitions are the source.** `furniture_definitions` holds every furnidata field. Some
   are the columns the server already used (`xdim` is `width`, `canstandon` is `can_walk`,
   `height` is `stack_height`, `specialtype` is `category`). The rest are columns only the client's
@@ -147,8 +156,17 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   - A field still at Habbo's old value takes the new one.
   - A field the hotel changed keeps the hotel's value. When Habbo changed it too, the review
     reports it as kept.
-  - An item the hotel has no definition of is added under Habbo's sprite id. If one of the
-    hotel's own definitions holds that id, it gets the next free one.
+  - A definition Habbo's items never matched before, whose fields differ from the item's, is a
+    **clash**: a hotel made a furni of that classname, and a later release of Habbo's has one
+    too. Nothing says they are the same furni, so nothing is written for it, and the review lists
+    it first. Staff tick the ones that are Habbo's item; those are then merged as on a first
+    import (Habbo's name, description and the other client-only fields, the hotel's own values
+    for the rest) and follow Habbo's releases from then on. One left unticked stays the hotel's
+    and is listed again by the next import. A hotel that has taken in no release yet has no
+    clashes: its definitions are matched to Habbo's items by classname, as an imported hotel's
+    must be. `POST /api/admin/gamedata/habbo/import/{releaseId}` takes the ticked definitions as
+    `takeAsHabbo`.
+  - An item the hotel has no definition of is added, and gets the next id of the table.
     A new floor definition assigned `vending_machine` also receives the known hand-item list,
     dispensing animation setting and usage policy from the vending defaults
     (`FurnitureVendingDefaults`). Colour variants use their base classname. Unknown machines keep
@@ -201,9 +219,8 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   not in a bundle and is left for staff. The draft lists its colours and the definitions already
   drawn from it. `POST /api/admin/gamedata/furniture` (`type` `floor` or `wall`, the `fields` by
   furnidata and server key, `colors`) makes the definition and one `classname*N` for each colour
-  chosen, each under the sprite id above every one the hotel's definitions and Habbo's items of
-  its kind use (or the `id` given), as one change set that rolls back as a whole. Its fields are
-  checked as an edit's; a classname or sprite id another definition of its kind has is refused.
+  chosen, as one change set that rolls back as a whole. Its fields are checked as an edit's; a
+  classname another definition of its kind has is refused.
 - **History.** Every import, edit and rollback is a change set in `gamedata_change_sets` and
   `gamedata_changes`. Each change records the fields before and after.
   - Rolling a set back restores each field unless it has changed again since.
@@ -224,7 +241,7 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   A catalog edited but not yet published stamps as it was.
 - **The file** is written as Habbo writes it: `roomitemtypes` and `wallitemtypes`, each item's
   fields in Habbo's order for its kind, and no `partcolors` on an item without colours.
-  Definitions are ordered by sprite id. It is built again when the definitions change or a
+  Definitions are ordered by id. It is built again when the definitions change or a
   published catalog replaces a catalog snapshot.
 
 ## Product data

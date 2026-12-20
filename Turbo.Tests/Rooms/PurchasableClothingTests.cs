@@ -191,7 +191,6 @@ public class PurchasableClothingTests
             new FurnitureDefinitionEntity
             {
                 Id = 19285,
-                SpriteId = 19285,
                 Name = NAME,
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.FigurePurchasableSet,

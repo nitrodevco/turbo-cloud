@@ -161,7 +161,6 @@ public sealed class WiredRotationLabTests
             Definition = new FurnitureDefinitionSnapshot
             {
                 Id = 1000 + id,
-                SpriteId = 1000 + id,
                 Name = "furni" + id,
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.Default,

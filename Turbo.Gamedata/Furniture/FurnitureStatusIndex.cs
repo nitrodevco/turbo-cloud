@@ -169,7 +169,6 @@ internal sealed class FurnitureStatusIndex(
                         ProductType = definition.ProductType,
                         ClassName = definition.Name,
                         Name = definition.PublicName,
-                        SpriteId = definition.SpriteId,
                         FurniLine = definition.FurniLine,
                         Category = definition.ClientCategory,
                         AssetName = asset,

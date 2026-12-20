@@ -9,7 +9,7 @@ internal class FloorItemSerializer
     {
         packet
             .WriteInteger(item.ObjectId)
-            .WriteInteger(item.SpriteId)
+            .WriteInteger(item.DefinitionId)
             .WriteInteger(item.X)
             .WriteInteger(item.Y)
             .WriteInteger((int)item.Rotation)
@@ -24,7 +24,7 @@ internal class FloorItemSerializer
             .WriteInteger((int)item.UsagePolicy)
             .WriteInteger(item.OwnerId);
 
-        if (item.SpriteId < 0)
+        if (item.DefinitionId < 0)
             packet.WriteString(string.Empty); // static class
     }
 }

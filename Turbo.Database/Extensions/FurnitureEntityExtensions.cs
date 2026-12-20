@@ -22,7 +22,6 @@ public static class FurnitureEntityExtensions
         new()
         {
             ItemId = entity.Id,
-            SpriteId = definition.SpriteId,
             OwnerId = PlayerId.Parse(entity.PlayerEntityId),
             OwnerName = ownerName,
             Definition = definition,

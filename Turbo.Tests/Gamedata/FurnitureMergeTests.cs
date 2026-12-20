@@ -135,7 +135,6 @@ public sealed class FurnitureMergeTests
     private static FurnitureDefinitionEntity Chair(int width, double height = 0) =>
         new()
         {
-            SpriteId = 30,
             Name = "chair_norja",
             ProductType = ProductType.Floor,
             FurniCategory = FurnitureCategory.Default,

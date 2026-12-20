@@ -292,7 +292,6 @@ public sealed class PurchasePolicyTests : IDisposable
         return new FurnitureItemSnapshot
         {
             ItemId = id,
-            SpriteId = definition.SpriteId,
             OwnerId = PLAYER,
             OwnerName = "buyer",
             Definition = definition,

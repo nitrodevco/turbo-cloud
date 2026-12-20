@@ -14,4 +14,11 @@ public enum FurnitureImportAction
     /// values, and nothing is written to it.
     /// </summary>
     Keep = 2,
+
+    /// <summary>
+    /// The hotel has a furni of its own under the classname, one Habbo's records never knew:
+    /// nothing is written, and Habbo's item stays out, until staff rename theirs or say it is
+    /// Habbo's furni.
+    /// </summary>
+    Clash = 3,
 }

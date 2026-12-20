@@ -39,7 +39,7 @@ public class PurchaseFromCatalogAsGiftMessageHandler(IGrainFactory grainFactory)
                         ExtraParam = message.ExtraParam ?? string.Empty,
                         ReceiverName = message.ReceiverName ?? string.Empty,
                         Message = message.Message ?? string.Empty,
-                        SpriteId = message.BoxStuffTypeId,
+                        BoxStuffTypeId = message.BoxStuffTypeId,
                         BoxType = message.BoxTypeId,
                         RibbonType = message.RibbonTypeId,
                         ShowPurchaserName = message.ShowPurchaserName,

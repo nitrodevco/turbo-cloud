@@ -190,7 +190,7 @@ public sealed class RecyclerTests
 
         (finished.PopInt(), finished.PopInt(), finished.Remaining).Should().Be((1, 900, 0));
 
-        // PrizeLevelMessageData: id, odds, prizes; PrizeMessageData: code, count 1, type, sprite.
+        // PrizeLevelMessageData: id, odds, prizes; PrizeMessageData: code, count 1, type, the furni's id.
         var prizes = PacketHarness.Encode(
             new RecyclerPrizesMessageComposer
             {
@@ -206,7 +206,6 @@ public sealed class RecyclerTests
                             {
                                 ProductCode = "eco_table1",
                                 ProductType = ProductType.Wall,
-                                SpriteId = 77,
                                 DefinitionId = RARE,
                             },
                         ],
@@ -220,7 +219,7 @@ public sealed class RecyclerTests
             .Be((1, 2, 40, 1));
         (prizes.PopString(), prizes.PopInt(), prizes.PopString(), prizes.PopInt())
             .Should()
-            .Be(("eco_table1", 1, "i", 77));
+            .Be(("eco_table1", 1, "i", RARE));
         prizes.Remaining.Should().Be(0);
     }
 
@@ -513,7 +512,6 @@ public sealed class RecyclerTests
         new()
         {
             ItemId = id,
-            SpriteId = 1,
             OwnerId = PLAYER,
             OwnerName = "",
             Definition = Definition(definitionId, $"furni_{definitionId}", _held[id].Recyclable),
@@ -532,7 +530,6 @@ public sealed class RecyclerTests
         new()
         {
             Id = id,
-            SpriteId = id,
             Name = name,
             ProductType = ProductType.Floor,
             FurniCategory = FurnitureCategory.Default,

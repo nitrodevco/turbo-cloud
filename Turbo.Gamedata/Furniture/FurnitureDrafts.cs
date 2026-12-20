@@ -83,7 +83,7 @@ internal static class FurnitureDrafts
         IReadOnlySet<string> logics
     ) =>
         LogicOf(
-            FurnitureRecords.Blank(type, 0, className, DefaultFurnitureLogic.For(type)),
+            FurnitureRecords.Blank(type, className, DefaultFurnitureLogic.For(type)),
             info.Logic,
             logics
         );

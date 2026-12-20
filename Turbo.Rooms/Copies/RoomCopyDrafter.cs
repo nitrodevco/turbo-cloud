@@ -173,7 +173,7 @@ internal sealed class RoomCopyDrafter(
         if (IsTemporary(item.Temporary, notes))
             return null;
 
-        if (Definition(item.Name, ProductType.Floor, item.Sprite, missing) is not { } definition)
+        if (Definition(item.Name, ProductType.Floor, missing) is not { } definition)
             return null;
 
         if (!floorPlan.Holds(item.X, item.Y))
@@ -214,7 +214,7 @@ internal sealed class RoomCopyDrafter(
         if (IsTemporary(item.Temporary, notes))
             return null;
 
-        if (Definition(item.Name, ProductType.Wall, item.Sprite, missing) is not { } definition)
+        if (Definition(item.Name, ProductType.Wall, missing) is not { } definition)
             return null;
 
         if (!WallPosition.TryParse(item.Position, out var at))
@@ -250,16 +250,17 @@ internal sealed class RoomCopyDrafter(
     private FurnitureDefinitionSnapshot? Definition(
         string? name,
         ProductType type,
-        int sprite,
         Dictionary<string, int> missing
     )
     {
-        var definition = definitions.DefinitionOf(name, type, sprite);
+        var definition = definitions.DefinitionOf(name, type);
 
         if (definition is null)
         {
             var kind = type == ProductType.Wall ? "wall" : "floor";
-            var unknown = string.IsNullOrWhiteSpace(name) ? $"{kind} sprite {sprite}" : name;
+            var unknown = string.IsNullOrWhiteSpace(name)
+                ? $"a {kind} furni the copy has no class name for"
+                : name;
 
             missing[unknown] = missing.GetValueOrDefault(unknown) + 1;
         }

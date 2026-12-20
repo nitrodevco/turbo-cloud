@@ -15,7 +15,7 @@ public sealed record MarketplaceOfferSnapshot
     [Id(0)]
     public required int OfferId { get; init; }
 
-    /// <summary>The furni type the client draws: the definition's sprite id.</summary>
+    /// <summary>The furni type the client draws: the definition's id.</summary>
     [Id(1)]
     public required int FurniTypeId { get; init; }
 

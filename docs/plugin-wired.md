@@ -260,4 +260,4 @@ npm run make logic skill_stove              # server/Logic/SkillStoveLogic.cs (F
 
 Someone can place the box once a furniture definition has its key as its logic: staff pick it on
 the admin panel's furniture page, whose logic list holds every key the server has registered,
-plugins' included (`docs/gamedata.md`). Its furnidata gives it its sprite, name and description.
+plugins' included (`docs/gamedata.md`). Its furnidata gives it its name and description.

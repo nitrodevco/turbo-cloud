@@ -13,7 +13,7 @@ internal class CatalogProductSerializer
         if (product.ProductType is not ProductType.Badge)
         {
             packet
-                .WriteInteger(product.SpriteId)
+                .WriteInteger(product.ClassId)
                 .WriteString(product.ExtraParam ?? string.Empty)
                 .WriteInteger(product.Quantity)
                 .WriteBoolean(product.UniqueSize > 0);

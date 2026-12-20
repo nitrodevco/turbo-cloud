@@ -110,6 +110,7 @@ public sealed class FurnitureListTests : IDisposable
     {
         await _furniture.ImportAsync(
             Release(1, Floor(30, "chair_norja", "Chair"), Floor(31, "lamp", "Lamp"), Poster()),
+            [],
             STAFF,
             Ct
         );
@@ -192,6 +193,7 @@ public sealed class FurnitureListTests : IDisposable
     {
         await _furniture.ImportAsync(
             Release(1, Floor(30, "chair_norja", "Chair"), Floor(31, "lamp", "Lamp"), Poster()),
+            [],
             STAFF,
             Ct
         );
@@ -213,7 +215,9 @@ public sealed class FurnitureListTests : IDisposable
             .Should()
             .Equal("my_sofa");
         (await _furniture.ListAsync("bright", null, null, 0, Ct)).Items.Should().BeEmpty();
-        (await _furniture.ListAsync("31", null, null, 0, Ct))
+        var lampId = all.Items.Single(x => x.ClassName == "lamp").Id;
+
+        (await _furniture.ListAsync($"{lampId}", null, null, 0, Ct))
             .Items.Should()
             .ContainSingle()
             .Which.ClassName.Should()
@@ -606,7 +610,6 @@ public sealed class FurnitureListTests : IDisposable
         var definition = OwnSofa();
 
         definition.Id = id;
-        definition.SpriteId = id;
         definition.Name = className;
         definition.Logic = logic;
 
@@ -692,7 +695,6 @@ public sealed class FurnitureListTests : IDisposable
         new()
         {
             Id = SOFA,
-            SpriteId = SOFA,
             Name = "my_sofa",
             ProductType = ProductType.Floor,
             FurniCategory = FurnitureCategory.Default,

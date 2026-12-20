@@ -38,13 +38,13 @@ public class WiredContractTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private const int CHAIR_SPRITE = 30;
-    private const int LAMP_SPRITE = 31;
+    private const int CHAIR_TYPE = 30;
+    private const int LAMP_TYPE = 31;
     private const int CONTRACT = 7;
     private const int PLAYER = 5;
 
-    private static readonly ChestItemTypeSnapshot Chair = Type(CHAIR_SPRITE);
-    private static readonly ChestItemTypeSnapshot Lamp = Type(LAMP_SPRITE);
+    private static readonly ChestItemTypeSnapshot Chair = Type(CHAIR_TYPE);
+    private static readonly ChestItemTypeSnapshot Lamp = Type(LAMP_TYPE);
 
     [Fact]
     public void An_offer_meets_the_option_it_covers_most_often()
@@ -57,9 +57,9 @@ public class WiredContractTests
         );
         List<FurnitureItemSnapshot> offer =
         [
-            Item(1, CHAIR_SPRITE),
-            Item(2, LAMP_SPRITE),
-            Item(3, LAMP_SPRITE),
+            Item(1, CHAIR_TYPE),
+            Item(2, LAMP_TYPE),
+            Item(3, LAMP_TYPE),
             Item(4, 0, "CF_10_goldbar"),
             Item(5, 0, "CF_10_goldbar"),
         ];
@@ -77,8 +77,8 @@ public class WiredContractTests
     {
         var request = Request([Rule(Furni(Chair, 1))], TradeRequirementRulesType.Single, 1);
 
-        WiredContractOffers.CanOffer(request, Item(1, CHAIR_SPRITE)).Should().BeTrue();
-        WiredContractOffers.CanOffer(request, Item(2, LAMP_SPRITE)).Should().BeFalse();
+        WiredContractOffers.CanOffer(request, Item(1, CHAIR_TYPE)).Should().BeTrue();
+        WiredContractOffers.CanOffer(request, Item(2, LAMP_TYPE)).Should().BeFalse();
         WiredContractOffers.CanOffer(request, Item(3, 0, "CF_10_goldbar")).Should().BeFalse();
     }
 
@@ -144,7 +144,7 @@ public class WiredContractTests
         var offered = new Queue<int>([1, 2]);
         fakes.Handlers["GetItemSnapshotsAsync"] = _ =>
             Task.FromResult<ImmutableArray<FurnitureItemSnapshot>>([
-                Item(offered.Dequeue(), CHAIR_SPRITE),
+                Item(offered.Dequeue(), CHAIR_TYPE),
             ]);
         fakes.Handlers["CompleteWiredContractTradeAsync"] = _ =>
             Task.FromResult<WiredTransactionFailureType?>(null);
@@ -186,7 +186,7 @@ public class WiredContractTests
         var fakes = new Fakes();
         var trade = TradeGrain(fakes);
         fakes.Handlers["GetItemSnapshotsAsync"] = _ =>
-            Task.FromResult<ImmutableArray<FurnitureItemSnapshot>>([Item(1, CHAIR_SPRITE)]);
+            Task.FromResult<ImmutableArray<FurnitureItemSnapshot>>([Item(1, CHAIR_TYPE)]);
         fakes.Handlers["CompleteWiredContractTradeAsync"] = _ =>
             Task.FromResult<WiredTransactionFailureType?>(null);
 
@@ -223,7 +223,7 @@ public class WiredContractTests
         var offered = new Queue<int>([1, 2]);
         fakes.Handlers["GetItemSnapshotsAsync"] = _ =>
             Task.FromResult<ImmutableArray<FurnitureItemSnapshot>>([
-                Item(offered.Dequeue(), CHAIR_SPRITE),
+                Item(offered.Dequeue(), CHAIR_TYPE),
             ]);
         fakes.Handlers["CompleteWiredContractTradeAsync"] = _ =>
             Task.FromResult<WiredTransactionFailureType?>(null);
@@ -292,7 +292,7 @@ public class WiredContractTests
         var fakes = new Fakes();
         var trade = TradeGrain(fakes);
         fakes.Handlers["GetItemSnapshotsAsync"] = _ =>
-            Task.FromResult<ImmutableArray<FurnitureItemSnapshot>>([Item(1, CHAIR_SPRITE)]);
+            Task.FromResult<ImmutableArray<FurnitureItemSnapshot>>([Item(1, CHAIR_TYPE)]);
 
         await trade.StartChestDepositAsync(1, 100, WiredChestKind.Furni, 1000, Ct);
         await trade.AddItemsAsync([1], Ct);
@@ -512,7 +512,7 @@ public class WiredContractTests
         var failure = await room.Room.WiredTransactionSystem.CompleteTradeAsync(
             ActionContext.CreateForPlayer(PLAYER, 1),
             Request([Rule(Furni(Chair, 1))], TradeRequirementRulesType.Single, 1),
-            [Item(99, CHAIR_SPRITE)],
+            [Item(99, CHAIR_TYPE)],
             times: 1,
             Ct
         );
@@ -563,7 +563,7 @@ public class WiredContractTests
             {
                 ChestIds = [FURNI_CHEST, COIN_CHEST],
             },
-            [Item(99, CHAIR_SPRITE), Item(98, 0, "CF_10_goldbar")],
+            [Item(99, CHAIR_TYPE), Item(98, 0, "CF_10_goldbar")],
             times: 1,
             Ct
         );
@@ -600,7 +600,7 @@ public class WiredContractTests
             {
                 ChestIds = [FURNI_CHEST],
             },
-            [Item(99, CHAIR_SPRITE)],
+            [Item(99, CHAIR_TYPE)],
             times: 1,
             Ct
         );
@@ -776,26 +776,24 @@ public class WiredContractTests
             ItemType = null,
         };
 
-    private static ChestItemTypeSnapshot Type(int sprite) =>
+    private static ChestItemTypeSnapshot Type(int typeId) =>
         new()
         {
             IsWallItem = false,
-            TypeId = sprite,
+            TypeId = typeId,
             LegacyPosterId = "",
         };
 
-    private static FurnitureItemSnapshot Item(int id, int sprite, string? name = null) =>
+    private static FurnitureItemSnapshot Item(int id, int typeId, string? name = null) =>
         new()
         {
             ItemId = id,
-            SpriteId = sprite,
             OwnerId = PLAYER,
             OwnerName = "player",
             Definition = new FurnitureDefinitionSnapshot
             {
-                Id = sprite,
-                SpriteId = sprite,
-                Name = name ?? $"furni{sprite}",
+                Id = typeId,
+                Name = name ?? $"furni{typeId}",
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.Default,
                 LogicName = "default_floor",

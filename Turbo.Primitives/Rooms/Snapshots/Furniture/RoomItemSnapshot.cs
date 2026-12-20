@@ -18,11 +18,11 @@ public abstract record RoomItemSnapshot
     [Id(2)]
     public required string OwnerName { get; init; }
 
+    /// <summary>The furni's definition, which is the type the client is sent for it.</summary>
     [Id(3)]
     public required int DefinitionId { get; init; }
 
-    [Id(4)]
-    public required int SpriteId { get; init; }
+    // 4 was the sprite id, which the definition's id replaced.
 
     [Id(5)]
     public required int X { get; init; }

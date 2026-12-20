@@ -84,12 +84,12 @@ public static class CatalogEntityExtensions
             OfferId = entity.CatalogOfferEntityId,
             ProductType = entity.ProductType,
             FurniDefinitionId = entity.FurnitureDefinitionEntityId ?? -1,
-            // An effect has no definition; the client reads its effect id where a sprite id goes.
-            SpriteId =
+            // An effect has no definition; the client reads its effect id where a furni's goes.
+            ClassId =
                 entity.ProductType == ProductType.Effect
                 && EffectProducts.TryGetEffectId(entity.ExtraParam, out var effectId)
                     ? effectId
-                    : definition?.SpriteId ?? -1,
+                    : definition?.Id ?? -1,
             ExtraParam = entity.ExtraParam,
             Quantity = entity.Quantity,
             UniqueSize = series?.TotalQuantity ?? 0,

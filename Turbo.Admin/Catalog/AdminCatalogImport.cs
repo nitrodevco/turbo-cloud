@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Database.Context;
+using Turbo.Database.Extensions;
 using Turbo.Primitives.Catalog;
 using Turbo.Primitives.Catalog.Editing;
 using Turbo.Primitives.Catalog.Enums;
@@ -33,8 +34,9 @@ namespace Turbo.Admin.Catalog;
 /// on now, as the catalogue cuts it.</item>
 /// <item>An offer is the same one on its page when it gives the same items (a poster by its
 /// number); offers come from the pages, never from the furnidata, which names many offers no page
-/// sells. An item is the furniture here of its class name, or of its sprite when the capture
-/// names no class (Habbo's sprites are its furnidata ids, as this hotel's are). An offer the
+/// sells. An item is the furniture here of its class name; when the capture names no class,
+/// the class Habbo's records give Habbo's number for it (this hotel's furni have numbers of
+/// their own). An offer the
 /// capture has on a page that has none like it here is moved there from a page of this import
 /// that no longer has it (or one it removes), so it keeps its id, else made.</item>
 /// <item>An offer the capture does not list on its page, shown or hidden, is deleted once none of
@@ -610,16 +612,16 @@ public sealed class AdminCatalogImport(
                 x.Id,
                 x.Name,
                 x.ProductType,
-                x.SpriteId,
             })
             .ToListAsync(ct)
             .ConfigureAwait(false);
         var byClass = definitions
             .GroupBy(x => (x.Name, x.ProductType))
             .ToDictionary(g => g.Key, g => g.Min(x => x.Id));
-        var bySprite = definitions
-            .GroupBy(x => (x.ProductType, x.SpriteId))
-            .ToDictionary(g => g.Key, g => g.Min(x => x.Id));
+
+        // A product the capture has no classname for is named by Habbo's number, which only
+        // Habbo's records know the classname of.
+        var habboNames = await db.HabboClassNamesByNumberAsync(ct).ConfigureAwait(false);
         var currencies = (
             await db
                 .CurrencyTypes.AsNoTracking()
@@ -1359,7 +1361,8 @@ public sealed class AdminCatalogImport(
 
             if (type is ProductType.Floor or ProductType.Wall)
             {
-                var className = product.ClassName is { Length: > 0 } named ? named : null;
+                var captured = product.ClassName is { Length: > 0 } named ? named : null;
+                var className = captured ?? habboNames.GetValueOrDefault((type, product.SpriteId));
 
                 if (
                     builders
@@ -1370,21 +1373,16 @@ public sealed class AdminCatalogImport(
                 )
                     return Skip("credit furni are never lent");
 
-                if (className is null && product.SpriteId <= 0)
+                if (captured is null && product.SpriteId <= 0)
                     return Skip("the capture names no class for it");
 
-                var found = className is not null
-                    ? byClass.TryGetValue((className, type), out var byName)
-                        ? byName
-                        : (int?)null
-                    : bySprite.TryGetValue((type, product.SpriteId), out var sprite)
-                        ? sprite
-                        : null;
-
-                if (found is not { } definitionId)
+                if (
+                    className is null
+                    || !byClass.TryGetValue((className, type), out var definitionId)
+                )
                 {
                     var item = className
-                        ?? $"{(type == ProductType.Floor ? "floor" : "wall")} sprite {product.SpriteId}";
+                        ?? $"Habbo's {(type == ProductType.Floor ? "floor" : "wall")} furni {product.SpriteId}";
                     missing.Add(item);
 
                     return Skip($"no furniture here is {item}");
@@ -1398,8 +1396,8 @@ public sealed class AdminCatalogImport(
 
             switch (type)
             {
-                // The client knows an effect by the sprite it sends; the editor keeps the id as
-                // the extra parameter.
+                // The client knows an effect by the number sent where a furni's goes; the editor
+                // keeps the id as the extra parameter.
                 case ProductType.Effect:
                     return new CatalogProductDraft(
                         type,

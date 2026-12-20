@@ -229,7 +229,6 @@ static class Program
             Definition = new FurnitureDefinitionSnapshot
             {
                 Id = definitionId,
-                SpriteId = id,
                 Name = "bw_water_1",
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.Floor,

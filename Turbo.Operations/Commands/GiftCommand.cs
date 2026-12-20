@@ -201,10 +201,10 @@ public sealed class GiftCommand(
         return presents.Count == 0 ? null : presents[Random.Shared.Next(presents.Count)];
     }
 
-    private List<FurnitureDefinitionSnapshot> Presents(ImmutableArray<int> spriteIds) =>
+    private List<FurnitureDefinitionSnapshot> Presents(ImmutableArray<int> stuffTypes) =>
         [
-            .. spriteIds
-                .Select(x => definitionProvider.TryGetDefinitionBySprite(ProductType.Floor, x))
+            .. stuffTypes
+                .Select(x => definitionProvider.TryGetDefinition(ProductType.Floor, x))
                 .OfType<FurnitureDefinitionSnapshot>()
                 .Where(x => PresentData.IsPresent(x.LogicName)),
         ];

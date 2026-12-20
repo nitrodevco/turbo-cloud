@@ -83,7 +83,7 @@ public class FurnitureEcotronBoxLogic(IStuffDataFactory stuffDataFactory, IRoomF
             new PresentOpenedMessageComposer
             {
                 ItemType = prize.Definition.ProductType.ToLegacyString(),
-                ClassId = prize.Definition.SpriteId,
+                ClassId = prize.Definition.Id,
                 ProductCode = prize.Definition.Name,
                 PlacedItemId = prize.ItemId,
                 PlacedItemType = prize.Definition.ProductType,

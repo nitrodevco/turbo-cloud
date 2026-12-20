@@ -220,7 +220,6 @@ public sealed class OneWayDoorTests
             Definition = new FurnitureDefinitionSnapshot
             {
                 Id = 1000 + GATE,
-                SpriteId = 1000 + GATE,
                 Name = "one_way_door*1",
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.Default,

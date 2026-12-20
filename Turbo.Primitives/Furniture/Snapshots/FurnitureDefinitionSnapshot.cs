@@ -8,11 +8,14 @@ namespace Turbo.Primitives.Furniture.Snapshots;
 [GenerateSerializer, Immutable]
 public sealed record FurnitureDefinitionSnapshot
 {
+    /// <summary>
+    /// The definition's id, which is also what the client knows the furni by: its furnidata
+    /// <c>id</c> and the type every packet names it with.
+    /// </summary>
     [Id(0)]
     public required int Id { get; init; }
 
-    [Id(1)]
-    public required int SpriteId { get; init; }
+    // 1 was the sprite id, which the definition's id replaced.
 
     [Id(2)]
     public required string Name { get; init; }

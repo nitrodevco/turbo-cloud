@@ -151,7 +151,7 @@ public sealed class RoomCopyExportTests : IDisposable
     /// <summary>A room with one of everything a copy brings whole.</summary>
     private RoomCopy Whole()
     {
-        var lamp = _copies.Define(LAMP);
+        _copies.Define(LAMP);
         _copies.Define("mannequin");
         _copies.Define("area");
         _copies.Define("badge_display");
@@ -322,7 +322,6 @@ public sealed class RoomCopyExportTests : IDisposable
                                     Amount = 2,
                                     Name = LAMP,
                                     Wall = false,
-                                    Sprite = lamp,
                                     Poster = "",
                                 },
                             ],
@@ -546,7 +545,6 @@ public sealed class RoomCopyExportTests : IDisposable
                     x with
                     {
                         Id = ids[x.Id],
-                        Sprite = 0,
                         Extra = x.Extra == 0 ? 0 : ids[x.Extra],
                         Wired = x.Wired is not { } wired
                             ? null
@@ -568,7 +566,7 @@ public sealed class RoomCopyExportTests : IDisposable
                     }
                 ),
             ],
-            WallItems = [.. export.WallItems.Select(x => x with { Id = -ids[-x.Id], Sprite = 0 })],
+            WallItems = [.. export.WallItems.Select(x => x with { Id = -ids[-x.Id] })],
             Variables =
             [
                 .. export.Variables.Select(x =>

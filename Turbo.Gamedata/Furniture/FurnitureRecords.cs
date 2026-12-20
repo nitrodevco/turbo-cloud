@@ -19,7 +19,6 @@ internal static class FurnitureRecords
 
     // A made definition's record carries what it was made as besides its fields, so it reads
     // whole in the history.
-    public const string SPRITE_ID_KEY = "id";
     public const string CLASS_NAME_KEY = "classname";
     public const string LOGIC_KEY = "logic";
 
@@ -43,13 +42,12 @@ internal static class FurnitureRecords
     /// <summary>A definition of one of Habbo's items the hotel does not have, with Habbo's fields.</summary>
     public static FurnitureDefinitionEntity Create(
         ProductType type,
-        int spriteId,
         string className,
         string logic,
         JsonObject habbo
     )
     {
-        var definition = Blank(type, spriteId, className, logic);
+        var definition = Blank(type, className, logic);
 
         foreach (var field in FurnitureFields.All)
             if (field.AppliesTo(type == ProductType.Wall) && field.IsIn(habbo))
@@ -61,13 +59,11 @@ internal static class FurnitureRecords
     /// <summary>A definition of plain furniture, before any field is given.</summary>
     public static FurnitureDefinitionEntity Blank(
         ProductType type,
-        int spriteId,
         string className,
         string logic
     ) =>
         new()
         {
-            SpriteId = spriteId,
             Name = className,
             ProductType = type,
             FurniCategory = FurnitureCategory.Default,
@@ -102,7 +98,6 @@ internal static class FurnitureRecords
     {
         var record = new JsonObject
         {
-            [SPRITE_ID_KEY] = definition.SpriteId,
             [CLASS_NAME_KEY] = definition.Name,
             [LOGIC_KEY] = definition.Logic,
         };

@@ -175,7 +175,6 @@ public class SupportCommandsTests : OperatorCommandsTestBase
                 ? new FurnitureDefinitionSnapshot
                 {
                     Id = 77,
-                    SpriteId = 77,
                     Name = "throne",
                     ProductType = ProductType.Floor,
                     FurniCategory = FurnitureCategory.Default,
@@ -201,15 +200,15 @@ public class SupportCommandsTests : OperatorCommandsTestBase
             {
                 Enabled = true,
                 Price = 1,
-                StuffTypes = [PRESENT_SPRITE],
+                StuffTypes = [PRESENT],
                 BoxTypes = [0],
                 RibbonTypes = [0],
                 DefaultStuffTypes = [],
             };
-        fakes.Handlers["TryGetDefinitionBySprite"] = call =>
-            (int)call.Args[1]! == PRESENT_SPRITE
+        fakes.Handlers["TryGetDefinition"] = call =>
+            (int)call.Args[0]! == PRESENT
                 ? Definition(
-                    PRESENT_SPRITE,
+                    PRESENT,
                     "present_wrap*1",
                     Turbo.Primitives.Furniture.PresentData.LOGIC_NAME
                 )
@@ -234,13 +233,12 @@ public class SupportCommandsTests : OperatorCommandsTestBase
         };
     }
 
-    private const int PRESENT_SPRITE = 500;
+    private const int PRESENT = 500;
 
     private static FurnitureDefinitionSnapshot Definition(int id, string name, string logic) =>
         new()
         {
             Id = id,
-            SpriteId = id,
             Name = name,
             ProductType = ProductType.Floor,
             FurniCategory = FurnitureCategory.Default,
@@ -625,7 +623,7 @@ public class SupportCommandsTests : OperatorCommandsTestBase
 
         player.Should().Be(ALICE);
         request.FurniDefinitionId.Should().Be(77);
-        request.PresentDefinitionId.Should().Be(PRESENT_SPRITE);
+        request.PresentDefinitionId.Should().Be(PRESENT);
         request.Message.Should().Be("Thanks for playing Habbo. Enjoy the throne and the badge!");
         request.BadgeCode.Should().Be("ADM");
         request.TrustedSender.Should().BeFalse("Habbo's own staff gift is not marked trusted");

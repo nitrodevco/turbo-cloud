@@ -157,7 +157,6 @@ public sealed class TeleportSequenceTests
             Definition = new FurnitureDefinitionSnapshot
             {
                 Id = 1000 + objectId,
-                SpriteId = 1000 + objectId,
                 Name = "door",
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.Default,

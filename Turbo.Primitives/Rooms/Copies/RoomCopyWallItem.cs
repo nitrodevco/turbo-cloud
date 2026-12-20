@@ -7,10 +7,8 @@ public sealed record RoomCopyWallItem
 {
     public long Id { get; init; }
 
-    /// <summary>Its furnidata class name, or null when the client's furnidata had not loaded.</summary>
+    /// <summary>Its furnidata class name; one without a name is left out (<see cref="RoomCopyFloorItem.Name"/>).</summary>
     public string? Name { get; init; }
-
-    public int Sprite { get; init; }
 
     /// <summary>The client's wall location, <c>:w=3,2 l=9,63 l</c>.</summary>
     public string? Position { get; init; }

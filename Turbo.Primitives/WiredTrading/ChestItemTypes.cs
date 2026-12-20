@@ -6,8 +6,8 @@ using Turbo.Primitives.WiredTrading.Snapshots;
 namespace Turbo.Primitives.WiredTrading;
 
 /// <summary>
-/// The type a chest counts a furni under, as the client builds it: its sprite, wall or floor,
-/// and for a poster which poster, because every poster shares one sprite.
+/// The type a chest counts a furni under, as the client builds it: its definition id, wall or
+/// floor, and for a poster which poster, because every poster shares one definition.
 /// </summary>
 public static class ChestItemTypes
 {
@@ -21,7 +21,7 @@ public static class ChestItemTypes
         new()
         {
             IsWallItem = definition.ProductType == ProductType.Wall,
-            TypeId = definition.SpriteId,
+            TypeId = definition.Id,
             LegacyPosterId =
                 definition.Name == POSTER_NAME && stuffData is LegacyStuffSnapshot legacy
                     ? legacy.Data

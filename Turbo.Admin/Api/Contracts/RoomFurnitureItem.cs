@@ -9,7 +9,6 @@ public sealed record RoomFurnitureItem(
     int DefinitionId,
     string ClassName,
     string? Name,
-    int SpriteId,
     bool Wall,
     string Logic,
     int OwnerId,

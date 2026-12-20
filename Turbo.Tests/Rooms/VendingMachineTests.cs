@@ -182,7 +182,6 @@ public sealed class VendingMachineTests
             Definition = new FurnitureDefinitionSnapshot
             {
                 Id = 1060,
-                SpriteId = 1060,
                 Name = "fridge",
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.Default,

@@ -146,7 +146,6 @@ public sealed class FloorHoleTests
             Definition = new FurnitureDefinitionSnapshot
             {
                 Id = 1000 + objectId,
-                SpriteId = 1000 + objectId,
                 Name = logicName,
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.Default,

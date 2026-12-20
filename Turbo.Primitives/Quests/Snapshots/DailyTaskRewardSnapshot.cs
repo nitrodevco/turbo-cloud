@@ -10,7 +10,7 @@ public sealed record DailyTaskRewardSnapshot
     [Id(0)]
     public required ProductDisplayType ProductType { get; init; }
 
-    /// <summary>What <see cref="ProductType"/> names: a point type, a badge code, a sprite id.</summary>
+    /// <summary>What <see cref="ProductType"/> names: a point type or a badge code.</summary>
     [Id(1)]
     public required string RewardTypeId { get; init; }
 

@@ -142,7 +142,6 @@ public sealed class RightsHolderBuildingTests
                 new FurnitureItemSnapshot
                 {
                     ItemId = NEW_ITEM,
-                    SpriteId = definition.SpriteId,
                     OwnerId = playerId,
                     OwnerName = "placer",
                     Definition = definition,

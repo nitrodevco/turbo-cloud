@@ -514,7 +514,7 @@ plugin authors.
 - The client reads `secondsLeftIfActive` of exactly `-1` as "not running" and zero is never sent
   for a running copy; `duration` is a divisor and is never zero.
 - A catalog effect product keeps its effect id in the product's extra parameter
-  (`EffectProducts`); the snapshot puts it where the client reads a sprite id. A purchase is
+  (`EffectProducts`); the snapshot puts it where the client reads a furni's type id (`ClassId`). A purchase is
   validated before the buyer is charged.
 
 ## Pets and bots

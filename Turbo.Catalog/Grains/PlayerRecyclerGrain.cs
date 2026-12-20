@@ -196,7 +196,6 @@ internal sealed class PlayerRecyclerGrain : Grain, IPlayerRecyclerGrain
                             {
                                 ProductCode = x.Name,
                                 ProductType = x.ProductType,
-                                SpriteId = x.SpriteId,
                                 DefinitionId = x.Id,
                             }),
                     ],

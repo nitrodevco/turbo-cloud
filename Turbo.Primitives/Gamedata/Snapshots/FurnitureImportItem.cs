@@ -5,7 +5,7 @@ using Turbo.Primitives.Gamedata.Enums;
 
 namespace Turbo.Primitives.Gamedata.Snapshots;
 
-/// <summary>One of Habbo's items an import adds, updates or leaves at the hotel's values.</summary>
+/// <summary>One of Habbo's items an import adds, updates, leaves at the hotel's values or leaves out as a clash.</summary>
 [GenerateSerializer, Immutable]
 public sealed record FurnitureImportItem
 {
@@ -15,18 +15,19 @@ public sealed record FurnitureImportItem
     [Id(1)]
     public required string ClassName { get; init; }
 
-    /// <summary>Habbo's sprite id for it.</summary>
-    [Id(2)]
-    public required int SpriteId { get; init; }
+    // 2 was Habbo's sprite id, which the hotel knows no furni by.
 
-    /// <summary>The definition it updates; null for an item being added.</summary>
+    /// <summary>The definition it updates, or clashes with; null for an item being added.</summary>
     [Id(3)]
     public int? DefinitionId { get; init; }
 
     [Id(4)]
     public required FurnitureImportAction Action { get; init; }
 
-    /// <summary>The fields that differ; empty for an item being added.</summary>
+    /// <summary>
+    /// The fields that differ; empty for an item being added. For a clash, what taking the
+    /// definition as Habbo's would do to it.
+    /// </summary>
     [Id(5)]
     public required ImmutableArray<FurnitureFieldChange> Fields { get; init; }
 

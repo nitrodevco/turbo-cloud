@@ -110,7 +110,6 @@ public sealed class CameraPhotoPurchaseTests
         new()
         {
             Id = 99104,
-            SpriteId = 4597,
             Name = "external_image_wallitem_poster_small",
             ProductType = ProductType.Wall,
             FurniCategory = FurnitureCategory.Default,
@@ -135,7 +134,6 @@ public sealed class CameraPhotoPurchaseTests
         new()
         {
             ItemId = 1,
-            SpriteId = 4597,
             OwnerId = PLAYER,
             OwnerName = "agent5",
             Definition = Poster(),

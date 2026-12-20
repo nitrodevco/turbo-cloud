@@ -196,7 +196,6 @@ public sealed class FurnitureOfferStampsTests : IDisposable
         new()
         {
             Id = id,
-            SpriteId = id,
             Name = $"furni_{id}",
             ProductType = ProductType.Floor,
             FurniCategory = FurnitureCategory.Default,

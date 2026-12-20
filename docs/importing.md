@@ -133,7 +133,7 @@ mapped.
 
 An item base is matched to a Turbo definition by type and classname (`item_name`), in any case,
 as Turbo's gamedata import matches Habbo's furnidata. A match keeps Turbo's definition as it is:
-its logic, its sprite id, its configuration. What is not matched is created from Morningstar's
+its logic, its configuration. What is not matched is created from Morningstar's
 row: its size and flags, a logic chosen from its `interaction_type` (a teleport is `teleport`, a
 dimmer `dimmer`, `club_gate`, `club_hopper` and `costume_hopper` the HC gate's and the hoppers'
 logics, `guild_gate` the group gate's, `pressureplate` the plates', the totem's three pieces and
@@ -142,8 +142,8 @@ logics, `guild_gate` the group gate's, `pressureplate` the plates', the totem's 
 it by (`StockFurnitureLogics`: its classname, a building block's step down, the clothing and song
 disc categories). Its vending items become a `vending` section, its crackable rewards
 (`items_crackable`) a `crackable` section and a crafting table's recipes (`crafting_recipes`) a
-`crafting` section ([Crafting](crafting.md)). If its sprite id is taken, it is given the next free
-one.
+`crafting` section ([Crafting](crafting.md)). Morningstar's `sprite_id` is not copied: the client
+knows a furni by its definition's id ([Gamedata](gamedata.md)).
 
 The logic an item's state is written for is the one its room will run: its definition's `logic`
 column, as it is. A definition Turbo already had keeps its own, so a hotel on an older version

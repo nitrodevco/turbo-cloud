@@ -123,7 +123,6 @@ public sealed class RoomFurniturePersistenceTests
             OwnerId = OWNER,
             OwnerName = "owner",
             DefinitionId = 1,
-            SpriteId = 10,
             X = x,
             Y = y,
             Z = 0,

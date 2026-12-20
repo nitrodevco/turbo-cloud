@@ -32,6 +32,18 @@ warning says so; remove it from the configuration then). `Turbo:RewardTracks` ke
 `PetPrizeName` and `BotPrizeName`. Progress is kept per player and track in
 `player_reward_tracks`, by track id, so it outlives a track removed and added again.
 
+Those two tracks were put in with their furni prizes named by Habbo's numbers (8 of
+Introduction's prizes, 15 of Habboween 2026's). A furni's number is its definition's id since
+2026-12-20, and the migration that made it so (`DropFurnitureSpriteId`) gave each prize the id of
+the hotel's furni that had Habbo's number. **A hotel with no furniture then has those prizes
+naming no furni**: that is every new hotel, whose migrations run before its first furniture
+import. The Reward tracks page lists each as "it names no furni this hotel has", the client draws
+no furni for it and a claim is refused; pick each prize's furni there once Habbo's furniture
+is in. Introduction's are `free_010` `petfood3`, `premium_005` `petfood4`, `free_015`
+`bar_basic`, `premium_008` `mnstr_seed`, `free_022` `rewardtrack_lovelock`, `free_024`
+`wf_storage_furni_starter`, `premium_015` `pet_breeding_cat` and `free_030`
+`rewardtrack_duckformer`.
+
 Habbo's protocol has no dates: the client has a track only from the list sent at login. A track
 is sent while it is on and within its dates; one that has ended counts and gives nothing more.
 A change made in the panel is sent to everyone online at once with `reload` set (AS3
@@ -94,9 +106,16 @@ An import takes the `RewardTracks` message as its client read it, `{ "capture": 
 player's progress in it is not read. The plan lists per track `action` (added, changed, unchanged),
 `premiumChanged`, `themeChanged`, the task and prize ids added, changed and removed, and
 `warnings`: a task type the server does not count, a `CUSTOM_WIRED_ACTION` task (counted only by a
-wired Progress Reward Track box naming it), a prize it cannot give (a furni sprite this hotel has
-no furni for, a product type it cannot give). A changed track keeps the hotel's own choices: on or
+wired Progress Reward Track box naming it), a prize it cannot give (a furni this hotel has no
+furni for, a product type it cannot give). A changed track keeps the hotel's own choices: on or
 off, its dates, and the furni definition and name of each prize it still has.
+
+A capture names a furni prize by Habbo's number for it, which is no id of this hotel's. The import
+reads it through Habbo's releases taken in (`habbo_furniture`): Habbo's number is a classname
+there, and the prize is stored with the id of the hotel's definition of that classname. A number
+no release taken in has, or a classname the hotel has no furni of, stores the prize with the furni
+the hotel already chose for it, else with none, and the plan says so. Import Habbo's furniture
+before a capture.
 
 ## Rules, from the AS3 RewardTrack classes
 
@@ -108,7 +127,8 @@ off, its dates, and the furni definition and name of each prize it still has.
 - Buying premium debits `CostCredits` and `CostDiamonds`, gives `InstantPoints` and the points
   of the premium levels the player already passed (inference: they would otherwise be lost).
 - A prize is claimable when it is not premium-locked and the points reach it. Activity points,
-  badges, furni (`FurnitureDefinitionId` or the sprite in `RewardTypeId`, `Amount` items),
+  badges, furni (`FurnitureDefinitionId` or the definition whose id is `RewardTypeId`, `Amount`
+  items),
   Habbicons (`RewardTypeId` the Habbicon id, one of the hotel's Habbicon collections), pets
   (`ExtraParams` the figure "type palette colour", a palette of the hotel's pet breeds) and
   `GENERIC` bots (`ExtraParams` the look) can be given; anything else is refused with code 7.

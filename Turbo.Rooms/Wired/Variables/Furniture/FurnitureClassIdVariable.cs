@@ -5,6 +5,10 @@ using Turbo.Rooms.Grains;
 
 namespace Turbo.Rooms.Wired.Variables.Furniture;
 
+/// <summary>
+/// A furni's class as the client knows it: its definition's id, the furnidata <c>id</c>. A box
+/// that compares it with a number compares it with that id.
+/// </summary>
 public sealed class FurnitureClassIdVariable(RoomGrain roomGrain)
     : FurnitureValueVariable<IRoomItem>(roomGrain)
 {
@@ -15,6 +19,5 @@ public sealed class FurnitureClassIdVariable(RoomGrain roomGrain)
     protected override WiredVariableFlags Flags =>
         WiredVariableFlags.HasValue | WiredVariableFlags.AlwaysAvailable;
 
-    protected override WiredVariableValue GetValueForItem(IRoomItem item) =>
-        item.Definition.SpriteId;
+    protected override WiredVariableValue GetValueForItem(IRoomItem item) => item.Definition.Id;
 }

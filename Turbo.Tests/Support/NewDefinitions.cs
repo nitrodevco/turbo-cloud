@@ -35,7 +35,6 @@ internal static class NewDefinitions
     {
         var definition = FurnitureRecords.Blank(
             ProductType.Floor,
-            0,
             className,
             DefaultFurnitureLogic.FLOOR
         );
@@ -55,7 +54,6 @@ internal static class NewDefinitions
     {
         var definition = FurnitureRecords.Blank(
             ProductType.Floor,
-            0,
             className,
             DefaultFurnitureLogic.FLOOR
         );

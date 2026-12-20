@@ -588,7 +588,6 @@ public sealed class AdminPlayerQueriesTests : IDisposable
         new()
         {
             Id = id,
-            SpriteId = id,
             Name = name,
             ProductType = type,
             FurniCategory = FurnitureCategory.Default,

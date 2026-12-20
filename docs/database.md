@@ -143,6 +143,16 @@ The migrator's guarantees rest on how migrations are written:
   and remove the old one in a later one, once nothing reads it. A migration that drops anything
   makes every hotel with data stop and ask its operator; that should be a deliberate release.
 - **Seed data is idempotent.** Insert what is missing, never assume the table is empty.
+- **A rewrite in place survives being run twice.** A migration that failed is run again from its
+  first statement, and MySQL keeps what the statements before the failure did: a schema change is
+  never rolled back, and it commits the data changes before it. A value rewritten in place (a
+  number mapped to another, a JSON section reshaped) is then mapped a second time. Do every such
+  rewrite in one transaction ahead of the schema changes, and end it by writing a mark the
+  statements check, so a second run changes nothing (`DropFurnitureSpriteId`: its helper table
+  ends holding the mark and is dropped last). Check for "already done" by the mark, not by "there
+  is nothing to work from": a hotel with no rows to map still has values to rewrite. Test it on
+  MySQL with the migration made to fail after the rewrite, then run again
+  (`MySqlMigrationTests`).
 - **A migration seeds what the code needs to run, not what a player sees.** Permission groups and
   the rows a feature can't start without are seeded. Room layouts, navigator tabs, currencies and
   the catalog are content: they come from a pack staff install (`docs/packs.md`), so a hotel that

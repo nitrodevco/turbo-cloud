@@ -38,7 +38,6 @@ public sealed class FurniListUpdateTests : IDisposable
     private readonly FurnitureDefinitionEntity _chair = new()
     {
         Id = CHAIR,
-        SpriteId = CHAIR,
         Name = "chair",
         ProductType = ProductType.Floor,
         FurniCategory = FurnitureCategory.Default,

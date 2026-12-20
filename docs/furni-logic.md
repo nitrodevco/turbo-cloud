@@ -79,7 +79,7 @@ writes `server/Logic/FortuneMachineLogic.cs` with each hook ready to fill in.
 
 The logic runs for furniture whose definition names its key. Staff pick the key on the admin
 panel's furniture page, whose logic list holds every key the server has registered, plugins'
-included. Its furnidata gives it its sprite, name and description ([Gamedata](gamedata.md)).
+included. Its furnidata gives it its name and description ([Gamedata](gamedata.md)).
 
 ## Hooks
 

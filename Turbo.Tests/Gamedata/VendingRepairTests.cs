@@ -265,7 +265,6 @@ public sealed partial class GamedataImportTests
         new()
         {
             Id = id,
-            SpriteId = id,
             Name = name,
             ProductType = ProductType.Floor,
             FurniCategory = FurnitureCategory.Default,

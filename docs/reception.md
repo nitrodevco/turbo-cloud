@@ -17,7 +17,7 @@ Bonus rare** tab; the last one started and not ended runs, and with none the wid
 | Field | What it is |
 | --- | --- |
 | Code | What progress is kept under (`player_bonus_rare_progress.campaign_id`). A new code starts everyone afresh. |
-| Furniture | The definition given, by name. Its sprite id is sent to the client. |
+| Furniture | The definition given, by name. Its id is sent to the client. |
 | Product code | The product data entry the widget names the reward by; the furniture's name when empty. |
 | Credits | Credits for each reward. |
 | What counts | **Credits bought** or **credits spent in the catalogue**. |

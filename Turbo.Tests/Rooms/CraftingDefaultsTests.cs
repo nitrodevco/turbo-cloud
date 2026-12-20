@@ -35,7 +35,6 @@ public sealed class CraftingDefaultsTests
     {
         var table = FurnitureRecords.Blank(
             ProductType.Floor,
-            0,
             "ranch_c26_workbench",
             FurnitureBehaviours.CRAFTING
         );

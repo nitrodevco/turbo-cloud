@@ -329,7 +329,6 @@ public sealed class TestFurni : IFurniContext
         new()
         {
             Id = id,
-            SpriteId = id,
             Name = logic,
             ProductType = ProductType.Floor,
             FurniCategory = FurnitureCategory.Default,

@@ -7,8 +7,8 @@ namespace Turbo.Primitives.Catalog.Snapshots;
 /// The wrapping the catalog's gift dialog offers. A paid present is one of
 /// <see cref="StuffTypes"/> in a box style of <see cref="BoxTypes"/> tied with a ribbon of
 /// <see cref="RibbonTypes"/>, and costs <see cref="Price"/> credits on top of the offer; the free
-/// one is one of <see cref="DefaultStuffTypes"/> with no style. Furniture is named by sprite id,
-/// as the client draws it.
+/// one is one of <see cref="DefaultStuffTypes"/> with no style. Furniture is named by its
+/// definition's id, as the client draws it.
 /// </summary>
 [GenerateSerializer, Immutable]
 public sealed record GiftWrappingSnapshot

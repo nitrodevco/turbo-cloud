@@ -43,7 +43,7 @@ public sealed class SelfDonationService(
         if (amount < 1 || amount > config.Value.MaxGiveItemCount)
             return SelfDonationResultType.Failed;
 
-        var definition = definitionProvider.TryGetDefinitionBySprite(
+        var definition = definitionProvider.TryGetDefinition(
             type.IsWallItem ? ProductType.Wall : ProductType.Floor,
             type.TypeId
         );
@@ -51,7 +51,7 @@ public sealed class SelfDonationService(
         if (definition is null)
             return SelfDonationResultType.Failed;
 
-        // Every poster shares one sprite; the type's poster id says which one this is.
+        // Every poster shares one definition; the type's poster id says which one this is.
         var extraData =
             type.LegacyPosterId.Length > 0
             && ProductStuffData.IsNamedByProduct(definition.FurniCategory)

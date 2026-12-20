@@ -231,7 +231,6 @@ public sealed class WiredLabelTests
             Definition = _room.AddFloorItem(1, 7, 7).Definition with
             {
                 Id = 19398,
-                SpriteId = 19398,
                 Name = "wf_label",
                 LogicName = "wf_label",
             },

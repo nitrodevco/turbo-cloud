@@ -92,3 +92,15 @@ a snapshot mapping or a literal.
   classes in one change. Convert through `TimeSpan` (`TimeSpan.FromSeconds(x).TotalMilliseconds`),
   or through the domain's own helper where one exists (`WiredPulses`).
 - Keep an inline literal only where it is local and self-evident, and comment why.
+- **A furni is named by classname, never by a number.** The number the client knows a furni by is
+  the id of its `furniture_definitions` row (`docs/gamedata.md`, *How it works*), so it differs
+  from hotel to hotel and no code, seed, config value, test fixture or client check may hold one.
+  Flash's own client does (`tempCategoryMapping`: 3001, 3002, 4057), and its 4057 was already
+  another furni on Habbo by 2026-12.
+  - A number that came from Habbo's hotel (a captured catalogue or reward track) is Habbo's, not
+    an id here: read it through `TurboDbContext.HabboClassNamesByNumberAsync` to a classname, then
+    to the hotel's definition. Never look it up as an id.
+  - A type id the client sends with its kind (floor or wall) is looked up with
+    `IFurnitureDefinitionProvider.TryGetDefinition(type, id)`, which answers nothing for the id of
+    a furni of the other kind.
+  - A file that moves between hotels (a room copy, a pack) names furni by classname alone.

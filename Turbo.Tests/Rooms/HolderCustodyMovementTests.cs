@@ -353,7 +353,6 @@ public sealed class HolderCustodyMovementTests : IDisposable
             .. ids.Select(id => new FurnitureItemSnapshot
             {
                 ItemId = id,
-                SpriteId = CHAIR,
                 OwnerId = OTHER,
                 OwnerName = "other",
                 Definition = Definition(),
@@ -372,7 +371,6 @@ public sealed class HolderCustodyMovementTests : IDisposable
             OwnerId = OTHER,
             OwnerName = "other",
             DefinitionId = CHAIR,
-            SpriteId = CHAIR,
             X = 1,
             Y = 2,
             Z = 0,
@@ -387,7 +385,6 @@ public sealed class HolderCustodyMovementTests : IDisposable
         _definition ??= new FurnitureDefinitionEntity
         {
             Id = CHAIR,
-            SpriteId = CHAIR,
             Name = "chair",
             ProductType = Turbo.Primitives.Furniture.Enums.ProductType.Floor,
             FurniCategory = Turbo.Primitives.Furniture.Enums.FurnitureCategory.Default,

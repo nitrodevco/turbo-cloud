@@ -262,7 +262,6 @@ public class PetAndScoreCommandsTests
             Definition = new FurnitureDefinitionSnapshot
             {
                 Id = 1001,
-                SpriteId = 1001,
                 Name = "highscore_classic*1",
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.Default,

@@ -320,7 +320,7 @@ public sealed class FurnitureCustodyMovementTests : IDisposable
                         OfferId = 77,
                         ProductType = ProductType.Floor,
                         FurniDefinitionId = definitionId,
-                        SpriteId = definitionId,
+                        ClassId = definitionId,
                         ExtraParam = null,
                         Quantity = 1,
                         UniqueSize = 0,

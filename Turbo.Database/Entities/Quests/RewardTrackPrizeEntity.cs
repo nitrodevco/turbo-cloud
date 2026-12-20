@@ -8,9 +8,9 @@ namespace Turbo.Database.Entities.Quests;
 /// <summary>
 /// A reward track prize, as the client draws it: <see cref="ProductType"/> (AS3
 /// ProductIconWidget's product item type) and <see cref="RewardTypeId"/> (a point type, badge
-/// code, sprite id, Habbicon id, pet or bot type), <see cref="ExtraParams"/> a pet's figure or a
-/// bot's look. A furni prize can name the definition to give in
-/// <see cref="FurnitureDefinitionId"/>, else the hotel's furni of that sprite is given.
+/// code, a furni's definition id, Habbicon id, pet or bot type), <see cref="ExtraParams"/> a
+/// pet's figure or a bot's look. A furni prize can name another definition to give in
+/// <see cref="FurnitureDefinitionId"/>, else the furni it draws is given.
 /// </summary>
 [Table("reward_track_prizes")]
 [Index(nameof(RewardTrackEntityId), nameof(PrizeId), IsUnique = true)]

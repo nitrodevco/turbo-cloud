@@ -377,13 +377,23 @@ internal sealed class GamedataEndpoints(
             ? Results.Ok(preview)
             : AdminResults.Error(StatusCodes.Status404NotFound, NO_RELEASE);
 
-    private async Task<IResult> ImportAsync(int releaseId, HttpContext http, CancellationToken ct)
+    private async Task<IResult> ImportAsync(
+        int releaseId,
+        FurnitureImportRequest? request,
+        HttpContext http,
+        CancellationToken ct
+    )
     {
         try
         {
             return
                 await imports
-                    .StartAsync(releaseId, AdminIdentity.Of(http).PlayerId, ct)
+                    .StartAsync(
+                        releaseId,
+                        request?.TakeAsHabbo ?? [],
+                        AdminIdentity.Of(http).PlayerId,
+                        ct
+                    )
                     .ConfigureAwait(false)
                     is { } job
                 ? Results.Ok(new { job })

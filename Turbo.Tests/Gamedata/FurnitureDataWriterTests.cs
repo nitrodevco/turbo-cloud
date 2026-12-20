@@ -87,6 +87,19 @@ public sealed class FurnitureDataWriterTests
         Keys(file["wallitemtypes"]!["furnitype"]![0]!).Should().Equal(WALL_KEYS);
     }
 
+    /// <summary>The number the client knows a furni by is its definition's id, so no two items share one.</summary>
+    [Fact]
+    public void an_item_is_numbered_by_its_definitions_id()
+    {
+        var item = FurnitureDataWriter.Item(
+            Definition(4711, "chair", ProductType.Floor),
+            Stamps(),
+            Stamps()
+        );
+
+        item["id"]!.GetValue<int>().Should().Be(4711);
+    }
+
     [Fact]
     public void an_item_without_colours_has_no_partcolors_and_one_without_a_name_shows_its_classname()
     {
@@ -120,9 +133,9 @@ public sealed class FurnitureDataWriterTests
     [Fact]
     public void the_offers_say_whether_each_catalog_sells_it()
     {
-        var regular = Definition(1, "regular", ProductType.Floor, id: 10);
-        var buildersClub = Definition(2, "builders", ProductType.Floor, id: 11);
-        var neither = Definition(3, "neither", ProductType.Floor, id: 12);
+        var regular = Definition(10, "regular", ProductType.Floor);
+        var buildersClub = Definition(11, "builders", ProductType.Floor);
+        var neither = Definition(12, "neither", ProductType.Floor);
 
         var offers = Stamps((10, 500));
         var buildersClubOffers = Stamps((11, 600));
@@ -164,16 +177,10 @@ public sealed class FurnitureDataWriterTests
 
     private static List<string> Keys(JsonNode item) => [.. item.AsObject().Select(x => x.Key)];
 
-    private static FurnitureDefinitionEntity Definition(
-        int spriteId,
-        string name,
-        ProductType type,
-        int id = 0
-    ) =>
+    private static FurnitureDefinitionEntity Definition(int id, string name, ProductType type) =>
         new()
         {
             Id = id,
-            SpriteId = spriteId,
             Name = name,
             ProductType = type,
             FurniCategory = FurnitureCategory.Default,

@@ -14,8 +14,7 @@ public sealed record FurnitureItemSnapshot
     [Id(0)]
     public required RoomObjectId ItemId { get; init; }
 
-    [Id(1)]
-    public required int SpriteId { get; init; }
+    // 1 was the sprite id; the client is sent the definition's id.
 
     [Id(2)]
     public required PlayerId OwnerId { get; init; }

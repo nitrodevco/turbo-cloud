@@ -86,13 +86,12 @@ internal sealed class RoomCopyContracts(
                 {
                     Amount = node.Amount,
                     Name = definitions
-                        .TryGetDefinitionBySprite(
+                        .TryGetDefinition(
                             item.IsWallItem ? ProductType.Wall : ProductType.Floor,
                             item.TypeId
                         )
                         ?.Name,
                     Wall = item.IsWallItem,
-                    Sprite = item.TypeId,
                     Poster = item.LegacyPosterId,
                 }
                 : new() { Amount = node.Amount, Coins = true };
@@ -114,8 +113,7 @@ internal sealed class RoomCopyContracts(
 
         var definition = definitions.DefinitionOf(
             node.Name,
-            node.Wall == true ? ProductType.Wall : ProductType.Floor,
-            node.Sprite ?? 0
+            node.Wall == true ? ProductType.Wall : ProductType.Floor
         );
 
         return new()
@@ -127,7 +125,7 @@ internal sealed class RoomCopyContracts(
                 : new()
                 {
                     IsWallItem = definition.ProductType == ProductType.Wall,
-                    TypeId = definition.SpriteId,
+                    TypeId = definition.Id,
                     LegacyPosterId = node.Poster ?? string.Empty,
                 },
         };

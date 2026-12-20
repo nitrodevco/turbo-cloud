@@ -14,7 +14,6 @@ public static class FurnitureDefinitionEntityExtensions
         new()
         {
             Id = entity.Id,
-            SpriteId = entity.SpriteId,
             Name = entity.Name,
             ProductType = entity.ProductType,
             FurniCategory = entity.FurniCategory,

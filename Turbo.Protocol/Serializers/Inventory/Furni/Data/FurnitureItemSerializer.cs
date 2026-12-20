@@ -14,7 +14,7 @@ internal class FurnitureItemSerializer
 
         WriteHead(packet, item);
 
-        packet.WriteInteger(item.SpriteId).WriteInteger((int)item.Definition.FurniCategory);
+        packet.WriteInteger(item.Definition.Id).WriteInteger((int)item.Definition.FurniCategory);
 
         StuffDataSnapshotSerializer.Serialize(packet, item.StuffData);
 

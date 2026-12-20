@@ -45,17 +45,21 @@ public interface IGamedataFurnitureService
 
     /// <summary>
     /// Takes in the release's furniture. Null when there is no such release; otherwise the
-    /// change set made, which is null too when the hotel already had everything.
+    /// change set made, which is null too when the hotel already had everything. An item whose
+    /// classname a furni of the hotel's own has (<see cref="FurnitureImportAction.Clash"/>) is
+    /// left out, unless that definition's id is in <paramref name="takeAsHabbo"/>: then it is
+    /// Habbo's furni from here on, and takes Habbo's values as a first import gives them.
     /// </summary>
     public Task<GamedataChangeSetSnapshot?> ImportAsync(
         int releaseId,
+        IReadOnlyCollection<int> takeAsHabbo,
         PlayerId? player,
         CancellationToken ct
     );
 
     /// <summary>
     /// A page (from 0) of the floor and wall definitions, by classname: those whose classname or
-    /// name holds <paramref name="query"/> (or whose id or sprite id it is), of
+    /// name holds <paramref name="query"/> (or whose id it is), of
     /// <paramref name="type"/> when given, carrying <paramref name="tag"/> when given.
     /// </summary>
     public Task<FurnitureListPage> ListAsync(
@@ -92,10 +96,10 @@ public interface IGamedataFurnitureService
     /// Makes a definition of <paramref name="type"/> with these fields (furnidata and server keys,
     /// as <see cref="UpdateDefinitionAsync"/> takes them; <c>classname</c> is needed), and one more
     /// for each of <paramref name="colors"/> named <c>classname*N</c>: one change set, which rolls
-    /// back as a whole. Without an <c>id</c> each gets the sprite id above every one the hotel and
-    /// Habbo use; without a <c>logic</c>, the one a new item of its classname gets. Throws
-    /// <see cref="System.ArgumentException"/> as an edit does, and for a classname or sprite id
-    /// another definition of the kind has. Returns the ids made, the plain one first.
+    /// back as a whole. Without a <c>logic</c> each gets the one a new item of its classname
+    /// gets. Throws <see cref="System.ArgumentException"/> as an edit does, and for a classname
+    /// another definition of the kind has. Returns the ids made, the plain one first: the
+    /// numbers the client will know them by.
     /// </summary>
     public Task<ImmutableArray<int>> CreateDefinitionsAsync(
         ProductType type,

@@ -372,13 +372,11 @@ public sealed class PetProductFromInventoryTests
         new()
         {
             ItemId = ITEM,
-            SpriteId = definitionId,
             OwnerId = owner,
             OwnerName = "holder",
             Definition = new FurnitureDefinitionSnapshot
             {
                 Id = definitionId,
-                SpriteId = definitionId,
                 Name = name,
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.PetSaddle,

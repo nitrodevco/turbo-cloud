@@ -163,7 +163,6 @@ public sealed class WiredStackedMovesTests
             Definition = new FurnitureDefinitionSnapshot
             {
                 Id = 280,
-                SpriteId = 280,
                 Name = "legotrophy",
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.Default,

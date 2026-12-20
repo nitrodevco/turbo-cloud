@@ -8,7 +8,6 @@ using Turbo.Achievements.Grains;
 using Turbo.Database.Entities.Players;
 using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Bots.Snapshots;
-using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Inventory.Snapshots;
@@ -347,9 +346,9 @@ public sealed class RewardTrackTests : IDisposable
     }
 
     [Fact]
-    public async Task A_furniture_prize_named_by_sprite_gives_the_hotels_furni_with_that_sprite()
+    public async Task A_furniture_prize_gives_the_furni_of_the_kind_and_definition_it_names()
     {
-        // Habbo's prizes name a furni by its sprite (free_010: sprite 1534, ten of them).
+        // A prize names the furni it draws by its definition's id, which is also the furni given.
         _config
             .Tracks[0]
             .Prizes.Add(
@@ -358,16 +357,14 @@ public sealed class RewardTrackTests : IDisposable
                     Id = "free_010",
                     RequiredPoints = 10,
                     ProductType = ProductDisplayType.FloorItem,
-                    RewardTypeId = "1534",
+                    RewardTypeId = "77",
                     Amount = 2,
                 }
             );
 
         var definitions = _fakes.Create<IFurnitureDefinitionProvider>();
-        _fakes.Handlers["TryGetDefinitionBySprite"] = call =>
-            (ProductType)call.Args[0]! == ProductType.Floor && (int)call.Args[1]! == 1534
-                ? Definition(77)
-                : null;
+        _fakes.Handlers["TryGetDefinition"] = call =>
+            (int)call.Args[0]! == 77 ? Definition(77) : null;
         _fakes.Handlers["GrantFurnitureAsync"] = _ =>
             Task.FromResult<FurnitureItemSnapshot?>(
                 (FurnitureItemSnapshot)

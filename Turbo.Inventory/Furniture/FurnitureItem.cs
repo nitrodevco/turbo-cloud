@@ -41,7 +41,6 @@ internal sealed class FurnitureItem : IFurnitureItem
         new()
         {
             ItemId = ItemId,
-            SpriteId = Definition.SpriteId,
             OwnerId = OwnerId,
             OwnerName = OwnerName,
             Definition = Definition,

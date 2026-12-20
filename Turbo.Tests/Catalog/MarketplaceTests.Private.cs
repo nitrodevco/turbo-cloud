@@ -126,12 +126,7 @@ public sealed partial class MarketplaceTests
         _credits[BUYER] = 10000;
         await _marketplace.BuyPrivateOfferAsync(BUYER, offerId, Ct);
 
-        var stats = await _marketplace.GetItemStatsAsync(
-            1,
-            _catalog.Definitions.TryGetDefinition(CHAIR)!.SpriteId,
-            null,
-            Ct
-        );
+        var stats = await _marketplace.GetItemStatsAsync(1, CHAIR, null, Ct);
 
         (stats.AveragePrice, stats.OfferCount, stats.Days.Length).Should().Be((0, 0, 0));
     }
@@ -314,11 +309,7 @@ public sealed partial class MarketplaceTests
 
         var page = await _marketplace.SearchOffersAsync(-1, -1, "", 2, true, source, Ct);
 
-        page.Offers.Select(x => x.FurniTypeId)
-            .Should()
-            .BeEquivalentTo(
-                definitions.Select(x => _catalog.Definitions.TryGetDefinition(x)!.SpriteId)
-            );
+        page.Offers.Select(x => x.FurniTypeId).Should().BeEquivalentTo(definitions);
         page.TotalItemsFound.Should().Be(definitions.Length);
     }
 

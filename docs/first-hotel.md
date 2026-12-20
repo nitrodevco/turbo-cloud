@@ -130,6 +130,11 @@ furnidata category names, and the behaviour Sulake's data gives its class, hand 
 vending machines included ([Gamedata](gamedata.md#how-it-works)). What it cannot know is under
 [Furniture that does something](#furniture-that-does-something).
 
+A furni's number, to the client, is the id its definition got here, so nothing made before the
+import knows the furni by number. The two reward tracks every hotel starts with are such: their
+furni prizes name no furni until you pick each one's on the Reward tracks page
+([Reward tracks](reward-tracks.md)).
+
 ## Room Models
 
 A room is created on a model: the floor plan the client offers in its room creation window,

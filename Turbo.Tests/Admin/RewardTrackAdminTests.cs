@@ -10,7 +10,9 @@ using Turbo.Achievements;
 using Turbo.Achievements.Configuration;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Content;
+using Turbo.Database.Entities.Gamedata;
 using Turbo.Primitives.Admin.Snapshots;
+using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Networking;
@@ -63,7 +65,7 @@ public sealed class RewardTrackAdminTests : IDisposable
     [Fact]
     public async Task A_capture_is_planned_without_a_change_then_imported_once()
     {
-        var plan = _tracks.Plan(Request());
+        var plan = await _tracks.PlanAsync(Request(), Ct);
 
         plan.Saved.Should().BeFalse();
         plan.Tracks.Should()
@@ -105,7 +107,7 @@ public sealed class RewardTrackAdminTests : IDisposable
         await _tracks.SaveAsync(STAFF, saved, Ct);
 
         var capture = Request(prizePoints: 1700);
-        var plan = _tracks.Plan(capture);
+        var plan = await _tracks.PlanAsync(capture, Ct);
 
         plan.Tracks[0].Action.Should().Be(RewardTrackImportChange.CHANGED);
         plan.Tracks[0].PrizesChanged.Should().Equal("free30");
@@ -196,9 +198,11 @@ public sealed class RewardTrackAdminTests : IDisposable
     }
 
     [Fact]
-    public void What_this_hotel_cannot_do_of_a_track_is_listed()
+    public async Task What_this_hotel_cannot_do_of_a_track_is_listed()
     {
-        var warnings = _tracks.Plan(Request(actionType: "SOMETHING_NEW")).Tracks[0].Warnings;
+        var warnings = (await _tracks.PlanAsync(Request(actionType: "SOMETHING_NEW"), Ct))
+            .Tracks[0]
+            .Warnings;
 
         warnings
             .Should()
@@ -206,43 +210,106 @@ public sealed class RewardTrackAdminTests : IDisposable
                 "task start_campaign: counted only by a wired Progress Reward Track box naming habboween2026/start_campaign"
             )
             .And.Contain("task pet_visit: the server does not count SOMETHING_NEW")
-            .And.Contain("prize furni: no furni of sprite 4582 here");
+            .And.Contain(
+                "prize furni: Habbo's floor furni 4582 is in no Habbo release taken in here, so nothing says which furni it is"
+            );
     }
 
     [Fact]
-    public void A_capture_without_tracks_or_with_a_broken_one_is_refused()
+    public async Task A_capture_without_tracks_or_with_a_broken_one_is_refused()
     {
-        _tracks
-            .Invoking(x => x.Plan(new RewardTrackImportRequest(null, null)))
+        await _tracks
+            .Invoking(x => x.PlanAsync(new RewardTrackImportRequest(null, null), Ct))
             .Should()
-            .Throw<ArgumentException>();
-        _tracks
-            .Invoking(x => x.Plan(Request(prizePoints: -1)))
+            .ThrowAsync<ArgumentException>();
+        await _tracks
+            .Invoking(x => x.PlanAsync(Request(prizePoints: -1), Ct))
             .Should()
-            .Throw<ArgumentException>()
+            .ThrowAsync<ArgumentException>()
             .WithMessage("*not usable*");
     }
 
+    /// <summary>
+    /// Habbo names a furni prize by Habbo's number for the furni, which is no number of this
+    /// hotel's: the import reads it through Habbo's records and stores the hotel's definition.
+    /// </summary>
     [Fact]
-    public async Task A_furni_prize_names_the_furni_it_gives_here()
+    public async Task A_furni_prize_names_the_hotels_furni_for_habbos_number()
     {
-        var chair = (
-            (FurnitureDefinitionSnapshot)
-                RuntimeHelpers.GetUninitializedObject(typeof(FurnitureDefinitionSnapshot))
-        ) with
-        {
-            Id = 7,
-            Name = "hween_c26_chair",
-        };
-        _fakes.Handlers[nameof(IFurnitureDefinitionProvider.TryGetDefinitionBySprite)] = call =>
-            (int)call.Args[1]! == 4582 ? chair : null;
+        HabboKnows(4582, "hween_c26_chair");
+        // The hotel's furni 4582 is another furni: Habbo's number must not be read as its id.
+        HotelHas(Furni(7, "hween_c26_chair"), Furni(4582, "rare_dragon"));
 
         await _tracks.ImportAsync(STAFF, Request(withFurni: true), Ct);
 
+        var prize = _store.Tracks[0].Prizes.Single(x => x.Id == "furni");
+        prize.RewardTypeId.Should().Be("7");
         _tracks
             .PrizeFurni(_store.Tracks[0])
             .Should()
             .Equal(new RewardTrackPrizeFurni("furni", 7, "hween_c26_chair"));
+        _tracks.Warnings(_store.Tracks[0]).Should().NotContain(x => x.StartsWith("prize furni"));
+    }
+
+    [Fact]
+    public async Task A_furni_prize_the_hotel_has_no_furni_for_draws_none_and_says_so()
+    {
+        HabboKnows(4582, "hween_c26_chair");
+        HotelHas(Furni(4582, "rare_dragon"));
+
+        var plan = await _tracks.ImportAsync(STAFF, Request(withFurni: true), Ct);
+
+        plan.Tracks[0]
+            .Warnings.Should()
+            .Contain("prize furni: no floor furni here is Habbo's hween_c26_chair");
+        _store.Tracks[0].Prizes.Single(x => x.Id == "furni").RewardTypeId.Should().Be("0");
+        _tracks.PrizeFurni(_store.Tracks[0]).Should().BeEmpty();
+    }
+
+    private static FurnitureDefinitionSnapshot Furni(int id, string name) =>
+        (
+            (FurnitureDefinitionSnapshot)
+                RuntimeHelpers.GetUninitializedObject(typeof(FurnitureDefinitionSnapshot))
+        ) with
+        {
+            Id = id,
+            Name = name,
+            ProductType = ProductType.Floor,
+        };
+
+    private void HotelHas(params FurnitureDefinitionSnapshot[] furni)
+    {
+        _fakes.Handlers[nameof(IFurnitureDefinitionProvider.TryGetDefinition)] = call =>
+            furni.FirstOrDefault(x => x.Id == (int)call.Args[0]!);
+        _fakes.Handlers[nameof(IFurnitureDefinitionProvider.TryGetDefinitionByName)] = call =>
+            furni.FirstOrDefault(x => x.Name == (string)call.Args[0]!);
+    }
+
+    /// <summary>A Habbo release taken in that has the furni under Habbo's number.</summary>
+    private void HabboKnows(int number, string className)
+    {
+        _db.Insert(
+            new HabboReleaseEntity
+            {
+                Id = 1,
+                Domain = "com",
+                Revision = "PRODUCTION-1",
+                FurnitureDataHash = string.Empty,
+                FurnitureData = [],
+                FurnitureCount = 1,
+                CheckedAt = DateTime.UtcNow,
+            }
+        );
+        _db.Insert(
+            new HabboFurnitureEntity
+            {
+                ProductType = ProductType.Floor,
+                ClassName = className,
+                SpriteId = number,
+                Data = "{}",
+                HabboReleaseEntityId = 1,
+            }
+        );
     }
 
     [Theory]

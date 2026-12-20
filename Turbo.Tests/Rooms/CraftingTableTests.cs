@@ -403,7 +403,6 @@ public sealed class CraftingTableTests
         new()
         {
             ItemId = id,
-            SpriteId = 1,
             OwnerId = 0,
             OwnerName = "",
             Definition = Definition(2000 + Array.IndexOf(CLASSES, item.Class), item.Class),
@@ -422,7 +421,6 @@ public sealed class CraftingTableTests
         new()
         {
             Id = id,
-            SpriteId = id,
             Name = name,
             ProductType = ProductType.Floor,
             FurniCategory = FurnitureCategory.Default,

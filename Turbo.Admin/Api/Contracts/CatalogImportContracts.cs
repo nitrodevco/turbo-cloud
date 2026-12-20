@@ -97,6 +97,8 @@ public sealed record CatalogCaptureOffer(
 
 /// <summary>
 /// A product as the page lists it, its class named as Habbo's furnidata has it.
+/// <see cref="SpriteId"/> is Habbo's number for a furni, read only when there is no classname,
+/// through Habbo's records; for an effect it is the effect's id.
 /// <see cref="LimitedSize"/> is the series a limited edition is
 /// one of, 0 for anything else.
 /// </summary>

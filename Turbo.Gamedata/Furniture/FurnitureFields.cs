@@ -84,8 +84,8 @@ internal static class FurnitureFields
             fromFile: true
         ),
         // The server's own columns: neither furnidata nor Habbo's files have them, so an import
-        // never touches them (FurnitureField.ServerOnly). The classname and sprite id are the
-        // keys a made definition's record names them by (FurnitureRecords).
+        // never touches them (FurnitureField.ServerOnly). The classname is the key a made
+        // definition's record names it by (FurnitureRecords).
         FurnitureField.Text(
             FurnitureRecords.CLASS_NAME_KEY,
             null,
@@ -93,13 +93,6 @@ internal static class FurnitureFields
             (e, v) => e.Name = v ?? string.Empty,
             serverOnly: true,
             check: v => Required(v, "classname")
-        ),
-        FurnitureField.Int(
-            FurnitureRecords.SPRITE_ID_KEY,
-            e => e.SpriteId,
-            (e, v) => e.SpriteId = v,
-            serverOnly: true,
-            check: v => v?.GetValue<int>() > 0 ? null : "id must be above 0."
         ),
         FurnitureField.Text(
             FurnitureRecords.LOGIC_KEY,

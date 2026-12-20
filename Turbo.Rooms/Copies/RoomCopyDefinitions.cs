@@ -8,18 +8,17 @@ namespace Turbo.Rooms.Copies;
 internal static class RoomCopyDefinitions
 {
     /// <summary>
-    /// By its class name; by its sprite id only when the copy has no name for it. Null for one this
-    /// hotel lacks, or has as the other kind of furni.
+    /// By its class name, and nothing else: a furni's number is one hotel's own. Null for a furni
+    /// the copy has no name for, one this hotel lacks, or has as the other kind of furni.
     /// </summary>
     public static FurnitureDefinitionSnapshot? DefinitionOf(
         this IFurnitureDefinitionProvider definitions,
         string? name,
-        ProductType type,
-        int sprite
+        ProductType type
     )
     {
         var definition = string.IsNullOrWhiteSpace(name)
-            ? definitions.TryGetDefinitionBySprite(type, sprite)
+            ? null
             : definitions.TryGetDefinitionByName(name);
 
         return definition?.ProductType == type ? definition : null;

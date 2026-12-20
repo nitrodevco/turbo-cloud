@@ -22,8 +22,7 @@ public sealed record FurnitureListItem
     [Id(3)]
     public string? Name { get; init; }
 
-    [Id(4)]
-    public required int SpriteId { get; init; }
+    // 4 was the sprite id; the client knows the furni by Id.
 
     [Id(5)]
     public string? FurniLine { get; init; }

@@ -89,7 +89,6 @@ public sealed class RoomFloorItem : RoomItem<IFurnitureFloorLogic>, IRoomFloorIt
             OwnerId = OwnerId,
             OwnerName = OwnerName,
             DefinitionId = Definition.Id,
-            SpriteId = Definition.SpriteId,
             X = X,
             Y = Y,
             Z = Z,
