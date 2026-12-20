@@ -15,7 +15,6 @@ using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Snapshots.Furniture;
-using Turbo.Rooms.Object.Logic.Furniture.Floor;
 
 namespace Turbo.Rooms.Grains.Modules;
 
@@ -219,15 +218,7 @@ public sealed partial class RoomFurniModule
                     return false;
             }
 
-            if (
-                !isSelf
-                && top?.Logic is FurnitureRollerLogic
-                && (
-                    item.Definition.Width > 1
-                    || item.Definition.Length > 1
-                    || item.Logic is FurnitureRollerLogic
-                )
-            )
+            if (!isSelf && top is not null && !top.Logic.CanStackItem(item))
                 return false;
         }
 

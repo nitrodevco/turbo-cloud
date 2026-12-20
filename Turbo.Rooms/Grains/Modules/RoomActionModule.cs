@@ -28,7 +28,6 @@ using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Furniture.Wall;
 using Turbo.Primitives.Rooms.Snapshots.Furniture;
 using Turbo.Rooms.Object.Logic.Furniture.Floor;
-using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables;
 using Turbo.Rooms.Object.Logic.Furniture.Wall;
 
 namespace Turbo.Rooms.Grains.Modules;
@@ -50,23 +49,16 @@ public sealed partial class RoomActionModule(RoomGrain roomGrain) : RoomGrainCom
         if (!State.ItemsById.TryGetValue(itemId, out var item))
             throw new TurboException(TurboErrorCodeEnum.FloorItemNotFound);
 
-        // A variable box takes what it stored with it, so only the room's owner and its own may
-        // pick it up; anyone else is told (a room admin who could pick up borrowed furni was
-        // refused 8 variables with furni_placement_error room.error.variable_permissions).
-        if (
-            item.Logic is FurnitureWiredVariableLogic
-            && !await SecurityModule.CanPickUpVariableAsync(ctx, item)
-        )
+        // A system that keeps its own kind of furni from this player (wired, another player's
+        // variable box) refuses with its own message, which the player is shown.
+        if (await FurniModule.GetPickUpRefusalAsync(ctx, item) is { } refusal)
         {
             await GrainFactory.SendComposerToPlayerAsync(
                 ctx.PlayerId,
                 new NotificationDialogMessageComposer
                 {
                     NotificationType = FurniturePlacementNotifications.PLACEMENT_ERROR,
-                    Parameters = ImmutableDictionary<string, string>.Empty.Add(
-                        "message",
-                        FurniturePlacementNotifications.VARIABLE_PERMISSIONS_MESSAGE
-                    ),
+                    Parameters = ImmutableDictionary<string, string>.Empty.Add("message", refusal),
                 },
                 ct
             );
@@ -207,9 +199,10 @@ public sealed partial class RoomActionModule(RoomGrain roomGrain) : RoomGrainCom
 
     /// <summary>
     /// <c>:ejectall</c>: everybody else's furni goes back to its owners, for whoever may eject
-    /// one furni at a time. The room owner's furni and the player's own stay, and so do other
-    /// players' variable boxes unless the player is the room's owner, as one at a time. Null when the
-    /// player may not eject here; otherwise how many left the room.
+    /// one furni at a time. The room owner's furni and the player's own stay, and so does what a
+    /// pickup limit keeps from them one at a time (<see cref="RoomFurniModule.GetPickUpRefusalAsync"/>:
+    /// other players' variable boxes, for anyone but the room's owner). Null when the player may
+    /// not eject here; otherwise how many left the room.
     /// </summary>
     public async Task<int?> EjectAllAsync(ActionContext ctx, CancellationToken ct)
     {
@@ -217,15 +210,15 @@ public sealed partial class RoomActionModule(RoomGrain roomGrain) : RoomGrainCom
             return null;
 
         var roomOwnerId = State.RoomSnapshot.OwnerId;
-        var mayTakeVariables = await SecurityModule.GetIsRoomOwnerAsync(ctx);
-        var items = _roomGrain
-            ._state.ItemsById.Values.Where(x =>
-                x.OwnerId != ctx.PlayerId
-                && x.OwnerId != roomOwnerId
-                && !x.IsTemporary
-                && (mayTakeVariables || x.Logic is not FurnitureWiredVariableLogic)
+        var items = new List<IRoomItem>();
+
+        foreach (
+            var item in _roomGrain._state.ItemsById.Values.Where(x =>
+                x.OwnerId != ctx.PlayerId && x.OwnerId != roomOwnerId && !x.IsTemporary
             )
-            .ToList();
+        )
+            if (await FurniModule.GetPickUpRefusalAsync(ctx, item) is null)
+                items.Add(item);
 
         await ReturnItemsToOwnersAsync(
             items,

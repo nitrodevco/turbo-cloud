@@ -32,6 +32,11 @@ public sealed partial class RoomFurniModule(RoomGrain roomGrain) : RoomGrainComp
     /// <summary>A system that caps its own kind of furni registers here; see <see cref="IRoomPlacementLimit"/>.</summary>
     public void RegisterPlacementLimit(IRoomPlacementLimit limit) => _placementLimits.Add(limit);
 
+    private readonly List<IRoomPickupLimit> _pickupLimits = [];
+
+    /// <summary>A system that keeps its own kind of furni from some players registers here; see <see cref="IRoomPickupLimit"/>.</summary>
+    public void RegisterPickupLimit(IRoomPickupLimit limit) => _pickupLimits.Add(limit);
+
     // Read access for the systems that are not this module (wired above all). They ask here
     // instead of reading the room state, so how furni is indexed can change in one place.
 
@@ -118,6 +123,20 @@ public sealed partial class RoomFurniModule(RoomGrain roomGrain) : RoomGrainComp
     {
         foreach (var limit in _placementLimits)
             limit.EnsureCanPlace(item);
+    }
+
+    /// <summary>
+    /// The first registered limit's refusal of this player picking this item up, the message they
+    /// are shown; null when every limit lets them. Picking one furni up and ejecting everybody's
+    /// both ask here.
+    /// </summary>
+    public async Task<string?> GetPickUpRefusalAsync(ActionContext ctx, IRoomItem item)
+    {
+        foreach (var limit in _pickupLimits)
+            if (await limit.GetPickUpRefusalAsync(ctx, item) is { } refusal)
+                return refusal;
+
+        return null;
     }
 
     public ImmutableDictionary<PlayerId, string> GetOwnerNames() =>

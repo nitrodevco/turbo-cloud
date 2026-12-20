@@ -8,7 +8,6 @@ using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Rooms.Object.Logic.Furniture.Floor;
-using Turbo.Rooms.Object.Logic.Furniture.Floor.Pets;
 
 namespace Turbo.Rooms.Grains.Modules;
 
@@ -26,7 +25,7 @@ public sealed partial class RoomMapModule
             var posture = RoomAvatarModule.PostureOf(avatar);
             var canSit = false;
             var canLay = false;
-            var inNest = false;
+            var keepsLying = false;
 
             if (TryGetHighestFloorItem(ToIdx(avatar.X, avatar.Y), out var floorItem))
             {
@@ -36,10 +35,7 @@ public sealed partial class RoomMapModule
 
                 canSit = !isRiding && floorItem.Logic.CanSit();
                 canLay = !isRiding && floorItem.Logic.CanLay();
-                // A pet lies in its breeding nest until it leaves, also when the other parent
-                // steps in beside it.
-                inNest =
-                    floorItem.Logic is FurniturePetBreedingNestLogic nest && nest.Holds(avatar);
+                keepsLying = floorItem.Logic.KeepsLying(avatar);
 
                 // A pet sits lower than a player on the same seat, and a saddled one not at all.
                 var pet = avatar as IRoomPet;
@@ -75,7 +71,7 @@ public sealed partial class RoomMapModule
             if (!canSit && avatar.HasStatus(AvatarStatusType.Sit))
                 avatar.Sit(false);
 
-            if (!canLay && !inNest && avatar.HasStatus(AvatarStatusType.Lay))
+            if (!canLay && !keepsLying && avatar.HasStatus(AvatarStatusType.Lay))
                 avatar.Lay(false);
 
             AvatarModule.PublishPostureChanged(avatar, posture);

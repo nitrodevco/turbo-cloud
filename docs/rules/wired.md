@@ -674,6 +674,10 @@ out of pulling it apart; they hold for any system that grows the same way.
   `RoomGrain`'s constructor, the one place that knows every system:
   - refusing a placement: `IRoomPlacementLimit`, asked through
     `RoomFurniModule.EnsureWithinPlacementLimits` (the wired box cap);
+  - refusing a pickup: `IRoomPickupLimit`, asked through
+    `RoomFurniModule.GetPickUpRefusalAsync` by one furni's pickup and by `:ejectall` (another
+    player's variable box, `room.error.variable_permissions`). The action module tested for the
+    variable box and the security module held its rule;
   - reacting to a change: a room event. `RoomSecurityModule` publishes
     `PlayerControllerLevelChangedEvent`; the wired system answers it with the wired permissions.
     The security module and the presence grain used to compute and carry `canModifyWired` /

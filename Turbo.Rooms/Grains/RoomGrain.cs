@@ -308,6 +308,7 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
         FurniModule.RegisterPlacementLimit(WiredSystem);
         FurniModule.RegisterPlacementLimit(VariableFxSystem);
         FurniModule.RegisterPlacementLimit(RollerSystem);
+        FurniModule.RegisterPickupLimit(WiredSystem);
         EventModule.Register(ChatSystem);
         EventModule.Register(WiredChestSystem);
         EventModule.Register(WiredUiSystem);

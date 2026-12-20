@@ -30,6 +30,12 @@ public class FurnitureStackTileLogic(IStuffDataFactory stuffDataFactory, IRoomFl
     /// </summary>
     public override bool CanStack() => true;
 
+    /// <summary>
+    /// "Adjust the height of stacking helper as you want, then move the other furni on top of
+    /// it", "All users on this tile will stand on this height" (widget.custom.stack|walk.height.text).
+    /// </summary>
+    public override bool SetsTileHeight() => true;
+
     public override Task OnUseAsync(ActionContext ctx, int param, CancellationToken ct) =>
         Task.CompletedTask;
 

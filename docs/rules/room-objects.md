@@ -369,6 +369,15 @@ plugin authors.
   has more steps than its asset draws keeps the step (`FurnitureTransportLogic.Phase`) apart
   from the state shown (`DrawnState`), and decides by the step, never the state shown: the
   costume hopper is lit while it hops, yet nobody may walk onto it then.
+- **The room's own code asks a furni what it does, never which class it is.** The map, placement,
+  posture and pickup code holds no `is Furniture<Kind>Logic`: a furni answers a member every floor
+  furni has, overriding the default where it differs (`CanStackItem`, `SetsTileHeight`,
+  `ListensForTileClicks`, `KeepsLying`, beside `CanStack`/`CanWalk`/`CanSit`/`CanLay` on
+  `IFurnitureFloorLogic`), or implements an interface for something only some furni do
+  (`IRoomPassageLogic`, `IRoomBuildArea`, `IRoomGameFurni`). A system that owns a kind of furni
+  (rollers, freeze, the game) still knows its own classes. The tiles knew the invisible click tile
+  and the stacking helper by class, placement the roller, posture the breeding nest and pickup the
+  variable box, so no other furni, a plugin's included, could do what they did.
 - **A furni that decides avatar by avatar who may step onto it implements `IRoomPassageLogic`**
   (the HC, costume and group gates). Its tile is open to every walk's plan; the avatar tick asks it at
   the step onto it, and a walk it refuses stops in front of it while the furni says why, when the

@@ -27,6 +27,14 @@ public class FurnitureFloorLogic(IStuffDataFactory stuffDataFactory, IRoomFloorI
 
     public virtual bool CanLay() => _ctx.Definition.CanLay;
 
+    public virtual bool CanStackItem(IRoomFloorItem item) => true;
+
+    public virtual bool SetsTileHeight() => false;
+
+    public virtual bool ListensForTileClicks() => false;
+
+    public virtual bool KeepsLying(IRoomAvatar avatar) => false;
+
     public override bool CanRoll() => true;
 
     public virtual Altitude GetPostureOffset() =>
