@@ -494,6 +494,15 @@ plugin authors.
   before, the roller did not know a roller from the inventory and let it onto itself. A check that
   can still see an item without one (its definition names no logic) falls back to the definition
   (`item.Logic is { } logic ? logic.CanWalk() : item.Definition.CanWalk`).
+- **An off-map item is in the room and on no tile** (`RoomOffMapItems`,
+  `RoomFurniModule.AddOffMapItemAsync`): made from a definition, with a negative id and its logic
+  attached, standing on an off-map stack whose id is negative where a tile's is its index.
+  `TryGetItem`, `HasItem` and `GetFloorItemsOnTile` find it; `Items`, `LogicsOf`, the map, the
+  furni list a client is sent and persistence do not, and its context
+  (`OffMapFloorItemContext`) tells the room nothing. Virtual wired is its one user
+  (`docs/rules/wired.md`). Whoever adds one keeps what it is: the room saves nothing of it.
+  Code that takes an item from `TryGetItem` and then moves, removes or announces it asks
+  `IsOffMap` first, as it asks `IsTemporary` before writing one.
 - **Placement is checked in the entry point, never at its callers.**
   `RoomFurniModule.PlaceFloorItemAsync` / `PlaceWallItemAsync` own the spot (`CanPlaceFloorItem`,
   one occupancy rule for new and moved items) and the limits. The limits used to be asked by two

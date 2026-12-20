@@ -73,6 +73,15 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   tile form a stack that `RoomWiredSystem` runs: trigger → selectors (filter and invert are
   applied there) → addons mutate the `WiredPolicy` → conditions → the actions the outcome picks.
   Actions whose `IsNegative` is set (the `wf_act_neg_*` boxes) run when the conditions fail.
+- **A virtual box is the same box on an off-map stack** (`RoomWiredSystem.Virtual.cs`,
+  `AddVirtualItemAsync`): an off-map item (`docs/rules/room-objects.md`, *Temporary furni*)
+  whose logic is the box. Its tile index is its stack's negative id, so the stack is compiled,
+  described to the editor, saved, run and charged by the code a placed one uses; nothing
+  branches on "virtual" but the flash, which no client can show. A furni that boxes pick (an
+  antenna) is virtual the same way and picked by its id, from a placed box too. The room caps
+  them (`WiredConfig.MaxVirtualItems`). Not done yet: they are not saved, the variable boxes
+  and whatever else is found through `LogicsOf` are not reached off the map, and an effect that
+  moves or removes furni is not kept from a picked virtual item.
 - A plugin's box is not one of these: it derives from a contract (`Turbo.Contracts.Wired`) and is
   hosted by `Object/Logic/Plugins/PluginWired*Logic`, core's own kinds that read its declaration
   (`FurnitureWiredLogic.Plugins.cs`), so every rule here holds for it too. A rule added to a base

@@ -49,13 +49,31 @@ public sealed partial class RoomFurniModule(RoomGrain roomGrain) : RoomGrainComp
     public ImmutableArray<T> LogicsOf<T>()
         where T : class => State.ItemsById.LogicsOf<T>();
 
-    public bool HasItem(RoomObjectId itemId) => State.ItemsById.ContainsKey(itemId);
+    /// <summary>Whether the room holds the item, on the map or off it.</summary>
+    public bool HasItem(RoomObjectId itemId) =>
+        State.ItemsById.ContainsKey(itemId) || State.OffMapItems.ContainsKey(itemId);
 
     /// <inheritdoc cref="RoomLiveState.ItemsVersion"/>
     public long ItemsVersion => State.ItemsVersion;
 
-    public bool TryGetItem(RoomObjectId itemId, [NotNullWhen(true)] out IRoomItem? item) =>
-        State.ItemsById.TryGetValue(itemId, out item);
+    /// <summary>
+    /// An item of the room by id: one of <see cref="Items"/>, or one that stands off the map
+    /// (<see cref="RoomOffMapItems"/>), which <see cref="Items"/> never lists.
+    /// </summary>
+    public bool TryGetItem(RoomObjectId itemId, [NotNullWhen(true)] out IRoomItem? item)
+    {
+        if (State.ItemsById.TryGetValue(itemId, out item))
+            return true;
+
+        if (State.OffMapItems.TryGetValue(itemId, out var offMap))
+        {
+            item = offMap;
+
+            return true;
+        }
+
+        return false;
+    }
 
     public bool TryGetFloorItem(RoomObjectId itemId, [NotNullWhen(true)] out IRoomFloorItem? item)
     {
@@ -69,9 +87,20 @@ public sealed partial class RoomFurniModule(RoomGrain roomGrain) : RoomGrainComp
         return true;
     }
 
-    /// <summary>The floor items stacked on a tile; none for a tile outside the room.</summary>
+    /// <summary>
+    /// The floor items stacked on a tile, or standing on an off-map stack when
+    /// <paramref name="tileIdx"/> names one; none for a tile outside the room.
+    /// </summary>
     public IEnumerable<IRoomFloorItem> GetFloorItemsOnTile(int tileIdx)
     {
+        if (RoomOffMapItems.IsStackId(tileIdx))
+        {
+            foreach (var offMap in State.OffMapItems.OnStack(tileIdx))
+                yield return offMap;
+
+            yield break;
+        }
+
         if (!MapModule.InBounds(tileIdx))
             yield break;
 

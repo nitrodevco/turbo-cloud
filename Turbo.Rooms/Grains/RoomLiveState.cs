@@ -26,10 +26,13 @@ internal sealed class RoomLiveState
     public RoomItemIndex ItemsById { get; } = new();
 
     /// <summary>
-    /// Counts up each time an item enters or leaves the room or is given another logic; caches of
-    /// "which of these are here" key on it.
+    /// Counts up each time an item enters or leaves the room, on the map or off it, or is given
+    /// another logic; caches of "which of these are here" key on it.
     /// </summary>
-    public long ItemsVersion => ItemsById.Version;
+    public long ItemsVersion => ItemsById.Version + OffMapItems.Version;
+
+    /// <inheritdoc cref="RoomOffMapItems"/>
+    public RoomOffMapItems OffMapItems { get; } = new();
 
     /// <summary>
     /// Furni the room's load left out because they failed to come in. Their rows still name this

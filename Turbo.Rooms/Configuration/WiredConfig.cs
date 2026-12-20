@@ -136,6 +136,13 @@ public class WiredConfig
     public int MaxWallItems { get; init; } = 4000;
 
     /// <summary>
+    /// Virtual wired items a room may hold: boxes, antennas and Links that run without a furni
+    /// being placed (<c>RoomWiredSystem.AddVirtualItemAsync</c>). They cost their owner nothing,
+    /// so the room caps them.
+    /// </summary>
+    public int MaxVirtualItems { get; init; } = 500;
+
+    /// <summary>
     /// Permanent variable definitions a room may hold per kind, per 10000 of its usage cap
     /// (<see cref="ExecutionCostCap"/> for its owner's level), rounded down: official client
     /// captures of WiredRoomStats show 12 furni / 50 user / 37 global at 2500, 14 / 56 / 42 at

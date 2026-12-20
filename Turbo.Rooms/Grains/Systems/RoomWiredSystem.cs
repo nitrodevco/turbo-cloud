@@ -2041,7 +2041,8 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
     /// </summary>
     public Task SetFlashStateAsync(IRoomFloorItem item, int state)
     {
-        if (!_collectingTickStates)
+        // An off-map item's state is nobody's to be sent: no client holds the item.
+        if (!_collectingTickStates || FurniModule.IsOffMap(item.ObjectId))
             return item.Logic.SetStateAsync(state);
 
         _pendingFloorStates.Add(item.ObjectId);
