@@ -5,10 +5,12 @@ after what and where each box takes its furni and users from. The plugin compile
 wired stacks and builds them as **virtual wired** (`docs/rules/wired.md`): boxes on no tile, which
 the room runs exactly as it runs placed ones. Nothing is placed in the room.
 
-This folder is the server half: the graph, the compiler, the build and the messages an editor
-talks to it with. The editor itself (a client module) is not written yet.
+The plugin has two halves: the server (`server/`: the graph, the compiler, the build, the
+messages and the table drawings are kept in) and the editor (`client/`: a client module the server
+bundles and nitro-next loads, `docs/client-modules.md` there).
 
-It is a source-only plugin (`docs/plugin-loading.md`); the server compiles `server/*.cs`.
+It is a source-only plugin (`docs/plugin-loading.md`); the server compiles `server/**/*.cs` and
+bundles `client/src/index.tsx`.
 
 | File | What it is |
 | --- | --- |
@@ -18,10 +20,43 @@ It is a source-only plugin (`docs/plugin-loading.md`); the server compiles `serv
 | `server/BlueprintBuilder.cs` | stands the plan in a room and wires the boxes |
 | `server/IBlueprintRoom.cs`, `server/GrainBlueprintRoom.cs` | the room as the build sees it, over `IRoomGrain` |
 | `server/BlueprintMessages.cs`, `server/BlueprintHandlers.cs` | the editor's messages (`docs/plugin-messages.md`) |
-| `server/IBlueprintStore.cs`, `server/MemoryBlueprintStore.cs` | where drawings are kept (in memory for now) |
+| `server/BlueprintCatalog.cs` | the toolbox (the hotel's `wf_*` furni by kind) and each box's pins |
+| `server/IBlueprintStore.cs`, `server/DbBlueprintStore.cs` | where drawings are kept |
+| `server/Database/` | the plugin's table, `wiredblueprints_blueprints`, and its migration (`docs/database.md`) |
+| `client/src/model.ts` | the drawing as the editor holds it, and which pins may be wired |
+| `client/src/store.ts` | the editor's state, and saving to the server |
+| `client/src/Canvas.tsx` | the canvas: nodes, pins, wires, pan and zoom |
+| `client/src/EditorWindow.tsx` | the window: tabs, toolbox, status line, picking furni in the room |
+| `client/src/index.tsx` | the module: window, toolbar icon, `:blueprints` |
 | `tests/BlueprintCompilerTests.cs` | what each shape of drawing compiles to |
 
 `Turbo.Tests/Plugins/WiredBlueprintsExampleTests.cs` builds drawings in a live room and runs them.
+
+## The editor
+
+Whoever holds `wired.virtual` gets a toolbar icon; `:blueprints` and the link
+`wiredblueprints/open` open the editor too. A room has any number of blueprints, one tab each.
+
+- Drag a box from the toolbox (searchable, by kind) onto the canvas. Drag from an output pin to an
+  input pin to wire; drag a wire off its input pin to move or drop it. Only pins that fit take a
+  wire. Drag the background to pan, scroll to zoom, Delete removes what is selected.
+- **Furni pick** is a node holding furni of the room: press its button, click furni in the room
+  (again to take one out), Escape to finish. The furni of the selected pick node light up.
+- Every change is saved a moment later, and saving builds: the status line says what runs in the
+  room or lists what is wrong, and the nodes at fault are outlined. There is no separate "apply".
+- A box's furni and user pins are its logic's source slots; the server tells the editor how many
+  a kind of box has once the first one is built, so a new kind of node gains its pins a moment
+  after it is dropped.
+
+The editor talks to the server with five messages (`docs/plugin-messages.md`):
+
+| Message | Direction | What |
+| --- | --- | --- |
+| `wiredblueprints.open` | client | asks for the room's blueprints |
+| `wiredblueprints.list` | server | whether the player may build here, the toolbox, the blueprints, pins |
+| `wiredblueprints.save` | client | one blueprint; the server builds it |
+| `wiredblueprints.delete` | client | removes a blueprint and what it built |
+| `wiredblueprints.built` | server | the blueprint as built (item ids), its errors, pins |
 
 ## The drawing
 
@@ -92,7 +127,8 @@ wired (`docs/permissions.md`). A build only ever moves or removes items the blue
 
 ## Not here yet
 
-- The editor (client module).
-- Drawings are kept in memory: a restart keeps what was built (the room saves its virtual wired)
-  and loses the drawings. A plugin table replaces `MemoryBlueprintStore`.
+- A box's settings in the editor: the node has no form yet, so a box runs with its defaults
+  (Furni State Is Changed, for one, fires only for the state its furni had when it was wired).
+- Undo, copy and paste, comments, a test run.
 - Editing stacks placed in the room, and importing them into a drawing.
+- A cap on the size of one drawing, beyond the room's virtual wired limit.

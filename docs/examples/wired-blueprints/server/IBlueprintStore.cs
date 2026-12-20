@@ -1,18 +1,21 @@
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace WiredBlueprints;
 
 /// <summary>
-/// Where a room's blueprints are kept: the drawing only (nodes, wires, where they sit). What a
-/// blueprint runs is the virtual wired it built, which the room saves itself.
+/// Where a room's blueprints are kept: the drawing, and which virtual items it built (so the
+/// next build, or a delete, finds them again). What a blueprint runs is those items, which the
+/// room saves itself.
 /// </summary>
 public interface IBlueprintStore
 {
-    IReadOnlyList<BlueprintGraph> In(int roomId);
+    Task<IReadOnlyList<BlueprintGraph>> InAsync(int roomId, CancellationToken ct);
 
-    BlueprintGraph? Find(int roomId, string id);
+    Task<BlueprintGraph?> FindAsync(int roomId, string id, CancellationToken ct);
 
-    void Save(int roomId, BlueprintGraph graph);
+    Task SaveAsync(int roomId, BlueprintGraph graph, CancellationToken ct);
 
-    bool Remove(int roomId, string id);
+    Task RemoveAsync(int roomId, string id, CancellationToken ct);
 }

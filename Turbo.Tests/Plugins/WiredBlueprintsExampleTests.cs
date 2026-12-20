@@ -351,6 +351,46 @@ public sealed class WiredBlueprintsExampleTests
     }
 
     [Fact]
+    public void The_toolbox_offers_the_hotels_wired_by_kind_and_nothing_else()
+    {
+        var fakes = _room.Harness.Fakes;
+
+        fakes.Handlers["FindNames"] = _ => (string[])[.. _types, "wf_floor_switch1"];
+
+        var toolbox = new BlueprintCatalog(fakes.Create<IFurnitureDefinitionProvider>()).Toolbox();
+
+        toolbox.Select(x => x.Type).Should().NotContain("wf_floor_switch1");
+        toolbox
+            .Should()
+            .Contain(x => x.Type == "wf_trg_state_changed" && x.Kind == BlueprintCatalog.TRIGGER)
+            .And.Contain(x => x.Type == "wf_act_toggle_state" && x.Kind == BlueprintCatalog.ACTION)
+            .And.Contain(x =>
+                x.Type == "wf_cnd_trggrer_on_frn" && x.Kind == BlueprintCatalog.CONDITION
+            )
+            .And.Contain(x =>
+                x.Type == BlueprintCompiler.ANTENNA && x.Kind == BlueprintCatalog.CHANNEL
+            );
+    }
+
+    [Fact]
+    public async Task The_editor_learns_a_boxs_pins_from_the_built_box()
+    {
+        var catalog = new BlueprintCatalog(
+            _room.Harness.Fakes.Create<IFurnitureDefinitionProvider>()
+        );
+        var drawn = Graph([Box("used", "wf_trg_state_changed")]);
+
+        (await catalog.PinsAsync([drawn], _blueprints, Ct))
+            .Should()
+            .BeEmpty("nothing is built yet, so there is no box to ask");
+
+        var build = await BlueprintBuilder.BuildAsync(drawn, _blueprints, Ct);
+        var pins = await catalog.PinsAsync([build.Graph], _blueprints, Ct);
+
+        pins.Should().ContainSingle().Which.Furni.Should().BeGreaterThan(0);
+    }
+
+    [Fact]
     public void A_blueprint_survives_the_trip_to_the_editor_and_back()
     {
         var graph = Graph(

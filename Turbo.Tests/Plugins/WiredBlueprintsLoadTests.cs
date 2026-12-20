@@ -1,11 +1,6 @@
 using FluentAssertions;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
-using Turbo.Plugins;
-using Turbo.Plugins.Configuration;
 using Turbo.Primitives.Plugins;
-using Turbo.Runtime.AssemblyProcessing;
+using Turbo.Tests.Support;
 using Xunit;
 
 namespace Turbo.Tests.Plugins;
@@ -22,10 +17,14 @@ public sealed class WiredBlueprintsLoadTests : IDisposable
         "turbo-wired-blueprints-example-" + Guid.NewGuid().ToString("N")
     );
 
+    private readonly SqliteDb _db = new();
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public void Dispose()
     {
+        _db.Dispose();
+
         if (Directory.Exists(_folder))
             Directory.Delete(_folder, recursive: true);
     }
@@ -36,18 +35,25 @@ public sealed class WiredBlueprintsLoadTests : IDisposable
         var example = Path.Combine(RepositoryRoot(), "docs", "examples", "wired-blueprints");
         var target = Path.Combine(_folder, "wiredblueprints");
 
-        Directory.CreateDirectory(Path.Combine(target, "server"));
+        Directory.CreateDirectory(target);
         File.Copy(Path.Combine(example, "manifest.json"), Path.Combine(target, "manifest.json"));
 
-        foreach (var file in Directory.EnumerateFiles(Path.Combine(example, "server"), "*.cs"))
-            File.Copy(file, Path.Combine(target, "server", Path.GetFileName(file)));
+        // The sources alone, folders kept: the manifest takes server/**, the table's migrations included.
+        foreach (
+            var file in Directory.EnumerateFiles(
+                Path.Combine(example, "server"),
+                "*.cs",
+                SearchOption.AllDirectories
+            )
+        )
+        {
+            var copy = Path.Combine(target, Path.GetRelativePath(example, file));
 
-        var manager = new PluginManager(
-            new ServiceCollection().BuildServiceProvider(),
-            new AssemblyProcessor([]),
-            Options.Create(new PluginConfig { PluginFolderPath = _folder }),
-            NullLogger<PluginManager>.Instance
-        );
+            Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+            File.Copy(file, copy);
+        }
+
+        var manager = new PluginTestHost(_db, new Fakes()).Manager(_folder);
 
         await manager.LoadAllAsync(ct: Ct);
 

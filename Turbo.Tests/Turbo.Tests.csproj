@@ -57,7 +57,7 @@
     />
     <!-- The wired blueprints example, the same way (WiredBlueprintsExampleTests). -->
     <Compile
-      Include="..\docs\examples\wired-blueprints\server\*.cs;..\docs\examples\wired-blueprints\tests\*.cs"
+      Include="..\docs\examples\wired-blueprints\server\**\*.cs;..\docs\examples\wired-blueprints\tests\*.cs"
       LinkBase="Examples\WiredBlueprints"
     />
   </ItemGroup>

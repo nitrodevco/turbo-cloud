@@ -3,7 +3,10 @@
     "Key": "wiredblueprints",
     "Version": "0.1.0",
     "Author": "Turbo",
-    "Sources": ["server/*.cs"],
+    "Sources": [
+        "server/**/*.cs"
+    ],
     "Dependencies": [],
-    "ApiVersion": 1
+    "ApiVersion": 1,
+    "TablePrefix": "wiredblueprints_"
 }

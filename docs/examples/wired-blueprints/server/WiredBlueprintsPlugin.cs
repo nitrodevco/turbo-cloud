@@ -13,5 +13,5 @@ namespace WiredBlueprints;
 public sealed class WiredBlueprintsPlugin : TurboPlugin
 {
     protected override void Services(IServiceCollection services) =>
-        services.AddSingleton<IBlueprintStore, MemoryBlueprintStore>();
+        services.AddSingleton<IBlueprintStore, DbBlueprintStore>().AddSingleton<BlueprintCatalog>();
 }

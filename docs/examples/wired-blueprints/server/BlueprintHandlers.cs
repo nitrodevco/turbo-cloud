@@ -10,11 +10,12 @@ namespace WiredBlueprints;
 // Who may build is the room's to say (the wired.virtual node and the room's wired right, checked
 // by the room grain on every call), so a handler asks the room rather than checking a node.
 
-/// <summary>The blueprints of the room the player is in; none for who may not build there.</summary>
+/// <summary>The blueprints of the room the player is in; a refusal for who may not build there.</summary>
 public sealed class OpenBlueprintsHandler(
     IGrainFactory grains,
     IFurnitureDefinitionProvider definitions,
-    IBlueprintStore store
+    IBlueprintStore store,
+    BlueprintCatalog catalog
 ) : IPluginMessageHandler<OpenBlueprints>
 {
     public async ValueTask HandleAsync(
@@ -29,10 +30,21 @@ public sealed class OpenBlueprintsHandler(
         var room = GrainBlueprintRoom.For(grains, definitions, ctx.RoomId, ctx.PlayerId);
 
         if (await room.StacksAsync(ct) is null)
+        {
+            await ctx.ReplyAsync(new BlueprintList(false, [], [], []), ct);
+
             return;
+        }
+
+        var graphs = await store.InAsync(ctx.RoomId.Value, ct);
 
         await ctx.ReplyAsync(
-            new BlueprintList([.. store.In(ctx.RoomId.Value).Select(BlueprintJson.Write)]),
+            new BlueprintList(
+                true,
+                catalog.Toolbox(),
+                [.. graphs.Select(BlueprintJson.Write)],
+                await catalog.PinsAsync(graphs, room, ct)
+            ),
             ct
         );
     }
@@ -46,7 +58,8 @@ public sealed class OpenBlueprintsHandler(
 public sealed class SaveBlueprintHandler(
     IGrainFactory grains,
     IFurnitureDefinitionProvider definitions,
-    IBlueprintStore store
+    IBlueprintStore store,
+    BlueprintCatalog catalog
 ) : IPluginMessageHandler<SaveBlueprint>
 {
     public async ValueTask HandleAsync(
@@ -58,7 +71,7 @@ public sealed class SaveBlueprintHandler(
         if (ctx.RoomId.Value <= 0 || BlueprintJson.Read(message.Graph) is not { } drawn)
             return;
 
-        var kept = store.Find(ctx.RoomId.Value, drawn.Id);
+        var kept = await store.FindAsync(ctx.RoomId.Value, drawn.Id, ct);
         var graph = drawn with
         {
             Generated = kept?.Generated ?? [],
@@ -75,10 +88,15 @@ public sealed class SaveBlueprintHandler(
         var build = await BlueprintBuilder.BuildAsync(graph, room, ct);
 
         if (build.Errors.All(x => x.Code != BlueprintBuilder.REFUSED))
-            store.Save(ctx.RoomId.Value, build.Graph);
+            await store.SaveAsync(ctx.RoomId.Value, build.Graph, ct);
 
         await ctx.ReplyAsync(
-            new BlueprintBuilt(drawn.Id, BlueprintJson.Write(build.Graph), [.. build.Errors]),
+            new BlueprintBuilt(
+                drawn.Id,
+                BlueprintJson.Write(build.Graph),
+                [.. build.Errors],
+                await catalog.PinsAsync([build.Graph], room, ct)
+            ),
             ct
         );
     }
@@ -97,22 +115,26 @@ public sealed class DeleteBlueprintHandler(
         CancellationToken ct
     )
     {
-        if (ctx.RoomId.Value <= 0 || store.Find(ctx.RoomId.Value, message.Id) is not { } graph)
+        if (
+            ctx.RoomId.Value <= 0
+            || await store.FindAsync(ctx.RoomId.Value, message.Id, ct) is not { } graph
+        )
             return;
 
         var room = GrainBlueprintRoom.For(grains, definitions, ctx.RoomId, ctx.PlayerId);
         var build = await BlueprintBuilder.DemolishAsync(graph, room, ct);
 
         if (build.IsBuilt)
-            store.Remove(ctx.RoomId.Value, message.Id);
+            await store.RemoveAsync(ctx.RoomId.Value, message.Id, ct);
         else
-            store.Save(ctx.RoomId.Value, build.Graph);
+            await store.SaveAsync(ctx.RoomId.Value, build.Graph, ct);
 
         await ctx.ReplyAsync(
             new BlueprintBuilt(
                 message.Id,
                 build.IsBuilt ? string.Empty : BlueprintJson.Write(build.Graph),
-                [.. build.Errors]
+                [.. build.Errors],
+                []
             ),
             ct
         );

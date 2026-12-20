@@ -10,9 +10,18 @@ namespace WiredBlueprints;
 [PluginMessage("wiredblueprints.open")]
 public sealed record OpenBlueprints : IPluginMessage;
 
-/// <summary>Server to client: every blueprint of the room, each as JSON.</summary>
+/// <summary>
+/// Server to client: whether the player may build in this room and, when they may, the wired the
+/// hotel has to draw with, every blueprint of the room (each as JSON) and the pins of the boxes
+/// in them.
+/// </summary>
 [PluginMessage("wiredblueprints.list")]
-public sealed record BlueprintList(ImmutableArray<string> Graphs) : IPluginMessage;
+public sealed record BlueprintList(
+    bool Allowed,
+    ImmutableArray<ToolboxEntry> Toolbox,
+    ImmutableArray<string> Graphs,
+    ImmutableArray<TypePins> Pins
+) : IPluginMessage;
 
 /// <summary>Client to server: keep this blueprint and build it in the room.</summary>
 [PluginMessage("wiredblueprints.save")]
@@ -26,7 +35,12 @@ public sealed record DeleteBlueprint(string Id) : IPluginMessage;
 /// Server to client, after a save or a delete: the blueprint as it now is (its nodes carrying
 /// the items that run them; empty when it was deleted), and why it could not be built as drawn.
 /// With errors the room still runs what the last good build left.
+/// <see cref="Pins"/> are the pins of its boxes.
 /// </summary>
 [PluginMessage("wiredblueprints.built")]
-public sealed record BlueprintBuilt(string Id, string Graph, ImmutableArray<BlueprintError> Errors)
-    : IPluginMessage;
+public sealed record BlueprintBuilt(
+    string Id,
+    string Graph,
+    ImmutableArray<BlueprintError> Errors,
+    ImmutableArray<TypePins> Pins
+) : IPluginMessage;
