@@ -695,12 +695,11 @@ const NodeView = memo(({ entry, title, selected, failed, picking, wired }: NodeV
         if (selected) g.roundRect(-4, -4, NODE_WIDTH + 8, height + 8, 7).fill({ color: hex(COLOR.select), alpha: 0.18 });
 
         g.roundRect(2, 3, NODE_WIDTH, height, 4).fill({ color: 0x000000, alpha: 0.16 });
-        g.roundRect(0, 0, NODE_WIDTH, height, 4).fill({ color: hex(COLOR.raised) }).stroke({ color: hex(edge), width: selected || failed ? 2 : 1 });
-        g.roundRect(1, 1, NODE_WIDTH - 2, HEADER_HEIGHT, 3).fill({ color: hex(KIND_COLOR[kind]) });
-        g.rect(1, HEADER_HEIGHT - 4, NODE_WIDTH - 2, 5).fill({ color: hex(KIND_COLOR[kind]) });
-        // A light edge along the top of the header and a dark one under it, as a raised bar has.
-        g.rect(2, 2, NODE_WIDTH - 4, 1).fill({ color: 0xffffff, alpha: 0.22 });
-        g.rect(1, HEADER_HEIGHT, NODE_WIDTH - 2, 1).fill({ color: 0x000000, alpha: 0.3 });
+        // One shape: the header's colour to the node's own edge, the body under it, one outline.
+        g.roundRect(0, 0, NODE_WIDTH, height, 4).fill({ color: hex(KIND_COLOR[kind]) });
+        g.roundRect(0, HEADER_HEIGHT, NODE_WIDTH, height - HEADER_HEIGHT, 4).fill({ color: hex(COLOR.raised) });
+        g.rect(0, HEADER_HEIGHT, NODE_WIDTH, 5).fill({ color: hex(COLOR.raised) });
+        g.roundRect(0, 0, NODE_WIDTH, height, 4).stroke({ color: hex(edge), width: selected || failed ? 2 : 1 });
 
         if ((kind === 'pick') || summary) g.roundRect(8, height - CHIP_ROW - 2, NODE_WIDTH - 16, CHIP_ROW - 4, 3).fill({ color: hex(picking ? COLOR.picking : COLOR.inset) }).stroke({ color: hex(picking ? COLOR.warn : COLOR.line), width: 1 });
 
