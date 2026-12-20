@@ -347,6 +347,69 @@ public sealed class RoomCopyServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Wall_furni_counted_at_the_small_wall_scale_hang_where_they_did()
+    {
+        // Two of the backdrop pieces of Habbo's "Mr. B's Farm" (room 80318596), whose floor plan
+        // comes with the scale flag set: the client reads their offsets at 32, and the hotel
+        // sends its rooms at 64, where twice each offset is the same place.
+        _copies.Define("easter_c17_countrybg", "default_wall", ProductType.Wall);
+        _copies.Define("easter_c19_forrestbg", "default_wall", ProductType.Wall);
+
+        var built = await _copies.BuildAsync(
+            Copy() with
+            {
+                Model = Copy().Model! with { WallScale = RoomScaleType.Small },
+                FloorItems = [],
+                WallItems =
+                [
+                    new()
+                    {
+                        Id = 1,
+                        Name = "easter_c17_countrybg",
+                        Position = ":w=0,1 l=0,31 l",
+                        State = "3",
+                    },
+                    new()
+                    {
+                        Id = 2,
+                        Name = "easter_c19_forrestbg",
+                        Position = ":w=3,0 l=13,32 r",
+                        State = "0",
+                    },
+                ],
+            },
+            Ct
+        );
+
+        _copies
+            .World.Rows()
+            .Select(x => (x.X, x.Y, x.WallOffset, x.Z, x.Rotation))
+            .Should()
+            .Equal((0, 1, 0, 62.0, Rotation.South), (3, 0, 26, 64.0, Rotation.West));
+        built
+            .Plan.Notes.Should()
+            .ContainSingle(x => x.Text.StartsWith("Wall furni counted at a wall scale of 32"))
+            .Which.Count.Should()
+            .Be(2);
+    }
+
+    [Fact]
+    public async Task A_copy_whose_wall_scale_the_client_does_not_have_is_refused()
+    {
+        var outcome = await _copies.TryBuildAsync(
+            Copy() with
+            {
+                Model = Copy().Model! with { WallScale = (RoomScaleType)48 },
+            },
+            Ct
+        );
+
+        outcome.Succeeded.Should().BeFalse();
+        outcome.Problem.Should().Contain("scale of 48");
+        _copies.World.Fakes.Log.Of("CreateRoomAsync").Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task The_preview_says_what_is_left_out_and_makes_nothing()
     {
         _copies.Define("chair");

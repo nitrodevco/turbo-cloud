@@ -226,6 +226,8 @@ public sealed class RoomCopyExportTests : IDisposable
                 HideWalls = true,
                 WallThickness = -2,
                 FloorThickness = 1,
+                // The file says the scale its wall places count in: the one this hotel sends.
+                WallScale = RoomScaleType.Normal,
             },
             Paint = new()
             {

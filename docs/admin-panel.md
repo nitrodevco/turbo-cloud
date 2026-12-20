@@ -661,6 +661,7 @@ again.
 | Tags, trading, maximum players, pets, who can mute, kick and ban, chat flood, idle players, wired permissions and time zone | The same, held to this hotel's limits |
 | A door with a password | A doorbell: the password is not sent to anyone |
 | Floor and wall furni, with their place and state; post-its, moodlight presets, rotating labels | The same, owned by the room's owner |
+| `model.wallScale`: what the wall furni's `l=` offsets count in, 32 or 64 (the scale the room's floor plan came with: FloorHeightMap's first boolean is 32). Habbo sends some rooms at 32 and others at 64; a file without it counts in 64, and an export writes this hotel's `Turbo:Rooms:DefaultRoomScale` | Each wall furni's offset and height recounted at this hotel's scale, so it hangs where it did: at 32 they are doubled for 64. A match box's remembered wall furni the same. Any other scale is refused |
 | Wired boxes: settings, picked furni, snapshots, delays, variables and the values kept on furni | The same, with the picks and variables pointing at the new furni. Teleporters and room linkers whose two halves are both in the room are linked |
 | Bots, with their look, motto, dance and chat lines; pets, with their look, level and stats | The same, owned by the room's owner |
 | Wired chests, highscore boards, music discs, limited editions, group furni | The furni alone, without contents, scores, song, number or group |

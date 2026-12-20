@@ -301,6 +301,17 @@ internal sealed class RoomCopyWiring
                     ? value
                     : standing;
 
+            // A told wall place counts in the copy's wall scale, as the furni's own did (RoomCopyWallScale).
+            int WallPart(int index, int standing) =>
+                int.TryParse(
+                    entry?.ElementAtOrDefault(index),
+                    NumberStyles.Integer,
+                    CultureInfo.InvariantCulture,
+                    out var value
+                )
+                    ? _draft.WallScale.Offset(value)
+                    : standing;
+
             if (furni.Floor is not null)
                 floor[ids[pick]] = new(
                     Part(1, furni.State),
@@ -315,8 +326,8 @@ internal sealed class RoomCopyWiring
                     Part(1, furni.State),
                     Part(3, at.X),
                     Part(4, at.Y),
-                    Part(SNAPSHOT_WALL_OFFSET_FIELD, at.WallOffset ?? 0),
-                    Part(5, (int)at.Z),
+                    WallPart(SNAPSHOT_WALL_OFFSET_FIELD, at.WallOffset ?? 0),
+                    WallPart(5, (int)at.Z),
                     Part(2, (int)at.Rotation),
                     furni.Definition.Id
                 );

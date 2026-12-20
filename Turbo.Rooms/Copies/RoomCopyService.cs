@@ -69,9 +69,15 @@ internal sealed class RoomCopyService(
         // as often; what was handed over is written now, so only the last of those is missed.
         await grainFactory.GetRoomPersistenceGrain(roomId).FlushNowAsync(ct).ConfigureAwait(false);
 
-        return await new RoomCopyExporter(definitions, logger)
+        var copy = await new RoomCopyExporter(definitions, logger)
             .WriteAsync(dbCtx, room, ct)
             .ConfigureAwait(false);
+
+        // The places are as this hotel keeps them, in the scale it sends its rooms at.
+        return copy with
+        {
+            Model = copy.Model! with { WallScale = _roomConfig.DefaultRoomScale },
+        };
     }
 
     public async Task<RoomCopyOutcome<RoomCopyPlan>> PlanAsync(RoomCopy copy, CancellationToken ct)
