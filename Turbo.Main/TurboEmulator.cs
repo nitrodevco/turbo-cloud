@@ -25,6 +25,7 @@ public class TurboEmulator(
     ICatalogSnapshotProvider<NormalCatalog> catalogProvider,
     ICatalogSnapshotProvider<BuildersClubCatalog> buildersClubCatalogProvider,
     ICurrencyTypeProvider currencyTypeProvider,
+    IRecyclerPrizeProvider recyclerPrizes,
     IAchievementCatalog achievements,
     IRewardTrackStore rewardTracks,
     IChatStyleProvider chatStyleProvider,
@@ -60,6 +61,7 @@ public class TurboEmulator(
             await _catalogProvider.ReloadAsync(ct).ConfigureAwait(false);
             await _buildersClubCatalogProvider.ReloadAsync(ct).ConfigureAwait(false);
             await _currencyTypeProvider.ReloadAsync(ct).ConfigureAwait(false);
+            await recyclerPrizes.ReloadAsync(ct).ConfigureAwait(false);
             await _chatStyleProvider.ReloadAsync(ct).ConfigureAwait(false);
             await _topLevelContextProvider.ReloadAsync(ct).ConfigureAwait(false);
             await _roomModelProvider.ReloadAsync(ct).ConfigureAwait(false);

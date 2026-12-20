@@ -79,6 +79,7 @@ public sealed class AdminModule : IHostPluginModule
         services.AddSingleton<AdminGroupQueries>();
         services.AddSingleton<AdminPetEditor>();
         services.AddSingleton<AdminCurrencyEditor>();
+        services.AddSingleton<AdminRecyclerEditor>();
         services.AddSingleton<AdminQuestEditor>();
         services.AddSingleton<AdminPollEditor>();
         services.AddSingleton<IContentSection, CurrencyContentSection>();
@@ -86,6 +87,8 @@ public sealed class AdminModule : IHostPluginModule
         services.AddSingleton<IContentSection, NavigatorTabContentSection>();
         services.AddSingleton<IContentSection, NavigatorCategoryContentSection>();
         services.AddSingleton<IContentSection, EventCategoryContentSection>();
+        services.AddSingleton<IContentSection, RecyclerLevelContentSection>();
+        services.AddSingleton<IContentSection, RecyclerPrizeContentSection>();
         services.AddSingleton<AdminSearchQueries>();
         services.AddSingleton<AdminNotificationQueries>();
         services.AddSingleton<ClientAssets>();

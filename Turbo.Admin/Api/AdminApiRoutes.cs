@@ -122,6 +122,7 @@ internal sealed class AdminApiRoutes(IServiceProvider services, IOptions<AdminCo
         ActivatorUtilities.CreateInstance<ContentEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<NavigatorPublicEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<RoomModelEndpoints>(services).Map(secured);
+        ActivatorUtilities.CreateInstance<RecyclerEndpoints>(services).Map(secured);
 
         var contentAccess = ActivatorUtilities.CreateInstance<ContentAccess>(services);
 

@@ -425,6 +425,9 @@ internal sealed class PluginContent(
         var actor = new ContentActor(pluginKey, options.Actor);
         var reports = ImmutableArray.CreateBuilder<PluginContentSectionReport>();
         var failed = false;
+        // A plan writes nothing, so what its earlier sections would give is not in the hotel
+        // for a later one to find: it is kept here, by the names a later item may wait for.
+        var coming = dryRun ? new HashSet<string>(StringComparer.Ordinal) : null;
 
         foreach (var name in InOrder(present))
         {
@@ -453,7 +456,8 @@ internal sealed class PluginContent(
                             actor,
                             options.Overwrite,
                             dryRun,
-                            ct
+                            ct,
+                            coming: coming
                         )
                         .ConfigureAwait(false)
                 );
@@ -495,7 +499,8 @@ internal sealed class PluginContent(
         bool overwrite,
         bool dryRun,
         CancellationToken ct,
-        IReadOnlySet<string>? only = null
+        IReadOnlySet<string>? only = null,
+        HashSet<string>? coming = null
     )
     {
         var pack = await section.ReadPackAsync(folder, ct).ConfigureAwait(false);
@@ -544,11 +549,22 @@ internal sealed class PluginContent(
             ImmutableArray<string> Missing
         )>(pack.Items.Length);
 
+        // The items of a plan whose every missing name an earlier section of the plugin brings.
+        var assumed = new HashSet<string>(StringComparer.Ordinal);
+
         foreach (var item in pack.Items)
         {
             var entry = known.GetValueOrDefault(item.Key);
             var missing =
                 lacking.TryGetValue(item.Key, out var names) && !names.IsDefault ? names : [];
+
+            if (coming is not null && !missing.IsEmpty)
+            {
+                missing = [.. missing.Where(x => !coming.Contains(x))];
+
+                if (missing.IsEmpty)
+                    assumed.Add(item.Key);
+            }
 
             decided.Add(
                 (
@@ -567,13 +583,22 @@ internal sealed class PluginContent(
             );
         }
 
+        // The editor would check an assumed item against rows the plan has not written, and
+        // refuse it for lacking what the install brings first: it is taken to be given.
         ImmutableArray<ContentWrite> writes =
         [
             .. decided
-                .Where(x => x.Decision.Write)
+                .Where(x => x.Decision.Write && !assumed.Contains(x.Item.Key))
                 .Select(x => new ContentWrite(x.Item.Key, x.Item.Value, x.Decision.TargetId)),
         ];
         var written = new Dictionary<string, ContentWritten>(StringComparer.Ordinal);
+
+        foreach (var (item, _, decision, _) in decided)
+            if (decision.Write && assumed.Contains(item.Key))
+                written[item.Key] = ContentWritten.Done(
+                    item.Key,
+                    decision.TargetId ?? string.Empty
+                );
 
         if (!writes.IsEmpty)
             foreach (
@@ -603,6 +628,9 @@ internal sealed class PluginContent(
 
             items.Add(report);
             next[item.Key] = kept;
+
+            if (coming is not null && report.Outcome == PluginContentOutcome.Given)
+                coming.UnionWith(section.Brings(item));
         }
 
         if (!dryRun)

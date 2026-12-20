@@ -62,6 +62,15 @@ public interface IContentSection
     );
 
     /// <summary>
+    /// What the hotel has once <paramref name="item"/> is written, named as
+    /// <see cref="MissingAsync"/> names what an item lacks (<see cref="ContentNames"/>): the
+    /// currency an achievement pays in. A plan writes nothing, so this is how it knows that
+    /// what a later section's item names is on its way in the same plugin, and is no reason to
+    /// wait. Most items bring nothing another names.
+    /// </summary>
+    public ImmutableArray<string> Brings(ContentItem item);
+
+    /// <summary>
     /// Writes the batch through the hotel's own editor: an item without a target is added, one
     /// with a target changes that row. Each item answers the row it became or why the editor
     /// refused it, in the batch's order; a refused item never stops the others.

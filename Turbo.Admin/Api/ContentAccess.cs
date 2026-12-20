@@ -12,6 +12,8 @@ namespace Turbo.Admin.Api;
 /// What the content endpoints share (<see cref="ContentEndpoints"/>, the polls and the quests):
 /// seeing needs <c>admin.content.view</c> and changing <c>content.manage</c> as well, declared on
 /// each group with <see cref="Require"/>, and a change the game refuses answers 400 with why.
+/// The recycler's routes, which are the catalogue's to see and change, share the last and how
+/// a change names who made it.
 /// </summary>
 internal sealed class ContentAccess(IGrainFactory grainFactory)
 {

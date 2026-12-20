@@ -73,6 +73,10 @@ public class TurboDbContext(DbContextOptions<TurboDbContext> options)
 
     public DbSet<CurrencyTypeEntity> CurrencyTypes { get; init; }
 
+    public DbSet<RecyclerLevelEntity> RecyclerLevels { get; init; }
+
+    public DbSet<RecyclerPrizeEntity> RecyclerPrizes { get; init; }
+
     public DbSet<CatalogPageEntity> CatalogPages { get; init; }
 
     public DbSet<CatalogProductEntity> CatalogProducts { get; init; }

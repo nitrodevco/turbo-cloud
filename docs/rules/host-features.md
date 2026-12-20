@@ -212,6 +212,16 @@ hotel reads, saves and removes its rows.
 - **A retry is the waiting items only, as the plugin, without overwrite.** It never looks at the
   plugin's other rows, so what staff changed since the install stays unreported and unchanged
   until staff install the content again.
+- **Wait only for what a row can't be written without.** A recycler prize is its level's number
+  and a furni's classname, read when a recycle draws, so it is installed whether or not the
+  hotel has either. Its first form waited for its level and had the level refuse to be taken
+  back while it had prizes. The uninstall's plan, drawn before the plugin's own prizes go, then
+  said every level stays, and the uninstall removed most of them.
+- **A plan counts in what the plugin's own earlier sections bring.** A section names what its
+  items give the hotel (`IContentSection.Brings`, in `ContentNames`' words), and the plan takes
+  a later item whose every missing name is on its way as given, without asking its editor: the
+  editor checks against rows a plan has not written. Before, a pack with a currency and an
+  achievement that pays in it planned the achievement as waiting and installed it as given.
 - **An item names exactly one row.** A furniture behaviour is for the classname it says and no
   colour variant of it. The compiled-in tables matched `fridge*2` by its base name, which a
   ledger can't follow: one item would stand for rows it does not list, and nothing could say

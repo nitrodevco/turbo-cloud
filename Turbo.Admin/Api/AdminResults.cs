@@ -34,6 +34,13 @@ internal static class AdminResults
     public static IResult Error(int status, string message) =>
         Results.Json(new ErrorResponse(message), statusCode: status);
 
+    /// <summary>A row that was added or changed: its id.</summary>
+    public static IResult Saved(int id) => Results.Ok(new { id });
+
+    /// <summary>A row that was deleted, or 404 when there was none.</summary>
+    public static IResult Removed(bool removed) =>
+        removed ? Results.NoContent() : Results.NotFound();
+
     /// <summary>Starts an asset job and answers it; 409 while another runs.</summary>
     public static IResult StartJob(Func<AssetJobSnapshot> start)
     {

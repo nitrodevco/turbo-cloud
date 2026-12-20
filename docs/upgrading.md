@@ -1,6 +1,8 @@
 # Upgrading a Plugin
 
 - [Introduction](#introduction)
+- [The recycler's prizes are rows (2026-12-20)](#the-recyclers-prizes-are-rows-2026-12-20)
+- [Furniture behaviours come from packs (2026-12-20)](#furniture-behaviours-come-from-packs-2026-12-20)
 - [Achievements come from packs (2026-12-20)](#achievements-come-from-packs-2026-12-20)
 - [Effects and pet types are rows (2026-12-20)](#effects-and-pet-types-are-rows-2026-12-20)
 - [Figure data is rows (2026-12-20)](#figure-data-is-rows-2026-12-20)
@@ -30,6 +32,38 @@ What a plugin author does when Turbo changes what plugins are. Each change, with
 whether it breaks a plugin, is in `docs/plugin-changelog.md` (one file per change in
 `docs/changelog/`); this page is the work, in order. A pull request with a breaking change adds its
 changelog entry and its steps here together.
+
+## The recycler's prizes are rows (2026-12-20)
+
+The recycler's prize table is two tables, `recycler_levels` and `recycler_prizes`, filled by a
+pack or on the panel (`docs/packs.md`, *The recycler*). Nothing of it is in the server or its
+config any more.
+
+**The hotel:**
+
+1. After the upgrade both tables are empty, so **the recycler is closed** until the hotel has a
+   table. Install the `habbo-recycler` pack from the Plugins page: it is the table the server
+   used to fall back on, the Eco furni in five levels.
+2. A hotel that set `Turbo:Catalog:Recycler:PrizeLevels` enters those levels on the **Recycler**
+   tab of the Catalog page instead, and takes the key out of its settings: nothing reads it.
+   `Enabled`, `NumberOfSlots`, `DucketCost`, `CooldownSeconds` and `PrizeBox` stay where they
+   are.
+3. The table the server shipped named `eco_mushroom1` and `eco_mushroom2`, which Habbo calls
+   `eco_mush1` and `eco_mush2`, so no recycle gave them. The pack has Habbo's names.
+4. A level is numbered 1 to 8, the stars the client draws. A config table could name any
+   number.
+
+**A plugin's code:**
+
+5. `RecyclerConfig.PrizeLevels`, `RecyclerConfig.EffectivePrizeLevels()`,
+   `RecyclerPrizeLevelConfig` and `RecyclerPrizeDefaults` are removed. The table is read through
+   `IRecyclerPrizeProvider.GetPrizeLevels()` (`Turbo.Primitives.Catalog.Providers`).
+6. A plugin that adds furni to the recycler ships `content/recycler-prizes.json`, and
+   `content/recycler-levels.json` for a level the hotel may not have.
+7. `IContentSection` has a new member, `Brings`: the names an item gives the hotel once written,
+   which a plan counts in for the plugin's later sections. A section that extends
+   `JsonContentSection<TItem>` brings nothing unless it overrides `Brings(TItem)`; one that
+   implements the interface itself answers `[]`.
 
 ## Furniture behaviours come from packs (2026-12-20)
 

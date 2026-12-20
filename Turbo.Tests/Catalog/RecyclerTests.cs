@@ -1,10 +1,14 @@
 using System.Collections.Immutable;
 using FluentAssertions;
-using Orleans;
+using Microsoft.Extensions.Logging.Abstractions;
+using Turbo.Admin.Api.Contracts;
+using Turbo.Admin.Catalog;
 using Turbo.Catalog;
 using Turbo.Catalog.Configuration;
+using Turbo.Catalog.Providers;
 using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Catalog.Grains;
+using Turbo.Primitives.Catalog.Providers;
 using Turbo.Primitives.Catalog.Snapshots;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
@@ -13,9 +17,7 @@ using Turbo.Primitives.Furniture.Snapshots.StuffData;
 using Turbo.Primitives.Inventory.Snapshots;
 using Turbo.Primitives.Messages.Incoming.Recycler;
 using Turbo.Primitives.Messages.Outgoing.Recycler;
-using Turbo.Primitives.Packets;
 using Turbo.Primitives.Players.Wallet;
-using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Tests.Support;
@@ -29,10 +31,13 @@ namespace Turbo.Tests.Catalog;
 /// prizes page (<c>getPrizeTable</c>) and <c>RecycleItems</c> with the strip id in each slot
 /// (<c>executeRecycler</c>). The client reads status 2 as closed and 3 as cooling down
 /// (<c>setSystemStatus</c>), and a finished status of 2 as "the recycler is closed"
-/// (<c>setFinished</c>).
+/// (<c>setFinished</c>). The prize table is the hotel's rows, entered as staff enter them and
+/// read by the grain through the provider the server keeps them in.
 /// </summary>
-public sealed class RecyclerTests
+public sealed class RecyclerTests : IDisposable
 {
+    private const string STAFF = "panel:tester";
+
     private const int PLAYER = 1;
     private const int SLOTS = 3;
     private const int COST = 10;
@@ -41,7 +46,11 @@ public sealed class RecyclerTests
     private const int BOX = 5002;
 
     private readonly Fakes _fakes = new();
+    private readonly SqliteDb _db = new();
     private readonly ManualTimeProvider _time = new();
+    private readonly RecyclerPrizeProvider _prizes;
+    private readonly AdminRecyclerEditor _editor;
+    private bool _entered;
 
     /// <summary>The player's inventory: item id to (recyclable, rented).</summary>
     private readonly Dictionary<int, (bool Recyclable, bool Rented)> _held = [];
@@ -54,37 +63,34 @@ public sealed class RecyclerTests
     private int _nextItemId = 900;
     private bool _prizeFails;
 
-    private RecyclerConfig _config = new()
-    {
-        NumberOfSlots = SLOTS,
-        DucketCost = COST,
-        PrizeLevels =
-        [
-            new()
-            {
-                Level = 2,
-                Odds = 40,
-                Furni = ["eco_table1", "not_in_this_hotel"],
-            },
-            new()
-            {
-                Level = 1,
-                Odds = 1,
-                Furni = ["eco_fruits1"],
-            },
-            new()
-            {
-                Level = 3,
-                Odds = 200,
-                Furni = ["not_in_this_hotel"],
-            },
-        ],
-    };
+    private RecyclerConfig _config = new() { NumberOfSlots = SLOTS, DucketCost = COST };
+
+    /// <summary>The prize table staff entered: each level with its odds and its furni.</summary>
+    private (int Level, int Odds, string[] Furni)[] _table =
+    [
+        (2, 40, ["eco_table1", "not_in_this_hotel"]),
+        (1, 1, ["eco_fruits1"]),
+        (3, 200, ["not_in_this_hotel"]),
+    ];
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public RecyclerTests()
     {
+        var definitions = _fakes.Create<IFurnitureDefinitionProvider>();
+
+        _prizes = new RecyclerPrizeProvider(
+            _db,
+            definitions,
+            NullLogger<IRecyclerPrizeProvider>.Instance
+        );
+        _editor = new AdminRecyclerEditor(
+            _db,
+            _prizes,
+            definitions,
+            NullLogger<AdminRecyclerEditor>.Instance
+        );
+
         for (var id = 1; id <= SLOTS; id++)
             _held[id] = (true, false);
 
@@ -156,6 +162,8 @@ public sealed class RecyclerTests
         };
     }
 
+    public void Dispose() => _db.Dispose();
+
     [Fact]
     public void RecycleItems_reads_the_count_then_the_strip_id_of_each_slot()
     {
@@ -226,7 +234,7 @@ public sealed class RecyclerTests
     [Fact]
     public async Task The_prize_table_is_the_levels_this_hotel_has_furni_for_lowest_first()
     {
-        var levels = await Grain().GetPrizesAsync(Ct);
+        var levels = await (await GrainAsync()).GetPrizesAsync(Ct);
 
         levels.Select(x => (x.Level, x.Odds)).Should().Equal((1, 1), (2, 40));
         levels[1].Prizes.Should().ContainSingle().Which.DefinitionId.Should().Be(RARE);
@@ -327,11 +335,12 @@ public sealed class RecyclerTests
     public async Task A_recycle_starts_the_cool_down_and_the_next_waits_for_it()
     {
         _config = Config(cooldownSeconds: 30);
+        _table = [(1, 1, ["eco_fruits1"])];
         _held[4] = (true, false);
         _held[5] = (true, false);
         _held[6] = (true, false);
 
-        var grain = Grain();
+        var grain = await GrainAsync();
 
         (await grain.GetStatusAsync(Ct))
             .Should()
@@ -369,14 +378,10 @@ public sealed class RecyclerTests
     [InlineData(true, false)]
     public async Task A_recycler_turned_off_or_without_a_prize_is_closed(bool enabled, bool prizes)
     {
-        _config = new()
-        {
-            Enabled = enabled,
-            NumberOfSlots = SLOTS,
-            PrizeLevels = [new() { Level = 1, Furni = [prizes ? "eco_fruits1" : "nothing"] }],
-        };
+        _config = new() { Enabled = enabled, NumberOfSlots = SLOTS };
+        _table = [(1, 1, [prizes ? "eco_fruits1" : "nothing"])];
 
-        var grain = Grain();
+        var grain = await GrainAsync();
 
         (await grain.GetStatusAsync(Ct)).Status.Should().Be(RecyclerStatusType.Closed);
         (await grain.RecycleAsync([1, 2, 3], Ct)).Should().Be(RecyclerResultSnapshot.Failed);
@@ -384,19 +389,52 @@ public sealed class RecyclerTests
     }
 
     [Fact]
-    public async Task A_hotel_that_configures_no_table_gets_the_shipped_one()
+    public async Task A_hotel_with_no_prize_table_has_a_closed_recycler()
     {
-        _config = new();
-        _fakes.Handlers["TryGetDefinitionByName"] = call =>
-            Definition(COMMON, (string)call.Args[0]!);
+        _table = [];
 
-        var levels = await Grain().GetPrizesAsync(Ct);
+        var grain = await GrainAsync();
 
-        levels
-            .Select(x => (x.Level, x.Odds))
+        (await grain.GetPrizesAsync(Ct)).Should().BeEmpty();
+        (await grain.GetStatusAsync(Ct)).Status.Should().Be(RecyclerStatusType.Closed);
+        (await grain.RecycleAsync([1, 2, 3], Ct)).Should().Be(RecyclerResultSnapshot.Failed);
+        _held.Keys.Should().Equal(1, 2, 3);
+    }
+
+    [Fact]
+    public async Task The_recycler_draws_from_the_table_as_staff_change_it()
+    {
+        _table = [(1, 1, ["eco_fruits1"])];
+
+        var grain = await GrainAsync();
+
+        (await grain.GetPrizesAsync(Ct))
+            .Select(x => (x.Level, x.Odds, string.Join(",", x.Prizes.Select(p => p.ProductCode))))
             .Should()
-            .Equal((1, 1), (2, 5), (3, 40), (4, 200), (5, 2000));
-        levels.Should().OnlyContain(x => !x.Prizes.IsEmpty);
+            .Equal((1, 1, "eco_fruits1"));
+
+        // Staff add a level and its prize: the same player's next recycle can be given it.
+        await _editor.SaveLevelAsync(0, new RecyclerLevelRequest(2, 5), STAFF, Ct);
+
+        var prize = await _editor.SavePrizeAsync(
+            0,
+            new RecyclerPrizeRequest(2, "eco_table1"),
+            STAFF,
+            Ct
+        );
+
+        (await grain.GetPrizesAsync(Ct))
+            .Select(x => (x.Level, x.Odds, string.Join(",", x.Prizes.Select(p => p.ProductCode))))
+            .Should()
+            .Equal((1, 1, "eco_fruits1"), (2, 5, "eco_table1"));
+
+        Roll(0, 0);
+        (await grain.RecycleAsync([1, 2, 3], Ct)).Status.Should().Be(RecyclerFinishedType.Recycled);
+        _granted.Should().Equal(RARE);
+
+        // And one they take away is given no more: the level is left with nothing, and is gone.
+        (await _editor.DeletePrizeAsync(prize, STAFF, Ct)).Should().BeTrue();
+        (await grain.GetPrizesAsync(Ct)).Select(x => x.Level).Should().Equal(1);
     }
 
     [Fact]
@@ -404,7 +442,8 @@ public sealed class RecyclerTests
     {
         var harness = new PacketHarness();
 
-        harness.Fakes.Instances[(typeof(IPlayerRecyclerGrain), (object)(long)PLAYER)] = Grain();
+        harness.Fakes.Instances[(typeof(IPlayerRecyclerGrain), (object)(long)PLAYER)] =
+            await GrainAsync();
 
         var status = await harness.SendAsync(
             PacketHarness.Incoming("GetRecyclerStatusMessageEvent"),
@@ -451,7 +490,6 @@ public sealed class RecyclerTests
             NumberOfSlots = SLOTS,
             DucketCost = COST,
             CooldownSeconds = cooldownSeconds,
-            PrizeLevels = [new() { Level = 1, Furni = ["eco_fruits1"] }],
         };
 
     /// <summary>The hotel has the furni its recycler wraps prizes in (RecyclerConfig.PrizeBox).</summary>
@@ -481,15 +519,37 @@ public sealed class RecyclerTests
             _rolls.Enqueue(roll);
     }
 
-    private Task<RecyclerResultSnapshot> RecycleAsync(int[] ids, int[]? rolls = null)
+    private async Task<RecyclerResultSnapshot> RecycleAsync(int[] ids, int[]? rolls = null)
     {
         Roll(rolls ?? [1, 0]);
 
-        return Grain().RecycleAsync([.. ids.Select(x => (RoomObjectId)x)], Ct);
+        return await (await GrainAsync()).RecycleAsync([.. ids.Select(x => (RoomObjectId)x)], Ct);
     }
 
-    private IPlayerRecyclerGrain Grain()
+    /// <summary>
+    /// A player's recycler over the hotel's prize table, which staff enter first: the levels,
+    /// then the furni of each.
+    /// </summary>
+    private async Task<IPlayerRecyclerGrain> GrainAsync()
     {
+        if (!_entered)
+        {
+            _entered = true;
+
+            foreach (var (level, odds, furni) in _table)
+            {
+                await _editor.SaveLevelAsync(0, new RecyclerLevelRequest(level, odds), STAFF, Ct);
+
+                foreach (var name in furni)
+                    await _editor.SavePrizeAsync(
+                        0,
+                        new RecyclerPrizeRequest(level, name),
+                        STAFF,
+                        Ct
+                    );
+            }
+        }
+
         var grain = GrainHarness.Create(
             typeof(CatalogModule).Assembly,
             "Turbo.Catalog.Grains.PlayerRecyclerGrain",
@@ -498,6 +558,7 @@ public sealed class RecyclerTests
         );
 
         RoomHarness.SetField(grain, "_config", _config);
+        RoomHarness.SetField(grain, "_prizes", (IRecyclerPrizeProvider)_prizes);
         RoomHarness.SetField(grain, "_definitions", _fakes.Create<IFurnitureDefinitionProvider>());
         RoomHarness.SetField(grain, "_time", (TimeProvider)_time);
         RoomHarness.SetField(grain, "_roll", (Func<int, int>)(_ => _rolls.Dequeue()));

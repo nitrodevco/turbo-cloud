@@ -320,6 +320,7 @@ public sealed class AdminApiServerTests : IDisposable
                 typeof(Turbo.Primitives.Catalog.IBonusRareService),
                 typeof(Turbo.Primitives.Catalog.IExpiringPageService),
                 typeof(Turbo.Primitives.Catalog.IVoucherService),
+                typeof(Turbo.Primitives.Catalog.Providers.IRecyclerPrizeProvider),
                 typeof(Turbo.Primitives.Quests.RewardTracks.IRewardTrackStore),
                 typeof(Turbo.Primitives.Campaigns.ICampaignCalendarService),
                 typeof(Turbo.Primitives.Achievements.IAchievementCatalog),
@@ -397,6 +398,7 @@ public sealed class AdminApiServerTests : IDisposable
         services.AddSingleton<Turbo.Admin.Content.AdminGroupQueries>();
         services.AddSingleton<Turbo.Admin.Content.AdminPetEditor>();
         services.AddSingleton<Turbo.Admin.Content.AdminCurrencyEditor>();
+        services.AddSingleton<Turbo.Admin.Catalog.AdminRecyclerEditor>();
         services.AddSingleton<Turbo.Admin.Content.AdminQuestEditor>();
         services.AddSingleton<Turbo.Admin.Content.AdminPollEditor>();
         services.AddSingleton<AdminSearchQueries>();

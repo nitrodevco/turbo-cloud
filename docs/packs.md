@@ -74,6 +74,8 @@ Sections are installed in this order, so one whose items name another's comes af
 | `event-categories.json` | `number` | `name`, `visible` (true) |
 | `achievements.json` | `key` | `category`, `source`, `reducer`, `state` (`Enabled`), `levels` (each a `requirement`, a `badgeCode`, a `score` (10) and `rewards`), and the rest of [what an achievement holds](achievements.md#what-an-item-holds) |
 | `furniture-behaviours.json` | `furni`, the classname | one of `crackable`, `vending`, `crafting` (what that furni's logic reads), `usage` (`Controller` for a crackable, `Everybody` for a vending furni), `states` (a crackable's) |
+| `recycler-levels.json` | `level`, its number, 1 to 8 | `odds`: one recycle in how many gives a prize of the level |
+| `recycler-prizes.json` | The level and the furni: `2:eco_chair1` | `level`, `furni` (the classname) |
 | `catalog-root.json` | Always `root`: a catalog has one | `title`, `name`, `icon` (0), `layout` |
 
 An event category is the one item with a number. The client never shows an event category's
@@ -129,6 +131,41 @@ furni's definition, as the section its logic reads
 
 `docs/examples/furniture-behaviours` is a pack with one of each.
 
+### The recycler
+
+What the recycler gives for the furni a player puts in is two sections: the levels of its prize
+table, each with its odds, and the furni of each level.
+
+```json
+// content/recycler-levels.json
+[{ "level": 1, "odds": 1 }, { "level": 2, "odds": 5 }, { "level": 3, "odds": 40 }]
+
+// content/recycler-prizes.json
+[
+  { "level": 1, "furni": "eco_fruits1" },
+  { "level": 2, "furni": "eco_chair1" },
+  { "level": 3, "furni": "eco_table1" }
+]
+```
+
+- **A recycle rolls the levels from the rarest down.** One recycle in a level's `odds` gives a
+  prize of it; when no level comes up, the prize is of the lowest level, whose own odds are never
+  rolled. Every furni of a level is as likely as the next.
+- **A level is its number, 1 to 8.** The client draws a star for each of the eight and titles
+  one by the text `recycler.prizes.category.<level>`. A hotel has one level of each number, so a
+  pack's level 3 is kept as the hotel's when the hotel's has other odds, as any row.
+- **A prize waits for nothing.** It is kept under its level's number and the furni's classname,
+  and a recycle gives it from the moment the table has that level and the hotel a furni called
+  that. So a furniture pack can add its furni to the levels a hotel already has by shipping
+  `recycler-prizes.json` alone, and a prize may be installed before its furni. The Recycler page
+  marks a prize whose furni the hotel lacks, and lists the prizes of a level the table has no
+  odds for apart, with a button that adds the level.
+- **No table, no recycler.** With no level that has a furni the hotel can give, the client is
+  told the recycler is closed.
+
+Nothing ships in the server: a hotel takes the `habbo-recycler` pack (below) or enters its own
+table on the panel's Recycler page, under Catalog.
+
 ## What becomes of each item
 
 The hotel keeps a ledger of what each plugin gave it (`plugin_content_items`): the item's key,
@@ -164,10 +201,10 @@ kept or refused one. In a line it reads like `3 added, 1 kept as the hotel's, 1 
   report an install gives. `POST /plugins/install/plan` and `/plugins/{key}/rollback/plan` take
   what the install routes take. The Plugins page shows the plan before it installs a package or
   rolls one back, with a tick to replace the rows the hotel keeps as its own, and what was done
-  afterwards. A plan is drawn against the hotel as it is. What the install itself brings first
-  is not there yet: an earlier section's rows (a currency an achievement pays in) and the
-  plugin's own `gamedata/` texts. An item that needs one of those shows as waiting in the plan
-  and is given by the install.
+  afterwards. A plan is drawn against the hotel as it is, with what the plugin's own earlier
+  sections would give counted in: an achievement that pays in a currency the same pack adds is
+  planned as given. The plugin's own `gamedata/` texts are not counted. An item that needs one
+  shows as waiting in the plan and is given by the install.
 - **The plugin's Content tab**, on its row of the Plugins page, shows what the hotel holds of it,
   section by section, and says when that is from another version than the plugin has now.
   **Install its content again** reads its folder as it is, behind the same plan. Use it after
@@ -195,7 +232,7 @@ the panel's page for that data needs, beside the node for plugins:
 | --- | --- | --- |
 | Currencies, room models, navigator tabs, room categories, event categories, achievements | `content.manage` | `admin.content.view` |
 | Furniture behaviours | `gamedata.manage` | `admin.gamedata.view` |
-| Catalog root | `catalog.manage` | `admin.catalog.view` |
+| Recycler levels, recycler prizes, catalog root | `catalog.manage` | `admin.catalog.view` |
 
 A refusal names the section and the node. Staff with `admin.plugins.install`, the node for
 plugins with code, install any package.
@@ -224,6 +261,10 @@ A plugin's content is listed in the uninstall's dry run with the rest of its dat
   stays a crackable with nothing in it, and installing the pack again fills it. A furni that
   was made while the pack was installed took its behaviour as its own, so it is adopted, and
   stays.
+
+  A recycler level goes without the prizes other plugins or staff put under it. Those stay
+  under its number, are given by no recycle meanwhile, and are given again once the table has a
+  level of that number.
 
 ## Making a pack from a hotel
 
@@ -268,6 +309,11 @@ their contents, 453 vending furni with their hand items and 53 crafting tables w
 ([Crafting](crafting.md#habbos-recipes)), each under its classname. Install it at any time: what
 it has for a furni the hotel lacks waits for the furni.
 
+`habbo-recycler` is a prize table to start from: five levels, at one in 5, 40, 200 and 2,000
+above the first, of Habbo's 25 Eco furni (`eco_fruits1` to `eco_tree2`). Habbo's client holds no
+table of its own, so this is not a record of Habbo's odds. Without it, or a table entered on the
+Recycler page, the recycler is closed.
+
 ## Writing a section
 
 A section is an `IContentSection` (`Turbo.Primitives/Plugins/Content/`), registered as a
@@ -300,6 +346,15 @@ hotel reads, saves and removes its rows.
   `MissingAsync` names what an item needs and the hotel lacks (a currency, a text, a plugin's
   source), asking the domain's own check rather than a copy of it. The item is written the next
   time the content is installed with those in place.
+- **A section says what its items bring.** `Brings` names what the hotel has once an item is
+  written, in the words `MissingAsync` uses (`ContentNames`): a currency, by its key. A plan
+  writes nothing, so that is how it counts an earlier section's rows in. An item whose every
+  missing name is on its way is planned as given without asking its editor, which would refuse
+  it for the row that is not there yet.
+- **Wait only for what a row can't be written without.** A row that names another by a key the
+  hotel resolves when it is used (a recycler prize, by its level's number and its furni's
+  classname) is installed as it is and read when it is used. It then needs no retry, and taking
+  either side back leaves the other in place.
 - **A domain with its own audited write path is written through that.** The achievements section
   builds the batch and lets the catalog check it. A batch the catalog refuses whole is gone
   through item by item, so the one at fault is refused and the rest are published together.

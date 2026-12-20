@@ -93,6 +93,11 @@ public abstract class JsonContentSection<TItem> : IContentSection
         CancellationToken ct
     );
 
+    public ImmutableArray<string> Brings(ContentItem item) => [.. Brings(ItemOf(item.Value))];
+
+    /// <summary>Nothing another section's items wait for: a section whose rows they name overrides it.</summary>
+    protected virtual IEnumerable<string> Brings(TItem item) => [];
+
     /// <summary>Nothing missing: a section whose items name other data overrides it.</summary>
     public virtual Task<ImmutableDictionary<string, ImmutableArray<string>>> MissingAsync(
         ImmutableArray<ContentItem> items,

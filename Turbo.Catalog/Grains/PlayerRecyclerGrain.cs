@@ -10,6 +10,7 @@ using Orleans;
 using Turbo.Catalog.Configuration;
 using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Catalog.Grains;
+using Turbo.Primitives.Catalog.Providers;
 using Turbo.Primitives.Catalog.Snapshots;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Furniture.Snapshots;
@@ -35,6 +36,7 @@ internal sealed class PlayerRecyclerGrain : Grain, IPlayerRecyclerGrain
 
     private readonly RecyclerConfig _config;
     private readonly IGrainFactory _grainFactory;
+    private readonly IRecyclerPrizeProvider _prizes;
     private readonly IFurnitureDefinitionProvider _definitions;
     private readonly TimeProvider _time;
     private readonly ILogger<IPlayerRecyclerGrain> _logger;
@@ -47,6 +49,7 @@ internal sealed class PlayerRecyclerGrain : Grain, IPlayerRecyclerGrain
     public PlayerRecyclerGrain(
         IOptions<CatalogConfig> config,
         IGrainFactory grainFactory,
+        IRecyclerPrizeProvider prizes,
         IFurnitureDefinitionProvider definitions,
         TimeProvider time,
         ILogger<IPlayerRecyclerGrain> logger
@@ -54,6 +57,7 @@ internal sealed class PlayerRecyclerGrain : Grain, IPlayerRecyclerGrain
     {
         _config = config.Value.Recycler;
         _grainFactory = grainFactory;
+        _prizes = prizes;
         _definitions = definitions;
         _time = time;
         _logger = logger;
@@ -62,19 +66,21 @@ internal sealed class PlayerRecyclerGrain : Grain, IPlayerRecyclerGrain
     }
 
     public Task<RecyclerStatusSnapshot> GetStatusAsync(CancellationToken ct) =>
-        Task.FromResult(Status());
+        Task.FromResult(Status(_prizes.GetPrizeLevels()));
 
     public Task<ImmutableArray<RecyclerPrizeLevelSnapshot>> GetPrizesAsync(CancellationToken ct) =>
-        Task.FromResult(PrizeLevels());
+        Task.FromResult(_prizes.GetPrizeLevels());
 
     public async Task<RecyclerResultSnapshot> RecycleAsync(
         ImmutableArray<RoomObjectId> itemIds,
         CancellationToken ct
     )
     {
-        var levels = PrizeLevels();
+        // Read once: the table is replaced whole when staff or a plugin change it, and the
+        // level a prize is picked from must be one the status answered for.
+        var levels = _prizes.GetPrizeLevels();
 
-        if (Status().Status != RecyclerStatusType.Open)
+        if (Status(levels).Status != RecyclerStatusType.Open)
             return RecyclerResultSnapshot.Failed;
 
         var ids = itemIds.Distinct().ToImmutableArray();
@@ -161,9 +167,9 @@ internal sealed class PlayerRecyclerGrain : Grain, IPlayerRecyclerGrain
         return new() { Status = RecyclerFinishedType.Recycled, PrizeId = given.ItemId.Value };
     }
 
-    private RecyclerStatusSnapshot Status()
+    private RecyclerStatusSnapshot Status(ImmutableArray<RecyclerPrizeLevelSnapshot> levels)
     {
-        if (!_config.Enabled || _config.NumberOfSlots <= 0 || PrizeLevels().IsEmpty)
+        if (!_config.Enabled || _config.NumberOfSlots <= 0 || levels.IsEmpty)
             return new() { Status = RecyclerStatusType.Closed, TimeoutSeconds = 0 };
 
         var wait = _state.NextAllowedAt - _time.GetUtcNow();
@@ -176,32 +182,6 @@ internal sealed class PlayerRecyclerGrain : Grain, IPlayerRecyclerGrain
             }
             : new() { Status = RecyclerStatusType.Open, TimeoutSeconds = 0 };
     }
-
-    /// <summary>The configured levels, lowest first, each with the prizes this hotel has furni for.</summary>
-    private ImmutableArray<RecyclerPrizeLevelSnapshot> PrizeLevels() =>
-        [
-            .. _config
-                .EffectivePrizeLevels()
-                .OrderBy(x => x.Level)
-                .Select(level => new RecyclerPrizeLevelSnapshot
-                {
-                    Level = level.Level,
-                    Odds = Math.Max(1, level.Odds),
-                    Prizes =
-                    [
-                        .. level
-                            .Furni.Select(_definitions.TryGetDefinitionByName)
-                            .OfType<FurnitureDefinitionSnapshot>()
-                            .Select(x => new RecyclerPrizeSnapshot
-                            {
-                                ProductCode = x.Name,
-                                ProductType = x.ProductType,
-                                DefinitionId = x.Id,
-                            }),
-                    ],
-                })
-                .Where(x => !x.Prizes.IsEmpty),
-        ];
 
     /// <summary>The furni a prize is wrapped in, when the hotel names one it has.</summary>
     private FurnitureDefinitionSnapshot? PrizeBox() =>

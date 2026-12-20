@@ -56,6 +56,7 @@
 - [Live updates](#live-updates)
 - [Songs](#songs)
 - [Vouchers](#vouchers)
+- [Recycler](#recycler)
 - [Things to know](#things-to-know)
 - [Troubleshooting](#troubleshooting)
 
@@ -107,7 +108,7 @@ and show as tabs along its header:
 | --- | --- | --- |
 |  | **Overview** | the dashboard, Performance |
 | Community | **Players**, **Moderation**, **Rooms** | Moderation: Reports, Word filter |
-| Shop | **Catalog** | Editor, Audit (furni not sold, furni sold twice), Import, Backups, Vouchers, Songs |
+| Shop | **Catalog** | Editor, Audit (furni not sold, furni sold twice), Import, Backups, Vouchers, Songs, Recycler |
 | World | **Hotel view**, **Campaigns** (gift calendars: [campaign-calendar.md](campaign-calendar.md)), **Content** | their own |
 | Gamedata | **Sync & publish**, **Library**, **Media library**, **Texts & variables** | Sync & publish: From Habbo, Publish (with the sources), Gamedata, Checks (with the broken assets), History: see [asset-bundles.md](asset-bundles.md) |
 | Appearance | **Themes** (all of a theme in one place: [plugin-data.md](plugin-data.md), "In the panel"), **Chat bubbles** | Themes: Theme studio, Themes (with the template patches), Images, Texts; Texts: By window, By shown text |
@@ -721,7 +722,8 @@ Use the console for them.
 
 Staff with `admin.catalog.view` get a **Catalog** page. Its header's tabs are **Editor**,
 **Audit** (switching between **Not sold**, the missing furni, and **Sold twice**, the duplicates),
-**Import** and **Backups**, then **Vouchers** and **Songs**, which are pages of their own. The
+**Import** and **Backups**, then **Vouchers**, **Songs** and **Recycler**, which are pages of
+their own. The
 editor is in three columns:
 
 - **The page tree** on the left, as the client's navigator shows it: tabs as section rows, a guide
@@ -2176,6 +2178,38 @@ need `catalog.manage` as well.
   `GeneratedCodeLength` (10), `MaxFurnitureQuantity` (50), `GenerateMax` (1000), `PageSize` (50)
   and `RedemptionsListed` (200).
 - Deleting the furniture definition or currency a voucher gives leaves the voucher. It then gives the rest.
+
+## Recycler
+
+The **Recycler** tab of the catalog is the recycler's prize table: what a player gets for the
+furni they put in. The table has levels, numbered 1 to 8 as the client draws its stars, each
+with its odds and the furni it gives. A recycle rolls the levels from the rarest down, one in a
+level's odds, and gives a furni of the first that comes up, or of the lowest level when none
+does. A change is used by the next recycle. With no level that has a furni the hotel can give,
+players are told the recycler is closed.
+
+A level's panel shows its furni, takes another by classname or id, and changes its odds.
+Deleting a level deletes its prizes. A pack brings levels and prizes too
+([Content packs](packs.md#the-recycler)): a prize whose furni the hotel lacks is marked **not
+in this hotel** and given by no recycle, and the prizes of a level the table has no odds for
+are listed apart, as **Prizes without a level**, with a button that adds the level.
+
+The API is under `/api/admin/recycler`. Reading needs `admin.catalog.view`; changing needs
+`catalog.manage` as well.
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/admin/recycler` | `{ "levels": [ { "id", "level", "odds", "prizes": [ { "id", "level", "furni", "known", "name" } ] } ], "unlevelled": [ prizes ], "canManage" }`, lowest level first |
+| `POST /api/admin/recycler/levels` | adds a level from `{ "level", "odds" }`; answers `{ "id" }` |
+| `PUT /api/admin/recycler/levels/{id}` | changes a level's odds, with the same body; its number stays |
+| `DELETE /api/admin/recycler/levels/{id}` | 204, and its prizes go with it; 404 when there is none |
+| `POST /api/admin/recycler/prizes` | adds a furni to a level from `{ "level", "furni" }`; answers `{ "id" }` |
+| `DELETE /api/admin/recycler/prizes/{id}` | 204; 404 when there is none |
+
+- `known` is false for a prize whose classname no furni of the hotel has; `name` is the furni's
+  display name.
+- A refusal is `400` with `{ "message" }` saying why: a level outside 1 to 8, odds under 1, a
+  number another level has, a furni that is a prize of the level already.
 
 ## Things to know
 

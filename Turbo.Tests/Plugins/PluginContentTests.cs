@@ -584,6 +584,81 @@ public sealed class PluginContentTests : IDisposable
             .Equal(("a", Unchanged), ("b", Kept), ("same", Unchanged), ("kept", Unchanged));
     }
 
+    [Fact]
+    public async Task A_plan_does_not_wait_for_what_an_earlier_section_of_the_plugin_brings()
+    {
+        // A label needs a note. The notes come first, and of the pack's two the hotel takes
+        // the chair, so by the time the labels are written it has one.
+        _notes.Writing = () =>
+        {
+            _labels.Has.Add("chair");
+
+            return Task.CompletedTask;
+        };
+
+        var package = Package(
+            "1.0.0",
+            (
+                "content/notes.json",
+                """
+                [
+                  { "name": "chair", "text": "a seat" },
+                  { "name": "sofa", "text": "refuse me" }
+                ]
+                """
+            ),
+            (
+                "content/labels.json",
+                """
+                [
+                  { "name": "on the chair", "text": "sit", "needs": "chair" },
+                  { "name": "on the sofa", "text": "lie", "needs": "sofa" },
+                  { "name": "on the table", "text": "eat", "needs": "table" }
+                ]
+                """
+            )
+        );
+
+        await using var planned = new MemoryStream(package);
+        var plan = await _plugins.PlanInstallAsync(
+            planned,
+            _ => null,
+            new PluginContentOptions(STAFF),
+            Ct
+        );
+
+        // The chair is on its way, so its label is given; the sofa is refused and nothing
+        // brings a table, so theirs wait, each for what it lacks.
+        Labels(plan)
+            .Should()
+            .Equal(
+                ("on the chair", Given, ""),
+                ("on the sofa", Waiting, "sofa"),
+                ("on the table", Waiting, "table")
+            );
+        (_notes.Writes, _labels.Writes, _labels.Rows.Count).Should().Be((0, 0, 0));
+
+        await using var installed = new MemoryStream(package);
+        var install = await _plugins.InstallAsync(
+            installed,
+            _ => null,
+            new PluginContentOptions(STAFF),
+            Ct
+        );
+
+        Labels(install).Should().Equal(Labels(plan));
+        _labels.TextOf("on the chair").Should().Be("sit");
+
+        static (string Key, PluginContentOutcome Outcome, string Missing)[] Labels(
+            PluginActionResult result
+        ) =>
+            [
+                .. result
+                    .Content!.Sections.Single(x => x.Section == "labels")
+                    .Items.Select(x => (x.Key, x.Outcome, string.Join(", ", x.Missing))),
+            ];
+    }
+
     /// <summary>The pack installed over a hotel that had one of its notes, and one changed since.</summary>
     private async Task GivenInstalledAndChangedAsync()
     {

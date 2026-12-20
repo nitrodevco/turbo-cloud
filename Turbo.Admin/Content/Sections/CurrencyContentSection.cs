@@ -58,6 +58,10 @@ internal sealed class CurrencyContentSection(AdminCurrencyEditor editor)
         );
     }
 
+    /// <summary>What an achievement that pays in it waits for (<c>AchievementCatalog.LackingAsync</c>).</summary>
+    protected override IEnumerable<string> Brings(CurrencyContentItem item) =>
+        [ContentNames.Currency(KeyOf(item))];
+
     protected override CurrencyRequest RequestOf(CurrencyContentItem item) =>
         new(item.Name, item.Type, item.ActivityPointType, item.Enabled);
 

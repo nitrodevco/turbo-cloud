@@ -31,7 +31,7 @@ internal sealed class QuestEndpoints(ContentAccess access, AdminQuestEditor ques
             "/daily-tasks",
             (DailyTaskRequest request, HttpContext http, CancellationToken ct) =>
                 ContentAccess.ChangeAsync(async () =>
-                    Saved(
+                    AdminResults.Saved(
                         await quests
                             .SaveDailyTaskAsync(0, request, ContentAccess.Actor(http), ct)
                             .ConfigureAwait(false)
@@ -42,7 +42,7 @@ internal sealed class QuestEndpoints(ContentAccess access, AdminQuestEditor ques
             "/daily-tasks/{id:int}",
             (int id, DailyTaskRequest request, HttpContext http, CancellationToken ct) =>
                 ContentAccess.ChangeAsync(async () =>
-                    Saved(
+                    AdminResults.Saved(
                         await quests
                             .SaveDailyTaskAsync(id, request, ContentAccess.Actor(http), ct)
                             .ConfigureAwait(false)
@@ -51,7 +51,7 @@ internal sealed class QuestEndpoints(ContentAccess access, AdminQuestEditor ques
         );
         group.MapDelete("/daily-tasks/{id:int}", (int id, HttpContext http, CancellationToken ct) =>
             ContentAccess.ChangeAsync(async () =>
-                Removed(
+                AdminResults.Removed(
                     await quests
                         .RemoveDailyTaskAsync(id, ContentAccess.Actor(http), ct)
                         .ConfigureAwait(false)
@@ -73,7 +73,7 @@ internal sealed class QuestEndpoints(ContentAccess access, AdminQuestEditor ques
             "/campaigns",
             (QuestCampaignRequest request, HttpContext http, CancellationToken ct) =>
                 ContentAccess.ChangeAsync(async () =>
-                    Saved(
+                    AdminResults.Saved(
                         await quests
                             .SaveCampaignAsync(0, request, ContentAccess.Actor(http), ct)
                             .ConfigureAwait(false)
@@ -84,7 +84,7 @@ internal sealed class QuestEndpoints(ContentAccess access, AdminQuestEditor ques
             "/campaigns/{id:int}",
             (int id, QuestCampaignRequest request, HttpContext http, CancellationToken ct) =>
                 ContentAccess.ChangeAsync(async () =>
-                    Saved(
+                    AdminResults.Saved(
                         await quests
                             .SaveCampaignAsync(id, request, ContentAccess.Actor(http), ct)
                             .ConfigureAwait(false)
@@ -93,7 +93,7 @@ internal sealed class QuestEndpoints(ContentAccess access, AdminQuestEditor ques
         );
         group.MapDelete("/campaigns/{id:int}", (int id, HttpContext http, CancellationToken ct) =>
             ContentAccess.ChangeAsync(async () =>
-                Removed(
+                AdminResults.Removed(
                     await quests
                         .RemoveCampaignAsync(id, ContentAccess.Actor(http), ct)
                         .ConfigureAwait(false)
@@ -102,7 +102,7 @@ internal sealed class QuestEndpoints(ContentAccess access, AdminQuestEditor ques
         );
         group.MapPost("/quests", (QuestRequest request, HttpContext http, CancellationToken ct) =>
             ContentAccess.ChangeAsync(async () =>
-                Saved(
+                AdminResults.Saved(
                     await quests
                         .SaveQuestAsync(0, request, ContentAccess.Actor(http), ct)
                         .ConfigureAwait(false)
@@ -113,7 +113,7 @@ internal sealed class QuestEndpoints(ContentAccess access, AdminQuestEditor ques
             "/quests/{id:int}",
             (int id, QuestRequest request, HttpContext http, CancellationToken ct) =>
                 ContentAccess.ChangeAsync(async () =>
-                    Saved(
+                    AdminResults.Saved(
                         await quests
                             .SaveQuestAsync(id, request, ContentAccess.Actor(http), ct)
                             .ConfigureAwait(false)
@@ -122,7 +122,7 @@ internal sealed class QuestEndpoints(ContentAccess access, AdminQuestEditor ques
         );
         group.MapDelete("/quests/{id:int}", (int id, HttpContext http, CancellationToken ct) =>
             ContentAccess.ChangeAsync(async () =>
-                Removed(
+                AdminResults.Removed(
                     await quests
                         .RemoveQuestAsync(id, ContentAccess.Actor(http), ct)
                         .ConfigureAwait(false)
@@ -130,9 +130,4 @@ internal sealed class QuestEndpoints(ContentAccess access, AdminQuestEditor ques
             )
         );
     }
-
-    private static IResult Saved(int id) => Results.Ok(new { id });
-
-    private static IResult Removed(bool removed) =>
-        removed ? Results.NoContent() : Results.NotFound();
 }

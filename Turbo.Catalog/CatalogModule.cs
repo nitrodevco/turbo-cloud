@@ -75,6 +75,7 @@ public sealed class CatalogModule : IHostPluginModule
         services.AddSingleton<ICommunityGoalService, CommunityGoalService>();
         services.AddSingleton<IConcurrentUsersGoalService, ConcurrentUsersGoalService>();
         services.AddSingleton<IGiftWrappingProvider, GiftWrappingProvider>();
+        services.AddSingleton<IRecyclerPrizeProvider, RecyclerPrizeProvider>();
         services.AddSingleton<ICatalogSnapshotProvider<NormalCatalog>>(
             sp => new CatalogSnapshotProvider<NormalCatalog>(
                 sp.GetRequiredService<IDbContextFactory<TurboDbContext>>(),

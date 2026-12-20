@@ -9,6 +9,7 @@ namespace Turbo.Tests.Support;
 /// section: notes by name. It behaves as a hotel's editor would where a test needs it to: a note
 /// whose text is <see cref="REFUSED"/> is refused, one that needs something <see cref="Has"/>
 /// lacks is missing it, and one whose text starts with <see cref="HELD"/> is not taken back.
+/// A note brings its own name: what a note of a later section may need.
 /// </summary>
 internal sealed class NotesContentSection(
     string name = "notes",
@@ -82,6 +83,8 @@ internal sealed class NotesContentSection(
             item.Text ?? string.Empty,
             item.Needs
         );
+
+    protected override IEnumerable<string> Brings(NoteContentItem item) => [item.Name!];
 
     public override Task<ImmutableArray<ContentRow>> ReadAsync(
         ContentLookup? lookup,

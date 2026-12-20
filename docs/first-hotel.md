@@ -11,6 +11,7 @@
 - [Currencies and Credits](#currencies-and-credits)
 - [Achievements](#achievements)
 - [Furniture That Does Something](#furniture-that-does-something)
+- [The Recycler](#the-recycler)
 - [Checking the Result](#checking-the-result)
 - [Scripting It](#scripting-it)
 
@@ -48,6 +49,7 @@ sees:
 | `catalog_pages`, `catalog_offers` | [The starter pack](#the-starter-pack) for the root, [the catalog](#the-catalog) for the rest | An empty shop, and nothing for a catalogue import to hang pages on |
 | `achievement_definitions` | [The `habbo-achievements` pack](#achievements) | An empty achievements window, and nothing earned |
 | The `crackable`, `vending` and `crafting` sections of `furniture_definitions.extra_data` | [The `habbo-furniture` pack](#furniture-that-does-something) | Fridges that hand nothing out, boxes with nothing in them, crafting tables without recipes |
+| `recycler_levels`, `recycler_prizes` | [The `habbo-recycler` pack](#the-recycler) | A recycler that says it is closed |
 | `players`, `security_tickets` | [Getting in](#getting-in) | No one to log in as |
 
 ## Getting In
@@ -271,6 +273,16 @@ has its fridges and gates on `default_floor`: the furniture list's **logic-misma
 flags them and one call fixes them (`POST /api/admin/gamedata/furniture/logic` with `{}`), and
 **Repair vending** gives the machines the `habbo-furniture` pack lists their items
 ([Gamedata](gamedata.md)). Rooms load the new logic as they load again.
+
+## The Recycler
+
+The recycler gives a player a furni for the eight they put in, drawn from a prize table of
+levels and their furni. A new hotel has no table, so the client is told the recycler is closed.
+The `habbo-recycler` pack is one to start from: five levels of Habbo's Eco furni. Install it as
+you installed the starter pack, from the folder `habbo-recycler` of `nitrodevco/turbo-packs`,
+before or after Habbo's furniture is in: a prize is given once the hotel has a furni of its
+classname. Or enter your own levels on the **Recycler** tab of the Catalog page
+([Admin panel](admin-panel.md#recycler)).
 
 ## Checking the Result
 

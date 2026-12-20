@@ -11,6 +11,7 @@ using Turbo.Achievements;
 using Turbo.Achievements.Configuration;
 using Turbo.Achievements.Content;
 using Turbo.Admin.Api.Contracts;
+using Turbo.Admin.Catalog;
 using Turbo.Admin.Configuration;
 using Turbo.Admin.Content;
 using Turbo.Admin.Content.Sections;
@@ -50,8 +51,8 @@ namespace Turbo.Tests.Plugins;
 
 /// <summary>
 /// The content sections (<c>docs/packs.md</c>): currencies, room models, the navigator's tabs,
-/// room categories and event categories, achievements and the catalog's root, each over the
-/// editor the panel saves that data through. What one hotel packages with Make a plugin, an empty
+/// room categories and event categories, achievements, the recycler's levels and prizes and the
+/// catalog's root, each over the editor the panel saves that data through. What one hotel packages with Make a plugin, an empty
 /// hotel installs and then holds the same; installing it again changes nothing; and deleting the
 /// plugin's data leaves what the hotel stands on.
 /// </summary>
@@ -91,6 +92,8 @@ public sealed class ContentSectionsTests : IDisposable
                 "content/event-categories.json",
                 "content/navigator-categories.json",
                 "content/navigator-tabs.json",
+                "content/recycler-levels.json",
+                "content/recycler-prizes.json",
                 "content/room-models.json",
                 "manifest.json"
             );
@@ -110,6 +113,8 @@ public sealed class ContentSectionsTests : IDisposable
                 ("navigator-categories", 2, 2, 0),
                 ("event-categories", 2, 2, 0),
                 ("achievements", 2, 2, 0),
+                ("recycler-levels", 2, 2, 0),
+                ("recycler-prizes", 3, 3, 0),
                 ("catalog-root", 1, 1, 0)
             );
         (await _fresh.RowsAsync(Ct)).Should().Be(await _source.RowsAsync(Ct));
@@ -136,13 +141,13 @@ public sealed class ContentSectionsTests : IDisposable
             )
         )!;
 
-        again.Content!.Count(PluginContentOutcome.Unchanged).Should().Be(14, again.Message);
+        again.Content!.Count(PluginContentOutcome.Unchanged).Should().Be(19, again.Message);
         again.Message.Should().EndWith("Its content is in the hotel as it is.");
 
         // On the hotel it was made from, every row is the hotel's own and equal: adopted.
         var home = await _source.InstallAsync(package, Ct);
 
-        home.Content!.Count(PluginContentOutcome.Adopted).Should().Be(14, home.Message);
+        home.Content!.Count(PluginContentOutcome.Adopted).Should().Be(19, home.Message);
         (await _source.AchievementsAsync(Ct))
             .Select(x => (x.Key, x.Id, x.Revision))
             .Should()
@@ -168,6 +173,8 @@ public sealed class ContentSectionsTests : IDisposable
                 ("Room categories", 2L, null),
                 ("Event categories", 2L, null),
                 ("Achievements", 2L, null),
+                ("Recycler levels", 2L, null),
+                ("Recycler prizes", 3L, null),
                 ("Catalog root", 0L, "Stay: 1 in use.")
             );
         (await _fresh.RowsAsync(Ct))
@@ -179,7 +186,7 @@ public sealed class ContentSectionsTests : IDisposable
         )!;
 
         gone.Ok.Should().BeTrue(gone.Message);
-        gone.Message.Should().Contain("11 rows its content gave");
+        gone.Message.Should().Contain("16 rows its content gave");
         (await _fresh.RowsAsync(Ct))
             .Should()
             .Be(
@@ -253,6 +260,109 @@ public sealed class ContentSectionsTests : IDisposable
         );
     }
 
+    [Fact]
+    public async Task A_plan_of_a_whole_pack_says_what_installing_it_does()
+    {
+        await _source.SeedAsync(Ct);
+
+        var package = await PackageAsync(null);
+
+        await using var stream = new MemoryStream(package);
+        var plan = await _fresh.Plugins.PlanInstallAsync(
+            stream,
+            _ => null,
+            new PluginContentOptions(STAFF),
+            Ct
+        );
+
+        // The achievement that pays in duckets does not wait for them: the pack's own
+        // currencies come first.
+        plan.Ok.Should().BeTrue(plan.Message);
+        plan.Content!.Count(PluginContentOutcome.Waiting).Should().Be(0, plan.Message);
+        (await _fresh.RowsAsync(Ct)).Should().BeEmpty("a plan installs nothing");
+
+        var install = await _fresh.InstallAsync(package, Ct);
+
+        Outcomes(install).Should().Equal(Outcomes(plan));
+
+        static (string Section, string Key, PluginContentOutcome Outcome)[] Outcomes(
+            PluginActionResult result
+        ) =>
+            [
+                .. result.Content!.Sections.SelectMany(x =>
+                    x.Items.Select(item => (x.Section, item.Key, item.Outcome))
+                ),
+            ];
+    }
+
+    [Fact]
+    public async Task A_plugins_prizes_join_a_level_the_hotel_has_and_leave_with_the_plugin_alone()
+    {
+        // The hotel's own table: one level, with a prize staff entered.
+        await _fresh.Recycler.SaveLevelAsync(0, new RecyclerLevelRequest(1, 1), "test", Ct);
+        await _fresh.Recycler.SavePrizeAsync(
+            0,
+            new RecyclerPrizeRequest(1, "hotel_plant"),
+            "test",
+            Ct
+        );
+
+        // A furni pack adds its furni to that level, brings a level of its own, and names a
+        // level nobody has given odds.
+        var install = await _fresh.InstallAsync(
+            PluginPackages.Zip(
+                "furni-pack",
+                "1.0.0",
+                (
+                    "content/recycler-levels.json",
+                    """[{ "level": 1, "odds": 7 }, { "level": 2, "odds": 30 }]"""
+                ),
+                (
+                    "content/recycler-prizes.json",
+                    """
+                    [
+                      { "level": 1, "furni": "pack_lamp" },
+                      { "level": 2, "furni": "pack_sofa" },
+                      { "level": 6, "furni": "pack_throne" }
+                    ]
+                    """
+                )
+            ),
+            Ct
+        );
+
+        install.Ok.Should().BeTrue(install.Message);
+        install
+            .Content!.Sections.SelectMany(x => x.Items)
+            .Select(x => (x.Key, x.Outcome))
+            .Should()
+            .Equal(
+                // The hotel's level 1 keeps its odds.
+                ("1", PluginContentOutcome.Kept),
+                ("2", PluginContentOutcome.Given),
+                ("1:pack_lamp", PluginContentOutcome.Given),
+                ("2:pack_sofa", PluginContentOutcome.Given),
+                ("6:pack_throne", PluginContentOutcome.Given)
+            );
+        (await _fresh.RowsAsync(Ct))
+            .Should()
+            .Be(
+                "level 1 1\nlevel 2 30\nprize 1 hotel_plant\nprize 1 pack_lamp\nprize 2 pack_sofa\nprize 6 pack_throne\n"
+            );
+
+        var gone = (
+            await _fresh.Plugins.UninstallAsync(
+                "furni-pack",
+                PluginUninstallMode.DeleteData,
+                STAFF,
+                Ct
+            )
+        )!;
+
+        gone.Ok.Should().BeTrue(gone.Message);
+        (await _fresh.RowsAsync(Ct)).Should().Be("level 1 1\nprize 1 hotel_plant\n");
+    }
+
     /// <summary>
     /// A plugin made from the source hotel's rows: these, or every section whole; with
     /// <paramref name="contentOnly"/>, a pack.
@@ -307,6 +417,9 @@ public sealed class ContentSectionsTests : IDisposable
         private readonly AdminCurrencyEditor _currencies;
         private readonly AchievementCatalog _achievements;
         private readonly CatalogEditService _catalog;
+
+        /// <summary>The recycler's prize table, as staff change it.</summary>
+        public AdminRecyclerEditor Recycler { get; }
 
         public PluginAdministration Plugins { get; }
 
@@ -381,6 +494,17 @@ public sealed class ContentSectionsTests : IDisposable
                 NullLogger<ICatalogEditService>.Instance
             );
 
+            Recycler = new AdminRecyclerEditor(
+                _db,
+                new RecyclerPrizeProvider(
+                    _db,
+                    definitions,
+                    NullLogger<IRecyclerPrizeProvider>.Instance
+                ),
+                definitions,
+                NullLogger<AdminRecyclerEditor>.Instance
+            );
+
             var ledger = new PluginContentLedger(_db);
             var host = new ServiceCollection()
                 .AddSingleton<IContentSection>(new CurrencyContentSection(_currencies))
@@ -391,6 +515,8 @@ public sealed class ContentSectionsTests : IDisposable
                 )
                 .AddSingleton<IContentSection>(new EventCategoryContentSection(_navigatorEditor))
                 .AddSingleton<IContentSection>(new AchievementContentSection(_achievements))
+                .AddSingleton<IContentSection>(new RecyclerLevelContentSection(Recycler))
+                .AddSingleton<IContentSection>(new RecyclerPrizeContentSection(Recycler))
                 .AddSingleton<IContentSection>(new CatalogRootContentSection(_catalog, _db))
                 .AddSingleton(sp => new PluginContent(
                     sp,
@@ -564,6 +690,25 @@ public sealed class ContentSectionsTests : IDisposable
                 ct
             );
 
+            // A common level and a rare one, with furni this hotel has none of: a prize is
+            // kept by name.
+            await Recycler.SaveLevelsAsync(
+                [new(0, new RecyclerLevelRequest(1, 1)), new(0, new RecyclerLevelRequest(4, 250))],
+                "test",
+                dryRun: false,
+                ct
+            );
+            await Recycler.SavePrizesAsync(
+                [
+                    new(0, new RecyclerPrizeRequest(1, "eco_fruits1")),
+                    new(0, new RecyclerPrizeRequest(4, "eco_sofa1")),
+                    new(0, new RecyclerPrizeRequest(4, "eco_sofa2")),
+                ],
+                "test",
+                dryRun: false,
+                ct
+            );
+
             var root = await _catalog.CreateRootAsync(
                 STAFF,
                 new CatalogPageDraft(
@@ -665,6 +810,23 @@ public sealed class ContentSectionsTests : IDisposable
                 // An event category's number is what the client knows it by, so it is the same
                 // in both hotels; every other row's id is the hotel's own.
                 text.Append($"event {x.Id} {x.Name} {x.Visible}\n");
+
+            foreach (
+                var x in await db
+                    .RecyclerLevels.AsNoTracking()
+                    .OrderBy(x => x.Level)
+                    .ToListAsync(ct)
+            )
+                text.Append($"level {x.Level} {x.Odds}\n");
+
+            foreach (
+                var x in await db
+                    .RecyclerPrizes.AsNoTracking()
+                    .OrderBy(x => x.Level)
+                    .ThenBy(x => x.Furni)
+                    .ToListAsync(ct)
+            )
+                text.Append($"prize {x.Level} {x.Furni}\n");
 
             foreach (
                 var x in await db.CatalogPages.AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct)

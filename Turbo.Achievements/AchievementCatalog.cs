@@ -15,6 +15,7 @@ using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Achievements.Enums;
 using Turbo.Primitives.Players.Providers;
 using Turbo.Primitives.Players.Wallet;
+using Turbo.Primitives.Plugins.Content;
 using Turbo.Primitives.Texts;
 
 namespace Turbo.Achievements;
@@ -177,7 +178,7 @@ public sealed class AchievementCatalog : IAchievementCatalog
                     .Distinct()
             )
                 if (!_currencies.TryGetCurrencyTypeId(kind, out _))
-                    names.Add($"currency {CurrencyKeys.KeyOf(kind)}");
+                    names.Add(ContentNames.Currency(CurrencyKeys.KeyOf(kind)));
 
             if (definition.State == AchievementState.Enabled)
                 foreach (var level in definition.Levels)
