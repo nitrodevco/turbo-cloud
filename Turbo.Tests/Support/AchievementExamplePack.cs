@@ -52,15 +52,5 @@ internal static class AchievementExamplePack
         return (await hotel.StoredAsync(ct)).Single(x => x.Key == key);
     }
 
-    private static string Read(string file)
-    {
-        using var stream = typeof(AchievementExamplePack).Assembly.GetManifestResourceStream(
-            "Examples.Achievements." + file
-        );
-        using var reader = new StreamReader(
-            stream ?? throw new InvalidOperationException($"The example pack has no {file}.")
-        );
-
-        return reader.ReadToEnd();
-    }
+    private static string Read(string file) => ExampleFiles.Read("Achievements." + file);
 }

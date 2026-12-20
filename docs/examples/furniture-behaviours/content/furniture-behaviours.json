@@ -1,0 +1,80 @@
+[
+  // A vending furni: the hand items it gives, one at random. Everyone may use it, and it plays
+  // its animation, unless the item says otherwise.
+  {
+    "furni": "fridge",
+    "vending": { "handItems": [3, 4, 5, 6] }
+  },
+  // A colour variant is a furni of its own: each one a pack means is listed.
+  {
+    "furni": "rare_icecream*3",
+    "vending": { "handItems": [4] }
+  },
+  // Only those with rights in the room may use this one, and it stays still.
+  {
+    "furni": "classic7_drinkdispenser",
+    "usage": "Controller",
+    "vending": { "handItems": [29, 30], "animates": false }
+  },
+  // A crackable: the states its asset draws, and what it holds. One hit opens this box, for
+  // whoever has rights in the room, and its owner gets 14 days of Builders Club.
+  {
+    "furni": "bc_gift_14days",
+    "states": 3,
+    "crackable": {
+      "rewardSet": "bcgift_1",
+      "rewards": [{ "subscription": "BuildersClub", "subscriptionDays": 14 }]
+    }
+  },
+  // A pinata everyone hits by walking under it with the stick (effect 158): 100 hits, each
+  // counted towards an achievement, then one of the four guitars. The guitars are looked up when
+  // it cracks, so the pinata is installed on a hotel that has yet to import them.
+  {
+    "furni": "hblooza_pinata1",
+    "usage": "Everybody",
+    "states": 9,
+    "crackable": {
+      "rewardSet": "pinata1",
+      "target": 100,
+      "hitOn": "Walk",
+      "requiredEffectId": 158,
+      "incrementalHitAchievement": "pinatawhacker",
+      "finalHitAchievement": "pinatabreaker",
+      "rewards": [
+        { "furni": "hblooza_guitar4" },
+        { "furni": "hblooza_guitar1" },
+        { "furni": "hblooza_guitar3" },
+        { "furni": "hblooza_guitar2" }
+      ]
+    }
+  },
+  // A crafting table: its recipes, each with the code the client asks for it by, the furni it
+  // makes and what it takes.
+  {
+    "furni": "spa_c20_bath",
+    "crafting": {
+      "recipes": [
+        {
+          "code": "clothing_maskcharcoal",
+          "product": "clothing_maskcharcoal",
+          "ingredients": [{ "furni": "spa_c20_bbcharcoal", "amount": 2 }]
+        },
+        {
+          "code": "clothing_maskcitrus",
+          "product": "clothing_maskcitrus",
+          "ingredients": [{ "furni": "spa_c20_bbcitrus", "amount": 2 }]
+        },
+        {
+          "code": "clothing_maskrose",
+          "product": "clothing_maskrose",
+          "ingredients": [{ "furni": "spa_c20_bbrose", "amount": 2 }]
+        },
+        {
+          "code": "clothing_maskmint",
+          "product": "clothing_maskmint",
+          "ingredients": [{ "furni": "spa_c20_bbmint", "amount": 2 }]
+        }
+      ]
+    }
+  }
+]

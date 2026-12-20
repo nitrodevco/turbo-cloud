@@ -1,5 +1,6 @@
 using System.Reflection;
 using Turbo.Gamedata.Furniture;
+using Turbo.Gamedata.Furniture.Behaviours;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Rooms.Object.Logic;
@@ -24,13 +25,15 @@ internal static class NewDefinitions
     /// <summary>
     /// The logic a new floor definition of this classname gets, its asset file naming
     /// <paramref name="clientLogic"/> and its furnidata the client category
-    /// <paramref name="clientCategory"/>.
+    /// <paramref name="clientCategory"/>, on a hotel whose installed packs have
+    /// <paramref name="behaviours"/> (none unless given).
     /// </summary>
     public static string LogicOf(
         string className,
         string? clientLogic,
         string? clientCategory,
-        IReadOnlySet<string> registered
+        IReadOnlySet<string> registered,
+        FurnitureBehaviourSet? behaviours = null
     )
     {
         var definition = FurnitureRecords.Blank(
@@ -40,7 +43,12 @@ internal static class NewDefinitions
         );
         definition.ClientCategory = clientCategory;
 
-        return FurnitureDrafts.LogicOf(definition, clientLogic, registered);
+        return FurnitureDrafts.LogicOf(
+            definition,
+            clientLogic,
+            registered,
+            behaviours ?? FurnitureBehaviourSet.Empty
+        );
     }
 
     /// <summary>
@@ -59,7 +67,7 @@ internal static class NewDefinitions
         );
         definition.FurniCategory = category;
 
-        return FurnitureDrafts.LogicOf(definition, null, FloorLogics);
+        return FurnitureDrafts.LogicOf(definition, null, FloorLogics, FurnitureBehaviourSet.Empty);
     }
 
     /// <summary>The key a logic class registers under.</summary>

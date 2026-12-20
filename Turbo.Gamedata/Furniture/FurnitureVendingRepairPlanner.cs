@@ -8,31 +8,38 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Furniture;
+using Turbo.Gamedata.Furniture.Behaviours;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
+using Turbo.Primitives.Rooms.Enums;
 
 namespace Turbo.Gamedata.Furniture;
 
-/// <summary>Proposes only missing vending fields; existing definitions never use the import applier.</summary>
+/// <summary>
+/// Proposes only missing vending fields, from the behaviour an installed pack has for the furni;
+/// existing definitions never use the import applier.
+/// </summary>
 internal static class FurnitureVendingRepairPlanner
 {
     internal static readonly string[] FIELDS = ["logic", "extradata", "usagepolicy"];
 
     internal static VendingRepairItemSnapshot? Plan(
         FurnitureDefinitionEntity definition,
-        IReadOnlySet<string> registered
+        IReadOnlySet<string> registered,
+        FurnitureBehaviourSet behaviours
     )
     {
         if (
             definition.ProductType != ProductType.Floor
             || !FurnitureBehaviours.MayTake(definition.Logic, FurnitureBehaviours.VENDING_MACHINE)
-            || !FurnitureBehaviours.VendingByName.TryGetValue(
-                FurnitureBehaviours.BaseName(definition.Name),
-                out var known
-            )
+            || behaviours.Find(definition.Name)
+                is not { Logic: FurnitureBehaviours.VENDING_MACHINE } known
         )
             return null;
+
+        var usage = (int)(known.Usage ?? FurnitureUsageType.Everybody);
+        var defaults = known.Data;
 
         var before = FurnitureRecords.Fields(definition, FIELDS).ToJsonString();
         var version = Convert.ToHexStringLower(
@@ -44,14 +51,13 @@ internal static class FurnitureVendingRepairPlanner
                             definition.Id,
                             definition.ProductType,
                             Definition = FurnitureRecords.Created(definition),
-                            known.Usage,
-                            known.Vending,
+                            Usage = usage,
+                            Vending = defaults.ToJsonString(),
                         }
                     )
                 )
             )
         );
-        var defaults = JsonNode.Parse(known.Vending)!.AsObject();
         var ids = defaults["handItems"]!
             .AsArray()
             .Select(x => x!.GetValue<int>())
@@ -66,7 +72,7 @@ internal static class FurnitureVendingRepairPlanner
             HandItems = ids,
             Animates = animates,
             CurrentUsagePolicy = (int)definition.UsagePolicy,
-            DefaultUsagePolicy = known.Usage,
+            DefaultUsagePolicy = usage,
         };
 
         var registeredLogic = FurnitureRecords.LogicFor(

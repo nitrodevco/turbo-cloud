@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -19,13 +20,15 @@ namespace Turbo.Plugins.Content;
 /// of that name, every item is decided by the same rules (<see cref="PluginContentRules"/>),
 /// written through the section, and recorded in the ledger (<see cref="PluginContentLedger"/>).
 /// Content is installed when staff install, update or roll back the plugin
-/// (<see cref="PluginAdministration"/>), never as a plugin loads or the server starts.
+/// (<see cref="PluginAdministration"/>), never as a plugin loads or the server starts. An item
+/// that waits for something the hotel lacks is given once that arrives
+/// (<see cref="ArrivedAsync"/>). Installs and retries take turns.
 /// </summary>
 internal sealed class PluginContent(
     IServiceProvider host,
     PluginContentLedger ledger,
     ILogger<PluginContent> logger
-)
+) : IInstalledPluginContent, IPluginContentRetry
 {
     /// <summary>The folder of a plugin that holds its content.</summary>
     public const string FOLDER = "content";
@@ -44,6 +47,19 @@ internal sealed class PluginContent(
     private readonly Lazy<ImmutableArray<IContentSection>> _sections = new(() =>
         Ordered(host.GetServices<IContentSection>())
     );
+
+    /// <summary>Where each plugin lies; none on a host without the plugin system.</summary>
+    private readonly Lazy<PluginManager?> _plugins = new(() => host.GetService<PluginManager>());
+
+    /// <summary>Held by the one install or retry that is writing.</summary>
+    private readonly SemaphoreSlim _turn = new(1, 1);
+
+    /// <summary>What has arrived that no retry has looked at yet (<see cref="ArrivedAsync"/>).</summary>
+    private readonly ConcurrentQueue<string> _arrived = new();
+
+    private long _revision;
+
+    public long Revision => Interlocked.Read(ref _revision);
 
     public ImmutableArray<ContentSectionInfo> Sections =>
         [
@@ -111,7 +127,188 @@ internal sealed class PluginContent(
         string version,
         PluginContentOptions options,
         CancellationToken ct
-    ) => RunAsync(pluginKey, pluginFolder, version, options, dryRun: false, ct);
+    ) =>
+        InTurnAsync(
+            () => RunAsync(pluginKey, pluginFolder, version, options, dryRun: false, ct),
+            ct
+        );
+
+    /// <summary>
+    /// A change to what plugins gave the hotel (an install, a plugin's content taken back) in
+    /// its turn among them and the retries. What arrived while it ran is retried once it ends.
+    /// </summary>
+    public async Task<T> InTurnAsync<T>(Func<Task<T>> change, CancellationToken ct)
+    {
+        T result;
+
+        await _turn.WaitAsync(ct).ConfigureAwait(false);
+
+        try
+        {
+            result = await change().ConfigureAwait(false);
+        }
+        finally
+        {
+            Changed();
+            _turn.Release();
+        }
+
+        await RetryArrivedAsync(ct).ConfigureAwait(false);
+
+        return result;
+    }
+
+    /// <summary>
+    /// What <see cref="ItemsAsync"/> answers may have changed: content was installed, retried
+    /// or taken back, or a plugin's folder went with the plugin.
+    /// </summary>
+    public void Changed() => Interlocked.Increment(ref _revision);
+
+    public async Task<ImmutableArray<ContentItem>> ItemsAsync(string section, CancellationToken ct)
+    {
+        if (Find(section) is not { } found)
+            return [];
+
+        var items = ImmutableArray.CreateBuilder<ContentItem>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (
+            var (pluginKey, known) in await ledger.SectionAsync(section, ct).ConfigureAwait(false)
+        )
+        {
+            if (_plugins.Value?.FolderOf(pluginKey) is not { } pluginFolder)
+                continue;
+
+            var pack = await found
+                .ReadPackAsync(Path.Combine(pluginFolder, FOLDER), ct)
+                .ConfigureAwait(false);
+
+            foreach (var item in pack.Items)
+                if (
+                    known.TryGetValue(item.Key, out var state)
+                    && state != PluginContentState.Removed
+                    && seen.Add(item.Key)
+                )
+                    items.Add(item);
+        }
+
+        return items.ToImmutable();
+    }
+
+    public Task ArrivedAsync(IReadOnlyCollection<string> arrived, CancellationToken ct)
+    {
+        foreach (var name in arrived)
+            _arrived.Enqueue(name);
+
+        return RetryArrivedAsync(ct);
+    }
+
+    /// <summary>
+    /// Retries what waited for anything that has arrived, until nothing more arrives: what a
+    /// retry gives may be what another item waited for. When an install or a retry is writing,
+    /// it is left to that one, which comes here as it ends; that is also where a write a section
+    /// makes inside one ends up, so a retry never starts inside another.
+    /// </summary>
+    private async Task RetryArrivedAsync(CancellationToken ct)
+    {
+        try
+        {
+            while (!_arrived.IsEmpty)
+            {
+                if (!await _turn.WaitAsync(0, ct).ConfigureAwait(false))
+                    return;
+
+                try
+                {
+                    var arrived = new HashSet<string>(StringComparer.Ordinal);
+
+                    while (_arrived.TryDequeue(out var name))
+                        arrived.Add(name);
+
+                    await RetryAsync(arrived, ct).ConfigureAwait(false);
+                }
+                finally
+                {
+                    Changed();
+                    _turn.Release();
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Retrying the plugin content that waited failed");
+        }
+    }
+
+    /// <summary>
+    /// Installs the items that waited for one of <paramref name="arrived"/>, each from its
+    /// plugin's folder and by the rules of an install, as the hotel itself and without
+    /// overwriting anything. Only those items: the rest of the plugin's content is as its last
+    /// install left it.
+    /// </summary>
+    private async Task RetryAsync(HashSet<string> arrived, CancellationToken ct)
+    {
+        var waiting = (await ledger.LackingAsync(ct).ConfigureAwait(false))
+            .Where(x => x.Missing.Any(arrived.Contains))
+            .GroupBy(x => x.PluginKey, StringComparer.Ordinal);
+
+        foreach (var plugin in waiting)
+        {
+            if (_plugins.Value?.FolderOf(plugin.Key) is not { } pluginFolder)
+                continue;
+
+            var folder = Path.Combine(pluginFolder, FOLDER);
+            var known = await ledger.LoadAsync(plugin.Key, ct).ConfigureAwait(false);
+            var keys = plugin
+                .GroupBy(x => x.Section, StringComparer.Ordinal)
+                .ToDictionary(
+                    x => x.Key,
+                    x => x.Select(item => item.ItemKey).ToHashSet(StringComparer.Ordinal),
+                    StringComparer.Ordinal
+                );
+
+            foreach (var name in InOrder(keys.Keys))
+            {
+                if (Find(name) is not { } section)
+                    continue;
+
+                try
+                {
+                    var report = await RunAsync(
+                            plugin.Key,
+                            section,
+                            folder,
+                            known.GetValueOrDefault(name) ?? [],
+                            new ContentActor(plugin.Key, default),
+                            overwrite: false,
+                            dryRun: false,
+                            ct,
+                            keys[name]
+                        )
+                        .ConfigureAwait(false);
+
+                    logger.LogInformation(
+                        "Retried {Count} {Section} of the plugin {PluginKey} that waited: {Given} are in the hotel now",
+                        report.Items.Length,
+                        name,
+                        plugin.Key,
+                        report.Items.Count(x =>
+                            x.Outcome is PluginContentOutcome.Given or PluginContentOutcome.Updated
+                        )
+                    );
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogError(
+                        ex,
+                        "Retrying the {Section} of the plugin {PluginKey} that waited failed",
+                        name,
+                        plugin.Key
+                    );
+                }
+            }
+        }
+    }
 
     /// <summary>
     /// What the ledger holds of the plugin: each item under what it last became, and the version
@@ -297,10 +494,15 @@ internal sealed class PluginContent(
         ContentActor actor,
         bool overwrite,
         bool dryRun,
-        CancellationToken ct
+        CancellationToken ct,
+        IReadOnlySet<string>? only = null
     )
     {
         var pack = await section.ReadPackAsync(folder, ct).ConfigureAwait(false);
+
+        // A retry is of the items that waited, and of nothing else the pack holds.
+        if (only is not null)
+            pack = pack with { Items = [.. pack.Items.Where(x => only.Contains(x.Key))] };
 
         if (pack.Items.IsEmpty)
             return new PluginContentSectionReport(

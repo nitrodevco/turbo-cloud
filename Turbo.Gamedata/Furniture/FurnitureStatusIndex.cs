@@ -13,6 +13,7 @@ using Turbo.Database.Context;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Gamedata.Assets;
+using Turbo.Gamedata.Furniture.Behaviours;
 using Turbo.Gamedata.Habbo;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
@@ -31,7 +32,8 @@ namespace Turbo.Gamedata.Furniture;
 /// Working it out reads every definition and every item Habbo's release has, so it is kept and
 /// worked out again only once something it is made from has changed: a definition (every change
 /// the gamedata makes is a change set; others add or remove rows), a bundle, an asset file read,
-/// Habbo's release, a catalog published, or the logics the server registers.
+/// Habbo's release, a catalog published, the logics the server registers, or the behaviours the
+/// installed packs have (<see cref="FurnitureBehaviourLibrary"/>).
 /// </para>
 /// </summary>
 internal sealed class FurnitureStatusIndex(
@@ -40,6 +42,7 @@ internal sealed class FurnitureStatusIndex(
     HabboFurnitureFiles furnitureFiles,
     FurnitureOfferCatalog offers,
     IRoomObjectLogicProvider logics,
+    FurnitureBehaviourLibrary behaviours,
     ILogger<FurnitureStatusIndex>? logger = null
 )
 {
@@ -54,7 +57,9 @@ internal sealed class FurnitureStatusIndex(
 
         var stamps = await offers.GetAsync(ct).ConfigureAwait(false);
         var latest = await habboItems.GetLatestAsync(ct).ConfigureAwait(false);
-        var key = await KeyAsync(dbCtx, stamps, latest, logics.Version, ct).ConfigureAwait(false);
+        var known = await behaviours.GetAsync(ct).ConfigureAwait(false);
+        var key = await KeyAsync(dbCtx, stamps, latest, logics.Version, behaviours.Revision, ct)
+            .ConfigureAwait(false);
 
         if (_built is { } built && built.Key == key)
             return built.Items;
@@ -66,7 +71,7 @@ internal sealed class FurnitureStatusIndex(
             if (_built is { } done && done.Key == key)
                 return done.Items;
 
-            var items = await BuildAsync(dbCtx, stamps, latest, ct).ConfigureAwait(false);
+            var items = await BuildAsync(dbCtx, stamps, latest, known, ct).ConfigureAwait(false);
 
             _built = new Built(key, items);
 
@@ -82,6 +87,7 @@ internal sealed class FurnitureStatusIndex(
         TurboDbContext dbCtx,
         FurnitureOfferCatalog.Stamps stamps,
         HabboReleaseItems.Loaded? latest,
+        FurnitureBehaviourSet known,
         CancellationToken ct
     )
     {
@@ -160,7 +166,8 @@ internal sealed class FurnitureStatusIndex(
                         clientLogics.GetValueOrDefault(
                             HabboFurnitureFiles.AssetName(definition.Name)
                         ),
-                        registered
+                        registered,
+                        known
                     );
 
                     return new FurnitureListItem
@@ -284,16 +291,17 @@ internal sealed class FurnitureStatusIndex(
 
     /// <summary>
     /// The logic the server has for a definition as an import would give it
-    /// (<see cref="FurnitureDrafts.LogicOf(FurnitureDefinitionEntity, string?, IReadOnlySet{string})"/>);
+    /// (<see cref="FurnitureDrafts.LogicOf(FurnitureDefinitionEntity, string?, IReadOnlySet{string}, FurnitureBehaviourSet)"/>);
     /// null when that is the default.
     /// </summary>
     public static string? MatchingLogic(
         FurnitureDefinitionEntity definition,
         string? clientLogic,
-        IReadOnlySet<string> registered
+        IReadOnlySet<string> registered,
+        FurnitureBehaviourSet behaviours
     )
     {
-        var logic = FurnitureDrafts.LogicOf(definition, clientLogic, registered);
+        var logic = FurnitureDrafts.LogicOf(definition, clientLogic, registered, behaviours);
 
         return DefaultFurnitureLogic.IsDefault(logic) ? null : logic;
     }
@@ -358,6 +366,7 @@ internal sealed class FurnitureStatusIndex(
         FurnitureOfferCatalog.Stamps stamps,
         HabboReleaseItems.Loaded? latest,
         int logicsVersion,
+        long behavioursRevision,
         CancellationToken ct
     )
     {
@@ -378,7 +387,8 @@ internal sealed class FurnitureStatusIndex(
             await dbCtx.HabboFurnitureAssets.AsNoTracking().CountAsync(ct).ConfigureAwait(false),
             latest?.Release.Id,
             stamps,
-            logicsVersion
+            logicsVersion,
+            behavioursRevision
         );
     }
 
@@ -400,7 +410,8 @@ internal sealed class FurnitureStatusIndex(
         int AssetFiles,
         int? Release,
         FurnitureOfferCatalog.Stamps Stamps,
-        int Logics
+        int Logics,
+        long Behaviours
     );
 
     private sealed record Built(Key Key, List<FurnitureListItem> Items);

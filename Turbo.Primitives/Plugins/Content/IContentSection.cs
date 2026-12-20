@@ -52,8 +52,9 @@ public interface IContentSection
     public Task<ImmutableArray<ContentRow>> ReadAsync(ContentLookup? lookup, CancellationToken ct);
 
     /// <summary>
-    /// What each of <paramref name="items"/> names that the hotel lacks (a furni by its
-    /// classname), by the item's key. An item with nothing missing is left out.
+    /// What each of <paramref name="items"/> names that the hotel lacks, by the item's key; a
+    /// furni is named as <see cref="ContentNames.Furni"/> names it, so the item is given when
+    /// that furni is made. An item with nothing missing is left out.
     /// </summary>
     public Task<ImmutableDictionary<string, ImmutableArray<string>>> MissingAsync(
         ImmutableArray<ContentItem> items,

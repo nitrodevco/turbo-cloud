@@ -11,6 +11,7 @@ using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.ExtraData;
 using Turbo.Primitives.Furniture.Providers;
+using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Furniture.StuffData;
 using Turbo.Primitives.Movements;
 using Turbo.Primitives.Orleans;
@@ -50,7 +51,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// restart; the state is always worked out again from them, so an item that a logic without
 /// hits left in another state (a box toggled to its empty opening frame) draws whole again.
 /// A crackable with nothing to give is never cracked: the hit that would crack it is refused and
-/// logged, rather than the furni disappearing for nothing.
+/// logged, rather than the furni disappearing for nothing. That holds for one whose draw names a
+/// furni the hotel has not, too: what it gives is drawn and found before the cracking hit
+/// counts, so the box is still there once the furni is.
 /// </para>
 /// </summary>
 [RoomObjectLogic("crackable")]
@@ -175,25 +178,34 @@ public class FurnitureCrackableLogic : FurnitureFloorLogic
         // went without a wait) opens on the next use.
         if (IsCracked)
         {
-            await OpenAsync(ctx, ct);
-
-            return;
-        }
-
-        if (Hits + 1 >= Target && !_data.HasReward)
-        {
-            Logger.LogWarning(
-                "Crackable {ItemId} ({Definition}, reward set {RewardSet}) in room {RoomId} holds nothing the room can give, so it is not cracked",
-                _ctx.ObjectId,
-                _ctx.Definition.Name,
-                _data.RewardSet,
-                _ctx.RoomId
-            );
+            if (TryDraw(out var held))
+                await OpenAsync(ctx, held, ct);
 
             return;
         }
 
         var hits = Hits + 1;
+        List<Prize> prizes = [];
+
+        if (hits >= Target)
+        {
+            if (!_data.HasReward)
+            {
+                Logger.LogWarning(
+                    "Crackable {ItemId} ({Definition}, reward set {RewardSet}) in room {RoomId} holds nothing the room can give, so it is not cracked",
+                    _ctx.ObjectId,
+                    _ctx.Definition.Name,
+                    _data.RewardSet,
+                    _ctx.RoomId
+                );
+
+                return;
+            }
+
+            // Found before the hit counts: a prize that can't be given leaves the box as it is.
+            if (!TryDraw(out prizes))
+                return;
+        }
 
         if (StuffData is ICrackableStuffData crackable)
             crackable.SetProgress(hits, Target, StateFor(hits));
@@ -205,7 +217,7 @@ public class FurnitureCrackableLogic : FurnitureFloorLogic
         await RecordAchievementsAsync(ctx, cracked: hits >= Target, ct);
 
         if (hits >= Target)
-            await OpenAsync(ctx, ct);
+            await OpenAsync(ctx, prizes, ct);
     }
 
     public override Task OnPickupAsync(ActionContext ctx, CancellationToken ct)
@@ -233,12 +245,13 @@ public class FurnitureCrackableLogic : FurnitureFloorLogic
     }
 
     /// <summary>
-    /// Cracked: the furni goes first and what it held is handed over only once it is gone, so a
-    /// crackable can never give twice. Both happen at once, as on Habbo, where the removal
-    /// follows the cracking hit's state by 25 ms and the membership straight after it; the
-    /// removal's delay is what keeps the opening on screen.
+    /// Cracked: the furni goes first and what it held (<paramref name="prizes"/>, drawn and
+    /// found before) is handed over only once it is gone, so a crackable can never give twice.
+    /// Both happen at once, as on Habbo, where the removal follows the cracking hit's state by
+    /// 25 ms and the membership straight after it; the removal's delay is what keeps the opening
+    /// on screen.
     /// </summary>
-    private async Task OpenAsync(ActionContext cracker, CancellationToken ct)
+    private async Task OpenAsync(ActionContext cracker, List<Prize> prizes, CancellationToken ct)
     {
         var ownerId = _ctx.RoomObject.OwnerId;
         var owner = ActionContext.CreateForPlayer(ownerId, _ctx.RoomId);
@@ -263,8 +276,8 @@ public class FurnitureCrackableLogic : FurnitureFloorLogic
         )
             return;
 
-        foreach (var reward in DrawRewards())
-            await GiveAsync(recipient, reward, x, y, rotation, ct);
+        foreach (var prize in prizes)
+            await GiveAsync(recipient, prize, x, y, rotation, ct);
 
         Logger.LogInformation(
             "Crackable {ItemId} ({Definition}, reward set {RewardSet}) in room {RoomId} was cracked by player {PlayerId} for player {RecipientId}",
@@ -276,6 +289,50 @@ public class FurnitureCrackableLogic : FurnitureFloorLogic
             recipient
         );
     }
+
+    /// <summary>
+    /// Draws what it gives and finds every furni of it. False, with nothing given and the furni
+    /// left as it is, when a draw names a furni the hotel has no definition of: a pack may name
+    /// a reward the hotel has yet to import.
+    /// </summary>
+    private bool TryDraw(out List<Prize> prizes)
+    {
+        prizes = [];
+
+        foreach (var reward in DrawRewards())
+        {
+            var furni = ImmutableArray.CreateBuilder<FurnitureDefinitionSnapshot>();
+
+            foreach (var name in FurniOf(reward))
+            {
+                if (DefinitionProvider.TryGetDefinitionByName(name) is not { } definition)
+                {
+                    Logger.LogWarning(
+                        "Crackable {ItemId} ({Definition}, reward set {RewardSet}) in room {RoomId} drew {Reward}, which is no furni definition, so it is not cracked",
+                        _ctx.ObjectId,
+                        _ctx.Definition.Name,
+                        _data.RewardSet,
+                        _ctx.RoomId,
+                        name
+                    );
+
+                    return false;
+                }
+
+                furni.Add(definition);
+            }
+
+            prizes.Add(new Prize(reward, furni.ToImmutable()));
+        }
+
+        return true;
+    }
+
+    /// <summary>The furni one reward gives, by name: its furni, then those given with it.</summary>
+    private static IEnumerable<string> FurniOf(CrackableReward reward) =>
+        string.IsNullOrWhiteSpace(reward.Furni) ? []
+        : reward.Also.IsDefaultOrEmpty ? [reward.Furni]
+        : [reward.Furni, .. reward.Also];
 
     /// <summary>What it gives: one draw from its rewards, or each of its draws.</summary>
     private IEnumerable<CrackableReward> DrawRewards()
@@ -329,13 +386,15 @@ public class FurnitureCrackableLogic : FurnitureFloorLogic
     /// </summary>
     private async Task GiveAsync(
         PlayerId recipient,
-        CrackableReward reward,
+        Prize prize,
         int x,
         int y,
         Rotation rotation,
         CancellationToken ct
     )
     {
+        var reward = prize.Reward;
+
         if (reward is { Subscription: { } subscription, SubscriptionDays: > 0 })
             await GrainFactory
                 .GetPlayerSubscriptionGrain(recipient)
@@ -353,18 +412,18 @@ public class FurnitureCrackableLogic : FurnitureFloorLogic
                 .GetPlayerWalletGrain(recipient)
                 .CreditAsync(CurrencyKind.Credits, reward.Credits, cause, ct);
 
-        if (string.IsNullOrWhiteSpace(reward.Furni))
-            return;
-
         var seq = 1;
 
-        await GiveFurniAsync(recipient, reward.Furni, x, y, rotation, cause.StartingAt(seq++), ct);
-
-        if (reward.Also.IsDefaultOrEmpty)
-            return;
-
-        foreach (var also in reward.Also)
-            await GiveFurniAsync(recipient, also, x, y, rotation, cause.StartingAt(seq++), ct);
+        foreach (var definition in prize.Furni)
+            await GiveFurniAsync(
+                recipient,
+                definition,
+                x,
+                y,
+                rotation,
+                cause.StartingAt(seq++),
+                ct
+            );
     }
 
     /// <summary>
@@ -373,7 +432,7 @@ public class FurnitureCrackableLogic : FurnitureFloorLogic
     /// </summary>
     private async Task GiveFurniAsync(
         PlayerId recipient,
-        string name,
+        FurnitureDefinitionSnapshot definition,
         int x,
         int y,
         Rotation rotation,
@@ -381,18 +440,6 @@ public class FurnitureCrackableLogic : FurnitureFloorLogic
         CancellationToken ct
     )
     {
-        if (DefinitionProvider.TryGetDefinitionByName(name) is not { } definition)
-        {
-            Logger.LogWarning(
-                "Crackable {ItemId} ({Definition}) names reward {Reward}, which is no furni definition",
-                _ctx.ObjectId,
-                _ctx.Definition.Name,
-                name
-            );
-
-            return;
-        }
-
         var item = await GrainFactory
             .GetInventoryGrain(recipient)
             .GrantFurnitureAsync(definition.Id, null, cause, ct);
@@ -427,6 +474,12 @@ public class FurnitureCrackableLogic : FurnitureFloorLogic
             );
         }
     }
+
+    /// <summary>One reward drawn, with the definition of each furni it gives.</summary>
+    private sealed record Prize(
+        CrackableReward Reward,
+        ImmutableArray<FurnitureDefinitionSnapshot> Furni
+    );
 
     /// <summary>
     /// The hitter's progress: every hit towards the incremental achievement, the cracking hit

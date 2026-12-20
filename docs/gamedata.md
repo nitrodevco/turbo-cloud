@@ -61,9 +61,10 @@ or whose logic a plugin later registered. A registered logic staff chose over th
 one is left alone. The panel's Overview counts them, and `POST /api/admin/gamedata/furniture/logic`
 fixes them: `{}` gives every tagged definition its matching logic, `{ "ids": [...] }` those
 definitions theirs, and `{ "ids": [...], "logic": "..." }` those definitions one registered logic
-(the panel's picked rows). A definition also gets what its new logic reads from Sulake's data (a
-crackable's states, usage and contents; a vending machine's hand items; a crafting table's
-recipes ([Crafting](crafting.md)); an effect provider's usage), and each field it changed is in the history. Each call is one change set, rolled back as
+(the panel's picked rows). A definition also gets what an installed pack says a furni on its
+new logic does (a crackable's states, usage and contents; a vending machine's hand items; a
+crafting table's recipes: [below](#what-a-pack-says-a-furni-does)) and an effect provider's
+usage, and each field it changed is in the history. Each call is one change set, rolled back as
 a whole; rooms load the new logic as they load again. A room runs the `logic` column as it is,
 so run the fix once after an upgrade that taught the library new furni.
 
@@ -83,11 +84,12 @@ custom IDs that the current catalogue does not list. Invalid JSON or section dat
 in the raw field before the picker can edit it. The catalogue describes available hand items;
 staff still confirm which items a particular machine gives.
 
-**Repair vending** previews missing known item lists on existing floor definitions. Nothing is
+**Repair vending** previews, for existing floor definitions whose hand items are missing, the
+list an installed pack has for them ([What a pack says a furni does](#what-a-pack-says-a-furni-does)). Nothing is
 selected automatically. Review the proposed items, animation and logic, then apply the selected
 rows. Saved access policies stay as they are unless **Use default access** is explicitly checked
 for a row; saved animation, extension fields and unrelated JSON sections are retained. Configured
-custom item lists, wall furniture, unknown machines and custom logics are not overwritten.
+custom item lists, wall furniture, machines no pack lists and custom logics are not overwritten.
 Malformed sections and conflicting duplicate fields require manual correction in Behaviour.
 
 The preview is versioned against the saved definition and known defaults. If any selected row
@@ -168,17 +170,10 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
     clashes: its definitions are matched to Habbo's items by classname, as an imported hotel's
     must be. `POST /api/admin/gamedata/habbo/import/{releaseId}` takes the ticked definitions as
     `takeAsHabbo`.
-  - An item the hotel has no definition of is added, and gets the next id of the table.
-    A new floor definition assigned `vending_machine` also receives the known hand-item list,
-    dispensing animation setting and usage policy from the vending defaults
-    (`FurnitureVendingDefaults`). Colour variants use their base classname. Unknown machines keep
-    their empty defaults; existing definitions retain their saved configuration on later imports.
-    The per-furniture server configuration supplies the IDs: for example,
-    [fridge.xml](https://github.com/80O/FurniData/blob/77aa627c7e05e2699442d06d1772386270f63fc1/Data/fridge.xml)
-    lists drinks `3,4,5,6`, and
-    [rare_icecream.xml](https://github.com/80O/FurniData/blob/77aa627c7e05e2699442d06d1772386270f63fc1/Data/rare_icecream.xml)
-    lists `4`. Newer entries are mapped from original NFT counterparts, external texts and Habbox
-    documentation; those entries do not all have direct XML evidence.
+  - An item the hotel has no definition of is added, and gets the next id of the table. It
+    arrives doing what an installed pack says a furni of its classname does
+    ([below](#what-a-pack-says-a-furni-does)); existing definitions retain their saved
+    configuration on later imports.
   - Definitions Habbo dropped are left alone.
 
   The first import of a hotel that already had definitions has nothing to compare with. The
@@ -189,9 +184,9 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   the effect furni, the Banzai teleporter and the Black Hole, the pet products (with the rare
   seed's and the rebreed products' rarities), the wired chests and contracts, the badge
   displays, the Ancient boxes, a building block whose custom params step down, the clothing and
-  song disc categories. It gets what that logic reads from Sulake's furni data too
-  (`FurnitureBehaviours`): a vending machine's hand items and usage, a crackable's state count,
-  usage and contents, a crafting table's recipes. A colour variant takes its base item's.
+  song disc categories. A colour variant takes its base item's. A furni an installed pack has a
+  behaviour for gets that behaviour's logic ahead of these
+  ([below](#what-a-pack-says-a-furni-does)).
 - **Furniture files.** Taking an update in runs in the background. It first reads the asset file
   of each furniture it needs (`FurnitureFileUrl`, `hof_furni/<revision>/<name>.swf`), once per
   asset and revision; a furniture's colours share one file. What a file says is kept in
@@ -245,6 +240,39 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   fields in Habbo's order for its kind, and no `partcolors` on an item without colours.
   Definitions are ordered by id. It is built again when the definitions change or a
   published catalog replaces a catalog snapshot.
+
+### What a pack says a furni does
+
+Habbo's furni data says a furni is a `vending_machine`, and its file that it has three states.
+Neither says which drinks it hands out, what is in a present box or what a crafting table makes:
+Habbo's server knows that, and no file of Habbo's publishes it. So it is content, in the
+`furniture-behaviours` section of a pack ([Content packs](packs.md#furniture-behaviours)), and
+Habbo's own is the `habbo-furniture` pack. Nothing of it is built into the server.
+
+A behaviour is stored on the furni's definition: the `crackable`, `vending` or `crafting`
+section of its extra data, with the logic that reads it, its usage and (a crackable's) its
+states. The furni library reads the behaviours of every installed plugin from their folders
+(`FurnitureBehaviourLibrary`; of two plugins with one classname, the first by key), and uses them
+wherever it makes a definition or sets a logic:
+
+- **A furni made while a pack is installed** arrives with its behaviour: an import of Habbo's
+  release, the Furniture page's create. The pack's item for it is then tied to the furni as
+  adopted.
+- **A furni the hotel had before the pack** is given its behaviour by the pack's install, as one
+  change set of the history (`Behaviours of 12 furniture from the plugin habbo-furniture`). One
+  that holds a section already keeps it, unless the install overwrites.
+- **A furni the pack names that the hotel lacks** makes the item wait. The furni library tells
+  the plugin content of each furni it makes, once its own write is over, and the item is given
+  then.
+- **The logic fix** gives a furni moved to one of the three logics its behaviour, when it holds
+  none.
+- **Repair vending** offers the hand items a pack has for a vending furni whose own list is
+  empty or missing. It lists nothing on a hotel with no pack that names vending furni.
+
+A behaviour is for one classname exactly. Another colour of the furni has an item of its own.
+A hotel with no such pack imports Habbo's furni all the same: its fridges are vending machines
+with nothing in them and its crafting tables open with no recipes, until the pack is installed
+or staff fill them on the **Behaviour** editor.
 
 ## Product data
 

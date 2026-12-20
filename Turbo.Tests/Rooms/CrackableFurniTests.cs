@@ -340,6 +340,68 @@ public sealed class CrackableFurniTests
         ItemExists().Should().BeTrue();
     }
 
+    // A pack names its prizes by classname, and a hotel may install it before it imports them.
+    // The box was deleted before its prize was looked up, so it went and gave nothing (or half
+    // of a set). What it gives is found before the cracking hit counts.
+    [Fact]
+    public async Task A_crackable_whose_prize_is_no_furni_of_the_hotel_keeps_its_box_until_it_is()
+    {
+        _room.Enter(OWNER_AVATAR, 3, 4);
+        _room.Harness.Fakes.Handlers["TryGetDefinitionByName"] = call =>
+            call.Args[0] is "easter_r17_prize"
+                ? Definition(777, "easter_r17_prize", 2, null, FurnitureUsageType.Controller)
+                : null;
+
+        var box = AddCrackable(
+            BOX,
+            3,
+            3,
+            OWNER,
+            """{"crackable":{"target":2,"rewardPlacement":"Inventory","rewards":[{"furni":"easter_r17_prize","also":["not_imported_yet"]}]}}""",
+            totalStates: 3
+        );
+
+        await UseAsync(OWNER);
+        await UseAsync(OWNER);
+        await RunTimersAsync();
+
+        // The hit that would crack it does not count, and no half of the prize is given.
+        Progress(box).Should().Be((1, 2, "1"));
+        ItemExists().Should().BeTrue();
+        _room.Harness.Fakes.Log.Of("GrantFurnitureAsync").Should().BeEmpty();
+
+        // The hotel imports the furni: the next hit cracks the box for the whole prize.
+        _room.Harness.Fakes.Handlers["TryGetDefinitionByName"] = call =>
+            call.Args[0] switch
+            {
+                "easter_r17_prize" => Definition(
+                    777,
+                    "easter_r17_prize",
+                    2,
+                    null,
+                    FurnitureUsageType.Controller
+                ),
+                "not_imported_yet" => Definition(
+                    778,
+                    "not_imported_yet",
+                    1,
+                    null,
+                    FurnitureUsageType.Controller
+                ),
+                _ => null,
+            };
+
+        await UseAsync(OWNER);
+        await RunTimersAsync();
+
+        ItemExists().Should().BeFalse();
+        _room
+            .Harness.Fakes.Log.Of("GrantFurnitureAsync")
+            .Select(x => (int)x.Args[0]!)
+            .Should()
+            .Equal(777, 778);
+    }
+
     [Fact]
     public async Task A_bonus_bag_can_give_credits_or_a_membership_instead_of_a_furni()
     {

@@ -24,8 +24,10 @@ continuations.
   the tests passed while every real hand item showed "Asset missing". A fixture for client art is
   named as a real bundle names it: open one (`assets/bundled/figures/hh_human_item.nitro` is a
   zip) before writing it.
-- Furniture import applies known vending defaults only while creating floor definitions assigned
-  the vending logic. Preserve existing server fields and keep historical migration seed data frozen.
+- A furniture write gives a definition the behaviour an installed pack has for it only as it
+  makes the definition or sets its logic (`FurnitureBehaviourApplier.Apply`), and only when the
+  definition holds none. Preserve existing server fields and keep historical migration seed data
+  frozen.
 - Vending repairs require an explicit versioned preview selection. Revalidate after beginning the
   selected-row transaction, preserve custom JSON and saved access unless explicitly accepted,
   and commit the entire selected batch with its history. Import defaults never rewrite existing
@@ -193,6 +195,27 @@ hotel reads, saves and removes its rows.
   the pack's currency, so deleting that currency left the catalog refusing every later publish
   ("Invalid reward payload or currency"). What uses a row across sections is part of its
   editor's "in use" (`AdminCurrencyEditor.InUseAsync` counts achievements that pay in it).
+- **What the server reads of installed content, it reads from the plugins' folders, by the
+  content's revision.** `IInstalledPluginContent.ItemsAsync` answers a section's items of every
+  plugin that has them installed, and `Revision` moves whenever that can change: an install, a
+  take-back, a retry, an uninstall (with its data kept too, when only the folder goes). The
+  furni library keeps the behaviours it read until the revision moves
+  (`FurnitureBehaviourLibrary`). The revision was first counted on the ledger's saves, which an
+  uninstall that keeps the data never makes, so a removed pack's behaviours went on being given.
+- **A write that makes what content waits for says so after it has let go of its lock.**
+  `GamedataFurnitureService` queues the classnames it made and calls
+  `IPluginContentRetry.ArrivedAsync` once `GamedataWriteLock` is released; the retry gives the
+  waiting items through that same service. Installs, take-backs and retries take turns
+  (`PluginContent.InTurnAsync`), and an arrival that comes in during a turn is kept and run by
+  whoever ends the turn, never started inside it: a section's own write may be what made the
+  furni, and a retry begun there would wait for the turn its caller holds.
+- **A retry is the waiting items only, as the plugin, without overwrite.** It never looks at the
+  plugin's other rows, so what staff changed since the install stays unreported and unchanged
+  until staff install the content again.
+- **An item names exactly one row.** A furniture behaviour is for the classname it says and no
+  colour variant of it. The compiled-in tables matched `fridge*2` by its base name, which a
+  ledger can't follow: one item would stand for rows it does not list, and nothing could say
+  which of them it gave.
 
 ## AI continuations
 

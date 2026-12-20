@@ -4,7 +4,6 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Turbo.Catalog.Providers;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Database.Extensions;
@@ -12,12 +11,10 @@ using Turbo.Furniture;
 using Turbo.Gamedata;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Furniture;
+using Turbo.Gamedata.Furniture.Behaviours;
 using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.History;
 using Turbo.Primitives.Action;
-using Turbo.Primitives.Catalog.Enums;
-using Turbo.Primitives.Catalog.Providers;
-using Turbo.Primitives.Catalog.Tags;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.ExtraData;
 using Turbo.Primitives.Furniture.Providers;
@@ -25,7 +22,6 @@ using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums;
-using Turbo.Primitives.Rooms.Providers;
 using Turbo.Primitives.Texts;
 using Turbo.Rooms.Object.Furniture.Floor;
 using Turbo.Rooms.Object.Logic.Furniture.Floor;
@@ -56,6 +52,10 @@ public sealed partial class GamedataImportTests : IDisposable
     private readonly GamedataFurnitureService _furniture;
     private readonly GamedataHistoryService _history;
     private readonly IGamedataFileService _files;
+    private readonly Arrivals _arrived;
+
+    // The hotel has the example pack of furniture behaviours installed.
+    private readonly InstalledContent _packs = FurnitureBehaviourExamplePack.Installed();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -64,54 +64,15 @@ public sealed partial class GamedataImportTests : IDisposable
         var config = Options.Create(new GamedataConfig());
         var definitions = _fakes.Create<IFurnitureDefinitionProvider>();
         var writes = new GamedataWriteLock();
-        var offers = new FurnitureOfferCatalog(
-            new CatalogSnapshotProvider<NormalCatalog>(
-                _db,
-                NullLogger<ICatalogSnapshotProvider<NormalCatalog>>.Instance,
-                definitions,
-                CatalogType.Normal
-            ),
-            new CatalogSnapshotProvider<BuildersClubCatalog>(
-                _db,
-                NullLogger<ICatalogSnapshotProvider<BuildersClubCatalog>>.Instance,
-                definitions,
-                CatalogType.BuildersClub
-            )
-        );
-
-        var habboItems = new HabboReleaseItems(_db, config);
-        var furnitureFiles = new HabboFurnitureFiles(
-            _db,
-            config,
-            new HabboGamedataClient(
-                _fakes.Create<System.Net.Http.IHttpClientFactory>(),
-                NullLogger<HabboGamedataClient>.Instance
-            ),
-            NullLogger<HabboFurnitureFiles>.Instance
-        );
 
         _files = _fakes.Create<IGamedataFileService>();
         _fakes.RegisterLogics(LOGICS);
-        _furniture = new GamedataFurnitureService(
+        _furniture = TestFurniLibrary.Create(
             _db,
-            config,
-            definitions,
-            _files,
-            offers,
-            habboItems,
-            furnitureFiles,
-            new FurnitureStatusIndex(
-                _db,
-                habboItems,
-                furnitureFiles,
-                offers,
-                _fakes.Create<IRoomObjectLogicProvider>()
-            ),
+            _fakes,
             writes,
-            _fakes.Create<IRoomObjectLogicProvider>(),
-            _fakes.Create<IAssetBundleStore>(),
-            TimeProvider.System,
-            NullLogger<GamedataFurnitureService>.Instance
+            behaviours: new FurnitureBehaviourLibrary(_packs),
+            retry: _arrived = new Arrivals(writes)
         );
         _history = new GamedataHistoryService(
             _db,
@@ -622,9 +583,9 @@ public sealed partial class GamedataImportTests : IDisposable
 
     // Installed from nothing 2026-10-29: a data migration had run on an empty table, so the
     // fridges the import then made handed nothing out, and the crackables held nothing.
-    // The import gives a new definition its class's behaviour itself.
+    // The import gives a new definition the behaviour an installed pack has for it itself.
     [Fact]
-    public async Task a_new_item_gets_the_behaviour_sulakes_data_gives_its_class()
+    public async Task a_new_item_gets_the_behaviour_an_installed_pack_has_for_its_classname()
     {
         _fakes.RegisterLogics([.. LOGICS, "vending_machine", "crackable", "floor_hole"]);
         var release = Release(
@@ -733,8 +694,7 @@ public sealed partial class GamedataImportTests : IDisposable
 
     [Theory]
     [InlineData("fridge", new[] { 3, 4, 5, 6 }, true, FurnitureUsageType.Everybody)]
-    [InlineData("rare_icecream*2", new[] { 4 }, true, FurnitureUsageType.Everybody)]
-    [InlineData("classic7_fridge", new[] { 42, 43, 66 }, false, FurnitureUsageType.Everybody)]
+    [InlineData("rare_icecream*3", new[] { 4 }, true, FurnitureUsageType.Everybody)]
     [InlineData("classic7_drinkdispenser", new[] { 29, 30 }, false, FurnitureUsageType.Controller)]
     public async Task a_new_vending_definition_uses_its_known_hand_items_and_usage_policy(
         string className,

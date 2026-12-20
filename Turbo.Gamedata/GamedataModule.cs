@@ -13,6 +13,7 @@ using Turbo.Gamedata.Effects;
 using Turbo.Gamedata.Figures;
 using Turbo.Gamedata.Files;
 using Turbo.Gamedata.Furniture;
+using Turbo.Gamedata.Furniture.Behaviours;
 using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.Habbo.Client;
 using Turbo.Gamedata.HandItems;
@@ -27,6 +28,7 @@ using Turbo.Primitives.ClientModules;
 using Turbo.Primitives.Figures;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Plugins;
+using Turbo.Primitives.Plugins.Content;
 using Turbo.Primitives.Texts;
 using Turbo.WebApi;
 
@@ -91,7 +93,14 @@ public sealed class GamedataModule : IHostPluginModule
         services.AddSingleton<IGamedataFileService>(sp =>
             sp.GetRequiredService<IThemeFileService>()
         );
-        services.AddSingleton<IGamedataFurnitureService, GamedataFurnitureService>();
+        services.AddSingleton(sp => new FurnitureBehaviourLibrary(
+            sp.GetService<IInstalledPluginContent>()
+        ));
+        services.AddSingleton<GamedataFurnitureService>();
+        services.AddSingleton<IGamedataFurnitureService>(sp =>
+            sp.GetRequiredService<GamedataFurnitureService>()
+        );
+        services.AddSingleton<IContentSection, FurnitureBehaviourContentSection>();
         services.AddSingleton<IGamedataHistoryService, GamedataHistoryService>();
         services.AddSingleton<IGamedataTextService, GamedataTextService>();
         services.AddSingleton<IGamedataProductService, GamedataProductService>();

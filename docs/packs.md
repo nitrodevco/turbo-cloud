@@ -73,6 +73,7 @@ Sections are installed in this order, so one whose items name another's comes af
 | `navigator-categories.json` | `name` | `visible` (true), `staffOnly` (false), `minRank` (1), `requiredNode`, `order` (0), `automatic` (false), `automaticCategory`, `globalCategory` |
 | `event-categories.json` | `number` | `name`, `visible` (true) |
 | `achievements.json` | `key` | `category`, `source`, `reducer`, `state` (`Enabled`), `levels` (each a `requirement`, a `badgeCode`, a `score` (10) and `rewards`), and the rest of [what an achievement holds](achievements.md#what-an-item-holds) |
+| `furniture-behaviours.json` | `furni`, the classname | one of `crackable`, `vending`, `crafting` (what that furni's logic reads), `usage` (`Controller` for a crackable, `Everybody` for a vending furni), `states` (a crackable's) |
 | `catalog-root.json` | Always `root`: a catalog has one | `title`, `name`, `icon` (0), `layout` |
 
 An event category is the one item with a number. The client never shows an event category's
@@ -90,6 +91,44 @@ hotel lacks waits for it ([Achievements](achievements.md#adding-your-own-achieve
 The catalog's root is the page every tab hangs under. A hotel has one, so a pack's root is given
 only to a catalog without one.
 
+### Furniture behaviours
+
+A furniture behaviour says what one furni does that Habbo's furni data does not: what a crackable
+holds, which hand items a vending furni gives, a crafting table's recipes. It is stored on the
+furni's definition, as the section its logic reads
+([Gamedata](gamedata.md#what-a-pack-says-a-furni-does)).
+
+```json
+// content/furniture-behaviours.json
+[
+  { "furni": "fridge", "vending": { "handItems": [3, 4, 5, 6] } },
+  { "furni": "bc_gift_14days", "states": 3,
+    "crackable": { "rewards": [{ "subscription": "BuildersClub", "subscriptionDays": 14 }] } },
+  { "furni": "spa_c20_bath",
+    "crafting": { "recipes": [{ "code": "clothing_maskmint", "product": "clothing_maskmint",
+      "ingredients": [{ "furni": "spa_c20_bbmint", "amount": 2 }] }] } }
+]
+```
+
+- **An item is one furni, by its exact classname.** A colour of it (`rare_icecream*3`) is a furni
+  of its own and has its own item: one colour's item says nothing about the others.
+- **The section says the logic.** `crackable` is the `crackable` logic, `vending` is
+  `vending_machine`, `crafting` is `crafting`. A furni on the default logic is moved to it. One
+  that runs another logic is refused, naming that logic: staff chose it, or Habbo's files name
+  it.
+- **The hotel's row is the section on the definition.** A furni that holds one already is
+  adopted when it is equal and kept when it differs, as any row. The furni's other extra data is
+  never touched.
+- **It waits for its furni.** On a hotel that has no furni of that classname the item waits, and
+  is given when the furni arrives (below). It does not wait for what it names inside: a reward,
+  an ingredient or a product is looked up when the box is cracked or the recipe is mixed, and one
+  the hotel lacks is logged then. A crackable keeps its box until the hotel has every furni of
+  the prize it drew.
+- A furni made while the pack is installed (an import of Habbo's release, the Furniture page)
+  takes the behaviour as it is made, so it never runs without it.
+
+`docs/examples/furniture-behaviours` is a pack with one of each.
+
 ## What becomes of each item
 
 The hotel keeps a ledger of what each plugin gave it (`plugin_content_items`): the item's key,
@@ -99,7 +138,7 @@ section:
 
 | The hotel has | Outcome |
 | --- | --- |
-| No row under the key | **Given**: written through the section's editor. **Refused**, with the editor's reason, when it does not take the item. **Waiting** when the item names something the hotel lacks: it is given when the content is installed again once the hotel has it. |
+| No row under the key | **Given**: written through the section's editor. **Refused**, with the editor's reason, when it does not take the item. **Waiting** when the item names something the hotel lacks: it is given when the content is installed again once the hotel has it, and a furni it waits for gives it as the furni is made. |
 | A row of its own, equal to the item | **Adopted**: nothing is written, and the ledger records the row. |
 | A row of its own that differs | **Kept**: the hotel's row stays. |
 | The row the plugin gave, still as given, and the pack has a new value | **Updated** |
@@ -136,6 +175,11 @@ kept or refused one. In a line it reads like `3 added, 1 kept as the hotel's, 1 
   changed.
 - A link set to update on its own installs with the defaults (no overwrite), and its job log has a
   line per section.
+- **A furni the hotel gets later** gives what waited for it. When the furni library makes a furni
+  (taking in Habbo's release, creating one on the Furniture page, renaming one), the items of
+  every installed plugin that wait for that classname are installed, with the defaults, as the
+  plugin. The Content tab then shows them given. Nothing else of the plugin is looked at, so a
+  row staff changed stays as it is.
 
 A section that fails (its editor throws) is reported with why, and the other sections are
 installed. The plugin's version is recorded as installed only when no section failed, so the
@@ -150,6 +194,7 @@ the panel's page for that data needs, beside the node for plugins:
 | Section | To install | To package |
 | --- | --- | --- |
 | Currencies, room models, navigator tabs, room categories, event categories, achievements | `content.manage` | `admin.content.view` |
+| Furniture behaviours | `gamedata.manage` | `admin.gamedata.view` |
 | Catalog root | `catalog.manage` | `admin.catalog.view` |
 
 A refusal names the section and the node. Staff with `admin.plugins.install`, the node for
@@ -173,6 +218,12 @@ A plugin's content is listed in the uninstall's dry run with the rest of its dat
   An achievement is never deleted, because what players earned is kept. One still as the plugin
   gave it is archived instead, as its next revision, and is counted with the rows that go; one
   staff disabled stays disabled.
+
+  A furniture behaviour is taken out of its furni's extra data, in one change set of the gamedata
+  history. The furni keeps the logic, usage and states the behaviour gave it, so a crackable
+  stays a crackable with nothing in it, and installing the pack again fills it. A furni that
+  was made while the pack was installed took its behaviour as its own, so it is adopted, and
+  stays.
 
 ## Making a pack from a hotel
 
@@ -212,6 +263,11 @@ repository on the Plugins page and name the pack's folder, or upload the folder 
 ([Achievements](achievements.md#the-habbo-pack)); install it after `starter`, whose duckets its
 level rewards are paid in.
 
+`habbo-furniture` is what Habbo's furni do that its furni data does not say: 320 crackables with
+their contents, 453 vending furni with their hand items and 53 crafting tables with 767 recipes
+([Crafting](crafting.md#habbos-recipes)), each under its classname. Install it at any time: what
+it has for a furni the hotel lacks waits for the furni.
+
 ## Writing a section
 
 A section is an `IContentSection` (`Turbo.Primitives/Plugins/Content/`), registered as a
@@ -250,8 +306,16 @@ hotel reads, saves and removes its rows.
 - **`RemoveAsync` takes a row back as far as its domain allows.** A row players' progress hangs
   on is not deleted: an achievement is archived, and answers as removed.
 
+- **A section may hang on another table's rows.** A furniture behaviour is a section of a furni's
+  definition: its row is the definition that holds the section, its key the classname, and an
+  item whose furni is missing waits under `ContentNames.Furni`. The owner of that table says
+  what arrived (`IPluginContentRetry.ArrivedAsync`) once its own write is over, never inside it:
+  the retry writes through the same service, and would wait for the write that called it.
+
 `Turbo.Tests/Plugins/ContentSectionsTests.cs` runs every section over its real editor: what one
-hotel packages, an empty hotel installs and then holds the same. Add a new section to it.
+hotel packages, an empty hotel installs and then holds the same. Add a new section to it. A
+section that needs more than an editor around it has that round trip in a class of its own
+(`FurnitureBehaviourContentTests`, over the furni library).
 
 ## Routes
 

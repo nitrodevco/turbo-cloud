@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Plugins;
+using Turbo.Primitives.Plugins.Enums;
 
 namespace Turbo.Plugins.Content;
 
@@ -16,6 +18,64 @@ namespace Turbo.Plugins.Content;
 /// </summary>
 internal sealed class PluginContentLedger(IDbContextFactory<TurboDbContext> dbCtxFactory)
 {
+    /// <summary>
+    /// What the ledger holds of one section, for every plugin: the items by key, each with its
+    /// state, a plugin after another by key.
+    /// </summary>
+    public async Task<
+        List<(string PluginKey, Dictionary<string, PluginContentState> Items)>
+    > SectionAsync(string section, CancellationToken ct)
+    {
+        var db = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbScope = db.ConfigureAwait(false);
+
+        var rows = await db
+            .PluginContentItems.AsNoTracking()
+            .Where(x => x.Section == section)
+            .Select(x => new
+            {
+                x.PluginKey,
+                x.ItemKey,
+                x.State,
+            })
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        return
+        [
+            .. rows.GroupBy(x => x.PluginKey, StringComparer.Ordinal)
+                .OrderBy(x => x.Key, StringComparer.Ordinal)
+                .Select(x =>
+                    (
+                        x.Key,
+                        x.ToDictionary(row => row.ItemKey, row => row.State, StringComparer.Ordinal)
+                    )
+                ),
+        ];
+    }
+
+    /// <summary>Every item that names something the hotel lacked when it was last looked at.</summary>
+    public async Task<
+        List<(string PluginKey, string Section, string ItemKey, ImmutableArray<string> Missing)>
+    > LackingAsync(CancellationToken ct)
+    {
+        var db = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbScope = db.ConfigureAwait(false);
+
+        var rows = await db
+            .PluginContentItems.AsNoTracking()
+            .Where(x => x.Missing != null)
+            .OrderBy(x => x.Id)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        return
+        [
+            .. rows.Where(x => x.Missing is { Count: > 0 })
+                .Select(x => (x.PluginKey, x.Section, x.ItemKey, x.Missing!.ToImmutableArray())),
+        ];
+    }
+
     /// <summary>Everything the ledger holds of the plugin: section, then item key.</summary>
     public async Task<Dictionary<string, Dictionary<string, LedgerItem>>> LoadAsync(
         string pluginKey,

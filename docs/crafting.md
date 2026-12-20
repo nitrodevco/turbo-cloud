@@ -67,19 +67,21 @@ In the admin panel, a definition on the `crafting` logic has a recipe editor und
 
 ### Habbo's recipes
 
-Habbo publishes its recipes nowhere, and they are not in the furni data. The ones Turbo ships
-(`FurnitureCraftingDefaults`) are those Habbolytics lists for the .com hotel
-(<https://habbolytics.com/en/discover/crafting>, read 2026-12-17): 767 recipes on 53 tables, from
-the 2015 Habbocalypse Crafting Altar to the 2026 Survivalist Crafting Table. Every product and
-ingredient in them is a furni of the furni data.
+Habbo publishes its recipes nowhere, and they are not in the furni data. The ones of the
+`habbo-furniture` pack ([Content packs](packs.md#the-starter-pack)) are those Habbolytics lists
+for the .com hotel (<https://habbolytics.com/en/discover/crafting>, read 2026-12-17): 767 recipes
+on 53 tables, from the 2015 Habbocalypse Crafting Altar to the 2026 Survivalist Crafting Table.
+Every product and ingredient in them is a furni of the furni data.
 
 That list does not say which recipes are secret, so all 767 are listed ones. Mark a recipe
 `secret` in the editor to hide it.
 
-A table gets its stock recipes when the furni library imports it from Habbo, or when its logic is
-fixed (`FurnitureBehaviourApplier`). A definition is known to be a table by its classname
-(`FurnitureBehaviours.CraftingByName`) or by the client logic its asset file names. A table that
-already holds a `crafting` section keeps it: a hotel's changes are never replaced.
+The recipes are content, not part of the server: a hotel has them once it installs the pack
+([Gamedata](gamedata.md#what-a-pack-says-a-furni-does)). The install gives each table the hotel
+has its recipes and moves it to the `crafting` logic; a table imported from Habbo afterwards
+arrives with them. A table that already holds a `crafting` section keeps it, so a hotel's
+changes are never replaced unless the install is told to overwrite. Without the pack a table is
+known only by the client logic its asset file names, and opens with no recipes.
 
 ### From a Morningstar hotel
 
@@ -88,7 +90,8 @@ The [import](importing.md) reads `crafting_altars_recipes`, `crafting_recipes` a
 `product_name`, with its reward and ingredients by classname, its `secret` flag and its
 `achievement`. A recipe whose reward or an ingredient is no furni is left out and reported. A
 limited recipe comes across without its limit, also reported: Turbo's recipes have none. One of
-Habbo's tables with no recipes in the source gets Habbo's.
+Habbo's tables with no recipes in the source comes across as a table without any: install the
+`habbo-furniture` pack afterwards, which gives every table that holds no recipes Habbo's.
 
 ## Achievements
 
@@ -102,7 +105,7 @@ A successful craft by a player records facts on `crafting.crafted`
 | the recipe's `achievement` | a recipe that names one | "For making %limit% clothing items using the Toolbot crafting table." (`Tokyo`) |
 
 The `habbo-achievements` pack ([Achievements](achievements.md#the-habbo-pack)) binds the 12 published records of the `crafting` category to that source by name.
-The ten campaign records are named by the stock recipes of the table their badge text names
+The ten campaign records are named by the `habbo-furniture` pack's recipes of the table their badge text names
 (`Chef` the Combi Stove, `victailor` the Tailor's Sewing Machine, `ffusion` the Fusion Jar,
 `Tokyo` the Toolbot, `wintercity` the Nutcracker, `Festival` the Artisan Sewing Box, `Suncity`
 Trashbot Jr., `WitchesCoven` the Witch's Crafting Table, `Xmascrystal` the Snowman). `bazaar17`

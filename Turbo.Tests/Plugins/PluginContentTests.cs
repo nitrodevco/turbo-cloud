@@ -1,5 +1,3 @@
-using System.IO.Compression;
-using System.Text;
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
@@ -41,38 +39,43 @@ public sealed class PluginContentTests : IDisposable
     private readonly NotesContentSection _notes = new();
     private readonly NotesContentSection _labels = new("labels", "Labels", 2);
     private readonly PluginAdministration _plugins;
+    private readonly PluginContent _content;
 
     public PluginContentTests()
     {
         Directory.CreateDirectory(_folder);
 
+        // The content finds a plugin's folder through the manager, as it does in the hotel.
         var host = new ServiceCollection()
             .AddSingleton<IContentSection>(_labels)
             .AddSingleton<IContentSection>(_notes)
+            .AddSingleton(sp => new PluginManager(
+                sp,
+                new AssemblyProcessor([]),
+                Options.Create(
+                    new PluginConfig { PluginFolderPath = _folder, UploadEnabled = true }
+                ),
+                NullLogger<PluginManager>.Instance
+            ))
             .BuildServiceProvider();
-        var manager = new PluginManager(
-            host,
-            new AssemblyProcessor([]),
-            Options.Create(new PluginConfig { PluginFolderPath = _folder, UploadEnabled = true }),
-            NullLogger<PluginManager>.Instance
-        );
+        var manager = host.GetRequiredService<PluginManager>();
         var tables = new PluginTables(
             _db,
             TestDatabaseDump.Create(),
             NullLogger<PluginTables>.Instance
         );
         var ledger = new PluginContentLedger(_db);
-        var content = new PluginContent(host, ledger, NullLogger<PluginContent>.Instance);
 
+        _content = new PluginContent(host, ledger, NullLogger<PluginContent>.Instance);
         _plugins = new PluginAdministration(
             manager,
             tables,
             [
                 tables,
-                new PluginContentData(content, ledger, NullLogger<PluginContentData>.Instance),
+                new PluginContentData(_content, ledger, NullLogger<PluginContentData>.Instance),
             ],
             NullLogger<PluginAdministration>.Instance,
-            content
+            _content
         );
     }
 
@@ -244,6 +247,110 @@ public sealed class PluginContentTests : IDisposable
     }
 
     [Fact]
+    public async Task An_item_that_waited_is_given_when_what_it_names_arrives_and_nothing_else_is_touched()
+    {
+        await InstallAsync(
+            "1.0.0",
+            """
+            [
+              { "name": "a", "text": "one" },
+              { "name": "later", "text": "waits", "needs": "chair" },
+              { "name": "other", "text": "waits", "needs": "table" }
+            ]
+            """
+        );
+        // A change staff made, which an install would look at again. An arrival does not.
+        _notes.Put("a", "staff's");
+
+        var writes = _notes.Writes;
+
+        _notes.Has.Add("chair");
+        await _content.ArrivedAsync(["chair"], Ct);
+
+        _notes.TextOf("later").Should().Be("waits");
+        _notes.TextOf("other").Should().BeNull("it waits for something else");
+        _notes.TextOf("a").Should().Be("staff's");
+        _notes.Writes.Should().Be(writes + 1, "one batch, of the item that waited");
+        Outcomes(await _content.LedgerAsync(KEY, Ct))
+            .Should()
+            .BeEquivalentTo([("a", Given), ("later", Given), ("other", Waiting)]);
+
+        // Told of something nothing waits for, nothing is written.
+        await _content.ArrivedAsync(["lamp"], Ct);
+
+        _notes.Writes.Should().Be(writes + 1);
+    }
+
+    // A section's write may itself make what another item waits for, as a furniture write does.
+    // Told of it inside an install, the retry is left to the install's end: starting inside it,
+    // it would wait for the turn the install holds.
+    [Fact]
+    public async Task What_arrives_while_content_is_being_installed_is_retried_once_the_install_ends()
+    {
+        string? duringTheInstall = "unset";
+
+        _notes.Writing = async () =>
+        {
+            _notes.Writing = null;
+            _notes.Has.Add("chair");
+            await _content.ArrivedAsync(["chair"], Ct);
+            duringTheInstall = _notes.TextOf("later");
+        };
+
+        var install = await InstallAsync(
+            "1.0.0",
+            """
+            [
+              { "name": "a", "text": "one" },
+              { "name": "later", "text": "waits", "needs": "chair" }
+            ]
+            """
+        );
+
+        // The install saw no chair, so its own report has the item waiting...
+        Outcomes(install).Should().Equal(("a", Given), ("later", Waiting));
+        duringTheInstall.Should().BeNull("the install under way is not broken into");
+        // ...and it was given as the install ended.
+        _notes.TextOf("later").Should().Be("waits");
+        Outcomes(await _content.LedgerAsync(KEY, Ct))
+            .Should()
+            .Equal(("a", Given), ("later", Given));
+    }
+
+    // Uninstalled with its data kept, a plugin's folder is gone, so nothing of it is read as
+    // installed any more: what was worked out from it is worked out again.
+    [Fact]
+    public async Task What_is_installed_is_read_from_the_folders_of_the_plugins_that_gave_it()
+    {
+        _notes.Put("own", "equal");
+        await InstallAsync(
+            "1.0.0",
+            """
+            [
+              { "name": "a", "text": "one" },
+              { "name": "own", "text": "equal" },
+              { "name": "later", "text": "waits", "needs": "chair" }
+            ]
+            """
+        );
+        _notes.Remove("a");
+        await RetryAsync();
+
+        var revision = _content.Revision;
+
+        // What staff removed is not installed; what waits and what was adopted are.
+        (await _content.ItemsAsync("notes", Ct)).Select(x => x.Key).Should().Equal("own", "later");
+        (await _content.ItemsAsync("labels", Ct)).Should().BeEmpty();
+
+        (await _plugins.UninstallAsync(KEY, PluginUninstallMode.KeepData, STAFF, Ct))!
+            .Ok.Should()
+            .BeTrue();
+
+        _content.Revision.Should().NotBe(revision);
+        (await _content.ItemsAsync("notes", Ct)).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_plan_says_what_the_install_does_and_changes_nothing()
     {
         _notes.Put("same", "equal");
@@ -308,7 +415,11 @@ public sealed class PluginContentTests : IDisposable
         var folder = Path.Combine(_folder, KEY);
 
         Directory.CreateDirectory(Path.Combine(folder, "content"));
-        await File.WriteAllTextAsync(Path.Combine(folder, "manifest.json"), Manifest("1.0.0"), Ct);
+        await File.WriteAllTextAsync(
+            Path.Combine(folder, "manifest.json"),
+            PluginPackages.Manifest(KEY, "1.0.0"),
+            Ct
+        );
         await File.WriteAllTextAsync(
             Path.Combine(folder, "content", "notes.json"),
             Notes(("a", "one")),
@@ -555,28 +666,6 @@ public sealed class PluginContentTests : IDisposable
     private static string Notes(params (string Name, string Text)[] notes) =>
         JsonSerializer.Serialize(notes.Select(x => new { name = x.Name, text = x.Text }));
 
-    private static string Manifest(string version) =>
-        JsonSerializer.Serialize(
-            new
-            {
-                Name = KEY,
-                Key = KEY,
-                Version = version,
-                Author = "Staff",
-            }
-        );
-
-    private static byte[] Package(string version, params (string Name, string Content)[] files)
-    {
-        using var memory = new MemoryStream();
-
-        using (var zip = new ZipArchive(memory, ZipArchiveMode.Create, leaveOpen: true))
-            foreach (var (name, content) in files.Prepend(("manifest.json", Manifest(version))))
-            {
-                using var entry = zip.CreateEntry(name).Open();
-                entry.Write(Encoding.UTF8.GetBytes(content));
-            }
-
-        return memory.ToArray();
-    }
+    private static byte[] Package(string version, params (string Name, string Content)[] files) =>
+        PluginPackages.Zip(KEY, version, files);
 }

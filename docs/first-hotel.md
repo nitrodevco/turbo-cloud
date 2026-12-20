@@ -35,9 +35,9 @@ fills it and how to tell it worked. Most of the time goes to downloads from Habb
 ## What a New Hotel Has and Lacks
 
 After the first start the migrations have seeded what the code needs to run: permission groups,
-chat styles, pet breeds, guild badge parts and colours, the CFH topics, the quest campaigns, the
-Habbo Club memberships (on a hidden catalog page) and the furni behaviours table. They have not
-seeded anything a player sees:
+chat styles, pet breeds, guild badge parts and colours, the CFH topics, the quest campaigns and
+the Habbo Club memberships (on a hidden catalog page). They have not seeded anything a player
+sees:
 
 | Table | Fills | Without it |
 | --- | --- | --- |
@@ -47,6 +47,7 @@ seeded anything a player sees:
 | `currency_types` | [The starter pack](#the-starter-pack) | A purse at zero, prices that cannot be charged, `:give` that knows no currency |
 | `catalog_pages`, `catalog_offers` | [The starter pack](#the-starter-pack) for the root, [the catalog](#the-catalog) for the rest | An empty shop, and nothing for a catalogue import to hang pages on |
 | `achievement_definitions` | [The `habbo-achievements` pack](#achievements) | An empty achievements window, and nothing earned |
+| The `crackable`, `vending` and `crafting` sections of `furniture_definitions.extra_data` | [The `habbo-furniture` pack](#furniture-that-does-something) | Fridges that hand nothing out, boxes with nothing in them, crafting tables without recipes |
 | `players`, `security_tickets` | [Getting in](#getting-in) | No one to log in as |
 
 ## Getting In
@@ -248,8 +249,14 @@ A definition's `logic` column says what a furni does when it is used, stepped on
 The import sets it from three things it can read: a logic registered under the classname (the
 wired boxes, the HC, group and costume gates, the totem and the hoppers), the client logic the furni's file names (`furniture_dice` is `dice`), and the
 furnidata's category (`vending_machine`, `gate`, `teleport`, `roller`, which the file calls
-`furniture_multistate` like any other). The behaviours table gives the known vending machines
-their hand items and the crackables their contents as the definition is made.
+`furniture_multistate` like any other).
+
+What a fridge hands out, what a present box holds and what a crafting table makes is in none of
+Habbo's files. It is the `habbo-furniture` pack: install it as you installed the starter pack,
+from the folder `habbo-furniture` of `nitrodevco/turbo-packs`, before or after Habbo's furniture
+is in. Installed before, each furni arrives with what the pack says it does; installed after,
+the install gives it to the furni the hotel has. Without the pack a fridge is a vending machine
+with nothing in it ([Gamedata](gamedata.md#what-a-pack-says-a-furni-does)).
 
 Three groups it cannot place, because nothing in Habbo's data says what they are:
 
@@ -262,8 +269,8 @@ Three groups it cannot place, because nothing in Habbo's data says what they are
 A hotel that imported before the import read the category or the behaviours (before 2026-10-29)
 has its fridges and gates on `default_floor`: the furniture list's **logic-mismatch** filter
 flags them and one call fixes them (`POST /api/admin/gamedata/furniture/logic` with `{}`), and
-**Repair vending** gives the known machines their items ([Gamedata](gamedata.md)). Rooms load the
-new logic as they load again.
+**Repair vending** gives the machines the `habbo-furniture` pack lists their items
+([Gamedata](gamedata.md)). Rooms load the new logic as they load again.
 
 ## Checking the Result
 

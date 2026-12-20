@@ -17,9 +17,10 @@ namespace Turbo.Database.Furniture;
 /// furni, the game furni and highscore boards, the counters, the balls and pucks, the plates
 /// pressed by standing on them, the furni that rise with their state, float or are water, the
 /// configuration furni, the room branding, the jukeboxes and the recolorable blocks are known by the SQL <c>LIKE</c> patterns below (<c>%</c> any run, <c>_</c>
-/// any one character, <c>\_</c> an underscore); the crackables and vending machines by Sulake's
-/// furni data (<see cref="FurnitureBehaviours"/>); a building block that lowers by its custom
-/// params; a clothing furni and a song disk by their special type. A colour variant (<c>petfood1*2</c>) is matched
+/// any one character, <c>\_</c> an underscore); a building block that lowers by its custom
+/// params; a clothing furni and a song disk by their special type. The crackables, the vending
+/// furni and the crafting tables are not here: a pack says what each of those does
+/// (<see cref="FurnitureBehaviours"/>). A colour variant (<c>petfood1*2</c>) is matched
 /// by its name, then by the name before its <c>*</c>. The furni library gives a definition it
 /// imports from Habbo its logic from here (<c>FurnitureDrafts.LogicOf</c> in Turbo.Gamedata),
 /// and so does the Morningstar import; one already on the default whose logic is known here is
@@ -32,7 +33,7 @@ public static class StockFurnitureLogics
     private static readonly (string Logic, string[] Like, string[] NotLike)[] NAMED =
     [
         // The effect furni, the Banzai teleporter and the Black Hole of Sulake's furni data, by
-        // class (FurnitureBehaviours has the crackables and vending machines of that data).
+        // class (the crackables and vending furni of that data are in the habbo-furniture pack).
         (
             "effect_box",
             [
@@ -669,13 +670,11 @@ public static class StockFurnitureLogics
         };
 
     /// <summary>
-    /// The logic a classname stands for here, or null for one it names none: a crackable or a
-    /// vending machine of Sulake's furni data, else the first of the table that matches it.
+    /// The logic a classname stands for here, or null for one it names none: the first of the
+    /// table that matches it, or the name before its colour variant mark.
     /// </summary>
     public static string? LogicOf(string className) =>
-        FurnitureBehaviours.LogicOf(className)
-        ?? Match(className)
-        ?? Match(FurnitureBehaviours.BaseName(className));
+        Match(className) ?? Match(FurnitureBehaviours.BaseName(className));
 
     /// <summary>The extra data a definition of this classname starts with when it has none, or null.</summary>
     public static string? ExtraDataOf(string className) =>

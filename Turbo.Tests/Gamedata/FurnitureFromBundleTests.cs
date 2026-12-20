@@ -5,21 +5,15 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Turbo.Assets.Conversion;
-using Turbo.Catalog.Providers;
 using Turbo.Gamedata;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Furniture;
-using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.History;
-using Turbo.Primitives.Catalog.Enums;
-using Turbo.Primitives.Catalog.Providers;
-using Turbo.Primitives.Catalog.Tags;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Players;
-using Turbo.Primitives.Rooms.Providers;
 using Turbo.Primitives.Texts;
 using Turbo.Tests.Assets;
 using Turbo.Tests.Support;
@@ -61,54 +55,10 @@ public sealed class FurnitureFromBundleTests : IDisposable
         var definitions = _fakes.Create<IFurnitureDefinitionProvider>();
         var writes = new GamedataWriteLock();
         var files = _fakes.Create<IGamedataFileService>();
-        var offers = new FurnitureOfferCatalog(
-            new CatalogSnapshotProvider<NormalCatalog>(
-                _db,
-                NullLogger<ICatalogSnapshotProvider<NormalCatalog>>.Instance,
-                definitions,
-                CatalogType.Normal
-            ),
-            new CatalogSnapshotProvider<BuildersClubCatalog>(
-                _db,
-                NullLogger<ICatalogSnapshotProvider<BuildersClubCatalog>>.Instance,
-                definitions,
-                CatalogType.BuildersClub
-            )
-        );
-        var habboItems = new HabboReleaseItems(_db, config);
-        var furnitureFiles = new HabboFurnitureFiles(
-            _db,
-            config,
-            new HabboGamedataClient(
-                _fakes.Create<System.Net.Http.IHttpClientFactory>(),
-                NullLogger<HabboGamedataClient>.Instance
-            ),
-            NullLogger<HabboFurnitureFiles>.Instance
-        );
 
         _folder = new AssetFolder(_db);
         _fakes.RegisterLogics(LOGICS);
-        _furniture = new GamedataFurnitureService(
-            _db,
-            config,
-            definitions,
-            files,
-            offers,
-            habboItems,
-            furnitureFiles,
-            new FurnitureStatusIndex(
-                _db,
-                habboItems,
-                furnitureFiles,
-                offers,
-                _fakes.Create<IRoomObjectLogicProvider>()
-            ),
-            writes,
-            _fakes.Create<IRoomObjectLogicProvider>(),
-            _folder.Store,
-            TimeProvider.System,
-            NullLogger<GamedataFurnitureService>.Instance
-        );
+        _furniture = TestFurniLibrary.Create(_db, _fakes, writes, _folder.Store);
         _history = new GamedataHistoryService(
             _db,
             config,

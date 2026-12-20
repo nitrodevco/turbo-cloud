@@ -44,6 +44,25 @@ internal sealed class PluginContentData(
         CancellationToken ct
     )
     {
+        // In its turn: a retry of what waited must not give the plugin an item meanwhile.
+        var failures = await content
+            .InTurnAsync(() => TakeBackAsync(plugin, actor, ct), ct)
+            .ConfigureAwait(false);
+
+        if (failures.Count > 0)
+            throw new InvalidOperationException(string.Join(" ", failures));
+    }
+
+    /// <summary>
+    /// Removes what the plugin gave that is still as given and forgets the plugin; answers the
+    /// sections whose removal failed, each with why.
+    /// </summary>
+    private async Task<List<string>> TakeBackAsync(
+        PluginDataScope plugin,
+        PlayerId actor,
+        CancellationToken ct
+    )
+    {
         // Looked at again rather than taken from the dry run: a row staff changed, or players
         // came to hold, since then stays.
         var held = await SurveyAsync(plugin.Key, ct).ConfigureAwait(false);
@@ -85,8 +104,7 @@ internal sealed class PluginContentData(
 
         await ledger.ForgetAsync(plugin.Key, ct).ConfigureAwait(false);
 
-        if (failures.Count > 0)
-            throw new InvalidOperationException(string.Join(" ", failures));
+        return failures;
     }
 
     /// <summary>

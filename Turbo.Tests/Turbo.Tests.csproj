@@ -45,6 +45,10 @@
       Include="..\docs\examples\achievements\content\achievements.json;..\docs\examples\achievements\gamedata\external_texts.txt"
       LogicalName="Examples.Achievements.%(Filename)%(Extension)"
     />
+    <EmbeddedResource
+      Include="..\docs\examples\furniture-behaviours\content\furniture-behaviours.json"
+      LogicalName="Examples.FurnitureBehaviours.%(Filename)%(Extension)"
+    />
   </ItemGroup>
   <ItemGroup>
     <!--

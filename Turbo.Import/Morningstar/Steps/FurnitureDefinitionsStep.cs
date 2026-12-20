@@ -225,19 +225,10 @@ internal sealed class FurnitureDefinitionsStep : IImportStep
         )
             sections[CrackableData.SECTION] = crackable;
 
-        // The hotel's own recipes for the table, else Habbo's when it is one of Habbo's tables.
-        if (logic == FurnitureBehaviours.CRAFTING)
-        {
-            if (crafting.TryGetValue(item.Id, out var recipes))
-                sections[CraftingData.SECTION] = recipes;
-            else if (
-                FurnitureBehaviours.CraftingByName.TryGetValue(
-                    FurnitureBehaviours.BaseName(item.Name),
-                    out var stock
-                )
-            )
-                sections[CraftingData.SECTION] = JsonNode.Parse(stock);
-        }
+        // The hotel's own recipes for the table. One it has none for arrives without: Habbo's
+        // are in the habbo-furniture pack, which gives them once it is installed.
+        if (logic == FurnitureBehaviours.CRAFTING && crafting.TryGetValue(item.Id, out var recipes))
+            sections[CraftingData.SECTION] = recipes;
 
         // Its sprite id is not kept: the client knows the furni by the id of the row made here.
         return new FurnitureDefinitionEntity

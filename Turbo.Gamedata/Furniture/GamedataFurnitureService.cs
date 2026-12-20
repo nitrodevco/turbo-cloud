@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Data;
@@ -21,6 +22,7 @@ using Turbo.Database.Extensions;
 using Turbo.Database.Furniture;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Effects;
+using Turbo.Gamedata.Furniture.Behaviours;
 using Turbo.Gamedata.Habbo;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
@@ -29,6 +31,7 @@ using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Plugins.Content;
 using Turbo.Primitives.Rooms.Providers;
 
 namespace Turbo.Gamedata.Furniture;
@@ -38,9 +41,11 @@ namespace Turbo.Gamedata.Furniture;
 /// Definitions are matched to Habbo's items by kind and classname. Habbo's items the hotel no
 /// longer has a match for are added; the hotel's definitions Habbo dropped are left alone. Every
 /// write reloads the definition provider and has the files built again. A definition made for a
-/// new item gets the logic the server registers under its classname, if there is one.
+/// new item gets the logic the server registers under its classname, if there is one, and what
+/// an installed pack says that furni does (<see cref="FurnitureBehaviourLibrary"/>). Plugin
+/// content that waited for a furni is given once a write has made it (<paramref name="retry"/>).
 /// </summary>
-internal sealed class GamedataFurnitureService(
+internal sealed partial class GamedataFurnitureService(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
     IOptions<GamedataConfig> config,
     IFurnitureDefinitionProvider definitions,
@@ -52,8 +57,10 @@ internal sealed class GamedataFurnitureService(
     GamedataWriteLock writes,
     IRoomObjectLogicProvider logics,
     IAssetBundleStore bundles,
+    FurnitureBehaviourLibrary behaviours,
     TimeProvider time,
-    ILogger<GamedataFurnitureService> logger
+    ILogger<GamedataFurnitureService> logger,
+    IPluginContentRetry? retry = null
 ) : IGamedataFurnitureService
 {
     // Colour variants are named name*N (chair*2).
@@ -61,20 +68,22 @@ internal sealed class GamedataFurnitureService(
 
     /// <summary>
     /// The fields a logic change may write: the logic, and what <see cref="FurnitureBehaviourApplier"/>
-    /// gives the new one (a crackable's states, usage and walking, a section of extra data).
+    /// gives the new one (a crackable's states and usage, a section of extra data).
     /// </summary>
     private static readonly string[] LOGIC_CHANGE_KEYS =
     [
         FurnitureRecords.LOGIC_KEY,
         "states",
         "usagepolicy",
-        "canstandon",
         "extradata",
     ];
 
     private static readonly JsonSerializerOptions DRAFT_JSON = new(JsonSerializerDefaults.Web);
 
     private readonly GamedataConfig _config = config.Value;
+
+    /// <summary>The classnames of the definitions writes have made that no retry was told of yet.</summary>
+    private readonly ConcurrentQueue<string> _made = new();
     private readonly GamedataPreviewCache<FurnitureDataVersion, FurnitureImportPreview> _previews =
         new();
 
@@ -109,7 +118,8 @@ internal sealed class GamedataFurnitureService(
             return null;
 
         var files = await furnitureFiles.LoadAsync(ct).ConfigureAwait(false);
-        var plan = await PlanAsync(dbCtx, release, files, [], tracked: false, ct)
+        var packs = await behaviours.GetAsync(ct).ConfigureAwait(false);
+        var plan = await PlanAsync(dbCtx, release, files, [], packs, tracked: false, ct)
             .ConfigureAwait(false);
 
         // The clashes first: they are what staff have something to decide about.
@@ -139,8 +149,7 @@ internal sealed class GamedataFurnitureService(
         CancellationToken ct
     )
     {
-        return await writes
-            .RunAsync(() => ImportLockedAsync(releaseId, takeAsHabbo, player, ct), ct)
+        return await InTurnAsync(() => ImportLockedAsync(releaseId, takeAsHabbo, player, ct), ct)
             .ConfigureAwait(false);
     }
 
@@ -162,7 +171,8 @@ internal sealed class GamedataFurnitureService(
             return null;
 
         var files = await furnitureFiles.LoadAsync(ct).ConfigureAwait(false);
-        var plan = await PlanAsync(dbCtx, release, files, takeAsHabbo, tracked: true, ct)
+        var packs = await behaviours.GetAsync(ct).ConfigureAwait(false);
+        var plan = await PlanAsync(dbCtx, release, files, takeAsHabbo, packs, tracked: true, ct)
             .ConfigureAwait(false);
         var now = time.GetUtcNow().UtcDateTime;
         var changes = new List<(GamedataChangeEntity Change, ImportedRow Row)>();
@@ -189,10 +199,10 @@ internal sealed class GamedataFurnitureService(
                     item.Habbo
                 );
 
-                // What its logic needs from Sulake's data: a fridge's drinks, a crackable's
-                // contents. Habbo's fields were written first, so a state count or usage the
-                // behaviour knows better replaces them.
-                FurnitureBehaviourApplier.Apply(definition);
+                // What its logic needs that Habbo's furni data does not say: a fridge's drinks,
+                // a crackable's contents. Habbo's fields were written first, so a state count
+                // or usage the behaviour knows better replaces them.
+                FurnitureBehaviourApplier.Apply(definition, packs);
 
                 dbCtx.FurnitureDefinitions.Add(definition);
                 changes.Add(
@@ -304,6 +314,9 @@ internal sealed class GamedataFurnitureService(
             clashes
         );
 
+        foreach (var item in plan.Items.Where(x => x.Action == FurnitureImportAction.Add))
+            _made.Enqueue(item.ClassName);
+
         await AfterWriteAsync(ct).ConfigureAwait(false);
 
         return changeSet?.ToSnapshot(changeSet.Changes!.Count);
@@ -372,8 +385,7 @@ internal sealed class GamedataFurnitureService(
         CancellationToken ct
     )
     {
-        return await writes
-            .RunAsync(() => UpdateDefinitionLockedAsync(id, fields, player, ct), ct)
+        return await InTurnAsync(() => UpdateDefinitionLockedAsync(id, fields, player, ct), ct)
             .ConfigureAwait(false);
     }
 
@@ -437,6 +449,10 @@ internal sealed class GamedataFurnitureService(
                 definition.Name,
                 string.Join(", ", incoming.Keys)
             );
+
+            // Renamed, it is the furni content may have waited for under its new name.
+            if (incoming.ContainsKey(FurnitureRecords.CLASS_NAME_KEY))
+                _made.Enqueue(definition.Name);
 
             await AfterWriteAsync(ct).ConfigureAwait(false);
         }
@@ -525,7 +541,8 @@ internal sealed class GamedataFurnitureService(
             type,
             bundle,
             info,
-            logics.LogicTypesFor(type).ToHashSet(StringComparer.Ordinal)
+            logics.LogicTypesFor(type).ToHashSet(StringComparer.Ordinal),
+            await behaviours.GetAsync(ct).ConfigureAwait(false)
         );
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
@@ -561,7 +578,7 @@ internal sealed class GamedataFurnitureService(
         IReadOnlyCollection<int> colors,
         PlayerId player,
         CancellationToken ct
-    ) => writes.RunAsync(() => CreateDefinitionsLockedAsync(type, fields, colors, player, ct), ct);
+    ) => InTurnAsync(() => CreateDefinitionsLockedAsync(type, fields, colors, player, ct), ct);
 
     private async Task<ImmutableArray<int>> CreateDefinitionsLockedAsync(
         ProductType type,
@@ -599,6 +616,7 @@ internal sealed class GamedataFurnitureService(
         values.Remove(FurnitureRecords.LOGIC_KEY, out var givenLogic);
 
         var registered = logics.LogicTypesFor(type).ToHashSet(StringComparer.Ordinal);
+        var packs = await behaviours.GetAsync(ct).ConfigureAwait(false);
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
@@ -618,9 +636,9 @@ internal sealed class GamedataFurnitureService(
 
             // No logic given: the one the server knows it by, over the fields it was given.
             if (givenLogic is null)
-                definition.Logic = FurnitureDrafts.LogicOf(definition, null, registered);
+                definition.Logic = FurnitureDrafts.LogicOf(definition, null, registered, packs);
 
-            FurnitureBehaviourApplier.Apply(definition);
+            FurnitureBehaviourApplier.Apply(definition, packs);
 
             await CheckIdentityAsync(
                     dbCtx,
@@ -667,6 +685,9 @@ internal sealed class GamedataFurnitureService(
             player.Value,
             string.Join(", ", made.Select(x => $"{x.Name} ({x.Id})"))
         );
+
+        foreach (var definition in made)
+            _made.Enqueue(definition.Name);
 
         await AfterWriteAsync(ct).ConfigureAwait(false);
 
@@ -739,7 +760,7 @@ internal sealed class GamedataFurnitureService(
         IReadOnlyCollection<string> fields,
         PlayerId player,
         CancellationToken ct
-    ) => writes.RunAsync(() => TakeHabboValuesLockedAsync(fields, player, ct), ct);
+    ) => InTurnAsync(() => TakeHabboValuesLockedAsync(fields, player, ct), ct);
 
     private async Task<GamedataChangeSetSnapshot?> TakeHabboValuesLockedAsync(
         IReadOnlyCollection<string> fields,
@@ -815,7 +836,8 @@ internal sealed class GamedataFurnitureService(
     {
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
-        var names = FurnitureBehaviours.VendingByName.Keys.ToArray();
+        var packs = await behaviours.GetAsync(ct).ConfigureAwait(false);
+        var names = packs.On(FurnitureBehaviours.VENDING_MACHINE).Select(x => x.Furni).ToArray();
         var candidates = await dbCtx
             .FurnitureDefinitions.AsNoTracking()
             .Where(x =>
@@ -826,7 +848,7 @@ internal sealed class GamedataFurnitureService(
                     || x.Logic == "none"
                     || x.Logic == ""
                 )
-                && (names.Contains(x.Name) || x.Name.Contains("*"))
+                && names.Contains(x.Name)
             )
             .OrderBy(x => x.Name)
             .ThenBy(x => x.Id)
@@ -834,7 +856,7 @@ internal sealed class GamedataFurnitureService(
             .ConfigureAwait(false);
         var registered = logics.LogicTypesFor(ProductType.Floor).ToHashSet(StringComparer.Ordinal);
         var items = candidates
-            .Select(x => FurnitureVendingRepairPlanner.Plan(x, registered))
+            .Select(x => FurnitureVendingRepairPlanner.Plan(x, registered, packs))
             .OfType<VendingRepairItemSnapshot>()
             .ToList();
         var pageSize = Math.Clamp(_config.FurniturePageSize, 1, 100);
@@ -852,7 +874,7 @@ internal sealed class GamedataFurnitureService(
         IReadOnlyCollection<VendingRepairSelectionSnapshot> items,
         PlayerId player,
         CancellationToken ct
-    ) => writes.RunAsync(() => RepairVendingLockedAsync(items, player, ct), ct);
+    ) => InTurnAsync(() => RepairVendingLockedAsync(items, player, ct), ct);
 
     private async Task<GamedataChangeSetSnapshot?> RepairVendingLockedAsync(
         IReadOnlyCollection<VendingRepairSelectionSnapshot> items,
@@ -870,6 +892,7 @@ internal sealed class GamedataFurnitureService(
                 nameof(items)
             );
 
+        var packs = await behaviours.GetAsync(ct).ConfigureAwait(false);
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
         // InnoDB serializable reads retain locks until commit, so another process cannot edit
@@ -889,7 +912,7 @@ internal sealed class GamedataFurnitureService(
         foreach (var item in items.OrderBy(x => x.Id))
         {
             var plan = selected.TryGetValue(item.Id, out var definition)
-                ? FurnitureVendingRepairPlanner.Plan(definition, registered)
+                ? FurnitureVendingRepairPlanner.Plan(definition, registered, packs)
                 : null;
             if (
                 plan?.After is null
@@ -948,7 +971,7 @@ internal sealed class GamedataFurnitureService(
         string? logic,
         PlayerId player,
         CancellationToken ct
-    ) => writes.RunAsync(() => SetLogicLockedAsync(ids, logic, player, ct), ct);
+    ) => InTurnAsync(() => SetLogicLockedAsync(ids, logic, player, ct), ct);
 
     private async Task<GamedataChangeSetSnapshot?> SetLogicLockedAsync(
         IReadOnlyCollection<int>? ids,
@@ -981,6 +1004,7 @@ internal sealed class GamedataFurnitureService(
             .Select(x => (x.Id, Logic: logic ?? x.MatchingLogic))
             .Where(x => x.Logic is not null && x.Logic.Length > 0)
             .ToDictionary(x => x.Id, x => x.Logic!);
+        var packs = await behaviours.GetAsync(ct).ConfigureAwait(false);
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
@@ -1014,31 +1038,12 @@ internal sealed class GamedataFurnitureService(
 
             field.Write(definition, field.Normalize(JsonValue.Create(wanted[definition.Id])));
 
-            // What the new logic needs from Sulake's data: a crackable's contents, a vending
-            // machine's hand items. Each field it changed goes in the history with the logic.
-            FurnitureBehaviourApplier.Apply(definition);
+            // What the new logic needs that an installed pack says: a crackable's contents, a
+            // vending furni's hand items. Each field it changed goes in the history with the logic.
+            FurnitureBehaviourApplier.Apply(definition, packs);
 
-            var after = FurnitureRecords.Fields(definition, LOGIC_CHANGE_KEYS);
-
-            foreach (
-                var key in LOGIC_CHANGE_KEYS.Where(key =>
-                    FurnitureField.Same(before[key], after[key])
-                )
-            )
-            {
-                before.Remove(key);
-                after.Remove(key);
-            }
-
-            changes.Add(
-                GamedataChangeSets.Change(
-                    GamedataRecordType.FurnitureDefinition,
-                    definition.Name,
-                    before.ToJsonString(),
-                    after.ToJsonString(),
-                    definition.Id
-                )
-            );
+            if (LogicChange(definition, before) is { } change)
+                changes.Add(change);
         }
 
         dbCtx.GamedataChangeSets.Add(changeSet);
@@ -1193,6 +1198,58 @@ internal sealed class GamedataFurnitureService(
         };
     }
 
+    /// <summary>
+    /// What became of the fields a logic change may write, for the history: only those that
+    /// differ from <paramref name="before"/>; null when none does.
+    /// </summary>
+    private static GamedataChangeEntity? LogicChange(
+        FurnitureDefinitionEntity definition,
+        JsonObject before
+    )
+    {
+        var after = FurnitureRecords.Fields(definition, LOGIC_CHANGE_KEYS);
+
+        foreach (
+            var key in LOGIC_CHANGE_KEYS.Where(key => FurnitureField.Same(before[key], after[key]))
+        )
+        {
+            before.Remove(key);
+            after.Remove(key);
+        }
+
+        return after.Count == 0
+            ? null
+            : GamedataChangeSets.Change(
+                GamedataRecordType.FurnitureDefinition,
+                definition.Name,
+                before.ToJsonString(),
+                after.ToJsonString(),
+                definition.Id
+            );
+    }
+
+    /// <summary>
+    /// A write in its turn among the gamedata's writes. Once it is done and the turn given up,
+    /// plugin content that waited for a furni it made is given: that is a furniture write of its
+    /// own, so it could not run inside this one.
+    /// </summary>
+    private async Task<T> InTurnAsync<T>(Func<Task<T>> write, CancellationToken ct)
+    {
+        var result = await writes.RunAsync(write, ct).ConfigureAwait(false);
+
+        if (retry is null || _made.IsEmpty)
+            return result;
+
+        var arrived = new List<string>();
+
+        while (_made.TryDequeue(out var className))
+            arrived.Add(ContentNames.Furni(className));
+
+        await retry.ArrivedAsync(arrived, ct).ConfigureAwait(false);
+
+        return result;
+    }
+
     /// <summary>Rooms and the files see the definitions as they now are.</summary>
     private async Task AfterWriteAsync(CancellationToken ct)
     {
@@ -1222,6 +1279,7 @@ internal sealed class GamedataFurnitureService(
         HabboReleaseEntity release,
         IReadOnlyDictionary<(string Asset, int Revision), HabboFurnitureAssetEntity> files,
         IReadOnlyCollection<int> takeAsHabbo,
+        FurnitureBehaviourSet packs,
         bool tracked,
         CancellationToken ct
     )
@@ -1334,7 +1392,8 @@ internal sealed class GamedataFurnitureService(
                                     habbo
                                 ),
                                 HabboFurnitureFiles.ClientLogicOf(habbo, files),
-                                registered
+                                registered,
+                                packs
                             )
                             : null
                     )

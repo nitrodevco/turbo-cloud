@@ -162,12 +162,19 @@ plugin authors.
   when the room loads again, and are reset (closed, unspun) by a pickup and by being placed.
 
 ## Furni that gives, rents or plays something
-- **A crafting table's recipes are its definition's `crafting` section, and Habbo's are a stock
-  table** (`FurnitureCraftingDefaults`, generated from a published list, never typed in:
-  [Crafting](../crafting.md)). A new table of Habbo's is a new entry there, with its recipes; the
-  achievement its badge text names goes on the entry. Do not mark a stock recipe secret or give a
-  table recipes from another emulator's data: what the source does not say stays unsaid. The
-  tables had the logic and the packets and no recipes, so every one of them opened nothing.
+- **A crafting table's recipes are its definition's `crafting` section, and Habbo's are in the
+  `habbo-furniture` pack** (generated from a published list, never typed in:
+  [Crafting](../crafting.md)). A new table of Habbo's is a new item there, with its recipes; the
+  achievement its badge text names goes on the item. Do not mark one of its recipes secret or
+  give a table recipes from another emulator's data: what the source does not say stays unsaid.
+  The tables had the logic and the packets and no recipes, so every one of them opened nothing.
+- **What a furni does that Habbo's files do not say is a pack's item, never a table in the
+  server.** A crackable's contents, a vending furni's hand items and a crafting table's recipes
+  were three compiled-in tables keyed by classname; a hotel could not see, change or leave out
+  what they held, and a new box of Habbo's needed a server release. They are the
+  `furniture-behaviours` section now ([Content packs](../packs.md#furniture-behaviours)). A
+  logic that needs such data reads its definition's section, and a furni whose data Habbo keeps
+  to itself gets an item in the pack.
 - `clothing_change` (a booth that dresses whoever walks in), `rentable_space` and `youtube` (a
   video display) are ordinary `[RoomObjectLogic]` classes whose client packets arrive as
   `FurnitureInteraction` records, like the dice and the dimmer.
@@ -182,6 +189,11 @@ plugin authors.
   so a repeat pays nothing, and a grant that is refused gives the item back
   (`GiveBackUsedItemAsync`). Paid first, a delete that failed or a crash in between left the
   item to be used again.
+- **What a used-up furni gives is found before it goes.** A crackable draws its prize and looks
+  every furni of it up before the cracking hit counts (`FurnitureCrackableLogic.TryDraw`). It
+  deleted the box first and looked the reward up after, so a box whose prize named a furni the
+  hotel had not imported was destroyed for nothing, or for half of a set. With a furni missing
+  the hit does not count and the box stays, to be cracked once the hotel has the furni.
 - A recycler prize comes in a box (`EcotronBox`, Habbo's `ecotron_box`), which holds it as a
   present holds what it wraps: the prize is the row the box holds, and the box's legacy stuff
   data is the date it was wrapped, which the client's card prints. `FurnitureEcotronBoxLogic`

@@ -16,6 +16,7 @@ using Turbo.Plugins.Content;
 using Turbo.Plugins.Data;
 using Turbo.Plugins.Sources;
 using Turbo.Primitives.Plugins;
+using Turbo.Primitives.Plugins.Content;
 using Turbo.Runtime.GitHub;
 
 namespace Turbo.Plugins.Extensions;
@@ -49,6 +50,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IPluginDataOwner>(sp => sp.GetRequiredService<PluginTables>());
         services.AddSingleton<PluginContentLedger>();
         services.AddSingleton<PluginContent>();
+        services.AddSingleton<IInstalledPluginContent>(sp =>
+            sp.GetRequiredService<PluginContent>()
+        );
+        services.AddSingleton<IPluginContentRetry>(sp => sp.GetRequiredService<PluginContent>());
         services.AddSingleton<IPluginDataOwner, PluginContentData>();
         services.AddSingleton<PluginAdministration>();
         services.AddSingleton<IPluginAdministration>(sp =>

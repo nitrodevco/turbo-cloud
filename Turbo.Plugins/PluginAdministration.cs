@@ -455,6 +455,9 @@ internal sealed partial class PluginAdministration(
             if (VersionFolder(plugin.Key) is { } versions && Directory.Exists(versions))
                 Directory.Delete(versions, recursive: true);
 
+            // So is its folder, and with it what the hotel read of its content from there.
+            contentInstaller?.Changed();
+
             manager.State.EditSources(sources =>
                 sources.RemoveAll(x =>
                     string.Equals(x.Key, plugin.Key, StringComparison.OrdinalIgnoreCase)

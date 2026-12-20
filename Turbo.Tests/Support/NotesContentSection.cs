@@ -42,6 +42,9 @@ internal sealed class NotesContentSection(
     /// <summary>The batches written for real, dry runs left out.</summary>
     public int Writes { get; private set; }
 
+    /// <summary>What a real write does first: a write that itself changes what the hotel has.</summary>
+    public Func<Task>? Writing { get; set; }
+
     public override string Name => name;
 
     public override string Title => title;
@@ -109,7 +112,7 @@ internal sealed class NotesContentSection(
                 )
         );
 
-    public override Task<ImmutableArray<ContentWritten>> WriteAsync(
+    public override async Task<ImmutableArray<ContentWritten>> WriteAsync(
         ContentBatch batch,
         CancellationToken ct
     )
@@ -118,7 +121,12 @@ internal sealed class NotesContentSection(
             throw failure;
 
         if (!batch.DryRun)
+        {
             Writes++;
+
+            if (Writing is { } writing)
+                await writing();
+        }
 
         var written = ImmutableArray.CreateBuilder<ContentWritten>(batch.Items.Length);
 
@@ -157,7 +165,7 @@ internal sealed class NotesContentSection(
             }
         }
 
-        return Task.FromResult(written.MoveToImmutable());
+        return written.MoveToImmutable();
     }
 
     public override Task<ImmutableArray<ContentWritten>> RemoveAsync(
