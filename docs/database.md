@@ -159,6 +159,12 @@ The migrator's guarantees rest on how migrations are written:
   that finds the source gone - it finished and was not recorded - then stops before it drops the
   only copy (`MoveFigureDataToRows`). A raw `INSERT` gives every column that has no default:
   `created_at` has one, `updated_at` has none.
+- **A cast of text sits in the `CASE` that checked the text.** A hotel's column can hold anything,
+  and under strict mode a `CAST` of text that is no number fails an `INSERT ... SELECT` or an
+  `UPDATE` whole. A `WHERE` that filters such rows out does not protect the cast: the server
+  merges a derived table into the query around it and may weigh a condition on the cast value
+  first. Write `CASE WHEN col REGEXP '^[0-9]+$' THEN CAST(col AS SIGNED) END`, and seed the
+  test's database with a value that does not read (`MoveEffectAndPetNumbersToRows`).
 - **A migration seeds what the code needs to run, not what a player sees.** Permission groups and
   the rows a feature can't start without are seeded. Room layouts, navigator tabs, currencies and
   the catalog are content: they come from a pack staff install (`docs/packs.md`), so a hotel that

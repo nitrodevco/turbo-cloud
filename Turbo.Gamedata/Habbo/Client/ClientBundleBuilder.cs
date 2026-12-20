@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -20,7 +21,9 @@ using Turbo.Assets.Nitro;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Assets;
 using Turbo.Gamedata.Assets.Publishing;
+using Turbo.Gamedata.Effects;
 using Turbo.Gamedata.Figures;
+using Turbo.Gamedata.HandItems;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
@@ -139,21 +142,6 @@ internal sealed partial class ClientBundleBuilder(
             log(message);
         }
 
-        var actions = avatarActions is null ? null : Encoding.UTF8.GetString(avatarActions);
-        var actionsStamp = avatarActions is null
-            ? NO_ACTIONS
-            : Convert.ToHexStringLower(SHA256.HashData(avatarActions))[..16];
-        var builds = new (
-            string Library,
-            string Stamp,
-            Func<HabLibrary, Dictionary<string, byte[]>> Build
-        )[]
-        {
-            (AVATAR_LIBRARY, actionsStamp, hab => AvatarRender(hab, actions)),
-            (VISUALIZATION_LIBRARY, string.Empty, Visualization),
-            (LOCALIZATION_LIBRARY, string.Empty, Localization),
-        };
-
         var release = await client.OpenFollowedAsync(ct).ConfigureAwait(false);
 
         if (release is null)
@@ -168,6 +156,30 @@ internal sealed partial class ClientBundleBuilder(
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
         var built = 0;
+
+        // The actions table names effects, and the parts hand items are drawn from, by Habbo's
+        // numbers; it is written in the hotel's.
+        var movedEffects = await HabboEffectNumbers.MovedAsync(dbCtx, ct).ConfigureAwait(false);
+        var movedCarried = await FigurePartBook
+            .MovedAsync(dbCtx, HandItemCatalog.CARRIED_PART, ct)
+            .ConfigureAwait(false);
+        var actions = avatarActions is null ? null : Encoding.UTF8.GetString(avatarActions);
+        var actionsStamp = avatarActions is null
+            ? NO_ACTIONS
+            : Convert.ToHexStringLower(SHA256.HashData(avatarActions))[..16]
+                + MovedStamp(movedEffects, movedCarried);
+        var builds = new (
+            string Library,
+            string Stamp,
+            Func<HabLibrary, Dictionary<string, byte[]>> Build
+        )[]
+        {
+            (AVATAR_LIBRARY, actionsStamp, hab =>
+                AvatarRender(hab, actions, movedEffects, movedCarried)
+            ),
+            (VISUALIZATION_LIBRARY, string.Empty, Visualization),
+            (LOCALIZATION_LIBRARY, string.Empty, Localization),
+        };
 
         foreach (var (library, stamp, build) in builds)
         {
@@ -932,9 +944,17 @@ internal sealed partial class ClientBundleBuilder(
     /// <summary>
     /// The avatar render library's bundle: its avatar additions (<c>user_typing_png</c> as
     /// <c>avatar_addition_user_typing</c>) and the tables. Its <c>h_std_*</c> bitmaps are a default
-    /// figure's parts, which the figure libraries carry.
+    /// figure's parts, which the figure libraries carry. <paramref name="movedEffects"/> is the
+    /// hotel's number for each of Habbo's effects that has another than Habbo's, and
+    /// <paramref name="movedCarried"/> the same for the parts hand items are drawn from: the
+    /// actions table is written in the hotel's numbers.
     /// </summary>
-    internal static Dictionary<string, byte[]> AvatarRender(HabLibrary hab, string? actions)
+    internal static Dictionary<string, byte[]> AvatarRender(
+        HabLibrary hab,
+        string? actions,
+        IReadOnlyDictionary<int, int>? movedEffects = null,
+        IReadOnlyDictionary<int, int>? movedCarried = null
+    )
     {
         var additions = hab
             .Entries.Where(x =>
@@ -975,7 +995,9 @@ internal sealed partial class ClientBundleBuilder(
         );
 
         if (actions is not null)
-            files["actions.json"] = Json(AvatarTablesMapper.Actions(actions));
+            files["actions.json"] = Json(
+                AvatarTablesMapper.Actions(actions, movedEffects, movedCarried)
+            );
 
         if (hab.GetXml("HabboAvatarAnimation") is { } animations)
             files["animations.json"] = Json(AvatarTablesMapper.Animations(animations));
@@ -1157,6 +1179,30 @@ internal sealed partial class ClientBundleBuilder(
         CommentPattern().Replace(xml ?? string.Empty, "");
 
     private static byte[] Json(JsonNode node) => JsonSerializer.SerializeToUtf8Bytes(node, JSON);
+
+    /// <summary>
+    /// What the moved numbers add to the avatar render bundle's stamp, so it is built again when
+    /// one of Habbo's effects, or a part a hand item is drawn from, is given another number;
+    /// nothing while none has.
+    /// </summary>
+    private static string MovedStamp(Dictionary<int, int> effects, Dictionary<int, int> carried)
+    {
+        if (effects.Count == 0 && carried.Count == 0)
+            return string.Empty;
+
+        static string Pairs(Dictionary<int, int> moved) =>
+            string.Join(
+                ',',
+                moved
+                    .OrderBy(x => x.Key)
+                    .Select(x => string.Create(CultureInfo.InvariantCulture, $"{x.Key}>{x.Value}"))
+            );
+
+        return "+"
+            + Convert.ToHexStringLower(
+                SHA256.HashData(Encoding.UTF8.GetBytes($"{Pairs(effects)};{Pairs(carried)}"))
+            )[..8];
+    }
 
     [GeneratedRegex(@"<icon\s+name=""([^""]+)""\s+x=""(-?\d+)""\s+y=""(-?\d+)""")]
     private static partial Regex IconPattern();

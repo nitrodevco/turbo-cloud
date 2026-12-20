@@ -12,6 +12,7 @@ using Turbo.Gamedata.Assets;
 using Turbo.Gamedata.Assets.Publishing;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Habbo;
+using Turbo.Gamedata.Pets;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
@@ -52,6 +53,7 @@ internal sealed class AssetPublishHotel : IDisposable
         );
 
         Store = new AssetBundleStore(Db, config, new TestEnvironment(_temp));
+        Pets = new PetLibraries(Db, NullLogger<PetLibraries>.Instance);
 
         Fakes.Handlers["CreateClient"] = call =>
             (string)call.Args[0]! == CloudflarePurge.HTTP_CLIENT
@@ -132,6 +134,7 @@ internal sealed class AssetPublishHotel : IDisposable
                 Store,
                 Fakes.Create<IGamedataVariableService>(),
                 Fakes.Create<IPetBreedProvider>(),
+                Pets,
                 NullLogger<PublishedPets>.Instance
             ),
             new PublishedFurnitureIcons(
@@ -172,6 +175,9 @@ internal sealed class AssetPublishHotel : IDisposable
     public ConcurrentDictionary<string, byte[]> Habbo { get; } = new();
 
     public AssetBundleStore Store { get; }
+
+    /// <summary>The pet libraries' types, which a sync and an upload give them.</summary>
+    public PetLibraries Pets { get; }
 
     public AssetJobs Jobs { get; }
 
@@ -218,38 +224,61 @@ internal sealed class AssetPublishHotel : IDisposable
         await dbCtx.SaveChangesAsync(ct);
     }
 
-    /// <summary>Writes a pet bundle to the store and saves its row, with the type ids Habbo gives it.</summary>
-    public async Task PutPetAsync(string name, byte[] bundle, string? ids, CancellationToken ct)
+    /// <summary>
+    /// Writes a pet bundle to the store and saves its row, as a sync keeps one of Habbo's (the
+    /// places Habbo lists it at) and an upload one of the hotel's own (no place of Habbo's).
+    /// </summary>
+    public async Task PutPetAsync(
+        string name,
+        byte[] bundle,
+        int[]? habboTypes,
+        CancellationToken ct
+    )
     {
+        if (habboTypes is not null)
+            await Pets.ListHabboAsync([.. habboTypes.Select(x => (x, name))], ct);
+
         var hash = await Store.WriteAsync(AssetBundleKind.Pet, name, bundle, ct);
 
-        await using var dbCtx = await Db.CreateDbContextAsync(ct);
+        await using (var dbCtx = await Db.CreateDbContextAsync(ct))
+        {
+            dbCtx.AssetBundles.Add(
+                new AssetBundleEntity
+                {
+                    Kind = AssetBundleKind.Pet,
+                    Name = name,
+                    Source = habboTypes is null
+                        ? AssetBundleSource.Upload
+                        : AssetBundleSource.Habbo,
+                    Hash = hash,
+                    Size = bundle.Length,
+                    UpdatedAt = DateTime.UtcNow,
+                }
+            );
 
-        dbCtx.AssetBundles.Add(
-            new AssetBundleEntity
-            {
-                Kind = AssetBundleKind.Pet,
-                Name = name,
-                Source = ids is null ? AssetBundleSource.Upload : AssetBundleSource.Habbo,
-                Ids = ids,
-                Hash = hash,
-                Size = bundle.Length,
-                UpdatedAt = DateTime.UtcNow,
-            }
-        );
+            await dbCtx.SaveChangesAsync(ct);
+        }
 
-        await dbCtx.SaveChangesAsync(ct);
+        if (habboTypes is null)
+            await Pets.KeepUploadAsync(name, ct);
     }
 
-    /// <summary>Removes a bundle from the store, its file and its row, as deleting it in the panel does.</summary>
-    public async Task DropBundleAsync(string name, CancellationToken ct)
+    /// <summary>
+    /// Removes a bundle (a furniture's, unless said) from the store, its file and its row, as
+    /// deleting it in the panel does.
+    /// </summary>
+    public async Task DropBundleAsync(
+        string name,
+        CancellationToken ct,
+        AssetBundleKind kind = AssetBundleKind.Furniture
+    )
     {
-        Store.Delete(AssetBundleKind.Furniture, name);
+        Store.Delete(kind, name);
 
         await using var dbCtx = await Db.CreateDbContextAsync(ct);
 
         await dbCtx
-            .AssetBundles.Where(x => x.Kind == AssetBundleKind.Furniture && x.Name == name)
+            .AssetBundles.Where(x => x.Kind == kind && x.Name == name)
             .ExecuteDeleteAsync(ct);
     }
 

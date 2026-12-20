@@ -52,6 +52,31 @@ internal sealed class FigurePartBook
     }
 
     /// <summary>
+    /// The hotel's number for each of Habbo's parts of one type that has another than Habbo's:
+    /// what a file of Habbo's that names such a part by number is read through.
+    /// </summary>
+    public static async Task<Dictionary<int, int>> MovedAsync(
+        TurboDbContext dbCtx,
+        string type,
+        CancellationToken ct
+    )
+    {
+        var rows = await dbCtx
+            .FigureParts.AsNoTracking()
+            .Where(x => x.Type == type && x.HabboId != null && x.HabboId != x.Number)
+            .OrderBy(x => x.Number)
+            .Select(x => new { HabboId = x.HabboId!.Value, x.Number })
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        var moved = new Dictionary<int, int>();
+
+        foreach (var row in rows)
+            moved.TryAdd(row.HabboId, row.Number);
+
+        return moved;
+    }
+
+    /// <summary>
     /// The book over every part, or - for one library's worth - over the rows its numbers could
     /// meet: each with one of <paramref name="numbers"/> as its own or as Habbo's, and every row
     /// of <paramref name="library"/>.

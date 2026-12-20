@@ -7,6 +7,7 @@ using Turbo.Primitives.Catalog.Providers;
 using Turbo.Primitives.Catalog.Tags;
 using Turbo.Primitives.Commands;
 using Turbo.Primitives.Furniture.Providers;
+using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Moderation;
 using Turbo.Primitives.Navigator;
 using Turbo.Primitives.Pets.Providers;
@@ -31,6 +32,7 @@ public enum ReloadSubject
     Plugins,
     Filter,
     PetSpeech,
+    Effects,
 }
 
 public sealed record ReloadArguments(ReloadSubject Subject);
@@ -58,6 +60,7 @@ public sealed class ReloadCommand(
     IRoomModelProvider roomModelProvider,
     IPetBreedProvider petBreedProvider,
     IPetSpeechProvider petSpeechProvider,
+    IAvatarEffectProvider avatarEffects,
     IAchievementCatalog achievements,
     IWordFilter wordFilter,
     PluginManager pluginManager
@@ -112,6 +115,10 @@ public sealed class ReloadCommand(
                 break;
             case ReloadSubject.PetSpeech:
                 await petSpeechProvider.ReloadAsync(ct);
+
+                break;
+            case ReloadSubject.Effects:
+                await avatarEffects.ReloadAsync(ct);
 
                 break;
             case ReloadSubject.Plugins:

@@ -7,6 +7,7 @@
 - [Figure data](#figure-data)
     - [Numbers](#numbers)
     - [The figure and effect maps](#the-figure-and-effect-maps)
+    - [Effect and pet numbers](#effect-and-pet-numbers)
     - [What a player may wear](#what-a-player-may-wear)
 - [Reading asset files (Turbo.Assets)](#reading-asset-files-turboassets)
 - [Serving the files](#serving-the-files)
@@ -354,6 +355,10 @@ release is matched by.
 - **A clothing furni** (`specialtype` 23) lists the pieces it gives in its `customparams`, by
   Habbo's numbers. They are put in the hotel's numbers as the furniture data is taken in, so the
   definition, the comparison and Habbo's stored record all name the hotel's pieces.
+- **A hand item** is drawn from the part (`ri`) the render library's `actions.json` names for it
+  (the params of its carry and use actions), by Habbo's number. A part the hotel knows by another
+  number is written there under the hotel's as the library is built
+  (`AvatarTablesMapper.Actions`).
 
 ### The figure and effect maps
 
@@ -379,13 +384,65 @@ bundles (`Turbo.Gamedata/Assets/ClientMaps.cs`) rather than Habbo's files:
     draws stays that library's.
   - A library taken away leaves the map and keeps its rows, so the same file uploaded again gets
     the same numbers.
-- **EffectMap.json:** every effect bundle with a file, an entry for each effect it draws - its id,
-  type (`fx`, or `dance` for the dances, whose ids are `dance.1` to `dance.4`) and revision - as
-  `effectmap.xml` lists them; one of the hotel's own has an `fx` entry for each id that loads it.
+- **EffectMap.json:** an `fx` entry for every effect the hotel has - the number of its row
+  (`avatar_effects`), its library and that library's revision - in number order, then the
+  libraries that are no numbered effect as `effectmap.xml` lists them (the dances, type `dance`,
+  ids `dance.1` to `dance.4`). An uploaded effect is a row like any other, so it has its entry.
+  See [Effect and pet numbers](#effect-and-pet-numbers).
 
 A bundle kept, changed or removed - by a sync, an upload or a delete - builds the map again at the
 next request, and the external variables with its new address. The migration `AddClientMaps`
 points `figuremap.url` and `effectmap.url` at the maps; **Sync & publish → Gamedata** lists them.
+
+### Effect and pet numbers
+
+An avatar effect and a pet type are rows too (`avatar_effects`, `pet_types`), each named for the
+library that draws it: one library is one effect, or one pet type. The client keys its effect map
+by library, so a library can't be two effects.
+
+- **An effect's number** is the one its library's file is drawn for (its animation's name,
+  `fx.33`), unless another effect has that number, when it is the next free one. A library that
+  is no numbered effect (a dance) has no row.
+  - **Habbo's** is found by Habbo's number (`avatar_effects.habbo_id`): the first number Habbo's
+    `effectmap.xml` lists its library under. Each asset sync reads the map into the rows before
+    it downloads a file. A row keeps both numbers once it has them.
+  - **Habbo's effect whose number the hotel gave one of its own first** gets the next number no
+    effect has, past every number Habbo's map lists. Its library is stored renamed to it: the
+    animation's name, its sprites, and its pictures' names, in the library itself and in any
+    library that draws from its pictures (`EffectLibraryNumbers`; Habbo's blue Freeze shield is
+    drawn from the red one's).
+  - **What else Habbo ships about such an effect** is read in the hotel's number as it is taken
+    in: its texts (`fx_<n>`, `fx_<n>_desc`), its product (`avatar_effect<n>`), the
+    `customparams` of a furni that names it, and the render library's actions table (the `fx`
+    action's types, and each `fx.<n>` in a `prevents` list). The reviews compare the translated
+    values, so an effect that only has another number here is no change. A furni names an effect
+    when the stock table gives its classname a logic that reads one from its params
+    (`StockFurnitureLogics`; `EffectCustomParams` lists those logics and which fields).
+  - **An uploaded library** is the effect its file is drawn for, or the next free number when
+    that is taken, stored renamed. Uploaded under the name of one of Habbo's, it is that effect
+    replaced, and its number is read as Habbo's.
+  - **A library taken away keeps its row**, so its number is never handed out again and the same
+    file uploaded later is the same effect.
+  - A library kept before effects were rows is given its row when the server first starts after
+    the upgrade (`EffectLibraries.AdoptAsync`).
+- **An effect the hotel has** is a row whose library has a file. Only such an effect is given to
+  a player, sold in the catalogue or saved in a wired box (`IAvatarEffectProvider`,
+  `docs/avatar-effects.md`). The server reads the rows as it starts and whenever a library is
+  kept or removed; `:reload effects` reads them again on a silo that did not make the change.
+- **How long one use of an effect lasts** is on its row (`duration_seconds`), set on the bundle's
+  page under **Assets**; empty is the hotel's usual length
+  (`Turbo:Effects:DefaultDurationSeconds`).
+- **A pet type's number** is its place in the client's list of pet types (`pet_types.id`,
+  `renderer.petTypes`), which pets in the database are numbered by.
+  - **Habbo's** has the place Habbo's `pet.configuration` gives it (`habbo_id`; `gnome` is both
+    26 and 27, two rows), unless a pet of the hotel's has that place, when it takes the next free
+    one.
+  - **The hotel's own** takes the next free place as it is uploaded.
+  - **A place is never given twice.** A pet whose library is taken away keeps its row, and a
+    publish writes an empty name at its place, so no type after it moves. A place the hotel's
+    published list names another pet at is held for that pet.
+  - The pets a hotel had before types were rows kept the places it had published them at; one
+    it never published got Habbo's place.
 
 ### What a player may wear
 
@@ -729,8 +786,22 @@ loading the old build after a change.
 - An uploaded clothing library that draws a part another library already draws does not replace
   that part: it gets a number of its own. To redraw one of Habbo's parts, upload the library under
   Habbo's library name.
-- A hand item is found by the number the render library's `actions.json` gives its carried part
-  (`ri`), which is Habbo's. One whose part the hotel had to give another number is not drawn.
+- One of Habbo's effects that has another number here (see
+  [Effect and pet numbers](#effect-and-pet-numbers)) keeps Habbo's number in three places:
+  - its inventory icon, `fx_icon_<n>` in `habbo-inventory-com`, so the effect is listed with no
+    picture until the hotel adds one under its own number (`asset.overlays`);
+  - its texts and product, when an asset sync gave it the number, until Habbo's texts and
+    product data are taken in again: a sync makes no gamedata change set, so the texts move
+    with the next import's;
+  - the six effects the client draws with a whole-figure cache by number (33 to 36, 38 and 39).
+- A furni of Habbo's that names an effect in its `customparams` is read in the hotel's numbers
+  only when the stock table knows its classname as such a furni. One that staff gave an effect
+  logic by hand keeps Habbo's number there.
+- A pet type of Habbo's that has another place here keeps Habbo's number in Habbo's texts
+  (`pet.type.<n>`, `pet.breed.<n>.<breed>`), products (`a0 pet<n>`) and in the pet behaviour the
+  server keys by type.
+- The effects the server will give are read per silo. A library uploaded on one silo is known on
+  another after `:reload effects` there, or its next start.
 - A part Habbo's figure map lists under an id that is no number (`s03` and `s04` in
   `hh_people_pool`) is no row and is left out of the figure map: a piece names its parts by
   number, so no piece can name one.

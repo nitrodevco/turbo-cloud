@@ -59,8 +59,6 @@ internal sealed class GamedataFigureService(
     >(dbCtxFactory, config, writes, time, logger),
         IGamedataFigureService
 {
-    private static readonly IReadOnlySet<int> NO_NUMBERS = ImmutableHashSet<int>.Empty;
-
     /// <summary>Whether the import being written gave one of Habbo's pieces a number of its own. Under the write lock.</summary>
     private bool _pieceMoved;
 
@@ -407,7 +405,7 @@ internal sealed class GamedataFigureService(
                 }),
             ],
             NextColorId = numbers.Peek(),
-            NextPaletteId = new FigureNumbers(rows, [], NO_NUMBERS).Peek(),
+            NextPaletteId = new RowNumbers(rows).Peek(),
         };
     }
 
@@ -735,7 +733,7 @@ internal sealed class GamedataFigureService(
         ];
 
     /// <summary>The numbers a new colour or piece can take: none that a row, a record of Habbo's or the client has.</summary>
-    private async Task<FigureNumbers> NumbersAsync(
+    private async Task<RowNumbers> NumbersAsync(
         TurboDbContext dbCtx,
         FigureRecordKind kind,
         CancellationToken ct
@@ -752,7 +750,7 @@ internal sealed class GamedataFigureService(
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
-        return new FigureNumbers(
+        return new RowNumbers(
             await rows.ToListAsync(ct).ConfigureAwait(false),
             held,
             kind == FigureRecordKind.Color ? clientNumbers.Colors : clientNumbers.Sets
@@ -874,7 +872,7 @@ internal sealed class GamedataFigureService(
         var bases = (await basesQuery.ToListAsync(ct).ConfigureAwait(false)).ToDictionary(x =>
             (x.Kind, x.Key)
         );
-        var numbers = new Dictionary<FigureRecordKind, FigureNumbers>
+        var numbers = new Dictionary<FigureRecordKind, RowNumbers>
         {
             [FigureRecordKind.Color] = Numbers(FigureRecordKind.Color, clientNumbers.Colors),
             [FigureRecordKind.Set] = Numbers(FigureRecordKind.Set, clientNumbers.Sets),
@@ -948,7 +946,7 @@ internal sealed class GamedataFigureService(
 
         return plan;
 
-        FigureNumbers Numbers(FigureRecordKind kind, IReadOnlySet<int> client) =>
+        RowNumbers Numbers(FigureRecordKind kind, IReadOnlySet<int> client) =>
             new(
                 ours.Where(x => x.Key.Item1 == kind).Select(x => x.Value.Entity.Id),
                 bases.Values.Where(x => x.Kind == kind).Select(x => x.FigureId).OfType<int>(),

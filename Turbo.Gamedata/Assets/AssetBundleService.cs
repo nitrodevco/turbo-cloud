@@ -19,8 +19,10 @@ using Turbo.Database.Context;
 using Turbo.Database.Entities.Assets;
 using Turbo.Database.Extensions;
 using Turbo.Gamedata.Configuration;
+using Turbo.Gamedata.Effects;
 using Turbo.Gamedata.Figures;
 using Turbo.Gamedata.Files;
+using Turbo.Gamedata.Pets;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
@@ -31,7 +33,8 @@ namespace Turbo.Gamedata.Assets;
 /// <summary>
 /// <see cref="IAssetBundleService"/> over the <c>asset_bundles</c> rows and the store's folder.
 /// Whether a bundle is used is worked out from the furniture definitions and pet breeds as they
-/// are when asked (<see cref="AssetBundleUsage"/>).
+/// are when asked (<see cref="AssetBundleUsage"/>), and the numbers that load it from the rows
+/// that hold them (<see cref="AssetBundleNumbers"/>).
 /// </summary>
 internal sealed class AssetBundleService(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
@@ -39,6 +42,8 @@ internal sealed class AssetBundleService(
     IAssetBundleStore store,
     AssetBundleChecks checks,
     FigureLibraries figureLibraries,
+    EffectLibraries effectLibraries,
+    PetLibraries petLibraries,
     TimeProvider time,
     ILogger<IAssetBundleService> logger
 ) : IAssetBundleService
@@ -131,7 +136,8 @@ internal sealed class AssetBundleService(
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
         var usage = await AssetBundleUsage.LoadAsync(dbCtx, kind, ct).ConfigureAwait(false);
-        var rows = Filter(dbCtx.AssetBundles.AsNoTracking(), kind, query, status);
+        var numbers = await AssetBundleNumbers.LoadAsync(dbCtx, kind, ct).ConfigureAwait(false);
+        var rows = Filter(dbCtx, kind, query, status);
         List<AssetBundleEntity> items;
         int total;
 
@@ -147,12 +153,11 @@ internal sealed class AssetBundleService(
                         x.Id,
                         x.Kind,
                         x.Name,
-                        x.Ids,
                     })
                     .ToListAsync(ct)
                     .ConfigureAwait(false)
             )
-                .Where(x => !usage.IsUsed(x.Kind, x.Name, x.Ids))
+                .Where(x => !usage.IsUsed(x.Kind, x.Name, numbers))
                 .OrderBy(x => x.Kind)
                 .ThenBy(x => x.Name, StringComparer.Ordinal)
                 .ToList();
@@ -182,7 +187,12 @@ internal sealed class AssetBundleService(
 
         return new AssetBundlePage
         {
-            Items = [.. items.Select(x => x.ToSnapshot(usage.IsUsed(x.Kind, x.Name, x.Ids)))],
+            Items =
+            [
+                .. items.Select(x =>
+                    x.ToSnapshot(usage.IsUsed(x.Kind, x.Name, numbers), numbers.Of(x.Kind, x.Name))
+                ),
+            ],
             Total = total,
             PageSize = pageSize,
         };
@@ -208,10 +218,43 @@ internal sealed class AssetBundleService(
 
         return new AssetBundleDetail
         {
-            Bundle = row.ToSnapshot(await IsUsedAsync(dbCtx, row, ct).ConfigureAwait(false)),
+            Bundle = await SnapshotAsync(dbCtx, row, ct).ConfigureAwait(false),
             Path = store.PathOf(kind, name),
             Files = row.Hash is null ? [] : FilesOf(kind, name),
+            EffectDurationSeconds =
+                kind == AssetBundleKind.Effect
+                    ? await dbCtx
+                        .AvatarEffects.AsNoTracking()
+                        .Where(x => x.Library == name)
+                        .Select(x => x.DurationSeconds)
+                        .FirstOrDefaultAsync(ct)
+                        .ConfigureAwait(false)
+                    : null,
         };
+    }
+
+    public async Task<bool> SetEffectDurationAsync(
+        int effectId,
+        int? seconds,
+        PlayerId player,
+        CancellationToken ct
+    )
+    {
+        // The client divides by it.
+        if (seconds < 1)
+            throw new ArgumentException("An effect lasts a second at least.");
+
+        if (!await effectLibraries.SetDurationAsync(effectId, seconds, ct).ConfigureAwait(false))
+            return false;
+
+        logger.LogInformation(
+            "Player {PlayerId} set the length of effect {EffectId} to {Seconds} seconds",
+            player,
+            effectId,
+            seconds
+        );
+
+        return true;
     }
 
     public async Task<string?> GetFilePathAsync(
@@ -308,6 +351,11 @@ internal sealed class AssetBundleService(
         dbCtx.AssetBundles.Remove(row);
         await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
         store.Delete(kind, name);
+
+        // The effect or pet type it was keeps its row: the number stays the library's, should it
+        // come back, and is given to no other. Without its file the hotel has not the effect.
+        if (kind == AssetBundleKind.Effect)
+            await effectLibraries.ChangedAsync(ct).ConfigureAwait(false);
 
         logger.LogInformation(
             "Player {PlayerId} deleted the asset bundle {Kind} {Name}",
@@ -479,14 +527,20 @@ internal sealed class AssetBundleService(
         CancellationToken ct
     )
     {
-        if (kind == AssetBundleKind.Figure)
+        if (kind is AssetBundleKind.Figure or AssetBundleKind.Effect)
         {
             try
             {
-                // A clothing library is kept in the hotel's part numbers (FigureLibraries).
-                bundle = await figureLibraries
-                    .KeepUploadAsync(name, bundle, ct)
-                    .ConfigureAwait(false);
+                // A clothing library is kept in the hotel's part numbers (FigureLibraries), an
+                // effect library under its effect's number (EffectLibraries).
+                bundle =
+                    kind == AssetBundleKind.Figure
+                        ? await figureLibraries
+                            .KeepUploadAsync(name, bundle, ct)
+                            .ConfigureAwait(false)
+                        : await effectLibraries
+                            .KeepUploadAsync(name, bundle, ct)
+                            .ConfigureAwait(false);
             }
             catch (AssetFormatException ex)
             {
@@ -512,12 +566,8 @@ internal sealed class AssetBundleService(
             dbCtx.AssetBundles.Add(row);
         }
 
-        // An upload keeps the ids a Habbo library of the name had, and its place in Habbo's effect
-        // map: they still load it. One of the hotel's own has an entry for each id that loads it.
-        // A clothing library's place in the figure map is its parts' rows, kept above.
-        if (row.Source == AssetBundleSource.Upload)
-            row.MapEntries = null;
-
+        // An upload keeps what a Habbo library of the name is: its effect or pet type (their rows),
+        // its parts (theirs), and what Habbo's effect map lists a dance library with.
         row.Source = AssetBundleSource.Upload;
         row.Revision = null;
         row.Hash = hash;
@@ -528,6 +578,11 @@ internal sealed class AssetBundleService(
 
         await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
 
+        if (kind == AssetBundleKind.Effect)
+            await effectLibraries.ChangedAsync(ct).ConfigureAwait(false);
+        else if (kind == AssetBundleKind.Pet)
+            await petLibraries.KeepUploadAsync(name, ct).ConfigureAwait(false);
+
         logger.LogInformation(
             "Player {PlayerId} uploaded the asset bundle {Kind} {Name} ({Hash})",
             player,
@@ -536,7 +591,7 @@ internal sealed class AssetBundleService(
             hash
         );
 
-        return row.ToSnapshot(await IsUsedAsync(dbCtx, row, ct).ConfigureAwait(false));
+        return await SnapshotAsync(dbCtx, row, ct).ConfigureAwait(false);
     }
 
     public Task<ImmutableArray<AssetCheckSnapshot>> GetChecksAsync(CancellationToken ct) =>
@@ -581,12 +636,14 @@ internal sealed class AssetBundleService(
     }
 
     private static IQueryable<AssetBundleEntity> Filter(
-        IQueryable<AssetBundleEntity> rows,
+        TurboDbContext dbCtx,
         AssetBundleKind? kind,
         string? query,
         AssetBundleStatusFilter status
     )
     {
+        var rows = dbCtx.AssetBundles.AsNoTracking();
+
         if (kind is { } only)
             rows = rows.Where(x => x.Kind == only);
 
@@ -596,13 +653,17 @@ internal sealed class AssetBundleService(
         {
             if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var id))
             {
-                // Wrapped in separators, an id matches whole wherever it is in the list.
-                var separator = AssetBundleIds.SEPARATOR.ToString();
-                var token = separator + id.ToString(CultureInfo.InvariantCulture) + separator;
-
+                // A number finds the effect or pet type it is, as well as a name it is part of.
                 rows = rows.Where(x =>
                     x.Name.Contains(text)
-                    || (x.Ids != null && (separator + x.Ids + separator).Contains(token))
+                    || (
+                        x.Kind == AssetBundleKind.Effect
+                        && dbCtx.AvatarEffects.Any(e => e.Id == id && e.Library == x.Name)
+                    )
+                    || (
+                        x.Kind == AssetBundleKind.Pet
+                        && dbCtx.PetTypes.Any(p => p.Id == id && p.Library == x.Name)
+                    )
                 );
             }
             else
@@ -626,10 +687,30 @@ internal sealed class AssetBundleService(
         CancellationToken ct
     ) => rows.FirstOrDefaultAsync(x => x.Kind == kind && x.Name == name, ct);
 
-    /// <summary>Whether the hotel names this one bundle, asked of just what it needs.</summary>
+    /// <summary>One bundle as the panel shows it, asked of just what it needs.</summary>
+    private static async Task<AssetBundleSnapshot> SnapshotAsync(
+        TurboDbContext dbCtx,
+        AssetBundleEntity row,
+        CancellationToken ct
+    )
+    {
+        var numbers = (
+            await AssetBundleNumbers
+                .LoadAsync(dbCtx, row.Kind, ct, [row.Name])
+                .ConfigureAwait(false)
+        ).Of(row.Kind, row.Name);
+
+        return row.ToSnapshot(
+            await IsUsedAsync(dbCtx, row, numbers, ct).ConfigureAwait(false),
+            numbers
+        );
+    }
+
+    /// <summary>Whether the hotel names this one bundle, a pet's by the types it is.</summary>
     private static async Task<bool> IsUsedAsync(
         TurboDbContext dbCtx,
         AssetBundleEntity row,
+        ImmutableArray<int> numbers,
         CancellationToken ct
     )
     {
@@ -644,7 +725,7 @@ internal sealed class AssetBundleService(
                     .AnyAsync(x => x.Name == className || x.Name.StartsWith(colours), ct)
                     .ConfigureAwait(false);
             case AssetBundleKind.Pet:
-                var types = AssetBundleIds.Parse(row.Ids).ToList();
+                var types = numbers.ToList();
 
                 return types.Count > 0
                     && await dbCtx

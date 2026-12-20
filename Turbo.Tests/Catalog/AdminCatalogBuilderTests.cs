@@ -59,7 +59,7 @@ public sealed class AdminCatalogBuilderTests : IDisposable
         new(
             _catalog.Db,
             _service,
-            new GivableEffects(Options.Create(new EffectConfig())),
+            new GivableEffects(Options.Create(new EffectConfig()), new HotelEffects()),
             Options.Create(new AdminConfig { CatalogBuilderItemLimit = itemLimit })
         );
 
@@ -466,7 +466,7 @@ public sealed class AdminCatalogBuilderTests : IDisposable
     {
         Product(1, "avatar_effect12", "Torch");
         Product(2, "avatar_effect28", "Swimming");
-        Product(3, "avatar_effect20000", "Past the last");
+        Product(3, "avatar_effect20000", "One the hotel has not");
         Product(4, "avatar_effect12_dt", "Torch for a day");
         Text(1, "fx_5", "Hearts");
         Text(2, "fx_12_desc", "A torch");

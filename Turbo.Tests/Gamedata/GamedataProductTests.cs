@@ -204,6 +204,42 @@ public sealed class GamedataProductTests : IDisposable
             );
     }
 
+    [Fact]
+    public async Task habbos_product_for_an_effect_the_hotel_knows_by_another_number_is_kept_under_the_hotels()
+    {
+        // The hotel had an effect 300 of its own when Habbo's arrived, so Habbo's 300 is its 302.
+        _db.Insert(new AvatarEffectEntity { Id = 300, Library = "MyGlow" });
+        _db.Insert(
+            new AvatarEffectEntity
+            {
+                Id = 302,
+                Library = "Sparkle",
+                HabboId = 300,
+            }
+        );
+        await _products.SaveAsync("avatar_effect300", "My glow", "Ours", STAFF, Ct);
+
+        await _products.ImportAsync(
+            Version(
+                1,
+                ("avatar_effect300", "Sparkle", "It sparkles"),
+                ("avatar_effect301", "Rain", null),
+                ("avatar_effect300_dt", "Sparkle for a day", null)
+            ),
+            STAFF,
+            Ct
+        );
+
+        var products = await ProductsAsync();
+
+        // The hotel's own effect keeps its product; Habbo's is under its number here.
+        products["avatar_effect300"].Should().Be(("My glow", "Ours"));
+        products["avatar_effect302"].Should().Be(("Sparkle", "It sparkles"));
+        products["avatar_effect301"].Should().Be(("Rain", null));
+        // A code that only starts like an effect's is another product.
+        products["avatar_effect300_dt"].Should().Be(("Sparkle for a day", null));
+    }
+
     private async Task<Dictionary<string, (string?, string?)>> ProductsAsync()
     {
         await using var dbCtx = await _db.CreateDbContextAsync(Ct);

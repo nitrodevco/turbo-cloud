@@ -1195,8 +1195,8 @@ the price, club level, gift and shown flags sent, and is bought in bulk where it
 - **Pet customisation** (`petcustomization`): shampoos, parts and saddles, by the pet type their
   custom parameters start with, optionally one type.
 - **Effects** (`pixeleffects`): every effect with a name in the product data (`avatar_effect<n>`)
-  or the texts (`fx_<n>`) that a player may own; the inventory's reserved ids and ids past
-  `MaxEffectId` are left out.
+  or the texts (`fx_<n>`) that a player may own; the inventory's reserved ids and effects the
+  hotel has no library of are left out.
 - **Sold out limited** (`sold_ltd_items`): limited offers on other pages with nothing left of
   their series, moved onto the page.
 - **Spaces** (`spaces_new`): every room paper pattern the product data names

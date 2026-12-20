@@ -102,6 +102,7 @@ public class TurboDbContext(DbContextOptions<TurboDbContext> options)
     public DbSet<FigureSetEntity> FigureSets { get; init; }
     public DbSet<FigureSetPartEntity> FigureSetParts { get; init; }
     public DbSet<FigurePartEntity> FigureParts { get; init; }
+    public DbSet<AvatarEffectEntity> AvatarEffects { get; init; }
     public DbSet<GamedataVariableEntity> GamedataVariables { get; init; }
     public DbSet<GamedataPluginValueEntity> GamedataPluginValues { get; init; }
     public DbSet<PluginContentItemEntity> PluginContentItems { get; init; }
@@ -309,6 +310,7 @@ public class TurboDbContext(DbContextOptions<TurboDbContext> options)
     public DbSet<RoomFilterWordEntity> RoomFilterWords { get; init; }
     public DbSet<PetEntity> Pets { get; init; }
     public DbSet<PetBreedEntity> PetBreeds { get; init; }
+    public DbSet<PetTypeEntity> PetTypes { get; init; }
     public DbSet<PetSpeechEntity> PetSpeech { get; init; }
     public DbSet<BotEntity> Bots { get; init; }
 
@@ -378,6 +380,8 @@ public class TurboDbContext(DbContextOptions<TurboDbContext> options)
         mb.Entity<FigurePaletteEntity>().Property(x => x.Id).ValueGeneratedNever();
         mb.Entity<FigureColorEntity>().Property(x => x.Id).ValueGeneratedNever();
         mb.Entity<FigureSetEntity>().Property(x => x.Id).ValueGeneratedNever();
+        mb.Entity<AvatarEffectEntity>().Property(x => x.Id).ValueGeneratedNever();
+        mb.Entity<PetTypeEntity>().Property(x => x.Id).ValueGeneratedNever();
         mb.Entity<FigureColorEntity>()
             .HasOne(x => x.Palette)
             .WithMany()

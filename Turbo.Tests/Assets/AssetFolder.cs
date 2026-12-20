@@ -7,7 +7,10 @@ using Turbo.Database.Context;
 using Turbo.Gamedata;
 using Turbo.Gamedata.Assets;
 using Turbo.Gamedata.Configuration;
+using Turbo.Gamedata.Effects;
 using Turbo.Gamedata.Figures;
+using Turbo.Gamedata.Habbo;
+using Turbo.Gamedata.Pets;
 using Turbo.Primitives.Gamedata;
 using Turbo.Tests.Support;
 
@@ -15,9 +18,10 @@ namespace Turbo.Tests.Assets;
 
 /// <summary>
 /// A bundle store over a folder of its own under the temp directory, as the server's would be under
-/// its content root; the folder goes when the test does. With it, the clothing libraries' parts
-/// (<see cref="FigureLibraries"/>), which a sync and an upload both keep before they write a
-/// clothing bundle to the store.
+/// its content root; the folder goes when the test does. With it, what a sync and an upload both
+/// keep as they keep a bundle: the clothing libraries' parts (<see cref="FigureLibraries"/>), the
+/// effect libraries' effects (<see cref="EffectLibraries"/>, and <see cref="Effects"/>, which
+/// reads them as the server does) and the pet libraries' types (<see cref="PetLibraries"/>).
 /// </summary>
 internal sealed class AssetFolder : IDisposable
 {
@@ -40,6 +44,17 @@ internal sealed class AssetFolder : IDisposable
             writes ?? new GamedataWriteLock(),
             NullLogger<FigureLibraries>.Instance
         );
+        Effects = new AvatarEffectProvider(db, NullLogger<IAvatarEffectProvider>.Instance);
+        EffectLibraries = new EffectLibraries(
+            db,
+            Store,
+            files ?? new Fakes().Create<IGamedataFileService>(),
+            Effects,
+            new HabboReleaseItems(db, Options.Create(new GamedataConfig())),
+            TimeProvider.System,
+            NullLogger<EffectLibraries>.Instance
+        );
+        PetLibraries = new PetLibraries(db, NullLogger<PetLibraries>.Instance);
     }
 
     public string ContentRoot { get; }
@@ -49,6 +64,12 @@ internal sealed class AssetFolder : IDisposable
     public AssetBundleStore Store { get; }
 
     public FigureLibraries FigureLibraries { get; }
+
+    public EffectLibraries EffectLibraries { get; }
+
+    public PetLibraries PetLibraries { get; }
+
+    public IAvatarEffectProvider Effects { get; }
 
     public void Dispose()
     {

@@ -35,6 +35,7 @@ internal sealed class AssetEndpoints(
     private const string NO_ACCESS = "You can't see the asset bundles.";
     private const string NO_MANAGE = "You can't change the asset bundles.";
     private const string NO_BUNDLE = "There is no such bundle.";
+    private const string NO_EFFECT = "The hotel has no such effect.";
     private const string BAD_KIND = "The kind is furniture, effect, pet, figure or template.";
     private const string BAD_STATUS = "The status is all, ok, failed or unused.";
     private const string NITRO_CONTENT_TYPE = "application/octet-stream";
@@ -68,6 +69,7 @@ internal sealed class AssetEndpoints(
         group.MapPost("/upload", UploadFileAsync);
         group.MapGet("/pending", (bool? relist, CancellationToken ct) => PendingAsync(relist, ct));
         group.MapDelete("/bundles/{kind}/{name}", DeleteAsync);
+        group.MapPut("/effects/{id:int}/duration", SetEffectDurationAsync);
         group.MapPost("/sync", Sync);
         group.MapGet("/job", () =>
             jobs.Current is { } job ? Results.Ok(AssetJobResponse.From(job)) : Results.NoContent()
@@ -309,6 +311,27 @@ internal sealed class AssetEndpoints(
             .ConfigureAwait(false)
             ? Results.NoContent()
             : AdminResults.Error(StatusCodes.Status404NotFound, NO_BUNDLE);
+    }
+
+    private async Task<IResult> SetEffectDurationAsync(
+        int id,
+        EffectDurationRequest request,
+        HttpContext http,
+        CancellationToken ct
+    )
+    {
+        try
+        {
+            return await bundles
+                .SetEffectDurationAsync(id, request.Seconds, AdminIdentity.Of(http).PlayerId, ct)
+                .ConfigureAwait(false)
+                ? Results.NoContent()
+                : AdminResults.Error(StatusCodes.Status404NotFound, NO_EFFECT);
+        }
+        catch (ArgumentException ex)
+        {
+            return AdminResults.Error(StatusCodes.Status400BadRequest, ex.Message);
+        }
     }
 
     private IResult Sync(HttpContext http) =>

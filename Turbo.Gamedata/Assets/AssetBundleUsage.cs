@@ -5,7 +5,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Turbo.Database.Context;
-using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 
 namespace Turbo.Gamedata.Assets;
@@ -65,13 +64,13 @@ internal sealed class AssetBundleUsage
         );
     }
 
-    /// <summary>Whether the hotel names the bundle of this kind, name and ids (as its row keeps them).</summary>
-    public bool IsUsed(AssetBundleKind kind, string name, string? ids) =>
+    /// <summary>Whether the hotel names the bundle of this kind and name, a pet's by the types it is.</summary>
+    public bool IsUsed(AssetBundleKind kind, string name, AssetBundleNumbers numbers) =>
         kind switch
         {
             AssetBundleKind.Furniture => Furniture.Contains(name)
                 || FurnitureAssetNames.SourceOf(name) is { } source && Furniture.Contains(source),
-            AssetBundleKind.Pet => AssetBundleIds.Parse(ids).Any(PetTypes.Contains),
+            AssetBundleKind.Pet => numbers.Of(kind, name).Any(PetTypes.Contains),
             _ => true,
         };
 }

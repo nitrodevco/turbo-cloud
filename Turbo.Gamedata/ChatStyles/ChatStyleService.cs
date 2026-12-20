@@ -169,7 +169,7 @@ internal sealed partial class ChatStyleService(
             NextId = Enumerable
                 .Range(1, STATIC_ID_LIMIT - 1)
                 .FirstOrDefault(x => !taken.Contains(x)),
-            Bundle = bundle?.ToSnapshot(true),
+            Bundle = bundle?.ToSnapshot(true, []),
             LibraryBitmaps = library,
         };
     }

@@ -71,7 +71,7 @@ internal sealed class AssetBundleChecks(
 
         var rows = await dbCtx
             .AssetBundles.AsNoTracking()
-            .Select(x => new Row(x.Kind, x.Name, x.Hash != null, x.Error, x.Ids))
+            .Select(x => new Row(x.Kind, x.Name, x.Hash != null, x.Error))
             .ToListAsync(ct)
             .ConfigureAwait(false);
         // By kind and name, so each check lists what it found in that order.
@@ -79,6 +79,7 @@ internal sealed class AssetBundleChecks(
             .ThenBy(x => x.Name, StringComparer.Ordinal)
             .ToList();
         var usage = await AssetBundleUsage.LoadAsync(dbCtx, null, ct).ConfigureAwait(false);
+        var numbers = await AssetBundleNumbers.LoadAsync(dbCtx, null, ct).ConfigureAwait(false);
         var effectParams = await dbCtx
             .CatalogProducts.AsNoTracking()
             .Where(x => x.ProductType == ProductType.Effect && x.ExtraParam != null)
@@ -97,8 +98,8 @@ internal sealed class AssetBundleChecks(
             .Select(x => x.Name)
             .ToHashSet(StringComparer.Ordinal);
         var hasPosters = furnitureWithFile.Any(FurnitureAssetNames.IsPoster);
-        var effectIds = IdsOf(withFile, AssetBundleKind.Effect);
-        var petTypes = IdsOf(withFile, AssetBundleKind.Pet);
+        var effectIds = NumbersOf(withFile, AssetBundleKind.Effect, numbers);
+        var petTypes = NumbersOf(withFile, AssetBundleKind.Pet, numbers);
         var soldEffects = effectParams
             .Select(x => EffectProducts.TryGetEffectId(x, out var id) ? id : 0)
             .Where(x => x > 0)
@@ -194,7 +195,7 @@ internal sealed class AssetBundleChecks(
                     .. bundles
                         .Where(x =>
                             x.Kind == AssetBundleKind.Furniture
-                            && !usage.IsUsed(x.Kind, x.Name, x.Ids)
+                            && !usage.IsUsed(x.Kind, x.Name, numbers)
                         )
                         .Select(x => new Finding(x.Name, x.Kind, x.Name)),
                 ],
@@ -230,8 +231,11 @@ internal sealed class AssetBundleChecks(
         };
     }
 
-    private static HashSet<int> IdsOf(IEnumerable<Row> rows, AssetBundleKind kind) =>
-        [.. rows.Where(x => x.Kind == kind).SelectMany(x => AssetBundleIds.Parse(x.Ids))];
+    private static HashSet<int> NumbersOf(
+        IEnumerable<Row> rows,
+        AssetBundleKind kind,
+        AssetBundleNumbers numbers
+    ) => numbers.OfAll(kind, rows.Where(x => x.Kind == kind).Select(x => x.Name));
 
     private static string Label(AssetBundleKind kind, string name) =>
         $"{kind.ToString().ToLowerInvariant()}/{name}";
@@ -254,11 +258,5 @@ internal sealed class AssetBundleChecks(
         AssetBundleStatusFilter? Status = null
     );
 
-    private sealed record Row(
-        AssetBundleKind Kind,
-        string Name,
-        bool HasFile,
-        string? Error,
-        string? Ids
-    );
+    private sealed record Row(AssetBundleKind Kind, string Name, bool HasFile, string? Error);
 }

@@ -260,7 +260,9 @@ the room, and no recording has them either. Their options are read from the edit
 - **Progress Achievement (51):** "Progression mode:" add (1) or set (0), the progress as a number
   or a variable, and the achievement, picked from those the room's enablers enable.
 - **Give Effect (52):** an effect id 0 to 10000 (default 13), a priority 0 to 2 (default 1, as build 140's editor starts it) and a type 0 or
-  1; the hotel has no text for any of them, and here only the effect id is used.
+  1; the hotel has no text for any of them, and here only the effect id is used. Of the ids the
+  editor takes, a save keeps 0 (none) or an effect the hotel has (`docs/gamedata.md`, *Effect and
+  pet numbers*); what Habbo's server does with an id it has no effect for is not known.
 - **Override Height (53):** a height 0 to 8000 and a type 0 or 1; no text and no recording, and
   here the box does nothing.
 - **Progress Reward Track (58):** "Add to existing score", the score (1 and up) as a number or a
@@ -311,6 +313,5 @@ Not known, because the editor never sends it and no box was saved on Habbo:
 - The default variable holder of Progress Achievement and Progress Reward Track, user here;
   every value box in the checked room opened with context.
 - A few limits are hotel settings that ship with Habbo's value: the delay (120 pulses), the
-  transaction multiplier (500, `WiredChestConfig.MaxTransactionMultiplier`), the effect id
-  (10000, `WiredConfig.MaxEffectId`), Show Message's 400, Kick User's 100, Write to logs' 400 and
-  Send Link Message's 1000 bytes.
+  transaction multiplier (500, `WiredChestConfig.MaxTransactionMultiplier`), Show Message's 400,
+  Kick User's 100, Write to logs' 400 and Send Link Message's 1000 bytes.

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Turbo.Database.Entities.Assets;
 using Turbo.Database.Entities.Catalog;
+using Turbo.Database.Entities.Gamedata;
 using Turbo.Database.Entities.Pets;
 using Turbo.Gamedata;
 using Turbo.Gamedata.Assets;
@@ -50,6 +51,8 @@ public sealed class AssetBundleServiceTests : IDisposable
             _folder.Store,
             new AssetBundleChecks(_catalog.Db, Options.Create(_folder.Config), _folder.Store),
             _folder.FigureLibraries,
+            _folder.EffectLibraries,
+            _folder.PetLibraries,
             TimeProvider.System,
             NullLogger<IAssetBundleService>.Instance
         );
@@ -63,9 +66,9 @@ public sealed class AssetBundleServiceTests : IDisposable
             hash: false,
             error: "Habbo has no file at its address."
         );
-        Bundle(AssetBundleKind.Effect, "Dance1", ids: "1,5");
-        Bundle(AssetBundleKind.Pet, "dog", ids: "0");
-        Bundle(AssetBundleKind.Pet, "cat", ids: "1");
+        Bundle(AssetBundleKind.Effect, "Dance1", number: 5);
+        Bundle(AssetBundleKind.Pet, "dog", number: 0);
+        Bundle(AssetBundleKind.Pet, "cat", number: 1);
         Bundle(AssetBundleKind.Figure, "hh_human_body");
 
         // The catalog sells effects 5 and 7; breeds exist of pet types 0 and 3.
@@ -237,7 +240,7 @@ public sealed class AssetBundleServiceTests : IDisposable
             .Items.Single()
             .Should()
             .Match<AssetBundleSnapshot>(x =>
-                x.Name == "Dance1" && x.Ids.SequenceEqual(new[] { 1, 5 })
+                x.Name == "Dance1" && x.Ids.SequenceEqual(new[] { 5 })
             );
         (await _service.ListAsync(null, "hh_", AssetBundleStatusFilter.All, 0, Ct))
             .Items.Single()
@@ -294,7 +297,7 @@ public sealed class AssetBundleServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task An_upload_over_a_Habbo_library_keeps_its_ids_and_a_nitro_is_kept_as_it_is()
+    public async Task An_upload_over_a_Habbo_library_keeps_its_number_and_a_nitro_is_kept_as_it_is()
     {
         var nitro = Turbo
             .Assets.Conversion.NitroConverter.Convert(NitroConverterTests.Swf())
@@ -309,7 +312,7 @@ public sealed class AssetBundleServiceTests : IDisposable
             Ct
         );
 
-        uploaded.Ids.Should().Equal(1, 5);
+        uploaded.Ids.Should().Equal(5);
         uploaded.Source.Should().Be(AssetBundleSource.Upload);
         uploaded.Hash.Should().Be(GamedataBytes.Hash(nitro));
     }
@@ -359,7 +362,7 @@ public sealed class AssetBundleServiceTests : IDisposable
         string name,
         bool hash = true,
         bool file = true,
-        string? ids = null,
+        int? number = null,
         string? error = null,
         AssetBundleSource source = AssetBundleSource.Habbo,
         DateTime? updatedAt = null
@@ -390,11 +393,33 @@ public sealed class AssetBundleServiceTests : IDisposable
                 Source = source,
                 Hash = hash ? written ?? "0000" : null,
                 Size = 10,
-                Ids = ids,
                 Error = error,
                 UpdatedAt = updatedAt ?? DateTime.UtcNow,
             }
         );
+
+        // The effect or the pet type the library is, as a sync gives Habbo's.
+        if (number is not { } id)
+            return;
+
+        if (kind == AssetBundleKind.Effect)
+            _catalog.Db.Insert(
+                new AvatarEffectEntity
+                {
+                    Id = id,
+                    Library = name,
+                    HabboId = id,
+                }
+            );
+        else
+            _catalog.Db.Insert(
+                new PetTypeEntity
+                {
+                    Id = id,
+                    Library = name,
+                    HabboId = id,
+                }
+            );
     }
 
     private void Product(int id, string extraParam) =>

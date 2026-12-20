@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Turbo.Database.Context;
+using Turbo.Gamedata.Effects;
 using Turbo.Gamedata.Habbo;
 
 namespace Turbo.Gamedata.Furniture;
@@ -11,8 +12,10 @@ namespace Turbo.Gamedata.Furniture;
 /// <summary>
 /// What a view of the furniture definitions against Habbo's releases is made from, as cheaply as
 /// the database can say it: the definitions (every change the gamedata makes is a change set;
-/// others add or remove rows), the asset files read, and the releases found and taken in. Two
-/// equal versions see the same rows, so what was worked out from one can be kept for the other.
+/// others add or remove rows), the asset files read, the releases found and taken in, and how
+/// many of Habbo's effects the hotel knows by another number, which an effect furni's params
+/// are read in (<see cref="HabboEffectNumbers"/>). Two equal versions see the same rows, so
+/// what was worked out from one can be kept for the other.
 /// </summary>
 internal sealed record FurnitureDataVersion(
     int Definitions,
@@ -20,7 +23,8 @@ internal sealed record FurnitureDataVersion(
     int? ChangeSet,
     int AssetFiles,
     int? Release,
-    DateTime? ReleaseImported
+    DateTime? ReleaseImported,
+    int MovedEffects
 )
 {
     public static async Task<FurnitureDataVersion> ReadAsync(
@@ -46,7 +50,8 @@ internal sealed record FurnitureDataVersion(
                 .ConfigureAwait(false),
             await dbCtx.HabboFurnitureAssets.AsNoTracking().CountAsync(ct).ConfigureAwait(false),
             release?.Id,
-            release?.ImportedAt
+            release?.ImportedAt,
+            await HabboEffectNumbers.MovedCountAsync(dbCtx, ct).ConfigureAwait(false)
         );
     }
 }

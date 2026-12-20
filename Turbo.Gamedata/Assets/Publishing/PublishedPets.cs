@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 using Turbo.Assets.Nitro;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Pets;
+using Turbo.Gamedata.Pets;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Pets.Providers;
@@ -21,10 +22,11 @@ namespace Turbo.Gamedata.Assets.Publishing;
 /// <summary>
 /// The pets a publish sends, made known to the client and the server before it does:
 /// <list type="bullet">
-/// <item><c>renderer.petTypes</c>, the client's pet types by type id (a type's id is its place
-/// in the list, as Habbo's <c>pet.configuration</c> numbers them): its order is kept, a Habbo
-/// pet bundle fills the places its type ids name, and the hotel's own pet bundles come after.
-/// A place the hotel set otherwise stays as it set it.</item>
+/// <item><c>renderer.petTypes</c>, the client's pet types by type id: a type's id is its place
+/// in the list, and the place is its row's id (<c>pet_types</c>,
+/// <see cref="PetLibraries"/>). Each row's place names its library, or nothing while the hotel
+/// has no file for it - a pet that was removed leaves its place empty, so no other pet's type
+/// moves. A place no row has stays as the list has it.</item>
 /// <item><c>pet_breeds</c>: each palette a type's bundle can be drawn in that has no row yet -
 /// not a master palette, nor one for a part alone (hair, a tail, a hat) - with its breed and
 /// colour tag as the bundle has them. A row there is kept as the hotel set it.</item>
@@ -35,6 +37,7 @@ internal sealed class PublishedPets(
     IAssetBundleStore store,
     IGamedataVariableService variables,
     IPetBreedProvider breeds,
+    PetLibraries libraries,
     ILogger<PublishedPets> logger
 )
 {
@@ -45,42 +48,37 @@ internal sealed class PublishedPets(
     /// <summary>What it did, in words for the job's log.</summary>
     public async Task<string> ApplyAsync(PlayerId player, CancellationToken ct)
     {
+        // A publish may come before the libraries the hotel already had were given their types.
+        await libraries.AdoptAsync(ct).ConfigureAwait(false);
+
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        var bundles = await dbCtx
-            .AssetBundles.AsNoTracking()
-            .Where(x => x.Kind == AssetBundleKind.Pet && x.Hash != null)
-            .Select(x => new { x.Name, x.Ids })
+        var withFile = (
+            await dbCtx
+                .AssetBundles.AsNoTracking()
+                .Where(x => x.Kind == AssetBundleKind.Pet && x.Hash != null)
+                .Select(x => x.Name)
+                .ToListAsync(ct)
+                .ConfigureAwait(false)
+        )
+            .Where(store.IsValidName)
+            .ToHashSet(AssetBundleNumbers.NAMES);
+        var rows = await dbCtx
+            .PetTypes.AsNoTracking()
+            .OrderBy(x => x.Id)
+            .Select(x => new { x.Id, x.Library })
             .ToListAsync(ct)
             .ConfigureAwait(false);
-        var stored = await dbCtx
-            .GamedataVariables.AsNoTracking()
-            .Where(x => x.Key == PET_TYPES_VARIABLE)
-            .Select(x => x.Value)
-            .FirstOrDefaultAsync(ct)
-            .ConfigureAwait(false);
-        var before = TypesOf(stored);
+        var before = await PetLibraries.PublishedAsync(dbCtx, ct).ConfigureAwait(false);
         var types = Arrange(
             before,
             [
-                .. bundles
-                    .Where(x => store.IsValidName(x.Name))
-                    .OrderBy(x => x.Name, StringComparer.Ordinal)
-                    .Select(x => (x.Name, AssetBundleIds.Parse(x.Ids))),
-            ],
-            out var clashes
+                .. rows.Select(x =>
+                    (x.Id, withFile.TryGetValue(x.Library, out var name) ? name : null)
+                ),
+            ]
         );
-
-        foreach (var (type, hotel, bundle) in clashes)
-            logger.LogWarning(
-                "Pet type {Type} is {Hotel} in {Variable}; the {Bundle} bundle Habbo numbers it by is left out",
-                type,
-                hotel,
-                PET_TYPES_VARIABLE,
-                bundle
-            );
-
         var changedTypes = !types.SequenceEqual(before, StringComparer.Ordinal);
 
         if (changedTypes)
@@ -101,51 +99,29 @@ internal sealed class PublishedPets(
                 added
             );
 
-        return $"Pets: {types.Count} types{(changedTypes ? $", {PET_TYPES_VARIABLE} changed" : "")}, {added} breeds added"
-            + (clashes.Count > 0 ? $", {clashes.Count} types kept as the hotel set them." : ".");
+        return $"Pets: {types.Count} types{(changedTypes ? $", {PET_TYPES_VARIABLE} changed" : "")}, {added} breeds added.";
     }
 
     /// <summary>
-    /// The pet types from the hotel's list and the bundles: the list as it is, each bundle placed at
-    /// the type ids it has (the list grown to them), and a bundle with none, or of which no id
-    /// could be placed, after the rest when the list lacks it.
+    /// The client's pet types from the hotel's list and the pet types' rows: the list as it is,
+    /// grown to the rows' places, each row's place naming its library - or nothing, for a row
+    /// whose library the hotel has no file of.
     /// </summary>
+    /// <param name="rows">Each pet type's place, and its library when the hotel has its file.</param>
     internal static List<string> Arrange(
         IReadOnlyList<string> current,
-        IReadOnlyList<(string Name, System.Collections.Immutable.ImmutableArray<int> Ids)> bundles,
-        out List<(int Type, string Hotel, string Bundle)> clashes
+        IReadOnlyList<(int Type, string? Library)> rows
     )
     {
         var types = current.ToList();
-        var unplaced = new List<string>();
 
-        clashes = [];
-
-        foreach (var (name, ids) in bundles)
+        foreach (var (type, library) in rows.Where(x => x.Type >= 0))
         {
-            var placed = false;
+            while (types.Count <= type)
+                types.Add(string.Empty);
 
-            foreach (var id in ids.Where(x => x >= 0).Order())
-            {
-                while (types.Count <= id)
-                    types.Add(string.Empty);
-
-                if (types[id].Length == 0 || types[id] == name)
-                {
-                    types[id] = name;
-                    placed = true;
-                }
-                else
-                {
-                    clashes.Add((id, types[id], name));
-                }
-            }
-
-            if (!placed && !types.Contains(name, StringComparer.Ordinal))
-                unplaced.Add(name);
+            types[type] = library ?? string.Empty;
         }
-
-        types.AddRange(unplaced);
 
         return types;
     }
@@ -267,30 +243,6 @@ internal sealed class PublishedPets(
         {
             logger.LogWarning(ex, "The pet bundle {Name} gives no breeds: it does not read", name);
 
-            return [];
-        }
-    }
-
-    private static List<string> TypesOf(string? stored)
-    {
-        if (string.IsNullOrWhiteSpace(stored))
-            return [];
-
-        try
-        {
-            return JsonNode.Parse(stored) is JsonArray array
-                ?
-                [
-                    .. array.Select(x =>
-                        x is JsonValue value && value.TryGetValue<string>(out var name)
-                            ? name
-                            : string.Empty
-                    ),
-                ]
-                : [];
-        }
-        catch (JsonException)
-        {
             return [];
         }
     }

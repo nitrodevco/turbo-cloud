@@ -231,6 +231,54 @@ public sealed partial class GamedataImportTests : IDisposable
     }
 
     [Fact]
+    public async Task an_effect_furni_names_habbos_effect_by_the_number_the_hotel_gave_it()
+    {
+        // The hotel had an effect 116 of its own when Habbo's arrived, so Habbo's 116 is its 300.
+        _db.Insert(new AvatarEffectEntity { Id = 116, Library = "MyGlow" });
+        _db.Insert(
+            new AvatarEffectEntity
+            {
+                Id = 300,
+                Library = "Spotlight",
+                HabboId = 116,
+            }
+        );
+
+        static JsonObject Furni(int id, string className, string customParams, string name)
+        {
+            var item = Item(Chair(xdim: 1, name), id, className);
+
+            item["customparams"] = customParams;
+
+            return item;
+        }
+
+        // A box that puts the effect on, a saddle that names it last, and ice that names four.
+        JsonObject[] Items(string boxName = "Effect box") =>
+            [
+                Furni(4200, "fxbox_fx116", "116", boxName),
+                Furni(4201, "horse_saddle1", "15 4 10 0 116", "Saddle"),
+                Furni(4202, "es_skating_ice", "38,116,45,46,1", "Ice"),
+                // Any other furni's parameters are its own business, whatever numbers they hold.
+                Furni(4203, "chair_norja", "116", "Chair"),
+            ];
+
+        await _furniture.ImportAsync(Release(1, Items()), [], STAFF, Ct);
+
+        var definitions = (await DefinitionsAsync()).ToDictionary(x => x.Name);
+
+        definitions["fxbox_fx116"].CustomParams.Should().Be("300");
+        definitions["horse_saddle1"].CustomParams.Should().Be("15 4 10 0 300");
+        definitions["es_skating_ice"].CustomParams.Should().Be("38,300,45,46,1");
+        definitions["chair_norja"].CustomParams.Should().Be("116");
+
+        // Habbo's next release only renames the box: the effects are the same, so nothing else differs.
+        var preview = await _furniture.PreviewImportAsync(Release(2, Items("Box of effects")), Ct);
+
+        preview!.Items.Single().Fields.Select(x => x.Field).Should().Equal("name");
+    }
+
+    [Fact]
     public async Task habbos_changes_reach_what_the_hotel_left_alone_and_not_what_it_changed()
     {
         await _furniture.ImportAsync(Release(1, Chair(xdim: 1)), [], STAFF, Ct);

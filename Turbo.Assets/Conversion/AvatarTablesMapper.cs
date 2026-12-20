@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -20,6 +21,19 @@ namespace Turbo.Assets.Conversion;
 /// </summary>
 public static class AvatarTablesMapper
 {
+    /// <summary>The state of the action whose types are avatar effects.</summary>
+    private const string EFFECT_STATE = "fx";
+
+    /// <summary>How a <c>prevents</c> list names an effect: this, then its number.</summary>
+    private const string EFFECT_PREVENTED = "fx.";
+
+    /// <summary>
+    /// The states of the actions whose params give, for each hand item, the number of the part
+    /// it is drawn from: carrying one and using one (nitro-renderer's
+    /// <c>AvatarImage.appendAction</c>, <c>CarryObject</c> and <c>UseObject</c>).
+    /// </summary>
+    private static readonly string[] CARRIED_STATES = ["cri", "usei"];
+
     public static JsonObject Geometry(string xml)
     {
         var root = Root(xml, "geometry");
@@ -179,9 +193,17 @@ public static class AvatarTablesMapper
     /// <summary>
     /// Habbo's <c>HabboAvatarActions.xml</c> (the gordon folder's, which the client downloads) as
     /// nitro-renderer's <c>IAssetAvatarActionData</c>, as the Studio's <c>HabboAvatarActionsMapper</c>
-    /// maps it: each action with only the attributes it has.
+    /// maps it: each action with only the attributes it has. The table names effects by Habbo's
+    /// numbers - the types of the action whose state is <c>fx</c>, and <c>fx.&lt;n&gt;</c> in a
+    /// <c>prevents</c> list; one that <paramref name="effects"/> has (Habbo's number to the
+    /// hotel's) is written under the hotel's. So is the part a hand item is drawn from, which
+    /// the params of the carry and use actions name: one that <paramref name="carried"/> has.
     /// </summary>
-    public static JsonObject Actions(string xml)
+    public static JsonObject Actions(
+        string xml,
+        IReadOnlyDictionary<int, int>? effects = null,
+        IReadOnlyDictionary<int, int>? carried = null
+    )
     {
         var root = Root(xml, "actions");
         var output = new JsonObject();
@@ -214,13 +236,18 @@ public static class AvatarTablesMapper
             Optional(mapped, "lay", action, "lay");
             Prevents(mapped, action);
 
+            var state = Attr(action, "state");
+            var isEffect = state == EFFECT_STATE;
+            var isCarried = state is not null && CARRIED_STATES.Contains(state);
+
             if (action.Elements("type").Any())
                 mapped["types"] = Array(action.Elements("type"), type =>
                 {
                     var mappedType = new JsonObject();
 
                     if (Attr(type, "id") is { } id)
-                        mappedType["id"] = JsValues.Int(id);
+                        mappedType["id"] =
+                            isEffect && Moved(effects, id) is { } ours ? ours : JsValues.Int(id);
 
                     Flag(mappedType, "animated", type, "animated", "true");
                     Flag(mappedType, "preventHeadTurn", type, "preventheadturn", "true");
@@ -235,7 +262,12 @@ public static class AvatarTablesMapper
                     var mappedParam = new JsonObject();
 
                     Optional(mappedParam, "id", param, "id");
-                    Optional(mappedParam, "value", param, "value");
+
+                    if (Attr(param, "value") is { } value)
+                        mappedParam["value"] =
+                            isCarried && Moved(carried, value) is { } ours
+                                ? ours.ToString(CultureInfo.InvariantCulture)
+                                : value;
 
                     return mappedParam;
                 });
@@ -251,13 +283,30 @@ public static class AvatarTablesMapper
                 output[key] = value == on;
         }
 
-        static void Prevents(JsonObject output, XElement element)
+        void Prevents(JsonObject output, XElement element)
         {
             if (Attr(element, "prevents") is { Length: > 0 } prevents)
                 output["prevents"] = new JsonArray([
-                    .. prevents.Split(',').Select(x => (JsonNode)x),
+                    .. prevents
+                        .Split(',')
+                        .Select(x =>
+                            (JsonNode)(
+                                x.StartsWith(EFFECT_PREVENTED, StringComparison.Ordinal)
+                                && Moved(effects, x[EFFECT_PREVENTED.Length..]) is { } ours
+                                    ? EFFECT_PREVENTED + ours.ToString(CultureInfo.InvariantCulture)
+                                    : x
+                            )
+                        ),
                 ]);
         }
+
+        // The hotel's number for one of Habbo's that has another; null for any other.
+        static int? Moved(IReadOnlyDictionary<int, int>? moved, string number) =>
+            moved is { Count: > 0 }
+            && int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out var habbo)
+            && moved.TryGetValue(habbo, out var ours)
+                ? ours
+                : null;
     }
 
     private static JsonObject AvatarSet(XElement node)

@@ -7,7 +7,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Turbo.Database.Context;
 using Turbo.Database.Extensions;
+using Turbo.Database.Furniture;
 using Turbo.Gamedata.Configuration;
+using Turbo.Gamedata.Effects;
 using Turbo.Gamedata.Furniture;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
@@ -17,9 +19,10 @@ namespace Turbo.Gamedata.Habbo;
 /// <summary>
 /// The furniture of Habbo's newest release found, by kind and classname: Habbo's values as it
 /// serves them now, whether or not the release was taken in, with the pieces a clothing furni
-/// gives named by the hotel's numbers (<see cref="HabboClothingFurni"/>), as an import takes
+/// gives and the effects an effect furni puts on named by the hotel's numbers
+/// (<see cref="HabboClothingFurni"/>, <see cref="HabboEffectNumbers"/>), as an import takes
 /// them. Its file is large, so it is read once per release and held, until one of Habbo's pieces
-/// is given a number of its own (<see cref="Forget"/>).
+/// or effects is given a number of its own (<see cref="Forget"/>).
 /// </summary>
 internal sealed class HabboReleaseItems(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
@@ -37,8 +40,8 @@ internal sealed class HabboReleaseItems(
     private int _numbers;
 
     /// <summary>
-    /// The items are read again when next asked for: the hotel now knows one of Habbo's pieces by
-    /// another number than those they were read in.
+    /// The items are read again when next asked for: the hotel now knows one of Habbo's pieces or
+    /// effects by another number than those they were read in.
     /// </summary>
     public void Forget() => Interlocked.Increment(ref _numbers);
 
@@ -82,6 +85,8 @@ internal sealed class HabboReleaseItems(
             foreach (var item in items.Values)
                 HabboClothingFurni.InHotelNumbers(item, movedSets);
 
+            await EffectsInHotelNumbersAsync(dbCtx, items, ct).ConfigureAwait(false);
+
             _loaded = new Loaded(release.ToSnapshot(), items, numbers);
 
             return _loaded;
@@ -90,6 +95,30 @@ internal sealed class HabboReleaseItems(
         {
             _loading.Release();
         }
+    }
+
+    /// <summary>
+    /// The effects Habbo's effect furni put on, by the hotel's numbers: each item's params read by
+    /// the logic the server knows its classname by, as an import reads them.
+    /// </summary>
+    private static async Task EffectsInHotelNumbersAsync(
+        TurboDbContext dbCtx,
+        Dictionary<(ProductType Type, string ClassName), JsonObject> items,
+        CancellationToken ct
+    )
+    {
+        var moved = await HabboEffectNumbers.MovedAsync(dbCtx, ct).ConfigureAwait(false);
+
+        // The usual hotel: every effect of Habbo's has Habbo's number.
+        if (moved.Count == 0)
+            return;
+
+        foreach (var (key, item) in items)
+            HabboEffectNumbers.InHotelNumbers(
+                item,
+                StockFurnitureLogics.LogicOf(key.ClassName),
+                moved
+            );
     }
 
     /// <summary>A release's furniture data (gzipped, as kept) by kind and classname.</summary>

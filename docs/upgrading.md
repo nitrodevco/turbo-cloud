@@ -1,6 +1,7 @@
 # Upgrading a Plugin
 
 - [Introduction](#introduction)
+- [Effects and pet types are rows (2026-12-20)](#effects-and-pet-types-are-rows-2026-12-20)
 - [Figure data is rows (2026-12-20)](#figure-data-is-rows-2026-12-20)
 - [A furni's number is its definition's id (2026-12-20)](#a-furnis-number-is-its-definitions-id-2026-12-20)
 - [Plugin files served from src (2026-11-29)](#plugin-files-served-from-src-2026-11-29)
@@ -28,6 +29,45 @@ What a plugin author does when Turbo changes what plugins are. Each change, with
 whether it breaks a plugin, is in `docs/plugin-changelog.md` (one file per change in
 `docs/changelog/`); this page is the work, in order. A pull request with a breaking change adds its
 changelog entry and its steps here together.
+
+## Effects and pet types are rows (2026-12-20)
+
+An avatar effect and a pet type are rows (`avatar_effects`, `pet_types`), each named for the
+library that draws it, and `asset_bundles.ids` is gone. Every effect and every pet type kept its
+number (`docs/gamedata.md`, *Effect and pet numbers*).
+
+**A plugin's code:**
+
+1. `AssetBundleIds` is gone. A bundle's numbers are still on its snapshot
+   (`AssetBundleSnapshot.Ids`), now read from the rows.
+2. Whether an effect may be used is no longer a range. Ask `IAvatarEffectProvider.Has` for an
+   effect the hotel has, or `IGivableEffects.CanGive` for one a player may own. A wired box that
+   takes an effect checks it with `WiredEffectParamRule`.
+3. `EffectConfig.MaxEffectId`, `EffectConfig.DurationOverrides` and `WiredConfig.MaxEffectId` are
+   gone. An effect's own length is `IAvatarEffectProvider.DurationSecondsOf`.
+
+**A plugin's data, and anything that held a number:**
+
+4. One of Habbo's effects or pet types that arrives after the hotel took its number has another
+   number here. Read an effect's number from the hotel (its bundle's `Ids`), not from Habbo's
+   effect map.
+5. An effect can be given, sold or saved in a wired box only once the hotel has its library. A
+   plugin that gives an effect of its own ships the library, uploaded under **Assets**.
+
+**The hotel:**
+
+6. The migration (`MoveEffectAndPetNumbersToRows`) drops a column, so the server stops and asks
+   before it runs: back the database up, then `Turbo.Main migrate --allow-destructive`
+   (`docs/database.md`). It is in the same release as `MoveFigureDataToRows` and
+   `DropFurnitureSpriteId`, so one backup and one run cover all three.
+7. An effect's own length moved from `Turbo:Effects:DurationOverrides` to its row. Lengths saved
+   on the panel's Settings page are moved by the migration; lengths written in an `appsettings`
+   file are not, so enter those on the effect's bundle page under **Assets** and remove the key.
+   `Turbo:Effects:MaxEffectId` and `Turbo:Wired:MaxEffectId` are read by nothing: remove them.
+8. A hotel that sold an effect it has no library of syncs it from Habbo or uploads it: until
+   then the catalogue editor and a purchase refuse it. Effects players already own stay theirs.
+9. An effect library uploaded before this release is given its row as the server first starts.
+   One drawn under a number another effect has gets the next free number, and is stored renamed.
 
 ## Figure data is rows (2026-12-20)
 

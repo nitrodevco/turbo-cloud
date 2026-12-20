@@ -43,6 +43,18 @@ public interface IAssetBundleService
     /// </summary>
     Task<ImmutableDictionary<int, byte[]>> GetEffectIconsAsync(CancellationToken ct);
 
+    /// <summary>
+    /// Sets how long one use of an effect lasts: <paramref name="seconds"/>, or - null - the
+    /// hotel's usual length. False when the hotel has no effect of that number. Throws
+    /// <see cref="System.ArgumentException"/>, with why, for a length under a second.
+    /// </summary>
+    Task<bool> SetEffectDurationAsync(
+        int effectId,
+        int? seconds,
+        PlayerId player,
+        CancellationToken ct
+    );
+
     /// <summary>Deletes a bundle's row and file; false when there was none.</summary>
     Task<bool> DeleteAsync(
         AssetBundleKind kind,

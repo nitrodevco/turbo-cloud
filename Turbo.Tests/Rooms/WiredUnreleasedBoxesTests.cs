@@ -90,10 +90,14 @@ public sealed class WiredUnreleasedBoxesTests
 
     [Theory]
     [InlineData(new[] { 13, 2, 0 }, true)]
-    [InlineData(new[] { 10000, 0, 1 }, true)]
+    [InlineData(new[] { HotelEffects.LAST, 0, 1 }, true)]
     [InlineData(new[] { 13, 3, 0 }, false)]
-    [InlineData(new[] { 10001, 2, 0 }, false)]
-    public async Task Give_effect_saves_within_its_editors_ranges(int[] intParams, bool saved)
+    // Within the editor's 0 to 10000, and no effect the hotel has.
+    [InlineData(new[] { HotelEffects.LAST + 1, 2, 0 }, false)]
+    public async Task Give_effect_saves_an_effect_the_hotel_has_within_its_editors_ranges(
+        int[] intParams,
+        bool saved
+    )
     {
         _room.AddBox<WiredActionGiveEffect>(2, 0, 0, "wf_act_give_effect");
 

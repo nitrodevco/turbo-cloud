@@ -2,9 +2,12 @@ using System.Collections.Immutable;
 using System.Reflection;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Turbo.Database.Entities.Players;
+using Turbo.Inventory;
 using Turbo.Inventory.Configuration;
 using Turbo.Inventory.Grains.Effects;
+using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Inventory;
 using Turbo.Primitives.Inventory.Grains;
 using Turbo.Primitives.Inventory.Snapshots;
@@ -62,16 +65,22 @@ public sealed class PlayerEffectGrainTests : IDisposable
         GC.SuppressFinalize(this);
     }
 
+    /// <param name="hotel">The effects the hotel has; every one up to <see cref="HotelEffects.LAST"/> unless given.</param>
     private async Task<(object Grain, IPlayerEffectGrain Effects)> NewGrainAsync(
-        EffectConfig? config = null
+        EffectConfig? config = null,
+        HotelEffects? hotel = null
     )
     {
         var grain = GrainHarness.Create<PlayerEffectGrain>(_fakes, _db, PLAYER_ID);
+        var settings = config ?? new EffectConfig { DefaultDurationSeconds = DURATION };
+        var effects = hotel ?? new HotelEffects();
 
         GrainHarness.Replace<TimeProvider>(grain, _clock);
-        GrainHarness.Replace<EffectConfig>(
+        GrainHarness.Replace(grain, settings);
+        GrainHarness.Replace<IAvatarEffectProvider>(grain, effects);
+        GrainHarness.Replace<IGivableEffects>(
             grain,
-            config ?? new EffectConfig { DefaultDurationSeconds = DURATION }
+            new GivableEffects(Options.Create(settings), effects)
         );
 
         await ((Orleans.Grain)grain).OnActivateAsync(Ct);
@@ -157,13 +166,13 @@ public sealed class PlayerEffectGrainTests : IDisposable
     }
 
     [Fact]
-    public async Task AnEffectOutsideTheHotelsRangeOrWithNoCopiesIsInvalid()
+    public async Task AnEffectTheHotelHasNotOrWithNoCopiesIsInvalid()
     {
         var (_, effects) = await NewGrainAsync();
 
         (await effects.GiveEffectAsync(0, 0, 1, false, Ct)).Should().Be(EffectGrantResult.Invalid);
         (await effects.GiveEffectAsync(-4, 0, 1, false, Ct)).Should().Be(EffectGrantResult.Invalid);
-        (await effects.GiveEffectAsync(new EffectConfig().MaxEffectId + 1, 0, 1, false, Ct))
+        (await effects.GiveEffectAsync(HotelEffects.LAST + 1, 0, 1, false, Ct))
             .Should()
             .Be(EffectGrantResult.Invalid);
         (await effects.GiveEffectAsync(EFFECT, 0, 0, false, Ct))
@@ -493,13 +502,8 @@ public sealed class PlayerEffectGrainTests : IDisposable
     [Fact]
     public async Task TheListUsesTheValuesTheClientReads()
     {
-        var (_, effects) = await NewGrainAsync(
-            new EffectConfig
-            {
-                DefaultDurationSeconds = DURATION,
-                DurationOverrides = { [OTHER_EFFECT] = 90 },
-            }
-        );
+        // One effect has a length of its own; the rest last the hotel's usual one.
+        var (_, effects) = await NewGrainAsync(hotel: new HotelEffects().Lasting(OTHER_EFFECT, 90));
 
         await effects.GiveEffectAsync(EFFECT, 0, 2, false, Ct);
         await effects.GiveEffectAsync(OTHER_EFFECT, 1, 1, false, Ct);

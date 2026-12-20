@@ -777,11 +777,6 @@ namespace Turbo.Database.Migrations
                         .HasColumnType("varchar(40)")
                         .HasColumnName("hash");
 
-                    b.Property<string>("Ids")
-                        .HasMaxLength(1024)
-                        .HasColumnType("varchar(1024)")
-                        .HasColumnName("ids");
-
                     b.Property<int>("Kind")
                         .HasColumnType("int")
                         .HasColumnName("kind");
@@ -2618,6 +2613,44 @@ namespace Turbo.Database.Migrations
                     b.HasIndex("InitiatorReconciled", "PartnerReconciled", "ReconcileAttemptedAt");
 
                     b.ToTable("furniture_trade_receipts");
+                });
+
+            modelBuilder.Entity("Turbo.Database.Entities.Gamedata.AvatarEffectEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    var createdAt = b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(createdAt);
+
+                    b.Property<int?>("DurationSeconds")
+                        .HasColumnType("int")
+                        .HasColumnName("duration_seconds");
+
+                    b.Property<int?>("HabboId")
+                        .HasColumnType("int")
+                        .HasColumnName("habbo_id");
+
+                    b.Property<string>("Library")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasColumnName("library");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HabboId")
+                        .IsUnique();
+
+                    b.HasIndex("Library")
+                        .IsUnique();
+
+                    b.ToTable("avatar_effects");
                 });
 
             modelBuilder.Entity("Turbo.Database.Entities.Gamedata.FigureColorEntity", b =>
@@ -6469,6 +6502,39 @@ namespace Turbo.Database.Migrations
                     b.HasIndex("TypeId");
 
                     b.ToTable("pet_speech");
+                });
+
+            modelBuilder.Entity("Turbo.Database.Entities.Pets.PetTypeEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    var createdAt = b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(createdAt);
+
+                    b.Property<int?>("HabboId")
+                        .HasColumnType("int")
+                        .HasColumnName("habbo_id");
+
+                    b.Property<string>("Library")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasColumnName("library");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HabboId")
+                        .IsUnique();
+
+                    b.HasIndex("Library");
+
+                    b.ToTable("pet_types");
                 });
 
             modelBuilder.Entity("Turbo.Database.Entities.Players.ChatStyleLibraryBitmapEntity", b =>

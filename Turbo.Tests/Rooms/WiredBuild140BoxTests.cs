@@ -10,7 +10,6 @@ using Turbo.Primitives.Rooms.Events.Avatar;
 using Turbo.Primitives.Rooms.Events.Player;
 using Turbo.Rooms.Object.Logic.Furniture.Floor;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
-using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Conditions;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 using Turbo.Rooms.Wired;
 using Turbo.Tests.Support;
@@ -196,8 +195,10 @@ public sealed class WiredBuild140BoxTests
     [Theory]
     [InlineData(-1, true)]
     [InlineData(0, false)]
+    [InlineData(HotelEffects.LAST, false)]
+    [InlineData(HotelEffects.LAST + 1, true)]
     [InlineData(int.MaxValue, true)]
-    public async Task The_sandbox_box_takes_an_effect_that_exists(int effectId, bool refused)
+    public async Task The_sandbox_box_takes_an_effect_the_hotel_has(int effectId, bool refused)
     {
         Room.AddBox<WiredActionGiveUserEffectSandbox>(BOX, 0, 0, "wf_act_give_user_effect_sandbox");
 

@@ -151,8 +151,8 @@ at most 10 times a minute ("Maximum 10 group invitations per user per minute"), 
   on, so many tiles along, in one slide.
 - **User Walks to Furni** works only while wired has the user's camera.
 - **Give User Effect** writes `@wired_effect`. What it offers is `WiredConfig.UserEffectIds`, or the
-  hotel's effect boxes (`fxbox_*`) when that is empty. The sandbox box takes any effect up to
-  `MaxEffectId` that `BlockedSandboxEffectIds` does not list.
+  hotel's effect boxes (`fxbox_*`) when that is empty. The sandbox box takes any effect the hotel
+  has (`docs/gamedata.md`, *Effect and pet numbers*) that `BlockedSandboxEffectIds` does not list.
 - **Set Speech Visibility** is asked before the line goes out: the "User Says Keyword" stacks the
   line sets off are tried without running their effects, and only their audience and the speaker
   get the line. Bots' lines and whispers are left alone.

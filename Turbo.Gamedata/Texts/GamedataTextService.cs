@@ -12,6 +12,7 @@ using Turbo.Database.Context;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Database.Extensions;
 using Turbo.Gamedata.Configuration;
+using Turbo.Gamedata.Effects;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
@@ -542,8 +543,13 @@ internal sealed class GamedataTextService(
         var bases = await basesQuery
             .ToDictionaryAsync(x => x.Key, StringComparer.Ordinal, ct)
             .ConfigureAwait(false);
-        var habbo = ExternalTextsFile.Parse(
-            Encoding.UTF8.GetString(GamedataBytes.Decompress(version.Content))
+        // An effect's texts under the number the hotel knows the effect by.
+        var habbo = HabboEffectNumbers.InHotelNumbers(
+            ExternalTextsFile.Parse(
+                Encoding.UTF8.GetString(GamedataBytes.Decompress(version.Content))
+            ),
+            await HabboEffectNumbers.MovedAsync(dbCtx, ct).ConfigureAwait(false),
+            HabboEffectNumbers.TextKey
         );
         var plan = new List<TextPlanItem>();
 

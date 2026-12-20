@@ -458,6 +458,8 @@ public sealed class AssetDiscoveryLifecycleTests : IAsyncDisposable
             ),
             _folder.Store,
             _folder.FigureLibraries,
+            _folder.EffectLibraries,
+            _folder.PetLibraries,
             _fakes.Create<IAssetJobs>(),
             TimeProvider.System,
             NullLogger<IAssetSyncService>.Instance

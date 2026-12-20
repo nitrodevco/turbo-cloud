@@ -467,6 +467,15 @@ finishing a change, check it against this list; each line is a mistake that was 
   rules are now `RoomObjectLogics` (which logic exists, which one a definition runs) and the
   import is handed them (`ImportStartup.Options`); a value the room compares is computed the way
   the room computes it.
+- **What an import makes of Habbo's file depends on Habbo's file alone, not on the hotel's row
+  for it.** An effect furni's `customparams` name Habbo's effect numbers, and an import writes
+  them in the hotel's. It first chose which fields are effects by the definition's logic, or the
+  stock logic of the classname when the definition was still to be made. The two differed for a
+  definition that got another logic, so the first import translated the params and the next did
+  not, and the review showed a change nobody had made. It also made a cached copy of Habbo's
+  items stale whenever staff changed a logic. The fields are chosen by the classname's stock
+  logic now (`StockFurnitureLogics.LogicOf`), at every import. A value read from Habbo's file
+  is compared with the last one read from it, so both must be read by the same rule.
 - **A count the client sends is read with `PopList` / `PopCount`, never `PopInt`.**
   `PopList(bytesPerItem, read)` bounds the count by what the packet can hold and reads the
   entries; twelve parsers had the loop by hand, and two used a raw `PopInt` — one of them sized a

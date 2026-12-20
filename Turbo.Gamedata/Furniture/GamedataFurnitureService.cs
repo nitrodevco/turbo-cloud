@@ -20,6 +20,7 @@ using Turbo.Database.Entities.Gamedata;
 using Turbo.Database.Extensions;
 using Turbo.Database.Furniture;
 using Turbo.Gamedata.Configuration;
+using Turbo.Gamedata.Effects;
 using Turbo.Gamedata.Habbo;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
@@ -1252,6 +1253,7 @@ internal sealed class GamedataFurnitureService(
         var hasHabboRecords = bases.Count > 0;
         var data = JsonNode.Parse(GamedataBytes.Decompress(release.FurnitureData));
         var movedSets = await HabboClothingFurni.MovedSetsAsync(dbCtx, ct).ConfigureAwait(false);
+        var movedEffects = await HabboEffectNumbers.MovedAsync(dbCtx, ct).ConfigureAwait(false);
 
         foreach (var (list, type) in ImportPlan.LISTS)
         {
@@ -1278,6 +1280,14 @@ internal sealed class GamedataFurnitureService(
 
                 byName.TryGetValue((type, className), out var definition);
                 bases.TryGetValue((type, className), out var known);
+
+                // An effect furni's params too: one the server knows as such by its classname,
+                // whatever logic the definition has, so every import reads it the same way.
+                HabboEffectNumbers.InHotelNumbers(
+                    habbo,
+                    StockFurnitureLogics.LogicOf(className),
+                    movedEffects
+                );
 
                 // Habbo's last version is read only for an item whose fields differ.
                 var fields = definition is null

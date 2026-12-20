@@ -12,9 +12,9 @@ namespace Turbo.Gamedata.Assets;
 /// The client's figure and effect maps (FigureMap.json, EffectMap.json), built from the hotel's
 /// clothing and effect bundles. A clothing bundle is listed with the parts it draws
 /// (<c>figure_parts</c>), which Habbo's <c>figuremap.xml</c> and the libraries' own files give
-/// rows. An effect bundle has its entries (<c>asset_bundles.map_entries</c>) as Habbo's
-/// <c>effectmap.xml</c> lists them, or - for one of the hotel's own, which no map lists - one for
-/// each id that loads it.
+/// rows. An effect bundle is listed as the effect it is (<c>avatar_effects</c>), under that
+/// effect's number, and - a dance library, which is no numbered effect - with its entries as
+/// Habbo's <c>effectmap.xml</c> lists them (<c>asset_bundles.map_entries</c>).
 /// </summary>
 internal static class ClientMaps
 {
@@ -48,9 +48,14 @@ internal static class ClientMaps
                 .Distinct(),
         ];
 
-    /// <summary>An effect library's effects as <c>effectmap.xml</c> lists them, each once, in its order.</summary>
-    public static string EffectEntries(IEnumerable<XElement> effects) =>
-        Write([
+    /// <summary>
+    /// An effect library's entries as <c>effectmap.xml</c> lists them, each once, in its order;
+    /// null when there are none.
+    /// </summary>
+    public static string? EffectEntries(IEnumerable<XElement> effects)
+    {
+        List<JsonNode> entries =
+        [
             .. effects
                 .Select(x =>
                     (
@@ -61,14 +66,10 @@ internal static class ClientMaps
                 .Where(x => x.Id.Length > 0)
                 .DistinctBy(x => x.Id)
                 .Select(x => Effect(x.Id, x.Type.Length > 0 ? x.Type : EFFECT_TYPE)),
-        ]);
+        ];
 
-    /// <summary>An effect bundle's effects from the ids that load it, each a worn effect.</summary>
-    public static string EffectEntriesOf(IEnumerable<int> ids) =>
-        Write([
-            .. ids.Distinct()
-                .Select(x => Effect(x.ToString(CultureInfo.InvariantCulture), EFFECT_TYPE)),
-        ]);
+        return entries.Count == 0 ? null : Write(entries);
+    }
 
     /// <summary>FigureMap.json: <c>libraries</c>, each with its revision and the parts it is loaded for.</summary>
     public static byte[] WriteFigureMap(
@@ -99,14 +100,34 @@ internal static class ClientMaps
         return JsonSerializer.SerializeToUtf8Bytes(new JsonObject { ["libraries"] = list }, JSON);
     }
 
-    /// <summary>EffectMap.json: <c>effects</c>, each with the library it is drawn from, its type and revision.</summary>
+    /// <summary>
+    /// EffectMap.json: <c>effects</c>, each with the library it is drawn from, its type and
+    /// revision. The numbered effects first, each under its number, then what the other
+    /// libraries are listed with.
+    /// </summary>
     public static byte[] WriteEffectMap(
-        IEnumerable<(string Name, string? Revision, string Entries)> libraries
+        IEnumerable<(int Number, string Library, string? Revision)> effects,
+        IEnumerable<(string Name, string? Revision, string Entries)> others
     )
     {
         var list = new JsonArray();
 
-        foreach (var (name, revision, entries) in libraries)
+        foreach (var (number, library, revision) in effects)
+        {
+            var effect = new JsonObject
+            {
+                ["id"] = number.ToString(CultureInfo.InvariantCulture),
+                ["lib"] = library,
+                ["type"] = EFFECT_TYPE,
+            };
+
+            if (Revision(revision) is { } known)
+                effect["revision"] = known;
+
+            list.Add(effect);
+        }
+
+        foreach (var (name, revision, entries) in others)
         {
             foreach (var entry in Read(entries).OfType<JsonObject>())
             {

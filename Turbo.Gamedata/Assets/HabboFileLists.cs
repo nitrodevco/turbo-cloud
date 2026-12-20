@@ -44,7 +44,7 @@ internal static partial class HabboFileLists
     ];
 
     public static List<HabboLibrary> Room(string revision) =>
-        [.. ROOM_LIBRARIES.Select(x => new HabboLibrary(AssetBundleKind.Room, x, revision, null))];
+        [.. ROOM_LIBRARIES.Select(x => new HabboLibrary(AssetBundleKind.Room, x, revision))];
 
     /// <summary>
     /// The badge codes Habbo's texts name (<c>badge_name_&lt;code&gt;</c>, or <c>&lt;code&gt;_badge_name</c>),
@@ -107,7 +107,7 @@ internal static partial class HabboFileLists
                 )
                 .Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal)
-                .Select(x => new HabboLibrary(AssetBundleKind.CatalogImage, x, STABLE, null)),
+                .Select(x => new HabboLibrary(AssetBundleKind.CatalogImage, x, STABLE)),
         ];
 
     /// <summary>Pictures of the client's image library, by their paths under it.</summary>
@@ -118,7 +118,7 @@ internal static partial class HabboFileLists
                 .Where(x => x.Length > 0)
                 .Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal)
-                .Select(x => new HabboLibrary(AssetBundleKind.LibraryImage, x, STABLE, null)),
+                .Select(x => new HabboLibrary(AssetBundleKind.LibraryImage, x, STABLE)),
         ];
 
     /// <summary>A numbered set: its kind, its file name with <c>{0}</c> for the number, and the first number.</summary>

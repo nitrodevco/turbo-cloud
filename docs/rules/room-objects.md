@@ -516,6 +516,18 @@ plugin authors.
 - A catalog effect product keeps its effect id in the product's extra parameter
   (`EffectProducts`); the snapshot puts it where the client reads a furni's type id (`ClassId`). A purchase is
   validated before the buyer is charged.
+- An effect's number is its row's (`avatar_effects`), and "an effect the hotel has" is a row whose
+  library has a file. Ask `IAvatarEffectProvider.Has` (in a room, `RoomGrain.AvatarEffects`), or
+  `IGivableEffects.CanGive` for one a player may own; never compare an id with a highest number.
+  A wired box that takes an effect checks it with `WiredEffectParamRule`.
+- **A logic that reads an effect from its definition's `customparams` is listed in
+  `EffectCustomParams`** (`Turbo.Primitives/Furniture`), with where in the params the number is.
+  Habbo's furni data names Habbo's number, and an import writes the hotel's there for each of
+  Habbo's effects that has another number here (`docs/gamedata.md`, *Effect and pet numbers*).
+  The effect tile and the totem planet were missed at first, because the list was made from the
+  logics someone remembered: grep `CustomParams` under `Turbo.Rooms/Object/Logic` for readers
+  when you add or change one. The classname also needs its line in `StockFurnitureLogics`, which
+  is what the import goes by.
 
 ## Pets and bots
 - A pet or bot is a row (`pets`, `bots`) that is either in its owner's inventory

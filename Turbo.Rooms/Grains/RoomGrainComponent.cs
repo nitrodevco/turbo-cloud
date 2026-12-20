@@ -2,6 +2,7 @@ using System;
 using Microsoft.Extensions.Logging;
 using Orleans;
 using Turbo.Primitives.Furniture.Providers;
+using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Moderation;
 using Turbo.Primitives.Rooms.Grains;
 using Turbo.Rooms.Configuration;
@@ -40,6 +41,7 @@ public abstract class RoomGrainComponent(RoomGrain roomGrain)
     private protected IWordFilter WordFilter => _roomGrain._wordFilter;
     private protected IFurnitureDefinitionProvider DefinitionProvider =>
         _roomGrain._definitionProvider;
+    private protected IAvatarEffectProvider AvatarEffects => _roomGrain._avatarEffects;
 
     /// <summary>The room's monotonic clock in milliseconds (<see cref="RoomGrain.NowMs"/>).</summary>
     protected long NowMs() => _roomGrain.NowMs();

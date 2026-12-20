@@ -138,8 +138,7 @@ internal sealed class GamedataFileService(
                 settings.Version
             ),
             GamedataFiles.FIGURE_MAP => await FigureMapStampAsync(ct).ConfigureAwait(false),
-            GamedataFiles.EFFECT_MAP => await BundlesStampAsync(AssetBundleKind.Effect, ct)
-                .ConfigureAwait(false),
+            GamedataFiles.EFFECT_MAP => await EffectMapStampAsync(ct).ConfigureAwait(false),
             _ => null,
         };
 
@@ -186,6 +185,28 @@ internal sealed class GamedataFileService(
     }
 
     private sealed record FigureMapStamp(BundlesStamp Bundles, int Parts, int Drawn, int Listed);
+
+    /// <summary>
+    /// What the effect map is built from, cheaply: its bundles (<see cref="BundlesStampAsync"/>),
+    /// and how many effects there are and when one was last made. A library that becomes an
+    /// effect changes it without a bundle changing.
+    /// </summary>
+    private async Task<EffectMapStamp> EffectMapStampAsync(CancellationToken ct)
+    {
+        var bundles = await BundlesStampAsync(AssetBundleKind.Effect, ct).ConfigureAwait(false);
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        var effects = dbCtx.AvatarEffects.AsNoTracking();
+
+        return new EffectMapStamp(
+            bundles,
+            await effects.CountAsync(ct).ConfigureAwait(false),
+            await effects.MaxAsync(x => (DateTime?)x.CreatedAt, ct).ConfigureAwait(false)
+        );
+    }
+
+    private sealed record EffectMapStamp(BundlesStamp Bundles, int Effects, DateTime? Latest);
 
     /// <summary>
     /// What the file's rows are, as the database says it (<see cref="ReadStampAsync"/>), kept for
@@ -507,8 +528,9 @@ internal sealed class GamedataFileService(
     }
 
     /// <summary>
-    /// EffectMap.json from every effect bundle with a file: its effects as Habbo's effect map lists
-    /// them, or - for one no map has listed - each id that loads it, worn as an effect.
+    /// EffectMap.json from every effect bundle with a file: the effect it is
+    /// (<c>avatar_effects</c>), under that effect's number, and what Habbo's effect map lists a
+    /// library with that is no numbered effect (a dance).
     /// </summary>
     private static async Task<(byte[] Content, int Count)> EffectMapAsync(
         TurboDbContext dbCtx,
@@ -516,18 +538,24 @@ internal sealed class GamedataFileService(
     )
     {
         var rows = await BundleRowsAsync(dbCtx, AssetBundleKind.Effect, ct).ConfigureAwait(false);
-        var libraries = rows.Select(x =>
-                (
-                    x.Name,
-                    x.Revision,
-                    x.MapEntries ?? ClientMaps.EffectEntriesOf(AssetBundleIds.Parse(x.Ids))
-                )
-            )
+        var byName = rows.ToLookup(x => x.Name, AssetBundleNumbers.NAMES);
+        var effects = (
+            await dbCtx
+                .AvatarEffects.AsNoTracking()
+                .OrderBy(x => x.Id)
+                .Select(x => new { x.Id, x.Library })
+                .ToListAsync(ct)
+                .ConfigureAwait(false)
+        )
+            .SelectMany(x => byName[x.Library].Select(row => (x.Id, row.Name, row.Revision)))
+            .ToList();
+        var others = rows.Where(x => x.MapEntries is not null)
+            .Select(x => (x.Name, x.Revision, x.MapEntries!))
             .ToList();
 
         return (
-            ClientMaps.WriteEffectMap(libraries),
-            libraries.Sum(x => ClientMaps.Count(x.Item3))
+            ClientMaps.WriteEffectMap(effects, others),
+            effects.Count + others.Sum(x => ClientMaps.Count(x.Item3))
         );
     }
 
@@ -540,14 +568,13 @@ internal sealed class GamedataFileService(
             .AssetBundles.AsNoTracking()
             .Where(x => x.Kind == kind && x.Hash != null)
             .OrderBy(x => x.Name)
-            .Select(x => new BundleRow(x.Name, x.Revision, x.Hash, x.Ids, x.MapEntries))
+            .Select(x => new BundleRow(x.Name, x.Revision, x.Hash, x.MapEntries))
             .ToListAsync(ct);
 
     private sealed record BundleRow(
         string Name,
         string? Revision,
         string? Hash,
-        string? Ids,
         string? MapEntries
     );
 

@@ -15,8 +15,9 @@ using Turbo.Rooms.Wired.Rules;
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 
 /// <summary>
-/// "Give User Effect (sandbox)": the wired effect of the users by its number, any the hotel does
-/// not block (<see cref="Configuration.WiredConfig.BlockedSandboxEffectIds"/>); 0 takes it off.
+/// "Give User Effect (sandbox)": the wired effect of the users by its number, any the hotel has
+/// and does not block (<see cref="Configuration.WiredConfig.BlockedSandboxEffectIds"/>); 0 takes
+/// it off.
 /// </summary>
 [RoomObjectLogic("wf_act_give_user_effect_sandbox")]
 public class WiredActionGiveUserEffectSandbox(
@@ -27,7 +28,7 @@ public class WiredActionGiveUserEffectSandbox(
     public override int WiredCode => (int)WiredActionType.GIVE_USER_EFFECT_SANDBOX;
 
     public override List<IWiredParamRule> GetIntParamRules() =>
-        [new WiredRangeParamRule(0, WiredConfig.MaxEffectId, 0)];
+        [new WiredEffectParamRule(AvatarEffects, WiredEffectParamRule.NONE)];
 
     public override List<WiredPlayerSourceType[]> GetAllowedPlayerSources() => [WiredSources.Users];
 
@@ -45,9 +46,9 @@ public class WiredActionGiveUserEffectSandbox(
 
     public override async Task<bool> ExecuteAsync(IWiredExecutionContext ctx, CancellationToken ct)
     {
-        var effectId = GetIntParamOrDefault(0, 0);
+        var effectId = GetIntParamOrDefault(0, WiredEffectParamRule.NONE);
 
-        // The hotel may have blocked it since the box was saved.
+        // The hotel may have blocked it, or lost it, since the box was saved.
         if (!IsAllowed(effectId))
             return false;
 
@@ -60,7 +61,6 @@ public class WiredActionGiveUserEffectSandbox(
     }
 
     private bool IsAllowed(int effectId) =>
-        effectId >= 0
-        && effectId <= WiredConfig.MaxEffectId
+        (effectId == WiredEffectParamRule.NONE || AvatarEffects.Has(effectId))
         && !WiredConfig.BlockedSandboxEffectIds.Contains(effectId);
 }

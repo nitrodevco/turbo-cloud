@@ -58,7 +58,6 @@ MaxIntParams = limit
 MaxCoordinate = limit
 StringParamMaxLength = limit
 MaxHandItemId = limit
-MaxEffectId = limit
 ShowMessageMaxLength = client
 FurnitureLabelMaxLength = client
 ActionDelayMaxPulses = client

@@ -15,8 +15,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// Puts an avatar effect on the selected users (Flash <c>ActionTypeCodes.GIVE_EFFECT</c> 52).
 /// <para>
 /// Int params, as the editor writes them (<c>actiontypes._-Xm.readIntParamsFromForm</c>): the
-/// effect id (0 to 10000, the editor starts at 13), the priority (0 to 2, starts at 1, build 140; 2 before) and the
-/// type radio (0 or 1). The box is not in Habbo's furnidata and its labels are not in the hotel
+/// effect id (the editor takes 0 to 10000 and starts at 13; a save names 0 or an effect the
+/// hotel has), the priority (0 to 2, starts at 1, build 140; 2 before) and the type radio (0 or 1). The box is not in Habbo's furnidata and its labels are not in the hotel
 /// texts, so what the priority and the type do is unknown: both are kept as saved and the effect
 /// is put on regardless (inferred from the box's name and its effect id field). Effect 0 takes
 /// the worn effect off, as the room's other effect setters treat 0.
@@ -39,7 +39,7 @@ public class WiredActionGiveEffect(IStuffDataFactory stuffDataFactory, IRoomFloo
 
     public override List<IWiredParamRule> GetIntParamRules() =>
         [
-            new WiredRangeParamRule(0, WiredConfig.MaxEffectId, DEFAULT_EFFECT),
+            new WiredEffectParamRule(AvatarEffects, DEFAULT_EFFECT),
             new WiredRangeParamRule(0, MAX_PRIORITY, DEFAULT_PRIORITY),
             new WiredBoolParamRule(false),
         ];

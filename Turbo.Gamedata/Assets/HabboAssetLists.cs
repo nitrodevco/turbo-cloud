@@ -8,7 +8,6 @@ using System.Text.Json;
 using System.Xml;
 using System.Xml.Linq;
 using Turbo.Gamedata.Habbo;
-using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 
 namespace Turbo.Gamedata.Assets;
@@ -107,7 +106,6 @@ internal static class HabboAssetLists
                         AssetBundleKind.Furniture,
                         bundle,
                         x.Value.ToString(CultureInfo.InvariantCulture),
-                        null,
                         bundle == x.Key ? null : x.Key
                     );
                 }),
@@ -116,7 +114,8 @@ internal static class HabboAssetLists
 
     /// <summary>
     /// Each library the effect map names (<c>&lt;effect id lib type revision&gt;</c>), with the
-    /// effects that use it and the highest revision among them. Throws
+    /// numbers of the effects that use it in the map's order, its entries that are no numbered
+    /// effect (a dance is <c>dance.1</c>), and the highest revision among them. Throws
     /// <see cref="HttpRequestException"/> for a file that is not an effect map, as Habbo's filter
     /// answers with a page of HTML.
     /// </summary>
@@ -139,8 +138,10 @@ internal static class HabboAssetLists
                     AssetBundleKind.Effect,
                     x.Key,
                     x.Max(y => y.Revision).ToString(CultureInfo.InvariantCulture),
-                    AssetBundleIds.Format(x.Select(y => y.Id).Where(y => y > 0)),
-                    MapEntries: ClientMaps.EffectEntries(x.Select(y => y.Element))
+                    Numbers: [.. x.Select(y => y.Id).Where(y => y > 0).Distinct()],
+                    MapEntries: ClientMaps.EffectEntries(
+                        x.Where(y => y.Id <= 0).Select(y => y.Element)
+                    )
                 )),
         ];
 
@@ -167,7 +168,6 @@ internal static class HabboAssetLists
                     AssetBundleKind.Figure,
                     x.Key,
                     x.Max(y => y.Revision).ToString(CultureInfo.InvariantCulture),
-                    null,
                     Parts: ClientMaps.FigureParts(x.Select(y => y.Element))
                 )),
         ];
@@ -237,7 +237,7 @@ internal static class HabboAssetLists
                 AssetBundleKind.Pet,
                 x.Key,
                 revision,
-                AssetBundleIds.Format(x.Value)
+                Numbers: x.Value
             )),
         ];
     }

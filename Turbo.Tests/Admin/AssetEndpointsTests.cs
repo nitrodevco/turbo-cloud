@@ -60,6 +60,8 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
             _folder.Store,
             new AssetBundleChecks(_db, Options.Create(_folder.Config), _folder.Store),
             _folder.FigureLibraries,
+            _folder.EffectLibraries,
+            _folder.PetLibraries,
             TimeProvider.System,
             NullLogger<IAssetBundleService>.Instance
         );
@@ -207,6 +209,63 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
         (await SendAsync(HttpMethod.Get, "/api/admin/assets/bundles?status=pretty"))
             .StatusCode.Should()
             .Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task An_uploaded_effect_is_listed_under_its_number_and_given_a_length_of_its_own()
+    {
+        await _server.StartAsync(Ct);
+
+        // Found to be an effect by what the file holds.
+        var uploaded = await SendAsync(
+            HttpMethod.Post,
+            "/api/admin/assets/upload",
+            Any("MyGlow.nitro", EffectBundles.Effect("MyGlow", 500))
+        );
+
+        uploaded
+            .StatusCode.Should()
+            .Be(HttpStatusCode.OK, await uploaded.Content.ReadAsStringAsync(Ct));
+        (await JsonAsync(uploaded))
+            .GetProperty("bundle")
+            .GetProperty("ids")
+            .EnumerateArray()
+            .Select(x => x.GetInt32())
+            .Should()
+            .Equal(500);
+
+        async Task<JsonElement> LengthAsync() =>
+            (
+                await JsonAsync(
+                    await SendAsync(HttpMethod.Get, "/api/admin/assets/bundles/effect/MyGlow")
+                )
+            ).GetProperty("effectDurationSeconds");
+
+        Task<HttpResponseMessage> SetAsync(int effect, string seconds) =>
+            SendAsync(
+                HttpMethod.Put,
+                $"/api/admin/assets/effects/{effect}/duration",
+                new StringContent(
+                    $$"""{"seconds":{{seconds}}}""",
+                    Encoding.UTF8,
+                    "application/json"
+                )
+            );
+
+        (await LengthAsync()).ValueKind.Should().Be(JsonValueKind.Null);
+        (await SetAsync(500, "90")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await LengthAsync()).GetInt32().Should().Be(90);
+
+        // The hotel's usual length again; an effect it has not; a length under a second.
+        (await SetAsync(500, "null")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await LengthAsync()).ValueKind.Should().Be(JsonValueKind.Null);
+        (await SetAsync(501, "90")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await SetAsync(500, "0")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // Changing it is for staff who may change the gamedata.
+        _holds = node => node != PermissionNodes.Gamedata.MANAGE;
+        (await SetAsync(500, "90")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await LengthAsync()).ValueKind.Should().Be(JsonValueKind.Null);
     }
 
     [Fact]

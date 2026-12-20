@@ -7,6 +7,7 @@ using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Catalog.Providers;
 using Turbo.Primitives.Catalog.Tags;
 using Turbo.Primitives.Furniture.Providers;
+using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Moderation;
 using Turbo.Primitives.Navigator;
 using Turbo.Primitives.Networking;
@@ -31,6 +32,7 @@ public class TurboEmulator(
     IRoomModelProvider roomModelProvider,
     IPetBreedProvider petBreedProvider,
     IPetSpeechProvider petSpeechProvider,
+    IAvatarEffectProvider avatarEffects,
     IWordFilter wordFilter,
     INetworkManager networkManager,
     IPacketProtocol protocol
@@ -63,6 +65,7 @@ public class TurboEmulator(
             await _roomModelProvider.ReloadAsync(ct).ConfigureAwait(false);
             await _petBreedProvider.ReloadAsync(ct).ConfigureAwait(false);
             await _petSpeechProvider.ReloadAsync(ct).ConfigureAwait(false);
+            await avatarEffects.ReloadAsync(ct).ConfigureAwait(false);
             await _wordFilter.ReloadAsync(ct).ConfigureAwait(false);
             // After the currencies: installing a pack checks every enabled achievement's reward
             // currency against them.

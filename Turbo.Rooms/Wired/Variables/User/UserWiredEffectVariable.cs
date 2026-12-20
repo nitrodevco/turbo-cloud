@@ -5,13 +5,14 @@ using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Wired;
 using Turbo.Primitives.Rooms.Wired.Variable;
 using Turbo.Rooms.Grains;
+using Turbo.Rooms.Wired.Rules;
 
 namespace Turbo.Rooms.Wired.Variables.User;
 
 /// <summary>
 /// <c>@wired_effect</c>: the effect wired put over the avatar, by id. Every avatar holds it, at
-/// 0 until something writes it. Writing it shows that effect over whatever the avatar wears and
-/// 0 takes it off again; it is kept on the avatar only (<see cref="IRoomAvatar.WiredEffectId"/>),
+/// 0 until something writes it. Writing an effect the hotel has shows it over whatever the
+/// avatar wears and 0 takes it off again; it is kept on the avatar only (<see cref="IRoomAvatar.WiredEffectId"/>),
 /// so it is saved nowhere and gone when the avatar leaves.
 /// </summary>
 public sealed class UserWiredEffectVariable(RoomGrain roomGrain) : UserEffectIdVariable(roomGrain)
@@ -37,8 +38,7 @@ public sealed class UserWiredEffectVariable(RoomGrain roomGrain) : UserEffectIdV
     ) =>
         CanBind(key)
         && TryGetAvatarForKey(key, out var avatar)
-        && value.Value >= 0
-        && value.Value <= WiredConfig.MaxEffectId
+        && (value.Value == WiredEffectParamRule.NONE || AvatarEffects.Has(value.ClampToInt()))
             ? AvatarModule.SetAvatarWiredEffectAsync(
                 avatar.ObjectId,
                 value.ClampToInt(),

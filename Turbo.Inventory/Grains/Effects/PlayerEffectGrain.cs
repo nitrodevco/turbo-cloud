@@ -12,6 +12,7 @@ using Orleans.Runtime;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Players;
 using Turbo.Inventory.Configuration;
+using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Inventory;
 using Turbo.Primitives.Inventory.Grains;
 using Turbo.Primitives.Inventory.Snapshots;
@@ -51,6 +52,8 @@ internal sealed class PlayerEffectGrain : Grain, IPlayerEffectGrain
 
     private readonly IDbContextFactory<TurboDbContext> _dbCtxFactory;
     private readonly EffectConfig _config;
+    private readonly IAvatarEffectProvider _effects;
+    private readonly IGivableEffects _givable;
     private readonly IGrainFactory _grainFactory;
     private readonly TimeProvider _time;
     private readonly ILogger<IPlayerEffectGrain> _logger;
@@ -66,6 +69,8 @@ internal sealed class PlayerEffectGrain : Grain, IPlayerEffectGrain
     public PlayerEffectGrain(
         IDbContextFactory<TurboDbContext> dbCtxFactory,
         IOptions<EffectConfig> config,
+        IAvatarEffectProvider effects,
+        IGivableEffects givable,
         IGrainFactory grainFactory,
         TimeProvider time,
         ILogger<IPlayerEffectGrain> logger
@@ -73,6 +78,8 @@ internal sealed class PlayerEffectGrain : Grain, IPlayerEffectGrain
     {
         _dbCtxFactory = dbCtxFactory;
         _config = config.Value;
+        _effects = effects;
+        _givable = givable;
         _grainFactory = grainFactory;
         _time = time;
         _logger = logger;
@@ -200,7 +207,7 @@ internal sealed class PlayerEffectGrain : Grain, IPlayerEffectGrain
             if (effect.InactiveCount < 1)
                 return false;
 
-            var duration = _config.GetDurationSeconds(effectId);
+            var duration = DurationSecondsOf(effectId);
 
             await UpdateAsync(
                 effect,
@@ -407,6 +414,10 @@ internal sealed class PlayerEffectGrain : Grain, IPlayerEffectGrain
         await ExpireDueAsync(notify: false, ct);
     }
 
+    /// <summary>Seconds one use of the effect lasts: its own length, or the hotel's usual one.</summary>
+    private int DurationSecondsOf(int effectId) =>
+        _config.GetDurationSeconds(_effects.DurationSecondsOf(effectId));
+
     /// <summary>
     /// What <see cref="GiveEffectAsync"/> would answer; changes nothing. <paramref name="isNew"/> is
     /// whether the player has none of the effect, which counts against the number of different ones.
@@ -417,9 +428,9 @@ internal sealed class PlayerEffectGrain : Grain, IPlayerEffectGrain
     {
         isNew = false;
 
-        // Out of range, or an id the hotel applies itself: taking the player's off would take the
-        // hotel's off too.
-        if (!_config.CanGive(effectId))
+        // No effect the hotel has, or one the hotel applies itself: taking the player's off would
+        // take the hotel's off too.
+        if (!_givable.CanGive(effectId))
             return EffectGrantResult.Invalid;
 
         if (!permanent && copies < 1)
@@ -507,7 +518,7 @@ internal sealed class PlayerEffectGrain : Grain, IPlayerEffectGrain
     /// </summary>
     private AvatarEffectSnapshot? ToSnapshot(OwnedEffect effect, DateTime now)
     {
-        var duration = _config.GetDurationSeconds(effect.EffectId);
+        var duration = DurationSecondsOf(effect.EffectId);
 
         if (effect.IsPermanent)
             return new AvatarEffectSnapshot
@@ -607,7 +618,7 @@ internal sealed class PlayerEffectGrain : Grain, IPlayerEffectGrain
                 {
                     Type = effect.EffectId,
                     SubType = effect.SubType,
-                    Duration = _config.GetDurationSeconds(effect.EffectId),
+                    Duration = DurationSecondsOf(effect.EffectId),
                     IsPermanent = effect.IsPermanent,
                 },
                 ct
