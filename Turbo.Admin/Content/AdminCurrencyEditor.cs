@@ -10,8 +10,10 @@ using Microsoft.Extensions.Logging;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Catalog;
+using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Players.Enums.Wallet;
 using Turbo.Primitives.Players.Providers;
+using Turbo.Primitives.Players.Wallet;
 
 namespace Turbo.Admin.Content;
 
@@ -20,12 +22,14 @@ namespace Turbo.Admin.Content;
 /// (duckets, diamonds, a seasonal currency) the client shows by its number. The server keeps them
 /// in <see cref="ICurrencyTypeProvider"/>, which each change reloads, so wallets, vouchers and
 /// <c>:give</c> use it at once. What a currency is (its type and activity point number) is what
-/// players' balances, the catalog's prices and vouchers are kept in, so it can't change while any
-/// of those use it, and a currency in use is turned off rather than deleted.
+/// players' balances, the catalog's prices, vouchers and achievements' rewards are kept in, so
+/// it can't change while any of those use it, and a currency in use is turned off rather than
+/// deleted.
 /// </summary>
 public sealed partial class AdminCurrencyEditor(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
     ICurrencyTypeProvider currencies,
+    IAchievementCatalog achievements,
     ILogger<AdminCurrencyEditor> logger
 )
 {
@@ -71,7 +75,7 @@ public sealed partial class AdminCurrencyEditor(
             .. rows.Select(x => new CurrencyItem(
                 x.Id,
                 x.Name ?? string.Empty,
-                NameOf(x.CurrencyType),
+                CurrencyKeys.NameOf(x.CurrencyType),
                 x.ActivityPointType,
                 x.Enabled,
                 holders.GetValueOrDefault(x.Id),
@@ -133,7 +137,7 @@ public sealed partial class AdminCurrencyEditor(
                             $"A currency's name is how :give names it: lowercase letters, digits and _, {NAME_MAX_LENGTH} at most."
                         );
 
-                    if (TypeOf(request.Type) is not { } type)
+                    if (CurrencyKeys.TypeOf(request.Type) is not { } type)
                         throw new ArgumentException(
                             "A currency is credits, silver, emeralds or activity points."
                         );
@@ -171,7 +175,7 @@ public sealed partial class AdminCurrencyEditor(
                         throw new ArgumentException(
                             activityPointType is { } number
                                 ? $"Activity points {number} are a currency already."
-                                : $"{NameOf(type)} is a currency already."
+                                : $"{CurrencyKeys.NameOf(type)} is a currency already."
                         );
 
                     if (
@@ -301,7 +305,7 @@ public sealed partial class AdminCurrencyEditor(
     }
 
     /// <summary>What keeps each of these currencies in use, in words; one nothing uses is left out.</summary>
-    private static async Task<Dictionary<int, string>> InUseAsync(
+    private async Task<Dictionary<int, string>> InUseAsync(
         TurboDbContext dbCtx,
         IReadOnlyCollection<int> ids,
         CancellationToken ct
@@ -348,29 +352,53 @@ public sealed partial class AdminCurrencyEditor(
         foreach (var x in vouchers)
             use.TryAdd(x.Key, $"{x.Count} {(x.Count == 1 ? "voucher gives" : "vouchers give")} it");
 
+        // An achievement's level pays in a kind of currency, whichever row the hotel has for
+        // it, and one no player sees still owes the awards it opened. The catalog publishes
+        // nothing while a definition names a kind the hotel lacks.
+        var paid = achievements
+            .Current.Select(definition =>
+                definition
+                    .Levels.SelectMany(x => x.Rewards)
+                    .Where(x => x.Handler == AchievementReward.WALLET)
+                    .Select(x => x.Currency)
+                    .OfType<CurrencyKind>()
+                    .ToHashSet()
+            )
+            .Where(x => x.Count > 0)
+            .ToList();
+
+        if (paid.Count == 0)
+            return use;
+
+        var kinds = await dbCtx
+            .CurrencyTypes.AsNoTracking()
+            .Where(x => ids.Contains(x.Id))
+            .Select(x => new
+            {
+                x.Id,
+                x.CurrencyType,
+                x.ActivityPointType,
+            })
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        foreach (var x in kinds)
+        {
+            var kind = new CurrencyKind
+            {
+                CurrencyType = x.CurrencyType,
+                ActivityPointType = x.ActivityPointType,
+            };
+
+            if (paid.Count(pays => pays.Contains(kind)) is > 0 and var count)
+                use.TryAdd(
+                    x.Id,
+                    $"{count} {(count == 1 ? "achievement pays" : "achievements pay")} in it"
+                );
+        }
+
         return use;
     }
-
-    /// <summary>A currency's type as the panel names it.</summary>
-    public static string NameOf(CurrencyType type) =>
-        type switch
-        {
-            CurrencyType.Credits => "credits",
-            CurrencyType.Silver => "silver",
-            CurrencyType.Emeralds => "emeralds",
-            CurrencyType.ActivityPoints => "activity_points",
-            _ => type.ToString().ToLowerInvariant(),
-        };
-
-    private static CurrencyType? TypeOf(string? name) =>
-        name?.Trim().ToLowerInvariant() switch
-        {
-            "credits" => CurrencyType.Credits,
-            "silver" => CurrencyType.Silver,
-            "emeralds" => CurrencyType.Emeralds,
-            "activity_points" => CurrencyType.ActivityPoints,
-            _ => null,
-        };
 
     [GeneratedRegex("^[a-z0-9_]{1,32}$")]
     private static partial Regex NamePattern();

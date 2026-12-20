@@ -7,8 +7,11 @@ namespace Turbo.Primitives.Achievements;
 [GenerateSerializer, Immutable]
 public sealed record AchievementReward
 {
+    /// <summary>The handler that pays a currency into the player's wallet, which the server has built in.</summary>
+    public const string WALLET = "wallet";
+
     [Id(0)]
-    public string Handler { get; init; } = "wallet";
+    public string Handler { get; init; } = WALLET;
 
     [Id(1)]
     public int Version { get; init; } = 1;

@@ -72,6 +72,7 @@ Sections are installed in this order, so one whose items name another's comes af
 | `navigator-tabs.json` | `searchCode` | `visible` (true), `order` (0) |
 | `navigator-categories.json` | `name` | `visible` (true), `staffOnly` (false), `minRank` (1), `requiredNode`, `order` (0), `automatic` (false), `automaticCategory`, `globalCategory` |
 | `event-categories.json` | `number` | `name`, `visible` (true) |
+| `achievements.json` | `key` | `category`, `source`, `reducer`, `state` (`Enabled`), `levels` (each a `requirement`, a `badgeCode`, a `score` (10) and `rewards`), and the rest of [what an achievement holds](achievements.md#what-an-item-holds) |
 | `catalog-root.json` | Always `root`: a catalog has one | `title`, `name`, `icon` (0), `layout` |
 
 An event category is the one item with a number. The client never shows an event category's
@@ -80,6 +81,11 @@ navigator and in the room ad purchase. So the number is what an event category i
 category takes its number when the hotel has none there, and a pack that adds one of its own
 ships the text for its number in `gamedata/external_texts.txt`. A room category with a
 `globalCategory` is titled by `navigator.flatcategory.global.<key>`; one without, by its name.
+
+An achievement names no number: the hotel gives a new one its next free ID. It is never changed
+in place either. A change is published as the achievement's next revision, through the catalog's
+own audited import, and one that names a currency, a source, a badge image or a badge text the
+hotel lacks waits for it ([Achievements](achievements.md#adding-your-own-achievements-without-code)).
 
 The catalog's root is the page every tab hangs under. A hotel has one, so a pack's root is given
 only to a catalog without one.
@@ -119,7 +125,10 @@ kept or refused one. In a line it reads like `3 added, 1 kept as the hotel's, 1 
   report an install gives. `POST /plugins/install/plan` and `/plugins/{key}/rollback/plan` take
   what the install routes take. The Plugins page shows the plan before it installs a package or
   rolls one back, with a tick to replace the rows the hotel keeps as its own, and what was done
-  afterwards.
+  afterwards. A plan is drawn against the hotel as it is. What the install itself brings first
+  is not there yet: an earlier section's rows (a currency an achievement pays in) and the
+  plugin's own `gamedata/` texts. An item that needs one of those shows as waiting in the plan
+  and is given by the install.
 - **The plugin's Content tab**, on its row of the Plugins page, shows what the hotel holds of it,
   section by section, and says when that is from another version than the plugin has now.
   **Install its content again** reads its folder as it is, behind the same plan. Use it after
@@ -140,7 +149,7 @@ the panel's page for that data needs, beside the node for plugins:
 
 | Section | To install | To package |
 | --- | --- | --- |
-| Currencies, room models, navigator tabs, room categories, event categories | `content.manage` | `admin.content.view` |
+| Currencies, room models, navigator tabs, room categories, event categories, achievements | `content.manage` | `admin.content.view` |
 | Catalog root | `catalog.manage` | `admin.catalog.view` |
 
 A refusal names the section and the node. Staff with `admin.plugins.install`, the node for
@@ -157,8 +166,13 @@ A plugin's content is listed in the uninstall's dry run with the rest of its dat
   last section first, then forgets the plugin in the ledger. What stays:
     - a row staff changed since;
     - a row the hotel had already (an adopted one);
-    - a row in use, as its editor refuses to delete it: a currency players hold, a model rooms
-      are built on, a category rooms or events are in, and the catalog's root.
+    - a row in use, as its editor refuses to delete it: a currency players hold or an
+      achievement pays in, a model rooms are built on, a category rooms or events are in, and the
+      catalog's root.
+
+  An achievement is never deleted, because what players earned is kept. One still as the plugin
+  gave it is archived instead, as its next revision, and is counted with the rows that go; one
+  staff disabled stays disabled.
 
 ## Making a pack from a hotel
 
@@ -194,6 +208,9 @@ their own. A room category's name is its search code here, so two can't share on
 
 The official packs are in the `nitrodevco/turbo-packs` repository, one folder per pack. Link the
 repository on the Plugins page and name the pack's folder, or upload the folder as a zip.
+`habbo-achievements` is Habbo's achievement catalog
+([Achievements](achievements.md#the-habbo-pack)); install it after `starter`, whose duckets its
+level rewards are paid in.
 
 ## Writing a section
 
@@ -221,6 +238,17 @@ hotel reads, saves and removes its rows.
   read back through the section, so a value the editor adjusts is not taken for staff's change.
 - **A field added later is null while it has its default**, so rows given before it hash as they
   did.
+- **The hotel numbers its rows.** An item holds no id, and a new row takes the next the hotel
+  has free. The ledger ties the item's key to the row it became.
+- **What the hotel can be given later is waited for; what is wrong with the item is refused.**
+  `MissingAsync` names what an item needs and the hotel lacks (a currency, a text, a plugin's
+  source), asking the domain's own check rather than a copy of it. The item is written the next
+  time the content is installed with those in place.
+- **A domain with its own audited write path is written through that.** The achievements section
+  builds the batch and lets the catalog check it. A batch the catalog refuses whole is gone
+  through item by item, so the one at fault is refused and the rest are published together.
+- **`RemoveAsync` takes a row back as far as its domain allows.** A row players' progress hangs
+  on is not deleted: an achievement is archived, and answers as removed.
 
 `Turbo.Tests/Plugins/ContentSectionsTests.cs` runs every section over its real editor: what one
 hotel packages, an empty hotel installs and then holds the same. Add a new section to it.

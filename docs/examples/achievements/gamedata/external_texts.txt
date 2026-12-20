@@ -1,0 +1,7 @@
+# What the client shows for the two achievements: the category's name, and one badge name and
+# description per achievement, which covers every level of it.
+quests.christmas.name=Christmas
+badge_name_ACH_TwelveDaysOfChristmas=Twelve Days of Christmas
+badge_desc_ACH_TwelveDaysOfChristmas=Log in on %limit% of the 12 days of Christmas.
+badge_name_ACH_ChristmasRooms=Christmas Rooms
+badge_desc_ACH_ChristmasRooms=Visit %limit% of the Christmas rooms.

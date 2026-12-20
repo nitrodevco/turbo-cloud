@@ -40,9 +40,9 @@
       Include="Assets\Fixtures\*"
       LogicalName="Assets.Fixtures.%(Filename)%(Extension)"
     />
-    <!-- The documented example definitions are run as written, so the docs cannot go stale. -->
+    <!-- The documented example pack is installed as written, so the docs cannot go stale. -->
     <EmbeddedResource
-      Include="..\docs\examples\achievements\*.json"
+      Include="..\docs\examples\achievements\content\achievements.json;..\docs\examples\achievements\gamedata\external_texts.txt"
       LogicalName="Examples.Achievements.%(Filename)%(Extension)"
     />
   </ItemGroup>

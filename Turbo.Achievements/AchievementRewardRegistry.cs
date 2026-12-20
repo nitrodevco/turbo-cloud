@@ -20,7 +20,7 @@ public sealed class AchievementRewardRegistry : IAchievementRewardRegistry
             if (
                 batch.Any(x =>
                     string.IsNullOrWhiteSpace(x.Key)
-                    || x.Key == "wallet"
+                    || x.Key == AchievementReward.WALLET
                     || x.Version <= 0
                     || _handlers.ContainsKey((x.Key, x.Version))
                 )

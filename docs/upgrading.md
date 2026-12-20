@@ -1,6 +1,7 @@
 # Upgrading a Plugin
 
 - [Introduction](#introduction)
+- [Achievements come from packs (2026-12-20)](#achievements-come-from-packs-2026-12-20)
 - [Effects and pet types are rows (2026-12-20)](#effects-and-pet-types-are-rows-2026-12-20)
 - [Figure data is rows (2026-12-20)](#figure-data-is-rows-2026-12-20)
 - [A furni's number is its definition's id (2026-12-20)](#a-furnis-number-is-its-definitions-id-2026-12-20)
@@ -29,6 +30,41 @@ What a plugin author does when Turbo changes what plugins are. Each change, with
 whether it breaks a plugin, is in `docs/plugin-changelog.md` (one file per change in
 `docs/changelog/`); this page is the work, in order. A pull request with a breaking change adds its
 changelog entry and its steps here together.
+
+## Achievements come from packs (2026-12-20)
+
+Achievement definitions reach a hotel as plugin content (`content/achievements.json`), installed
+by staff. The server installs none as it starts, the definitions compiled into it are gone, and
+an achievement's ID is the hotel's own (`docs/achievements.md`).
+
+**A plugin's code:**
+
+1. `IAchievementPack` and `IAchievementPackRegistry` are removed. Delete the pack class and its
+   registration, and move its definitions into the plugin's `content/achievements.json`: one
+   item per achievement, with camel-case fields, no `Id` and no `Revision`, and each wallet
+   reward's currency as a key (`"currency": "activity_points:0"`) instead of a currency type and
+   an activity point type (`docs/achievements.md`, *What an item holds*).
+2. `AchievementIds` and `AchievementIdRange` are removed, and no ID is reserved. Code that named
+   an achievement by number names it by key: read `IAchievementCatalog.Current` and match `Key`.
+   An ID is stable within one hotel and differs between hotels.
+3. A definition on a source the plugin registers is given once the plugin is loaded. Nothing
+   needs to run before the catalog loads.
+
+**The hotel:**
+
+4. Achievements a hotel already has stay, with their IDs, their progress and what players were
+   awarded. No migration runs.
+5. `Turbo:Achievements:InstallDefaults` is read by nothing: remove it. To get what the server
+   used to install as it started, and Habbo's achievements from now on, install the
+   `habbo-achievements` pack from the Plugins page (`docs/achievements.md`, *The Habbo pack*).
+   It adopts the achievements that are equal to the hotel's and keeps the ones that differ as
+   the hotel's own.
+6. The console's `achievement export`, `defaults`, `import` and `sync` are gone. A file written
+   for `achievement sync` becomes a pack as in step 1; to keep a copy of the catalog, make a pack
+   of it (`docs/packs.md`, *Making a pack from a hotel*). `retire`, `unretire`, `disable`,
+   `enable`, `offseason` and `reload` stay.
+7. A currency an achievement pays in can't be deleted or given another kind on the Content page.
+   Turn it off, or publish the achievement without that reward first.
 
 ## Effects and pet types are rows (2026-12-20)
 

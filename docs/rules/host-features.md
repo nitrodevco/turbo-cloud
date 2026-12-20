@@ -175,6 +175,24 @@ hotel reads, saves and removes its rows.
   defaulted as the editor stores it. The ledger's hash is of the row as the hotel has it after
   the write, read back through the section, never of what the pack held, so a value the editor
   adjusts does not read as "staff changed it" at the next install.
+- **A pack holds no id and reserves none.** A new row takes the next id the hotel has free, and
+  the ledger ties the item's key to it. Achievement packs declared id ranges
+  (`IAchievementPack.IdRanges`, 1001 for Habbo's, 100000 for a hotel's own) so that two packs
+  could not collide, and the catalog refused an id outside its owner's range. The key was
+  already unique, and the client compares an achievement's id only with itself.
+- **Waiting is for what the hotel can be given; refusing is for what is wrong with the item.**
+  `MissingAsync` asks the domain's own check (`AchievementCatalog.LackingAsync` uses the lookups
+  `Validate` uses) and never restates it. Installed at startup, the Habbo achievements were one
+  import: a single missing badge text refused all 168 and logged a warning nobody saw.
+- **A domain that has an audited write path is written through it, as one batch.** The
+  achievements section publishes through `AchievementCatalog.ImportAsync`, which the panel and
+  the console use: a new revision, never an edited row. `achievement sync` was a second way to
+  bring definitions in, with its own report of missing texts and images.
+- **What a section removes, its editor must still stand on.** Uninstalling removes last section
+  first, which is not enough: a pack's achievement is archived, not deleted, and still pays in
+  the pack's currency, so deleting that currency left the catalog refusing every later publish
+  ("Invalid reward payload or currency"). What uses a row across sections is part of its
+  editor's "in use" (`AdminCurrencyEditor.InUseAsync` counts achievements that pay in it).
 
 ## AI continuations
 

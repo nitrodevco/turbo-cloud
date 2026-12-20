@@ -95,7 +95,7 @@ public sealed class AchievementBadgeAssetsTests : IDisposable
     public async Task AnEnabledAchievementWhoseBadgeTheHostServesIsImported()
     {
         _host.Serve("ACH_Online1");
-        var (catalog, _) = New(WithTexts("ACH_Online"));
+        var catalog = New(WithTexts("ACH_Online"));
 
         await catalog.ImportAsync([Enabled(100500, "online")], true, "tests", "import", "op", Ct);
 
@@ -105,7 +105,7 @@ public sealed class AchievementBadgeAssetsTests : IDisposable
     [Fact]
     public async Task AnEnabledAchievementWhoseBadgeTheHostLacksIsRefusedNamingItsUrl()
     {
-        var (catalog, _) = New(WithTexts("ACH_Online"));
+        var catalog = New(WithTexts("ACH_Online"));
 
         var import = () =>
             catalog.ImportAsync([Enabled(100500, "online")], true, "tests", "import", "op", Ct);
@@ -121,7 +121,7 @@ public sealed class AchievementBadgeAssetsTests : IDisposable
     public async Task AnImageFoundWithoutItsTextsIsRefusedForTheTexts()
     {
         _host.Serve("ACH_Online1");
-        var (catalog, _) = New(new Dictionary<string, string>());
+        var catalog = New(new Dictionary<string, string>());
 
         var import = () =>
             catalog.ImportAsync([Enabled(100500, "online")], true, "tests", "import", "op", Ct);
@@ -133,45 +133,32 @@ public sealed class AchievementBadgeAssetsTests : IDisposable
     }
 
     [Fact]
-    public async Task TheSyncReportListsTheUrlOfEachMissingBadge()
+    public async Task WhatAnAchievementLacksNamesTheUrlOfEachMissingBadge()
     {
-        var (_, sync) = New(WithTexts("ACH_Online"));
+        var catalog = New(WithTexts("ACH_Online"));
 
-        var report = await sync.SyncAsync(
-            [Enabled(100500, "online")],
-            true,
-            "tests",
-            "sync",
-            "sync-op",
-            Ct
-        );
+        var lacking = await catalog.LackingAsync([Enabled(100500, "online")], Ct);
 
-        report
-            .MissingBadgeImages.Should()
-            .Equal("https://images.example.com/badges/ACH_Online1.gif");
-        report.Applied.Should().BeFalse();
+        lacking["online"]
+            .Should()
+            .Equal("badge image https://images.example.com/badges/ACH_Online1.gif");
     }
 
     private AchievementBadgeAssets NewAssets() =>
         new(Options.Create(new AchievementConfig { BadgeAssetUrl = URL }), _time, null, _host);
 
-    private (AchievementCatalog Catalog, AchievementSync Sync) New(
-        IReadOnlyDictionary<string, string> texts
-    )
+    private AchievementCatalog New(IReadOnlyDictionary<string, string> texts)
     {
         HotelTextFakes.Use(_fakes, key => texts.GetValueOrDefault(key));
         var options = Options.Create(new AchievementConfig { BadgeAssetUrl = URL });
-        var hotelTexts = _fakes.Create<IHotelTextProvider>();
-        var assets = new AchievementBadgeAssets(options, _time, null, _host);
-        var catalog = new AchievementCatalog(
+
+        return new AchievementCatalog(
             _db,
             _fakes.Create<ICurrencyTypeProvider>(),
             options,
-            hotelTexts,
-            badgeAssets: assets
+            _fakes.Create<IHotelTextProvider>(),
+            badgeAssets: new AchievementBadgeAssets(options, _time, null, _host)
         );
-
-        return (catalog, new AchievementSync(catalog, hotelTexts, options, assets));
     }
 
     private static Dictionary<string, string> WithTexts(string badgeBase) =>

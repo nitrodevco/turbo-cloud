@@ -1,21 +1,20 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Turbo.Achievements.Configuration;
 using Turbo.Database.Context;
 using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Achievements.Enums;
 using Turbo.Primitives.Players.Providers;
+using Turbo.Primitives.Players.Wallet;
 using Turbo.Primitives.Texts;
 
 namespace Turbo.Achievements;
@@ -27,8 +26,6 @@ public sealed class AchievementCatalog : IAchievementCatalog
     private readonly ICurrencyTypeProvider _currencies;
     private readonly AchievementConfig _config;
     private readonly IHotelTextProvider _texts;
-    private readonly ILogger<AchievementCatalog>? _logger;
-    private readonly IAchievementPackRegistry? _packs;
     private readonly AchievementBadgeAssets _badgeAssets;
     private readonly object _gate = new();
     private readonly SemaphoreSlim _publication = new(1, 1);
@@ -41,13 +38,9 @@ public sealed class AchievementCatalog : IAchievementCatalog
         ICurrencyTypeProvider currencies,
         IOptions<AchievementConfig> config,
         IHotelTextProvider texts,
-        ILogger<AchievementCatalog>? logger = null,
-        IAchievementPackRegistry? packs = null,
         AchievementBadgeAssets? badgeAssets = null
     )
     {
-        _logger = logger;
-        _packs = packs;
         _badgeAssets = badgeAssets ?? new AchievementBadgeAssets(config);
         _database = database;
         _currencies = currencies;
@@ -100,288 +93,12 @@ public sealed class AchievementCatalog : IAchievementCatalog
         });
     }
 
-    /// <summary>
-    /// Installs every registered pack. A pack only adds: a definition whose key or id the hotel
-    /// already has is left exactly as it is, so hotel edits and retirements survive a new pack
-    /// version while its new achievements still arrive. Each pack goes through the same audited,
-    /// validated import an administrator would run, and one failing (for example no badge asset
-    /// directory or texts yet) never stops another or startup.
-    /// </summary>
-    private async Task InstallPacksAsync(CancellationToken ct)
-    {
-        if (_packs is null)
-            return;
-        foreach (var pack in _packs.Packs.OrderBy(x => x.Key, StringComparer.Ordinal))
-        {
-            try
-            {
-                await InstallPackAsync(pack, ct).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogWarning(
-                    ex,
-                    "The achievement pack {Pack} was not installed. Fix what the error names (badge asset directory, badge texts), then run: achievement reload",
-                    pack.Key
-                );
-            }
-        }
-    }
-
-    private async Task InstallPackAsync(IAchievementPack pack, CancellationToken ct)
-    {
-        var db = await _database.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using var dbScope = db.ConfigureAwait(false);
-        var stored = (
-            await db.AchievementDefinitions.AsNoTracking().ToListAsync(ct).ConfigureAwait(false)
-        )
-            .Select(x => AchievementDefinitionJson.Read(x.DefinitionJson))
-            .ToList();
-        var keys = stored.Select(x => x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var ids = stored.Select(x => x.Id).ToHashSet();
-        var definitions = Payable(pack);
-        var missing = definitions
-            .Where(x => !keys.Contains(x.Key) && !ids.Contains(x.Id))
-            .ToImmutableArray();
-        foreach (var clash in definitions.Where(x => !keys.Contains(x.Key) && ids.Contains(x.Id)))
-            _logger?.LogWarning(
-                "Pack {Pack} was not given achievement {Key}: id {Id} is already used by another achievement",
-                pack.Key,
-                clash.Key,
-                clash.Id
-            );
-        if (!missing.IsEmpty)
-        {
-            // The same pack version can have different definitions still missing from one start to
-            // the next, and an operation id must always mean the same request, so it names what it adds.
-            await ImportAsync(
-                    missing,
-                    apply: true,
-                    actor: "turbo",
-                    reason: $"Install the {pack.Key} achievement pack",
-                    operationId: $"pack:{pack.Key}:{pack.Version}:{Fingerprint(missing)}",
-                    ct
-                )
-                .ConfigureAwait(false);
-            _logger?.LogInformation(
-                "Installed {Count} achievements from the {Pack} pack.",
-                missing.Length,
-                pack.Key
-            );
-        }
-
-        await HookInstalledAsync(pack, definitions, stored, ct).ConfigureAwait(false);
-        await RewardInstalledAsync(pack, definitions, stored, ct).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// The pack's definitions without the level rewards in a currency the hotel has no
-    /// <c>currency_types</c> row for (a hotel whose duckets are not activity point type 0), which
-    /// would refuse the whole pack. Logged, so the hotel can add the currency; the next start
-    /// then gives the rewards to the achievements still as the pack installed them.
-    /// </summary>
-    private ImmutableArray<AchievementDefinition> Payable(IAchievementPack pack)
-    {
-        var dropped = 0;
-        var definitions = pack
-            .Definitions.Select(definition =>
-                definition with
-                {
-                    Levels =
-                    [
-                        .. definition.Levels.Select(level =>
-                        {
-                            var payable = level
-                                .Rewards.Where(x =>
-                                    x.Handler != "wallet"
-                                    || x.Currency is not { } kind
-                                    || _currencies.TryGetCurrencyTypeId(kind, out _)
-                                )
-                                .ToImmutableArray();
-                            dropped += level.Rewards.Length - payable.Length;
-
-                            return payable.Length == level.Rewards.Length
-                                ? level
-                                : level with
-                                {
-                                    Rewards = payable,
-                                };
-                        }),
-                    ],
-                }
-            )
-            .ToImmutableArray();
-
-        if (dropped > 0)
-            _logger?.LogWarning(
-                "{Count} level rewards of the {Pack} achievement pack are in a currency this hotel has no currency_types row for, so those levels pay nothing. Add the currency, then restart.",
-                dropped,
-                pack.Key
-            );
-
-        return definitions;
-    }
-
-    /// <summary>
-    /// Gives achievements a pack installed without level rewards the rewards a later version of
-    /// the pack has for them (the Habbo pack's recorded duckets). As with
-    /// <see cref="HookInstalledAsync"/>, only a row the hotel never touched changes: its latest
-    /// revision pays nothing at any level and is otherwise the pack's definition. A row on the
-    /// placeholder source is left for the hook, which moves it with the pack's rewards. Its own
-    /// import, so a refusal is logged without holding back the rest of the pack.
-    /// </summary>
-    private async Task RewardInstalledAsync(
-        IAchievementPack pack,
-        ImmutableArray<AchievementDefinition> definitions,
-        List<AchievementDefinition> stored,
-        CancellationToken ct
-    )
-    {
-        var latest = stored
-            .GroupBy(x => x.Id)
-            .Select(x => x.MaxBy(d => d.Revision)!)
-            .ToDictionary(x => x.Id);
-        var rewarded = definitions
-            .Where(x =>
-                x.Source != AchievementSources.UNHOOKED
-                && x.Levels.Any(level => !level.Rewards.IsEmpty)
-                && latest.TryGetValue(x.Id, out var current)
-                && current.Levels.All(level => level.Rewards.IsEmpty)
-                && SameApartFromRevision(current, WithoutRewards(x))
-            )
-            .Select(x => x with { Revision = latest[x.Id].Revision + 1 })
-            .ToImmutableArray();
-
-        if (rewarded.IsEmpty)
-            return;
-
-        try
-        {
-            await ImportAsync(
-                    rewarded,
-                    apply: true,
-                    actor: "turbo",
-                    reason: $"Give achievements of the {pack.Key} achievement pack their level rewards",
-                    operationId: $"pack-rewards:{pack.Key}:{pack.Version}:{Fingerprint(rewarded)}",
-                    ct
-                )
-                .ConfigureAwait(false);
-            _logger?.LogInformation(
-                "Gave {Count} achievements of the {Pack} pack their level rewards.",
-                rewarded.Length,
-                pack.Key
-            );
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger?.LogWarning(
-                ex,
-                "Achievements of the {Pack} pack were not given their level rewards; they pay nothing. Fix what the error names, then run: achievement reload",
-                pack.Key
-            );
-        }
-    }
-
-    private static AchievementDefinition WithoutRewards(AchievementDefinition definition) =>
-        definition with
-        {
-            Levels = [.. definition.Levels.Select(x => x with { Rewards = [] })],
-        };
-
-    /// <summary>Compared as JSON, because the level lists are immutable arrays whose record equality compares references.</summary>
-    private static bool SameApartFromRevision(AchievementDefinition a, AchievementDefinition b) =>
-        JsonSerializer.Serialize(a with { Revision = 0 })
-        == JsonSerializer.Serialize(b with { Revision = 0 });
-
-    /// <summary>
-    /// Moves achievements a pack installed on the placeholder source onto the real source a later
-    /// version of the pack records them on (the crackables records, once crackable furni record
-    /// their hits). Only a row the hotel never touched moves: the pack's own first revision, still
-    /// on <see cref="AchievementSources.UNHOOKED"/>, where no progress can exist. A row the hotel
-    /// edited is the hotel's and stays as it is. Its own import, so a refusal (a badge asset the
-    /// hotel lacks) is logged without holding back the rest of the pack.
-    /// </summary>
-    private async Task HookInstalledAsync(
-        IAchievementPack pack,
-        ImmutableArray<AchievementDefinition> definitions,
-        List<AchievementDefinition> stored,
-        CancellationToken ct
-    )
-    {
-        var latest = stored
-            .GroupBy(x => x.Id)
-            .Select(x => x.MaxBy(d => d.Revision)!)
-            .ToDictionary(x => x.Id);
-        var hooked = definitions
-            .Where(x =>
-                x.Source != AchievementSources.UNHOOKED
-                && latest.TryGetValue(x.Id, out var current)
-                && string.Equals(current.Key, x.Key, StringComparison.OrdinalIgnoreCase)
-                && current.Source == AchievementSources.UNHOOKED
-                && current.Revision == 1
-            )
-            .Select(x => x with { Revision = 2 })
-            .ToImmutableArray();
-
-        if (hooked.IsEmpty)
-            return;
-
-        try
-        {
-            await ImportAsync(
-                    hooked,
-                    apply: true,
-                    actor: "turbo",
-                    reason: $"Hook achievements of the {pack.Key} achievement pack",
-                    operationId: $"pack-hook:{pack.Key}:{pack.Version}:{Fingerprint(hooked)}",
-                    ct
-                )
-                .ConfigureAwait(false);
-            _logger?.LogInformation(
-                "Hooked {Count} achievements of the {Pack} pack to their sources.",
-                hooked.Length,
-                pack.Key
-            );
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger?.LogWarning(
-                ex,
-                "Achievements of the {Pack} pack were not hooked to their sources; they stay on the placeholder. Fix what the error names, then run: achievement reload",
-                pack.Key
-            );
-        }
-    }
-
-    private static string Fingerprint(ImmutableArray<AchievementDefinition> definitions) =>
-        Convert.ToHexString(
-            SHA256.HashData(
-                Encoding.UTF8.GetBytes(string.Join(',', definitions.Select(x => x.Key)))
-            )
-        )[..8];
-
     public async Task ReloadAsync(CancellationToken ct)
     {
-        await InstallPacksAsync(ct).ConfigureAwait(false);
         await _publication.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            var db = await _database.CreateDbContextAsync(ct).ConfigureAwait(false);
-            await using var dbScope = db.ConfigureAwait(false);
-            var rows = await db
-                .AchievementDefinitions.AsNoTracking()
-                .ToListAsync(ct)
-                .ConfigureAwait(false);
-            var next = rows.GroupBy(x => x.AchievementId)
-                .Select(x => x.MaxBy(r => r.Revision)!)
-                .Select(x => AchievementDefinitionJson.Read(x.DefinitionJson))
-                .OrderBy(x => x.Order)
-                .ThenBy(x => x.Id)
-                .ToImmutableArray();
+            var next = await StoredAsync(ct).ConfigureAwait(false);
             Validate(next, allowRetainedSources: true, HotelTexts.Empty);
             lock (_gate)
                 _current = next;
@@ -390,6 +107,96 @@ public sealed class AchievementCatalog : IAchievementCatalog
         {
             _publication.Release();
         }
+    }
+
+    /// <summary>
+    /// The latest revision of every definition the hotel has stored, in the catalog's order:
+    /// what <see cref="ReloadAsync"/> publishes, read without publishing it.
+    /// </summary>
+    public async Task<ImmutableArray<AchievementDefinition>> StoredAsync(CancellationToken ct)
+    {
+        var db = await _database.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbScope = db.ConfigureAwait(false);
+        var rows = await db
+            .AchievementDefinitions.AsNoTracking()
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        return
+        [
+            .. rows.GroupBy(x => x.AchievementId)
+                .Select(x => x.MaxBy(r => r.Revision)!)
+                .Select(x => AchievementDefinitionJson.Read(x.DefinitionJson))
+                .OrderBy(x => x.Order)
+                .ThenBy(x => x.Id),
+        ];
+    }
+
+    /// <summary>
+    /// What each of these names that the hotel lacks, by its key: the source it counts (one a
+    /// plugin registers, when that plugin is not loaded), the currency a wallet reward pays in,
+    /// and for an enabled one the badge image and the name and description texts of each level.
+    /// <see cref="ImportAsync"/> refuses a definition for any of them. One that lacks nothing is
+    /// left out.
+    /// </summary>
+    public async Task<ImmutableDictionary<string, ImmutableArray<string>>> LackingAsync(
+        ImmutableArray<AchievementDefinition> definitions,
+        CancellationToken ct
+    )
+    {
+        var enabled = definitions.Where(x => x.State == AchievementState.Enabled).ToArray();
+
+        await _badgeAssets
+            .CheckAsync(enabled.SelectMany(x => x.Levels).Select(x => x.BadgeCode), ct)
+            .ConfigureAwait(false);
+
+        var texts = await _texts.GetTextsAsync(BadgeTextKeys(enabled), ct).ConfigureAwait(false);
+        var lacking = ImmutableDictionary.CreateBuilder<string, ImmutableArray<string>>(
+            StringComparer.Ordinal
+        );
+
+        foreach (var definition in definitions)
+        {
+            var names = new List<string>();
+
+            lock (_gate)
+                if (!_sources.ContainsKey((definition.Source, definition.SourceVersion)))
+                    names.Add(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"source {definition.Source} (version {definition.SourceVersion})"
+                        )
+                    );
+
+            foreach (
+                var kind in definition
+                    .Levels.SelectMany(x => x.Rewards)
+                    .Where(x => x.Handler == AchievementReward.WALLET)
+                    .Select(x => x.Currency)
+                    .OfType<CurrencyKind>()
+                    .Distinct()
+            )
+                if (!_currencies.TryGetCurrencyTypeId(kind, out _))
+                    names.Add($"currency {CurrencyKeys.KeyOf(kind)}");
+
+            if (definition.State == AchievementState.Enabled)
+                foreach (var level in definition.Levels)
+                {
+                    if (!_badgeAssets.Exists(level.BadgeCode))
+                        names.Add($"badge image {_badgeAssets.Describe(level.BadgeCode)}");
+
+                    foreach (var prefix in new[] { BADGE_NAME, BADGE_DESC })
+                        if (!HasBadgeText(texts, prefix, level.BadgeCode))
+                            names.Add(
+                                $"text {prefix}{AchievementBadgeCodes.BaseOf(level.BadgeCode)}"
+                            );
+                }
+
+            if (names.Count > 0)
+                lacking[definition.Key] = [.. names.Distinct(StringComparer.Ordinal)];
+        }
+
+        return lacking.ToImmutable();
     }
 
     public async Task ImportAsync(
@@ -547,7 +354,6 @@ public sealed class AchievementCatalog : IAchievementCatalog
             {
                 if (
                     d.Id < 1
-                    || (!allowRetainedSources && !IdAllowed(d.Id))
                     || !ValidKey(d.Key)
                     || !ValidKey(d.Category)
                     || d.Revision <= 0
@@ -655,7 +461,7 @@ public sealed class AchievementCatalog : IAchievementCatalog
                             || reward.Amount < 0
                             || reward.Payload.Length > 65535
                             || (
-                                reward.Handler == "wallet"
+                                reward.Handler == AchievementReward.WALLET
                                 && (
                                     reward.Version != 1
                                     || reward.Currency is not { } kind
@@ -684,26 +490,16 @@ public sealed class AchievementCatalog : IAchievementCatalog
         definitions
             .Where(x => x.State == AchievementState.Enabled)
             .SelectMany(x => x.Levels)
-            .SelectMany(x => new[] { x.BadgeCode, BadgeBase(x.BadgeCode) })
+            .SelectMany(x => new[] { x.BadgeCode, AchievementBadgeCodes.BaseOf(x.BadgeCode) })
             .SelectMany(x => new[] { BADGE_NAME + x, BADGE_DESC + x });
 
     private static bool HasBadgeText(HotelTexts texts, string prefix, string code) =>
         // The client resolves a badge's exact text first, then its base text with level tokens.
-        texts.TryGetText(prefix + code, out _) || texts.TryGetText(prefix + BadgeBase(code), out _);
-
-    private static string BadgeBase(string code) => Regex.Replace(code, "[0-9]+$", "");
+        texts.TryGetText(prefix + code, out _)
+        || texts.TryGetText(prefix + AchievementBadgeCodes.BaseOf(code), out _);
 
     /// <summary>The longest value a fact may carry (<c>AchievementFactRecorder</c>), so a longer match could never fire.</summary>
     private const int MAX_FACT_VALUE_LENGTH = 512;
-
-    /// <summary>
-    /// A hotel's own achievements start at <see cref="AchievementIds.CUSTOM_START"/>; below it an id
-    /// belongs to a registered pack. Rows already stored are not checked, so a plugin's pack that
-    /// is no longer installed never stops the hotel from starting.
-    /// </summary>
-    private bool IdAllowed(int id) =>
-        id >= AchievementIds.CUSTOM_START
-        || (_packs?.Packs.Any(p => p.IdRanges.Any(r => r.Contains(id))) ?? false);
 
     private static bool ValidKey(string key) => Regex.IsMatch(key, "^[a-z][a-z0-9_.-]{0,63}$");
 }

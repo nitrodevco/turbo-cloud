@@ -1,8 +1,12 @@
+using System.Collections.Immutable;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Content;
+using Turbo.Primitives.Achievements;
+using Turbo.Primitives.Achievements.Enums;
 using Turbo.Primitives.Players.Providers;
+using Turbo.Primitives.Players.Wallet;
 using Turbo.Tests.Catalog;
 using Xunit;
 using static Turbo.Tests.Catalog.CatalogFixture;
@@ -21,11 +25,16 @@ public sealed class AdminCurrencyEditorTests : IDisposable
     private readonly CatalogFixture _catalog = new();
     private readonly AdminCurrencyEditor _editor;
 
+    /// <summary>The hotel's achievements, as the catalog publishes them.</summary>
+    private ImmutableArray<AchievementDefinition> _achievements = [];
+
     public AdminCurrencyEditorTests()
     {
+        _catalog.Fakes.Handlers["get_Current"] = _ => _achievements;
         _editor = new AdminCurrencyEditor(
             _catalog.Db,
             _catalog.Fakes.Create<ICurrencyTypeProvider>(),
+            _catalog.Fakes.Create<IAchievementCatalog>(),
             NullLogger<AdminCurrencyEditor>.Instance
         );
     }
@@ -234,5 +243,63 @@ public sealed class AdminCurrencyEditorTests : IDisposable
         (await _editor.DeleteAsync(other, ACTOR, Ct)).Should().BeTrue();
         (await _editor.ListAsync(Ct)).Items.Select(x => x.Id).Should().NotContain(other);
         (await _editor.DeleteAsync(other, ACTOR, Ct)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_currency_an_achievement_pays_in_stays_and_keeps_its_kind()
+    {
+        var seasonal = await _editor.SaveAsync(
+            0,
+            new CurrencyRequest("seasonal", "activity_points", 105, null),
+            ACTOR,
+            Ct
+        );
+
+        // Archived: nobody earns it any more, and it still owes the awards it opened.
+        _achievements =
+        [
+            new()
+            {
+                Id = 1,
+                Key = "collector",
+                Revision = 1,
+                Category = "identity",
+                Source = "identity.figure-change",
+                Reducer = AchievementReducer.Counter,
+                State = AchievementState.Archived,
+                Levels =
+                [
+                    new()
+                    {
+                        Requirement = 1,
+                        BadgeCode = "ACH_Collector1",
+                        Rewards =
+                        [
+                            new() { Currency = CurrencyKind.ActivityPoints(105), Amount = 5 },
+                        ],
+                    },
+                ],
+            },
+        ];
+
+        var delete = () => _editor.DeleteAsync(seasonal, ACTOR, Ct);
+        var rekind = () =>
+            _editor.SaveAsync(
+                seasonal,
+                new CurrencyRequest("seasonal", "activity_points", 106, null),
+                ACTOR,
+                Ct
+            );
+
+        (await delete.Should().ThrowAsync<ArgumentException>()).WithMessage(
+            "*1 achievement pays in it; turn it off instead*"
+        );
+        (await rekind.Should().ThrowAsync<ArgumentException>()).WithMessage(
+            "*1 achievement pays in it*"
+        );
+
+        _achievements = [];
+
+        (await _editor.DeleteAsync(seasonal, ACTOR, Ct)).Should().BeTrue();
     }
 }

@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Primitives.Players.Enums.Wallet;
+using Turbo.Primitives.Players.Wallet;
 using Turbo.Primitives.Plugins.Content;
 
 namespace Turbo.Admin.Content.Sections;
@@ -21,7 +22,7 @@ namespace Turbo.Admin.Content.Sections;
 internal sealed class CurrencyContentSection(AdminCurrencyEditor editor)
     : EditorContentSection<CurrencyContentItem, CurrencyRequest>
 {
-    private static readonly string ACTIVITY_POINTS = AdminCurrencyEditor.NameOf(
+    private static readonly string ACTIVITY_POINTS = CurrencyKeys.NameOf(
         CurrencyType.ActivityPoints
     );
 

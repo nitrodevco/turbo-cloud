@@ -1,0 +1,32 @@
+[
+  // Log in on 12 days of Christmas: distinct UTC days, so two logins on one day count once.
+  {
+    "key": "twelve-days-of-christmas",
+    "category": "christmas",
+    "source": "identity.login",
+    "reducer": "Distinct",
+    "activeFromUtc": "2026-12-25T00:00:00Z",
+    "activeUntilUtc": "2027-01-06T00:00:00Z",
+    "match": { "valueFrom": "UtcDate" },
+    "levels": [
+      { "requirement": 3, "badgeCode": "ACH_TwelveDaysOfChristmas1" },
+      { "requirement": 6, "badgeCode": "ACH_TwelveDaysOfChristmas2" },
+      { "requirement": 9, "badgeCode": "ACH_TwelveDaysOfChristmas3" },
+      { "requirement": 12, "badgeCode": "ACH_TwelveDaysOfChristmas4" }
+    ]
+  },
+  // How many of three named rooms a player has entered.
+  {
+    "key": "visit-the-christmas-rooms",
+    "category": "christmas",
+    "source": "explore.admitted-room",
+    "reducer": "Distinct",
+    "activeFromUtc": "2026-12-01T00:00:00Z",
+    "activeUntilUtc": "2027-01-06T00:00:00Z",
+    "match": { "values": ["1001", "1002", "1003"] },
+    "levels": [
+      { "requirement": 1, "badgeCode": "ACH_ChristmasRooms1" },
+      { "requirement": 3, "badgeCode": "ACH_ChristmasRooms2" }
+    ]
+  }
+]

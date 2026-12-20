@@ -118,7 +118,7 @@ internal sealed partial class PlayerAchievementGrain
                     var reward = level.Rewards[delivered];
                     var receiptKey = $"{awardKey}:reward:{delivered}";
                     if (
-                        reward.Handler == "wallet"
+                        reward.Handler == AchievementReward.WALLET
                         && reward.Version == 1
                         && _config.DucketRewardsToVault
                         && reward.Currency
@@ -140,7 +140,7 @@ internal sealed partial class PlayerAchievementGrain
                                 "Vault reward blocked: the earnings vault refused it."
                             );
                     }
-                    else if (reward.Handler == "wallet" && reward.Version == 1)
+                    else if (reward.Handler == AchievementReward.WALLET && reward.Version == 1)
                     {
                         if (
                             reward.Currency is not { } currency

@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using Turbo.Achievements;
 using Turbo.Messages.Registry;
 using Turbo.PacketHandlers.Inventory.Badges;
 using Turbo.Primitives.Achievements;
@@ -18,7 +17,17 @@ public sealed class AchievementBadgeLimitsTests
     public async Task LimitsUseTheCodeSuffixThatAs3PrefixesWithAch()
     {
         var fakes = new Fakes();
-        fakes.Handlers["get_Current"] = _ => AchievementDefaults.Definitions;
+        fakes.Handlers["get_Current"] = _ =>
+            ImmutableArray.Create(
+                Definition(1, "Login", AchievementState.Enabled) with
+                {
+                    Levels =
+                    [
+                        new() { Requirement = 5, BadgeCode = "ACH_Login1" },
+                        new() { Requirement = 8, BadgeCode = "ACH_Login2" },
+                    ],
+                }
+            );
         var handler = new GetBadgePointLimitsMessageHandler(
             fakes.Create<IAchievementCatalog>(),
             TimeProvider.System

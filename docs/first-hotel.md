@@ -9,6 +9,7 @@
 - [The Navigator](#the-navigator)
 - [The Catalog](#the-catalog)
 - [Currencies and Credits](#currencies-and-credits)
+- [Achievements](#achievements)
 - [Furniture That Does Something](#furniture-that-does-something)
 - [Checking the Result](#checking-the-result)
 - [Scripting It](#scripting-it)
@@ -45,6 +46,7 @@ seeded anything a player sees:
 | `navigator_top_level_contexts`, `navigator_flatcats`, `navigator_eventcats` | [The starter pack](#the-starter-pack) | A navigator with no tabs and no categories |
 | `currency_types` | [The starter pack](#the-starter-pack) | A purse at zero, prices that cannot be charged, `:give` that knows no currency |
 | `catalog_pages`, `catalog_offers` | [The starter pack](#the-starter-pack) for the root, [the catalog](#the-catalog) for the rest | An empty shop, and nothing for a catalogue import to hang pages on |
+| `achievement_definitions` | [The `habbo-achievements` pack](#achievements) | An empty achievements window, and nothing earned |
 | `players`, `security_tickets` | [Getting in](#getting-in) | No one to log in as |
 
 ## Getting In
@@ -226,6 +228,19 @@ something to spend, in the hotel:
 or on your player's page in the panel ([Players](admin-panel.md#players)). The purse updates at
 once. A hotel with no row of a kind is told nothing: the purse shows zero and a price in that
 currency cannot be charged.
+
+## Achievements
+
+A new hotel has no achievements. Habbo's are the `habbo-achievements` pack: install it as you
+installed the starter pack, from the folder `habbo-achievements` of `nitrodevco/turbo-packs`,
+after the starter pack (its level rewards are paid in duckets) and after Habbo's texts are in
+(they hold the badge names). Put the badge images where the client loads them from, and set
+`Turbo:Achievements:BadgeAssetUrl` to that address or `BadgeAssetDirectory` to the folder.
+
+The plan lists an achievement that still lacks something as waiting, with what it lacks: a badge
+image, a badge text, the currency. Give the hotel those and choose **Install its content again**
+on the plugin's Content tab. 113 of the 168 arrive disabled, because nothing in the hotel records
+what they count yet ([Achievements](achievements.md#the-habbo-pack)).
 
 ## Furniture That Does Something
 
