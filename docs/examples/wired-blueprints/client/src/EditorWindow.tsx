@@ -123,7 +123,7 @@ const Status = () => {
     if (pending) return <Text text="Building..." color="#7d8797" />;
     if (!blueprint?.nodes.length) return <Text text="Press a wired in the toolbox to add it, then drag from a pin to another to wire them. Drag the background to move, wheel to zoom, Delete to remove." color="#7d8797" width={CANVAS_WIDTH + TOOLBOX_WIDTH - 10} />;
 
-    return <Text text={`Built: ${blueprint.owned.length} virtual wired running in this room.`} color="#7fd18b" />;
+    return <Text text={`Built: ${blueprint.owned.length} virtual wired running in this room. Double-click a box for its settings.`} color="#7fd18b" />;
 };
 
 /** While a pick node is picking, furni clicked in the room go to it, and its furni are marked there. */

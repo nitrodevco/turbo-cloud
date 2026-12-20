@@ -1,11 +1,16 @@
 using FluentAssertions;
+using Orleans;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Furniture.Snapshots;
+using Turbo.Primitives.Messages.Outgoing.Userdefinedroomevents;
+using Turbo.Primitives.Networking;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Players.Providers;
 using Turbo.Primitives.Players.Snapshots.Permissions;
+using Turbo.Primitives.Plugins.Messages;
+using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Wired;
@@ -391,6 +396,37 @@ public sealed class WiredBlueprintsExampleTests
     }
 
     [Fact]
+    public async Task Asking_for_a_nodes_settings_has_the_client_open_the_box_the_blueprint_built()
+    {
+        var fakes = _room.Harness.Fakes;
+        var build = await BlueprintBuilder.BuildAsync(
+            Graph([Box("used", "wf_trg_state_changed"), Pick("switch", SWITCH)]),
+            _blueprints,
+            Ct
+        );
+        var handler = new ConfigureBlueprintNodeHandler(
+            fakes.Create<IGrainFactory>(),
+            new OneBlueprint(build.Graph)
+        );
+        var session = new Session(PLAYER, 1);
+
+        // A furni pick is no box, and a node of another blueprint is not this one's to open.
+        await handler.HandleAsync(new ConfigureBlueprintNode("test", "switch"), session, Ct);
+        await handler.HandleAsync(new ConfigureBlueprintNode("other", "used"), session, Ct);
+
+        fakes.SentToPlayer<OpenEventMessageComposer>(PLAYER).Should().BeEmpty();
+
+        await handler.HandleAsync(new ConfigureBlueprintNode("test", "used"), session, Ct);
+
+        fakes
+            .SentToPlayer<OpenEventMessageComposer>(PLAYER)
+            .Should()
+            .ContainSingle()
+            .Which.ItemId.Value.Should()
+            .Be(build.Graph.Nodes.Single(x => x.Id == "used").ItemId);
+    }
+
+    [Fact]
     public void A_blueprint_survives_the_trip_to_the_editor_and_back()
     {
         var graph = Graph(
@@ -470,5 +506,31 @@ public sealed class WiredBlueprintsExampleTests
             _wiredNow += 50;
             await Wired.ProcessWiredAsync(_wiredNow, dormant: false, Ct);
         }
+    }
+
+    private sealed class OneBlueprint(BlueprintGraph graph) : IBlueprintStore
+    {
+        public Task<IReadOnlyList<BlueprintGraph>> InAsync(int roomId, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<BlueprintGraph>>([graph]);
+
+        public Task<BlueprintGraph?> FindAsync(int roomId, string id, CancellationToken ct) =>
+            Task.FromResult(id == graph.Id ? graph : null);
+
+        public Task SaveAsync(int roomId, BlueprintGraph saved, CancellationToken ct) =>
+            Task.CompletedTask;
+
+        public Task RemoveAsync(int roomId, string id, CancellationToken ct) => Task.CompletedTask;
+    }
+
+    private sealed class Session(PlayerId player, RoomId room) : PluginMessageContext
+    {
+        public override PlayerId PlayerId => player;
+
+        public override RoomId RoomId => room;
+
+        public override SessionKey SessionKey => default;
+
+        public override Task ReplyAsync(IPluginMessage message, CancellationToken ct) =>
+            Task.CompletedTask;
     }
 }

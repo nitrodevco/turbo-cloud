@@ -13,6 +13,7 @@ export const OPEN = 'wiredblueprints.open';
 export const LIST = 'wiredblueprints.list';
 export const SAVE = 'wiredblueprints.save';
 export const DELETE = 'wiredblueprints.delete';
+export const CONFIGURE = 'wiredblueprints.configure';
 export const BUILT = 'wiredblueprints.built';
 
 const SAVE_DELAY_MS = 450;
@@ -169,6 +170,21 @@ export const load = () => {
     timers.clear();
     set(initial());
     api?.messages?.send(OPEN, {});
+};
+
+/**
+ * Opens the wired form of a node's box: the server has the client open it as it opens a placed
+ * box. A node not built yet (just dropped, or the blueprint has an error on it) has no box to open.
+ */
+export const configure = (nodeId: string) => {
+    const current = currentOf(state);
+    const node = current?.nodes.find(entry => entry.id === nodeId);
+
+    if (!current || !node?.itemId || (node.kind !== 'box')) return false;
+
+    api?.messages?.send(CONFIGURE, { id: current.id, nodeId });
+
+    return true;
 };
 
 export const setView = (view: EditorState['view']) => set({ view });

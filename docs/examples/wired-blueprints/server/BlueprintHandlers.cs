@@ -3,6 +3,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using Orleans;
 using Turbo.Primitives.Furniture.Providers;
+using Turbo.Primitives.Messages.Outgoing.Userdefinedroomevents;
+using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Plugins.Messages;
 
 namespace WiredBlueprints;
@@ -136,6 +138,41 @@ public sealed class DeleteBlueprintHandler(
                 [.. build.Errors],
                 []
             ),
+            ct
+        );
+    }
+}
+
+/// <summary>
+/// Has the client open the wired form of a node's box. The item is the one the blueprint as kept
+/// names for the node, never one the client names; the room decides whether the player may open
+/// and save it, as it does for a placed box.
+/// </summary>
+public sealed class ConfigureBlueprintNodeHandler(IGrainFactory grains, IBlueprintStore store)
+    : IPluginMessageHandler<ConfigureBlueprintNode>
+{
+    public async ValueTask HandleAsync(
+        ConfigureBlueprintNode message,
+        PluginMessageContext ctx,
+        CancellationToken ct
+    )
+    {
+        if (
+            ctx.RoomId.Value <= 0
+            || await store.FindAsync(ctx.RoomId.Value, message.Id, ct) is not { } graph
+        )
+            return;
+
+        var node = graph.Nodes.FirstOrDefault(x =>
+            x.Id == message.NodeId && x.Kind == BlueprintNodeKind.Box && x.ItemId != 0
+        );
+
+        if (node is null)
+            return;
+
+        await grains.SendComposerToPlayerAsync(
+            ctx.PlayerId,
+            new OpenEventMessageComposer { ItemId = node.ItemId },
             ct
         );
     }

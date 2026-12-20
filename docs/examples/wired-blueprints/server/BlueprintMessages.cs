@@ -32,6 +32,14 @@ public sealed record SaveBlueprint(string Graph) : IPluginMessage;
 public sealed record DeleteBlueprint(string Id) : IPluginMessage;
 
 /// <summary>
+/// Client to server: open the wired form of this node's box. The server answers with the hotel's
+/// own "open this box" packet, so the client shows the form it shows for a placed box and saves
+/// it the same way.
+/// </summary>
+[PluginMessage("wiredblueprints.configure")]
+public sealed record ConfigureBlueprintNode(string Id, string NodeId) : IPluginMessage;
+
+/// <summary>
 /// Server to client, after a save or a delete: the blueprint as it now is (its nodes carrying
 /// the items that run them; empty when it was deleted), and why it could not be built as drawn.
 /// With errors the room still runs what the last good build left.

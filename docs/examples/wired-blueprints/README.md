@@ -42,13 +42,17 @@ Whoever holds `wired.virtual` gets a toolbar icon; `:blueprints` and the link
   wire. Drag the background to pan, scroll to zoom, Delete removes what is selected.
 - **Furni pick** is a node holding furni of the room: press its button, click furni in the room
   (again to take one out), Escape to finish. The furni of the selected pick node light up.
+- **Double-click a box** for its settings: the hotel's own wired form for that box, opened and
+  saved exactly as for a placed one (the server sends the client `OpenEventMessageComposer` for
+  the node's virtual item). What a wire gives a pin wins over what the form picked for it at the
+  next build; a pin with no wire keeps the form's choice.
 - Every change is saved a moment later, and saving builds: the status line says what runs in the
   room or lists what is wrong, and the nodes at fault are outlined. There is no separate "apply".
 - A box's furni and user pins are its logic's source slots; the server tells the editor how many
   a kind of box has once the first one is built, so a new kind of node gains its pins a moment
   after it is dropped.
 
-The editor talks to the server with five messages (`docs/plugin-messages.md`):
+The editor talks to the server with six messages (`docs/plugin-messages.md`):
 
 | Message | Direction | What |
 | --- | --- | --- |
@@ -56,6 +60,7 @@ The editor talks to the server with five messages (`docs/plugin-messages.md`):
 | `wiredblueprints.list` | server | whether the player may build here, the toolbox, the blueprints, pins |
 | `wiredblueprints.save` | client | one blueprint; the server builds it |
 | `wiredblueprints.delete` | client | removes a blueprint and what it built |
+| `wiredblueprints.configure` | client | open the wired form of a node's box |
 | `wiredblueprints.built` | server | the blueprint as built (item ids), its errors, pins |
 
 ## The drawing
@@ -127,8 +132,6 @@ wired (`docs/permissions.md`). A build only ever moves or removes items the blue
 
 ## Not here yet
 
-- A box's settings in the editor: the node has no form yet, so a box runs with its defaults
-  (Furni State Is Changed, for one, fires only for the state its furni had when it was wired).
 - Undo, copy and paste, comments, a test run.
 - Editing stacks placed in the room, and importing them into a drawing.
 - A cap on the size of one drawing, beyond the room's virtual wired limit.

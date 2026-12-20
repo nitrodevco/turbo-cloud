@@ -8,7 +8,7 @@ import { Box } from '@nitrodevco/client-module-sdk/theme';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { type BlueprintNode, type BoxKind, canWire, HEADER_HEIGHT, NODE_WIDTH, nodeHeight, type Pin, PIN_RADIUS, PIN_ROW, type PinFlow, type PinPlace, pinsOf, placePins, type ToolboxEntry } from './model';
-import { addNode, addWire, currentOf, type EditorState, getState, kindOf, moveNode, removeNode, removeWire, select, setPicking, setView, useEditor } from './store';
+import { addNode, addWire, configure, currentOf, type EditorState, getState, kindOf, moveNode, removeNode, removeWire, select, setPicking, setView, useEditor } from './store';
 
 export const CANVAS_WIDTH = 720;
 export const CANVAS_HEIGHT = 470;
@@ -123,12 +123,16 @@ let beginPlacing: ((entry: ToolboxEntry | 'pick') => void) | undefined;
 
 export const placeFromToolbox = (entry: ToolboxEntry | 'pick') => beginPlacing?.(entry);
 
+const DOUBLE_PRESS_MS = 350;
+
 export const Canvas = () => {
     const state = useEditor(editor => editor);
     const background = useRef<Graphics | null>(null);
     const drag = useRef<Drag | undefined>(undefined);
     /** Whether the last press anywhere was on the canvas: its keys (Delete) are listened to only then. */
     const pressed = useRef(false);
+    /** The node last pressed and when: a second press soon after opens its wired form. */
+    const tapped = useRef<{ id: string; at: number } | undefined>(undefined);
     const [ loose, setLoose ] = useState<{ pin: PinPlace; x: number; y: number } | undefined>(undefined);
     const laid = useMemo(() => layOut(state), [ state.blueprints, state.currentId, state.pins, state.kinds ]);
     const latest = useRef({ laid, state });
@@ -278,6 +282,16 @@ export const Canvas = () => {
             if ((node.kind === 'pick') && (at.y >= node.node.y + node.height - PIN_ROW - 6)) return setPicking(getState().picking === node.node.id ? undefined : node.node.id);
 
             select(node.node.id);
+
+            const before = tapped.current;
+
+            tapped.current = { id: node.node.id, at: performance.now() };
+
+            if ((before?.id === node.node.id) && (tapped.current.at - before.at < DOUBLE_PRESS_MS)) {
+                tapped.current = undefined;
+
+                if (configure(node.node.id)) return;
+            }
 
             return begin({ type: 'node', id: node.node.id, offsetX: at.x - node.node.x, offsetY: at.y - node.node.y }, event);
         }
