@@ -623,6 +623,16 @@ plugin authors.
   next wired tick, so a call that asks for variables registers the boxes itself
   (`ProcessVariableBoxesAsync`). The Web API looked for its add-on among furni the room had not
   read and answered `wired.variables.api_disabled` for every room nobody was in.
+- **What a call into the room or its tick sends to the room goes out when it ends**
+  (`RoomGrain.PublishToRoomAsync`), the sends to everyone joined into one stream item in the
+  order they were made: each stream item is a call to every player's presence, and a busy tick
+  made a dozen. A send to all but some players is an item of its own, and a send that releases
+  a hold ends its item, so the room's packets, and a player's held behind them, keep their order.
+  Outside a call or the tick (activation, a test calling the grain) a send goes out at once. So
+  `await SendComposerToRoomAsync` inside a call no longer means the room stream has it: code that
+  names the room's last publish mid-call, as a watch view does (`TakeSharedWatchView`), calls
+  `FlushRoomPublishes` first, or the view would show what the waiting sends are about without
+  counting them and the watcher would get them twice.
 - **Automatic human chat look-at keeps the body fixed and uses only its forward direction
   or either adjacent octant.** Ignore speakers outside that range and on the same tile.
   AS3's avatar renderer accepts the server's head direction; apply this rule in the chat

@@ -539,9 +539,11 @@ finishing a change, check it against this list; each line is a mistake that was 
     session state. Compute "seconds ago" where the composer is built.
   - A `ServerPacket` writes into a pooled buffer: copy its bytes out, dispose it, never keep its
     `WrittenSpan`.
-  - The presence drains its whole queue into one observer call, and a room tick that emits
-    several composers sends them as one `SendComposersToRoomAsync` / `SendComposersToRoomAndForget`:
-    one stream item is one flush per recipient.
+  - The presence drains its whole queue into one observer call, and what one call into a room
+    or one tick sends to the room goes out as one stream item when it ends
+    (`RoomGrain.PublishToRoomAsync`): one stream item is one flush per recipient. Do not gather
+    composers by hand to save stream items; `SendComposersToRoomAsync` is for composers that
+    belong together.
   - A debug log on this path is guarded with `IsEnabled`; `LogDebug(template, args)` allocates
     its argument array before it checks the level.
   - The byte-for-byte harness that proved the pooled writer, the RC4 span path and the cache

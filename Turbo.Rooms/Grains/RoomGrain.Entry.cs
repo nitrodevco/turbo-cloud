@@ -370,6 +370,10 @@ public sealed partial class RoomGrain
     /// </summary>
     private SharedWatchView TakeSharedWatchView(CancellationToken ct)
     {
+        // What this call has sent to the room so far goes out now: the view shows what it is
+        // about, so it has to be counted in the view's last publish or the watcher gets it twice.
+        FlushRoomPublishes();
+
         var nowMs = UtcNow.ToUnixTimeMilliseconds();
 
         if (

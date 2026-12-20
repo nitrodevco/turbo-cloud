@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using Turbo.Primitives.Messages.Outgoing.Room.Action;
+using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
@@ -233,21 +234,27 @@ public class RoomTelemetryTests
         var room = new WiredRoom(8, 8);
         room.Enter(1, 3, 3);
         var grain = room.Harness.Room;
-        // Two furni timers that each tell the room something when they run in the tick.
-        foreach (var objectId in new[] { 10, 11 })
-            grain.TimerSystem.Schedule((RoomObjectId)objectId, 0, ct =>
-                grain.SendComposerToRoomAsync(
-                    new SleepMessageComposer { ObjectId = objectId, IsSleeping = true },
-                    ct
-                )
+        // A furni timer that tells everyone something, then everyone but one player: the tick's
+        // sends to everyone go out together, and the other is a stream item of its own.
+        grain.TimerSystem.Schedule((RoomObjectId)10, 0, async ct =>
+        {
+            await grain.SendComposerToRoomAsync(
+                new SleepMessageComposer { ObjectId = 1, IsSleeping = true },
+                ct
             );
+            await grain.SendComposerToRoomExceptAsync(
+                new SleepMessageComposer { ObjectId = 1, IsSleeping = true },
+                [(PlayerId)101],
+                ct
+            );
+        });
         var publishedBefore = room.Harness.Fakes.RoomPublishes().Count();
         using var ticks = new TickMeasurements();
 
         await grain.ProcessRoomTickAsync(Ct);
 
         var published = room.Harness.Fakes.RoomPublishes().Count() - publishedBefore;
-        Assert.True(published >= 2);
+        Assert.Equal(2, published);
         Assert.Equal(((long)published, false), Assert.Single(ticks.Publications));
     }
 

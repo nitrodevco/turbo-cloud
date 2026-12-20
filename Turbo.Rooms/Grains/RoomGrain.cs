@@ -149,9 +149,19 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
 
     internal IAsyncStream<RoomOutboundSnapshot> _roomOutbound = default!;
 
-    // The last publish's RoomOutboundSnapshot.Sequence: counted as each is made, in the turn
-    // that makes it, so a watch view taken in a turn knows which publishes it already shows.
+    // The last publish's RoomOutboundSnapshot.Sequence: counted as each goes out, so a watch view
+    // knows which publishes it already shows (it sends what is waiting first: FlushRoomPublishes).
     private long _outboundSequence;
+
+    // Sends to the room made while a call into it or its tick runs, waiting for that to end
+    // (PublishToRoomAsync): the stream items closed so far, then the sends to everyone after them.
+    private readonly List<PendingRoomPublish> _pendingRoomPublishes = [];
+    private readonly ImmutableArray<IComposer>.Builder _pendingRoomComposers =
+        ImmutableArray.CreateBuilder<IComposer>();
+
+    // The calls and ticks running whose sends to the room wait for their end.
+    private int _roomPublishScopes;
+
     private IGrainTimer? _tickTimer;
 
     // Calls into the room still running, and whether its tick is: an interleaving call that ends
@@ -348,12 +358,14 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
     }
 
     /// <summary>
-    /// One tick of the room, each stage timed (<see cref="RoomTickTiming"/>). Internal so a test
-    /// can run a whole tick; the room runs it from its tick timer only.
+    /// One tick of the room, each stage timed (<see cref="RoomTickTiming"/>); what it sends to
+    /// the room goes out when it ends (<see cref="PublishToRoomAsync"/>). Internal so a test can
+    /// run a whole tick; the room runs it from its tick timer only.
     /// </summary>
     internal async Task ProcessRoomTickAsync(CancellationToken ct)
     {
         _tickRunning = true;
+        BeginRoomPublishes();
 
         var timing = RoomTickTiming.Start(_outboundSequence);
         var dormant = false;
@@ -425,6 +437,8 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
             // Always re-arm: a failed tick must not stop the room.
             RearmTickTimer();
 
+            // What the tick sent goes out, a failed tick's too, before it is counted.
+            EndRoomPublishes();
             timing.Finish(dormant, _outboundSequence);
         }
     }
@@ -451,6 +465,25 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
     }
 
     /// <summary>
+    /// Every call into the room sends what it sent to the room when it ends, the wired it fired
+    /// included, as one stream item where it can (<see cref="PublishToRoomAsync"/>), before its
+    /// answer leaves; a call that fails sends it too.
+    /// </summary>
+    public async Task Invoke(IIncomingGrainCallContext context)
+    {
+        BeginRoomPublishes();
+
+        try
+        {
+            await InvokeAndRunRaisedWiredAsync(context);
+        }
+        finally
+        {
+            EndRoomPublishes();
+        }
+    }
+
+    /// <summary>
     /// Every call into the room (a player's use, chat, walk, ...) runs the wired stacks it fired
     /// before it ends, in the same turn, rather than on the next wired tick
     /// (<see cref="RoomWiredSystem.RunRaisedEventsAsync"/>). Only a call from outside any grain
@@ -461,7 +494,7 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
     /// the entering avatar and RoomEntryInfo), leaves them to the tick too, so they never run
     /// inside another call or reach a player before the room it is entering.
     /// </summary>
-    public async Task Invoke(IIncomingGrainCallContext context)
+    private async Task InvokeAndRunRaisedWiredAsync(IIncomingGrainCallContext context)
     {
         if (++_callsRunning == 1)
             _callRunsRaisedWired = !_tickRunning && RunsRaisedWired(context);
@@ -774,17 +807,7 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
         IComposer composer,
         OutboundHold releases,
         CancellationToken ct
-    ) =>
-        _roomOutbound.OnNextAsync(
-            new RoomOutboundSnapshot
-            {
-                RoomId = _state.RoomId,
-                Composers = [WrittenExtensionPacket.For(composer, _extensions)],
-                PublishedAtUtcTicks = RoomTelemetry.GetPublicationTimestamp(),
-                Sequence = ++_outboundSequence,
-                ReleasesHold = releases,
-            }
-        );
+    ) => PublishToRoomAsync([WrittenExtensionPacket.For(composer, _extensions)], null, releases);
 
     /// <summary>
     /// <see cref="SendComposerToRoomAsync(IComposer, CancellationToken)"/> for everyone in the room but these players, who are
@@ -795,15 +818,10 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
         List<PlayerId> excludedPlayerIds,
         CancellationToken ct
     ) =>
-        _roomOutbound.OnNextAsync(
-            new RoomOutboundSnapshot
-            {
-                RoomId = _state.RoomId,
-                Composers = [WrittenExtensionPacket.For(composer, _extensions)],
-                ExcludedPlayerIds = excludedPlayerIds,
-                PublishedAtUtcTicks = RoomTelemetry.GetPublicationTimestamp(),
-                Sequence = ++_outboundSequence,
-            }
+        PublishToRoomAsync(
+            [WrittenExtensionPacket.For(composer, _extensions)],
+            excludedPlayerIds,
+            OutboundHold.None
         );
 
     /// <summary>
@@ -812,21 +830,17 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
     /// player's presence receives them in one call and flushes them to the session in one send,
     /// in this order. An empty batch publishes nothing.
     /// </summary>
-    public Task SendComposersToRoomAsync(ImmutableArray<IComposer> composers, CancellationToken ct)
-    {
-        if (composers.IsDefaultOrEmpty)
-            return Task.CompletedTask;
-
-        return _roomOutbound.OnNextAsync(
-            new RoomOutboundSnapshot
-            {
-                RoomId = _state.RoomId,
-                Composers = WrittenExtensionPacket.For(composers, _extensions),
-                PublishedAtUtcTicks = RoomTelemetry.GetPublicationTimestamp(),
-                Sequence = ++_outboundSequence,
-            }
-        );
-    }
+    public Task SendComposersToRoomAsync(
+        ImmutableArray<IComposer> composers,
+        CancellationToken ct
+    ) =>
+        composers.IsDefaultOrEmpty
+            ? Task.CompletedTask
+            : PublishToRoomAsync(
+                WrittenExtensionPacket.For(composers, _extensions),
+                null,
+                OutboundHold.None
+            );
 
     /// <summary>
     /// <see cref="SendComposersToRoomAsync"/> for everyone in the room but these players, who
@@ -836,22 +850,106 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
         ImmutableArray<IComposer> composers,
         List<PlayerId> excludedPlayerIds,
         CancellationToken ct
+    ) =>
+        composers.IsDefaultOrEmpty
+            ? Task.CompletedTask
+            : PublishToRoomAsync(
+                WrittenExtensionPacket.For(composers, _extensions),
+                excludedPlayerIds,
+                OutboundHold.None
+            );
+
+    /// <summary>
+    /// What every send to the room comes to. Outside a call into the room and outside its tick
+    /// (<see cref="BeginRoomPublishes"/>) it is published at once. Inside one it waits for the
+    /// call or tick to end (<see cref="FlushRoomPublishes"/>), joined to the sends to everyone
+    /// before it, so a turn's room-wide sends reach each player's presence as one stream item and
+    /// not one apiece. A send to all but some players is an item of its own, since what was sent
+    /// before it is for them too; a hold is released once its item is queued, so a send that
+    /// releases one ends its item, and what follows it follows the release, as before.
+    /// </summary>
+    private Task PublishToRoomAsync(
+        ImmutableArray<IComposer> composers,
+        List<PlayerId>? excludedPlayerIds,
+        OutboundHold releases
     )
     {
-        if (composers.IsDefaultOrEmpty)
-            return Task.CompletedTask;
+        if (_roomPublishScopes == 0)
+            return PublishNowAsync(new(composers, excludedPlayerIds, releases));
 
-        return _roomOutbound.OnNextAsync(
+        if (excludedPlayerIds is null)
+        {
+            _pendingRoomComposers.AddRange(composers);
+
+            if (!releases.IsNone)
+                ClosePendingRoomComposers(releases);
+
+            return Task.CompletedTask;
+        }
+
+        ClosePendingRoomComposers(OutboundHold.None);
+        _pendingRoomPublishes.Add(new(composers, excludedPlayerIds, releases));
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Holds the room's sends back until the call or tick now starting ends.</summary>
+    private void BeginRoomPublishes() => _roomPublishScopes++;
+
+    /// <summary>
+    /// The call or tick ended: what it sent goes out, with what anything that ran beside it sent.
+    /// </summary>
+    private void EndRoomPublishes()
+    {
+        _roomPublishScopes--;
+
+        FlushRoomPublishes();
+    }
+
+    /// <summary>
+    /// Publishes the sends waiting for a call or the tick to end, in the order they were made.
+    /// Also for whatever names the room's last publish (<see cref="_outboundSequence"/>) mid-call,
+    /// which would otherwise show what these sends are about without counting them.
+    /// </summary>
+    private void FlushRoomPublishes()
+    {
+        ClosePendingRoomComposers(OutboundHold.None);
+
+        foreach (var publish in _pendingRoomPublishes)
+            PublishNowAsync(publish)
+                .LogAndForget(_logger, "publish to room {RoomId}", _state.RoomId);
+
+        _pendingRoomPublishes.Clear();
+    }
+
+    /// <summary>Makes the sends to everyone gathered so far one item, ending with this hold's release.</summary>
+    private void ClosePendingRoomComposers(OutboundHold releases)
+    {
+        if (_pendingRoomComposers.Count == 0)
+            return;
+
+        _pendingRoomPublishes.Add(new(_pendingRoomComposers.DrainToImmutable(), null, releases));
+    }
+
+    private Task PublishNowAsync(PendingRoomPublish publish) =>
+        _roomOutbound.OnNextAsync(
             new RoomOutboundSnapshot
             {
                 RoomId = _state.RoomId,
-                Composers = WrittenExtensionPacket.For(composers, _extensions),
-                ExcludedPlayerIds = excludedPlayerIds,
+                Composers = publish.Composers,
+                ExcludedPlayerIds = publish.ExcludedPlayerIds,
                 PublishedAtUtcTicks = RoomTelemetry.GetPublicationTimestamp(),
                 Sequence = ++_outboundSequence,
+                ReleasesHold = publish.ReleasesHold,
             }
         );
-    }
+
+    /// <summary>One stream item waiting to be published (<see cref="PublishToRoomAsync"/>).</summary>
+    private readonly record struct PendingRoomPublish(
+        ImmutableArray<IComposer> Composers,
+        List<PlayerId>? ExcludedPlayerIds,
+        OutboundHold ReleasesHold
+    );
 
     /// <summary>
     /// <see cref="SendComposerToRoomAsync(IComposer, CancellationToken)"/> for code that must not wait on it: the tick, and a
