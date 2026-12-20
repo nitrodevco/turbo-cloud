@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 using Turbo.Database.Context;
 using Turbo.Database.Extensions;
 using Turbo.Gamedata.Configuration;
+using Turbo.Gamedata.Furniture;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
 
@@ -15,8 +16,10 @@ namespace Turbo.Gamedata.Habbo;
 
 /// <summary>
 /// The furniture of Habbo's newest release found, by kind and classname: Habbo's values as it
-/// serves them now, whether or not the release was taken in. Its file is large, so it is read
-/// once per release and held.
+/// serves them now, whether or not the release was taken in, with the pieces a clothing furni
+/// gives named by the hotel's numbers (<see cref="HabboClothingFurni"/>), as an import takes
+/// them. Its file is large, so it is read once per release and held, until one of Habbo's pieces
+/// is given a number of its own (<see cref="Forget"/>).
 /// </summary>
 internal sealed class HabboReleaseItems(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
@@ -31,6 +34,13 @@ internal sealed class HabboReleaseItems(
 
     private readonly SemaphoreSlim _loading = new(1, 1);
     private Loaded? _loaded;
+    private int _numbers;
+
+    /// <summary>
+    /// The items are read again when next asked for: the hotel now knows one of Habbo's pieces by
+    /// another number than those they were read in.
+    /// </summary>
+    public void Forget() => Interlocked.Increment(ref _numbers);
 
     /// <summary>The newest release's items; null before Habbo was first checked.</summary>
     public async Task<Loaded?> GetLatestAsync(CancellationToken ct)
@@ -48,14 +58,16 @@ internal sealed class HabboReleaseItems(
         if (latestId is not { } id)
             return null;
 
-        if (_loaded is { } loaded && loaded.Release.Id == id)
+        var numbers = Volatile.Read(ref _numbers);
+
+        if (_loaded is { } loaded && loaded.Release.Id == id && loaded.Numbers == numbers)
             return loaded;
 
         await _loading.WaitAsync(ct).ConfigureAwait(false);
 
         try
         {
-            if (_loaded is { } done && done.Release.Id == id)
+            if (_loaded is { } done && done.Release.Id == id && done.Numbers == numbers)
                 return done;
 
             var release = await dbCtx
@@ -63,8 +75,14 @@ internal sealed class HabboReleaseItems(
                 .FirstAsync(x => x.Id == id, ct)
                 .ConfigureAwait(false);
             var items = Parse(release.FurnitureData);
+            var movedSets = await HabboClothingFurni
+                .MovedSetsAsync(dbCtx, ct)
+                .ConfigureAwait(false);
 
-            _loaded = new Loaded(release.ToSnapshot(), items);
+            foreach (var item in items.Values)
+                HabboClothingFurni.InHotelNumbers(item, movedSets);
+
+            _loaded = new Loaded(release.ToSnapshot(), items, numbers);
 
             return _loaded;
         }
@@ -107,6 +125,7 @@ internal sealed class HabboReleaseItems(
 
     public sealed record Loaded(
         HabboReleaseSnapshot Release,
-        IReadOnlyDictionary<(ProductType Type, string ClassName), JsonObject> Items
+        IReadOnlyDictionary<(ProductType Type, string ClassName), JsonObject> Items,
+        int Numbers
     );
 }

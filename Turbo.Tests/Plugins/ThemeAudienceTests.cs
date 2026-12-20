@@ -88,7 +88,6 @@ public sealed class ThemeAudienceTests : IDisposable
                 _fakes.Create<ICatalogSnapshotProvider<BuildersClubCatalog>>()
             ),
             _fakes.Create<IServerSettings>(),
-            _fakes.Create<IAssetBundleStore>(),
             TimeProvider.System,
             _loaded,
             NullLogger<GamedataFileService>.Instance

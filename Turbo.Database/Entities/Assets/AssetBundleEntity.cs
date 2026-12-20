@@ -59,10 +59,10 @@ public class AssetBundleEntity : TurboEntity
     public string? Ids { get; set; }
 
     /// <summary>
-    /// What the client's maps list it with, as a JSON array: a clothing library's parts
-    /// (<c>{"id":6360,"type":"ch"}</c>, the figure map's) or an effect library's effects
-    /// (<c>{"id":"dance.1","type":"dance"}</c>, the effect map's). Habbo's maps give them; an
-    /// upload's are read from its file when the map is built. Null when no map lists it.
+    /// What the client's effect map lists an effect library with, as a JSON array
+    /// (<c>{"id":"dance.1","type":"dance"}</c>). Habbo's map gives them; null when it lists none.
+    /// A clothing library's parts are rows (<see cref="Gamedata.FigurePartEntity"/>): what a
+    /// clothing bundle holds here is from before they were, and nothing reads it.
     /// </summary>
     [Column("map_entries", TypeName = "longtext")]
     [MaxLength(MAP_ENTRIES_MAX_LENGTH)]

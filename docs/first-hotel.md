@@ -40,7 +40,7 @@ seeded anything a player sees:
 
 | Table | Fills | Without it |
 | --- | --- | --- |
-| `furniture_definitions`, `gamedata_texts`, `gamedata_products`, `gamedata_figure_records` | [Taking Habbo's data in](#taking-habbos-data-in) | One furni, no clothing, no texts of its own |
+| `furniture_definitions`, `gamedata_texts`, `gamedata_products`, `figure_sets` and `figure_colors` | [Taking Habbo's data in](#taking-habbos-data-in) | One furni, no clothing, no texts of its own |
 | `room_models` | [The starter pack](#the-starter-pack) | Every room creation refused: `Rejected room creation by player 1: unknown model model_a` |
 | `navigator_top_level_contexts`, `navigator_flatcats`, `navigator_eventcats` | [The starter pack](#the-starter-pack) | A navigator with no tabs and no categories |
 | `currency_types` | [The starter pack](#the-starter-pack) | A purse at zero, prices that cannot be charged, `:give` that knows no currency |

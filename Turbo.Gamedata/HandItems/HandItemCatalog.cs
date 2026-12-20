@@ -138,27 +138,38 @@ internal sealed class HandItemCatalog(
         {
             var db = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
             await using var dbScope = db.ConfigureAwait(false);
+            // The carried parts the figure map lists, by the library the client loads each from.
+            var carried = (
+                await db
+                    .FigureParts.AsNoTracking()
+                    .Where(x => x.Type == CARRIED_PART && x.Library != null && x.Listed)
+                    .OrderBy(x => x.Number)
+                    .Select(x => new { x.Library, x.Number })
+                    .ToListAsync(ct)
+                    .ConfigureAwait(false)
+            ).ToLookup(x => x.Library!, x => x.Number, StringComparer.OrdinalIgnoreCase);
+            var libraries = carried.Select(x => x.Key).ToList();
             var rows = await db
                 .AssetBundles.AsNoTracking()
                 .Where(x =>
-                    (
-                        x.Kind == AssetBundleKind.Figure
-                        && x.MapEntries != null
-                        && x.MapEntries.Contains("\"ri\"")
-                    ) || (x.Kind == AssetBundleKind.Template && x.Name == ACTION_LIBRARY)
+                    (x.Kind == AssetBundleKind.Figure && libraries.Contains(x.Name))
+                    || (x.Kind == AssetBundleKind.Template && x.Name == ACTION_LIBRARY)
                 )
                 .OrderBy(x => x.Name)
                 .ToListAsync(ct)
                 .ConfigureAwait(false);
             var actions = rows.FirstOrDefault(x => x.Kind == AssetBundleKind.Template);
-            var sources = rows;
+            var sources = rows.Select(x =>
+                    (
+                        Row: x,
+                        Parts: x.Kind == AssetBundleKind.Figure ? carried[x.Name].ToHashSet() : []
+                    )
+                )
+                .ToList();
             var signature = Signature(sources);
             if (signature == _signature)
                 return;
-            var figures = rows.Where(x => x.Kind == AssetBundleKind.Figure)
-                .Select(x => (Row: x, Parts: Parts(x)))
-                .Where(x => x.Parts.Count > 0)
-                .ToList();
+            var figures = sources.Where(x => x.Row.Kind == AssetBundleKind.Figure).ToList();
             if (actions is null || !Ready(actions))
             {
                 Publish(
@@ -286,12 +297,13 @@ internal sealed class HandItemCatalog(
         && store.IsValidName(row.Name)
         && File.Exists(store.FullPathOf(row.Kind, row.Name));
 
-    private string Signature(List<AssetBundleEntity> rows) =>
+    private string Signature(List<(AssetBundleEntity Row, HashSet<int> Parts)> sources) =>
         Hash(
             string.Join(
                 "\n",
-                rows.Select(row =>
+                sources.Select(source =>
                 {
+                    var row = source.Row;
                     var file = store.IsValidName(row.Name)
                         ? new FileInfo(store.FullPathOf(row.Kind, row.Name))
                         : null;
@@ -302,7 +314,7 @@ internal sealed class HandItemCatalog(
                             row.Name,
                             row.Hash,
                             row.Error,
-                            row.MapEntries,
+                            Parts = string.Join(',', source.Parts.Order()),
                             row.Revision,
                             row.UpdatedAt,
                             Exists = file?.Exists,
@@ -319,27 +331,6 @@ internal sealed class HandItemCatalog(
         var path = store.FullPathOf(row.Kind, row.Name);
         AssetLimits.CheckInflatedSize(new FileInfo(path).Length, "Local bundle");
         return NitroBundle.Read(await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false));
-    }
-
-    private HashSet<int> Parts(AssetBundleEntity row)
-    {
-        try
-        {
-            return row.MapEntries is null
-                ? []
-                : (JsonNode.Parse(row.MapEntries) as JsonArray)
-                    ?.OfType<JsonObject>()
-                    .Where(x => Text(x["type"]) == CARRIED_PART)
-                    .Select(x => Positive(x["id"]))
-                    .OfType<int>()
-                    .ToHashSet()
-                    ?? [];
-        }
-        catch (JsonException ex)
-        {
-            logger.LogWarning(ex, "Invalid figure map entries for {Library}", row.Name);
-            return [];
-        }
     }
 
     private static string Hash(string text) =>

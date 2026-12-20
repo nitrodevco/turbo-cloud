@@ -165,6 +165,72 @@ public sealed partial class GamedataImportTests : IDisposable
     }
 
     [Fact]
+    public async Task a_clothing_furni_gives_habbos_piece_by_the_number_the_hotel_gave_it()
+    {
+        // The hotel had a piece 900 of its own when Habbo's arrived, so Habbo's 900 is its 1002.
+        _db.Insert(
+            new HabboFigureVersionEntity
+            {
+                Id = 1,
+                Domain = "com",
+                Hash = "figures",
+                Content = [],
+                CheckedAt = DateTime.UtcNow,
+            }
+        );
+        _db.Insert(
+            new HabboFigureEntity
+            {
+                Kind = FigureRecordKind.Set,
+                Key = "900",
+                Data = "{}",
+                FigureId = 1002,
+                HabboFigureVersionEntityId = 1,
+            }
+        );
+
+        JsonObject Clothing(string pieces, string name = "Shirt")
+        {
+            var item = Item(Chair(xdim: 1, name), 4100, "clothing_shirt");
+
+            item["specialtype"] = (int)FurnitureCategory.FigurePurchasableSet;
+            item["customparams"] = pieces;
+
+            return item;
+        }
+
+        // Any other furni's parameters are its own business, whatever numbers they hold.
+        JsonObject Other()
+        {
+            var chair = Chair(xdim: 1);
+
+            chair["customparams"] = "900";
+
+            return chair;
+        }
+
+        await _furniture.ImportAsync(Release(1, Clothing("900,901"), Other()), [], STAFF, Ct);
+
+        var definitions = (await DefinitionsAsync()).ToDictionary(x => x.Name);
+
+        definitions["clothing_shirt"].CustomParams.Should().Be("1002,901");
+        definitions["chair_norja"].CustomParams.Should().Be("900");
+
+        // Habbo's next release only renames it: the pieces are the same, so nothing else differs.
+        var next = Release(2, Clothing("900,901", "Blouse"), Other());
+        var preview = await _furniture.PreviewImportAsync(next, Ct);
+
+        preview!.Items.Single().Fields.Select(x => x.Field).Should().Equal("name");
+
+        // And one that adds a piece reaches the furni, still in the hotel's numbers.
+        await _furniture.ImportAsync(Release(3, Clothing("900,901,950"), Other()), [], STAFF, Ct);
+        (await DefinitionsAsync())
+            .Single(x => x.Name == "clothing_shirt")
+            .CustomParams.Should()
+            .Be("1002,901,950");
+    }
+
+    [Fact]
     public async Task habbos_changes_reach_what_the_hotel_left_alone_and_not_what_it_changed()
     {
         await _furniture.ImportAsync(Release(1, Chair(xdim: 1)), [], STAFF, Ct);

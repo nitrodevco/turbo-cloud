@@ -1,6 +1,7 @@
 # Upgrading a Plugin
 
 - [Introduction](#introduction)
+- [Figure data is rows (2026-12-20)](#figure-data-is-rows-2026-12-20)
 - [A furni's number is its definition's id (2026-12-20)](#a-furnis-number-is-its-definitions-id-2026-12-20)
 - [Plugin files served from src (2026-11-29)](#plugin-files-served-from-src-2026-11-29)
 - [To .NET 11 (2026-11-22)](#to-net-11-2026-11-22)
@@ -27,6 +28,40 @@ What a plugin author does when Turbo changes what plugins are. Each change, with
 whether it breaks a plugin, is in `docs/plugin-changelog.md` (one file per change in
 `docs/changelog/`); this page is the work, in order. A pull request with a breaking change adds its
 changelog entry and its steps here together.
+
+## Figure data is rows (2026-12-20)
+
+The hotel's colours, kinds of clothing, pieces and parts are rows of their own
+(`figure_palettes`, `figure_colors`, `figure_set_types`, `figure_sets`, `figure_set_parts`,
+`figure_parts`), and `gamedata_figure_records` is gone. Every colour, piece and part kept its
+number (`docs/gamedata.md`, *Numbers*).
+
+**A plugin's code:**
+
+1. `IGamedataFigureService.GetPalettesAsync` returns a `FigurePalettesSnapshot`: the palettes are
+   its `Palettes`, with the next free colour and palette numbers beside them.
+2. `FigureImportItem` has `HotelKey`: the key the record has in the hotel, when the hotel had taken
+   Habbo's number.
+3. A plugin that read `gamedata_figure_records` reads the figure data through
+   `IGamedataFigureService` (records, as before) or `IFigureDataProvider`.
+
+**A plugin's data, and anything that held a number:**
+
+4. A piece or a colour of Habbo's that arrives after the hotel took its number has another number
+   here. Read a piece's number from the hotel (a search by its fields), not from Habbo's file.
+
+**The hotel:**
+
+5. The migration (`MoveFigureDataToRows`) drops a table, so the server stops and asks before it
+   runs: back the database up, then `Turbo.Main migrate --allow-destructive`
+   (`docs/database.md`). It is in the same release as `DropFurnitureSpriteId`, so one backup and
+   one run cover both.
+6. A colour whose number a colour of another palette had too gets a new number. Habbo's figure
+   data has none, so this is a hotel's own colours only; a saved look that wore one loses that
+   colour at its next fitting.
+7. A clothing library the hotel uploaded is given the parts its file holds as the server first
+   starts. One that redrew a part another library also draws no longer takes that part over:
+   upload it again under the other library's name to replace it.
 
 ## A furni's number is its definition's id (2026-12-20)
 

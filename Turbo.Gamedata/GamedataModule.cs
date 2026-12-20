@@ -98,6 +98,9 @@ public sealed class GamedataModule : IHostPluginModule
         services.AddSingleton<IHotelViewService, HotelViewService>();
         services.AddSingleton<IHotelTextProvider, HotelTextProvider>();
         services.AddSingleton<IHandItemCatalog, HandItemCatalog>();
+        services.AddSingleton<ClientFigureNumbers>();
+        services.AddSingleton<FigureLibraries>();
+        services.AddHostedService<FigureLibraryAdoption>();
         services.AddSingleton<IGamedataFigureService, GamedataFigureService>();
         services.AddSingleton<IFigureDataProvider, FigureDataProvider>();
         services.AddSingleton<IGamedataImportJobs, FurnitureImportJobs>();

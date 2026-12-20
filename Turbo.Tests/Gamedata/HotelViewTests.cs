@@ -672,7 +672,6 @@ public sealed class HotelViewTests : IDisposable
             config,
             new FurnitureOfferCatalog(_catalog.NormalProvider(), _catalog.BuildersClubProvider()),
             _settings.Settings,
-            new Fakes().Create<IAssetBundleStore>(),
             _time,
             new LoadedPluginGamedata(),
             NullLogger<GamedataFileService>.Instance

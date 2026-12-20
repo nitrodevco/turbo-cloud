@@ -46,6 +46,7 @@ public sealed class AssetJobShutdownTests
         builder.Services.AddSingleton<HabboClientService>();
         builder.Services.AddSingleton<ClientBundleBuilder>();
         builder.Services.AddSingleton<AssetDiscoveryService>();
+        builder.Services.AddSingleton(folder.FigureLibraries);
         builder.Services.AddSingleton(_ => pause);
         builder.Services.AddAssetBundleServices();
         using (var host = builder.Build())

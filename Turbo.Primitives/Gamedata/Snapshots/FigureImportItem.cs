@@ -20,4 +20,12 @@ public sealed record FigureImportItem
     /// <summary>The fields that differ; for a record being added, every one.</summary>
     [Id(3)]
     public required ImmutableArray<FurnitureFieldChange> Fields { get; init; }
+
+    /// <summary>
+    /// The key the record has in the hotel, when that is not <see cref="Key"/>: the hotel had
+    /// taken Habbo's number for a colour or a piece of its own, so Habbo's is a row under the next
+    /// free one. Null when the two are the same.
+    /// </summary>
+    [Id(4)]
+    public string? HotelKey { get; init; }
 }

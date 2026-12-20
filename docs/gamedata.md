@@ -5,6 +5,7 @@
 - [Product data](#product-data)
 - [External texts](#external-texts)
 - [Figure data](#figure-data)
+    - [Numbers](#numbers)
     - [The figure and effect maps](#the-figure-and-effect-maps)
     - [What a player may wear](#what-a-player-may-wear)
 - [Reading asset files (Turbo.Assets)](#reading-asset-files-turboassets)
@@ -298,12 +299,21 @@ up to `TextKeyDepth` steps.
 The figure data is the colours and clothing avatars are drawn from, and who may wear each piece.
 Each check of Habbo also downloads its `figuredata` (XML), and keeps a new version in
 `habbo_figure_versions`.
-- **Records:** each colour (keyed `palette/id`), kind of clothing (`hr`, `ch`, ...) and piece (by
-  its id) is one record in `gamedata_figure_records`. Its fields are JSON, by the names Habbo's
-  file gives them.
+- **Rows:** the hotel's figure data is rows of its own.
+  - `figure_palettes` and `figure_colors`: a colour's id is its number.
+  - `figure_set_types`: a kind of clothing (`hr`, `ch`, ...), by its type.
+  - `figure_sets`: a piece, whose id is its number, and `figure_set_parts`, the parts it is drawn
+    from, in order.
+  - `figure_parts`: one row for each part (a type and a number) a piece names or a library draws,
+    with the library that draws it. Pieces refer to these rows, because pieces share parts.
+- **Records:** the panel, the history and the imports read and write a colour (keyed
+  `palette/id`), a kind (by its type) and a piece (by its number) as one record: its fields as
+  JSON, by the names Habbo's file gives them. A record is how a row is shown and compared, not how
+  it is kept.
 - **Taking in:** **Gamedata → Figures** reviews a version and takes it in, in the background. Each
   field is compared three ways, as a product's are; a piece's parts and hidden layers are each one
-  field.
+  field. Habbo's last record of each is in `habbo_figure_records`, with the row it became
+  (`figure_id`).
 - **Editing:** staff browse clothing by kind, colours and kinds. They change who may wear a piece
   (everyone, club), whether it is offered, sold or given to new looks, and a colour's hex and
   club level. **All fields** edits the whole record, parts included. Staff may add the hotel's own
@@ -313,18 +323,62 @@ Each check of Habbo also downloads its `figuredata` (XML), and keeps a new versi
   client's `figuredata.url` there. It was checked against the studio's converter on
   Habbo's own file: the same 3,311 pieces and every colour, field for field.
 
+### Numbers
+
+The number the client knows a colour, a piece or a part by is the number of the hotel's row for
+it, so no two can share one. Habbo's own numbers are kept beside Habbo's records, as what a
+release is matched by.
+
+- **A row keeps the number it arrives with while no row has it.** Every colour, piece and part a
+  hotel had before they were rows kept its number, so no saved figure changed. The one exception:
+  a colour whose number another palette's colour had too got the next free one, because a figure
+  names a colour by its number alone.
+- **A record of Habbo's whose number the hotel took** for a piece or a colour of its own becomes a
+  row under the next free number. It is never laid over the hotel's row, and later releases change
+  Habbo's row, found by Habbo's number (`habbo_figure_records.figure_id`). The review shows both
+  numbers. Habbo's record keeps its number after the hotel removes the row, so the number is not
+  handed out again. A row the hotel has under Habbo's number that is the very record Habbo ships
+  is taken as Habbo's.
+- **The next free number** is the lowest above every row's that nothing has taken and that the
+  client's avatar render library does not use for the placeholder figure it has built in (its
+  `figure-data.json`, read from the hotel's copy of `habbo-avatar-render-lib`). It is what the
+  panel offers for a new piece, colour or palette. A new colour can't take a number a colour of
+  another palette has.
+- **A part** is known by its type and number. One of Habbo's is found by Habbo's number
+  (`figure_parts.habbo_id`), whatever number the hotel gave it. A part that arrives under a number
+  another library draws gets the next number no part has, past every number arriving with it, and
+  the parts of one number that arrive together move together: the client draws a left sleeve from
+  the right one's pictures of the same number. The library it comes in is stored with its pictures
+  renamed to the new number (`docs/asset-bundles.md`, *Uploading*), and the pieces and the figure
+  map name the part by it.
+- **A clothing furni** (`specialtype` 23) lists the pieces it gives in its `customparams`, by
+  Habbo's numbers. They are put in the hotel's numbers as the furniture data is taken in, so the
+  definition, the comparison and Habbo's stored record all name the hotel's pieces.
+
 ### The figure and effect maps
 
 The client finds the library a clothing part or an avatar effect is drawn from in its figure map
 (`figuremap.url`) and effect map (`effectmap.url`). Both are the hotel's own, built from its
 bundles (`Turbo.Gamedata/Assets/ClientMaps.cs`) rather than Habbo's files:
 
-- **FigureMap.json:** every clothing bundle with a file, with its revision and its parts. A library
-  Habbo's `figuremap.xml` lists has the parts it lists there, kept with its row
-  (`asset_bundles.map_entries`) by each asset sync. A library of the hotel's own has the parts its
-  file holds (each `<size>_<action>_<type>_<id>_...` asset), read once per build of it. A file
-  holds more than Habbo's map lists for about a quarter of Habbo's libraries, and the client would
-  then load the wrong library for a part, so Habbo's own list is kept.
+- **FigureMap.json:** every clothing bundle with a file, with its revision and the parts
+  `figure_parts` lists under it (`listed`). A part has one library, so no two list the same part.
+  - A library Habbo's `figuremap.xml` lists has the parts it lists there; each asset sync lists
+    them. A file holds more than Habbo's map lists for about a quarter of Habbo's libraries, and
+    the client would then load the wrong library for a part, so Habbo's own list is kept. A part
+    Habbo lists under two libraries is listed under one: the library that had it first (the first
+    by name, for what a hotel had before parts were rows).
+  - A library of the hotel's own has the parts its file holds (each
+    `<size>_<action>_<type>_<id>_...` asset, and its other names for them), read as it is
+    uploaded. A part another library draws is not taken from it: the upload's gets a number of its
+    own ([Numbers](#numbers)).
+  - A library uploaded under the name of one Habbo lists is that library replaced, and its
+    numbers are read as Habbo's.
+  - A library uploaded before parts were rows is given the parts its file holds as the server
+    first starts after the upgrade. Its file is not renamed then, so a part another library
+    draws stays that library's.
+  - A library taken away leaves the map and keeps its rows, so the same file uploaded again gets
+    the same numbers.
 - **EffectMap.json:** every effect bundle with a file, an entry for each effect it draws - its id,
   type (`fx`, or `dance` for the dances, whose ids are `dance.1` to `dance.4`) and revision - as
   `effectmap.xml` lists them; one of the hotel's own has an `fx` entry for each id that loads it.
@@ -672,6 +726,14 @@ loading the old build after a change.
 - An item Habbo gives no `name` is written with its classname.
 - A player's club running out takes their club clothing off at their next login or look change, not
   the moment it runs out.
+- An uploaded clothing library that draws a part another library already draws does not replace
+  that part: it gets a number of its own. To redraw one of Habbo's parts, upload the library under
+  Habbo's library name.
+- A hand item is found by the number the render library's `actions.json` gives its carried part
+  (`ri`), which is Habbo's. One whose part the hotel had to give another number is not drawn.
+- A part Habbo's figure map lists under an id that is no number (`s03` and `s04` in
+  `hh_people_pool`) is no row and is left out of the figure map: a piece names its parts by
+  number, so no piece can name one.
 - Each silo checks Habbo and builds the file on its own. Definitions changed on one silo reach
   another's file within `FileCheckSeconds`, and a setting a variable follows within
   `Turbo:Settings:CheckSeconds`; **Rebuild** in the panel forces one on the silo it reaches.

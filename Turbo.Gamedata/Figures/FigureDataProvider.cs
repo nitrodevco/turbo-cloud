@@ -5,7 +5,6 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Turbo.Database.Context;
 using Turbo.Gamedata.Configuration;
@@ -15,16 +14,15 @@ using Turbo.Primitives.Gamedata.Enums;
 namespace Turbo.Gamedata.Figures;
 
 /// <summary>
-/// <see cref="IFigureDataProvider"/> from <c>gamedata_figure_records</c>: read whole when first
-/// asked for - every figure change is checked against it - and kept
+/// <see cref="IFigureDataProvider"/> from the figure rows (<see cref="FigureRows"/>): read whole
+/// when first asked for - every figure change is checked against it - and kept
 /// <see cref="GamedataConfig.FigureCacheSeconds"/>, so another server's edit reaches this one in
 /// that time. An edit or import here forgets it at once.
 /// </summary>
 internal sealed class FigureDataProvider(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
     IOptions<GamedataConfig> config,
-    TimeProvider time,
-    ILogger<FigureDataProvider> logger
+    TimeProvider time
 ) : IFigureDataProvider
 {
     private readonly SemaphoreSlim _loading = new(1, 1);
@@ -64,33 +62,7 @@ internal sealed class FigureDataProvider(
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        var rows = await dbCtx
-            .GamedataFigures.AsNoTracking()
-            .Select(x => new { x.Kind, x.Data })
-            .ToListAsync(ct)
-            .ConfigureAwait(false);
-
-        var records = new List<(FigureRecordKind Kind, JsonObject Record)>();
-
-        foreach (var row in rows)
-        {
-            try
-            {
-                records.Add(
-                    (row.Kind, FigureRecords.Normalize(row.Kind, FigureRecords.Parse(row.Data)))
-                );
-            }
-            catch (Exception ex) when (ex is ArgumentException or System.Text.Json.JsonException)
-            {
-                logger.LogWarning(
-                    ex,
-                    "Skipping a figure record that doesn't read: {Data}",
-                    row.Data
-                );
-            }
-        }
-
-        return Build(records);
+        return Build(await FigureRows.ReadAllAsync(dbCtx, ct).ConfigureAwait(false));
     }
 
     /// <summary>The figure data from records in their one shape (<see cref="FigureRecords.Normalize"/>).</summary>

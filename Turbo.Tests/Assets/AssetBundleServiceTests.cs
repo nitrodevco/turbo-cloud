@@ -49,6 +49,7 @@ public sealed class AssetBundleServiceTests : IDisposable
             Options.Create(_folder.Config),
             _folder.Store,
             new AssetBundleChecks(_catalog.Db, Options.Create(_folder.Config), _folder.Store),
+            _folder.FigureLibraries,
             TimeProvider.System,
             NullLogger<IAssetBundleService>.Instance
         );

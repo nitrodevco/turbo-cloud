@@ -168,7 +168,7 @@ internal static class HabboAssetLists
                     x.Key,
                     x.Max(y => y.Revision).ToString(CultureInfo.InvariantCulture),
                     null,
-                    MapEntries: ClientMaps.FigureEntries(x.Select(y => y.Element))
+                    Parts: ClientMaps.FigureParts(x.Select(y => y.Element))
                 )),
         ];
 

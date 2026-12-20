@@ -153,6 +153,12 @@ The migrator's guarantees rest on how migrations are written:
   is nothing to work from": a hotel with no rows to map still has values to rewrite. Test it on
   MySQL with the migration made to fail after the rewrite, then run again
   (`MySqlMigrationTests`).
+- **A copy into new tables is made afresh each run, and its source goes last.** A migration that
+  moves rows to tables of another shape drops the tables it makes if they are there, makes them,
+  copies, and drops the source as its last statement. Its first statement reads the source: a run
+  that finds the source gone - it finished and was not recorded - then stops before it drops the
+  only copy (`MoveFigureDataToRows`). A raw `INSERT` gives every column that has no default:
+  `created_at` has one, `updated_at` has none.
 - **A migration seeds what the code needs to run, not what a player sees.** Permission groups and
   the rows a feature can't start without are seeded. Room layouts, navigator tabs, currencies and
   the catalog are content: they come from a pack staff install (`docs/packs.md`), so a hotel that

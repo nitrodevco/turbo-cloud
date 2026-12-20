@@ -69,7 +69,7 @@ internal abstract class HabboMirroredService<TVersion, TOurs, TBase, TItem, TPre
                 dbCtx,
                 latest?.Id,
                 latest?.ImportedAt,
-                dbCtx.Set<TOurs>().Select(x => x.Id),
+                OurIds(dbCtx),
                 dbCtx.Set<TBase>().Select(x => x.Id),
                 ct
             )
@@ -148,7 +148,8 @@ internal abstract class HabboMirroredService<TVersion, TOurs, TBase, TItem, TPre
             {
                 var (row, change) = AddOurs(item);
 
-                dbCtx.Set<TOurs>().Add(row);
+                // By the row's own type: a kind whose rows are of several adds each as what it is.
+                dbCtx.Add(row);
                 changes.Add((change, row));
             }
             else if (item.Action == FurnitureImportAction.Update)
@@ -280,10 +281,21 @@ internal abstract class HabboMirroredService<TVersion, TOurs, TBase, TItem, TPre
         bool truncated
     );
 
+    /// <summary>
+    /// The ids of the hotel's rows, for the stamp a preview is kept under. A kind whose rows are
+    /// in more than one table gives them all.
+    /// </summary>
+    protected virtual IQueryable<int> OurIds(TurboDbContext dbCtx) =>
+        dbCtx.Set<TOurs>().Select(x => x.Id);
+
     /// <summary>The hotel's new row, with Habbo's values, and the change that records it.</summary>
     protected abstract (TOurs Row, GamedataChangeEntity Change) AddOurs(TItem item);
 
-    /// <summary>Habbo's values written to the hotel's row where the plan takes them, and the change that records it.</summary>
+    /// <summary>
+    /// Habbo's values written to the hotel's row where the plan takes them, and the change that
+    /// records it. The import is not looking for changes: the row itself it marks changed, and a
+    /// kind marks whatever else it changes, adds or removes.
+    /// </summary>
     protected abstract GamedataChangeEntity UpdateOurs(TItem item, TOurs row);
 
     /// <summary>

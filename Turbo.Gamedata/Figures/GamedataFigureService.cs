@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
-using System.Linq.Expressions;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,9 +10,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Turbo.Database.Context;
+using Turbo.Database.Entities;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Database.Extensions;
 using Turbo.Gamedata.Configuration;
+using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.Texts;
 using Turbo.Primitives.Figures;
 using Turbo.Primitives.Gamedata;
@@ -24,31 +25,58 @@ using Turbo.Primitives.Players;
 namespace Turbo.Gamedata.Figures;
 
 /// <summary>
-/// The hotel's figure data (<see cref="IGamedataFigureService"/>). An import compares each of
-/// Habbo's records field by field three ways, as a product is: Habbo's new value, Habbo's when
-/// last taken in (<c>habbo_figure_records</c>) and the hotel's (<c>gamedata_figure_records</c>). A
-/// record the hotel removed stays removed unless Habbo changes it; one Habbo drops stays. A change
-/// records the whole record before and after.
+/// The hotel's figure data (<see cref="IGamedataFigureService"/>): its colours, kinds of clothing
+/// and pieces are rows (<see cref="FigureRows"/>), read and written as records in one shape
+/// (<see cref="FigureRecords"/>).
+/// <para>
+/// The number the client knows a colour or a piece by is its row's id. One of Habbo's keeps
+/// Habbo's number while that is free, and gets the next free one when the hotel took it first:
+/// the record Habbo's file has (<c>habbo_figure_records</c>) remembers the row it became, so the
+/// two are never merged. An import reads Habbo's records in the hotel's numbers, then compares
+/// each field by field three ways, as a product is: Habbo's new value, Habbo's when last taken in
+/// and the hotel's. A record the hotel removed stays removed unless Habbo changes it; one Habbo
+/// drops stays. A change records the whole record before and after.
+/// </para>
 /// </summary>
 internal sealed class GamedataFigureService(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
     IOptions<GamedataConfig> config,
     IGamedataFileService files,
     IFigureDataProvider figureData,
+    ClientFigureNumbers clientNumbers,
+    FigureLibraries libraries,
+    HabboReleaseItems habboItems,
     GamedataWriteLock writes,
     TimeProvider time,
     ILogger<GamedataFigureService> logger
 )
     : HabboMirroredService<
         HabboFigureVersionEntity,
-        GamedataFigureEntity,
+        TurboEntity,
         HabboFigureEntity,
         GamedataFigureService.PlanItem,
         FigureImportPreview
     >(dbCtxFactory, config, writes, time, logger),
         IGamedataFigureService
 {
+    private static readonly IReadOnlySet<int> NO_NUMBERS = ImmutableHashSet<int>.Empty;
+
+    /// <summary>Whether the import being written gave one of Habbo's pieces a number of its own. Under the write lock.</summary>
+    private bool _pieceMoved;
+
     protected override string What => "figure data";
+
+    /// <summary>
+    /// Every figure row, and the parts a library draws once more: a library that takes a part
+    /// changes what an import would do with Habbo's, without a row being added.
+    /// </summary>
+    protected override IQueryable<int> OurIds(TurboDbContext dbCtx) =>
+        dbCtx
+            .FigureColors.Select(x => x.Id)
+            .Concat(dbCtx.FigureSetTypes.Select(x => x.Id))
+            .Concat(dbCtx.FigureSets.Select(x => x.Id))
+            .Concat(dbCtx.FigureParts.Select(x => x.Id))
+            .Concat(dbCtx.FigureParts.Where(x => x.Library != null).Select(x => x.Id));
 
     protected override FigureImportPreview Preview(
         HabboFigureVersionEntity version,
@@ -69,6 +97,7 @@ internal sealed class GamedataFigureService(
                 {
                     Kind = x.Kind,
                     Key = x.Key,
+                    HotelKey = x.HotelKey == x.Key ? null : x.HotelKey,
                     Action = x.Action!.Value,
                     Fields = x.Fields,
                 }),
@@ -76,37 +105,36 @@ internal sealed class GamedataFigureService(
             Truncated = truncated,
         };
 
-    protected override (GamedataFigureEntity Row, GamedataChangeEntity Change) AddOurs(
-        PlanItem item
-    )
-    {
-        var habbo = FigureRecords.Json(item.Habbo);
-
-        return (
-            new GamedataFigureEntity
-            {
-                Kind = item.Kind,
-                Key = item.Key,
-                Group = FigureRecords.GroupOf(item.Kind, item.Habbo),
-                Data = habbo,
-            },
-            Change(GamedataRecordType.Figure, item.Kind, item.Key, null, habbo)
+    protected override (TurboEntity Row, GamedataChangeEntity Change) AddOurs(PlanItem item) =>
+        (
+            item.Writer!.Add(item.Kind, item.Record),
+            Change(
+                GamedataRecordType.Figure,
+                item.Kind,
+                item.HotelKey,
+                null,
+                FigureRecords.Json(item.Record)
+            )
         );
-    }
 
-    protected override GamedataChangeEntity UpdateOurs(PlanItem item, GamedataFigureEntity row)
+    protected override GamedataChangeEntity UpdateOurs(PlanItem item, TurboEntity row)
     {
-        var before = row.Data;
-        var record = FigureRecords.Parse(row.Data);
+        var current = item.Row!;
+        var record = (JsonObject)current.Record.DeepClone();
 
         foreach (var field in item.Fields.Where(x => !x.Kept))
-            record[field.Field] = item.Habbo[field.Field]?.DeepClone();
+            record[field.Field] = item.Record[field.Field]?.DeepClone();
 
         record = FigureRecords.Normalize(item.Kind, record);
-        row.Data = FigureRecords.Json(record);
-        row.Group = FigureRecords.GroupOf(item.Kind, record);
+        item.Writer!.Update(current, record);
 
-        return Change(GamedataRecordType.Figure, item.Kind, item.Key, before, row.Data);
+        return Change(
+            GamedataRecordType.Figure,
+            item.Kind,
+            current.Key,
+            current.Data,
+            FigureRecords.Json(record)
+        );
     }
 
     protected override GamedataChangeEntity? TakeHabbo(
@@ -135,12 +163,16 @@ internal sealed class GamedataFigureService(
     {
         var habbo = FigureRecords.Json(item.Habbo);
 
+        _pieceMoved |=
+            item.Kind == FigureRecordKind.Set && item.FigureId != Number(item.Kind, item.Habbo);
+
         return (
             new HabboFigureEntity
             {
                 Kind = item.Kind,
                 Key = item.Key,
                 Data = habbo,
+                FigureId = item.FigureId,
                 HabboFigureVersionEntityId = versionId,
             },
             Change(GamedataRecordType.HabboFigure, item.Kind, item.Key, null, habbo)
@@ -155,11 +187,23 @@ internal sealed class GamedataFigureService(
     ) =>
         $"Habbo's figure data ({version.SetCount} pieces, {version.ColorCount} colours): {added} added, {updated} updated, {kept} kept as the hotel has them";
 
-    /// <summary>After any change: the file the client loads is built again, and figures are checked against the new data.</summary>
+    /// <summary>
+    /// After any change: the files the client loads are built again, and figures are checked
+    /// against the new data. The figure map goes with the figure data, as a piece that names a
+    /// part gives it a row. Once one of Habbo's pieces has a number of its own, Habbo's clothing
+    /// furni are read again to name it (<see cref="Furniture.HabboClothingFurni"/>).
+    /// </summary>
     protected override void Changed()
     {
         files.Invalidate(GamedataFiles.FIGURE_DATA);
+        files.Invalidate(GamedataFiles.FIGURE_MAP);
         figureData.Invalidate();
+
+        if (!_pieceMoved)
+            return;
+
+        _pieceMoved = false;
+        habboItems.Forget();
     }
 
     public async Task<FigureSearchResult> SearchAsync(
@@ -176,85 +220,71 @@ internal sealed class GamedataFigureService(
         var dbCtx = await DbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        var records = dbCtx.GamedataFigures.AsNoTracking().Where(x => x.Kind == kind);
-
-        if (!string.IsNullOrWhiteSpace(group))
-            records = records.Where(x => x.Group == group.Trim());
+        // The words and the fragments are looked for in a record as its one shape writes it, which
+        // no column holds: a kind's records are read (a group's, when one is named - a few
+        // hundred of the few thousand there are) and the page is cut from them here.
+        IEnumerable<FigureRow> found = await FigureRows
+            .ReadAsync(
+                dbCtx,
+                kind,
+                string.IsNullOrWhiteSpace(group) ? null : group.Trim(),
+                false,
+                ct
+            )
+            .ConfigureAwait(false);
 
         if (words.Length > 0)
-            records = records.Where(x => x.Key.Contains(words) || x.Data.Contains(words));
+            found = found.Where(x => Holds(x.Key, words) || Holds(x.Data, words));
 
         foreach (var field in has)
-            if (HasAny(field.Split('|', StringSplitOptions.RemoveEmptyEntries)) is { } filter)
-                records = records.Where(filter);
+        {
+            var fragments = field.Split('|', StringSplitOptions.RemoveEmptyEntries);
 
-        var total = await records.CountAsync(ct).ConfigureAwait(false);
-        var rows = await records
+            if (fragments.Length > 0)
+                found = found.Where(x => fragments.Any(fragment => Holds(x.Data, fragment)));
+        }
+
+        var rows = found
             .OrderBy(x => x.Group.Length)
-            .ThenBy(x => x.Group)
+            .ThenBy(x => x.Group, StringComparer.Ordinal)
             .ThenBy(x => x.Key.Length)
-            .ThenBy(x => x.Key)
-            .Skip(Math.Max(0, page) * size)
-            .Take(size)
-            .ToListAsync(ct)
-            .ConfigureAwait(false);
+            .ThenBy(x => x.Key, StringComparer.Ordinal)
+            .ToList();
 
         return new FigureSearchResult
         {
-            Items = await EntriesAsync(dbCtx, rows, ct).ConfigureAwait(false),
-            Total = total,
+            Items = await EntriesAsync(
+                    dbCtx,
+                    [.. rows.Skip(Math.Max(0, page) * size).Take(size)],
+                    ct
+                )
+                .ConfigureAwait(false),
+            Total = rows.Count,
             PageSize = size,
         };
     }
 
-    /// <summary>A record whose JSON holds any of these fragments, as the database can ask it.</summary>
-    private static Expression<Func<GamedataFigureEntity, bool>>? HasAny(string[] fragments)
-    {
-        var record = Expression.Parameter(typeof(GamedataFigureEntity), "x");
-        var data = Expression.Property(record, nameof(GamedataFigureEntity.Data));
-        var contains = typeof(string).GetMethod(nameof(string.Contains), [typeof(string)])!;
-        Expression? any = null;
-
-        foreach (var fragment in fragments)
-        {
-            Expression one = Expression.Call(data, contains, Expression.Constant(fragment));
-
-            any = any is null ? one : Expression.OrElse(any, one);
-        }
-
-        return any is null
-            ? null
-            : Expression.Lambda<Func<GamedataFigureEntity, bool>>(any, record);
-    }
+    private static bool Holds(string text, string fragment) =>
+        text.Contains(fragment, StringComparison.OrdinalIgnoreCase);
 
     public async Task<FigureKindsSnapshot> GetKindsAsync(CancellationToken ct)
     {
         var dbCtx = await DbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        var kinds = await dbCtx
-            .GamedataFigures.AsNoTracking()
-            .Where(x => x.Kind == FigureRecordKind.SetType)
-            .ToListAsync(ct)
+        var kinds = await FigureRows
+            .ReadAsync(dbCtx, FigureRecordKind.SetType, null, false, ct)
             .ConfigureAwait(false);
-        var pieces = await dbCtx
-            .GamedataFigures.AsNoTracking()
-            .Where(x => x.Kind == FigureRecordKind.Set)
-            .Select(x => new { x.Group, x.Key })
-            .ToListAsync(ct)
-            .ConfigureAwait(false);
-        var counts = pieces
-            .GroupBy(x => x.Group, StringComparer.Ordinal)
-            .ToDictionary(x => x.Key, x => x.Count(), StringComparer.Ordinal);
-        var highest = pieces
-            .Select(x =>
-                int.TryParse(x.Key, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
-                    ? id
-                    : 0
-            )
-            .DefaultIfEmpty(0)
-            .Max();
+        var counts = (
+            await dbCtx
+                .FigureSets.AsNoTracking()
+                .GroupBy(x => x.Type)
+                .Select(x => new { Type = x.Key, Count = x.Count() })
+                .ToListAsync(ct)
+                .ConfigureAwait(false)
+        ).ToDictionary(x => x.Type, x => x.Count, StringComparer.Ordinal);
         var entries = await EntriesAsync(dbCtx, kinds, ct).ConfigureAwait(false);
+        var numbers = await NumbersAsync(dbCtx, FigureRecordKind.Set, ct).ConfigureAwait(false);
 
         return new FigureKindsSnapshot
         {
@@ -269,7 +299,7 @@ internal sealed class GamedataFigureService(
                         Pieces = counts.GetValueOrDefault(x.Key),
                     }),
             ],
-            NextSetId = highest + 1,
+            NextSetId = numbers.Peek(),
         };
     }
 
@@ -287,129 +317,98 @@ internal sealed class GamedataFigureService(
         CancellationToken ct
     )
     {
-        JsonObject record;
-
-        try
-        {
-            record = FigureRecords.Normalize(kind, FigureRecords.Parse(data));
-        }
-        catch (System.Text.Json.JsonException ex)
-        {
-            throw new ArgumentException("A figure record is a JSON object.", nameof(data), ex);
-        }
-
+        var record = Given(kind, data, nameof(data));
         var key = FigureRecords.KeyOf(kind, record);
 
-        if (key.Length > GamedataFigureEntity.KEY_MAX_LENGTH)
-            throw new ArgumentException("That record's key is too long.", nameof(data));
+        await WriteAsync(
+                kind,
+                new Dictionary<string, JsonObject>(StringComparer.Ordinal) { [key] = record },
+                [],
+                changes =>
+                    $"{(changes[0].Before is null ? "Added" : "Edited")} {Describe(kind, key)}",
+                player,
+                ct
+            )
+            .ConfigureAwait(false);
 
-        var json = FigureRecords.Json(record);
         var dbCtx = await DbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        var row = await dbCtx
-            .GamedataFigures.FirstOrDefaultAsync(x => x.Kind == kind && x.Key == key, ct)
-            .ConfigureAwait(false);
-        var before = row?.Data;
+        var rows = await FigureRows.FindAsync(dbCtx, kind, [key], ct).ConfigureAwait(false);
 
-        if (row is null)
-        {
-            row = new GamedataFigureEntity
-            {
-                Kind = kind,
-                Key = key,
-                Group = FigureRecords.GroupOf(kind, record),
-                Data = json,
-            };
-            dbCtx.GamedataFigures.Add(row);
-        }
-
-        row.Data = json;
-        row.Group = FigureRecords.GroupOf(kind, record);
-
-        if (before != json)
-        {
-            await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
-
-            dbCtx.GamedataChangeSets.Add(
-                GamedataChangeSets.Create(
-                    GamedataChangeKind.Edit,
-                    $"{(before is null ? "Added" : "Edited")} {Describe(kind, key)}",
-                    player,
-                    [Change(GamedataRecordType.Figure, kind, key, before, json, row.Id)]
-                )
-            );
-
-            await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
-
-            Changed();
-        }
-
-        return (await EntriesAsync(dbCtx, [row], ct).ConfigureAwait(false))[0];
+        return (await EntriesAsync(dbCtx, [rows[key]], ct).ConfigureAwait(false))[0];
     }
 
-    public async Task<ImmutableArray<FigurePaletteSnapshot>> GetPalettesAsync(CancellationToken ct)
+    public async Task<FigurePalettesSnapshot> GetPalettesAsync(CancellationToken ct)
     {
         var dbCtx = await DbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        var rows = await dbCtx
-            .GamedataFigures.AsNoTracking()
-            .Where(x => x.Kind == FigureRecordKind.Color || x.Kind == FigureRecordKind.SetType)
-            .ToListAsync(ct)
+        var colors = await FigureRows
+            .ReadAsync(dbCtx, FigureRecordKind.Color, null, false, ct)
             .ConfigureAwait(false);
-        var entries = await EntriesAsync(
-                dbCtx,
-                [.. rows.Where(x => x.Kind == FigureRecordKind.Color)],
-                ct
-            )
-            .ConfigureAwait(false);
+        var entries = await EntriesAsync(dbCtx, colors, ct).ConfigureAwait(false);
         var palettes =
-            new SortedDictionary<int, List<(FigureEntrySnapshot Entry, JsonObject Record)>>();
+            new SortedDictionary<int, List<(FigureEntrySnapshot Entry, FigureColorEntity Color)>>();
         var usedBy = new Dictionary<int, List<string>>();
 
-        foreach (var entry in entries)
+        foreach (var (row, entry) in colors.Zip(entries))
         {
-            if (Read(entry.Data) is not { } record)
-                continue;
+            var color = (FigureColorEntity)row.Entity;
 
-            var id = record[FigureRecords.PALETTE]!.GetValue<int>();
+            if (!palettes.TryGetValue(color.FigurePaletteEntityId, out var held))
+                palettes[color.FigurePaletteEntityId] = held = [];
 
-            if (!palettes.TryGetValue(id, out var colors))
-                palettes[id] = colors = [];
-
-            colors.Add((entry, record));
+            held.Add((entry, color));
         }
 
         // A palette a kind names that has no colours yet is still one to fill.
-        foreach (var type in rows.Where(x => x.Kind == FigureRecordKind.SetType))
+        foreach (
+            var type in await dbCtx
+                .FigureSetTypes.AsNoTracking()
+                .Select(x => new { x.Type, Palette = x.FigurePaletteEntityId })
+                .ToListAsync(ct)
+                .ConfigureAwait(false)
+        )
         {
-            if (Read(type.Data)?[FigureRecords.PALETTE_ID]?.GetValue<int>() is not { } id)
-                continue;
+            palettes.TryAdd(type.Palette, []);
 
-            palettes.TryAdd(id, []);
+            if (!usedBy.TryGetValue(type.Palette, out var types))
+                usedBy[type.Palette] = types = [];
 
-            if (!usedBy.TryGetValue(id, out var types))
-                usedBy[id] = types = [];
-
-            types.Add(type.Key);
+            types.Add(type.Type);
         }
 
-        return
-        [
-            .. palettes.Select(x => new FigurePaletteSnapshot
-            {
-                Id = x.Key,
-                UsedBy = [.. (usedBy.GetValueOrDefault(x.Key) ?? []).Order(StringComparer.Ordinal)],
-                Colors =
-                [
-                    .. x
-                        .Value.OrderBy(c => c.Record[FigureRecords.INDEX]!.GetValue<int>())
-                        .ThenBy(c => c.Record[FigureRecords.ID]!.GetValue<int>())
-                        .Select(c => c.Entry),
-                ],
-            }),
-        ];
+        var numbers = await NumbersAsync(dbCtx, FigureRecordKind.Color, ct).ConfigureAwait(false);
+        var rows = await dbCtx
+            .FigurePalettes.AsNoTracking()
+            .Select(x => x.Id)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        return new FigurePalettesSnapshot
+        {
+            Palettes =
+            [
+                .. palettes.Select(x => new FigurePaletteSnapshot
+                {
+                    Id = x.Key,
+                    UsedBy =
+                    [
+                        .. (usedBy.GetValueOrDefault(x.Key) ?? []).Order(StringComparer.Ordinal),
+                    ],
+                    Colors =
+                    [
+                        .. x
+                            .Value.OrderBy(c => c.Color.Index)
+                            .ThenBy(c => c.Color.Id)
+                            .Select(c => c.Entry),
+                    ],
+                }),
+            ],
+            NextColorId = numbers.Peek(),
+            NextPaletteId = new FigureNumbers(rows, [], NO_NUMBERS).Peek(),
+        };
     }
 
     public Task<int> SaveBatchAsync(
@@ -421,7 +420,7 @@ internal sealed class GamedataFigureService(
         CancellationToken ct
     ) => Writes.RunAsync(() => SaveBatchLockedAsync(kind, save, delete, summary, player, ct), ct);
 
-    private async Task<int> SaveBatchLockedAsync(
+    private Task<int> SaveBatchLockedAsync(
         FigureRecordKind kind,
         IReadOnlyList<string> save,
         IReadOnlyList<string> delete,
@@ -435,66 +434,124 @@ internal sealed class GamedataFigureService(
 
         foreach (var data in save)
         {
-            JsonObject record;
-
-            try
-            {
-                record = FigureRecords.Normalize(kind, FigureRecords.Parse(data));
-            }
-            catch (System.Text.Json.JsonException ex)
-            {
-                throw new ArgumentException("A figure record is a JSON object.", nameof(save), ex);
-            }
-
+            var record = Given(kind, data, nameof(save));
             var key = FigureRecords.KeyOf(kind, record);
-
-            if (key.Length > GamedataFigureEntity.KEY_MAX_LENGTH)
-                throw new ArgumentException($"The key {key} is too long.", nameof(save));
 
             if (!records.TryAdd(key, record))
                 throw new ArgumentException($"{Describe(kind, key)} is given twice.", nameof(save));
         }
 
-        var removed = delete
-            .Where(x => !records.ContainsKey(x))
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
-        var keys = records.Keys.Concat(removed).ToList();
+        return WriteAsync(
+            kind,
+            records,
+            [.. delete.Where(x => !records.ContainsKey(x)).Distinct(StringComparer.Ordinal)],
+            changes =>
+                string.IsNullOrWhiteSpace(summary)
+                    ? $"Edited {changes.Count} figure records"
+                    : summary.Trim(),
+            player,
+            ct
+        );
+    }
+
+    public Task<bool> DeleteAsync(
+        FigureRecordKind kind,
+        string key,
+        PlayerId player,
+        CancellationToken ct
+    ) =>
+        Writes.RunAsync(
+            async () =>
+                await WriteAsync(
+                        kind,
+                        new Dictionary<string, JsonObject>(),
+                        [key],
+                        _ => $"Removed {Describe(kind, key)}",
+                        player,
+                        ct
+                    )
+                    .ConfigureAwait(false) > 0,
+            ct
+        );
+
+    /// <summary>A record staff gave, in its one shape; <see cref="ArgumentException"/> for one that can't be kept.</summary>
+    private static JsonObject Given(FigureRecordKind kind, string data, string parameter)
+    {
+        JsonObject record;
+
+        try
+        {
+            record = FigureRecords.Normalize(kind, FigureRecords.Parse(data));
+        }
+        catch (System.Text.Json.JsonException ex)
+        {
+            throw new ArgumentException("A figure record is a JSON object.", parameter, ex);
+        }
+
+        if (FigureRecords.KeyOf(kind, record).Length > HabboFigureEntity.KEY_MAX_LENGTH)
+            throw new ArgumentException("That record's key is too long.", parameter);
+
+        if (FigureRowWriter.Refusal(kind, record) is { } refusal)
+            throw new ArgumentException(refusal, parameter);
+
+        return record;
+    }
+
+    /// <summary>
+    /// The records saved and the keys removed, as one change set; how many records changed. Run
+    /// under the write lock.
+    /// </summary>
+    private async Task<int> WriteAsync(
+        FigureRecordKind kind,
+        Dictionary<string, JsonObject> records,
+        IReadOnlyList<string> removed,
+        Func<IReadOnlyList<GamedataChangeEntity>, string> summary,
+        PlayerId player,
+        CancellationToken ct
+    )
+    {
         var dbCtx = await DbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        var rows = await dbCtx
-            .GamedataFigures.Where(x => x.Kind == kind && keys.Contains(x.Key))
-            .ToDictionaryAsync(x => x.Key, StringComparer.Ordinal, ct)
+        var rows = await FigureRows
+            .FindAsync(dbCtx, kind, [.. records.Keys.Concat(removed)], ct)
             .ConfigureAwait(false);
-        var changes = new List<(GamedataChangeEntity Change, GamedataFigureEntity Row)>();
+
+        if (kind == FigureRecordKind.Color)
+            await RefuseColorsElsewhereAsync(
+                    dbCtx,
+                    [.. records.Where(x => !rows.ContainsKey(x.Key)).Select(x => x.Value)],
+                    ct
+                )
+                .ConfigureAwait(false);
+
+        var parts = await FigurePartBook
+            .LoadAsync(dbCtx, tracked: true, ct, numbers: PartNumbers(records.Values))
+            .ConfigureAwait(false);
+        var writer = await FigureRowWriter.CreateAsync(dbCtx, parts, ct).ConfigureAwait(false);
+        var changes = new List<(GamedataChangeEntity Change, TurboEntity Row)>();
 
         foreach (var (key, record) in records)
         {
             var json = FigureRecords.Json(record);
-            var group = FigureRecords.GroupOf(kind, record);
 
-            if (rows.TryGetValue(key, out var row))
+            if (!rows.TryGetValue(key, out var row))
             {
-                if (row.Data == json)
-                    continue;
+                changes.Add(
+                    (
+                        Change(GamedataRecordType.Figure, kind, key, null, json),
+                        writer.Add(kind, record)
+                    )
+                );
 
-                changes.Add((Change(GamedataRecordType.Figure, kind, key, row.Data, json), row));
-                row.Data = json;
-                row.Group = group;
+                continue;
             }
-            else
-            {
-                row = new GamedataFigureEntity
-                {
-                    Kind = kind,
-                    Key = key,
-                    Group = group,
-                    Data = json,
-                };
-                dbCtx.GamedataFigures.Add(row);
-                changes.Add((Change(GamedataRecordType.Figure, kind, key, null, json), row));
-            }
+
+            if (row.Data == json)
+                continue;
+
+            writer.Update(row, record);
+            changes.Add((Change(GamedataRecordType.Figure, kind, key, row.Data, json), row.Entity));
         }
 
         foreach (var key in removed)
@@ -502,8 +559,8 @@ internal sealed class GamedataFigureService(
             if (!rows.TryGetValue(key, out var row))
                 continue;
 
-            changes.Add((Change(GamedataRecordType.Figure, kind, key, row.Data, null), row));
-            dbCtx.GamedataFigures.Remove(row);
+            changes.Add((Change(GamedataRecordType.Figure, kind, key, row.Data, null), row.Entity));
+            writer.Remove(row);
         }
 
         if (changes.Count == 0)
@@ -514,18 +571,14 @@ internal sealed class GamedataFigureService(
 
         await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
 
+        // A row made here has its id only now that it is saved.
         foreach (var (change, row) in changes)
             change.RecordId = row.Id;
 
+        var recorded = changes.Select(x => x.Change).ToList();
+
         dbCtx.GamedataChangeSets.Add(
-            GamedataChangeSets.Create(
-                GamedataChangeKind.Edit,
-                string.IsNullOrWhiteSpace(summary)
-                    ? $"Edited {changes.Count} figure records"
-                    : summary.Trim(),
-                player,
-                [.. changes.Select(x => x.Change)]
-            )
+            GamedataChangeSets.Create(GamedataChangeKind.Edit, summary(recorded), player, recorded)
         );
 
         await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
@@ -536,19 +589,33 @@ internal sealed class GamedataFigureService(
         return changes.Count;
     }
 
-    public Task<bool> DeleteAsync(
-        FigureRecordKind kind,
-        string key,
-        PlayerId player,
+    /// <summary>
+    /// A new colour can't take the number of one in another palette: a figure names a colour by
+    /// its number alone, so the number is one of a kind across every palette.
+    /// </summary>
+    private static async Task RefuseColorsElsewhereAsync(
+        TurboDbContext dbCtx,
+        List<JsonObject> added,
         CancellationToken ct
-    ) =>
-        RemoveAsync(
-            x => x.Kind == kind && x.Key == key,
-            row => Change(GamedataRecordType.Figure, kind, key, row.Data, null),
-            $"Removed {Describe(kind, key)}",
-            player,
-            ct
-        );
+    )
+    {
+        if (added.Count == 0)
+            return;
+
+        var ids = added.Select(x => x[FigureRecords.ID]!.GetValue<int>()).ToList();
+        var taken = await dbCtx
+            .FigureColors.AsNoTracking()
+            .Where(x => ids.Contains(x.Id))
+            .OrderBy(x => x.Id)
+            .Select(x => new { x.Id, Palette = x.FigurePaletteEntityId })
+            .FirstOrDefaultAsync(ct)
+            .ConfigureAwait(false);
+
+        if (taken is not null)
+            throw new ArgumentException(
+                $"Colour {taken.Id} is in palette {taken.Palette}: a colour's number is one of a kind across every palette."
+            );
+    }
 
     /// <summary>The kind a record is, by the fields only it has: what a change's record says of itself.</summary>
     internal static FigureRecordKind KindOf(JsonObject record) =>
@@ -558,7 +625,8 @@ internal sealed class GamedataFigureService(
 
     /// <summary>
     /// What an import does with one record, from Habbo's, the hotel's (null: it has none) and
-    /// Habbo's last (null: never taken in). Each field is decided as a text is.
+    /// Habbo's last (null: never taken in), all in the hotel's numbers. Each field is decided as
+    /// a text is.
     /// </summary>
     internal static (
         FurnitureImportAction? Action,
@@ -622,27 +690,136 @@ internal sealed class GamedataFigureService(
             : (FurnitureImportAction.Keep, changes.ToImmutable());
     }
 
-    private static async Task<ImmutableArray<FigureEntrySnapshot>> EntriesAsync(
+    /// <summary>
+    /// Habbo's record in the hotel's numbers: its own number made <paramref name="figureId"/>
+    /// (null: left as Habbo's), and each part of a piece the number the hotel knows it by.
+    /// </summary>
+    internal static JsonObject InHotelNumbers(
+        FigureRecordKind kind,
+        JsonObject habbo,
+        int? figureId,
+        FigurePartBook parts
+    )
+    {
+        var record = (JsonObject)habbo.DeepClone();
+
+        if (kind == FigureRecordKind.SetType)
+            return record;
+
+        if (figureId is { } id)
+            record[FigureRecords.ID] = id;
+
+        if (kind != FigureRecordKind.Set)
+            return record;
+
+        var named = (record[FigureRecords.PARTS] as JsonArray ?? []).OfType<JsonObject>().ToList();
+        var rows = parts.Habbo([.. named.Select(PartOf)]);
+
+        foreach (var (part, row) in named.Zip(rows))
+            part[FigureRecords.ID] = row.Number;
+
+        return record;
+    }
+
+    private static (string Type, int Number) PartOf(JsonObject part) =>
+        (part[FigureRecords.TYPE]!.GetValue<string>(), part[FigureRecords.ID]!.GetValue<int>());
+
+    /// <summary>The numbers of every part these pieces name.</summary>
+    private static List<int> PartNumbers(IEnumerable<JsonObject> records) =>
+        [
+            .. records
+                .SelectMany(x => x[FigureRecords.PARTS] as JsonArray ?? [])
+                .OfType<JsonObject>()
+                .Select(x => PartOf(x).Number)
+                .Distinct(),
+        ];
+
+    /// <summary>The numbers a new colour or piece can take: none that a row, a record of Habbo's or the client has.</summary>
+    private async Task<FigureNumbers> NumbersAsync(
         TurboDbContext dbCtx,
-        IReadOnlyCollection<GamedataFigureEntity> rows,
+        FigureRecordKind kind,
         CancellationToken ct
     )
     {
-        var keys = rows.Select(x => x.Key).Distinct().ToList();
+        var rows =
+            kind == FigureRecordKind.Color
+                ? dbCtx.FigureColors.AsNoTracking().Select(x => x.Id)
+                : dbCtx.FigureSets.AsNoTracking().Select(x => x.Id);
+        var held = await dbCtx
+            .HabboFigures.AsNoTracking()
+            .Where(x => x.Kind == kind && x.FigureId != null)
+            .Select(x => x.FigureId!.Value)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        return new FigureNumbers(
+            await rows.ToListAsync(ct).ConfigureAwait(false),
+            held,
+            kind == FigureRecordKind.Color ? clientNumbers.Colors : clientNumbers.Sets
+        );
+    }
+
+    /// <summary>
+    /// The rows as the panel reads them: each with whether it is one of Habbo's, and Habbo's
+    /// record of it in the hotel's numbers.
+    /// </summary>
+    private static async Task<ImmutableArray<FigureEntrySnapshot>> EntriesAsync(
+        TurboDbContext dbCtx,
+        IReadOnlyCollection<FigureRow> rows,
+        CancellationToken ct
+    )
+    {
         var kinds = rows.Select(x => x.Kind).Distinct().ToList();
-        var habbo = (
-            await dbCtx
-                .HabboFigures.AsNoTracking()
-                .Where(x => kinds.Contains(x.Kind) && keys.Contains(x.Key))
-                .ToListAsync(ct)
-                .ConfigureAwait(false)
-        ).ToDictionary(x => (x.Kind, x.Key));
+        var ids = rows.Where(x => x.Kind != FigureRecordKind.SetType)
+            .Select(x => (int?)x.Entity.Id)
+            .Distinct()
+            .ToList();
+        var types = rows.Where(x => x.Kind == FigureRecordKind.SetType).Select(x => x.Key).ToList();
+        var known = await dbCtx
+            .HabboFigures.AsNoTracking()
+            .Where(x =>
+                kinds.Contains(x.Kind)
+                && (
+                    (x.Kind == FigureRecordKind.SetType && types.Contains(x.Key))
+                    || (x.Kind != FigureRecordKind.SetType && ids.Contains(x.FigureId))
+                )
+            )
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        var records = known
+            .Select(x => (Base: x, Record: Read(x.Data)))
+            .Where(x => x.Record is not null)
+            .ToList();
+        var parts = await FigurePartBook
+            .LoadAsync(
+                dbCtx,
+                tracked: false,
+                ct,
+                numbers: PartNumbers(
+                    records.Where(x => x.Base.Kind == FigureRecordKind.Set).Select(x => x.Record!)
+                )
+            )
+            .ConfigureAwait(false);
+        var habbo = new Dictionary<(FigureRecordKind, string), string>();
+
+        foreach (var (row, record) in records)
+            habbo.TryAdd(
+                (row.Kind, IdentityOf(row.Kind, row.Key, row.FigureId)),
+                FigureRecords.Json(InHotelNumbers(row.Kind, record!, row.FigureId, parts))
+            );
+
+        // One Habbo's record can't be read of is still Habbo's: its values are just not shown.
+        foreach (var row in known)
+            habbo.TryAdd((row.Kind, IdentityOf(row.Kind, row.Key, row.FigureId)), row.Data);
 
         return
         [
             .. rows.Select(x =>
             {
-                habbo.TryGetValue((x.Kind, x.Key), out var known);
+                var from = habbo.TryGetValue(
+                    (x.Kind, IdentityOf(x.Kind, x.Key, x.Entity.Id)),
+                    out var data
+                );
 
                 return new FigureEntrySnapshot
                 {
@@ -650,12 +827,18 @@ internal sealed class GamedataFigureService(
                     Key = x.Key,
                     Group = x.Group,
                     Data = x.Data,
-                    FromHabbo = known is not null,
-                    HabboData = known?.Data,
+                    FromHabbo = from,
+                    HabboData = from ? data : null,
                 };
             }),
         ];
     }
+
+    /// <summary>What a row and Habbo's record of it share: a kind of clothing's type, a colour's or a piece's number in the hotel.</summary>
+    private static string IdentityOf(FigureRecordKind kind, string key, int? figureId) =>
+        kind == FigureRecordKind.SetType
+            ? key
+            : (figureId ?? -1).ToString(CultureInfo.InvariantCulture);
 
     protected override async Task<List<PlanItem>> PlanAsync(
         TurboDbContext dbCtx,
@@ -664,48 +847,118 @@ internal sealed class GamedataFigureService(
         CancellationToken ct
     )
     {
-        var oursQuery = dbCtx.GamedataFigures.AsQueryable();
+        // An import gives Habbo's parts their numbers: a library the hotel uploaded before parts
+        // were rows keeps its own first.
+        if (tracked)
+            await libraries.AdoptHeldAsync(ct).ConfigureAwait(false);
+
+        var parts = await FigurePartBook.LoadAsync(dbCtx, tracked, ct).ConfigureAwait(false);
+        var writer = tracked
+            ? await FigureRowWriter.CreateAsync(dbCtx, parts, ct).ConfigureAwait(false)
+            : null;
+        var ours = new Dictionary<(FigureRecordKind, string), FigureRow>();
+
+        foreach (var kind in Enum.GetValues<FigureRecordKind>())
+        foreach (
+            var row in await FigureRows
+                .ReadAsync(dbCtx, kind, null, tracked, ct)
+                .ConfigureAwait(false)
+        )
+            ours[(kind, IdentityOf(kind, row.Key, row.Entity.Id))] = row;
+
         var basesQuery = dbCtx.HabboFigures.AsQueryable();
 
         if (!tracked)
-        {
-            oursQuery = oursQuery.AsNoTracking();
             basesQuery = basesQuery.AsNoTracking();
-        }
 
-        var ours = (await oursQuery.ToListAsync(ct).ConfigureAwait(false)).ToDictionary(x =>
-            (x.Kind, x.Key)
-        );
         var bases = (await basesQuery.ToListAsync(ct).ConfigureAwait(false)).ToDictionary(x =>
             (x.Kind, x.Key)
         );
+        var numbers = new Dictionary<FigureRecordKind, FigureNumbers>
+        {
+            [FigureRecordKind.Color] = Numbers(FigureRecordKind.Color, clientNumbers.Colors),
+            [FigureRecordKind.Set] = Numbers(FigureRecordKind.Set, clientNumbers.Sets),
+        };
         var plan = new List<PlanItem>();
 
         // A key twice in Habbo's file: the client keeps the last, and so does the hotel.
         var habbo = FigureDataFile
             .Parse(GamedataBytes.Decompress(version.Content))
             .Select(x => (x.Kind, Key: FigureRecords.KeyOf(x.Kind, x.Record), x.Record))
-            .Where(x => x.Key.Length <= GamedataFigureEntity.KEY_MAX_LENGTH)
+            .Where(x =>
+                x.Key.Length <= HabboFigureEntity.KEY_MAX_LENGTH
+                && FigureRowWriter.Refusal(x.Kind, x.Record) is null
+            )
             .GroupBy(x => (x.Kind, x.Key))
-            .Select(x => x.Last());
+            .Select(x => x.Last())
+            .ToList();
+
+        // A part whose number is taken moves past every number this release names.
+        parts.Expect(
+            PartNumbers(habbo.Where(x => x.Kind == FigureRecordKind.Set).Select(x => x.Record))
+        );
 
         foreach (var (kind, key, record) in habbo)
         {
-            ours.TryGetValue((kind, key), out var current);
             bases.TryGetValue((kind, key), out var known);
 
+            var id = known is null ? Number(kind, record) : known.FigureId;
+            var mine = InHotelNumbers(kind, record, id, parts);
+            FigureRow? current;
+
+            if (known is not null || kind == FigureRecordKind.SetType)
+            {
+                ours.TryGetValue((kind, IdentityOf(kind, key, id)), out current);
+            }
+            else if (numbers[kind].IsFree(id!.Value))
+            {
+                numbers[kind].Take(id.Value);
+                current = null;
+            }
+            else if (
+                ours.TryGetValue((kind, IdentityOf(kind, key, id)), out var same)
+                && same.Data == FigureRecords.Json(mine)
+                && !bases.Values.Any(x => x.Kind == kind && x.FigureId == id)
+            )
+            {
+                // The hotel has this very record under Habbo's number: it is Habbo's from here on.
+                current = same;
+            }
+            else
+            {
+                // The number is another's: Habbo's record is a row of its own under the next free
+                // one, never laid over what the hotel has there.
+                id = numbers[kind].Take(id.Value);
+                mine = InHotelNumbers(kind, record, id, parts);
+                current = null;
+            }
+
+            var previous = known is null ? null : Read(known.Data);
             var (action, fields) = Decide(
                 kind,
-                record,
-                current is null ? null : Read(current.Data),
-                known is null ? null : Read(known.Data)
+                mine,
+                current?.Record,
+                previous is null ? null : InHotelNumbers(kind, previous, id, parts)
             );
 
-            plan.Add(new PlanItem(kind, key, record, current, known, action, fields));
+            plan.Add(
+                new PlanItem(kind, key, record, mine, id, current, known, action, fields, writer)
+            );
         }
 
         return plan;
+
+        FigureNumbers Numbers(FigureRecordKind kind, IReadOnlySet<int> client) =>
+            new(
+                ours.Where(x => x.Key.Item1 == kind).Select(x => x.Value.Entity.Id),
+                bases.Values.Where(x => x.Kind == kind).Select(x => x.FigureId).OfType<int>(),
+                client
+            );
     }
+
+    /// <summary>Habbo's number for a colour or a piece; none for a kind of clothing.</summary>
+    private static int? Number(FigureRecordKind kind, JsonObject record) =>
+        kind == FigureRecordKind.SetType ? null : record[FigureRecords.ID]!.GetValue<int>();
 
     /// <summary>A stored record in its one shape; an unreadable one as none, so Habbo's replaces it.</summary>
     private static JsonObject? Read(string data)
@@ -754,13 +1007,27 @@ internal sealed class GamedataFigureService(
             _ => $"figure set {key}",
         };
 
+    /// <param name="Key">The key Habbo's file gives the record.</param>
+    /// <param name="Habbo">The record as Habbo's file has it.</param>
+    /// <param name="Record">The record in the hotel's numbers: what the hotel's row is compared with and made from.</param>
+    /// <param name="FigureId">The number a colour or a piece has in the hotel; null for a kind of clothing.</param>
+    /// <param name="Writer">What writes the plan's rows; null for a plan that is only shown.</param>
     internal sealed record PlanItem(
         FigureRecordKind Kind,
         string Key,
         JsonObject Habbo,
-        GamedataFigureEntity? Current,
+        JsonObject Record,
+        int? FigureId,
+        FigureRow? Row,
         HabboFigureEntity? Base,
         FurnitureImportAction? Action,
-        ImmutableArray<FurnitureFieldChange> Fields
-    ) : IHabboImportItem<GamedataFigureEntity, HabboFigureEntity>;
+        ImmutableArray<FurnitureFieldChange> Fields,
+        FigureRowWriter? Writer
+    ) : IHabboImportItem<TurboEntity, HabboFigureEntity>
+    {
+        public TurboEntity? Current => Row?.Entity;
+
+        /// <summary>The key the record has in the hotel: Habbo's, unless its number was taken.</summary>
+        public string HotelKey { get; } = FigureRecords.KeyOf(Kind, Record);
+    }
 }

@@ -24,7 +24,10 @@ public enum GamedataRecordType
     /// <summary>A row of <c>habbo_products</c>: Habbo's product as last taken in.</summary>
     HabboProduct = 5,
 
-    /// <summary>A row of <c>gamedata_figure_records</c>: a colour, kind or piece of the hotel's clothing.</summary>
+    /// <summary>
+    /// A colour, kind or piece of the hotel's clothing, as its record: a row of
+    /// <c>figure_colors</c>, <c>figure_set_types</c> or <c>figure_sets</c> with its parts.
+    /// </summary>
     Figure = 6,
 
     /// <summary>A row of <c>habbo_figure_records</c>: Habbo's figure record as last taken in.</summary>

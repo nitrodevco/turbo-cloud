@@ -16,6 +16,7 @@ using Turbo.Assets.Conversion;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Assets;
 using Turbo.Gamedata.Configuration;
+using Turbo.Gamedata.Figures;
 using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.Habbo.Client;
 using Turbo.Primitives.Gamedata;
@@ -41,6 +42,7 @@ internal sealed class AssetSyncService(
     AssetDiscoveryCatalog catalog,
     ClientBundleBuilder builder,
     IAssetBundleStore store,
+    FigureLibraries figureLibraries,
     IAssetJobs jobs,
     TimeProvider time,
     ILogger<IAssetSyncService> logger
@@ -190,8 +192,19 @@ internal sealed class AssetSyncService(
         var context = new SyncContext(lists.Domain, lists.Revision, lists.Client, progress, tally);
 
         await SyncAsync("Furniture", lists.Furniture, known, context, ct).ConfigureAwait(false);
+        // Before any of them is kept: a part is drawn by the library Habbo's map lists it under,
+        // not by whichever library's file happens to hold it first.
+        await figureLibraries
+            .ListHabboAsync(
+                [
+                    .. (lists.Figures ?? [])
+                        .Where(x => x.Parts is not null)
+                        .Select(x => (x.Name, x.Parts!)),
+                ],
+                ct
+            )
+            .ConfigureAwait(false);
         await SyncAsync("Clothing", lists.Figures ?? [], known, context, ct).ConfigureAwait(false);
-        await SaveMapEntriesAsync(lists.Figures ?? [], ct).ConfigureAwait(false);
         await SyncAsync("Effects", lists.Effects ?? [], known, context, ct).ConfigureAwait(false);
         await SaveMapEntriesAsync(lists.Effects ?? [], ct).ConfigureAwait(false);
         await SyncAsync("Pets", lists.Pets, known, context, ct).ConfigureAwait(false);
@@ -517,6 +530,33 @@ internal sealed class AssetSyncService(
 
     private async Task<Outcome> KeepAsync(HabboLibrary library, byte[] bundle, CancellationToken ct)
     {
+        if (library.Kind == AssetBundleKind.Figure)
+        {
+            try
+            {
+                // A clothing library is kept in the hotel's part numbers (FigureLibraries).
+                bundle = await figureLibraries
+                    .KeepHabboAsync(library.Name, bundle, ct)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // As a library the converter trips on: kept as failed, and tried again.
+                logger.LogError(
+                    ex,
+                    "The parts of the clothing library {Name} ({Revision}) could not be kept",
+                    library.Name,
+                    library.Revision
+                );
+
+                return Outcome.Failed(
+                    library,
+                    $"Its parts could not be kept: {ex.Message}",
+                    retry: true
+                );
+            }
+        }
+
         try
         {
             var hash = await store
@@ -628,9 +668,9 @@ internal sealed class AssetSyncService(
 
     /// <summary>Brings up-to-date libraries' ids to what Habbo lists now, a batch at a time.</summary>
     /// <summary>
-    /// Each library's entries in Habbo's figure or effect map kept with its row, which the
-    /// hotel's maps are built from (<see cref="ClientMaps"/>): a row whose entries changed is
-    /// touched, so the map is built again. An upload keeps its own.
+    /// Each library's entries in Habbo's effect map kept with its row, which the hotel's map is
+    /// built from (<see cref="ClientMaps"/>): a row whose entries changed is touched, so the map
+    /// is built again. An upload keeps its own.
     /// </summary>
     private async Task SaveMapEntriesAsync(List<HabboLibrary> libraries, CancellationToken ct)
     {

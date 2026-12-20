@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Gamedata.Enums;
@@ -60,8 +59,11 @@ public interface IGamedataFigureService
         CancellationToken ct
     );
 
-    /// <summary>Every palette with its colours by order, and the kinds of clothing coloured from each.</summary>
-    public Task<ImmutableArray<FigurePaletteSnapshot>> GetPalettesAsync(CancellationToken ct);
+    /// <summary>
+    /// Every palette with its colours by order and the kinds of clothing coloured from each, and
+    /// the numbers a new colour and a new palette take.
+    /// </summary>
+    public Task<FigurePalettesSnapshot> GetPalettesAsync(CancellationToken ct);
 
     /// <summary>
     /// Sets these records and removes those keys, all of one kind, as one change set described by

@@ -831,7 +831,6 @@ public sealed class GamedataVariableTests : IAsyncDisposable
             config,
             new FurnitureOfferCatalog(_catalog.NormalProvider(), _catalog.BuildersClubProvider()),
             _settings.Settings,
-            new Fakes().Create<IAssetBundleStore>(),
             TimeProvider.System,
             new LoadedPluginGamedata(),
             NullLogger<GamedataFileService>.Instance

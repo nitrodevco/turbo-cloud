@@ -19,6 +19,7 @@ using Turbo.Database.Context;
 using Turbo.Database.Entities.Assets;
 using Turbo.Database.Extensions;
 using Turbo.Gamedata.Configuration;
+using Turbo.Gamedata.Figures;
 using Turbo.Gamedata.Files;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
@@ -37,6 +38,7 @@ internal sealed class AssetBundleService(
     IOptions<AssetBundleConfig> config,
     IAssetBundleStore store,
     AssetBundleChecks checks,
+    FigureLibraries figureLibraries,
     TimeProvider time,
     ILogger<IAssetBundleService> logger
 ) : IAssetBundleService
@@ -477,6 +479,21 @@ internal sealed class AssetBundleService(
         CancellationToken ct
     )
     {
+        if (kind == AssetBundleKind.Figure)
+        {
+            try
+            {
+                // A clothing library is kept in the hotel's part numbers (FigureLibraries).
+                bundle = await figureLibraries
+                    .KeepUploadAsync(name, bundle, ct)
+                    .ConfigureAwait(false);
+            }
+            catch (AssetFormatException ex)
+            {
+                throw new ArgumentException($"The file can't be taken: {ex.Message}", ex);
+            }
+        }
+
         var hash = await store.WriteAsync(kind, name, bundle, ct).ConfigureAwait(false);
 
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
@@ -495,9 +512,9 @@ internal sealed class AssetBundleService(
             dbCtx.AssetBundles.Add(row);
         }
 
-        // An upload keeps the ids a Habbo library of the name had, and its place in Habbo's maps:
-        // they still load it. One of the hotel's own has the parts its file holds, read when the
-        // figure map is built.
+        // An upload keeps the ids a Habbo library of the name had, and its place in Habbo's effect
+        // map: they still load it. One of the hotel's own has an entry for each id that loads it.
+        // A clothing library's place in the figure map is its parts' rows, kept above.
         if (row.Source == AssetBundleSource.Upload)
             row.MapEntries = null;
 

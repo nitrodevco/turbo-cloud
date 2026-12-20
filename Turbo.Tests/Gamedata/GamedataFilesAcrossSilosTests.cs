@@ -129,7 +129,6 @@ public sealed class GamedataFilesAcrossSilosTests : IDisposable
                 _fakes.Create<ICatalogSnapshotProvider<BuildersClubCatalog>>()
             ),
             _fakes.Create<IServerSettings>(),
-            _fakes.Create<IAssetBundleStore>(),
             new LoadedPluginGamedata(),
             NullLogger<GamedataFileService>.Instance
         );

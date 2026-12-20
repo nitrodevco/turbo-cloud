@@ -1251,6 +1251,7 @@ internal sealed class GamedataFurnitureService(
         // tables), and all of Habbo's classnames among them are Habbo's furni.
         var hasHabboRecords = bases.Count > 0;
         var data = JsonNode.Parse(GamedataBytes.Decompress(release.FurnitureData));
+        var movedSets = await HabboClothingFurni.MovedSetsAsync(dbCtx, ct).ConfigureAwait(false);
 
         foreach (var (list, type) in ImportPlan.LISTS)
         {
@@ -1271,6 +1272,9 @@ internal sealed class GamedataFurnitureService(
                 // was parsed for this plan alone, so its items take that as they are, uncopied.
                 var habbo = HabboFurnitureFiles.EnrichInPlace(item, files);
                 var spriteId = FurnitureValues.ToInt(habbo["id"], "id");
+
+                // In the hotel's numbers from here on: compared, written and kept as Habbo's.
+                HabboClothingFurni.InHotelNumbers(habbo, movedSets);
 
                 byName.TryGetValue((type, className), out var definition);
                 bases.TryGetValue((type, className), out var known);

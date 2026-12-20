@@ -47,6 +47,11 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
   once broke unnoticed, and a migration that seeds rows changes what every one of them starts
   from (`MySqlHostHotelReadsTests` inserted currencies 1 to 3 after a migration, since retired, had seeded them). A fixture that drives the real host `IHotel` builds it through
   `Turbo.Tests/Hotel/HostHotelServices.Build`.
+- A row a `MySql*` test seeds with `ExecuteSqlRawAsync` gives every value as a parameter (`{0}`):
+  the statement's text is a format string, so the braces of a JSON value written into it are read
+  as placeholders. A null is the exception, written as `NULL` in a statement of its own (a
+  constant; building the text raises EF1003), because EF refuses a null parameter of no type. The
+  insert names every column that has no default (`updated_at`).
 - A test that reads a hotel's own git-ignored file (`appsettings.Development.json`,
   `appsettings.Production.json`) skips with `Assert.SkipUnless(File.Exists(...))` when the checkout
   has none, as CI's has neither; a file in the repository is read without one, so its absence fails.

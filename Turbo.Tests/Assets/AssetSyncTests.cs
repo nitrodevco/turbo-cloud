@@ -1432,7 +1432,6 @@ public sealed class AssetSyncTests : IAsyncDisposable
                 _fakes.Create<ICatalogSnapshotProvider<BuildersClubCatalog>>()
             ),
             _fakes.Create<IServerSettings>(),
-            _folder.Store,
             TimeProvider.System,
             new LoadedPluginGamedata(),
             NullLogger<GamedataFileService>.Instance
@@ -1461,6 +1460,7 @@ public sealed class AssetSyncTests : IAsyncDisposable
             Options.Create(_folder.Config),
             _folder.Store,
             new AssetBundleChecks(_db, Options.Create(_folder.Config), _folder.Store),
+            _folder.FigureLibraries,
             TimeProvider.System,
             NullLogger<IAssetBundleService>.Instance
         );
@@ -1831,6 +1831,7 @@ public sealed class AssetSyncTests : IAsyncDisposable
             catalog,
             Builder(),
             _folder.Store,
+            _folder.FigureLibraries,
             _jobs,
             TimeProvider.System,
             NullLogger<IAssetSyncService>.Instance

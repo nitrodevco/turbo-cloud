@@ -59,6 +59,7 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
             Options.Create(_folder.Config),
             _folder.Store,
             new AssetBundleChecks(_db, Options.Create(_folder.Config), _folder.Store),
+            _folder.FigureLibraries,
             TimeProvider.System,
             NullLogger<IAssetBundleService>.Instance
         );

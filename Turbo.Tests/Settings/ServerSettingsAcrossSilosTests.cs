@@ -175,7 +175,6 @@ public sealed class ServerSettingsAcrossSilosTests : IDisposable
                 _fakes.Create<ICatalogSnapshotProvider<BuildersClubCatalog>>()
             ),
             settings.Settings,
-            _fakes.Create<IAssetBundleStore>(),
             clock,
             new LoadedPluginGamedata(),
             NullLogger<GamedataFileService>.Instance

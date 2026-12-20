@@ -10,7 +10,10 @@ public sealed record FigureKindsSnapshot
     [Id(0)]
     public required ImmutableArray<FigureKindSnapshot> Kinds { get; init; }
 
-    /// <summary>One past the highest piece id: free in every kind, as a piece's id is.</summary>
+    /// <summary>
+    /// The next free piece id, above every piece's: free in every kind, as a piece's id is, and
+    /// neither given to a piece of Habbo's the hotel removed nor one of the client's own.
+    /// </summary>
     [Id(1)]
     public required int NextSetId { get; init; }
 }

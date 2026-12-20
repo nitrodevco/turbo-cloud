@@ -42,6 +42,12 @@ name or a kind chosen for it (`AssetBundleService.UploadFileAsync`):
   `h_...` are clothing. When the data says none of these, a bundle already of that name gives its
   kind. An effect or clothing library is converted again as one, dropping its shadows. It is kept
   as an upload, which a sync never replaces.
+  A clothing library is kept by the parts it draws (`figure_parts`; `docs/gamedata.md`,
+  *Numbers*). A part whose number another library draws gets the next free one, and the bundle is
+  stored with that part's pictures renamed to it: its assets' names and the pictures they draw,
+  its other names for them, and its sheet's frames (`FigureLibraryParts`). A sync does the same to
+  one of Habbo's libraries whose part the hotel knows by another number. The file a hotel serves
+  can so differ from the one uploaded, and uploading either again gives the same parts.
   A furniture bundle no definition draws from yet can be made one from its own data (see
   `docs/gamedata.md`, furniture of the hotel's own): the upload offers it.
 - **A gamedata file** (furniture data, product data, figure data, the figure or effect map, texts,

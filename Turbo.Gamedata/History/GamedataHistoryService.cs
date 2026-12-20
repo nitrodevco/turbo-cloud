@@ -227,21 +227,58 @@ internal sealed class GamedataHistoryService(
             .HabboTexts.Where(x => textKeys.Contains(x.Key))
             .ToDictionaryAsync(x => x.Key, StringComparer.Ordinal, ct)
             .ConfigureAwait(false);
-        var figureKeys = changes
-            .Where(x => x.RecordType is GamedataRecordType.Figure or GamedataRecordType.HabboFigure)
+        var figureIdentities = changes
+            .Where(x => x.RecordType == GamedataRecordType.Figure)
+            .Select(FigureIdentity)
+            .OfType<(FigureRecordKind Kind, string Key)>()
+            .Distinct()
+            .ToList();
+        var figures = new Dictionary<(FigureRecordKind, string), FigureRow>();
+
+        foreach (var kind in figureIdentities.GroupBy(x => x.Kind, x => x.Key))
+        foreach (
+            var (key, row) in await FigureRows
+                .FindAsync(dbCtx, kind.Key, [.. kind], ct)
+                .ConfigureAwait(false)
+        )
+            figures[(kind.Key, key)] = row;
+
+        // A colour is known by its number alone: one removed can't come back while another
+        // palette's colour has it.
+        var colorIds = figureIdentities
+            .Where(x => x.Kind == FigureRecordKind.Color)
+            .Select(x => FigureRows.ColorIdOf(x.Key))
+            .OfType<int>()
+            .ToList();
+        var colorsTaken = (
+            await dbCtx
+                .FigureColors.AsNoTracking()
+                .Where(x => colorIds.Contains(x.Id))
+                .Select(x => x.Id)
+                .ToListAsync(ct)
+                .ConfigureAwait(false)
+        ).ToHashSet();
+        var figureWriter =
+            figureIdentities.Count == 0
+                ? null
+                : await FigureRowWriter
+                    .CreateAsync(
+                        dbCtx,
+                        await FigurePartBook
+                            .LoadAsync(dbCtx, tracked: true, ct)
+                            .ConfigureAwait(false),
+                        ct
+                    )
+                    .ConfigureAwait(false);
+        var habboFigureKeys = changes
+            .Where(x => x.RecordType == GamedataRecordType.HabboFigure)
             .Select(x => FigureIdentity(x)?.Key)
             .OfType<string>()
             .Distinct()
             .ToList();
-        var figures = (
-            await dbCtx
-                .GamedataFigures.Where(x => figureKeys.Contains(x.Key))
-                .ToListAsync(ct)
-                .ConfigureAwait(false)
-        ).ToDictionary(x => (x.Kind, x.Key));
         var habboFigures = (
             await dbCtx
-                .HabboFigures.Where(x => figureKeys.Contains(x.Key))
+                .HabboFigures.Where(x => habboFigureKeys.Contains(x.Key))
                 .ToListAsync(ct)
                 .ConfigureAwait(false)
         ).ToDictionary(x => (x.Kind, x.Key));
@@ -291,7 +328,13 @@ internal sealed class GamedataHistoryService(
                     habboProducts,
                     skipped
                 ),
-                GamedataRecordType.Figure => RevertFigure(dbCtx, change, figures, skipped),
+                GamedataRecordType.Figure when figureWriter is not null => RevertFigure(
+                    change,
+                    figures,
+                    colorsTaken,
+                    figureWriter,
+                    skipped
+                ),
                 GamedataRecordType.HabboFigure => RevertHabboFigure(
                     dbCtx,
                     change,
@@ -578,12 +621,14 @@ internal sealed class GamedataHistoryService(
 
     /// <summary>
     /// A figure record back as it was before the set - made, changed or removed - when it is
-    /// still as the set left it.
+    /// still as the set left it. Its rows are written as an edit's are
+    /// (<see cref="FigureRowWriter"/>).
     /// </summary>
     private static GamedataChangeEntity? RevertFigure(
-        TurboDbContext dbCtx,
         GamedataChangeEntity change,
-        Dictionary<(FigureRecordKind, string), GamedataFigureEntity> rows,
+        Dictionary<(FigureRecordKind, string), FigureRow> rows,
+        HashSet<int> colorsTaken,
+        FigureRowWriter writer,
         List<string> skipped
     )
     {
@@ -601,29 +646,35 @@ internal sealed class GamedataHistoryService(
 
         if (change.Before is null)
         {
-            dbCtx.GamedataFigures.Remove(row!);
+            writer.Remove(row!);
             rows.Remove(identity);
         }
         else
         {
-            var group = FigureRecords.GroupOf(identity.Kind, FigureRecords.Parse(change.Before));
+            var record = FigureRecords.Normalize(identity.Kind, FigureRecords.Parse(change.Before));
 
-            if (row is null)
+            if (row is not null)
             {
-                row = new GamedataFigureEntity
-                {
-                    Kind = identity.Kind,
-                    Key = identity.Key,
-                    Group = group,
-                    Data = change.Before,
-                };
-                dbCtx.GamedataFigures.Add(row);
-                rows[identity] = row;
+                writer.Update(row, record);
+                rows[identity] = new FigureRow(identity.Kind, row.Entity, record);
+            }
+            else if (
+                identity.Kind == FigureRecordKind.Color
+                && FigureRows.ColorIdOf(identity.Key) is { } id
+                && !colorsTaken.Add(id)
+            )
+            {
+                skipped.Add($"{change.Label}: another palette's colour has its number now.");
+
+                return null;
             }
             else
             {
-                row.Data = change.Before;
-                row.Group = group;
+                rows[identity] = new FigureRow(
+                    identity.Kind,
+                    writer.Add(identity.Kind, record),
+                    record
+                );
             }
         }
 
