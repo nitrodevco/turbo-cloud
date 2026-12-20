@@ -112,6 +112,14 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
     validation and permission are the editor's. Do not rebuild an `UpdateWiredMessage` outside
     the room from a `WiredDataSnapshot`: its params and specifics are the form's view, not what
     the box saves. `docs/examples/wired-blueprints` builds whole stacks this way.
+  - **A virtual box flashes for nobody, so its flashes are counted**
+    (`RoomWiredSystem.SetFlashStateAsync` → `GetVirtualActivity`, read through
+    `IRoomGrain.GetVirtualWiredActivityAsync`): an editor asks and lights what ran. The counts
+    last as long as the room is loaded and go with their item.
+  - **A test run is an event, not a shortcut** (`IRoomGrain.TestWiredTriggerAsync` queues a
+    `WiredTestRunEvent`): it waits for the wired tick like any other and runs the stack through
+    `RunStackAsync`, so the budget, visit limits and delays hold. Only the trigger's own say
+    (`MatchesEventAsync`, `CanTriggerAsync`) is skipped; the caller is the triggering user.
   - Known gap: a virtual Link speaker (`WiredAddonLinkSpeaker`) speaks at tile 0,0.
 - A plugin's box is not one of these: it derives from a contract (`Turbo.Contracts.Wired`) and is
   hosted by `Object/Logic/Plugins/PluginWired*Logic`, core's own kinds that read its declaration

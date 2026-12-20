@@ -147,6 +147,46 @@ public sealed class WiredVirtualStackTests
     }
 
     [Fact]
+    public async Task A_test_run_fires_a_virtual_trigger_and_what_ran_is_counted()
+    {
+        _room.Enter(AVATAR, 5, 9);
+        AddSwitch(6, 9);
+        var lamp = _room.AddFloorItem(LAMP, 8, 9, canWalk: false);
+        var trigger = await AddVirtualAsync(STACK_A, "wf_trg_state_changed");
+        var effect = await AddVirtualAsync(STACK_A, "wf_act_toggle_state");
+        await SaveFurniIsUsedAsync(trigger, SWITCH);
+        await SaveToggleAsync(effect, LAMP);
+        await RunWiredAsync();
+
+        Wired.GetVirtualActivity().Should().BeEmpty("nothing has run yet");
+        Wired
+            .QueueTestRun(ActionContext.CreateForPlayer(PLAYER, 1), effect)
+            .Should()
+            .BeFalse("an effect is no trigger to fire");
+        Wired.QueueTestRun(ActionContext.CreateForPlayer(PLAYER, 1), trigger).Should().BeTrue();
+        await RunWiredAsync();
+
+        lamp.Logic.GetState().Should().Be(1, "the stack ran though nobody used the switch");
+        Wired
+            .GetVirtualActivity()
+            .Select(x => (x.ItemId, x.Count))
+            .Should()
+            .BeEquivalentTo([(trigger, 1), (effect, 1)]);
+
+        await UseSwitchAsync();
+        await RunWiredAsync();
+
+        Wired
+            .GetVirtualActivity()
+            .Should()
+            .OnlyContain(x => x.Count == 2, "a real firing counts too");
+        (await Wired.RemoveVirtualItemAsync(ActionContext.CreateForPlayer(PLAYER, 1), effect, Ct))
+            .Should()
+            .BeTrue();
+        Wired.GetVirtualActivity().Select(x => x.ItemId).Should().Equal(trigger);
+    }
+
+    [Fact]
     public async Task A_removed_virtual_box_no_longer_runs()
     {
         _room.Enter(AVATAR, 5, 9);
@@ -240,6 +280,8 @@ public sealed class WiredVirtualStackTests
             .Should()
             .BeNull("the owner does not hold wired.virtual");
         (await Room.GetWiredStacksAsync(Owner, Ct)).Should().BeNull();
+        (await Room.GetVirtualWiredActivityAsync(Owner, Ct)).Should().BeNull();
+        (await Room.TestWiredTriggerAsync(Owner, 1, Ct)).Should().BeFalse();
         (await Room.AddVirtualWiredItemAsync(As(STAFF), 0, TRIGGER_DEFINITION, null, Ct))
             .Should()
             .BeNull("the node alone gives no right to this room's wired");

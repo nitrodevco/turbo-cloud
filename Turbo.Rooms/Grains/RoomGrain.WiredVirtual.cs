@@ -74,6 +74,23 @@ public sealed partial class RoomGrain
         await CanBuildVirtualWiredAsync(ctx, ct)
         && await WiredSystem.RemoveVirtualItemAsync(ctx, itemId, ct);
 
+    public async Task<ImmutableArray<WiredActivitySnapshot>?> GetVirtualWiredActivityAsync(
+        ActionContext ctx,
+        CancellationToken ct
+    )
+    {
+        if (!await CanReadWiredAsync(ctx, ct) || !await HasVirtualWiredNodeAsync(ctx))
+            return null;
+
+        return WiredSystem.GetVirtualActivity();
+    }
+
+    public async Task<bool> TestWiredTriggerAsync(
+        ActionContext ctx,
+        RoomObjectId triggerId,
+        CancellationToken ct
+    ) => await CanBuildVirtualWiredAsync(ctx, ct) && WiredSystem.QueueTestRun(ctx, triggerId);
+
     /// <summary>
     /// Whether the caller may add, move and remove virtual wired here: the room lets them modify
     /// its wired, and they hold <see cref="PermissionNodes.Wired.VIRTUAL"/>.

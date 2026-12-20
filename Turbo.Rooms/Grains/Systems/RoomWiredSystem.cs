@@ -512,7 +512,7 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
     private bool QueueEvent(RoomEvent evt)
     {
         if (
-            evt is not WiredStackCalledEvent
+            evt is not (WiredStackCalledEvent or WiredTestRunEvent)
             && _dirtyStackIds.Count == 0
             && !_stackIdsByEventType.ContainsKey(evt.GetType())
         )
@@ -539,6 +539,13 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
         if (evt is WiredStackCalledEvent callEvt)
         {
             await ProcessStackCallAsync(callEvt, now, ct);
+
+            return;
+        }
+
+        if (evt is WiredTestRunEvent testEvt)
+        {
+            await ProcessTestRunAsync(testEvt, now, ct);
 
             return;
         }
@@ -851,7 +858,13 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
         // because some triggers listen on what a selector picked (the pool is filled by then),
         // and before the conditions because some name their triggerer here (Score Achieved,
         // Variable Changed), which the conditions are then asked about.
-        if (ctx.Trigger is not null && !await ctx.Trigger.CanTriggerAsync(ctx, ct))
+        // A test run is not asked: nothing happened for the trigger to hear, the builder is
+        // its triggerer.
+        if (
+            ctx.Event is not WiredTestRunEvent
+            && ctx.Trigger is not null
+            && !await ctx.Trigger.CanTriggerAsync(ctx, ct)
+        )
             return null;
 
         if (!SpendExecutionBudget(ctx))
@@ -2041,8 +2054,16 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
     /// </summary>
     public Task SetFlashStateAsync(IRoomFloorItem item, int state)
     {
-        // An off-map item's state is nobody's to be sent: no client holds the item.
-        if (!_collectingTickStates || FurniModule.IsOffMap(item.ObjectId))
+        // An off-map item's state is nobody's to be sent: no client holds the item. It is counted
+        // for an editor that asks (GetVirtualActivity).
+        if (FurniModule.IsOffMap(item.ObjectId))
+        {
+            CountVirtualActivation(item.ObjectId);
+
+            return item.Logic.SetStateAsync(state);
+        }
+
+        if (!_collectingTickStates)
             return item.Logic.SetStateAsync(state);
 
         _pendingFloorStates.Add(item.ObjectId);

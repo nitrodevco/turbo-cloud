@@ -60,6 +60,16 @@ in the middle, the inspector on the right and a status bar along the bottom.
   its corner resizes it. Nothing is built of a comment.
 - A box whose wired form holds a text (a message, a keyword) shows its first line under its pins.
 - Undo and Redo (Ctrl+Z, Ctrl+Y) step through what was drawn; Delete removes what is selected.
+- Ctrl+C copies the selected node, Ctrl+V pastes it a little down and right, Ctrl+D does both.
+  The copy is the same box with the same name and picked furni; a box's settings are its item's,
+  so the copy starts with none.
+- **A node lights up when its box runs.** A virtual box flashes for nobody, so while the editor
+  is open it asks the room once a second how often each box has run
+  (`IRoomGrain.GetVirtualWiredActivityAsync`) and lights the nodes whose count rose.
+- **Test run**, with a built trigger selected, runs that trigger's stack as though it had fired
+  for you (`IRoomGrain.TestWiredTriggerAsync`): the trigger is not asked what it heard, the
+  selectors, add-ons and conditions decide as for any firing, and the effects really run. The
+  inspector lists the boxes that ran, and says so when nothing ran after the trigger.
 - The inspector shows the selected node: what each pin comes from and goes to, its problems, and
   the button that opens its settings. With nothing selected it shows the blueprint: its name,
   what is drawn, how many virtual wired it compiles to, and the button that deletes it.
@@ -76,7 +86,7 @@ in the middle, the inspector on the right and a status bar along the bottom.
   a kind of box has once the first one is built, so a new kind of node gains its pins a moment
   after it is dropped.
 
-The editor talks to the server with eight messages (`docs/plugin-messages.md`):
+The editor talks to the server with twelve messages (`docs/plugin-messages.md`):
 
 | Message | Direction | What |
 | --- | --- | --- |
@@ -87,6 +97,10 @@ The editor talks to the server with eight messages (`docs/plugin-messages.md`):
 | `wiredblueprints.configure` | client | open the wired form of a node's box |
 | `wiredblueprints.describe` | client | asks what the room holds of a blueprint |
 | `wiredblueprints.described` | server | the stacks its boxes stand in, the room's virtual wired, a line per box with a text |
+| `wiredblueprints.watch` | client | asks how often each box of a blueprint has run |
+| `wiredblueprints.activity` | server | the count per node whose box has run since the room loaded |
+| `wiredblueprints.test` | client | run the stack of a trigger node |
+| `wiredblueprints.tested` | server | whether the room took the run |
 | `wiredblueprints.built` | server | the blueprint as built (item ids), its errors, pins |
 
 ## The drawing
@@ -163,7 +177,9 @@ wired (`docs/permissions.md`). A build only ever moves or removes items the blue
 
 - More of a box's settings on its node than its text (a delay, a team, a variable), and being
   told when a form is saved: a module is not, so the editor asks again for a while after one opens.
-- Copy and paste, a test run.
+- Copying a box's settings with it, copying more than one node at a time.
+- A test run that stands in for what the trigger would have heard (a keyword said, a signal's
+  furni): it runs with you as the triggering user and nothing else.
 - The room's limit on virtual wired in the status bar (a plugin cannot read `WiredConfig`).
 - Editing stacks placed in the room, and importing them into a drawing.
 - A cap on the size of one drawing, beyond the room's virtual wired limit.

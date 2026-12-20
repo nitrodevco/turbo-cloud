@@ -168,6 +168,7 @@ public sealed partial class RoomWiredSystem
             return false;
 
         ForgetFurniValues(itemId);
+        _virtualActivations.Remove(itemId);
         State.DirtyVirtualWiredItemIds.Remove(itemId);
         State.RemovedVirtualWiredItemIds.Add(itemId);
 

@@ -243,3 +243,81 @@ public sealed class DescribeBlueprintHandler(
         return line.Length > MAX_SUMMARY ? line[..MAX_SUMMARY] : line;
     }
 }
+
+/// <summary>
+/// Tells the editor how often each box of a blueprint has run since the room loaded: a virtual
+/// box flashes for nobody, so the editor asks while it is open and lights the nodes that ran.
+/// </summary>
+public sealed class WatchBlueprintHandler(
+    IGrainFactory grains,
+    IFurnitureDefinitionProvider definitions,
+    IBlueprintStore store
+) : IPluginMessageHandler<WatchBlueprint>
+{
+    public async ValueTask HandleAsync(
+        WatchBlueprint message,
+        PluginMessageContext ctx,
+        CancellationToken ct
+    )
+    {
+        if (
+            ctx.RoomId.Value <= 0
+            || await store.FindAsync(ctx.RoomId.Value, message.Id, ct) is not { } graph
+        )
+            return;
+
+        var room = GrainBlueprintRoom.For(grains, definitions, ctx.RoomId, ctx.PlayerId);
+
+        if (await room.ActivityAsync(ct) is not { } activity)
+            return;
+
+        var counts = activity.ToDictionary(x => x.ItemId, x => x.Count);
+
+        await ctx.ReplyAsync(
+            new BlueprintActivity(
+                graph.Id,
+                [
+                    .. graph
+                        .Nodes.Where(x => x.ItemId != 0 && counts.ContainsKey(x.ItemId))
+                        .Select(x => new NodeActivity(x.Id, counts[x.ItemId])),
+                ]
+            ),
+            ct
+        );
+    }
+}
+
+/// <summary>
+/// A test run: the stack of a trigger node runs as though the trigger had fired for the player.
+/// What ran shows as the nodes' activity (<see cref="WatchBlueprintHandler"/>).
+/// </summary>
+public sealed class TestBlueprintNodeHandler(
+    IGrainFactory grains,
+    IFurnitureDefinitionProvider definitions,
+    IBlueprintStore store
+) : IPluginMessageHandler<TestBlueprintNode>
+{
+    public async ValueTask HandleAsync(
+        TestBlueprintNode message,
+        PluginMessageContext ctx,
+        CancellationToken ct
+    )
+    {
+        if (
+            ctx.RoomId.Value <= 0
+            || await store.FindAsync(ctx.RoomId.Value, message.Id, ct) is not { } graph
+        )
+            return;
+
+        var node = graph.Nodes.FirstOrDefault(x =>
+            x.Id == message.NodeId && x.Kind == BlueprintNodeKind.Box && x.ItemId != 0
+        );
+        var started =
+            node is not null
+            && await GrainBlueprintRoom
+                .For(grains, definitions, ctx.RoomId, ctx.PlayerId)
+                .TestAsync(node.ItemId, ct);
+
+        await ctx.ReplyAsync(new BlueprintTested(graph.Id, message.NodeId, started), ct);
+    }
+}

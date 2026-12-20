@@ -35,4 +35,10 @@ public interface IBlueprintRoom
         WiredBoxWiringSnapshot wiring,
         CancellationToken ct
     );
+
+    /// <summary>How often each virtual wired item has flashed since the room loaded; null when the player may not read it.</summary>
+    Task<IReadOnlyList<WiredActivitySnapshot>?> ActivityAsync(CancellationToken ct);
+
+    /// <summary>Runs a trigger's stack as though it had fired for the player; whether the room took the run.</summary>
+    Task<bool> TestAsync(int itemId, CancellationToken ct);
 }

@@ -482,6 +482,60 @@ public sealed class WiredBlueprintsExampleTests
     }
 
     [Fact]
+    public async Task A_test_run_of_a_trigger_node_runs_its_stack_and_lights_the_nodes_that_ran()
+    {
+        var build = await BlueprintBuilder.BuildAsync(
+            Graph(
+                [
+                    Box("used", "wf_trg_state_changed"),
+                    Box("toggle", "wf_act_toggle_state"),
+                    Pick("switch", SWITCH),
+                    Pick("lamp", LAMP),
+                ],
+                Flow("used", "toggle"),
+                Furniture("switch", "used"),
+                Furniture("lamp", "toggle")
+            ),
+            _blueprints,
+            Ct
+        );
+        var session = new Session(PLAYER, 1);
+        var fakes = _room.Harness.Fakes;
+
+        fakes.Instances[(typeof(IRoomGrain), (object)1L)] = _room.Harness.Room;
+
+        var store = new OneBlueprint(build.Graph);
+        var test = new TestBlueprintNodeHandler(
+            fakes.Create<IGrainFactory>(),
+            fakes.Create<IFurnitureDefinitionProvider>(),
+            store
+        );
+        var watch = new WatchBlueprintHandler(
+            fakes.Create<IGrainFactory>(),
+            fakes.Create<IFurnitureDefinitionProvider>(),
+            store
+        );
+
+        await RunWiredAsync();
+        await test.HandleAsync(new TestBlueprintNode("test", "toggle"), session, Ct);
+        await test.HandleAsync(new TestBlueprintNode("test", "used"), session, Ct);
+        await RunWiredAsync();
+        await watch.HandleAsync(new WatchBlueprint("test"), session, Ct);
+
+        session
+            .Replies.OfType<BlueprintTested>()
+            .Select(x => (x.NodeId, x.Started))
+            .Should()
+            .Equal(("toggle", false), ("used", true));
+        _lamp.Logic.GetState().Should().Be(1, "the trigger's stack ran");
+        session
+            .Replies.OfType<BlueprintActivity>()
+            .Single()
+            .Nodes.Should()
+            .BeEquivalentTo([new NodeActivity("used", 1), new NodeActivity("toggle", 1)]);
+    }
+
+    [Fact]
     public void A_blueprint_survives_the_trip_to_the_editor_and_back()
     {
         var graph = Graph(

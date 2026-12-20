@@ -10,7 +10,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { type BlueprintNode, type BoxKind, canWire, CHIP_ROW, COMMENT_HEADER, HEADER_HEIGHT, NODE_WIDTH, nodeHeight, type Pin, PIN_RADIUS, PIN_ROW, type PinPlace, pinsOf, placePins, type ToolboxEntry } from './model';
 import { Dot, Field, Text } from './kit';
 import { COLOR, FLOW_COLOR, hex, KIND_COLOR } from './palette';
-import { addNode, addWire, checkpoint, configure, currentOf, type EditorState, getState, kindOf, moveNode, placeComment, redo, removeComment, removeNode, removeWire, select, setPicking, setView, tidy, undo, useEditor } from './store';
+import { addNode, addWire, checkpoint, configure, copyNode, currentOf, type EditorState, getState, kindOf, moveNode, paste, placeComment, redo, removeComment, removeNode, removeWire, select, setPicking, setView, tidy, undo, useEditor } from './store';
 
 export const CANVAS_WIDTH = 860;
 export const CANVAS_HEIGHT = 540;
@@ -501,6 +501,16 @@ export const Canvas = () => {
                 return event.preventDefault();
             }
 
+            if ((event.ctrlKey || event.metaKey) && [ 'c', 'v', 'd' ].includes(event.key.toLowerCase())) {
+                const key = event.key.toLowerCase();
+
+                // Copy, paste, and both at once.
+                if ((key !== 'v') && selectedNode) copyNode(selectedNode);
+                if ((key === 'v') || ((key === 'd') && selectedNode)) paste();
+
+                return event.preventDefault();
+            }
+
             if ((event.key !== 'Delete') && (event.key !== 'Backspace')) return;
 
             if (selectedNode) removeNode(selectedNode);
@@ -620,6 +630,7 @@ export const Canvas = () => {
                         selected={entry.node.id === state.selectedNode}
                         failed={errors.some(error => error.nodeId === entry.node.id)}
                         picking={state.picking === entry.node.id}
+                        lit={!!state.lit[entry.node.id]}
                         wired={wired} />
                 )) }
             </pixiContainer>
@@ -679,11 +690,13 @@ interface NodeViewProps {
     selected: boolean;
     failed: boolean;
     picking: boolean;
+    /** Its box ran a moment ago. */
+    lit: boolean;
     wired: Set<string>;
 }
 
 /** One node: its own graphics and texts, so a node over another hides it whole. */
-const NodeView = memo(({ entry, title, selected, failed, picking, wired }: NodeViewProps) => {
+const NodeView = memo(({ entry, title, selected, failed, picking, lit, wired }: NodeViewProps) => {
     const { node, kind, places, height, summary } = entry;
     const built = (node.kind === 'pick') || !!node.itemId;
 
@@ -692,7 +705,8 @@ const NodeView = memo(({ entry, title, selected, failed, picking, wired }: NodeV
 
         g.clear();
 
-        if (selected) g.roundRect(-4, -4, NODE_WIDTH + 8, height + 8, 7).fill({ color: hex(COLOR.select), alpha: 0.18 });
+        if (lit) g.roundRect(-6, -6, NODE_WIDTH + 12, height + 12, 9).fill({ color: hex(COLOR.picking), alpha: 0.85 }).stroke({ color: hex(COLOR.warn), width: 1 });
+        else if (selected) g.roundRect(-4, -4, NODE_WIDTH + 8, height + 8, 7).fill({ color: hex(COLOR.select), alpha: 0.18 });
 
         g.roundRect(2, 3, NODE_WIDTH, height, 4).fill({ color: 0x000000, alpha: 0.16 });
         // One shape: the header's colour to the node's own edge, the body under it, one outline.

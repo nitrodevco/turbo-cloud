@@ -11,7 +11,7 @@ import { Canvas, CANVAS_HEIGHT, CANVAS_WIDTH, placeFromToolbox, tidyDrawing } fr
 import { type Blueprint, type BlueprintComment, type BlueprintNode, type BoxKind, NODE_WIDTH, pinsOf, type ToolboxEntry } from './model';
 import { Btn, clip, Dot, Field, FRAME, Inset, Ruler, Text, useIllumina } from './kit';
 import { COLOR, FLOW_COLOR, KIND_COLOR, KIND_LABEL } from './palette';
-import { addBlueprint, addComment, clearPicked, configure, currentOf, deleteBlueprint, type EditorState, getState, kindOf, load, openBlueprint, redo, removeComment, removeNode, renameBlueprint, select, setCommentText, setLabel, setPicking, togglePicked, undo, useEditor } from './store';
+import { addBlueprint, addComment, clearPicked, configure, currentOf, deleteBlueprint, type EditorState, getState, kindOf, load, openBlueprint, redo, removeComment, removeNode, renameBlueprint, select, setCommentText, setLabel, setPicking, testRun, togglePicked, undo, useEditor, watchActivity } from './store';
 
 const TOOLBOX_WIDTH = 196;
 const INSPECTOR_WIDTH = 214;
@@ -105,6 +105,12 @@ const Toolbar = () => {
     const blueprints = useEditor(editor => editor.blueprints);
     const currentId = useEditor(editor => editor.currentId);
     const steps = useEditor(editor => (currentId ? editor.history[currentId] : undefined));
+    // The trigger a test run would fire: the selected node, when it is one that is built.
+    const trigger = useEditor((editor) => {
+        const node = currentOf(editor)?.nodes.find(entry => entry.id === editor.selectedNode);
+
+        return node?.itemId && (kindOf(editor, node) === 'trigger') ? node.id : undefined;
+    });
 
     return (
         <Box layout={{ width: CANVAS_WIDTH, height: TOOLBAR_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: 3, paddingLeft: PAD, paddingRight: PAD }}>
@@ -113,6 +119,8 @@ const Toolbar = () => {
             )) }
             <Btn label="+" onTap={addBlueprint} />
             <Box layout={{ flexGrow: 1 }} />
+            <Btn label="Test run" enabled={!!trigger} onTap={() => trigger && testRun(trigger)} />
+            <Box layout={{ width: 6 }} />
             <Btn label="Tidy" onTap={tidyDrawing} />
             <Btn label="Comment" onTap={commentHere} />
             <Box layout={{ width: 6 }} />
@@ -197,6 +205,8 @@ const NodeInspector = ({ node, blueprint }: { node: BlueprintNode; blueprint: Bl
                 </>
             ) }
 
+            { kind === 'trigger' ? <TestRun blueprint={blueprint} node={node} /> : null }
+
             { pins.some(pin => !pin.output) ? <Heading text="Comes from" /> : null }
             { pins.filter(pin => !pin.output).map(pin => (
                 <PinRow key={pin.name} color={FLOW_COLOR[pin.flow]} label={pin.label || 'Runs after'} other={blueprint.wires.filter(wire => (wire.to === node.id) && (wire.toPin === pin.name)).map(wire => nameOf(wire.from))} fallback={(pin.flow === 'furni') || (pin.flow === 'users') ? 'Not wired - as set in the wired form' : 'Not wired'} />
@@ -208,6 +218,43 @@ const NodeInspector = ({ node, blueprint }: { node: BlueprintNode; blueprint: Bl
 
             <Box layout={{ flexGrow: 1 }} />
             <Btn label="Remove from the blueprint" onTap={() => removeNode(node.id)} />
+        </>
+    );
+};
+
+/** A trigger's test run: the button, and the boxes that ran in the last one. */
+const TestRun = ({ blueprint, node }: { blueprint: Blueprint; node: BlueprintNode }) => {
+    const editor = useEditor(state => state);
+    const test = editor.test?.nodeId === node.id ? editor.test : undefined;
+    const ran = test ? blueprint.nodes.filter(entry => test.ran[entry.id]) : [];
+    const after = ran.filter(entry => entry.id !== node.id);
+
+    return (
+        <>
+            <Heading text="Test run" />
+            <Text text="Runs this trigger's stack as though it had fired for you." color={COLOR.dim} width={INSPECTOR_INNER} />
+            <Btn label="Test run" enabled={!!node.itemId} onTap={() => testRun(node.id)} />
+            { test ? (
+                <Inset width={INSPECTOR_INNER}>
+                    { test.started === false
+                        ? <Text text="The room did not take the run." color={COLOR.bad} width={INSPECTOR_INNER - 14} />
+                        : !ran.length
+                            ? <Text text="Waiting for the room..." color={COLOR.dim} width={INSPECTOR_INNER - 14} />
+                            : (
+                                <>
+                                    { ran.map(entry => (
+                                        <Box key={entry.id} layout={{ flexDirection: 'row', alignItems: 'center', gap: 6, width: INSPECTOR_INNER - 14 }}>
+                                            <Dot color={KIND_COLOR[kindOf(editor, entry)]} />
+                                            <Text text={clip(titleOf(editor, entry), 20)} />
+                                            <Box layout={{ flexGrow: 1 }} />
+                                            <Text text="ran" color={COLOR.good} bold />
+                                        </Box>
+                                    )) }
+                                    { !after.length ? <Text text="Nothing after the trigger ran: a condition did not pass, or no effect is wired." color={COLOR.warn} width={INSPECTOR_INNER - 14} /> : null }
+                                </>
+                            ) }
+                </Inset>
+            ) : null }
         </>
     );
 };
@@ -344,9 +391,11 @@ export const EditorWindow = ({ close }: ClientModuleWindowProps) => {
         load();
 
         const entered = api.events.on('room.entered', load);
+        const unwatch = watchActivity();
 
         return () => {
             entered();
+            unwatch();
             if (getState().picking) setPicking(undefined);
         };
     }, [ api ]);

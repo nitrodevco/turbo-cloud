@@ -83,6 +83,25 @@ public partial interface IRoomGrain
     );
 
     /// <summary>Saves a wired box from its editor; a refusal says why when the box did.</summary>
+    /// <summary>
+    /// How often each virtual wired item has flashed since the room loaded; null when the caller
+    /// may not read the room's wired or lacks the virtual wired node.
+    /// </summary>
+    public Task<ImmutableArray<WiredActivitySnapshot>?> GetVirtualWiredActivityAsync(
+        ActionContext ctx,
+        CancellationToken ct
+    );
+
+    /// <summary>
+    /// Runs the stack of a trigger on the next wired tick as though it had fired for the caller,
+    /// without asking the trigger what it heard. For whoever may build virtual wired here.
+    /// </summary>
+    public Task<bool> TestWiredTriggerAsync(
+        ActionContext ctx,
+        RoomObjectId triggerId,
+        CancellationToken ct
+    );
+
     public Task<WiredSaveResult> ApplyWiredUpdateAsync(
         ActionContext ctx,
         RoomObjectId itemId,

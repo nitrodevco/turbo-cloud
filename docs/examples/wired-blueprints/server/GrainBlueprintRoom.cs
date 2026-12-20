@@ -57,4 +57,12 @@ public sealed class GrainBlueprintRoom(
         WiredBoxWiringSnapshot wiring,
         CancellationToken ct
     ) => room.ApplyWiredWiringAsync(player, itemId, wiring, ct);
+
+    public async Task<IReadOnlyList<WiredActivitySnapshot>?> ActivityAsync(CancellationToken ct) =>
+        await room.GetVirtualWiredActivityAsync(player, ct).ConfigureAwait(false) is { } activity
+            ? activity
+            : null;
+
+    public Task<bool> TestAsync(int itemId, CancellationToken ct) =>
+        room.TestWiredTriggerAsync(player, itemId, ct);
 }

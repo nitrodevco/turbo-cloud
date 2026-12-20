@@ -71,3 +71,18 @@ public sealed record BlueprintDescribed(
     int RoomBoxes,
     ImmutableArray<NodeSummary> Summaries
 ) : IPluginMessage;
+
+[PluginMessage("wiredblueprints.watch")]
+public sealed record WatchBlueprint(string Id) : IPluginMessage;
+
+public sealed record NodeActivity(string NodeId, int Count);
+
+[PluginMessage("wiredblueprints.activity")]
+public sealed record BlueprintActivity(string Id, ImmutableArray<NodeActivity> Nodes)
+    : IPluginMessage;
+
+[PluginMessage("wiredblueprints.test")]
+public sealed record TestBlueprintNode(string Id, string NodeId) : IPluginMessage;
+
+[PluginMessage("wiredblueprints.tested")]
+public sealed record BlueprintTested(string Id, string NodeId, bool Started) : IPluginMessage;

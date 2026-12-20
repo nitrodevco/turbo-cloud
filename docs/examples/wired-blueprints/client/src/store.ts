@@ -18,10 +18,19 @@ export const CONFIGURE = 'wiredblueprints.configure';
 export const BUILT = 'wiredblueprints.built';
 export const DESCRIBE = 'wiredblueprints.describe';
 export const DESCRIBED = 'wiredblueprints.described';
+export const WATCH = 'wiredblueprints.watch';
+export const ACTIVITY = 'wiredblueprints.activity';
+export const TEST = 'wiredblueprints.test';
+export const TESTED = 'wiredblueprints.tested';
 
 const SAVE_DELAY_MS = 450;
 const WATCH_MS = 90_000;
 const WATCH_EVERY_MS = 2500;
+/** How often the room is asked which boxes ran while the editor is open, and how long a node that ran stays lit. */
+const ACTIVITY_EVERY_MS = 1000;
+const LIT_MS = 700;
+/** When the room is asked again after a test run, to show what ran without waiting a second. */
+const TEST_ASK_MS = [ 250, 600 ];
 
 export interface EditorState {
     /** `loading` until the room answers; `refused` when the player may not build there. */
@@ -47,6 +56,14 @@ export interface EditorState {
     view: { x: number; y: number; zoom: number };
     /** What undo and redo go back and forward to, per blueprint. */
     history: Record<string, { undo: Snapshot[]; redo: Snapshot[] }>;
+    /** How often each node's box has run since the room loaded, as last heard; unset until first heard. */
+    activity: Record<string, number> | undefined;
+    /** The nodes whose box ran a moment ago. */
+    lit: Record<string, boolean>;
+    /** The last test run: the trigger node, whether the room took it, and how often each node ran in it. */
+    test: { nodeId: string; started: boolean | undefined; before: Record<string, number>; ran: Record<string, number> } | undefined;
+    /** A node copied, for paste. */
+    copied: BlueprintNode | undefined;
 }
 
 /** A drawing as undo keeps it: what was drawn, not what the server built of it. */
@@ -78,6 +95,10 @@ const initial = (): EditorState => ({
     picking: undefined,
     view: { x: 40, y: 30, zoom: 1 },
     history: {},
+    activity: undefined,
+    lit: {},
+    test: undefined,
+    copied: undefined,
 });
 
 let state = initial();
@@ -242,6 +263,18 @@ export const start = (moduleApi: ClientModuleApi) => {
         set({ summaries: same ? state.summaries : next, built: { ...state.built, [id]: { stacks, roomBoxes } } });
     });
 
+    api.messages?.on(ACTIVITY, (data) => {
+        const { id, nodes } = data as { id: string; nodes: { nodeId: string; count: number }[] };
+
+        heardActivity(id, nodes);
+    });
+
+    api.messages?.on(TESTED, (data) => {
+        const { nodeId, started } = data as { nodeId: string; started: boolean };
+
+        if (state.test?.nodeId === nodeId) set({ test: { ...state.test, started } });
+    });
+
     api.messages?.on(BUILT, (data) => {
         const { id, graph, errors, pins } = data as { id: string; graph: string; errors: BlueprintError[]; pins: TypePins[] };
         const built = graph ? readBlueprint(graph) : undefined;
@@ -269,6 +302,61 @@ export const start = (moduleApi: ClientModuleApi) => {
 
         if (id === state.currentId) describe();
     });
+};
+
+const unlight = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** The room's answer to WATCH: nodes whose count rose since the last one are lit for a moment. */
+const heardActivity = (id: string, nodes: { nodeId: string; count: number }[]) => {
+    if (id !== state.currentId) return;
+
+    const activity = Object.fromEntries(nodes.map(entry => [ entry.nodeId, entry.count ]));
+    const was = state.activity;
+    const rose = was ? nodes.filter(entry => entry.count > (was[entry.nodeId] ?? 0)).map(entry => entry.nodeId) : [];
+    const test = state.test && { ...state.test, ran: Object.fromEntries(nodes.map(entry => [ entry.nodeId, entry.count - (state.test!.before[entry.nodeId] ?? 0) ] as const).filter(([ , count ]) => count > 0)) };
+
+    if (was && !rose.length && (Object.keys(was).length === nodes.length)) return;
+
+    for (const nodeId of rose) {
+        clearTimeout(unlight.get(nodeId));
+        unlight.set(nodeId, setTimeout(() => {
+            unlight.delete(nodeId);
+            set({ lit: Object.fromEntries(Object.entries(state.lit).filter(([ key ]) => key !== nodeId)) });
+        }, LIT_MS));
+    }
+
+    set({ activity, test, lit: rose.length ? { ...state.lit, ...Object.fromEntries(rose.map(nodeId => [ nodeId, true ])) } : state.lit });
+};
+
+const askActivity = () => {
+    const current = currentOf(state);
+
+    if (current?.nodes.some(node => node.itemId)) api?.messages?.send(WATCH, { id: current.id });
+};
+
+let asking: ReturnType<typeof setInterval> | undefined;
+
+/** While the editor is open the room is asked which boxes ran; returns what stops it. */
+export const watchActivity = () => {
+    clearInterval(asking);
+    asking = setInterval(askActivity, ACTIVITY_EVERY_MS);
+
+    return () => clearInterval(asking);
+};
+
+/**
+ * A test run: the stack of a trigger node runs as though the trigger had fired for the player.
+ * What ran is what the room counts from here on.
+ */
+export const testRun = (nodeId: string) => {
+    const current = currentOf(state);
+    const node = current?.nodes.find(entry => entry.id === nodeId);
+
+    if (!current || !node?.itemId) return;
+
+    set({ test: { nodeId, started: undefined, before: state.activity ?? {}, ran: {} } });
+    api?.messages?.send(TEST, { id: current.id, nodeId });
+    TEST_ASK_MS.forEach(wait => setTimeout(askActivity, wait));
 };
 
 /** Asks what the room holds of the blueprint being drawn: its stacks, and what each box is set to. */
@@ -327,7 +415,7 @@ export const select = (node: string | undefined, wire?: number, comment?: string
 export const setPicking = (node: string | undefined) => set({ picking: node, selectedNode: node ?? state.selectedNode });
 
 export const openBlueprint = (id: string) => {
-    set({ currentId: id, selectedNode: undefined, selectedWire: undefined, selectedComment: undefined, picking: undefined, view: initial().view });
+    set({ currentId: id, selectedNode: undefined, selectedWire: undefined, selectedComment: undefined, picking: undefined, view: initial().view, activity: undefined, lit: {}, test: undefined });
     describe();
 };
 
@@ -369,6 +457,27 @@ export const addNode = (entry: ToolboxEntry | 'pick', x: number, y: number, pick
     edit(blueprint => ({ ...blueprint, nodes: [ ...blueprint.nodes, node ] }), { selectedNode: node.id, selectedWire: undefined, selectedComment: undefined, picking: picking && (entry === 'pick') ? node.id : undefined });
 
     return node.id;
+};
+
+/** Remembers a node for `paste`. */
+export const copyNode = (id: string) => {
+    const node = currentOf(state)?.nodes.find(entry => entry.id === id);
+
+    if (node) set({ copied: node });
+};
+
+/**
+ * A copy of the node last copied, a little down and right of it (or of the last copy): the same
+ * box, name and picked furni. A box's settings are its item's, so the copy starts with none.
+ */
+export const paste = () => {
+    const from = state.copied;
+
+    if (!from || !currentOf(state)) return;
+
+    const node: BlueprintNode = { ...from, id: newId(), itemId: 0, furni: [ ...from.furni ], x: from.x + 24, y: from.y + 24 };
+
+    edit(blueprint => ({ ...blueprint, nodes: [ ...blueprint.nodes, node ] }), { selectedNode: node.id, selectedWire: undefined, selectedComment: undefined, picking: undefined, copied: node });
 };
 
 /** A step of a drag: `checkpoint` remembered where the node was. */
