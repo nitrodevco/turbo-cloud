@@ -543,6 +543,9 @@ public sealed class PublicSiteTests : IAsyncDisposable
 
         public List<string> DiscordLinks { get; } = [];
 
+        public Task<PlayerId?> FindOwnerAsync(CancellationToken ct) =>
+            Task.FromResult<PlayerId?>(null);
+
         public Task<bool> PlayerCreatedAsync(PlayerId player, string name, CancellationToken ct)
         {
             Created.Add(name);

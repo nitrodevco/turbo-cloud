@@ -189,7 +189,7 @@ internal sealed class FurnitureBehaviourHotel : IDisposable
     public async Task<string> ExportAsync(CancellationToken ct)
     {
         var section = _content.Find(FurnitureBehaviourContentSection.NAME)!;
-        var files = section.WritePack(await section.ReadAsync(null, ct));
+        var files = await section.WritePackAsync(await section.ReadAsync(null, ct), ct);
 
         return Encoding.UTF8.GetString(files.Values.Single());
     }

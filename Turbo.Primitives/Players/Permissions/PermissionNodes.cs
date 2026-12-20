@@ -339,15 +339,16 @@ public static class PermissionNodes
         public const string ROOMS_TRANSFER = "admin.rooms.transfer";
 
         /// <summary>
-        /// Build a room from a room file in the panel, one of this hotel's or another's, for any
-        /// player. The furni, bots and pets in it are made out of nothing, so it is worth as much as
-        /// giving furni out. Needs <see cref="ROOMS_VIEW"/> as well.
+        /// Install a plugin whose content has rooms (<c>docs/packs.md</c>): each is built from a
+        /// room copy, of this hotel or another, for the hotel's owner or the player the install
+        /// names. The furni, bots and pets in it are made out of nothing, so it is worth as much
+        /// as giving furni out.
         /// </summary>
         public const string ROOMS_IMPORT = "admin.rooms.import";
 
         /// <summary>
-        /// Save any room as a room file in the panel, its wired included, which its owner may keep
-        /// from being read in the room. Needs <see cref="ROOMS_VIEW"/> as well.
+        /// Put any room into a new plugin in the panel (Make a plugin), its wired included, which
+        /// its owner may keep from being read in the room.
         /// </summary>
         public const string ROOMS_EXPORT = "admin.rooms.export";
 

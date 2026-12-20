@@ -6,6 +6,7 @@ using Turbo.Contracts.Plugins;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Games;
 using Turbo.Primitives.Pets.Providers;
+using Turbo.Primitives.Plugins.Content;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Copies;
 using Turbo.Primitives.Rooms.Providers;
@@ -67,5 +68,6 @@ public sealed class RoomModule : IHostPluginModule
         services.AddSingleton<IRoomService, RoomService>();
         services.AddSingleton<IRoomOwnershipService, RoomOwnershipService>();
         services.AddSingleton<IRoomCopyService, RoomCopyService>();
+        services.AddSingleton<IContentSection, RoomContentSection>();
     }
 }

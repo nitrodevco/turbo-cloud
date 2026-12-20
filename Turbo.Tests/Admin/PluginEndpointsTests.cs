@@ -519,10 +519,11 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
         (
             section.GetProperty("name").GetString(),
             section.GetProperty("canInstall").GetBoolean(),
-            section.GetProperty("canExport").GetBoolean()
+            section.GetProperty("canExport").GetBoolean(),
+            section.GetProperty("listed").GetBoolean()
         )
             .Should()
-            .Be(("notes", false, true));
+            .Be(("notes", false, true, true));
 
         _holds = node => node != PermissionNodes.Admin.PLUGINS_INSTALL;
 
@@ -549,6 +550,72 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
                 ("install sample 1.2.3", "refused"),
                 ("install sample 1.2.3", "completed"),
             ]);
+    }
+
+    [Fact]
+    public async Task How_a_plugins_rooms_are_built_is_said_with_the_install_and_whose_they_are_is_kept()
+    {
+        await _server.StartAsync(Ct);
+
+        var installed = await InstallAsync(
+            Package(
+                ("manifest.json", Manifest("sample", "Sample")),
+                ("content/notes.json", """[{ "name": "a", "text": "one" }]""")
+            ),
+            fields: [("roomOwner", "Alice"), ("roomsWithoutMissingFurni", "true")]
+        );
+
+        (await JsonAsync(installed))
+            .GetProperty("content")
+            .GetProperty("roomOwner")
+            .GetString()
+            .Should()
+            .Be("Alice");
+        _notes
+            .Asked.Should()
+            .BeEquivalentTo(new { RoomOwner = "Alice", RoomsWithoutMissingFurni = true });
+
+        // Said of one install only; whose the rooms are is asked once.
+        const string CONTENT = "/api/admin/plugins/sample/content";
+        var again = await SendJsonAsync(HttpMethod.Post, CONTENT, new { });
+
+        (await JsonAsync(again))
+            .GetProperty("content")
+            .GetProperty("roomOwner")
+            .GetString()
+            .Should()
+            .Be("Alice");
+        _notes
+            .Asked.Should()
+            .BeEquivalentTo(new { RoomOwner = "Alice", RoomsWithoutMissingFurni = false });
+
+        await SendJsonAsync(
+            HttpMethod.Post,
+            CONTENT,
+            new
+            {
+                roomOwner = "Bob",
+                roomsWithoutMissingFurni = true,
+                dryRun = true,
+            }
+        );
+
+        _notes
+            .Asked.Should()
+            .BeEquivalentTo(new { RoomOwner = "Bob", RoomsWithoutMissingFurni = true });
+        (await LedgerAsync())
+            .GetProperty("roomOwner")
+            .GetString()
+            .Should()
+            .Be("Alice", "a plan changes nothing");
+
+        // An empty name is the hotel's owner again.
+        await SendJsonAsync(HttpMethod.Post, CONTENT, new { roomOwner = "" });
+
+        (await LedgerAsync()).GetProperty("roomOwner").ValueKind.Should().Be(JsonValueKind.Null);
+
+        async Task<JsonElement> LedgerAsync() =>
+            (await JsonAsync(await SendAsync(HttpMethod.Get, CONTENT))).GetProperty("ledger");
     }
 
     [Fact]
@@ -1058,13 +1125,20 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
         ];
     }
 
-    private async Task<HttpResponseMessage> InstallAsync(byte[] package, bool plan = false)
+    private async Task<HttpResponseMessage> InstallAsync(
+        byte[] package,
+        bool plan = false,
+        params (string Name, string Value)[] fields
+    )
     {
         var form = new MultipartFormDataContent();
         var file = new ByteArrayContent(package);
 
         file.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
         form.Add(file, "file", "plugin.zip");
+
+        foreach (var (name, value) in fields)
+            form.Add(new StringContent(value), name);
 
         var request = new HttpRequestMessage(
             HttpMethod.Post,

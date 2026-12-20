@@ -56,6 +56,9 @@ public sealed class PlayerAccountServiceTests : IDisposable
 
     private sealed class NoOwner : IOwnerBootstrap
     {
+        public Task<PlayerId?> FindOwnerAsync(CancellationToken ct) =>
+            Task.FromResult<PlayerId?>(null);
+
         public Task<bool> PlayerCreatedAsync(PlayerId player, string name, CancellationToken ct) =>
             Task.FromResult(false);
 

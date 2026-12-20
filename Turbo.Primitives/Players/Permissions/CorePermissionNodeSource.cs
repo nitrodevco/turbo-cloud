@@ -393,11 +393,11 @@ public sealed class CorePermissionNodeSource : IPermissionNodeSource
         ),
         new(
             PermissionNodes.Admin.ROOMS_IMPORT,
-            "Import rooms from a file in the admin panel, for any player, with all their furni, bots and pets."
+            "Install a plugin that brings rooms in the admin panel: each is built for the hotel's owner or the player named, with all its furni, bots and pets."
         ),
         new(
             PermissionNodes.Admin.ROOMS_EXPORT,
-            "Export any room as a file in the admin panel, its wired included, to share it or build it on another hotel."
+            "Put any room into a new plugin in the admin panel, its wired included, to share it or build it on another hotel."
         ),
         new(
             PermissionNodes.Admin.PLAYERS_VIEW,

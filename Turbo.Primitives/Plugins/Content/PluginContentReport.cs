@@ -16,6 +16,12 @@ public sealed record PluginContentReport(
     ImmutableArray<PluginContentSectionReport> Sections
 )
 {
+    /// <summary>
+    /// The player the plugin's rooms are built for, as staff named them; null for the hotel's
+    /// owner.
+    /// </summary>
+    public string? RoomOwner { get; init; }
+
     public bool IsEmpty => Sections.IsDefaultOrEmpty;
 
     public int Count(PluginContentOutcome outcome) => Sections.Sum(x => x.Count(outcome));

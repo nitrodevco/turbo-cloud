@@ -70,12 +70,15 @@ public sealed record PluginContentSectionView(
 /// <summary>
 /// What installing a plugin's content does, section by section: a plan, what an install did, or
 /// what the hotel holds of the plugin now. <see cref="Summary"/> says it in a line.
+/// <see cref="RoomOwner"/> is the player its rooms are built for, as staff named them; null for
+/// the hotel's owner.
 /// </summary>
 public sealed record PluginContentReportView(
     string PluginKey,
     string? Version,
     string Summary,
-    IReadOnlyList<PluginContentSectionView> Sections
+    IReadOnlyList<PluginContentSectionView> Sections,
+    string? RoomOwner
 )
 {
     public static PluginContentReportView From(PluginContentReport report) =>
@@ -83,7 +86,8 @@ public sealed record PluginContentReportView(
             report.PluginKey,
             report.Version,
             report.Summary(),
-            [.. report.Sections.Select(PluginContentSectionView.From)]
+            [.. report.Sections.Select(PluginContentSectionView.From)],
+            report.RoomOwner
         );
 }
 
@@ -106,18 +110,30 @@ public sealed record PluginContentStatusView(
 /// Installs a plugin's content from its folder again, as its Retry does. With
 /// <see cref="Overwrite"/>, rows the hotel keeps as its own take the plugin's values; with
 /// <see cref="DryRun"/> nothing is written and the answer is the plan.
+/// <see cref="RoomOwner"/> names the player its rooms are built for: left out, whoever was
+/// named before, and empty, the hotel's owner again. With
+/// <see cref="RoomsWithoutMissingFurni"/>, a room is built without the furni the hotel lacks
+/// rather than waiting for them.
 /// </summary>
-public sealed record PluginContentRequest(bool? Overwrite, bool? DryRun);
+public sealed record PluginContentRequest(
+    bool? Overwrite,
+    bool? DryRun,
+    string? RoomOwner = null,
+    bool? RoomsWithoutMissingFurni = null
+);
 
 /// <summary>
 /// A kind of content this server installs from plugins, and whether the staff member may install
-/// a plugin that brings it and put the hotel's rows of it into a new plugin.
+/// a plugin that brings it and put the hotel's rows of it into a new plugin. The rows of one
+/// that is not <see cref="Listed"/> (rooms) are not offered to choose from: a new plugin is
+/// given their ids.
 /// </summary>
 public sealed record PluginContentSectionInfoView(
     string Name,
     string Title,
     bool CanInstall,
-    bool CanExport
+    bool CanExport,
+    bool Listed
 );
 
 /// <summary>The keys of the hotel's rows of one section, to choose from for a new plugin.</summary>

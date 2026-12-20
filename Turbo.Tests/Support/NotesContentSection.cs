@@ -43,6 +43,9 @@ internal sealed class NotesContentSection(
     /// <summary>The batches written for real, dry runs left out.</summary>
     public int Writes { get; private set; }
 
+    /// <summary>How the content was last asked for: the options of the install that ran it.</summary>
+    public PluginContentOptions? Asked { get; private set; }
+
     /// <summary>What a real write does first: a write that itself changes what the hotel has.</summary>
     public Func<Task>? Writing { get; set; }
 
@@ -102,9 +105,13 @@ internal sealed class NotesContentSection(
 
     public override Task<ImmutableDictionary<string, ImmutableArray<string>>> MissingAsync(
         ImmutableArray<ContentItem> items,
+        PluginContentOptions options,
         CancellationToken ct
-    ) =>
-        Task.FromResult(
+    )
+    {
+        Asked = options;
+
+        return Task.FromResult(
             items
                 .Select(x => (x.Key, ItemOf(x.Value).Needs))
                 .Where(x => x.Needs is not null && !Has.Contains(x.Needs))
@@ -114,6 +121,7 @@ internal sealed class NotesContentSection(
                     StringComparer.Ordinal
                 )
         );
+    }
 
     public override async Task<ImmutableArray<ContentWritten>> WriteAsync(
         ContentBatch batch,

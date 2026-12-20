@@ -288,7 +288,6 @@ public sealed class AdminApiServerTests : IDisposable
                 typeof(IDbContextFactory<TurboDbContext>),
                 typeof(IRoomService),
                 typeof(Turbo.Primitives.Rooms.IRoomOwnershipService),
-                typeof(Turbo.Primitives.Rooms.Copies.IRoomCopyService),
                 typeof(IFurnitureDefinitionProvider),
                 typeof(ICatalogEditService),
                 typeof(IGivableEffects),

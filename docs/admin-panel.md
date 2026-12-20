@@ -596,15 +596,18 @@ rooms isn't in the panel yet.
 
 ### Importing and exporting rooms
 
-A room can be saved as a JSON file and built again from it, on this hotel or another. Hotels share
-rooms by passing that file on.
+A room moves between hotels in a pack: a plugin whose `content/rooms/` folder holds the room as a
+JSON file ([Content packs](packs.md#rooms)). One hotel makes the pack and another installs it on
+its Plugins page.
 
-**Export.** Staff with `admin.rooms.view` and `admin.rooms.export` get an **Export** button on a
-room's page (`GET /api/admin/rooms/<id>/copy`). It saves `turbo-room-<id>-<name>.json`, with the
-whole room in it: plan, look and settings, every furni with its state and wired, bots and pets. It
-is read from the database once the room's waiting writes are made, so an empty room is not loaded
-for it; in a room somebody is in, a change of the last seconds may be missing. Each export is in
-the [command log](#command-log) as `room export <room id> <name>`.
+**Export.** Staff with `admin.rooms.export` who may make a plugin (`admin.plugins.view` and
+`admin.plugins.manage`) get an **Export** button on a room's page. It opens the Plugins page's
+**Make a pack** with the room chosen, to add other rooms by id, or other data, before the zip is
+downloaded. The room's file has the whole room in it: plan, look and settings, every furni with its
+state and wired, bots and pets. It is read from the database once the room's waiting writes are
+made, so an empty room is not loaded for it; in a room somebody is in, a change of the last
+seconds may be missing. Each pack made is in the [command log](#command-log) as
+`package hotel as <key> <version>`.
 
 The wired comes along whoever may read it in the room, so the node is worth as much as reading any
 room's wired. These are never in the file:
@@ -612,32 +615,31 @@ room's wired. These are never in the file:
 - the room's password, the owner's name when the room hides it, and the rights, bans and word filter;
 - what reward boxes give, Web API add-on keys, what is in chests and presents, highscore entries,
   and what variables hold for players. The furni themselves are in it;
-- the playlist of a video display, and furni this hotel has no definition of. The file says so,
-  and the page that imports it shows it.
+- the playlist of a video display, and furni this hotel has no definition of. The file says so.
 
-**Import.** Staff with `admin.rooms.view` and `admin.rooms.import` get **Rooms → Import**: it takes
-such a file and builds it here as a new room. The furni, bots and pets in it are made out of
-nothing, so the node is worth as much as giving furni out.
+**Import.** Installing a plugin that brings rooms needs `admin.rooms.import` beside the nodes for
+plugins ([Plugins](#plugins)). The furni, bots and pets in a room are made out of nothing, so the
+node is worth as much as giving furni out.
 
-1. Get a file: export a room on a Turbo hotel, or stand in a room on Habbo and run the QX script
-   **Room Copy**. The script saves `habbo-room-<id>-<name>-<time>.json` in
-   `Documents/QX Scripter/Rooms`. Each wired box's settings are asked for in turn, about a third of
-   a second each. What Habbo tells depends on who you are in the room: anyone gets the plan, the
-   look, the furni, the labels they see, post-its, bots and pets; someone with wired rights the
-   boxes' settings, contracts and variable values too; the owner also the settings page, the
-   moodlight presets and their own bots' chat lines. Without the right to read wired the script
-   stops at the first box Habbo does not open, and every box still comes along where it stands,
-   unset. The file says what it could not read, and the page shows it.
-2. Pick the file on the page. It shows what would be built (`POST /api/admin/rooms/copies/preview`,
-   up to 32 MB) and makes nothing: how many furni, wired boxes, bots and pets, each furni this hotel
-   has no definition for, and everything that is left out or comes out different.
-3. Name the owner, the room and its navigator category, and build it (`POST /api/admin/rooms/copies`).
-   The owner's room limit and the name rules are the ones they would meet making the room
-   themselves. Each build makes another room, and each is in the [command log](#command-log) as
-   `room copy <owner id> <name> as <room id>`, a refused one without the `as`.
+1. Get a pack: export a room on a Turbo hotel. Or stand in a room on Habbo, run the QX script
+   **Room Copy**, and put the file it saves (`habbo-room-<id>-<name>-<time>.json`, in
+   `Documents/QX Scripter/Rooms`) into a pack's `content/rooms/` folder, beside a `manifest.json`.
+   Each wired box's settings are asked for in turn, about a third of a second each. What Habbo
+   tells depends on who you are in the room: anyone gets the plan, the look, the furni, the labels
+   they see, post-its, bots and pets; someone with wired rights the boxes' settings, contracts and
+   variable values too; the owner also the settings page, the moodlight presets and their own
+   bots' chat lines. Without the right to read wired the script stops at the first box Habbo does
+   not open, and every box still comes along where it stands, unset.
+2. Install the pack on the Plugins page. Its plan makes nothing and says, for each room, whether
+   it would be built, waits (with each furni this hotel has no definition for), or is refused and
+   why.
+3. On the plan, name the player the rooms are built for, or leave the hotel's owner, and say
+   whether a room that waits is built without the furni the hotel lacks. The owner's room limit
+   and the name rules are the ones they would meet making the room themselves. A room is built
+   once: installing the pack again builds no second one.
 
 `IRoomCopyService` (`Turbo.Rooms/Copies`) writes the file an export saves, and drafts the room from
-a file for both the preview and the build, so the preview says what the build does. Furni are found
+a file for both the plan and the build, so the plan says what the build does. Furni are found
 by class name. The room, its furni, bots and pets are written in one transaction, recorded as
 `room.copy` movements ([Movements](movements.md#the-room)); if it fails, the new room is deleted
 again.
@@ -646,6 +648,7 @@ again.
 | --- | --- |
 | Floor plan, door, wall height and thickness, floor, wall and landscape paint | The same. A plan this hotel has as a model uses that model; any other becomes the room's own |
 | Tags, trading, maximum players, pets, who can mute, kick and ban, chat flood, idle players, wired permissions and time zone | The same, held to this hotel's limits |
+| The navigator category, by name (`room.categoryName`) | This hotel's category of that name, when the owner may use it; otherwise none. The number a file from Habbo has as `room.category` is Habbo's and is not read |
 | A door with a password | A doorbell: the password is not sent to anyone |
 | Floor and wall furni, with their place and state; post-its, moodlight presets, rotating labels | The same, owned by the room's owner |
 | Wired boxes: settings, picked furni, snapshots, delays, variables and the values kept on furni | The same, with the picks and variables pointing at the new furni. Teleporters and room linkers whose two halves are both in the room are linked |
@@ -1564,8 +1567,8 @@ passkey; they add more while signed in instead.
 | `admin.passkeys.reset` | Making setup and reset links for other players (Access → Staff passkeys, `:adminsetup <name>`), within the rule above. |
 | `admin.rooms.view` | The Rooms page: finding any room and seeing its settings, who is inside, rights and bans. |
 | `admin.rooms.transfer` | With `admin.rooms.view`: giving any room to another player. |
-| `admin.rooms.import` | With `admin.rooms.view`: [importing a room](#importing-and-exporting-rooms) from a file, furni, bots and pets included, for any player. |
-| `admin.rooms.export` | With `admin.rooms.view`: [exporting any room](#importing-and-exporting-rooms) as a file to share, its wired included. |
+| `admin.rooms.import` | [Installing a plugin that brings rooms](#importing-and-exporting-rooms), furni, bots and pets included, for the hotel's owner or any player named. |
+| `admin.rooms.export` | [Putting any room into a new plugin](#importing-and-exporting-rooms) to share, its wired included. |
 | `admin.players.view` | The Players page: finding any player and seeing their profile, wallet, rooms and sanctions; and the Room visits and Sanctions logs. |
 | `admin.approvals.view` | The Approvals page: what plugins, AI agents and MCP tools asked to do and wait for a yes, and what became of each. Deciding one needs its own node as well (`approvals.decide` unless it names another). |
 | `admin.commandlog.view` | The Command log page: every logged command, who ran it, where from, and how it went. |
@@ -1885,7 +1888,7 @@ plugin's files if it is installed already, and loaded. `Turbo:Plugin:MaxUploadBy
 bounds the package, packed and unpacked. A plugin from `DevPluginPaths` can't be replaced this way.
 
 **Content.** A package with a `content/` folder (`docs/packs.md`) gives the hotel rows of its
-own: room layouts, navigator tabs and categories, currencies, the catalog's root. They are
+own: room layouts, navigator tabs and categories, currencies, the catalog's root, whole rooms. They are
 written once the plugin is in place, through the editors the panel saves that data with, and the
 install answers what became of each item: added, adopted (the hotel had it, equal), kept (the
 hotel's own differs, or staff changed it since), refused with why, or left removed. `POST
@@ -1895,10 +1898,13 @@ holds of a plugin, and `POST /plugins/{key}/content` installs its content again 
 (`dryRun` for the plan, `overwrite` to write the plugin's values over rows the hotel keeps as its
 own); it needs what installing the package needed. Nothing is installed as the server starts or
 as a plugin loads. On the page, **Install** and **Roll back** show that plan first, with a tick
-to replace the rows the hotel keeps as its own, and then what was done; a plugin with content has
-a **Content** tab on its row (what the hotel holds of it, and **Install its content again**); and
-**Make a pack** packages the hotel's own rows, chosen by section and by key, into a plugin that
-holds nothing else.
+to replace the rows the hotel keeps as its own, and then what was done. A plugin that brings
+rooms has two more choices on its plan: the player they are built for (the hotel's owner unless
+one is named, `roomOwner`), and whether a room that waits for furni the hotel lacks is built
+without them (`roomsWithoutMissingFurni`). A plugin with content has a **Content** tab on its
+row (what the hotel holds of it, and **Install its content again**); and **Make a pack** packages
+the hotel's own rows, chosen by section and by key (rooms by their id), into a plugin that holds
+nothing else.
 
 Every install keeps the version it replaces, zipped, in `<plugin folder>/.versions/<key>/`
 (the newest `Turbo:Plugin:KeepVersions`, 3); the plugin's **Earlier versions** roll back to one,

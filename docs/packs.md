@@ -77,6 +77,7 @@ Sections are installed in this order, so one whose items name another's comes af
 | `recycler-levels.json` | `level`, its number, 1 to 8 | `odds`: one recycle in how many gives a prize of the level |
 | `recycler-prizes.json` | The level and the furni: `2:eco_chair1` | `level`, `furni` (the classname) |
 | `catalog-root.json` | Always `root`: a catalog has one | `title`, `name`, `icon` (0), `layout` |
+| `rooms/<key>.json` | The file's name: a folder, with one file a room | A whole room, as a [room copy](#rooms) |
 
 An event category is the one item with a number. The client never shows an event category's
 name: it titles one by the text `navigator.searchcode.title.eventcategory__<number>`, in the
@@ -166,6 +167,49 @@ table, each with its odds, and the furni of each level.
 Nothing ships in the server: a hotel takes the `habbo-recycler` pack (below) or enters its own
 table on the panel's Recycler page, under Catalog.
 
+### Rooms
+
+`content/rooms/` holds whole rooms, one file each. A file is a room copy (`turbo-room-copy`):
+the plan, look and settings, every furni with its state and wired, the bots and the pets
+([Admin panel](admin-panel.md#importing-and-exporting-rooms) lists what is in one and how each
+part is built). **Export** on a room's page makes a pack of that room, and the QX script **Room
+Copy** saves the same file of a room on Habbo. A file is up to 32 MB, and its name is the room's
+key in the pack.
+
+- **A room is built once.** It is its owner's from then on: a later version of the pack never
+  changes it, whatever its file says by then, and installing again builds no second one. A room
+  its owner or staff deleted is not built again. Overwrite does nothing to a room. To have a
+  second copy of a room, give its file another name.
+- **None of the hotel's rooms is ever taken for a pack's.** A room has no key outside its pack,
+  so a room is never adopted or kept: it is given, waits, or is refused.
+- **Rooms go to the hotel's owner**, the player `Turbo:Owner` names, by name before Discord
+  account; in development with nobody named, the first player. The install's plan has a field for
+  another player's name. Whoever is named is remembered for the plugin, so a room that waited and
+  a room a newer version adds go to the same player; an empty name is the hotel's owner again.
+  Rooms already built stay whose they are. With no owner to give them to (they have not signed
+  up, or the name is no player's), the rooms are refused, with why, and built by the next install
+  that names one.
+- **The owner's limits apply.** The room limit and the name rules are the ones they would meet
+  making the room themselves, and a room over the limit is refused. A plan checks each room
+  against the rooms the owner has now, not against the others of the pack: a pack of more rooms
+  than the owner has places for plans as given, and the ones over are refused as it installs.
+  Installing the content again, once there is room, builds those.
+- **The room keeps its file's name and settings**, held to this hotel's limits. Its navigator
+  category is named in the file (`room.categoryName`): the room goes into this hotel's category of
+  that name when its owner may use it, and into none otherwise. A pack may bring the category
+  itself, in `navigator-categories.json`, which is installed first.
+- **A room waits for the furni the hotel lacks.** Furni are named by classname. A room that names
+  one the hotel has no furni for is not built: the report lists the classnames, and the room is
+  built when the last of them is made, or when the content is installed again. The plan has a
+  tick to build such rooms without those furni, which leaves them out for good. A furni the file
+  has no classname for is left out without waiting, since none can arrive for it.
+- **Uninstalling never takes a room back**, with either choice about the plugin's data: what is
+  in it may be players' by then. Deleting the data makes the hotel forget which rooms the plugin
+  built, so installing it again builds them again.
+
+A room built as the furni it waited for arrived has no staff member behind it: its `room.copy`
+movements ([Movements](movements.md#the-room)) name actor 0.
+
 ## What becomes of each item
 
 The hotel keeps a ledger of what each plugin gave it (`plugin_content_items`): the item's key,
@@ -187,6 +231,9 @@ Installing with **overwrite** writes the pack's value over a kept row. It does n
 row staff deleted. An item a newer version of the pack no longer has keeps its row: an update
 adds and changes, and never deletes.
 
+A [room](#rooms) is the one item an update leaves alone: once built it is **unchanged** whatever
+the pack says, and none of the hotel's rooms is adopted or kept.
+
 The install answers a report, section by section, with each item's outcome and the reason for a
 kept or refused one. In a line it reads like `3 added, 1 kept as the hotel's, 1 refused`.
 
@@ -201,7 +248,9 @@ kept or refused one. In a line it reads like `3 added, 1 kept as the hotel's, 1 
   report an install gives. `POST /plugins/install/plan` and `/plugins/{key}/rollback/plan` take
   what the install routes take. The Plugins page shows the plan before it installs a package or
   rolls one back, with a tick to replace the rows the hotel keeps as its own, and what was done
-  afterwards. A plan is drawn against the hotel as it is, with what the plugin's own earlier
+  afterwards. A plugin that brings [rooms](#rooms) also asks whose they become, and offers to
+  build the ones that wait without the furni the hotel lacks; each choice is planned again before
+  it can be confirmed. A plan is drawn against the hotel as it is, with what the plugin's own earlier
   sections would give counted in: an achievement that pays in a currency the same pack adds is
   planned as given. The plugin's own `gamedata/` texts are not counted. An item that needs one
   shows as waiting in the plan and is given by the install.
@@ -215,8 +264,8 @@ kept or refused one. In a line it reads like `3 added, 1 kept as the hotel's, 1 
 - **A furni the hotel gets later** gives what waited for it. When the furni library makes a furni
   (taking in Habbo's release, creating one on the Furniture page, renaming one), the items of
   every installed plugin that wait for that classname are installed, with the defaults, as the
-  plugin. The Content tab then shows them given. Nothing else of the plugin is looked at, so a
-  row staff changed stays as it is.
+  plugin; a room goes to the player the plugin's rooms were built for. The Content tab then shows
+  them given. Nothing else of the plugin is looked at, so a row staff changed stays as it is.
 
 A section that fails (its editor throws) is reported with why, and the other sections are
 installed. The plugin's version is recorded as installed only when no section failed, so the
@@ -233,6 +282,11 @@ the panel's page for that data needs, beside the node for plugins:
 | Currencies, room models, navigator tabs, room categories, event categories, achievements | `content.manage` | `admin.content.view` |
 | Furniture behaviours | `gamedata.manage` | `admin.gamedata.view` |
 | Recycler levels, recycler prizes, catalog root | `catalog.manage` | `admin.catalog.view` |
+| Rooms | `admin.rooms.import` | `admin.rooms.export` |
+
+A room's furni, bots and pets are made out of nothing, so `admin.rooms.import` is worth as much
+as giving furni out; a room's wired comes along whoever may read it in the room, so
+`admin.rooms.export` is worth as much as reading any room's wired.
 
 A refusal names the section and the node. Staff with `admin.plugins.install`, the node for
 plugins with code, install any package.
@@ -250,7 +304,8 @@ A plugin's content is listed in the uninstall's dry run with the rest of its dat
     - a row the hotel had already (an adopted one);
     - a row in use, as its editor refuses to delete it: a currency players hold or an
       achievement pays in, a model rooms are built on, a category rooms or events are in, and the
-      catalog's root.
+      catalog's root;
+    - every [room](#rooms): it is its owner's.
 
   An achievement is never deleted, because what players earned is kept. One still as the plugin
   gave it is archived instead, as its next revision, and is counted with the rows that go; one
@@ -272,6 +327,15 @@ A plugin's content is listed in the uninstall's dry run with the rest of its dat
 within a section the rows, by key; each section needs its node from the table above. The zip
 holds a manifest and one `content/` file per section, written as an install reads them, and
 nothing else. Installed on the hotel it came from, every item is adopted.
+
+Rooms are the exception. A hotel has too many to list, so they are named by their id, and none
+can be taken whole; each is written as `content/rooms/<id>.json`, read from the database once the
+room's waiting writes are made. **Export** on a room's page opens Make a pack with that room
+chosen. Installed on the hotel it came from, a pack's room is built as a second room.
+
+A room's file never holds the room's password, the owner's name when the room hides it, the
+rights, bans and word filter, what reward boxes give, or what chests, presents and players'
+variables hold ([Admin panel](admin-panel.md#importing-and-exporting-rooms)).
 
 **Make a plugin** ([Themes & Patches Without Code](plugin-data.md#in-the-panel)), which packages
 a theme or the hotel's client changes, offers the same choice and carries the rows beside the
@@ -366,11 +430,28 @@ hotel reads, saves and removes its rows.
   item whose furni is missing waits under `ContentNames.Furni`. The owner of that table says
   what arrived (`IPluginContentRetry.ArrivedAsync`) once its own write is over, never inside it:
   the retry writes through the same service, and would wait for the write that called it.
+- **What players come to own is made once** (`Updates` false). A room is its owner's the moment
+  it is built, so the ledger's row is all that is asked of it afterwards: the item is unchanged
+  while the row exists and removed when it does not, and its value is never read back, hashed or
+  compared. `RemoveAsync` refuses every row.
+- **Rows without a key of their own are not listed** (`Listed` false). `ReadAsync` answers only
+  the rows named by id, never the whole table and never by a pack's key, so nothing of the
+  hotel's is adopted; a new plugin is given ids. Such a row has no value until it is packaged:
+  `WritePackAsync` reads the rows it is handed, and is the one place a whole room is exported.
+- **What staff choose for an install reaches the section** as `PluginContentOptions`, on the
+  batch and in `MissingAsync`. A choice that must hold for what is installed later (whose the
+  rooms are) is kept with the plugin's ledger row, since a furni that arrives brings no staff
+  member to ask; a choice for this install alone (building without the missing furni) is not.
+- **A write that can't be found again is recorded whatever became of the caller.** The ledger
+  saves what a real write made without the request's cancellation, and a section that makes one
+  costly thing an item (a room) answers for each, a failed or stopped one as refused, rather
+  than throwing away the ones already made. A room nobody recorded would be built a second time.
 
 `Turbo.Tests/Plugins/ContentSectionsTests.cs` runs every section over its real editor: what one
 hotel packages, an empty hotel installs and then holds the same. Add a new section to it. A
 section that needs more than an editor around it has that round trip in a class of its own
-(`FurnitureBehaviourContentTests`, over the furni library).
+(`FurnitureBehaviourContentTests`, over the furni library; `RoomContentSectionTests`, over the
+room copy service).
 
 ## Routes
 
@@ -378,13 +459,17 @@ Under `/api/admin/plugins`:
 
 | Route | Does |
 | --- | --- |
-| `POST /install` (form `file`, optional `overwrite`) | Installs a package and its content; the answer's `content` is the report |
+| `POST /install` (form `file`, optional `overwrite`, `roomOwner`, `roomsWithoutMissingFurni`) | Installs a package and its content; the answer's `content` is the report |
 | `POST /install/plan` | The same checks and the report, with nothing installed |
-| `POST /{key}/rollback`, `/{key}/rollback/plan` (`version`, `overwrite`) | Rolls back, or plans it |
+| `POST /{key}/rollback`, `/{key}/rollback/plan` (`version`, `overwrite`, `roomOwner`, `roomsWithoutMissingFurni`) | Rolls back, or plans it |
 | `GET /{key}/content` | What the hotel holds of the plugin, the sections its folder brings, and its version |
-| `POST /{key}/content` (`overwrite`, `dryRun`) | Installs its content again from its folder |
-| `GET /content-sections` | The sections this server installs, and whether the caller may install and package each |
-| `GET /content-sections/{name}` | The keys of the hotel's rows of one section, to choose from |
-| `POST /{key}/package` (`content`: sections, each with optional `keys`; `contentOnly`) | Make a plugin with the hotel's rows, or a pack of them alone |
+| `POST /{key}/content` (`overwrite`, `dryRun`, `roomOwner`, `roomsWithoutMissingFurni`) | Installs its content again from its folder |
+| `GET /content-sections` | The sections this server installs, whether the caller may install and package each, and whether its rows are `listed` |
+| `GET /content-sections/{name}` | The keys of the hotel's rows of one section, to choose from; none for a section that is not listed |
+| `POST /{key}/package` (`content`: sections, each with optional `keys`; `contentOnly`) | Make a plugin with the hotel's rows, or a pack of them alone. Rooms take ids as their `keys`, and need them |
+
+`roomOwner` names the player a plugin's [rooms](#rooms) are built for: left out, whoever was named
+before; empty, the hotel's owner again. A report's `roomOwner` is who is named now, null for the
+hotel's owner.
 
 A plan that goes through is not in the command log, since it changes nothing; a refused one is.

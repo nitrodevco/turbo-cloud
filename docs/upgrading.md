@@ -1,6 +1,7 @@
 # Upgrading a Plugin
 
 - [Introduction](#introduction)
+- [Rooms move between hotels in packs (2026-12-20)](#rooms-move-between-hotels-in-packs-2026-12-20)
 - [The recycler's prizes are rows (2026-12-20)](#the-recyclers-prizes-are-rows-2026-12-20)
 - [Furniture behaviours come from packs (2026-12-20)](#furniture-behaviours-come-from-packs-2026-12-20)
 - [Achievements come from packs (2026-12-20)](#achievements-come-from-packs-2026-12-20)
@@ -32,6 +33,48 @@ What a plugin author does when Turbo changes what plugins are. Each change, with
 whether it breaks a plugin, is in `docs/plugin-changelog.md` (one file per change in
 `docs/changelog/`); this page is the work, in order. A pull request with a breaking change adds its
 changelog entry and its steps here together.
+
+## Rooms move between hotels in packs (2026-12-20)
+
+A room is a file in a plugin's `content/rooms/` folder (`docs/packs.md`, *Rooms*). The panel's
+**Rooms → Import** page and the routes behind it and behind a room's Export are gone.
+
+**The hotel:**
+
+1. **Importing a room** is installing a pack that holds it, on the Plugins page. A room file
+   saved before (an export, or one the QX script **Room Copy** wrote) still reads: put it in a
+   folder as `content/rooms/<any name>.json`, add a `manifest.json` beside `content/`
+   (`{ "Name": "My rooms", "Key": "my-rooms", "Version": "1.0.0", "Author": "Me" }`), zip the
+   folder and install it. The plan asks whose the rooms become; left alone, the hotel's owner.
+2. **Exporting a room** is its Export button as before, which now opens Make a pack with the
+   room chosen and downloads a zip. It needs `admin.plugins.view` and `admin.plugins.manage`
+   beside `admin.rooms.export`; `admin.rooms.view` is no longer part of either.
+3. A room built from a pack keeps the name its file has, and goes into the navigator category
+   its file names when the hotel has one of that name. The import page's name and category
+   fields are gone: the owner or staff change both in the room's settings.
+4. Installing a pack again builds no second room, where each build on the import page made
+   another.
+5. `GET /api/admin/rooms/{id}/copy`, `POST /api/admin/rooms/copies` and
+   `POST /api/admin/rooms/copies/preview` are removed. A script that called them packages
+   through `POST /api/admin/plugins/hotel/package` (`content: [{ "section": "rooms", "keys":
+   ["<room id>"] }]`, `contentOnly: true`) and installs through `POST /api/admin/plugins/install`.
+6. The `plugin_content` table has a new column, `room_owner`, added by the migration at startup.
+
+**A plugin's code:**
+
+7. `IContentSection` changed shape. A section over `JsonContentSection<TItem>` that overrides
+   `MissingAsync` adds the `PluginContentOptions options` parameter before the token, and needs
+   nothing else. One that implements the interface itself also answers `true` from the new
+   `Updates` and `Listed`, and replaces `WritePack(rows)` with
+   `WritePackAsync(rows, ct)`, returning the same files in a task.
+8. `ContentBatch` carries the install's options (`Options`), after `DryRun`.
+   `ContentSectionInfo` has `Listed`, and `PluginContentReport` has `RoomOwner`.
+9. `IOwnerBootstrap` has a new member, `FindOwnerAsync`: the hotel's owner, when they have
+   signed up. A plugin that replaces the owner bootstrap implements it.
+10. `IRoomCopyService.PlanAsync` has an overload that takes the `RoomCopyTarget` and refuses
+    what `BuildAsync` would before making anything. A `RoomCopyTarget` with an empty `Name`
+    builds the room under the copy's own name, and `RoomCopyRoom` has `CategoryName`, the room's
+    navigator category by name.
 
 ## The recycler's prizes are rows (2026-12-20)
 

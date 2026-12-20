@@ -289,7 +289,9 @@ internal sealed class PluginEndpoints(
     /// <summary>
     /// Installs the uploaded package, or with <paramref name="plan"/> answers what installing it
     /// would do, its content item by item, with nothing put in place. The form's
-    /// <c>overwrite</c> field makes rows the hotel keeps as its own take the plugin's values.
+    /// <c>overwrite</c> field makes rows the hotel keeps as its own take the plugin's values;
+    /// <c>roomOwner</c> and <c>roomsWithoutMissingFurni</c> say how its rooms are built, as
+    /// <see cref="PluginContentRequest"/> says them.
     /// </summary>
     private async Task<IResult> InstallAsync(HttpContext http, bool plan, CancellationToken ct)
     {
@@ -341,7 +343,15 @@ internal sealed class PluginEndpoints(
         var options = new PluginContentOptions(
             player,
             bool.TryParse(form["overwrite"], out var overwrite) && overwrite
-        );
+        )
+        {
+            RoomOwner = form.TryGetValue("roomOwner", out var roomOwner)
+                ? roomOwner.ToString()
+                : null,
+            RoomsWithoutMissingFurni =
+                bool.TryParse(form["roomsWithoutMissingFurni"], out var withoutFurni)
+                && withoutFurni,
+        };
         PluginPackage? refused = null;
         PluginActionResult result;
         var stream = file.OpenReadStream();
@@ -423,7 +433,11 @@ internal sealed class PluginEndpoints(
 
                     return why;
                 },
-                new PluginContentOptions(player, request.Overwrite ?? false),
+                new PluginContentOptions(player, request.Overwrite ?? false)
+                {
+                    RoomOwner = request.RoomOwner,
+                    RoomsWithoutMissingFurni = request.RoomsWithoutMissingFurni ?? false,
+                },
                 plan,
                 plan ? ct : CancellationToken.None
             )
@@ -468,7 +482,8 @@ internal sealed class PluginEndpoints(
                 x.Name,
                 x.Title,
                 any || held.Contains(x.InstallNode),
-                held.Contains(x.ExportNode)
+                held.Contains(x.ExportNode),
+                x.Listed
             ))
         );
     }
@@ -692,7 +707,11 @@ internal sealed class PluginEndpoints(
         var options = new PluginContentOptions(
             AdminIdentity.Of(http).PlayerId,
             request.Overwrite ?? false
-        );
+        )
+        {
+            RoomOwner = request.RoomOwner,
+            RoomsWithoutMissingFurni = request.RoomsWithoutMissingFurni ?? false,
+        };
         var refusedPackage = false;
 
         string? Refuse(PluginPackage package)

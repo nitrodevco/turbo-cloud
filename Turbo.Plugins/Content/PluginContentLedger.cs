@@ -12,12 +12,15 @@ using Turbo.Primitives.Plugins.Enums;
 namespace Turbo.Plugins.Content;
 
 /// <summary>
-/// The ledger of what plugins' content gave the hotel (<c>plugin_content_items</c>) and the
-/// version of each plugin whose content was last installed (<c>plugin_content</c>). Item keys
-/// are compared exactly, as the table's collation keeps them.
+/// The ledger of what plugins' content gave the hotel (<c>plugin_content_items</c>), and of each
+/// plugin the version whose content was last installed and whose its rooms become
+/// (<c>plugin_content</c>). Item keys are compared exactly, as the table's collation keeps them.
 /// </summary>
 internal sealed class PluginContentLedger(IDbContextFactory<TurboDbContext> dbCtxFactory)
 {
+    /// <summary>The version a plugin's row has while no install of its content has finished.</summary>
+    private const string NO_VERSION = "";
+
     /// <summary>
     /// What the ledger holds of one section, for every plugin: the items by key, each with its
     /// state, a plugin after another by key.
@@ -162,12 +165,62 @@ internal sealed class PluginContentLedger(IDbContextFactory<TurboDbContext> dbCt
         var db = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbScope = db.ConfigureAwait(false);
 
-        return await db
+        var version = await db
             .PluginContent.AsNoTracking()
             .Where(x => x.PluginKey == pluginKey)
             .Select(x => x.Version)
             .FirstOrDefaultAsync(ct)
             .ConfigureAwait(false);
+
+        return version is NO_VERSION ? null : version;
+    }
+
+    /// <summary>
+    /// The player staff named for the plugin's rooms; null when they named none, and the rooms
+    /// are the hotel's owner's.
+    /// </summary>
+    public async Task<string?> RoomOwnerAsync(string pluginKey, CancellationToken ct)
+    {
+        var db = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbScope = db.ConfigureAwait(false);
+
+        return await db
+            .PluginContent.AsNoTracking()
+            .Where(x => x.PluginKey == pluginKey)
+            .Select(x => x.RoomOwner)
+            .FirstOrDefaultAsync(ct)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Remembers whose the plugin's rooms become (null: the hotel's owner again), also for a
+    /// plugin none of whose content is installed yet: a room of its first install may wait.
+    /// </summary>
+    public async Task SetRoomOwnerAsync(string pluginKey, string? owner, CancellationToken ct)
+    {
+        var db = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbScope = db.ConfigureAwait(false);
+
+        var row = await db
+            .PluginContent.FirstOrDefaultAsync(x => x.PluginKey == pluginKey, ct)
+            .ConfigureAwait(false);
+
+        if (row is null && owner is null)
+            return;
+
+        if (row is null)
+            db.PluginContent.Add(
+                new PluginContentEntity
+                {
+                    PluginKey = pluginKey,
+                    Version = NO_VERSION,
+                    RoomOwner = owner,
+                }
+            );
+        else
+            row.RoomOwner = owner;
+
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 
     public async Task SetVersionAsync(string pluginKey, string version, CancellationToken ct)

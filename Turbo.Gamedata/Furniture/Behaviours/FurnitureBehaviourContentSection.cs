@@ -65,6 +65,7 @@ internal sealed class FurnitureBehaviourContentSection(GamedataFurnitureService 
 
     public override async Task<ImmutableDictionary<string, ImmutableArray<string>>> MissingAsync(
         ImmutableArray<ContentItem> items,
+        PluginContentOptions options,
         CancellationToken ct
     ) =>
         (

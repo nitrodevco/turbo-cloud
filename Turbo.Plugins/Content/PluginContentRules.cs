@@ -28,7 +28,9 @@ internal static class PluginContentRules
     /// What to do with <paramref name="item"/>. <paramref name="given"/> is the hotel's row the
     /// ledger says the plugin gave or adopted, when it is still there; <paramref name="named"/>
     /// the hotel's row under the item's key. With <paramref name="missing"/>, the item names
-    /// something the hotel lacks, so it is not written yet.
+    /// something the hotel lacks, so it is not written yet. Without <paramref name="updates"/>
+    /// (<see cref="IContentSection.Updates"/>), the row the plugin gave is left as it is,
+    /// whatever the pack holds now.
     /// </summary>
     public static ContentDecision Decide(
         ContentItem item,
@@ -36,11 +38,17 @@ internal static class PluginContentRules
         ContentRow? given,
         ContentRow? named,
         bool missing,
-        bool overwrite
+        bool overwrite,
+        bool updates
     )
     {
-        var hash = HashOf(item.Value);
         var plugins = ledger is { State: PluginContentState.Given or PluginContentState.Adopted };
+
+        // What is made once is never made again, nor written over.
+        if (plugins && given is not null && !updates)
+            return new(PluginContentOutcome.Unchanged, false, given.TargetId, null);
+
+        var hash = HashOf(item.Value);
 
         // The row the plugin gave: it follows the plugin while staff leave it as it was given.
         if (plugins && given is not null)

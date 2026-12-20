@@ -197,12 +197,17 @@ internal sealed class RoomCopyWorld : IDisposable
             ? World.Fakes.Create<IFurnitureDefinitionProvider>().TryGetDefinition(id)
             : null;
 
-    /// <summary>The bare row <c>NavigatorProvider.CreateRoomAsync</c> writes.</summary>
+    /// <summary>
+    /// The bare row <c>NavigatorProvider.CreateRoomAsync</c> writes: in the category asked for
+    /// when the hotel has it, and in none otherwise, as the navigator leaves out one the owner
+    /// may not use.
+    /// </summary>
     private RoomId InsertRoom(object?[] args)
     {
         using var db = World.Db.CreateDbContext();
 
         var modelName = (string)args[3]!;
+        var category = (int)args[4]!;
         var room = new RoomEntity
         {
             Id = db.Rooms.Max(x => x.Id) + 1,
@@ -211,7 +216,9 @@ internal sealed class RoomCopyWorld : IDisposable
             PlayerEntityId = ((PlayerId)args[0]!).Value,
             DoorMode = RoomDoorModeType.Open,
             RoomModelEntityId = db.RoomModels.Single(x => x.Name == modelName).Id,
-            NavigatorCategoryEntityId = (int)args[4]!,
+            NavigatorCategoryEntityId = db.NavigatorFlatCategories.Any(x => x.Id == category)
+                ? category
+                : null,
             UsersNow = 0,
             PlayersMax = (int)args[5]!,
             WallHeight = -1,

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -93,6 +94,31 @@ public sealed class OwnerBootstrap(
         }
     }
 
+    public async Task<PlayerId?> FindOwnerAsync(CancellationToken ct)
+    {
+        var owner = config.Value;
+
+        if (!owner.NamesAnOwner && !(owner.FirstPlayerInDevelopment && environment.IsDevelopment()))
+            return null;
+
+        var db = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbScope = db.ConfigureAwait(false);
+
+        // With nobody named, the first player there is: who was alone when they signed up.
+        var id = owner.NamesAnOwner
+            ? (await NamedAsync(db, owner, ct).ConfigureAwait(false))
+                .Select(x => (int?)x.Id)
+                .FirstOrDefault()
+            : await db
+                .Players.AsNoTracking()
+                .OrderBy(x => x.Id)
+                .Select(x => (int?)x.Id)
+                .FirstOrDefaultAsync(ct)
+                .ConfigureAwait(false);
+
+        return id is { } found ? new PlayerId(found) : null;
+    }
+
     /// <summary>
     /// At startup: the named owner may have signed up before the configuration said so, or
     /// before this version. Finds them and makes sure they hold what an owner holds. Nothing
@@ -108,6 +134,30 @@ public sealed class OwnerBootstrap(
         var db = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbScope = db.ConfigureAwait(false);
 
+        var found = await NamedAsync(db, owner, ct).ConfigureAwait(false);
+
+        foreach (var player in found)
+            await GrantAsync(new PlayerId(player.Id), player.Name, ct).ConfigureAwait(false);
+
+        if (found.Count == 0)
+            logger.LogInformation(
+                "The hotel's owner ({Owner}) has not signed up yet; they become the owner when they do",
+                owner.Name.Trim().Length > 0
+                    ? owner.Name.Trim()
+                    : "Discord " + owner.DiscordId.Trim()
+            );
+    }
+
+    /// <summary>
+    /// The players the configuration names as the owner, who signed up: the one by name before
+    /// the one behind the Discord account, when those are two.
+    /// </summary>
+    private static async Task<List<(int Id, string Name)>> NamedAsync(
+        TurboDbContext db,
+        OwnerConfig owner,
+        CancellationToken ct
+    )
+    {
         var name = PlayerNames.Key(owner.Name);
         var discordId = owner.DiscordId.Trim();
 
@@ -122,18 +172,22 @@ public sealed class OwnerBootstrap(
                     )
                 )
             )
-            .Select(x => new { x.Id, x.Name })
+            .Select(x => new
+            {
+                x.Id,
+                x.Name,
+                x.NameKey,
+            })
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
-        foreach (var player in found)
-            await GrantAsync(new PlayerId(player.Id), player.Name, ct).ConfigureAwait(false);
-
-        if (found.Count == 0)
-            logger.LogInformation(
-                "The hotel's owner ({Owner}) has not signed up yet; they become the owner when they do",
-                owner.Name.Trim().Length > 0 ? owner.Name.Trim() : "Discord " + discordId
-            );
+        return
+        [
+            .. found
+                .OrderBy(x => name.Length > 0 && x.NameKey == name ? 0 : 1)
+                .ThenBy(x => x.Id)
+                .Select(x => (x.Id, x.Name)),
+        ];
     }
 
     private static bool IsNamed(OwnerConfig owner, string name) =>

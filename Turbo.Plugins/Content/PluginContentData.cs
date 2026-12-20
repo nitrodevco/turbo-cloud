@@ -159,11 +159,12 @@ internal sealed class PluginContentData(
                     : await section
                         .ReadAsync(new ContentLookup([], [.. hashes.Keys]), ct)
                         .ConfigureAwait(false);
+            // A row of a section that never updates is not compared: its section says what stays.
             ImmutableArray<ContentRow> asGiven =
             [
                 .. rows.Where(x =>
                     hashes.TryGetValue(x.TargetId, out var hash)
-                    && PluginContentRules.HashOf(x.Value) == hash
+                    && (!section.Updates || PluginContentRules.HashOf(x.Value) == hash)
                 ),
             ];
             var changed = rows.Count(x => hashes.ContainsKey(x.TargetId)) - asGiven.Length;

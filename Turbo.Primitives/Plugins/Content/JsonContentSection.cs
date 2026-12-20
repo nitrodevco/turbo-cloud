@@ -65,6 +65,12 @@ public abstract class JsonContentSection<TItem> : IContentSection
 
     public abstract string ExportNode { get; }
 
+    /// <summary>A row of a file follows its plugin.</summary>
+    public bool Updates => true;
+
+    /// <summary>A file's rows are few enough to list, and each has its key.</summary>
+    public bool Listed => true;
+
     /// <summary>The item's key in the section, read from a normalized item.</summary>
     protected abstract string KeyOf(TItem item);
 
@@ -101,6 +107,7 @@ public abstract class JsonContentSection<TItem> : IContentSection
     /// <summary>Nothing missing: a section whose items name other data overrides it.</summary>
     public virtual Task<ImmutableDictionary<string, ImmutableArray<string>>> MissingAsync(
         ImmutableArray<ContentItem> items,
+        PluginContentOptions options,
         CancellationToken ct
     ) => Task.FromResult(ImmutableDictionary<string, ImmutableArray<string>>.Empty);
 
@@ -169,14 +176,19 @@ public abstract class JsonContentSection<TItem> : IContentSection
         }
     }
 
-    public IReadOnlyDictionary<string, byte[]> WritePack(ImmutableArray<ContentRow> rows) =>
-        new Dictionary<string, byte[]>(StringComparer.Ordinal)
-        {
-            [Name + FILE_TYPE] = Encoding.UTF8.GetBytes(
-                new JsonArray([.. rows.Select(x => JsonNode.Parse(x.Value))]).ToJsonString(FILE)
-                    + "\n"
-            ),
-        };
+    public Task<IReadOnlyDictionary<string, byte[]>> WritePackAsync(
+        ImmutableArray<ContentRow> rows,
+        CancellationToken ct
+    ) =>
+        Task.FromResult<IReadOnlyDictionary<string, byte[]>>(
+            new Dictionary<string, byte[]>(StringComparer.Ordinal)
+            {
+                [Name + FILE_TYPE] = Encoding.UTF8.GetBytes(
+                    new JsonArray([.. rows.Select(x => JsonNode.Parse(x.Value))]).ToJsonString(FILE)
+                        + "\n"
+                ),
+            }
+        );
 
     /// <summary>An item's value: what the ledger hashes and a pack's file holds.</summary>
     protected static string ValueOf(TItem item) => JsonSerializer.Serialize(item, JSON);

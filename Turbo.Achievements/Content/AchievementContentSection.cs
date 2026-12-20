@@ -87,6 +87,7 @@ internal sealed class AchievementContentSection(AchievementCatalog catalog)
 
     public override Task<ImmutableDictionary<string, ImmutableArray<string>>> MissingAsync(
         ImmutableArray<ContentItem> items,
+        PluginContentOptions options,
         CancellationToken ct
     ) =>
         catalog.LackingAsync(

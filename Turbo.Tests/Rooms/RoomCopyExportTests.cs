@@ -189,6 +189,7 @@ public sealed class RoomCopyExportTests : IDisposable
                 Name = "Copied",
                 Description = "One of everything",
                 OwnerName = "owner",
+                CategoryName = "Wired",
                 DoorMode = (int)RoomDoorModeType.Locked,
                 MaxUsers = 30,
                 TradeMode = (int)RoomTradeModeType.Everyone,

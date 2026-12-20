@@ -15,6 +15,7 @@ namespace Turbo.Database.Entities.Plugins;
 public class PluginContentEntity : TurboEntity
 {
     public const int VERSION_MAX_LENGTH = 255;
+    public const int ROOM_OWNER_MAX_LENGTH = 64;
 
     [Column("plugin_key")]
     [MaxLength(GamedataPluginValueEntity.PLUGIN_KEY_MAX_LENGTH)]
@@ -23,4 +24,13 @@ public class PluginContentEntity : TurboEntity
     [Column("version")]
     [MaxLength(VERSION_MAX_LENGTH)]
     public required string Version { get; set; }
+
+    /// <summary>
+    /// The player the plugin's rooms are built for, by name, once staff named one; null builds
+    /// them for the hotel's owner. Kept so a room that waited for its furni, or one a later
+    /// version adds, becomes the same player's.
+    /// </summary>
+    [Column("room_owner")]
+    [MaxLength(ROOM_OWNER_MAX_LENGTH)]
+    public string? RoomOwner { get; set; }
 }

@@ -104,3 +104,7 @@ a snapshot mapping or a literal.
     `IFurnitureDefinitionProvider.TryGetDefinition(type, id)`, which answers nothing for the id of
     a furni of the other kind.
   - A file that moves between hotels (a room copy, a pack) names furni by classname alone.
+  - A field added to a file another tool also writes is checked against a file that tool wrote.
+    A room copy from Habbo (the QX script's, `Turbo.Tests/Rooms/Fixtures/`) already has
+    `room.category`, Habbo's number, so the category's name is `room.categoryName`: the first
+    name made every captured room unreadable.

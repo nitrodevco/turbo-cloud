@@ -188,6 +188,51 @@ public sealed class OwnerBootstrapTests : IDisposable
     }
 
     [Fact]
+    public async Task TheOwnerIsFound_ByNameBeforeDiscord_AndNobodyUntilTheySignUp()
+    {
+        AddPlayer(ALICE, "Alice");
+        AddPlayer(BOB, "Bob");
+        _db.Insert(
+            new PlayerDiscordLinkEntity
+            {
+                PlayerEntityId = 1,
+                DiscordId = "1234",
+                DiscordUsername = "alice",
+                PlayerEntity = null!,
+            }
+        );
+
+        (await Bootstrap(new OwnerConfig { Name = "BOB", DiscordId = "1234" }).FindOwnerAsync(Ct))
+            .Should()
+            .Be(BOB, "the name comes before the Discord account");
+        (await Bootstrap(new OwnerConfig { DiscordId = "1234" }).FindOwnerAsync(Ct))
+            .Should()
+            .Be(ALICE);
+        (await Bootstrap(new OwnerConfig { Name = "Carol" }).FindOwnerAsync(Ct))
+            .Should()
+            .BeNull("Carol has not signed up");
+        (await Bootstrap(new OwnerConfig { Name = "Carol" }, "Development").FindOwnerAsync(Ct))
+            .Should()
+            .BeNull("a hotel that names its owner has no other");
+    }
+
+    [Fact]
+    public async Task WithNobodyNamed_TheOwnerIsTheFirstPlayer_InDevelopmentOnly()
+    {
+        AddPlayer(BOB, "Bob");
+        AddPlayer(ALICE, "Alice");
+
+        (await Bootstrap(new OwnerConfig(), "Development").FindOwnerAsync(Ct)).Should().Be(ALICE);
+        (await Bootstrap(new OwnerConfig()).FindOwnerAsync(Ct)).Should().BeNull();
+        (
+            await Bootstrap(new OwnerConfig { FirstPlayerInDevelopment = false }, "Development")
+                .FindOwnerAsync(Ct)
+        )
+            .Should()
+            .BeNull();
+    }
+
+    [Fact]
     public async Task AnOwnerAlreadyHoldingEverything_IsConfirmedWithoutBeingGrantedAgain()
     {
         AddPlayer(ALICE, "Alice");

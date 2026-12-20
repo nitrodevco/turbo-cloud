@@ -165,8 +165,16 @@ public sealed record PluginSourceRequest(
     public PluginSourceInput ToInput() => new(Repository, Follow, Tag, Folder, Token, AutoUpdate);
 }
 
-/// <summary>Rolls a plugin back to a kept version.</summary>
-public sealed record PluginRollbackRequest(string? Version, bool? Overwrite = null);
+/// <summary>
+/// Rolls a plugin back to a kept version; how that version's content is installed is said as
+/// <see cref="PluginContentRequest"/> says it.
+/// </summary>
+public sealed record PluginRollbackRequest(
+    string? Version,
+    bool? Overwrite = null,
+    string? RoomOwner = null,
+    bool? RoomsWithoutMissingFurni = null
+);
 
 /// <summary>
 /// Uninstalls a plugin: <see cref="Mode"/> <c>keep-data</c> or <c>delete-data</c>, and

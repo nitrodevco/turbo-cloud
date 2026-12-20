@@ -74,7 +74,20 @@ internal sealed class RoomCopyService(
             .ConfigureAwait(false);
     }
 
-    public async Task<RoomCopyOutcome<RoomCopyPlan>> PlanAsync(RoomCopy copy, CancellationToken ct)
+    public Task<RoomCopyOutcome<RoomCopyPlan>> PlanAsync(RoomCopy copy, CancellationToken ct) =>
+        PlanForAsync(copy, null, ct);
+
+    public Task<RoomCopyOutcome<RoomCopyPlan>> PlanAsync(
+        RoomCopy copy,
+        RoomCopyTarget target,
+        CancellationToken ct
+    ) => PlanForAsync(copy, target, ct);
+
+    private async Task<RoomCopyOutcome<RoomCopyPlan>> PlanForAsync(
+        RoomCopy copy,
+        RoomCopyTarget? target,
+        CancellationToken ct
+    )
     {
         var drafted = Draft(copy);
 
@@ -82,6 +95,13 @@ internal sealed class RoomCopyService(
             return RoomCopyOutcome<RoomCopyPlan>.Refused(drafted.Problem);
 
         var model = await PublicModelAsync(drafted.Value, ct).ConfigureAwait(false);
+
+        if (
+            target is not null
+            && (await StartAsync(drafted.Value, target, model, ct).ConfigureAwait(false)).Problem
+                is { } problem
+        )
+            return RoomCopyOutcome<RoomCopyPlan>.Refused(problem);
 
         return RoomCopyOutcome<RoomCopyPlan>.Of(
             PlanOf(drafted.Value, WiringOf(drafted.Value), model)
@@ -100,32 +120,12 @@ internal sealed class RoomCopyService(
             return RoomCopyOutcome<BuiltRoomCopy>.Refused(drafted.Problem);
 
         var draft = drafted.Value;
-        var name = target.Name.Trim();
-
-        if (
-            name.Length < _roomConfig.RoomNameMinLength
-            || name.Length > _roomConfig.RoomNameMaxLength
-        )
-            return RoomCopyOutcome<BuiltRoomCopy>.Refused(
-                $"A room's name is {_roomConfig.RoomNameMinLength} to {_roomConfig.RoomNameMaxLength} characters."
-            );
-
-        var (canCreate, limit) = await navigator
-            .CanCreateRoomAsync(target.OwnerId, ct)
+        var publicModel = await PublicModelAsync(draft, ct).ConfigureAwait(false);
+        var (refusal, name, startModel) = await StartAsync(draft, target, publicModel, ct)
             .ConfigureAwait(false);
 
-        if (!canCreate)
-            return RoomCopyOutcome<BuiltRoomCopy>.Refused(
-                $"The owner already has as many rooms as they may ({limit})."
-            );
-
-        var publicModel = await PublicModelAsync(draft, ct).ConfigureAwait(false);
-        var startModel = publicModel ?? await AnyPublicModelAsync(ct).ConfigureAwait(false);
-
-        if (startModel is null)
-            return RoomCopyOutcome<BuiltRoomCopy>.Refused(
-                "This hotel has no room model to make a room on."
-            );
+        if (refusal is not null)
+            return RoomCopyOutcome<BuiltRoomCopy>.Refused(refusal);
 
         var tradeMode = (RoomTradeModeType)draft.Room.TradeMode;
         var roomId = await navigator
@@ -211,6 +211,45 @@ internal sealed class RoomCopyService(
         );
 
         return RoomCopyOutcome<BuiltRoomCopy>.Of(new(created, name, plan));
+    }
+
+    /// <summary>
+    /// What the room is made as before it is furnished: its name, and the model it stands on
+    /// until it has its own plan. Or why it is not made at all.
+    /// </summary>
+    private async Task<(string? Problem, string Name, string StartModel)> StartAsync(
+        RoomCopyDraft draft,
+        RoomCopyTarget target,
+        string? publicModel,
+        CancellationToken ct
+    )
+    {
+        var name = target.Name.Trim() is { Length: > 0 } asked ? asked : draft.Name.Trim();
+
+        if (
+            name.Length < _roomConfig.RoomNameMinLength
+            || name.Length > _roomConfig.RoomNameMaxLength
+        )
+            return (
+                $"A room's name is {_roomConfig.RoomNameMinLength} to {_roomConfig.RoomNameMaxLength} characters.",
+                name,
+                string.Empty
+            );
+
+        var (canCreate, limit) = await navigator
+            .CanCreateRoomAsync(target.OwnerId, ct)
+            .ConfigureAwait(false);
+
+        if (!canCreate)
+            return (
+                $"The owner already has as many rooms as they may ({limit}).",
+                name,
+                string.Empty
+            );
+
+        return (publicModel ?? await AnyPublicModelAsync(ct).ConfigureAwait(false)) is { } model
+            ? (null, name, model)
+            : ("This hotel has no room model to make a room on.", name, string.Empty);
     }
 
     private RoomCopyOutcome<RoomCopyDraft> Draft(RoomCopy copy) =>

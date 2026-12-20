@@ -8144,6 +8144,11 @@ namespace Turbo.Database.Migrations
                         .HasColumnType("varchar(64)")
                         .HasColumnName("plugin_key");
 
+                    b.Property<string>("RoomOwner")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("room_owner");
+
                     b.Property<string>("Version")
                         .IsRequired()
                         .HasMaxLength(255)

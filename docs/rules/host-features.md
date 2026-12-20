@@ -126,7 +126,7 @@ needed a proxy rule per port.
 - **A JSON file staff pick is read with `AdminJsonBody.ReadAsync`**, with the most bytes the route
   takes. Model binding refuses a body over Kestrel's 30 MB and answers a wrong one with an empty
   400; this raises the limit for that route alone and says in words what is wrong with the file.
-  The catalogue capture and the room copy both read through it.
+  The catalogue capture reads through it.
 - **A public route says what it answers where it is mapped**, with
   `.WithApiDoc(new ApiDoc(tag, summary) { Response = typeof(...) })`. The server's build writes
   `api-docs.json` from those (`Turbo.Main api-docs`, the `TurboApiDocs` target), and
@@ -226,6 +226,29 @@ hotel reads, saves and removes its rows.
   colour variant of it. The compiled-in tables matched `fridge*2` by its base name, which a
   ledger can't follow: one item would stand for rows it does not list, and nothing could say
   which of them it gave.
+- **What players come to own is made once** (`IContentSection.Updates` false). A room is its
+  owner's once built, so the orchestrator answers unchanged for a row the plugin gave that still
+  exists, without reading, hashing or comparing it, and the section refuses to take any back.
+  Hashing a room to tell whether staff changed it would call every room a player furnished
+  changed, and offer to write the pack's copy over it.
+- **A row with no key of its own is matched by its id or not at all** (`Listed` false). The
+  rooms section answers `ReadAsync` for the ids the ledger or a new plugin names and ignores a
+  pack's keys, so a hotel's room is never adopted for sharing a file's name. Its rows carry no
+  value; a room is exported only in `WritePackAsync`, for the rows a new plugin chose. Reading
+  the value in `ReadAsync` would export every room of a pack on each update to compare it.
+- **What a real write made is recorded without the caller's cancellation.** A room has no key to
+  find it by afterwards, so one the ledger did not hear of is built again by the next install.
+  The orchestrator reads back and saves with no token after a write that was not a dry run, and
+  a section that makes costly things one by one answers for each (a failed or stopped one as
+  refused) instead of throwing after some were made.
+- **A choice that must hold for a later retry is stored with the plugin; one for this install is
+  not.** Whose the rooms are is asked once and kept in `plugin_content.room_owner`: a furni that
+  arrives weeks later brings no staff member to ask, and a room that waited must not go to
+  someone else than the rooms built at the install. Building without the missing furni is said
+  for one install and forgotten.
+- **Nothing a section needs is asked of items the orchestrator will not write.** `MissingAsync`
+  gets the items that would be written, not the whole pack: planning a room walks its every
+  furni, and an update asked that of every room already built.
 
 ## AI continuations
 

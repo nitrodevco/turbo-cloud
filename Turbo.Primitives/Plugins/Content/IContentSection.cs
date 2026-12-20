@@ -38,6 +38,22 @@ public interface IContentSection
     public string ExportNode { get; }
 
     /// <summary>
+    /// Whether a row the plugin gave follows the plugin: a later version's value is written over
+    /// it while staff have left it as it was given. False for what is made once and is then its
+    /// owner's to change (a room): the plugin never writes that row again, whatever a later
+    /// version holds, and it is never compared with a pack's.
+    /// </summary>
+    public bool Updates { get; }
+
+    /// <summary>
+    /// Whether the hotel's rows can be listed for staff to choose from, and a new plugin can take
+    /// them all. False for a table players fill (rooms): its rows have no key of their own, so
+    /// one is chosen by the id the hotel gave it, and no row of the hotel is ever taken for the
+    /// one a pack names.
+    /// </summary>
+    public bool Listed { get; }
+
+    /// <summary>
     /// The section's items in the pack whose <c>content/</c> folder is <paramref name="folder"/>,
     /// each in the shape <see cref="ReadAsync"/> answers the hotel's rows in, so two equal items
     /// have equal values. A pack without the section has no items; an item that can't be read is a
@@ -47,17 +63,21 @@ public interface IContentSection
 
     /// <summary>
     /// The hotel's rows in the pack's shape: those <paramref name="lookup"/> names, by key or by
-    /// the id the hotel gave them, or every row a pack may hold when it is null.
+    /// the id the hotel gave them, or every row a pack may hold when it is null. A section that
+    /// is not <see cref="Listed"/> answers only by id, and none for null; one that never
+    /// <see cref="Updates"/> may answer a row without a value, which nothing then reads.
     /// </summary>
     public Task<ImmutableArray<ContentRow>> ReadAsync(ContentLookup? lookup, CancellationToken ct);
 
     /// <summary>
     /// What each of <paramref name="items"/> names that the hotel lacks, by the item's key; a
     /// furni is named as <see cref="ContentNames.Furni"/> names it, so the item is given when
-    /// that furni is made. An item with nothing missing is left out.
+    /// that furni is made. An item with nothing missing is left out. Asked of the items that
+    /// would be written, not of those the hotel has already.
     /// </summary>
     public Task<ImmutableDictionary<string, ImmutableArray<string>>> MissingAsync(
         ImmutableArray<ContentItem> items,
+        PluginContentOptions options,
         CancellationToken ct
     );
 
@@ -96,7 +116,11 @@ public interface IContentSection
 
     /// <summary>
     /// The pack files that hold <paramref name="rows"/>, by their path in <c>content/</c>, as
-    /// <see cref="ReadPackAsync"/> reads them back.
+    /// <see cref="ReadPackAsync"/> reads them back. A row that went since it was read is left
+    /// out.
     /// </summary>
-    public IReadOnlyDictionary<string, byte[]> WritePack(ImmutableArray<ContentRow> rows);
+    public Task<IReadOnlyDictionary<string, byte[]>> WritePackAsync(
+        ImmutableArray<ContentRow> rows,
+        CancellationToken ct
+    );
 }

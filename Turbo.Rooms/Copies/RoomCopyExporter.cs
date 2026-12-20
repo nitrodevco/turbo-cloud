@@ -31,6 +31,7 @@ internal sealed class RoomCopyExporter(IFurnitureDefinitionProvider definitions,
             .Rooms.AsNoTracking()
             .Include(x => x.RoomModelEntity)
             .Include(x => x.PlayerEntity)
+            .Include(x => x.NavigatorFlatCategoryEntity)
             .SingleOrDefaultAsync(x => x.Id == roomId, ct);
 
     public async Task<RoomCopy> WriteAsync(

@@ -67,7 +67,8 @@ internal sealed class PluginContent(
                 x.Name,
                 x.Title,
                 x.InstallNode,
-                x.ExportNode
+                x.ExportNode,
+                x.Listed
             )),
         ];
 
@@ -259,6 +260,11 @@ internal sealed class PluginContent(
 
             var folder = Path.Combine(pluginFolder, FOLDER);
             var known = await ledger.LoadAsync(plugin.Key, ct).ConfigureAwait(false);
+            // As the hotel itself, and for whoever staff said the plugin's rooms are for.
+            var options = new PluginContentOptions(default)
+            {
+                RoomOwner = await ledger.RoomOwnerAsync(plugin.Key, ct).ConfigureAwait(false),
+            };
             var keys = plugin
                 .GroupBy(x => x.Section, StringComparer.Ordinal)
                 .ToDictionary(
@@ -279,8 +285,7 @@ internal sealed class PluginContent(
                             section,
                             folder,
                             known.GetValueOrDefault(name) ?? [],
-                            new ContentActor(plugin.Key, default),
-                            overwrite: false,
+                            options,
                             dryRun: false,
                             ct,
                             keys[name]
@@ -341,13 +346,17 @@ internal sealed class PluginContent(
                         null
                     )),
             ]
-        );
+        )
+        {
+            RoomOwner = await ledger.RoomOwnerAsync(pluginKey, ct).ConfigureAwait(false),
+        };
     }
 
     /// <summary>
     /// The hotel's rows <paramref name="selections"/> name, as the files of a new plugin: each by
     /// its path from the plugin's root. Throws <see cref="ArgumentException"/> for a section this
-    /// server has not, one chosen twice, or a key the section has no row under.
+    /// server has not, one chosen twice, a key the section has no row under, or a section that
+    /// does not list its rows chosen whole.
     /// </summary>
     public async Task<IReadOnlyDictionary<string, byte[]>> ExportAsync(
         ImmutableArray<ContentSelection> selections,
@@ -371,13 +380,30 @@ internal sealed class PluginContent(
                     nameof(selections)
                 );
 
+            if (!section.Listed && selection.Keys is null)
+                throw new ArgumentException(
+                    $"{section.Title} are chosen one by one.",
+                    nameof(selections)
+                );
+
+            // Rows that are not listed have no key of their own: they are named by their id.
             var rows = await section
-                .ReadAsync(selection.Keys is { } keys ? new ContentLookup(keys, []) : null, ct)
+                .ReadAsync(
+                    selection.Keys is not { } keys ? null
+                        : section.Listed ? new ContentLookup(keys, [])
+                        : new ContentLookup([], keys),
+                    ct
+                )
                 .ConfigureAwait(false);
 
             if (
                 selection.Keys is { } asked
-                && asked.Except(rows.Select(x => x.Key), StringComparer.Ordinal).FirstOrDefault()
+                && asked
+                    .Except(
+                        rows.Select(x => section.Listed ? x.Key : x.TargetId),
+                        StringComparer.Ordinal
+                    )
+                    .FirstOrDefault()
                     is { } absent
             )
                 throw new ArgumentException(
@@ -388,7 +414,9 @@ internal sealed class PluginContent(
             if (rows.IsEmpty)
                 continue;
 
-            foreach (var (path, bytes) in section.WritePack(rows))
+            foreach (
+                var (path, bytes) in await section.WritePackAsync(rows, ct).ConfigureAwait(false)
+            )
                 files[$"{FOLDER}/{path}"] = bytes;
         }
 
@@ -422,8 +450,22 @@ internal sealed class PluginContent(
 
         var folder = Path.Combine(pluginFolder, FOLDER);
         var known = await ledger.LoadAsync(pluginKey, ct).ConfigureAwait(false);
-        var actor = new ContentActor(pluginKey, options.Actor);
         var reports = ImmutableArray.CreateBuilder<PluginContentSectionReport>();
+        // Whose the plugin's rooms become is said once and holds from then on: for a room that
+        // waits, and for one a later version adds.
+        var remembered = await ledger.RoomOwnerAsync(pluginKey, ct).ConfigureAwait(false);
+        var roomOwner = options.RoomOwner is { } asked
+            ? asked.Trim() is { Length: > 0 } player
+                ? player
+                : null
+            : remembered;
+
+        options = options with { RoomOwner = roomOwner };
+
+        // Before the sections: a room of this install may be left waiting.
+        if (!dryRun && roomOwner != remembered)
+            await ledger.SetRoomOwnerAsync(pluginKey, roomOwner, ct).ConfigureAwait(false);
+
         var failed = false;
         // A plan writes nothing, so what its earlier sections would give is not in the hotel
         // for a later one to find: it is kept here, by the names a later item may wait for.
@@ -453,8 +495,7 @@ internal sealed class PluginContent(
                             section,
                             folder,
                             known.GetValueOrDefault(name) ?? [],
-                            actor,
-                            options.Overwrite,
+                            options,
                             dryRun,
                             ct,
                             coming: coming
@@ -487,7 +528,10 @@ internal sealed class PluginContent(
         if (!dryRun && !failed)
             await ledger.SetVersionAsync(pluginKey, version, ct).ConfigureAwait(false);
 
-        return new PluginContentReport(pluginKey, version, reports.ToImmutable());
+        return new PluginContentReport(pluginKey, version, reports.ToImmutable())
+        {
+            RoomOwner = roomOwner,
+        };
     }
 
     private async Task<PluginContentSectionReport> RunAsync(
@@ -495,8 +539,7 @@ internal sealed class PluginContent(
         IContentSection section,
         string folder,
         Dictionary<string, LedgerItem> known,
-        ContentActor actor,
-        bool overwrite,
+        PluginContentOptions options,
         bool dryRun,
         CancellationToken ct,
         IReadOnlySet<string>? only = null,
@@ -541,7 +584,26 @@ internal sealed class PluginContent(
             byTarget.TryAdd(row.TargetId, row);
         }
 
-        var lacking = await section.MissingAsync(pack.Items, ct).ConfigureAwait(false);
+        ContentDecision Decide(ContentItem item, bool missing)
+        {
+            var entry = known.GetValueOrDefault(item.Key);
+
+            return PluginContentRules.Decide(
+                item,
+                entry,
+                GivenRowOf(entry) is { } id ? byTarget.GetValueOrDefault(id) : null,
+                byKey.GetValueOrDefault(item.Key),
+                missing,
+                options.Overwrite,
+                section.Updates
+            );
+        }
+
+        // What an item names is asked only of those that would be written: one the hotel has
+        // already is settled whatever it names, and a whole room is costly to look through.
+        var lacking = await section
+            .MissingAsync([.. pack.Items.Where(x => Decide(x, false).Write)], options, ct)
+            .ConfigureAwait(false);
         var decided = new List<(
             ContentItem Item,
             LedgerItem? Ledger,
@@ -554,7 +616,6 @@ internal sealed class PluginContent(
 
         foreach (var item in pack.Items)
         {
-            var entry = known.GetValueOrDefault(item.Key);
             var missing =
                 lacking.TryGetValue(item.Key, out var names) && !names.IsDefault ? names : [];
 
@@ -567,19 +628,7 @@ internal sealed class PluginContent(
             }
 
             decided.Add(
-                (
-                    item,
-                    entry,
-                    PluginContentRules.Decide(
-                        item,
-                        entry,
-                        GivenRowOf(entry) is { } id ? byTarget.GetValueOrDefault(id) : null,
-                        byKey.GetValueOrDefault(item.Key),
-                        !missing.IsEmpty,
-                        overwrite
-                    ),
-                    missing
-                )
+                (item, known.GetValueOrDefault(item.Key), Decide(item, !missing.IsEmpty), missing)
             );
         }
 
@@ -603,14 +652,25 @@ internal sealed class PluginContent(
         if (!writes.IsEmpty)
             foreach (
                 var answer in await section
-                    .WriteAsync(new ContentBatch(writes, actor, dryRun), ct)
+                    .WriteAsync(
+                        new ContentBatch(
+                            writes,
+                            new ContentActor(pluginKey, options.Actor),
+                            dryRun,
+                            options
+                        ),
+                        ct
+                    )
                     .ConfigureAwait(false)
             )
                 written.TryAdd(answer.Key, answer);
 
+        // What was written is recorded whatever became of whoever asked: a row the ledger does
+        // not know is given again by the next install, and a room has no key to be found by.
+        var after = dryRun ? ct : CancellationToken.None;
         var stored = dryRun
             ? []
-            : await StoredAsync(section, written.Values, ct).ConfigureAwait(false);
+            : await StoredAsync(section, written.Values, after).ConfigureAwait(false);
         var items = ImmutableArray.CreateBuilder<PluginContentItemReport>(decided.Count);
         var next = new Dictionary<string, LedgerItem>(StringComparer.Ordinal);
 
@@ -634,7 +694,7 @@ internal sealed class PluginContent(
         }
 
         if (!dryRun)
-            await ledger.SaveAsync(pluginKey, section.Name, next, ct).ConfigureAwait(false);
+            await ledger.SaveAsync(pluginKey, section.Name, next, after).ConfigureAwait(false);
 
         return new PluginContentSectionReport(
             section.Name,
