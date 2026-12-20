@@ -212,7 +212,7 @@ public class WiredAddonContextMenuItem(
         if (
             id.Length > 0
             && FurniModule
-                .LogicsOf<WiredAddonContextMenuItem>()
+                .LogicsOfAll<WiredAddonContextMenuItem>()
                 .Any(x => x != this && x.ButtonId == id)
         )
             throw new WiredSaveRefusedException(WiredSaveErrors.CONTEXT_MENU_DUPLICATE_ID);

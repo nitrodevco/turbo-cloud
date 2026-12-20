@@ -177,7 +177,7 @@ public abstract class WiredContext(RoomGrain roomGrain)
 
         foreach (var id in stuffIds)
         {
-            if (FurniModule.HasItem(id))
+            if (FurniModule.HasItemAnywhere(id))
                 set.SelectedFurniIds.Add(id);
         }
     }

@@ -51,6 +51,23 @@ public partial interface IRoomPersistenceGrain : IGrainWithIntegerKey
         CancellationToken ct
     );
 
+    /// <summary>
+    /// Writes the room's virtual wired items on the next flush: <paramref name="saved"/> as they
+    /// are now, and <paramref name="removedItemIds"/> gone.
+    /// </summary>
+    [AlwaysInterleave]
+    public Task EnqueueVirtualWiredItemsAsync(
+        List<VirtualWiredItemSnapshot> saved,
+        List<int> removedItemIds,
+        CancellationToken ct
+    );
+
+    /// <summary>
+    /// The room's virtual wired items as stored once what is still queued is written, each
+    /// stack's in their order: what a room comes back to after it was unloaded.
+    /// </summary>
+    public Task<List<VirtualWiredItemSnapshot>> LoadVirtualWiredItemsAsync(CancellationToken ct);
+
     /// <summary>Writes where the item stands and its data on the next flush.</summary>
     [AlwaysInterleave]
     public Task EnqueueDirtyItemAsync(

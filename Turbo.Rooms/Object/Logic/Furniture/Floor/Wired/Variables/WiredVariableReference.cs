@@ -154,7 +154,7 @@ public class WiredVariableReference(IStuffDataFactory stuffDataFactory, IRoomFlo
         if (shared is null)
             throw new WiredSaveRefusedException(
                 FurniModule
-                    .LogicsOf<FurnitureWiredVariableLogic>()
+                    .LogicsOfAll<FurnitureWiredVariableLogic>()
                     .Any(x => x.GetVarSnapshot().VariableId == id)
                     ? WiredSaveErrors.VARIABLE_REFERENCE_SAME_ROOM
                     : WiredSaveErrors.VARIABLE_REFERENCE_INVALID
@@ -162,7 +162,7 @@ public class WiredVariableReference(IStuffDataFactory stuffDataFactory, IRoomFlo
 
         if (
             FurniModule
-                .LogicsOf<WiredVariableReference>()
+                .LogicsOfAll<WiredVariableReference>()
                 .Any(other =>
                     !ReferenceEquals(other, this)
                     && other.Reference is { } taken

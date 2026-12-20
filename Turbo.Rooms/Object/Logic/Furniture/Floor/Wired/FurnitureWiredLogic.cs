@@ -937,7 +937,10 @@ public abstract partial class FurnitureWiredLogic(
     {
         foreach (var proposedId in proposed)
         {
-            FurniModule.TryGetItem(WiredFurniIds.FromClient(FurniModule, proposedId), out var item);
+            FurniModule.TryGetItemAnywhere(
+                WiredFurniIds.FromClient(FurniModule, proposedId),
+                out var item
+            );
 
             // Temporary ids are handed out again, so a stored pick could later name another furni.
             // That every box refuses them is inferred from Habbo's text ("Can not select
@@ -1009,7 +1012,7 @@ public abstract partial class FurnitureWiredLogic(
             var id = WiredFurniIds.FromClient(FurniModule, proposedId);
 
             if (
-                !FurniModule.TryGetItem(id, out var item)
+                !FurniModule.TryGetItemAnywhere(id, out var item)
                 || !CanPickFurni(item)
                 || (item is IRoomWallItem && !MayPickWallFurni)
                 || !seen.Add(id)
@@ -1474,7 +1477,11 @@ public abstract partial class FurnitureWiredLogic(
         return players;
     }
 
-    /// <summary>The floor items of a selection that are still in the room.</summary>
+    /// <summary>
+    /// The floor items of a selection that are still in the room, for a box that does something
+    /// to furni or reads where it stands. A virtual item is left out: it has no tile to be on,
+    /// leave or be shown at.
+    /// </summary>
     protected List<IRoomFloorItem> GetFloorItems(IWiredSelectionSet selection)
     {
         var items = new List<IRoomFloorItem>();
@@ -1482,6 +1489,23 @@ public abstract partial class FurnitureWiredLogic(
         foreach (var itemId in selection.SelectedFurniIds)
         {
             if (TryGetFloorItem(itemId, out var item))
+                items.Add(item);
+        }
+
+        return items;
+    }
+
+    /// <summary>
+    /// <see cref="GetFloorItems"/> and the virtual items picked with them, for a box that only
+    /// asks what the furni is: the stack to call, the Link to send through.
+    /// </summary>
+    protected List<IRoomFloorItem> GetFloorItemsAnywhere(IWiredSelectionSet selection)
+    {
+        var items = new List<IRoomFloorItem>();
+
+        foreach (var itemId in selection.SelectedFurniIds)
+        {
+            if (FurniModule.TryGetFloorItemAnywhere(itemId, out var item))
                 items.Add(item);
         }
 

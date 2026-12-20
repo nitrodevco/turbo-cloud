@@ -34,6 +34,13 @@ internal sealed class RoomLiveState
     /// <inheritdoc cref="RoomOffMapItems"/>
     public RoomOffMapItems OffMapItems { get; } = new();
 
+    /// <summary>The virtual wired items that changed, and those removed, since the last hand-over.</summary>
+    public HashSet<RoomObjectId> DirtyVirtualWiredItemIds { get; } = [];
+    public HashSet<RoomObjectId> RemovedVirtualWiredItemIds { get; } = [];
+
+    /// <summary>Whether the room has read its virtual wired items.</summary>
+    public bool IsVirtualWiredLoaded { get; set; }
+
     /// <summary>
     /// Furni the room's load left out because they failed to come in. Their rows still name this
     /// room, so their ids are taken (<c>RoomFurniModule.NextBuildersClubItemId</c>).

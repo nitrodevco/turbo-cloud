@@ -4,6 +4,7 @@ using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Snapshots;
 using Turbo.Primitives.Rooms.Snapshots.Settings;
+using Turbo.Primitives.Rooms.Snapshots.Wired;
 
 namespace Turbo.Database.Extensions;
 
@@ -95,5 +96,16 @@ public static class RoomEntityExtensions
             Description = entity.Description,
             CreatedAtUtc = entity.CreatedAt,
             ExpiresAtUtc = entity.ExpiresAt,
+        };
+
+    public static VirtualWiredItemSnapshot ToSnapshot(this RoomVirtualWiredItemEntity entity) =>
+        new()
+        {
+            ItemId = entity.ItemId,
+            StackId = entity.StackId,
+            Position = entity.Position,
+            DefinitionId = entity.FurnitureDefinitionEntityId,
+            OwnerId = entity.PlayerEntityId,
+            ExtraData = entity.ExtraData,
         };
 }

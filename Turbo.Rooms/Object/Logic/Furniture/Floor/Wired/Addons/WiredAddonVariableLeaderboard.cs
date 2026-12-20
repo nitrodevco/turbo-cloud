@@ -103,7 +103,7 @@ public class WiredAddonVariableLeaderboard(
                 );
 
             var published = FurniModule
-                .LogicsOf<WiredAddonVariableLeaderboard>()
+                .LogicsOfAll<WiredAddonVariableLeaderboard>()
                 .Count(x => x != this && x.IsPublished);
 
             if (published >= RoomVariableLeaderboardSystem.MAX_OVERLAYS)

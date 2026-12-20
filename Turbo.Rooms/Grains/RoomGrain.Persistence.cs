@@ -57,6 +57,14 @@ public sealed partial class RoomGrain
                 handOvers.Add(persistence.EnqueueDirtyItemsAsync(_state.RoomId, items, ct));
         }
 
+        if (
+            WiredSystem.TakeVirtualItemChanges() is var (virtualSaved, virtualRemoved)
+            && virtualSaved.Count + virtualRemoved.Count > 0
+        )
+            handOvers.Add(
+                persistence.EnqueueVirtualWiredItemsAsync(virtualSaved, virtualRemoved, ct)
+            );
+
         if (PetModule.TakeDirtySnapshots() is { Count: > 0 } pets)
             handOvers.Add(persistence.EnqueueDirtyPetsAsync(pets, ct));
 

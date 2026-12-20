@@ -54,7 +54,7 @@ public sealed partial class RoomWiredSystem : IRoomPlacementLimit
     )
     {
         if (
-            !FurniModule.TryGetItem(itemId, out var item)
+            !FurniModule.TryGetItemAnywhere(itemId, out var item)
             || item.Logic is not FurnitureWiredLogic wiredLogic
         )
             return null;
@@ -90,7 +90,7 @@ public sealed partial class RoomWiredSystem : IRoomPlacementLimit
     )
     {
         if (
-            !FurniModule.TryGetItem(itemId, out var item)
+            !FurniModule.TryGetItemAnywhere(itemId, out var item)
             || item.Logic is not FurnitureWiredLogic wiredLogic
         )
             throw new TurboException(TurboErrorCodeEnum.FloorItemNotFound);
@@ -115,7 +115,7 @@ public sealed partial class RoomWiredSystem : IRoomPlacementLimit
     )
     {
         if (
-            !FurniModule.TryGetItem(itemId, out var item)
+            !FurniModule.TryGetItemAnywhere(itemId, out var item)
             || item.Logic is not FurnitureWiredLogic wiredLogic
         )
             throw new TurboException(TurboErrorCodeEnum.FloorItemNotFound);

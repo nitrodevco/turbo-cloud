@@ -161,7 +161,7 @@ public class WiredActionSendDataframe(IStuffDataFactory stuffDataFactory, IRoomF
 
     public override async Task<bool> ExecuteAsync(IWiredExecutionContext ctx, CancellationToken ct)
     {
-        var links = GetFloorItems(WiredSlotSelection.ForSlot(this, ctx, 0));
+        var links = GetFloorItemsAnywhere(WiredSlotSelection.ForSlot(this, ctx, 0));
         var count = GetIntParamOrDefault(0, 0);
 
         if (

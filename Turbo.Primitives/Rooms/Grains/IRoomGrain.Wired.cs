@@ -40,6 +40,48 @@ public partial interface IRoomGrain
         CancellationToken ct
     );
 
+    /// <summary>
+    /// Every wired stack of the room, placed and virtual, with its boxes. Null when the caller
+    /// may not read the room's wired or build virtual wired.
+    /// </summary>
+    public Task<ImmutableArray<WiredStackSnapshot>?> GetWiredStacksAsync(
+        ActionContext ctx,
+        CancellationToken ct
+    );
+
+    /// <summary>
+    /// Adds a virtual wired item (a box, an antenna or a Link) of a definition to a virtual
+    /// stack: <paramref name="stackId"/> names one (a negative id), or is 0 for a new stack. It
+    /// goes above what the stack holds unless <paramref name="position"/> says where. Null when
+    /// the caller may not, the definition is no wired furni, or the room refuses it.
+    /// </summary>
+    public Task<VirtualWiredItemSnapshot?> AddVirtualWiredItemAsync(
+        ActionContext ctx,
+        int stackId,
+        int definitionId,
+        int? position,
+        CancellationToken ct
+    );
+
+    /// <summary>
+    /// Moves a virtual wired item to a place in a virtual stack, its own or another
+    /// (<paramref name="stackId"/> 0 for a new one). False when refused.
+    /// </summary>
+    public Task<bool> MoveVirtualWiredItemAsync(
+        ActionContext ctx,
+        RoomObjectId itemId,
+        int stackId,
+        int position,
+        CancellationToken ct
+    );
+
+    /// <summary>Takes a virtual wired item out of the room for good. False when refused.</summary>
+    public Task<bool> RemoveVirtualWiredItemAsync(
+        ActionContext ctx,
+        RoomObjectId itemId,
+        CancellationToken ct
+    );
+
     /// <summary>Saves a wired box from its editor; a refusal says why when the box did.</summary>
     public Task<WiredSaveResult> ApplyWiredUpdateAsync(
         ActionContext ctx,

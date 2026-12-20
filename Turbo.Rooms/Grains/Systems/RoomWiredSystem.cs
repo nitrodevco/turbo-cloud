@@ -2107,7 +2107,7 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
     {
         foreach (var antennaId in signal.AntennaIds)
         {
-            if (!FurniModule.TryGetFloorItem(antennaId, out var antenna))
+            if (!FurniModule.TryGetFloorItemAnywhere(antennaId, out var antenna))
                 continue;
 
             SetFlashStateAsync(antenna, antenna.Logic.GetState() == 1 ? 0 : 1)

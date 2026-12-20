@@ -98,7 +98,9 @@ public sealed partial class RoomWiredSystem
     {
         await EnsureWebApiRoomReadAsync(ct);
 
-        var addon = FurniModule.LogicsOf<WiredAddonVariablesWebApi>().MinBy(x => x.ObjectId.Value);
+        var addon = FurniModule
+            .LogicsOfAll<WiredAddonVariablesWebApi>()
+            .MinBy(x => x.ObjectId.Value);
 
         if (addon is null)
             return (null, WiredWebApiErrors.API_DISABLED);

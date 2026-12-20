@@ -18,7 +18,7 @@ public sealed partial class RoomGrain
     )
     {
         if (
-            !FurniModule.TryGetItem(RoomObjectId.Parse(boxId), out var item)
+            !FurniModule.TryGetItemAnywhere(RoomObjectId.Parse(boxId), out var item)
             || item.Logic is not WiredAddonVariablesWebApi addon
         )
             return null;

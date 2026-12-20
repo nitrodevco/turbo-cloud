@@ -153,6 +153,11 @@ public sealed class CorePermissionNodeSource : IPermissionNodeSource
         ),
         new(PermissionNodes.Wired.MENU, "Open the wired menu.", SecurityLevelType.Employee),
         new(
+            PermissionNodes.Wired.VIRTUAL,
+            "Build virtual wired: boxes that run in a room without a furni being placed.",
+            ClientVisible: true
+        ),
+        new(
             PermissionNodes.Client.INSPECTOR,
             "Use the client's extension inspector: alt-click a window element for its template key and the plugins' patches on it.",
             ClientVisible: true

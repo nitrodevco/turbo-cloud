@@ -285,7 +285,7 @@ public sealed class RoomVariableLeaderboardSystem(RoomGrain roomGrain)
 
         foreach (
             var box in FurniModule
-                .LogicsOf<WiredAddonVariableLeaderboard>()
+                .LogicsOfAll<WiredAddonVariableLeaderboard>()
                 .OrderBy(x => x.ObjectId.Value)
         )
         {

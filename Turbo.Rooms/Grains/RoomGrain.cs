@@ -693,6 +693,10 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
         await RoomTelemetry.MeasureAsync(RoomTelemetry.LOAD_FURNITURE, _state.RoomId, () =>
             FurniModule.EnsureFurniLoadedAsync(ct)
         );
+        // After the furni they pick, and timed with them: wired furni, placed or not.
+        await RoomTelemetry.MeasureAsync(RoomTelemetry.LOAD_FURNITURE, _state.RoomId, () =>
+            WiredSystem.EnsureVirtualItemsLoadedAsync(ct)
+        );
         await RoomTelemetry.MeasureAsync(RoomTelemetry.LOAD_PETS, _state.RoomId, () =>
             PetModule.EnsurePetsLoadedAsync(ct)
         );

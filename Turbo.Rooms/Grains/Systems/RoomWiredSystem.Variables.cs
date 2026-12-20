@@ -584,14 +584,12 @@ public sealed partial class RoomWiredSystem : IRoomPickupLimit
         foreach (var boxId in processed)
         {
             if (
-                !FurniModule.TryGetFloorItem(boxId, out var item)
+                !FurniModule.TryGetFloorItemAnywhere(boxId, out var item)
                 || item.Logic is not FurnitureWiredVariableLogic
             )
                 continue;
 
-            foreach (
-                var neighbour in FurniModule.GetFloorItemsOnTile(MapModule.ToIdx(item.X, item.Y))
-            )
+            foreach (var neighbour in FurniModule.GetFloorItemsOnTile(FurniModule.StackIdOf(item)))
             {
                 if (neighbour.Logic is IWiredSubVariableProvider)
                     dependents.Add(neighbour.ObjectId.Value);
@@ -607,7 +605,7 @@ public sealed partial class RoomWiredSystem : IRoomPickupLimit
     {
         RemoveVariableBox(boxId);
 
-        if (!FurniModule.TryGetItem(boxId, out var item))
+        if (!FurniModule.TryGetItemAnywhere(boxId, out var item))
             return;
 
         switch (item.Logic)

@@ -30,7 +30,7 @@ public sealed partial class RoomWiredSystem
         if (!WiredConfig.NotifyTriggerTextCaptureOnEntry)
             return null;
 
-        foreach (var box in FurniModule.LogicsOf<FurnitureWiredLogic>())
+        foreach (var box in FurniModule.LogicsOfAll<FurnitureWiredLogic>())
         {
             await box.EnsureWiredLoadedAsync(ct);
 

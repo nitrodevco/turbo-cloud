@@ -571,6 +571,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Rooms.Grains.IRoomDirectoryGrain
 interface [GrainInterfaceType("Turbo.Primitives.Rooms.Grains.IRoomGrain")] Turbo.Primitives.Rooms.Grains.IRoomGrain [Version(0)]
   1D7EC93C: AddItemAsync(Turbo.Primitives.Rooms.Object.Furniture.IRoomItem, System.Threading.CancellationToken) -> Task<bool>
   014DF90A: AddSpamWallPostItAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Object.RoomObjectId, string, string, string, System.Threading.CancellationToken) -> Task<bool>
+  F7CAD398: AddVirtualWiredItemAsync(Turbo.Primitives.Action.ActionContext, int, int, int?, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Snapshots.Wired.VirtualWiredItemSnapshot?>
   9445BFAA: AnswerDoorbellAsync(Turbo.Primitives.Action.ActionContext, string, bool, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Players.PlayerId?>
   49926E24: AnswerWordQuizAsync(Turbo.Primitives.Action.ActionContext, int, int, System.Collections.Immutable.ImmutableArray<string>, System.Threading.CancellationToken) -> Task<bool>
   D6AA9ED0: ApplyDecorationAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Object.RoomObjectId, System.Threading.CancellationToken) -> Task<bool>
@@ -646,6 +647,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Rooms.Grains.IRoomGrain")] Turbo
   2612538C: GetWiredRoomLogsAsync(Turbo.Primitives.Action.ActionContext, int, int, int, int, string, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Snapshots.Wired.WiredRoomLogPageSnapshot?>
   3CF7F880: GetWiredRoomSettingsAsync(Turbo.Primitives.Action.ActionContext, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Snapshots.Wired.WiredRoomSettingsSnapshot?>
   600BAFAC: GetWiredRoomStatsAsync(Turbo.Primitives.Action.ActionContext, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Snapshots.Wired.WiredRoomStatsSnapshot?>
+  2F9529BB: GetWiredStacksAsync(Turbo.Primitives.Action.ActionContext, System.Threading.CancellationToken) -> Task<System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Rooms.Snapshots.Wired.WiredStackSnapshot>?>
   BDDB3181: GetWiredUiAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Object.RoomObjectId, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Snapshots.Wired.WiredUiSnapshot?>
   261186CE: GetWiredVariableHoldersAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Wired.Variable.WiredVariableId, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Snapshots.Wired.Variables.WiredVariableInfoAndHoldersSnapshot?>
   F9F59A54: GetWiredVariableOwnersPageAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Wired.Variable.WiredVariableId, int, int, int, int, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Snapshots.Wired.Variables.WiredVariableOwnersPageSnapshot?>
@@ -670,6 +672,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Rooms.Grains.IRoomGrain")] Turbo
   87DCB386: MoveBotAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Object.RoomObjectId, int, int, Turbo.Primitives.Rooms.Enums.Rotation, System.Threading.CancellationToken) -> Task<bool>
   8033B240: MoveFloorItemByIdAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Object.RoomObjectId, int, int, Turbo.Primitives.Rooms.Enums.Rotation, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Enums.FurniturePlacementResultType>
   C35270EF: MovePetAsync(Turbo.Primitives.Action.ActionContext, int, int, int, Turbo.Primitives.Rooms.Enums.Rotation, System.Threading.CancellationToken) -> Task<bool>
+  961CC85C: MoveVirtualWiredItemAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Object.RoomObjectId, int, int, System.Threading.CancellationToken) -> Task<bool>
   6C25347F: MoveWallItemByIdAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Object.RoomObjectId, int, int, Turbo.Primitives.Rooms.Object.Altitude, int, Turbo.Primitives.Rooms.Enums.Rotation, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Enums.FurniturePlacementResultType>
   380E97D3: MutePlayerAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Players.PlayerId, int, System.Threading.CancellationToken) -> Task<bool>
   9D6F4F6C: OnGuildChangedAsync(System.Threading.CancellationToken) -> Task
@@ -705,6 +708,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Rooms.Grains.IRoomGrain")] Turbo
   4B874D00: RemoveOwnRightsAsync(Turbo.Primitives.Action.ActionContext, System.Threading.CancellationToken) -> Task<bool>
   6398E57D: RemovePetSaddleAsync(Turbo.Primitives.Action.ActionContext, int, System.Threading.CancellationToken) -> Task<bool>
   D14B72F6: RemoveRightsFromPlayerAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task
+  408179D8: RemoveVirtualWiredItemAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Object.RoomObjectId, System.Threading.CancellationToken) -> Task<bool>
   BAE89C29: RemoveWallItemAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Object.RoomObjectId, System.Threading.CancellationToken) -> Task<bool>
   80E75E50: RemoveWiredVariableFromAllHoldersAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Wired.Variable.WiredVariableId, System.Threading.CancellationToken) -> Task<bool>
   F580F37A: RenamePetAsync(Turbo.Primitives.Action.ActionContext, int, string, System.Threading.CancellationToken) -> Task<bool>
@@ -792,9 +796,11 @@ interface [GrainInterfaceType("Turbo.Primitives.Rooms.Grains.IRoomPersistenceGra
   1847F886: EnqueueDirtyItemsAsync(Turbo.Primitives.Rooms.RoomId, System.Collections.Generic.List<Turbo.Primitives.Rooms.Snapshots.Furniture.RoomItemSnapshot>, System.Threading.CancellationToken) -> Task
   64DB0503: EnqueueDirtyPetsAsync(System.Collections.Generic.List<Turbo.Primitives.Pets.Snapshots.PetSnapshot>, System.Threading.CancellationToken) -> Task
   8C579F28: EnqueueGiveBackAsync(Turbo.Primitives.Rooms.RoomId, System.Collections.Generic.List<Turbo.Primitives.Rooms.Snapshots.Furniture.RoomItemSnapshot>, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task
+  7356DE63: EnqueueVirtualWiredItemsAsync(System.Collections.Generic.List<Turbo.Primitives.Rooms.Snapshots.Wired.VirtualWiredItemSnapshot>, System.Collections.Generic.List<int>, System.Threading.CancellationToken) -> Task
   11BDE550: EnqueueWiredLogsAsync(System.Collections.Generic.List<Turbo.Primitives.Rooms.Snapshots.Wired.WiredRoomLogEntrySnapshot>, int, System.Threading.CancellationToken) -> Task
   1BAF3003: FlushNowAsync(System.Threading.CancellationToken) -> Task
   72A093CC: InsertBuildersClubItemAsync(Turbo.Primitives.Rooms.RoomId, Turbo.Primitives.Rooms.Snapshots.Furniture.RoomItemSnapshot, int, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<bool>
+  720AD2ED: LoadVirtualWiredItemsAsync(System.Threading.CancellationToken) -> Task<System.Collections.Generic.List<Turbo.Primitives.Rooms.Snapshots.Wired.VirtualWiredItemSnapshot>>
   4F769592: LoadWiredLogsAsync(int, System.Threading.CancellationToken) -> Task<System.Collections.Generic.List<Turbo.Primitives.Rooms.Snapshots.Wired.WiredRoomLogEntrySnapshot>>
   66028104: WritePickupAsync(Turbo.Primitives.Rooms.RoomId, System.Collections.Generic.List<Turbo.Primitives.Rooms.Snapshots.Furniture.RoomItemSnapshot>, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task
   990F942A: WritePlacementAsync(Turbo.Primitives.Rooms.RoomId, Turbo.Primitives.Rooms.Snapshots.Furniture.RoomItemSnapshot, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task

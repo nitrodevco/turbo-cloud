@@ -77,11 +77,36 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   `AddVirtualItemAsync`): an off-map item (`docs/rules/room-objects.md`, *Temporary furni*)
   whose logic is the box. Its tile index is its stack's negative id, so the stack is compiled,
   described to the editor, saved, run and charged by the code a placed one uses; nothing
-  branches on "virtual" but the flash, which no client can show. A furni that boxes pick (an
-  antenna) is virtual the same way and picked by its id, from a placed box too. The room caps
-  them (`WiredConfig.MaxVirtualItems`). Not done yet: they are not saved, the variable boxes
-  and whatever else is found through `LogicsOf` are not reached off the map, and an effect that
-  moves or removes furni is not kept from a picked virtual item.
+  branches on "virtual" but the flash, which no client can show. Only wired furni stands on a
+  virtual stack: a box, a Link, a listed antenna (`IsVirtualWiredLogic`). The room caps them
+  (`WiredConfig.MaxVirtualItems`).
+  - **Wired that looks a box up by what it is asks for the virtual ones too**:
+    `FurniModule.LogicsOfAll<T>()` for variables, references, add-ons found room-wide (context
+    menu items, leaderboards, the Web API add-on, variable fx), `TryGetItemAnywhere` for a box
+    by id (its editor, its save, a variable's box) and for a pick being validated. A new
+    room-wide lookup of a box kind uses `LogicsOfAll`; `LogicsOf` there is a virtual box that
+    silently does nothing.
+  - **A box that acts on furni or reads where it stands never gets a virtual item**:
+    `GetFloorItems(selection)` and `TryGetFloorItem` leave them out, so move, toggle, match and
+    the conditions need no check of their own. A box that only asks what the pick is takes
+    `GetFloorItemsAnywhere`: Call Stacks (the stack is `FurniModule.StackIdOf(item)`, never
+    `ToIdx(item.X, item.Y)`, which is tile 0 for every virtual item), Send Message and Send
+    Dataframe (the Link), the signal boxes (the antenna's id), the Remote Selector.
+  - **Removing one is a pickup** (`RemoveVirtualItemAsync` runs `OnPickupAsync`, then detaches):
+    a Link's endpoint is disconnected and a variable's values go, or a later item given the
+    same id would inherit them.
+  - **They are stored by the wired system, not as furniture**: `room_virtual_wired_items`
+    (`VirtualWiredItemSnapshot`: id, stack, position, definition, owner, extra data). The room
+    hands the changed and removed ones to `RoomPersistenceGrain` with the rest of its dirty
+    state (`TakeVirtualItemChanges`) and reads them back after its furni
+    (`EnsureVirtualItemsLoadedAsync`). An item's place in its stack is kept as its height, which
+    is what orders a stack on the map too.
+  - **Who may build them**: `wired.virtual` together with the room's right to modify wired
+    (`RoomGrain.CanBuildVirtualWiredAsync`) for `GetWiredStacksAsync`, `AddVirtualWiredItemAsync`,
+    `MoveVirtualWiredItemAsync` and `RemoveVirtualWiredItemAsync`. Opening and saving a virtual
+    box goes through the ordinary box entry points under the room's wired rights alone. A box
+    added to a placed stack is real furni placed on its tile; nothing here does that.
+  - Known gap: a virtual Link speaker (`WiredAddonLinkSpeaker`) speaks at tile 0,0.
 - A plugin's box is not one of these: it derives from a contract (`Turbo.Contracts.Wired`) and is
   hosted by `Object/Logic/Plugins/PluginWired*Logic`, core's own kinds that read its declaration
   (`FurnitureWiredLogic.Plugins.cs`), so every rule here holds for it too. A rule added to a base

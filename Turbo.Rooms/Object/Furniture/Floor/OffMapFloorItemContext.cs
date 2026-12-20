@@ -17,7 +17,8 @@ public sealed class OffMapFloorItemContext(
     int stackId
 ) : RoomItemContext<IRoomFloorItem>(roomGrain, roomObject), IRoomFloorItemContext
 {
-    public int GetTileIdx() => stackId;
+    // The stack it stands on now; the one it was made for until it stands there.
+    public int GetTileIdx() => _roomGrain.FurniModule.OffMapStackOf(RoomObject.ObjectId) ?? stackId;
 
     public int GetTileIdx(int x, int y) => _roomGrain.ToIdx(x, y);
 

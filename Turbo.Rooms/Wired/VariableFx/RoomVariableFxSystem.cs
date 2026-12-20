@@ -141,7 +141,7 @@ public sealed class RoomVariableFxSystem(RoomGrain roomGrain)
             return;
 
         if (
-            FurniModule.LogicsOf<FurnitureWiredVariableFxLogic>().Length
+            FurniModule.LogicsOfAll<FurnitureWiredVariableFxLogic>().Length
             >= WiredConfig.VariableFxMaxBoxes
         )
             throw new TurboException(TurboErrorCodeEnum.WiredVariableFxLimitReached);
@@ -189,10 +189,10 @@ public sealed class RoomVariableFxSystem(RoomGrain roomGrain)
 
         // The fx an import add-on takes over count as boxes of this room, under their own ids.
         var boxes = FurniModule
-            .LogicsOf<FurnitureWiredVariableFxLogic>()
+            .LogicsOfAll<FurnitureWiredVariableFxLogic>()
             .Concat(
                 FurniModule
-                    .LogicsOf<WiredVariableReference>()
+                    .LogicsOfAll<WiredVariableReference>()
                     .SelectMany(x => x.ImportedAddons)
                     .OfType<FurnitureWiredVariableFxLogic>()
             );

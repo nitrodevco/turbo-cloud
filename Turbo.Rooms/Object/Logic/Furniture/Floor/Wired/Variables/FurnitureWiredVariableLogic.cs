@@ -130,7 +130,7 @@ public abstract class FurnitureWiredVariableLogic
     /// </summary>
     private bool IsNameTaken(string name) =>
         FurniModule
-            .LogicsOf<FurnitureWiredVariableLogic>()
+            .LogicsOfAll<FurnitureWiredVariableLogic>()
             .Any(other =>
                 !ReferenceEquals(other, this)
                 && string.Equals(

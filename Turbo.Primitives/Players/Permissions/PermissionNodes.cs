@@ -161,6 +161,12 @@ public static class PermissionNodes
     public static class Wired
     {
         public const string MENU = "wired.menu";
+
+        /// <summary>
+        /// Not Habbo's: building virtual wired, the boxes that run in a room without a furni
+        /// being placed. Asked with the room's own right to modify wired, never instead of it.
+        /// </summary>
+        public const string VIRTUAL = "wired.virtual";
     }
 
     public static class Client

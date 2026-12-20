@@ -157,7 +157,7 @@ public sealed partial class RoomGrain
         // else can see the contents of this box", wiredfurni.params.web_api.usage_info).
         if (
             snapshot is not null
-            && FurniModule.TryGetItem(itemId, out var item)
+            && FurniModule.TryGetItemAnywhere(itemId, out var item)
             && item.Logic is Object.Logic.Furniture.Floor.Wired.Addons.WiredAddonVariablesWebApi
             && !await MaySeeWiredWebApiKeysAsync(ctx)
         )

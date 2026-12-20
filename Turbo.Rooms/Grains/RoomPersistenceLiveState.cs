@@ -25,6 +25,12 @@ internal sealed class RoomPersistenceLiveState
     public Queue<RoomChatlogSnapshot> PendingChatlogs { get; } = new();
     public Queue<CommandLogSnapshot> PendingCommandLogs { get; } = new();
     public Queue<WiredRoomLogEntrySnapshot> PendingWiredLogs { get; } = new();
+
+    /// <summary>
+    /// The virtual wired items to write, by item id; null for one to delete. One entry per item
+    /// the room has ever held, so the room's own cap bounds it.
+    /// </summary>
+    public Dictionary<int, VirtualWiredItemSnapshot?> DirtyVirtualWiredItems { get; } = [];
 }
 
 /// <summary>A change of who holds a furni and where, written through rather than buffered.</summary>

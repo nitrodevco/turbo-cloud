@@ -113,6 +113,7 @@ internal sealed class RoomPersistenceGrain : Grain, IRoomPersistenceGrain
         // batch that cannot be written: a database that is down must not hold the deactivation
         // in a loop.
         await FlushDirtyItemsAsync(int.MaxValue, ct);
+        await FlushVirtualWiredItemsAsync(ct);
 
         while (_state.PendingChatlogs.Count > 0 && await FlushChatlogsAsync(ct)) { }
 
@@ -1196,10 +1197,135 @@ internal sealed class RoomPersistenceGrain : Grain, IRoomPersistenceGrain
         }
     }
 
-    private Task FlushDirtyItemsAsync(CancellationToken ct) =>
-        FlushDirtyItemsAsync(_roomConfig.MaxDirtyBatchesPerFlush, ct);
+    /// <summary>The dirty items timer's tick: furni first, then the virtual wired items.</summary>
+    private async Task FlushDirtyItemsAsync(CancellationToken ct)
+    {
+        await FlushDirtyItemsAsync(_roomConfig.MaxDirtyBatchesPerFlush, ct);
+        await FlushVirtualWiredItemsAsync(ct);
+    }
 
-    public Task FlushNowAsync(CancellationToken ct) => FlushDirtyItemsAsync(int.MaxValue, ct);
+    public async Task FlushNowAsync(CancellationToken ct)
+    {
+        await FlushDirtyItemsAsync(int.MaxValue, ct);
+        await FlushVirtualWiredItemsAsync(ct);
+    }
+
+    public Task EnqueueVirtualWiredItemsAsync(
+        List<VirtualWiredItemSnapshot> saved,
+        List<int> removedItemIds,
+        CancellationToken ct
+    )
+    {
+        foreach (var itemId in removedItemIds)
+            _state.DirtyVirtualWiredItems[itemId] = null;
+
+        foreach (var snapshot in saved)
+            _state.DirtyVirtualWiredItems[snapshot.ItemId] = snapshot;
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Writes every queued virtual wired item in one save: rows added, changed and deleted
+    /// together, so a stack is never stored half as it was. False when it could not be written;
+    /// what was queued stays queued, under whatever was queued since.
+    /// </summary>
+    private async Task<bool> FlushVirtualWiredItemsAsync(CancellationToken ct)
+    {
+        if (_state.DirtyVirtualWiredItems.Count == 0)
+            return true;
+
+        var taken = _state.DirtyVirtualWiredItems.ToList();
+        var roomId = _state.RoomId.Value;
+
+        _state.DirtyVirtualWiredItems.Clear();
+
+        try
+        {
+            await using var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct);
+
+            var itemIds = taken.Select(x => x.Key).ToList();
+            var rows = await dbCtx
+                .RoomVirtualWiredItems.Where(x =>
+                    x.RoomEntityId == roomId && itemIds.Contains(x.ItemId)
+                )
+                .ToDictionaryAsync(x => x.ItemId, ct);
+
+            foreach (var (itemId, snapshot) in taken)
+            {
+                rows.TryGetValue(itemId, out var row);
+
+                if (snapshot is null)
+                {
+                    if (row is not null)
+                        dbCtx.RoomVirtualWiredItems.Remove(row);
+
+                    continue;
+                }
+
+                if (row is null)
+                {
+                    dbCtx.RoomVirtualWiredItems.Add(
+                        new RoomVirtualWiredItemEntity
+                        {
+                            RoomEntityId = roomId,
+                            ItemId = itemId,
+                            StackId = snapshot.StackId,
+                            Position = snapshot.Position,
+                            FurnitureDefinitionEntityId = snapshot.DefinitionId,
+                            PlayerEntityId = snapshot.OwnerId,
+                            ExtraData = snapshot.ExtraData,
+                        }
+                    );
+
+                    continue;
+                }
+
+                row.StackId = snapshot.StackId;
+                row.Position = snapshot.Position;
+                row.FurnitureDefinitionEntityId = snapshot.DefinitionId;
+                row.PlayerEntityId = snapshot.OwnerId;
+                row.ExtraData = snapshot.ExtraData;
+            }
+
+            await dbCtx.SaveChangesAsync(ct);
+
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Failed to flush {Count} virtual wired items for room {RoomId}; they stay queued",
+                taken.Count,
+                _state.RoomId
+            );
+
+            foreach (var (itemId, snapshot) in taken)
+                _state.DirtyVirtualWiredItems.TryAdd(itemId, snapshot);
+
+            return false;
+        }
+    }
+
+    public async Task<List<VirtualWiredItemSnapshot>> LoadVirtualWiredItemsAsync(
+        CancellationToken ct
+    )
+    {
+        await FlushVirtualWiredItemsAsync(ct);
+
+        await using var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct);
+
+        var rows = await dbCtx
+            .RoomVirtualWiredItems.AsNoTracking()
+            .Where(x => x.RoomEntityId == _state.RoomId.Value)
+            .OrderBy(x => x.StackId)
+            .ThenBy(x => x.Position)
+            .ThenBy(x => x.ItemId)
+            .ToListAsync(ct);
+
+        return [.. rows.Select(x => x.ToSnapshot())];
+    }
 
     /// <summary>
     /// Writes up to <paramref name="maxBatches"/> batches of each queue. One batch per tick

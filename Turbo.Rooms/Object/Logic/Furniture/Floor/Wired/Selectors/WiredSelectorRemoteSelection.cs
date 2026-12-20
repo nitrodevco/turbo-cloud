@@ -121,14 +121,14 @@ public class WiredSelectorRemoteSelection(
         foreach (var itemId in WiredSlotSelection.ForSlot(this, ctx, 0).SelectedFurniIds)
         {
             if (
-                !FurniModule.TryGetItem(itemId, out var item)
+                !FurniModule.TryGetItemAnywhere(itemId, out var item)
                 || item is not IRoomFloorItem floorItem
                 || item.Logic is not FurnitureWiredSelectorLogic picked
                 || picked is WiredSelectorRemoteSelection
             )
                 continue;
 
-            var tile = MapModule.ToIdx(floorItem.X, floorItem.Y);
+            var tile = FurniModule.StackIdOf(floorItem);
 
             if (!tiles.Add(tile))
                 continue;

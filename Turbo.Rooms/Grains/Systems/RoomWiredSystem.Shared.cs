@@ -43,7 +43,7 @@ public sealed partial class RoomWiredSystem
 
         var boxes = new List<FurnitureWiredVariableLogic>();
 
-        foreach (var box in FurniModule.LogicsOf<FurnitureWiredVariableLogic>())
+        foreach (var box in FurniModule.LogicsOfAll<FurnitureWiredVariableLogic>())
         {
             await box.EnsureWiredLoadedAsync(ct);
 
@@ -134,7 +134,7 @@ public sealed partial class RoomWiredSystem
     public async Task<bool> SynchronizeSharedAddonsAsync(int boxId, CancellationToken ct)
     {
         if (
-            !FurniModule.TryGetItem(boxId, out var item)
+            !FurniModule.TryGetItemAnywhere(boxId, out var item)
             || item.Logic is not WiredAddonVariableShare share
         )
             return false;
@@ -203,7 +203,7 @@ public sealed partial class RoomWiredSystem
         List<int> boxIds =
         [
             .. FurniModule
-                .LogicsOf<WiredVariableReference>()
+                .LogicsOfAll<WiredVariableReference>()
                 .Where(x => x.RefersTo(sourceRoom, variableId))
                 .Select(x => x.ObjectId.Value),
         ];
@@ -229,7 +229,7 @@ public sealed partial class RoomWiredSystem
         SharedWiredVariableChange change
     )
     {
-        foreach (var reference in FurniModule.LogicsOf<WiredVariableReference>())
+        foreach (var reference in FurniModule.LogicsOfAll<WiredVariableReference>())
             reference.OnSourceChanged(sourceRoom, variableId, change);
     }
 

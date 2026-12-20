@@ -9453,6 +9453,46 @@ namespace Turbo.Database.Migrations
                     b.ToTable("room_rights");
                 });
 
+            modelBuilder.Entity("Turbo.Database.Entities.Room.RoomVirtualWiredItemEntity", b =>
+                {
+                    b.Property<int>("RoomEntityId")
+                        .HasColumnType("int")
+                        .HasColumnName("room_id");
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("int")
+                        .HasColumnName("item_id");
+
+                    b.Property<string>("ExtraData")
+                        .HasMaxLength(512)
+                        .HasColumnType("longtext")
+                        .HasColumnName("extra_data");
+
+                    b.Property<int>("FurnitureDefinitionEntityId")
+                        .HasColumnType("int")
+                        .HasColumnName("definition_id");
+
+                    b.Property<int>("PlayerEntityId")
+                        .HasColumnType("int")
+                        .HasColumnName("player_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int")
+                        .HasColumnName("position");
+
+                    b.Property<int>("StackId")
+                        .HasColumnType("int")
+                        .HasColumnName("stack_id");
+
+                    b.HasKey("RoomEntityId", "ItemId");
+
+                    b.HasIndex("FurnitureDefinitionEntityId");
+
+                    b.HasIndex("PlayerEntityId");
+
+                    b.ToTable("room_virtual_wired_items");
+                });
+
             modelBuilder.Entity("Turbo.Database.Entities.Room.RoomWiredLogEntity", b =>
                 {
                     b.Property<int>("Id")
@@ -12043,6 +12083,33 @@ namespace Turbo.Database.Migrations
             modelBuilder.Entity("Turbo.Database.Entities.WiredTrading.WiredChestTransactionEntity", b =>
                 {
                     b.Navigation("Entries");
+                });
+
+            modelBuilder.Entity("Turbo.Database.Entities.Room.RoomVirtualWiredItemEntity", b =>
+                {
+                    b.HasOne("Turbo.Database.Entities.Furniture.FurnitureDefinitionEntity", "FurnitureDefinitionEntity")
+                        .WithMany()
+                        .HasForeignKey("FurnitureDefinitionEntityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Turbo.Database.Entities.Players.PlayerEntity", "PlayerEntity")
+                        .WithMany()
+                        .HasForeignKey("PlayerEntityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Turbo.Database.Entities.Room.RoomEntity", "RoomEntity")
+                        .WithMany()
+                        .HasForeignKey("RoomEntityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("FurnitureDefinitionEntity");
+
+                    b.Navigation("PlayerEntity");
+
+                    b.Navigation("RoomEntity");
                 });
 #pragma warning restore 612, 618
         }

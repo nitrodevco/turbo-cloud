@@ -50,9 +50,9 @@ public class WiredActionCallStacks(IStuffDataFactory stuffDataFactory, IRoomFloo
         var stackIds = new HashSet<int>();
         var ownStackId = _ctx.GetTileIdx();
 
-        foreach (var item in GetFloorItems(ctx.GetSelection(this)))
+        foreach (var item in GetFloorItemsAnywhere(ctx.GetSelection(this)))
         {
-            var stackId = MapModule.ToIdx(item.X, item.Y);
+            var stackId = FurniModule.StackIdOf(item);
 
             if (stackId != ownStackId && WiredSystem.HasStack(stackId))
                 stackIds.Add(stackId);

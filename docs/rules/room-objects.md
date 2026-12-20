@@ -495,14 +495,21 @@ plugin authors.
   can still see an item without one (its definition names no logic) falls back to the definition
   (`item.Logic is { } logic ? logic.CanWalk() : item.Definition.CanWalk`).
 - **An off-map item is in the room and on no tile** (`RoomOffMapItems`,
-  `RoomFurniModule.AddOffMapItemAsync`): made from a definition, with a negative id and its logic
-  attached, standing on an off-map stack whose id is negative where a tile's is its index.
-  `TryGetItem`, `HasItem` and `GetFloorItemsOnTile` find it; `Items`, `LogicsOf`, the map, the
-  furni list a client is sent and persistence do not, and its context
-  (`OffMapFloorItemContext`) tells the room nothing. Virtual wired is its one user
-  (`docs/rules/wired.md`). Whoever adds one keeps what it is: the room saves nothing of it.
-  Code that takes an item from `TryGetItem` and then moves, removes or announces it asks
-  `IsOffMap` first, as it asks `IsTemporary` before writing one.
+  `RoomFurniModule.AddOffMapItemAsync`): made from a definition, with its logic attached,
+  standing on an off-map stack whose id is negative where a tile's is its index. Its own id is
+  from a band of its own (`FurniIdBands.IsVirtual`, `0x7FFD_0000` up to the temporary band), not
+  negative: the client reads a negative furni id as a wall item (`WiredFurniIds`), and a wired
+  editor is sent these ids as picks.
+- **`TryGetItem`, `TryGetFloorItem`, `HasItem`, `Items` and `LogicsOf` never find an off-map
+  item**, nor do the map, the furni list a client is sent or furniture persistence; its context
+  (`OffMapFloorItemContext`) tells the room nothing. That is the default so that whatever a
+  packet names by id (move, pick up, use, a wired effect on furni) cannot reach an item with no
+  tile, client or row: with ids in the positive range a client can send one. A caller that only
+  asks what the item is opts in by name: `TryGetItemAnywhere`, `TryGetFloorItemAnywhere`,
+  `HasItemAnywhere`, `LogicsOfAll`, and `GetFloorItemsOnTile` / `StackIdOf` for a stack. Do not
+  widen the short names again; the first version did, and a move of a virtual item would have
+  written to the map. Virtual wired is the one user (`docs/rules/wired.md`), and whoever adds
+  an off-map item saves it: the furni module does not.
 - **Placement is checked in the entry point, never at its callers.**
   `RoomFurniModule.PlaceFloorItemAsync` / `PlaceWallItemAsync` own the spot (`CanPlaceFloorItem`,
   one occupancy rule for new and moved items) and the limits. The limits used to be asked by two

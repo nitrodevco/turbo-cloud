@@ -17,7 +17,7 @@ public sealed partial class RoomGrain
     )
     {
         if (
-            !FurniModule.TryGetFloorItem(furniId, out var item)
+            !FurniModule.TryGetFloorItemAnywhere(furniId, out var item)
             || item.Logic is not FurnitureWiredLinkLogic
         )
             return Task.FromResult((WiredLinkResultCodes.LINK_UNAVAILABLE, false));

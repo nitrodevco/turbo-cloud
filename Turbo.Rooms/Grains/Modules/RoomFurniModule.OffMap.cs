@@ -1,21 +1,26 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
+using Turbo.Primitives.Action;
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
+using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Rooms.Object.Furniture.Floor;
 
 namespace Turbo.Rooms.Grains.Modules;
 
 /// <summary>
 /// Off-map items (<see cref="RoomOffMapItems"/>): floor items the room makes from a definition
-/// and stands on a stack that is no tile. Their ids are negative, which no row, temporary furni
-/// or Builders Club furni has, and no packet handler takes. Nothing here saves one: whoever adds
-/// them keeps what they are.
+/// and stands on a stack that is no tile. Their ids come from a band of their own
+/// (<see cref="FurniIdBands.IsVirtual"/>), which no row, temporary furni or Builders Club furni
+/// has. Nothing here saves one: whoever adds
+/// them keeps what they are (virtual wired does, <c>RoomWiredSystem.Virtual.cs</c>).
 /// </summary>
 public sealed partial class RoomFurniModule
 {
@@ -23,12 +28,20 @@ public sealed partial class RoomFurniModule
 
     public bool IsOffMap(RoomObjectId itemId) => State.OffMapItems.ContainsKey(itemId);
 
+    /// <summary>The off-map stack an item stands on; null for an item that is on the map.</summary>
+    public int? OffMapStackOf(RoomObjectId itemId) => State.OffMapItems.StackOf(itemId);
+
+    /// <summary>The off-map stacks something stands on.</summary>
+    public IEnumerable<int> OffMapStackIds => State.OffMapItems.StackIds;
+
     /// <summary>
     /// Makes an item of <paramref name="definition"/> and stands it on the off-map stack
-    /// <paramref name="stackId"/>, above what is there, with its logic attached. Its id is
+    /// <paramref name="stackId"/>, at <paramref name="position"/> or above what is there, with
+    /// its logic attached. Its id is
     /// <paramref name="itemId"/> when one is given (an item being put back as it was), else the
-    /// first free one. Null when the stack id names a tile, the id is taken or not negative, or
-    /// the definition names no logic.
+    /// first free one. Null when the stack id names a tile, the id is taken or outside the band,
+    /// the band is full, the definition names no logic, or <paramref name="accepts"/> turns
+    /// the logic down (it is asked before the logic is attached).
     /// </summary>
     public async Task<IRoomFloorItem?> AddOffMapItemAsync(
         int stackId,
@@ -36,22 +49,24 @@ public sealed partial class RoomFurniModule
         PlayerId ownerId,
         RoomObjectId? itemId,
         string? extraData,
+        int? position,
+        Func<IRoomObjectLogic, bool>? accepts,
         CancellationToken ct
     )
     {
         if (!RoomOffMapItems.IsStackId(stackId))
             return null;
 
-        var objectId = itemId ?? NextOffMapItemId();
+        if ((itemId ?? NextOffMapItemId()) is not { } objectId)
+            return null;
 
-        if (objectId.Value >= 0 || HasItem(objectId))
+        if (!FurniIdBands.IsVirtual(objectId.Value) || HasItemAnywhere(objectId))
             return null;
 
         var item = _roomGrain._itemsLoader.CreateFloorItem(objectId, ownerId, definition);
 
         item.SetExtraData(extraData);
-        // The order of a stack is its items' heights, on the map and off it.
-        item.SetPositionZ(Altitude.FromInt(State.OffMapItems.OnStack(stackId).Count));
+        RoomOffMapItems.SetPosition(item, position ?? State.OffMapItems.NextPositionOn(stackId));
 
         if (
             string.IsNullOrWhiteSpace(definition.LogicName)
@@ -60,6 +75,7 @@ public sealed partial class RoomFurniModule
                 new OffMapFloorItemContext(_roomGrain, item, stackId)
             )
                 is not { } logic
+            || accepts?.Invoke(logic) == false
         )
             return null;
 
@@ -108,14 +124,44 @@ public sealed partial class RoomFurniModule
         return true;
     }
 
-    private RoomObjectId NextOffMapItemId()
+    /// <summary>
+    /// Stands an off-map item at a place of an off-map stack, its own or another, and tells its
+    /// logic it moved. False for an item that is not one, or a stack id that names a tile.
+    /// </summary>
+    public async Task<bool> MoveOffMapItemAsync(
+        ActionContext ctx,
+        RoomObjectId itemId,
+        int stackId,
+        int position,
+        CancellationToken ct
+    )
+    {
+        if (
+            !State.OffMapItems.TryGetValue(itemId, out var item)
+            || State.OffMapItems.StackOf(itemId) is not { } prevStackId
+            || !State.OffMapItems.Move(itemId, stackId, position)
+        )
+            return false;
+
+        await item.Logic.OnMoveAsync(ctx, prevStackId, ct);
+
+        return true;
+    }
+
+    private RoomObjectId? NextOffMapItemId()
     {
         var used = State.OffMapItems.Items.Select(x => x.ObjectId.Value).ToHashSet();
-        var objectId = -1;
 
-        while (used.Contains(objectId))
-            objectId--;
+        for (
+            var objectId = FurniIdBands.VirtualMin;
+            objectId <= FurniIdBands.VirtualMax;
+            objectId++
+        )
+        {
+            if (!used.Contains(objectId))
+                return (RoomObjectId)objectId;
+        }
 
-        return objectId;
+        return null;
     }
 }

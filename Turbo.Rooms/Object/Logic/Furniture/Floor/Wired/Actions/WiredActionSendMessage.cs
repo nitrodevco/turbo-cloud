@@ -86,7 +86,7 @@ public class WiredActionSendMessage(IStuffDataFactory stuffDataFactory, IRoomFlo
 
     public override async Task<bool> ExecuteAsync(IWiredExecutionContext ctx, CancellationToken ct)
     {
-        var links = GetFloorItems(WiredSlotSelection.ForSlot(this, ctx, 0));
+        var links = GetFloorItemsAnywhere(WiredSlotSelection.ForSlot(this, ctx, 0));
 
         if (links.Count == 0)
             return false;

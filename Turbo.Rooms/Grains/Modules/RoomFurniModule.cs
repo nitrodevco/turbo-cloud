@@ -49,18 +49,37 @@ public sealed partial class RoomFurniModule(RoomGrain roomGrain) : RoomGrainComp
     public ImmutableArray<T> LogicsOf<T>()
         where T : class => State.ItemsById.LogicsOf<T>();
 
-    /// <summary>Whether the room holds the item, on the map or off it.</summary>
-    public bool HasItem(RoomObjectId itemId) =>
-        State.ItemsById.ContainsKey(itemId) || State.OffMapItems.ContainsKey(itemId);
+    /// <summary>
+    /// <see cref="LogicsOf{T}"/> and the ones that stand off the map
+    /// (<see cref="RoomOffMapItems"/>) after them. For whoever looks a logic up by what it is
+    /// rather than where it stands, as wired does its variables and add-ons.
+    /// </summary>
+    public ImmutableArray<T> LogicsOfAll<T>()
+        where T : class =>
+        State.OffMapItems.LogicsOf<T>() is { IsEmpty: false } offMap
+            ? LogicsOf<T>().AddRange(offMap)
+            : LogicsOf<T>();
+
+    public bool HasItem(RoomObjectId itemId) => State.ItemsById.ContainsKey(itemId);
+
+    /// <summary><see cref="HasItem"/>, or an item that stands off the map.</summary>
+    public bool HasItemAnywhere(RoomObjectId itemId) =>
+        HasItem(itemId) || State.OffMapItems.ContainsKey(itemId);
 
     /// <inheritdoc cref="RoomLiveState.ItemsVersion"/>
     public long ItemsVersion => State.ItemsVersion;
 
+    /// <summary>One of <see cref="Items"/> by id. An item off the map is not found here.</summary>
+    public bool TryGetItem(RoomObjectId itemId, [NotNullWhen(true)] out IRoomItem? item) =>
+        State.ItemsById.TryGetValue(itemId, out item);
+
     /// <summary>
     /// An item of the room by id: one of <see cref="Items"/>, or one that stands off the map
-    /// (<see cref="RoomOffMapItems"/>), which <see cref="Items"/> never lists.
+    /// (<see cref="RoomOffMapItems"/>). Only for a caller that can do without the item having a
+    /// tile, a client or a row: whatever moves, sends, picks up or saves an item asks
+    /// <see cref="TryGetItem"/>, which is why that is the short name.
     /// </summary>
-    public bool TryGetItem(RoomObjectId itemId, [NotNullWhen(true)] out IRoomItem? item)
+    public bool TryGetItemAnywhere(RoomObjectId itemId, [NotNullWhen(true)] out IRoomItem? item)
     {
         if (State.ItemsById.TryGetValue(itemId, out item))
             return true;
@@ -86,6 +105,29 @@ public sealed partial class RoomFurniModule(RoomGrain roomGrain) : RoomGrainComp
 
         return true;
     }
+
+    /// <inheritdoc cref="TryGetItemAnywhere"/>
+    public bool TryGetFloorItemAnywhere(
+        RoomObjectId itemId,
+        [NotNullWhen(true)] out IRoomFloorItem? item
+    )
+    {
+        item = null;
+
+        if (!TryGetItemAnywhere(itemId, out var found) || found is not IRoomFloorItem floorItem)
+            return false;
+
+        item = floorItem;
+
+        return true;
+    }
+
+    /// <summary>
+    /// The stack a floor item stands on, as <see cref="GetFloorItemsOnTile"/> takes it: its
+    /// tile, or its off-map stack.
+    /// </summary>
+    public int StackIdOf(IRoomFloorItem item) =>
+        State.OffMapItems.StackOf(item.ObjectId) ?? MapModule.ToIdx(item.X, item.Y);
 
     /// <summary>
     /// The floor items stacked on a tile, or standing on an off-map stack when
