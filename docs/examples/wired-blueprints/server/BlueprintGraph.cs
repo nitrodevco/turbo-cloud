@@ -49,6 +49,24 @@ public sealed record BlueprintNode
 public sealed record BlueprintWire(string From, string FromPin, string To, string ToPin);
 
 /// <summary>
+/// A frame with a line of text, drawn behind the nodes it is about. Nothing is built of it.
+/// </summary>
+public sealed record BlueprintComment
+{
+    public required string Id { get; init; }
+
+    public string Text { get; init; } = string.Empty;
+
+    public double X { get; init; }
+
+    public double Y { get; init; }
+
+    public double Width { get; init; }
+
+    public double Height { get; init; }
+}
+
+/// <summary>
 /// One blueprint of a room. <see cref="Generated"/> holds the items the build made that no node
 /// stands for (the boxes that join two stacks), by what they are for, so the next build finds
 /// them again; <see cref="Owned"/> is every virtual item the last build left in the room, which
@@ -63,6 +81,8 @@ public sealed record BlueprintGraph
     public List<BlueprintNode> Nodes { get; init; } = [];
 
     public List<BlueprintWire> Wires { get; init; } = [];
+
+    public List<BlueprintComment> Comments { get; init; } = [];
 
     public Dictionary<string, int> Generated { get; init; } = [];
 

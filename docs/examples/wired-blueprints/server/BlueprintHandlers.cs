@@ -6,6 +6,7 @@ using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Messages.Outgoing.Userdefinedroomevents;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Plugins.Messages;
+using Turbo.Primitives.Rooms.Snapshots.Wired;
 
 namespace WiredBlueprints;
 
@@ -175,5 +176,70 @@ public sealed class ConfigureBlueprintNodeHandler(IGrainFactory grains, IBluepri
             new OpenEventMessageComposer { ItemId = node.ItemId },
             ct
         );
+    }
+}
+
+/// <summary>
+/// Tells the editor what the room holds of a blueprint: the stacks its boxes stand in and what
+/// each box is set to. Asked after a build, and after a box's wired form may have been saved.
+/// </summary>
+public sealed class DescribeBlueprintHandler(
+    IGrainFactory grains,
+    IFurnitureDefinitionProvider definitions,
+    IBlueprintStore store
+) : IPluginMessageHandler<DescribeBlueprint>
+{
+    private const int MAX_SUMMARY = 60;
+
+    public async ValueTask HandleAsync(
+        DescribeBlueprint message,
+        PluginMessageContext ctx,
+        CancellationToken ct
+    )
+    {
+        if (
+            ctx.RoomId.Value <= 0
+            || await store.FindAsync(ctx.RoomId.Value, message.Id, ct) is not { } graph
+        )
+            return;
+
+        var room = GrainBlueprintRoom.For(grains, definitions, ctx.RoomId, ctx.PlayerId);
+
+        if (await room.StacksAsync(ct) is not { } stacks)
+            return;
+
+        var owned = graph.Owned.ToHashSet();
+        var boxes = graph
+            .Nodes.Where(x => x.Kind == BlueprintNodeKind.Box && x.ItemId != 0)
+            .ToList();
+        var read = await Task.WhenAll(boxes.Select(x => room.BoxAsync(x.ItemId, ct)));
+
+        await ctx.ReplyAsync(
+            new BlueprintDescribed(
+                graph.Id,
+                stacks.Count(x => x.IsVirtual && x.Items.Any(item => owned.Contains(item.ItemId))),
+                stacks.Where(x => x.IsVirtual).Sum(x => x.Items.Length),
+                [
+                    .. boxes
+                        .Select((x, index) => new NodeSummary(x.Id, Summary(read[index])))
+                        .Where(x => x.Text.Length > 0),
+                ]
+            ),
+            ct
+        );
+    }
+
+    /// <summary>The first line of the box's text, when it has one a person wrote.</summary>
+    private static string Summary(WiredDataSnapshot? box)
+    {
+        var text = box?.StringParam ?? string.Empty;
+
+        // A box that packs fields into its text separates them with tabs: nothing to read.
+        if (text.Contains('\t'))
+            return string.Empty;
+
+        var line = text.Split('\n', '\r')[0].Trim();
+
+        return line.Length > MAX_SUMMARY ? line[..MAX_SUMMARY] : line;
     }
 }

@@ -11,6 +11,7 @@ using Turbo.Primitives.Players.Providers;
 using Turbo.Primitives.Players.Snapshots.Permissions;
 using Turbo.Primitives.Plugins.Messages;
 using Turbo.Primitives.Rooms;
+using Turbo.Primitives.Rooms.Grains;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Wired;
@@ -427,6 +428,60 @@ public sealed class WiredBlueprintsExampleTests
     }
 
     [Fact]
+    public async Task The_editor_is_told_the_stacks_a_blueprint_stands_in_and_keeps_its_comments()
+    {
+        var drawn = Graph(
+            [
+                Box("used", "wf_trg_state_changed"),
+                Box("toggle", "wf_act_toggle_state"),
+                Pick("switch", SWITCH),
+                Pick("lamp", LAMP),
+            ],
+            Flow("used", "toggle"),
+            Furniture("switch", "used"),
+            Furniture("lamp", "toggle")
+        ) with
+        {
+            Comments =
+            [
+                new BlueprintComment
+                {
+                    Id = "note",
+                    Text = "The lamp",
+                    Width = 200,
+                    Height = 100,
+                },
+            ],
+        };
+        var build = await BlueprintBuilder.BuildAsync(drawn, _blueprints, Ct);
+
+        BlueprintJson
+            .Read(BlueprintJson.Write(build.Graph))!
+            .Comments.Should()
+            .ContainSingle()
+            .Which.Text.Should()
+            .Be("The lamp");
+
+        var session = new Session(PLAYER, 1);
+        var fakes = _room.Harness.Fakes;
+
+        fakes.Instances[(typeof(IRoomGrain), (object)1L)] = _room.Harness.Room;
+
+        var handler = new DescribeBlueprintHandler(
+            fakes.Create<IGrainFactory>(),
+            fakes.Create<IFurnitureDefinitionProvider>(),
+            new OneBlueprint(build.Graph)
+        );
+
+        await handler.HandleAsync(new DescribeBlueprint("test"), session, Ct);
+
+        var described = session.Replies.OfType<BlueprintDescribed>().Single();
+
+        described.Stacks.Should().Be(1, "a trigger and its effect are one stack");
+        described.RoomBoxes.Should().Be(2);
+    }
+
+    [Fact]
     public void A_blueprint_survives_the_trip_to_the_editor_and_back()
     {
         var graph = Graph(
@@ -530,7 +585,13 @@ public sealed class WiredBlueprintsExampleTests
 
         public override SessionKey SessionKey => default;
 
-        public override Task ReplyAsync(IPluginMessage message, CancellationToken ct) =>
-            Task.CompletedTask;
+        public List<IPluginMessage> Replies { get; } = [];
+
+        public override Task ReplyAsync(IPluginMessage message, CancellationToken ct)
+        {
+            Replies.Add(message);
+
+            return Task.CompletedTask;
+        }
     }
 }

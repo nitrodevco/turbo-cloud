@@ -47,6 +47,12 @@ in the middle, the inspector on the right and a status bar along the bottom.
   white arrows; furni pins are orange, user pins blue, a selector's selection teal, add-ons purple.
 - Drag the background to pan, scroll to zoom; the buttons at the bottom left zoom and fit the
   drawing, and the minimap at the bottom right shows all of it (press it to go there).
+- Let a wire go over the empty board and a list offers the boxes with a pin that takes it,
+  searched by name: the one pressed is added there, wired.
+- **Comment** puts a frame with a line of text behind the nodes that belong together (around the
+  selected node, or in the middle of the board). Its title bar moves it with the nodes inside it,
+  its corner resizes it. Nothing is built of a comment.
+- A box whose wired form holds a text (a message, a keyword) shows its first line under its pins.
 - Undo and Redo (Ctrl+Z, Ctrl+Y) step through what was drawn; Delete removes what is selected.
 - The inspector shows the selected node: what each pin comes from and goes to, its problems, and
   the button that opens its settings. With nothing selected it shows the blueprint: its name,
@@ -64,7 +70,7 @@ in the middle, the inspector on the right and a status bar along the bottom.
   a kind of box has once the first one is built, so a new kind of node gains its pins a moment
   after it is dropped.
 
-The editor talks to the server with six messages (`docs/plugin-messages.md`):
+The editor talks to the server with eight messages (`docs/plugin-messages.md`):
 
 | Message | Direction | What |
 | --- | --- | --- |
@@ -73,6 +79,8 @@ The editor talks to the server with six messages (`docs/plugin-messages.md`):
 | `wiredblueprints.save` | client | one blueprint; the server builds it |
 | `wiredblueprints.delete` | client | removes a blueprint and what it built |
 | `wiredblueprints.configure` | client | open the wired form of a node's box |
+| `wiredblueprints.describe` | client | asks what the room holds of a blueprint |
+| `wiredblueprints.described` | server | the stacks its boxes stand in, the room's virtual wired, a line per box with a text |
 | `wiredblueprints.built` | server | the blueprint as built (item ids), its errors, pins |
 
 ## The drawing
@@ -84,6 +92,9 @@ A node is one of:
   node's `itemId`; the drawing holds none of them.
 - **Pick**: furni of the room, by id, for a box's furni pin.
 - **Channel**: a virtual antenna or Wired Link that boxes pick for what it is.
+
+A blueprint also keeps its **comments** (`BlueprintComment`: a frame and a text), which the
+compiler never reads.
 
 A wire runs from an output pin to an input pin:
 
@@ -144,7 +155,9 @@ wired (`docs/permissions.md`). A build only ever moves or removes items the blue
 
 ## Not here yet
 
-- A summary of a box's settings on its node, copy and paste, comment frames, a test run.
-- Adding a box by dropping a wire on the empty canvas.
+- More of a box's settings on its node than its text (a delay, a team, a variable), and being
+  told when a form is saved: a module is not, so the editor asks again for a while after one opens.
+- Copy and paste, a test run.
+- The room's limit on virtual wired in the status bar (a plugin cannot read `WiredConfig`).
 - Editing stacks placed in the room, and importing them into a drawing.
 - A cap on the size of one drawing, beyond the room's virtual wired limit.

@@ -8,9 +8,9 @@ import { Box, Frame, Region, ThemeText } from '@nitrodevco/client-module-sdk/the
 import { type ComponentType, type ReactNode, useEffect, useMemo, useState } from 'react';
 
 import { Canvas, CANVAS_HEIGHT, CANVAS_WIDTH, placeFromToolbox } from './Canvas';
-import { type Blueprint, type BlueprintNode, type BoxKind, pinsOf, type ToolboxEntry } from './model';
+import { type Blueprint, type BlueprintComment, type BlueprintNode, type BoxKind, NODE_WIDTH, pinsOf, type ToolboxEntry } from './model';
 import { COLOR, FLOW_COLOR, KIND_COLOR, KIND_LABEL } from './palette';
-import { addBlueprint, clearPicked, configure, currentOf, deleteBlueprint, type EditorState, getState, kindOf, load, openBlueprint, redo, removeNode, renameBlueprint, select, setLabel, setPicking, togglePicked, undo, useEditor } from './store';
+import { addBlueprint, addComment, clearPicked, configure, currentOf, deleteBlueprint, type EditorState, getState, kindOf, load, openBlueprint, redo, removeComment, removeNode, renameBlueprint, select, setCommentText, setLabel, setPicking, togglePicked, undo, useEditor } from './store';
 
 const TOOLBOX_WIDTH = 196;
 const INSPECTOR_WIDTH = 214;
@@ -129,6 +129,16 @@ const ToolboxRow = ({ name, color, width, onPress }: { name: string; color: stri
 
 // ----- tabs and tools -----
 
+/** A comment frame around the selected node, or in the middle of what is on screen. */
+const commentHere = () => {
+    const editor = getState();
+    const node = currentOf(editor)?.nodes.find(entry => entry.id === editor.selectedNode);
+    const { view } = editor;
+
+    if (node) addComment(node.x - 20, node.y - 44, NODE_WIDTH + 40, 190);
+    else addComment(Math.round((CANVAS_WIDTH / 2 - view.x) / view.zoom - 130), Math.round((CANVAS_HEIGHT / 2 - view.y) / view.zoom - 75));
+};
+
 const Toolbar = () => {
     const blueprints = useEditor(editor => editor.blueprints);
     const currentId = useEditor(editor => editor.currentId);
@@ -141,6 +151,8 @@ const Toolbar = () => {
             )) }
             <Pill label="+" textColor={COLOR.dim} color={COLOR.panel} onTap={addBlueprint} />
             <Box layout={{ flexGrow: 1 }} />
+            <Pill label="Comment" onTap={commentHere} />
+            <Box layout={{ width: 6 }} />
             <Pill label="Undo" enabled={!!steps?.undo.length} onTap={undo} />
             <Pill label="Redo" enabled={!!steps?.redo.length} onTap={redo} />
         </Box>
@@ -211,6 +223,13 @@ const NodeInspector = ({ node, blueprint }: { node: BlueprintNode; blueprint: Bl
                     { node.kind === 'box' ? (
                         <>
                             <Text text={node.itemId ? 'The box\'s own wired form: its texts, numbers, options and what unwired pins use.' : 'This box is not built yet. It is built a moment after the drawing has no problems.'} color={COLOR.dim} width={INSPECTOR_INNER} />
+                            { editor.summaries[node.id] ? (
+                                <Region backgroundColor={COLOR.line} layout={{ padding: 1, width: INSPECTOR_INNER }}>
+                                    <Region backgroundColor={COLOR.inset} layout={{ flexGrow: 1, padding: 5 }}>
+                                        <Text text={editor.summaries[node.id]} width={INSPECTOR_INNER - 14} />
+                                    </Region>
+                                </Region>
+                            ) : null }
                             <Pill label="Open wired form" color={COLOR.blue} textColor={COLOR.white} bold enabled={!!node.itemId} onTap={() => configure(node.id)} />
                         </>
                     ) : <Text text="Nothing to set: boxes use it by being wired to it." color={COLOR.dim} width={INSPECTOR_INNER} /> }
@@ -240,6 +259,7 @@ const BlueprintInspector = ({ blueprint }: { blueprint: Blueprint }) => {
         .map(([ kind, label ]) => ({ kind, label, count: blueprint.nodes.filter(node => (kindOf(editor, node) === kind) || ((kind === 'pick') && (node.kind === 'channel'))).length }))
         .filter(entry => entry.count);
     const added = Object.keys(blueprint.generated).length;
+    const built = editor.built[blueprint.id];
 
     useEffect(() => setConfirming(false), [ blueprint.id ]);
 
@@ -261,7 +281,7 @@ const BlueprintInspector = ({ blueprint }: { blueprint: Blueprint }) => {
             <Heading text="Compiles to" />
             <Region backgroundColor={COLOR.line} layout={{ padding: 1, width: INSPECTOR_INNER }}>
                 <Region backgroundColor={COLOR.inset} layout={{ flexGrow: 1, flexDirection: 'column', gap: 2, padding: 6 }}>
-                    <Text text={`${blueprint.owned.length} virtual wired`} color={COLOR.white} bold />
+                    <Text text={`${blueprint.owned.length} virtual wired${built ? ` in ${built.stacks} ${built.stacks === 1 ? 'stack' : 'stacks'}` : ''}`} color={COLOR.white} bold />
                     { added ? <Text text={`${added} of them added by the build to join stacks (signals, calls)`} color={COLOR.dim} width={INSPECTOR_INNER - 16} /> : null }
                 </Region>
             </Region>
@@ -278,14 +298,27 @@ const BlueprintInspector = ({ blueprint }: { blueprint: Blueprint }) => {
     );
 };
 
+const CommentInspector = ({ comment }: { comment: BlueprintComment }) => (
+    <>
+        <Text text="Comment" color={COLOR.white} bold />
+        <Text text="A frame around nodes that belong together. Drag its title to move it and the nodes inside it, its corner to resize it. Nothing is built of it." color={COLOR.dim} width={INSPECTOR_INNER} />
+        <Heading text="Text" />
+        <Field value={comment.text} onChange={text => setCommentText(comment.id, text)} placeholder="Comment" width={INSPECTOR_INNER} maxLength={60} />
+        <Box layout={{ flexGrow: 1 }} />
+        <Pill label="Remove the comment" textColor={COLOR.bad} onTap={() => removeComment(comment.id)} />
+    </>
+);
+
 const Inspector = () => {
     const blueprint = useEditor(currentOf);
     const selected = useEditor(editor => editor.selectedNode);
+    const selectedComment = useEditor(editor => editor.selectedComment);
     const node = blueprint?.nodes.find(entry => entry.id === selected);
+    const comment = blueprint?.comments.find(entry => entry.id === selectedComment);
 
     return (
         <Box layout={{ width: INSPECTOR_WIDTH, height: BODY_HEIGHT, flexDirection: 'column', gap: 4, padding: PAD, overflow: 'hidden' } as never}>
-            { !blueprint ? null : node ? <NodeInspector node={node} blueprint={blueprint} /> : <BlueprintInspector blueprint={blueprint} /> }
+            { !blueprint ? null : node ? <NodeInspector node={node} blueprint={blueprint} /> : comment ? <CommentInspector comment={comment} /> : <BlueprintInspector blueprint={blueprint} /> }
         </Box>
     );
 };
@@ -297,6 +330,7 @@ const Status = () => {
     const errors = useEditor(editor => (blueprint && editor.errors[blueprint.id]) || undefined);
     const pending = useEditor(editor => !!(blueprint && editor.pending[blueprint.id]));
     const picking = useEditor(editor => editor.picking);
+    const built = useEditor(editor => (blueprint ? editor.built[blueprint.id] : undefined));
     const first = errors?.[0];
     const [ color, text ] = first
         ? [ COLOR.bad, `${errors!.length > 1 ? `${errors!.length} problems - ` : ''}${clip(first.message, 70)}` ]
@@ -308,21 +342,22 @@ const Status = () => {
         <Box layout={{ width: WIDTH, height: STATUS_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: PAD + 2, paddingRight: PAD + 2 }}>
             <Region backgroundColor={color} interactive layout={{ width: 7, height: 7 }} onPointerTap={() => first?.nodeId && select(first.nodeId)} />
             <Text text={text} color={first ? COLOR.bad : COLOR.white} bold={!first} />
-            { first || pending ? null : <Text text={`- ${blueprint?.owned.length ?? 0} virtual wired running in this room`} color={COLOR.dim} /> }
+            { first || pending ? null : <Text text="- the room runs what is drawn" color={COLOR.dim} /> }
             { first ? null : (
                 <>
-                    <Box layout={{ width: 14 }} />
-                    <Text text="Nodes" color={COLOR.dim} />
-                    <Text text={`${blueprint?.nodes.length ?? 0}`} color={COLOR.white} bold />
+                    <Box layout={{ width: 12 }} />
+                    <Text text="Boxes" color={COLOR.dim} />
+                    <Text text={`${blueprint?.owned.length ?? 0}`} color={COLOR.white} bold />
+                    { built ? <Text text={`of ${built.roomBoxes} in the room`} color={COLOR.dim} /> : null }
                     <Box layout={{ width: 8 }} />
-                    <Text text="Wires" color={COLOR.dim} />
-                    <Text text={`${blueprint?.wires.length ?? 0}`} color={COLOR.white} bold />
+                    <Text text="Stacks" color={COLOR.dim} />
+                    <Text text={`${built?.stacks ?? 0}`} color={COLOR.white} bold />
                 </>
             ) }
             <Box layout={{ flexGrow: 1 }} />
             { picking
                 ? <Text text="Pick mode: click furni in the room to add or remove - Esc to finish" color={COLOR.select} />
-                : <Text text="Drag from a pin to connect - Double-click a box for its settings - Del removes" color={COLOR.dim} /> }
+                : <Text text="Drag from a pin to connect, onto empty board to add - Double-click for settings - Del removes" color={COLOR.dim} /> }
         </Box>
     );
 };
@@ -343,6 +378,8 @@ const usePicking = () => {
 export const EditorWindow = ({ close }: ClientModuleWindowProps) => {
     const api = useApi();
     const status = useEditor(editor => editor.status);
+    const room = api.state.use(state => state.room);
+    const title = api.texts.get('wiredblueprints.title', 'Wired Blueprints');
 
     useEffect(() => {
         load();
@@ -358,7 +395,7 @@ export const EditorWindow = ({ close }: ClientModuleWindowProps) => {
     usePicking();
 
     return (
-        <Frame id={`${api.key}-editor`} variant="3" caption={api.texts.get('wiredblueprints.title', 'Wired Blueprints')} defaultPosition={{ x: 150, y: 60 }} resizeDirection="none" onClose={close} layout={status === 'ready' ? { width: WIDTH + FRAME_CHROME.width, height: HEIGHT + FRAME_CHROME.height } : { width: 400, height: 120 }} contentLayout={{ flexDirection: 'column', padding: 0 }}>
+        <Frame id={`${api.key}-editor`} variant="3" caption={room ? `${title}  -  ${room.name}  -  room ${room.id}${room.isOwner ? '  -  editing as owner' : ''}` : title} defaultPosition={{ x: 150, y: 60 }} resizeDirection="none" onClose={close} layout={status === 'ready' ? { width: WIDTH + FRAME_CHROME.width, height: HEIGHT + FRAME_CHROME.height } : { width: 400, height: 120 }} contentLayout={{ flexDirection: 'column', padding: 0 }}>
             { status === 'ready' ? (
                 <Region backgroundColor={COLOR.panel} layout={{ width: WIDTH, height: HEIGHT, flexDirection: 'column' }}>
                     <Box layout={{ flexDirection: 'row', height: BODY_HEIGHT }}>

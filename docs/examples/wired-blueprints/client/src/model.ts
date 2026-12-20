@@ -25,11 +25,24 @@ export interface BlueprintWire {
     toPin: string;
 }
 
+/** A frame with a line of text behind the nodes it is about; nothing is built of it. */
+export interface BlueprintComment {
+    id: string;
+    text: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}
+
+export const COMMENT_HEADER = 24;
+
 export interface Blueprint {
     id: string;
     name: string;
     nodes: BlueprintNode[];
     wires: BlueprintWire[];
+    comments: BlueprintComment[];
     generated: Record<string, number>;
     owned: number[];
 }
@@ -135,7 +148,7 @@ export const placePins = (node: BlueprintNode, pins: Pin[]): PinPlace[] => {
 
 export const newId = (): string => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
-export const emptyBlueprint = (name: string): Blueprint => ({ id: newId(), name, nodes: [], wires: [], generated: {}, owned: [] });
+export const emptyBlueprint = (name: string): Blueprint => ({ id: newId(), name, nodes: [], wires: [], comments: [], generated: {}, owned: [] });
 
 /** A blueprint out of the server's JSON; `undefined` for text that is none. */
 export const readBlueprint = (json: string): Blueprint | undefined => {
@@ -149,6 +162,7 @@ export const readBlueprint = (json: string): Blueprint | undefined => {
             name: data.name ?? '',
             nodes: (data.nodes ?? []).map(node => ({ ...node, furni: node.furni ?? [], label: node.label ?? '', type: node.type ?? '', itemId: node.itemId ?? 0 })),
             wires: data.wires ?? [],
+            comments: data.comments ?? [],
             generated: data.generated ?? {},
             owned: data.owned ?? [],
         };

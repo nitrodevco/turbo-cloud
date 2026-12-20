@@ -7,7 +7,7 @@
 import type { ClientModuleApi } from '@nitrodevco/client-module-sdk';
 import { useSyncExternalStore } from 'react';
 
-import { type Blueprint, type BlueprintError, type BlueprintNode, type BlueprintWire, type BoxKind, emptyBlueprint, newId, readBlueprint, type ToolboxEntry, type TypePins } from './model';
+import { type Blueprint, type BlueprintComment, type BlueprintError, type BlueprintNode, type BlueprintWire, type BoxKind, emptyBlueprint, newId, readBlueprint, type ToolboxEntry, type TypePins } from './model';
 
 export const OPEN = 'wiredblueprints.open';
 export const LIST = 'wiredblueprints.list';
@@ -15,8 +15,12 @@ export const SAVE = 'wiredblueprints.save';
 export const DELETE = 'wiredblueprints.delete';
 export const CONFIGURE = 'wiredblueprints.configure';
 export const BUILT = 'wiredblueprints.built';
+export const DESCRIBE = 'wiredblueprints.describe';
+export const DESCRIBED = 'wiredblueprints.described';
 
 const SAVE_DELAY_MS = 450;
+const WATCH_MS = 90_000;
+const WATCH_EVERY_MS = 2500;
 
 export interface EditorState {
     /** `loading` until the room answers; `refused` when the player may not build there. */
@@ -32,6 +36,11 @@ export interface EditorState {
     pending: Record<string, boolean>;
     selectedNode: string | undefined;
     selectedWire: number | undefined;
+    selectedComment: string | undefined;
+    /** What each node's box is set to, in a line, as the server last read it. */
+    summaries: Record<string, string>;
+    /** Per blueprint: the stacks its boxes stand in, and the virtual wired of the whole room. */
+    built: Record<string, { stacks: number; roomBoxes: number }>;
     /** The pick node furni clicked in the room are added to. */
     picking: string | undefined;
     view: { x: number; y: number; zoom: number };
@@ -44,6 +53,7 @@ interface Snapshot {
     name: string;
     nodes: BlueprintNode[];
     wires: BlueprintWire[];
+    comments: BlueprintComment[];
 }
 
 const HISTORY_LIMIT = 100;
@@ -61,6 +71,9 @@ const initial = (): EditorState => ({
     pending: {},
     selectedNode: undefined,
     selectedWire: undefined,
+    selectedComment: undefined,
+    summaries: {},
+    built: {},
     picking: undefined,
     view: { x: 40, y: 30, zoom: 1 },
     history: {},
@@ -125,7 +138,7 @@ const withStep = (blueprint: Blueprint, key?: string): EditorState['history'] =>
 
     const { undo } = state.history[blueprint.id] ?? { undo: [] };
 
-    return { ...state.history, [blueprint.id]: { undo: [ ...undo, { name: blueprint.name, nodes: blueprint.nodes, wires: blueprint.wires } ].slice(-HISTORY_LIMIT), redo: [] } };
+    return { ...state.history, [blueprint.id]: { undo: [ ...undo, { name: blueprint.name, nodes: blueprint.nodes, wires: blueprint.wires, comments: blueprint.comments } ].slice(-HISTORY_LIMIT), redo: [] } };
 };
 
 /**
@@ -162,10 +175,10 @@ const travel = (back: boolean) => {
 
     if (!current || !to) return;
 
-    const here: Snapshot = { name: current.name, nodes: current.nodes, wires: current.wires };
+    const here: Snapshot = { name: current.name, nodes: current.nodes, wires: current.wires, comments: current.comments };
     // The boxes the room has built stay with their nodes: a node that comes back is built anew.
     const items = new Map(current.nodes.map(node => [ node.id, node.itemId ]));
-    const next: Blueprint = { ...current, name: to.name, wires: to.wires, nodes: to.nodes.map(node => ({ ...node, itemId: items.get(node.id) ?? 0 })) };
+    const next: Blueprint = { ...current, name: to.name, wires: to.wires, comments: to.comments, nodes: to.nodes.map(node => ({ ...node, itemId: items.get(node.id) ?? 0 })) };
 
     lastStep = undefined;
     set({
@@ -174,6 +187,7 @@ const travel = (back: boolean) => {
         pending: { ...state.pending, [next.id]: true },
         selectedNode: undefined,
         selectedWire: undefined,
+        selectedComment: undefined,
         picking: undefined,
     });
     scheduleSave(next.id);
@@ -206,6 +220,25 @@ export const start = (moduleApi: ClientModuleApi) => {
             blueprints,
             currentId: blueprints[0].id,
         });
+
+        describe();
+    });
+
+    api.messages?.on(DESCRIBED, (data) => {
+        const { id, stacks, roomBoxes, summaries } = data as { id: string; stacks: number; roomBoxes: number; summaries: { nodeId: string; text: string }[] };
+        const blueprint = state.blueprints.find(entry => entry.id === id);
+
+        if (!blueprint) return;
+
+        // The lines of this blueprint's nodes are replaced whole: a box whose text was emptied has none.
+        const kept = Object.fromEntries(Object.entries(state.summaries).filter(([ nodeId ]) => !blueprint.nodes.some(node => node.id === nodeId)));
+        const next = { ...kept, ...Object.fromEntries(summaries.map(entry => [ entry.nodeId, entry.text ])) };
+        const same = (Object.keys(next).length === Object.keys(state.summaries).length) && Object.entries(next).every(([ nodeId, text ]) => state.summaries[nodeId] === text);
+        const was = state.built[id];
+
+        if (same && (was?.stacks === stacks) && (was.roomBoxes === roomBoxes)) return;
+
+        set({ summaries: same ? state.summaries : next, built: { ...state.built, [id]: { stacks, roomBoxes } } });
     });
 
     api.messages?.on(BUILT, (data) => {
@@ -232,13 +265,40 @@ export const start = (moduleApi: ClientModuleApi) => {
                 nodes: blueprint.nodes.map(node => ({ ...node, itemId: items.get(node.id) ?? node.itemId })),
             })),
         });
+
+        if (id === state.currentId) describe();
     });
+};
+
+/** Asks what the room holds of the blueprint being drawn: its stacks, and what each box is set to. */
+export const describe = () => {
+    const current = currentOf(state);
+
+    if (current) api?.messages?.send(DESCRIBE, { id: current.id });
+};
+
+let watching: ReturnType<typeof setInterval> | undefined;
+
+/**
+ * A box's wired form is the client's own window, and a module is not told when it saves: for a
+ * while after one is opened, the room is asked again what its boxes are set to.
+ */
+const watchSettings = () => {
+    const until = Date.now() + WATCH_MS;
+
+    clearInterval(watching);
+    watching = setInterval(() => {
+        if (Date.now() > until) clearInterval(watching);
+
+        describe();
+    }, WATCH_EVERY_MS);
 };
 
 /** Asks the room for its blueprints: as the editor opens, and in each room entered while it is open. */
 export const load = () => {
     timers.forEach(timer => clearTimeout(timer));
     timers.clear();
+    clearInterval(watching);
     set(initial());
     api?.messages?.send(OPEN, {});
 };
@@ -254,17 +314,21 @@ export const configure = (nodeId: string) => {
     if (!current || !node?.itemId || (node.kind !== 'box')) return false;
 
     api?.messages?.send(CONFIGURE, { id: current.id, nodeId });
+    watchSettings();
 
     return true;
 };
 
 export const setView = (view: EditorState['view']) => set({ view });
 
-export const select = (node: string | undefined, wire?: number) => set({ selectedNode: node, selectedWire: wire, picking: state.picking === node ? state.picking : undefined });
+export const select = (node: string | undefined, wire?: number, comment?: string) => set({ selectedNode: node, selectedWire: wire, selectedComment: comment, picking: state.picking === node ? state.picking : undefined });
 
 export const setPicking = (node: string | undefined) => set({ picking: node, selectedNode: node ?? state.selectedNode });
 
-export const openBlueprint = (id: string) => set({ currentId: id, selectedNode: undefined, selectedWire: undefined, picking: undefined, view: initial().view });
+export const openBlueprint = (id: string) => {
+    set({ currentId: id, selectedNode: undefined, selectedWire: undefined, selectedComment: undefined, picking: undefined, view: initial().view });
+    describe();
+};
 
 export const addBlueprint = () => {
     let number = state.blueprints.length + 1;
@@ -273,7 +337,7 @@ export const addBlueprint = () => {
 
     const blueprint = emptyBlueprint(`Blueprint ${number}`);
 
-    set({ blueprints: [ ...state.blueprints, blueprint ], currentId: blueprint.id, selectedNode: undefined, selectedWire: undefined, picking: undefined, view: initial().view });
+    set({ blueprints: [ ...state.blueprints, blueprint ], currentId: blueprint.id, selectedNode: undefined, selectedWire: undefined, selectedComment: undefined, picking: undefined, view: initial().view });
 };
 
 export const renameBlueprint = (name: string) => edit(blueprint => ({ ...blueprint, name }), {}, 'name');
@@ -292,15 +356,18 @@ export const deleteBlueprint = () => {
 
     if (!blueprints.length) blueprints.push(emptyBlueprint('Blueprint 1'));
 
-    set({ blueprints, currentId: blueprints[0].id, selectedNode: undefined, selectedWire: undefined, picking: undefined });
+    set({ blueprints, currentId: blueprints[0].id, selectedNode: undefined, selectedWire: undefined, selectedComment: undefined, picking: undefined });
 };
 
-export const addNode = (entry: ToolboxEntry | 'pick', x: number, y: number) => {
+/** Adds a node and gives its id; `picking` is false for one added to be wired at once. */
+export const addNode = (entry: ToolboxEntry | 'pick', x: number, y: number, picking = true): string => {
     const node: BlueprintNode = entry === 'pick'
         ? { id: newId(), kind: 'pick', type: '', itemId: 0, furni: [], label: '', x, y }
         : { id: newId(), kind: entry.kind === 'channel' ? 'channel' : 'box', type: entry.type, itemId: 0, furni: [], label: '', x, y };
 
-    edit(blueprint => ({ ...blueprint, nodes: [ ...blueprint.nodes, node ] }), { selectedNode: node.id, selectedWire: undefined, picking: entry === 'pick' ? node.id : undefined });
+    edit(blueprint => ({ ...blueprint, nodes: [ ...blueprint.nodes, node ] }), { selectedNode: node.id, selectedWire: undefined, selectedComment: undefined, picking: picking && (entry === 'pick') ? node.id : undefined });
+
+    return node.id;
 };
 
 /** A step of a drag: `checkpoint` remembered where the node was. */
@@ -334,3 +401,27 @@ export const togglePicked = (furniId: number) => {
 export const setLabel = (id: string, label: string) => edit(blueprint => ({ ...blueprint, nodes: blueprint.nodes.map(node => (node.id === id ? { ...node, label } : node)) }), {}, `label:${id}`);
 
 export const clearPicked = (id: string) => edit(blueprint => ({ ...blueprint, nodes: blueprint.nodes.map(node => ((node.id === id) && node.furni.length ? { ...node, furni: [] } : node)) }));
+
+const COMMENT_MIN = { width: 120, height: 70 };
+
+/** A comment frame: around the selected node when there is one, else where `x`, `y` say. */
+export const addComment = (x: number, y: number, width = 260, height = 150) => {
+    const comment: BlueprintComment = { id: newId(), text: 'Comment', x, y, width, height };
+
+    edit(blueprint => ({ ...blueprint, comments: [ ...blueprint.comments, comment ] }), { selectedNode: undefined, selectedWire: undefined, selectedComment: comment.id });
+};
+
+/** A step of a drag, as `moveNode` is: the frame moved or, with `width`, resized. */
+export const placeComment = (id: string, place: { x?: number; y?: number; width?: number; height?: number }) => edit(blueprint => ({
+    ...blueprint,
+    comments: blueprint.comments.map(comment => (comment.id !== id ? comment : {
+        ...comment,
+        ...place,
+        width: Math.max(COMMENT_MIN.width, place.width ?? comment.width),
+        height: Math.max(COMMENT_MIN.height, place.height ?? comment.height),
+    })),
+}), {}, false);
+
+export const setCommentText = (id: string, text: string) => edit(blueprint => ({ ...blueprint, comments: blueprint.comments.map(comment => (comment.id === id ? { ...comment, text } : comment)) }), {}, `comment:${id}`);
+
+export const removeComment = (id: string) => edit(blueprint => ({ ...blueprint, comments: blueprint.comments.filter(comment => comment.id !== id) }), { selectedComment: undefined });

@@ -52,3 +52,22 @@ public sealed record BlueprintBuilt(
     ImmutableArray<BlueprintError> Errors,
     ImmutableArray<TypePins> Pins
 ) : IPluginMessage;
+
+/// <summary>Client to server: what the room now holds of this blueprint.</summary>
+[PluginMessage("wiredblueprints.describe")]
+public sealed record DescribeBlueprint(string Id) : IPluginMessage;
+
+/// <summary>What a node's box is set to, in a line: the text its wired form holds.</summary>
+public sealed record NodeSummary(string NodeId, string Text);
+
+/// <summary>
+/// Server to client: the stacks this blueprint's boxes stand in, the virtual wired of the whole
+/// room, and a line for each node whose box has something to show.
+/// </summary>
+[PluginMessage("wiredblueprints.described")]
+public sealed record BlueprintDescribed(
+    string Id,
+    int Stacks,
+    int RoomBoxes,
+    ImmutableArray<NodeSummary> Summaries
+) : IPluginMessage;

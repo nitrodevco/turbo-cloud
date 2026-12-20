@@ -4,12 +4,13 @@
  * apart here (a pin, a node, a wire, the background) rather than by a Pixi target per part: a
  * hundred nodes are then three graphics, not a thousand containers.
  */
-import { Box } from '@nitrodevco/client-module-sdk/theme';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { useApi } from '@nitrodevco/client-module-sdk';
+import { Box, Region, ThemeText } from '@nitrodevco/client-module-sdk/theme';
+import { type ComponentType, memo, useEffect, useMemo, useRef, useState } from 'react';
 
-import { type BlueprintNode, type BoxKind, canWire, CHIP_ROW, HEADER_HEIGHT, NODE_WIDTH, nodeHeight, type Pin, PIN_RADIUS, PIN_ROW, type PinPlace, pinsOf, placePins, type ToolboxEntry } from './model';
+import { type BlueprintNode, type BoxKind, canWire, CHIP_ROW, COMMENT_HEADER, HEADER_HEIGHT, NODE_WIDTH, nodeHeight, type Pin, PIN_RADIUS, PIN_ROW, type PinPlace, pinsOf, placePins, type ToolboxEntry } from './model';
 import { COLOR, FLOW_COLOR, hex, KIND_COLOR } from './palette';
-import { addNode, addWire, checkpoint, configure, currentOf, type EditorState, getState, kindOf, moveNode, redo, removeNode, removeWire, select, setPicking, setView, undo, useEditor } from './store';
+import { addNode, addWire, checkpoint, configure, currentOf, type EditorState, getState, kindOf, moveNode, placeComment, redo, removeComment, removeNode, removeWire, select, setPicking, setView, undo, useEditor } from './store';
 
 export const CANVAS_WIDTH = 700;
 export const CANVAS_HEIGHT = 500;
@@ -64,12 +65,29 @@ interface Laid {
     pins: Pin[];
     places: PinPlace[];
     height: number;
+    /** What the node's box is set to, in a line: shown in a row under its pins. */
+    summary: string;
 }
 
 type Drag =
     | { type: 'pan'; fromX: number; fromY: number; viewX: number; viewY: number; moved: boolean }
     | { type: 'node'; id: string; offsetX: number; offsetY: number; moved: boolean }
-    | { type: 'wire'; from: Laid; pin: PinPlace };
+    | { type: 'wire'; from: Laid; pin: PinPlace }
+    | { type: 'comment'; id: string; offsetX: number; offsetY: number; moved: boolean; inside: { id: string; dx: number; dy: number }[] }
+    | { type: 'resize'; id: string; moved: boolean };
+
+/** A wire let go over the empty canvas: what could be added there to take it. */
+interface QuickAdd {
+    x: number;
+    y: number;
+    cx: number;
+    cy: number;
+    from: string;
+    pin: Pin;
+}
+
+const QUICK_WIDTH = 190;
+const QUICK_ROWS = 7;
 
 /** The row a pick node has under its pin: how many furni it holds, and the button that picks them. */
 const PICK_ROWS = 1;
@@ -78,7 +96,9 @@ const layOut = (state: EditorState): Laid[] => (currentOf(state)?.nodes ?? []).m
     const kind = kindOf(state, node);
     const pins = pinsOf(kind, state.pins[node.type]);
 
-    return { node, kind, pins, places: placePins(node, pins), height: nodeHeight(pins, kind === 'pick' ? PICK_ROWS : 0) };
+    const summary = kind === 'pick' ? '' : state.summaries[node.id] ?? '';
+
+    return { node, kind, pins, places: placePins(node, pins), height: nodeHeight(pins, (kind === 'pick') || summary ? PICK_ROWS : 0), summary };
 });
 
 const wireCurve = (g: Graphics, ax: number, ay: number, bx: number, by: number) => {
@@ -106,6 +126,7 @@ const wireDistance = (x: number, y: number, ax: number, ay: number, bx: number, 
 
 /** The drawing's extent, with the part of it on screen: what the minimap shows and "Fit" frames. */
 const extent = (laid: Laid[], view?: EditorState['view']) => {
+    const comments = currentOf(getState())?.comments ?? [];
     let left = Infinity;
     let top = Infinity;
     let right = -Infinity;
@@ -116,6 +137,13 @@ const extent = (laid: Laid[], view?: EditorState['view']) => {
         top = Math.min(top, node.y);
         right = Math.max(right, node.x + NODE_WIDTH);
         bottom = Math.max(bottom, node.y + height);
+    }
+
+    for (const comment of comments) {
+        left = Math.min(left, comment.x);
+        top = Math.min(top, comment.y);
+        right = Math.max(right, comment.x + comment.width);
+        bottom = Math.max(bottom, comment.y + comment.height);
     }
 
     if (view) {
@@ -174,7 +202,8 @@ export const Canvas = () => {
     /** The node last pressed and when: a second press soon after opens its wired form. */
     const tapped = useRef<{ id: string; at: number } | undefined>(undefined);
     const [ loose, setLoose ] = useState<{ pin: PinPlace; x: number; y: number } | undefined>(undefined);
-    const laid = useMemo(() => layOut(state), [ state.blueprints, state.currentId, state.pins, state.kinds ]);
+    const [ quick, setQuick ] = useState<QuickAdd | undefined>(undefined);
+    const laid = useMemo(() => layOut(state), [ state.blueprints, state.currentId, state.pins, state.kinds, state.summaries ]);
     const latest = useRef({ laid, state });
 
     latest.current = { laid, state };
@@ -226,7 +255,14 @@ export const Canvas = () => {
         const hit = pinAt(x, y);
         const node = hit?.laid ?? nodeAt(x, y);
 
-        if (!node || (node.node.id === from.node.id)) return;
+        if (!node) {
+            // Let go over nothing: offer what could stand there and take this wire.
+            const { view: at } = getState();
+
+            return setQuick({ x, y, cx: x * at.zoom + at.x, cy: y * at.zoom + at.y, from: from.node.id, pin: pin.pin });
+        }
+
+        if (node.node.id === from.node.id) return;
 
         // Let go on a pin, or anywhere on a node: its first pin that takes this wire.
         const target = hit && canWire(pin.pin, hit.place.pin) ? hit.place : node.places.find(place => canWire(pin.pin, place.pin));
@@ -249,6 +285,25 @@ export const Canvas = () => {
 
             active.moved = true;
             moveNode(active.id, Math.round(at.x - active.offsetX), Math.round(at.y - active.offsetY));
+        } else if (active.type === 'comment') {
+            if (!active.moved) checkpoint();
+
+            active.moved = true;
+
+            const x = Math.round(at.x - active.offsetX);
+            const y = Math.round(at.y - active.offsetY);
+
+            // The nodes that stood inside the frame go where it goes.
+            placeComment(active.id, { x, y });
+            active.inside.forEach(node => moveNode(node.id, x + node.dx, y + node.dy));
+        } else if (active.type === 'resize') {
+            const comment = currentOf(getState())?.comments.find(entry => entry.id === active.id);
+
+            if (!comment) return;
+            if (!active.moved) checkpoint();
+
+            active.moved = true;
+            placeComment(active.id, { width: Math.round(at.x - comment.x), height: Math.round(at.y - comment.y) });
         } else {
             setLoose({ pin: active.pin, x: at.x, y: at.y });
         }
@@ -291,6 +346,7 @@ export const Canvas = () => {
         if (event.button) return;
 
         pressed.current = true;
+        setQuick(undefined);
 
         const at = toWorld(event);
 
@@ -361,6 +417,26 @@ export const Canvas = () => {
 
         if (wire !== undefined) return select(undefined, wire);
 
+        // A comment is taken by its title bar (the frame and the nodes in it move) or its corner.
+        const comments = currentOf(getState())?.comments ?? [];
+        const comment = [ ...comments ].reverse().find(entry => (at.x >= entry.x) && (at.x <= entry.x + entry.width) && (at.y >= entry.y) && (at.y <= entry.y + entry.height));
+
+        if (comment && (at.x >= comment.x + comment.width - 14) && (at.y >= comment.y + comment.height - 14)) {
+            select(undefined, undefined, comment.id);
+
+            return begin({ type: 'resize', id: comment.id, moved: false }, event);
+        }
+
+        if (comment && (at.y <= comment.y + COMMENT_HEADER)) {
+            const inside = latest.current.laid
+                .filter(entry => (entry.node.x >= comment.x) && (entry.node.y >= comment.y) && (entry.node.x + NODE_WIDTH <= comment.x + comment.width) && (entry.node.y + entry.height <= comment.y + comment.height))
+                .map(entry => ({ id: entry.node.id, dx: entry.node.x - comment.x, dy: entry.node.y - comment.y }));
+
+            select(undefined, undefined, comment.id);
+
+            return begin({ type: 'comment', id: comment.id, offsetX: at.x - comment.x, offsetY: at.y - comment.y, moved: false, inside }, event);
+        }
+
         begin({ type: 'pan', fromX: at.cx, fromY: at.cy, viewX: getState().view.x, viewY: getState().view.y, moved: false }, event);
     };
 
@@ -402,8 +478,9 @@ export const Canvas = () => {
         // focused" says nothing: the keys are the canvas's while the last press was on it.
         const onAnyPress = () => { pressed.current = false; };
         const onKey = (event: KeyboardEvent) => {
-            const { selectedNode, selectedWire, picking } = getState();
+            const { selectedNode, selectedWire, selectedComment, picking } = getState();
 
+            if (event.key === 'Escape') setQuick(undefined);
             if ((event.key === 'Escape') && picking) return setPicking(undefined);
             if (!pressed.current) return;
 
@@ -418,6 +495,7 @@ export const Canvas = () => {
 
             if (selectedNode) removeNode(selectedNode);
             else if (selectedWire !== undefined) removeWire(selectedWire);
+            else if (selectedComment) removeComment(selectedComment);
             else return;
 
             event.preventDefault();
@@ -447,6 +525,19 @@ export const Canvas = () => {
         if (view.zoom >= 0.7) lines(GRID * view.zoom, COLOR.grid);
 
         lines(GRID * GRID_STRONG * view.zoom, COLOR.gridStrong);
+    };
+
+    const drawComments = (g: Graphics) => {
+        g.clear();
+
+        for (const comment of blueprint?.comments ?? []) {
+            const chosen = comment.id === state.selectedComment;
+
+            g.roundRect(comment.x, comment.y, comment.width, comment.height, 4).fill({ color: 0xffffff, alpha: 0.035 }).stroke({ color: hex(chosen ? COLOR.select : COLOR.line), width: chosen ? 2 : 1 });
+            g.roundRect(comment.x + 1, comment.y + 1, comment.width - 2, COMMENT_HEADER, 3).fill({ color: 0xffffff, alpha: 0.07 });
+            // The corner it is resized by.
+            g.poly([ comment.x + comment.width - 3, comment.y + comment.height - 12, comment.x + comment.width - 3, comment.y + comment.height - 3, comment.x + comment.width - 12, comment.y + comment.height - 3 ]).fill({ color: hex(chosen ? COLOR.select : COLOR.line) });
+        }
     };
 
     const drawWires = (g: Graphics) => {
@@ -506,6 +597,10 @@ export const Canvas = () => {
         <Box layout={{ width: CANVAS_WIDTH, height: CANVAS_HEIGHT, overflow: 'hidden' } as never}>
             <pixiGraphics ref={background} eventMode="static" cursor="default" draw={drawBackground} onPointerDown={onPointerDown} onWheel={onWheel} />
             <pixiContainer x={view.x} y={view.y} scale={view.zoom} eventMode="none">
+                <pixiGraphics draw={drawComments} />
+                { (blueprint?.comments ?? []).map(comment => (
+                    <pixiText key={comment.id} text={clip(comment.text, Math.max(4, Math.floor(comment.width / 7.5)))} x={comment.x + 9} y={comment.y + 5} resolution={2} style={COMMENT} />
+                )) }
                 <pixiGraphics draw={drawWires} />
                 { laid.map(entry => (
                     <NodeView
@@ -524,7 +619,51 @@ export const Canvas = () => {
                     <pixiText key={control.id} text={control.label || `${Math.round(view.zoom * 100)}%`} anchor={0.5} x={control.x + control.width / 2} y={CONTROL_Y + CONTROL_HEIGHT / 2} resolution={2} style={LABEL} />
                 )) }
             </pixiContainer>
+            { quick ? <QuickAddList quick={quick} close={() => setQuick(undefined)} /> : null }
         </Box>
+    );
+};
+
+/** The search field of the client's theme, which the SDK does not type. */
+type FieldType = ComponentType<{ value: string; onChange: (value: string) => void; placeholder?: string; placeholderColor?: string; maxLength?: number; focused?: boolean; layout?: Record<string, unknown>; textColor?: string; caretColor?: string; backgroundColor?: string | null; focusedBackgroundColor?: string | null }>;
+
+/**
+ * What a wire let go over the empty canvas may be given: the boxes with a pin that takes it,
+ * searched by name. The one pressed is added there, wired.
+ */
+const QuickAddList = ({ quick, close }: { quick: QuickAdd; close: () => void }) => {
+    const { TextInput } = useApi().libs.theme as unknown as { TextInput: FieldType };
+    const toolbox = useEditor(editor => editor.toolbox);
+    const pins = useEditor(editor => editor.pins);
+    const [ search, setSearch ] = useState('');
+    const words = search.trim().toLowerCase();
+    const fitting = useMemo(() => toolbox
+        .map(entry => ({ entry, pin: pinsOf(entry.kind as BoxKind, pins[entry.type]).find(pin => canWire(quick.pin, pin)) }))
+        .filter(({ entry, pin }) => pin && (!words || entry.name.toLowerCase().includes(words)))
+        .sort((a, b) => a.entry.name.localeCompare(b.entry.name)), [ toolbox, pins, quick, words ]);
+    const height = 58 + Math.max(1, Math.min(QUICK_ROWS, fitting.length)) * 19;
+
+    const place = (entry: ToolboxEntry, pin: Pin) => {
+        const id = addNode(entry, Math.round(quick.x), Math.round(quick.y - HEADER_HEIGHT - PIN_ROW / 2), false);
+
+        addWire({ from: quick.from, fromPin: quick.pin.name, to: id, toPin: pin.name });
+        close();
+    };
+
+    return (
+        <Region backgroundColor={COLOR.line} interactive layout={{ position: 'absolute', left: Math.min(quick.cx, CANVAS_WIDTH - QUICK_WIDTH - 6), top: Math.min(quick.cy, CANVAS_HEIGHT - height - 6), width: QUICK_WIDTH, padding: 1 } as never}>
+            <Region backgroundColor={COLOR.panel} layout={{ flexGrow: 1, flexDirection: 'column', gap: 3, padding: 5 }}>
+                <TextInput value={search} onChange={setSearch} focused placeholder="Search..." placeholderColor={COLOR.dim} maxLength={30} textColor={COLOR.text} caretColor={COLOR.text} backgroundColor={COLOR.inset} focusedBackgroundColor={COLOR.inset} layout={{ width: QUICK_WIDTH - 12, height: 20 }} />
+                <ThemeText textStyle="u_regular" text={fitting.length ? 'Boxes that fit this pin' : 'Nothing fits this pin'} textOptions={{ fill: COLOR.dim }} />
+                { fitting.slice(0, QUICK_ROWS).map(({ entry, pin }) => (
+                    <Region key={entry.type} backgroundColor={COLOR.raised} interactive layout={{ width: QUICK_WIDTH - 12, height: 18, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 6 }} onPointerTap={() => place(entry, pin!)}>
+                        <Region backgroundColor={KIND_COLOR[entry.kind as BoxKind] ?? COLOR.dim} layout={{ width: 6, height: 6 }} />
+                        <ThemeText textStyle="u_regular" text={clip(entry.name, 24)} textOptions={{ fill: COLOR.text }} />
+                    </Region>
+                )) }
+                <ThemeText textStyle="u_regular" text={fitting.length > QUICK_ROWS ? `${fitting.length - QUICK_ROWS} more - type to narrow. Esc cancels` : 'Press one to add it - Esc cancels'} textOptions={{ fill: COLOR.dim }} />
+            </Region>
+        </Region>
     );
 };
 
@@ -539,7 +678,7 @@ interface NodeViewProps {
 
 /** One node: its own graphics and texts, so a node over another hides it whole. */
 const NodeView = memo(({ entry, title, selected, failed, picking, wired }: NodeViewProps) => {
-    const { node, kind, places, height } = entry;
+    const { node, kind, places, height, summary } = entry;
     const built = (node.kind === 'pick') || !!node.itemId;
 
     const draw = (g: Graphics) => {
@@ -557,7 +696,7 @@ const NodeView = memo(({ entry, title, selected, failed, picking, wired }: NodeV
         g.rect(2, 2, NODE_WIDTH - 4, 1).fill({ color: 0xffffff, alpha: 0.22 });
         g.rect(1, HEADER_HEIGHT, NODE_WIDTH - 2, 1).fill({ color: 0x000000, alpha: 0.45 });
 
-        if (kind === 'pick') g.roundRect(8, height - CHIP_ROW - 2, NODE_WIDTH - 16, CHIP_ROW - 4, 3).fill({ color: hex(picking ? COLOR.select : COLOR.inset) }).stroke({ color: hex(picking ? COLOR.select : COLOR.line), width: 1 });
+        if ((kind === 'pick') || summary) g.roundRect(8, height - CHIP_ROW - 2, NODE_WIDTH - 16, CHIP_ROW - 4, 3).fill({ color: hex(picking ? COLOR.select : COLOR.inset) }).stroke({ color: hex(picking ? COLOR.select : COLOR.line), width: 1 });
 
         for (const place of places) {
             const x = place.x - node.x;
@@ -597,6 +736,8 @@ const NodeView = memo(({ entry, title, selected, failed, picking, wired }: NodeV
                     y={height - CHIP_ROW / 2 - 4}
                     resolution={2}
                     style={picking ? LABEL_DARK : LABEL} />
+            ) : summary ? (
+                <pixiText text={clip(summary, 26)} anchor={{ x: 0, y: 0.5 }} x={14} y={height - CHIP_ROW / 2 - 4} resolution={2} style={LABEL} />
             ) : null }
         </pixiContainer>
     );
@@ -607,4 +748,5 @@ const clip = (text: string, length: number) => (text.length > length ? `${text.s
 const FONT = 'Ubuntu, Arial, sans-serif';
 const TITLE = { fontFamily: FONT, fontSize: 12, fontWeight: 'bold', fill: 0xffffff, dropShadow: { color: 0x000000, alpha: 0.55, distance: 1, angle: Math.PI / 2, blur: 0 } };
 const LABEL = { fontFamily: FONT, fontSize: 11, fill: hex(COLOR.text) };
+const COMMENT = { fontFamily: FONT, fontSize: 12, fontWeight: 'bold', fill: hex(COLOR.text) };
 const LABEL_DARK = { fontFamily: FONT, fontSize: 11, fill: hex(COLOR.board) };
