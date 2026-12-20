@@ -62,10 +62,14 @@ export interface Pin {
     output: boolean;
 }
 
-export const NODE_WIDTH = 168;
+export const NODE_WIDTH = 176;
 export const HEADER_HEIGHT = 22;
 export const PIN_ROW = 18;
 export const PIN_RADIUS = 5;
+/** How far inside its node's edge a pin sits; its wire runs under the node to it. */
+export const PIN_INSET = 12;
+/** A dark inset row under a node's pins: what a pick node holds. */
+export const CHIP_ROW = 24;
 
 const input = (name: string, label: string, flow: PinFlow): Pin => ({ name, label, flow, output: false });
 const output = (name: string, label: string, flow: PinFlow): Pin => ({ name, label, flow, output: true });
@@ -114,7 +118,7 @@ export const nodeHeight = (pins: Pin[], extraRows = 0): number => {
     const inputs = pins.filter(pin => !pin.output).length;
     const outputs = pins.length - inputs;
 
-    return HEADER_HEIGHT + (Math.max(inputs, outputs, 1) + extraRows) * PIN_ROW + 8;
+    return HEADER_HEIGHT + Math.max(inputs, outputs, 1) * PIN_ROW + extraRows * CHIP_ROW + 8;
 };
 
 /** Where each pin of a node sits, in the canvas's own coordinates. */
@@ -125,7 +129,7 @@ export const placePins = (node: BlueprintNode, pins: Pin[]): PinPlace[] => {
     return pins.map((pin) => {
         const row = pin.output ? outputs++ : inputs++;
 
-        return { pin, x: node.x + (pin.output ? NODE_WIDTH : 0), y: node.y + HEADER_HEIGHT + 4 + row * PIN_ROW + PIN_ROW / 2 };
+        return { pin, x: node.x + (pin.output ? NODE_WIDTH - PIN_INSET : PIN_INSET), y: node.y + HEADER_HEIGHT + 4 + row * PIN_ROW + PIN_ROW / 2 };
     });
 };
 

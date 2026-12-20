@@ -25,8 +25,9 @@ bundles `client/src/index.tsx`.
 | `server/Database/` | the plugin's table, `wiredblueprints_blueprints`, and its migration (`docs/database.md`) |
 | `client/src/model.ts` | the drawing as the editor holds it, and which pins may be wired |
 | `client/src/store.ts` | the editor's state, and saving to the server |
-| `client/src/Canvas.tsx` | the canvas: nodes, pins, wires, pan and zoom |
-| `client/src/EditorWindow.tsx` | the window: tabs, toolbox, status line, picking furni in the room |
+| `client/src/palette.ts` | the colours of each kind of wired and each kind of pin |
+| `client/src/Canvas.tsx` | the canvas: nodes, pins, wires, pan and zoom, minimap |
+| `client/src/EditorWindow.tsx` | the window: toolbox, tabs, inspector, status bar, picking furni in the room |
 | `client/src/index.tsx` | the module: window, toolbar icon, `:blueprints` |
 | `tests/BlueprintCompilerTests.cs` | what each shape of drawing compiles to |
 
@@ -37,16 +38,27 @@ bundles `client/src/index.tsx`.
 Whoever holds `wired.virtual` gets a toolbar icon; `:blueprints` and the link
 `wiredblueprints/open` open the editor too. A room has any number of blueprints, one tab each.
 
-- Drag a box from the toolbox (searchable, by kind) onto the canvas. Drag from an output pin to an
-  input pin to wire; drag a wire off its input pin to move or drop it. Only pins that fit take a
-  wire. Drag the background to pan, scroll to zoom, Delete removes what is selected.
-- **Furni pick** is a node holding furni of the room: press its button, click furni in the room
-  (again to take one out), Escape to finish. The furni of the selected pick node light up.
-- **Double-click a box** for its settings: the hotel's own wired form for that box, opened and
+The window is laid out as a blueprint editor is: the toolbox on the left (a section per kind of
+wired, each in its colour, and a search over all of them), the blueprints as tabs over the drawing
+in the middle, the inspector on the right and a status bar along the bottom.
+
+- Drag a box from the toolbox onto the canvas. Drag from an output pin to an input pin to wire;
+  drag a wire off its input pin to move or drop it. Only pins that fit take a wire. Flow pins are
+  white arrows; furni pins are orange, user pins blue, a selector's selection teal, add-ons purple.
+- Drag the background to pan, scroll to zoom; the buttons at the bottom left zoom and fit the
+  drawing, and the minimap at the bottom right shows all of it (press it to go there).
+- Undo and Redo (Ctrl+Z, Ctrl+Y) step through what was drawn; Delete removes what is selected.
+- The inspector shows the selected node: what each pin comes from and goes to, its problems, and
+  the button that opens its settings. With nothing selected it shows the blueprint: its name,
+  what is drawn, how many virtual wired it compiles to, and the button that deletes it.
+- **Room furni** is a node holding furni of the room: press its button, click furni in the room
+  (again to take one out), Escape to finish. The furni of the selected node light up, and the
+  inspector names the node so the drawing says what it holds.
+- **Double-click a box** (or the inspector's button) for its settings: the hotel's own wired form for that box, opened and
   saved exactly as for a placed one (the server sends the client `OpenEventMessageComposer` for
   the node's virtual item). What a wire gives a pin wins over what the form picked for it at the
   next build; a pin with no wire keeps the form's choice.
-- Every change is saved a moment later, and saving builds: the status line says what runs in the
+- Every change is saved a moment later, and saving builds: the status bar says what runs in the
   room or lists what is wrong, and the nodes at fault are outlined. There is no separate "apply".
 - A box's furni and user pins are its logic's source slots; the server tells the editor how many
   a kind of box has once the first one is built, so a new kind of node gains its pins a moment
@@ -132,6 +144,7 @@ wired (`docs/permissions.md`). A build only ever moves or removes items the blue
 
 ## Not here yet
 
-- Undo, copy and paste, comments, a test run.
+- A summary of a box's settings on its node, copy and paste, comment frames, a test run.
+- Adding a box by dropping a wire on the empty canvas.
 - Editing stacks placed in the room, and importing them into a drawing.
 - A cap on the size of one drawing, beyond the room's virtual wired limit.

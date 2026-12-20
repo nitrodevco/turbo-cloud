@@ -35,7 +35,19 @@ export interface EditorState {
     /** The pick node furni clicked in the room are added to. */
     picking: string | undefined;
     view: { x: number; y: number; zoom: number };
+    /** What undo and redo go back and forward to, per blueprint. */
+    history: Record<string, { undo: Snapshot[]; redo: Snapshot[] }>;
 }
+
+/** A drawing as undo keeps it: what was drawn, not what the server built of it. */
+interface Snapshot {
+    name: string;
+    nodes: BlueprintNode[];
+    wires: BlueprintWire[];
+}
+
+const HISTORY_LIMIT = 100;
+const MERGE_MS = 1500;
 
 const initial = (): EditorState => ({
     status: 'loading',
@@ -51,6 +63,7 @@ const initial = (): EditorState => ({
     selectedWire: undefined,
     picking: undefined,
     view: { x: 40, y: 30, zoom: 1 },
+    history: {},
 });
 
 let state = initial();
@@ -100,17 +113,75 @@ const scheduleSave = (id: string) => {
     }, SAVE_DELAY_MS));
 };
 
-/** Changes the blueprint being drawn. `build` is false for what the room does not run (where a node sits). */
-const edit = (change: (blueprint: Blueprint) => Blueprint, patch: Partial<EditorState> = {}) => {
+let lastStep: { id: string; key: string; at: number } | undefined;
+
+const withStep = (blueprint: Blueprint, key?: string): EditorState['history'] => {
+    const now = Date.now();
+    const merges = !!key && (lastStep?.id === blueprint.id) && (lastStep.key === key) && (now - lastStep.at < MERGE_MS);
+
+    lastStep = { id: blueprint.id, key: key ?? '', at: now };
+
+    if (merges) return state.history;
+
+    const { undo } = state.history[blueprint.id] ?? { undo: [] };
+
+    return { ...state.history, [blueprint.id]: { undo: [ ...undo, { name: blueprint.name, nodes: blueprint.nodes, wires: blueprint.wires } ].slice(-HISTORY_LIMIT), redo: [] } };
+};
+
+/**
+ * Changes the blueprint being drawn, and remembers what it was for undo. `step` is `false` for a
+ * change that is part of one already remembered (each move of a drag), or a name under which
+ * changes made one after the other are one step (the letters of a name being typed).
+ */
+const edit = (change: (blueprint: Blueprint) => Blueprint, patch: Partial<EditorState> = {}, step: string | boolean = true) => {
     const current = currentOf(state);
 
     if (!current) return;
 
     const next = change(current);
 
-    set({ ...patch, blueprints: state.blueprints.map(blueprint => (blueprint.id === next.id ? next : blueprint)), pending: { ...state.pending, [next.id]: true } });
+    if (next === current) return;
+
+    const history = step === false ? state.history : withStep(current, step === true ? undefined : step);
+
+    set({ ...patch, history, blueprints: state.blueprints.map(blueprint => (blueprint.id === next.id ? next : blueprint)), pending: { ...state.pending, [next.id]: true } });
     scheduleSave(next.id);
 };
+
+/** Remembers the drawing as it is, before a change made in many small ones (a node being dragged). */
+export const checkpoint = () => {
+    const current = currentOf(state);
+
+    if (current) set({ history: withStep(current) });
+};
+
+const travel = (back: boolean) => {
+    const current = currentOf(state);
+    const { undo, redo } = (current && state.history[current.id]) || { undo: [], redo: [] };
+    const to = back ? undo[undo.length - 1] : redo[redo.length - 1];
+
+    if (!current || !to) return;
+
+    const here: Snapshot = { name: current.name, nodes: current.nodes, wires: current.wires };
+    // The boxes the room has built stay with their nodes: a node that comes back is built anew.
+    const items = new Map(current.nodes.map(node => [ node.id, node.itemId ]));
+    const next: Blueprint = { ...current, name: to.name, wires: to.wires, nodes: to.nodes.map(node => ({ ...node, itemId: items.get(node.id) ?? 0 })) };
+
+    lastStep = undefined;
+    set({
+        history: { ...state.history, [current.id]: back ? { undo: undo.slice(0, -1), redo: [ ...redo, here ] } : { undo: [ ...undo, here ], redo: redo.slice(0, -1) } },
+        blueprints: state.blueprints.map(blueprint => (blueprint.id === next.id ? next : blueprint)),
+        pending: { ...state.pending, [next.id]: true },
+        selectedNode: undefined,
+        selectedWire: undefined,
+        picking: undefined,
+    });
+    scheduleSave(next.id);
+};
+
+export const undo = () => travel(true);
+
+export const redo = () => travel(false);
 
 export const start = (moduleApi: ClientModuleApi) => {
     api = moduleApi;
@@ -205,7 +276,7 @@ export const addBlueprint = () => {
     set({ blueprints: [ ...state.blueprints, blueprint ], currentId: blueprint.id, selectedNode: undefined, selectedWire: undefined, picking: undefined, view: initial().view });
 };
 
-export const renameBlueprint = (name: string) => edit(blueprint => ({ ...blueprint, name }));
+export const renameBlueprint = (name: string) => edit(blueprint => ({ ...blueprint, name }), {}, 'name');
 
 /** Takes the blueprint being drawn, and all it built, out of the room. */
 export const deleteBlueprint = () => {
@@ -232,7 +303,8 @@ export const addNode = (entry: ToolboxEntry | 'pick', x: number, y: number) => {
     edit(blueprint => ({ ...blueprint, nodes: [ ...blueprint.nodes, node ] }), { selectedNode: node.id, selectedWire: undefined, picking: entry === 'pick' ? node.id : undefined });
 };
 
-export const moveNode = (id: string, x: number, y: number) => edit(blueprint => ({ ...blueprint, nodes: blueprint.nodes.map(node => (node.id === id ? { ...node, x, y } : node)) }));
+/** A step of a drag: `checkpoint` remembered where the node was. */
+export const moveNode = (id: string, x: number, y: number) => edit(blueprint => ({ ...blueprint, nodes: blueprint.nodes.map(node => (node.id === id ? { ...node, x, y } : node)) }), {}, false);
 
 export const removeNode = (id: string) => edit(blueprint => ({
     ...blueprint,
@@ -257,3 +329,8 @@ export const togglePicked = (furniId: number) => {
         nodes: blueprint.nodes.map(node => (node.id !== picking ? node : { ...node, furni: node.furni.includes(furniId) ? node.furni.filter(id => id !== furniId) : [ ...node.furni, furniId ] })),
     }));
 };
+
+/** The name a pick node is given, so the drawing says which furni it holds. */
+export const setLabel = (id: string, label: string) => edit(blueprint => ({ ...blueprint, nodes: blueprint.nodes.map(node => (node.id === id ? { ...node, label } : node)) }), {}, `label:${id}`);
+
+export const clearPicked = (id: string) => edit(blueprint => ({ ...blueprint, nodes: blueprint.nodes.map(node => ((node.id === id) && node.furni.length ? { ...node, furni: [] } : node)) }));

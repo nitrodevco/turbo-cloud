@@ -5,47 +5,33 @@
  * hundred nodes are then three graphics, not a thousand containers.
  */
 import { Box } from '@nitrodevco/client-module-sdk/theme';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 
-import { type BlueprintNode, type BoxKind, canWire, HEADER_HEIGHT, NODE_WIDTH, nodeHeight, type Pin, PIN_RADIUS, PIN_ROW, type PinFlow, type PinPlace, pinsOf, placePins, type ToolboxEntry } from './model';
-import { addNode, addWire, configure, currentOf, type EditorState, getState, kindOf, moveNode, removeNode, removeWire, select, setPicking, setView, useEditor } from './store';
+import { type BlueprintNode, type BoxKind, canWire, CHIP_ROW, HEADER_HEIGHT, NODE_WIDTH, nodeHeight, type Pin, PIN_RADIUS, PIN_ROW, type PinPlace, pinsOf, placePins, type ToolboxEntry } from './model';
+import { COLOR, FLOW_COLOR, hex, KIND_COLOR } from './palette';
+import { addNode, addWire, checkpoint, configure, currentOf, type EditorState, getState, kindOf, moveNode, redo, removeNode, removeWire, select, setPicking, setView, undo, useEditor } from './store';
 
-export const CANVAS_WIDTH = 720;
-export const CANVAS_HEIGHT = 470;
+export const CANVAS_WIDTH = 700;
+export const CANVAS_HEIGHT = 500;
 
 const MIN_ZOOM = 0.4;
 const MAX_ZOOM = 1.6;
 const GRID = 24;
+/** Every this many grid lines is a stronger one. */
+const GRID_STRONG = 4;
 
-const HEADER: Record<BoxKind, number> = {
-    trigger: 0xb23a3a,
-    action: 0x2f6fb5,
-    condition: 0x2e8b57,
-    selector: 0x1f8f8f,
-    addon: 0x7a4fb3,
-    variable: 0x8a6d1f,
-    channel: 0x9a5a1c,
-    pick: 0x4b5563,
-};
+/** The zoom buttons, bottom left: where each is and what it does to the zoom. */
+const CONTROL_Y = CANVAS_HEIGHT - 30;
+const CONTROL_HEIGHT = 20;
+const CONTROLS = [
+    { id: 'out', x: 10, width: 22, label: '-' },
+    { id: 'reset', x: 36, width: 46, label: '' },
+    { id: 'in', x: 86, width: 22, label: '+' },
+    { id: 'fit', x: 112, width: 34, label: 'Fit' },
+] as const;
 
-const FLOW: Record<PinFlow, number> = {
-    exec: 0xffffff,
-    selector: 0x35d0c0,
-    furni: 0x35d0c0,
-    users: 0xf2a23a,
-    addon: 0xb48cf0,
-};
-
-const KIND_LABEL: Record<BoxKind, string> = {
-    trigger: 'Trigger',
-    action: 'Effect',
-    condition: 'Condition',
-    selector: 'Selector',
-    addon: 'Add-on',
-    variable: 'Variable',
-    channel: 'Channel',
-    pick: 'Furni pick',
-};
+/** The minimap, bottom right: the whole drawing, and the part of it on screen. */
+const MAP = { x: CANVAS_WIDTH - 160, y: CANVAS_HEIGHT - 104, width: 150, height: 94 };
 
 /** The little of Pixi the canvas uses. */
 interface Graphics {
@@ -82,10 +68,10 @@ interface Laid {
 
 type Drag =
     | { type: 'pan'; fromX: number; fromY: number; viewX: number; viewY: number; moved: boolean }
-    | { type: 'node'; id: string; offsetX: number; offsetY: number }
+    | { type: 'node'; id: string; offsetX: number; offsetY: number; moved: boolean }
     | { type: 'wire'; from: Laid; pin: PinPlace };
 
-/** The furni row a pick node has under its pins: how many furni, and the button that picks them. */
+/** The row a pick node has under its pin: how many furni it holds, and the button that picks them. */
 const PICK_ROWS = 1;
 
 const layOut = (state: EditorState): Laid[] => (currentOf(state)?.nodes ?? []).map((node) => {
@@ -116,6 +102,60 @@ const wireDistance = (x: number, y: number, ax: number, ay: number, bx: number, 
     }
 
     return nearest;
+};
+
+/** The drawing's extent, with the part of it on screen: what the minimap shows and "Fit" frames. */
+const extent = (laid: Laid[], view?: EditorState['view']) => {
+    let left = Infinity;
+    let top = Infinity;
+    let right = -Infinity;
+    let bottom = -Infinity;
+
+    for (const { node, height } of laid) {
+        left = Math.min(left, node.x);
+        top = Math.min(top, node.y);
+        right = Math.max(right, node.x + NODE_WIDTH);
+        bottom = Math.max(bottom, node.y + height);
+    }
+
+    if (view) {
+        left = Math.min(left, -view.x / view.zoom);
+        top = Math.min(top, -view.y / view.zoom);
+        right = Math.max(right, (CANVAS_WIDTH - view.x) / view.zoom);
+        bottom = Math.max(bottom, (CANVAS_HEIGHT - view.y) / view.zoom);
+    }
+
+    return Number.isFinite(left) ? { left, top, width: Math.max(1, right - left), height: Math.max(1, bottom - top) } : undefined;
+};
+
+/** How the minimap maps the drawing onto itself. */
+const mapScale = (laid: Laid[], view: EditorState['view']) => {
+    const all = extent(laid, view)!;
+    const scale = Math.min((MAP.width - 8) / all.width, (MAP.height - 8) / all.height);
+
+    return { scale, x: MAP.x + (MAP.width - all.width * scale) / 2 - all.left * scale, y: MAP.y + (MAP.height - all.height * scale) / 2 - all.top * scale };
+};
+
+const clampZoom = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
+
+/** Zooms about the middle of the canvas. */
+const zoomTo = (zoom: number) => {
+    const { view } = getState();
+    const next = clampZoom(zoom);
+    const cx = (CANVAS_WIDTH / 2 - view.x) / view.zoom;
+    const cy = (CANVAS_HEIGHT / 2 - view.y) / view.zoom;
+
+    setView({ zoom: next, x: CANVAS_WIDTH / 2 - cx * next, y: CANVAS_HEIGHT / 2 - cy * next });
+};
+
+const fit = (laid: Laid[]) => {
+    const all = extent(laid);
+
+    if (!all) return setView({ x: 40, y: 30, zoom: 1 });
+
+    const zoom = clampZoom(Math.min((CANVAS_WIDTH - 80) / all.width, (CANVAS_HEIGHT - 110) / all.height, 1));
+
+    setView({ zoom, x: (CANVAS_WIDTH - all.width * zoom) / 2 - all.left * zoom, y: (CANVAS_HEIGHT - 30 - all.height * zoom) / 2 - all.top * zoom });
 };
 
 /** A toolbox entry pressed: the canvas places it where the pointer is let go, or in its middle. */
@@ -205,6 +245,9 @@ export const Canvas = () => {
             active.moved ||= Math.hypot(at.cx - active.fromX, at.cy - active.fromY) > 3;
             setView({ ...getState().view, x: active.viewX + at.cx - active.fromX, y: active.viewY + at.cy - active.fromY });
         } else if (active.type === 'node') {
+            if (!active.moved) checkpoint();
+
+            active.moved = true;
             moveNode(active.id, Math.round(at.x - active.offsetX), Math.round(at.y - active.offsetY));
         } else {
             setLoose({ pin: active.pin, x: at.x, y: at.y });
@@ -250,6 +293,24 @@ export const Canvas = () => {
         pressed.current = true;
 
         const at = toWorld(event);
+
+        if ((at.cy >= CONTROL_Y) && (at.cy <= CONTROL_Y + CONTROL_HEIGHT)) {
+            const control = CONTROLS.find(entry => (at.cx >= entry.x) && (at.cx <= entry.x + entry.width));
+
+            if (control?.id === 'out') return zoomTo(getState().view.zoom - 0.1);
+            if (control?.id === 'in') return zoomTo(getState().view.zoom + 0.1);
+            if (control?.id === 'reset') return zoomTo(1);
+            if (control?.id === 'fit') return fit(latest.current.laid);
+        }
+
+        if (latest.current.laid.length && (at.cx >= MAP.x) && (at.cx <= MAP.x + MAP.width) && (at.cy >= MAP.y) && (at.cy <= MAP.y + MAP.height)) {
+            // A press on the minimap brings that part of the drawing to the middle.
+            const { view: from } = getState();
+            const map = mapScale(latest.current.laid, from);
+
+            return setView({ ...from, x: CANVAS_WIDTH / 2 - ((at.cx - map.x) / map.scale) * from.zoom, y: CANVAS_HEIGHT / 2 - ((at.cy - map.y) / map.scale) * from.zoom });
+        }
+
         const pin = pinAt(at.x, at.y);
 
         if (pin?.place.pin.output) {
@@ -279,7 +340,7 @@ export const Canvas = () => {
 
         if (node) {
             // A pick node's last row is its button: picking in the room on and off.
-            if ((node.kind === 'pick') && (at.y >= node.node.y + node.height - PIN_ROW - 6)) return setPicking(getState().picking === node.node.id ? undefined : node.node.id);
+            if ((node.kind === 'pick') && (at.y >= node.node.y + node.height - CHIP_ROW - 4)) return setPicking(getState().picking === node.node.id ? undefined : node.node.id);
 
             select(node.node.id);
 
@@ -293,7 +354,7 @@ export const Canvas = () => {
                 if (configure(node.node.id)) return;
             }
 
-            return begin({ type: 'node', id: node.node.id, offsetX: at.x - node.node.x, offsetY: at.y - node.node.y }, event);
+            return begin({ type: 'node', id: node.node.id, offsetX: at.x - node.node.x, offsetY: at.y - node.node.y, moved: false }, event);
         }
 
         const wire = wireAt(at.x, at.y);
@@ -306,7 +367,7 @@ export const Canvas = () => {
     const onWheel = (event: PointerLike) => {
         const at = toWorld(event);
         const { view: from } = getState();
-        const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, from.zoom * ((event.deltaY ?? 0) > 0 ? 0.9 : 1.1)));
+        const zoom = clampZoom(from.zoom * ((event.deltaY ?? 0) > 0 ? 0.9 : 1.1));
 
         // What is under the pointer stays under it.
         setView({ zoom, x: at.cx - at.x * zoom, y: at.cy - at.y * zoom });
@@ -344,7 +405,16 @@ export const Canvas = () => {
             const { selectedNode, selectedWire, picking } = getState();
 
             if ((event.key === 'Escape') && picking) return setPicking(undefined);
-            if (!pressed.current || ((event.key !== 'Delete') && (event.key !== 'Backspace'))) return;
+            if (!pressed.current) return;
+
+            if ((event.ctrlKey || event.metaKey) && ((event.key === 'z') || (event.key === 'Z') || (event.key === 'y'))) {
+                if ((event.key === 'y') || event.shiftKey) redo();
+                else undo();
+
+                return event.preventDefault();
+            }
+
+            if ((event.key !== 'Delete') && (event.key !== 'Backspace')) return;
 
             if (selectedNode) removeNode(selectedNode);
             else if (selectedWire !== undefined) removeWire(selectedWire);
@@ -365,111 +435,176 @@ export const Canvas = () => {
     }, []);
 
     const drawBackground = (g: Graphics) => {
-        g.clear().rect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT).fill({ color: 0x1b1f27 });
+        g.clear().rect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT).fill({ color: hex(COLOR.board) });
 
-        const step = GRID * view.zoom;
+        const lines = (step: number, color: string) => {
+            for (let x = ((view.x % step) + step) % step; x < CANVAS_WIDTH; x += step) g.moveTo(x, 0).lineTo(x, CANVAS_HEIGHT);
+            for (let y = ((view.y % step) + step) % step; y < CANVAS_HEIGHT; y += step) g.moveTo(0, y).lineTo(CANVAS_WIDTH, y);
 
-        for (let x = ((view.x % step) + step) % step; x < CANVAS_WIDTH; x += step) g.moveTo(x, 0).lineTo(x, CANVAS_HEIGHT);
-        for (let y = ((view.y % step) + step) % step; y < CANVAS_HEIGHT; y += step) g.moveTo(0, y).lineTo(CANVAS_WIDTH, y);
+            g.stroke({ color: hex(color), width: 1 });
+        };
 
-        g.stroke({ color: 0x262c37, width: 1 });
+        if (view.zoom >= 0.7) lines(GRID * view.zoom, COLOR.grid);
+
+        lines(GRID * GRID_STRONG * view.zoom, COLOR.gridStrong);
     };
 
     const drawWires = (g: Graphics) => {
         g.clear();
+
+        const draw = (ax: number, ay: number, bx: number, by: number, color: number, width: number, alpha = 1) => {
+            // A dark line under each wire keeps crossing wires apart.
+            wireCurve(g, ax, ay, bx, by);
+            g.stroke({ color: hex(COLOR.board), width: width + 3, alpha: 0.9 * alpha });
+            wireCurve(g, ax, ay, bx, by);
+            g.stroke({ color, width, alpha });
+        };
 
         (blueprint?.wires ?? []).forEach((_, index) => {
             const ends = wireEnds(index);
 
             if (!ends) return;
 
-            wireCurve(g, ends.from.x, ends.from.y, ends.to.x, ends.to.y);
-            g.stroke({ color: index === state.selectedWire ? 0xffd34d : FLOW[ends.from.pin.flow], width: index === state.selectedWire ? 3 : 2 });
+            const flow = ends.from.pin.flow;
+            const chosen = index === state.selectedWire;
+
+            draw(ends.from.x, ends.from.y, ends.to.x, ends.to.y, hex(chosen ? COLOR.select : FLOW_COLOR[flow]), (flow === 'exec' ? 3 : 2) + (chosen ? 1 : 0));
         });
 
-        if (loose) {
-            wireCurve(g, loose.pin.x, loose.pin.y, loose.x, loose.y);
-            g.stroke({ color: FLOW[loose.pin.pin.flow], width: 2, alpha: 0.7 });
-        }
+        if (loose) draw(loose.pin.x, loose.pin.y, loose.x, loose.y, hex(FLOW_COLOR[loose.pin.pin.flow]), 2, 0.7);
     };
 
-    const drawNodes = (g: Graphics) => {
+    const drawOverlay = (g: Graphics) => {
         g.clear();
 
-        for (const { node, kind, places, height } of laid) {
-            const failed = errors.some(error => error.nodeId === node.id);
-            const edge = node.id === state.selectedNode ? 0xffd34d : failed ? 0xff5252 : 0x0b0d11;
-
-            g.roundRect(node.x + 2, node.y + 3, NODE_WIDTH, height, 6).fill({ color: 0x000000, alpha: 0.35 });
-            g.roundRect(node.x, node.y, NODE_WIDTH, height, 6).fill({ color: 0x2a303b }).stroke({ color: edge, width: (edge === 0x0b0d11) ? 1 : 2 });
-            g.roundRect(node.x + 1, node.y + 1, NODE_WIDTH - 2, HEADER_HEIGHT, 5).fill({ color: HEADER[kind] });
-            g.rect(node.x + 1, node.y + HEADER_HEIGHT - 5, NODE_WIDTH - 2, 6).fill({ color: HEADER[kind] });
-
-            if (kind === 'pick') {
-                const picking = state.picking === node.id;
-
-                g.roundRect(node.x + 8, node.y + height - PIN_ROW - 5, NODE_WIDTH - 16, PIN_ROW, 4).fill({ color: picking ? 0xffd34d : 0x3b4454 });
-            }
-
-            for (const place of places) {
-                const color = FLOW[place.pin.flow];
-                const wired = (blueprint?.wires ?? []).some(wire => (place.pin.output ? (wire.from === node.id) && (wire.fromPin === place.pin.name) : (wire.to === node.id) && (wire.toPin === place.pin.name)));
-
-                if (place.pin.flow === 'exec') {
-                    // An arrow, as a blueprint's flow pins are.
-                    g.poly([ place.x - 5, place.y - 5, place.x + 1, place.y - 5, place.x + 6, place.y, place.x + 1, place.y + 5, place.x - 5, place.y + 5 ]);
-                } else {
-                    g.circle(place.x, place.y, PIN_RADIUS);
-                }
-
-                g.fill({ color: wired ? color : 0x1b1f27 }).stroke({ color, width: 1.5 });
-            }
+        for (const control of CONTROLS) {
+            g.rect(control.x, CONTROL_Y, control.width, CONTROL_HEIGHT).fill({ color: hex(COLOR.raised) }).stroke({ color: hex(COLOR.line), width: 1 });
         }
+
+        if (!laid.length) return;
+
+        const map = mapScale(laid, view);
+
+        g.rect(MAP.x, MAP.y, MAP.width, MAP.height).fill({ color: hex(COLOR.inset), alpha: 0.92 }).stroke({ color: hex(COLOR.line), width: 1 });
+
+        for (const { node, kind, height } of laid) {
+            g.rect(map.x + node.x * map.scale, map.y + node.y * map.scale, Math.max(3, NODE_WIDTH * map.scale), Math.max(2, height * map.scale)).fill({ color: hex(node.id === state.selectedNode ? COLOR.select : KIND_COLOR[kind]) });
+        }
+
+        g.rect(map.x + (-view.x / view.zoom) * map.scale, map.y + (-view.y / view.zoom) * map.scale, (CANVAS_WIDTH / view.zoom) * map.scale, (CANVAS_HEIGHT / view.zoom) * map.scale).stroke({ color: hex(COLOR.text), width: 1, alpha: 0.8 });
     };
 
-    const title = (entry: Laid) => (entry.kind === 'pick' ? 'Furni pick' : entry.node.label || state.names[entry.node.type] || entry.node.type);
+    const wired = useMemo(() => {
+        const ends = new Set<string>();
+
+        for (const wire of blueprint?.wires ?? []) ends.add(`${wire.from}>${wire.fromPin}`).add(`${wire.to}<${wire.toPin}`);
+
+        return ends;
+    }, [ blueprint?.wires ]);
 
     return (
         <Box layout={{ width: CANVAS_WIDTH, height: CANVAS_HEIGHT, overflow: 'hidden' } as never}>
             <pixiGraphics ref={background} eventMode="static" cursor="default" draw={drawBackground} onPointerDown={onPointerDown} onWheel={onWheel} />
             <pixiContainer x={view.x} y={view.y} scale={view.zoom} eventMode="none">
                 <pixiGraphics draw={drawWires} />
-                <pixiGraphics draw={drawNodes} />
                 { laid.map(entry => (
-                    <pixiContainer key={entry.node.id} x={entry.node.x} y={entry.node.y}>
-                        <pixiText text={clip(title(entry), 24)} x={8} y={4} resolution={2} style={TITLE} />
-                        { entry.places.map(place => (place.pin.label ? (
-                            <pixiText
-                                key={place.pin.name}
-                                text={place.pin.label}
-                                anchor={{ x: place.pin.output ? 1 : 0, y: 0.5 }}
-                                x={place.pin.output ? NODE_WIDTH - 11 : 11}
-                                y={place.y - entry.node.y}
-                                resolution={2}
-                                style={LABEL} />
-                        ) : null)) }
-                        { entry.kind === 'pick' ? (
-                            <pixiText
-                                text={state.picking === entry.node.id ? `Click furni in the room (${entry.node.furni.length})` : `${entry.node.furni.length} furni - pick`}
-                                anchor={{ x: 0.5, y: 0.5 }}
-                                x={NODE_WIDTH / 2}
-                                y={entry.height - PIN_ROW / 2 - 5}
-                                resolution={2}
-                                style={state.picking === entry.node.id ? LABEL_DARK : LABEL} />
-                        ) : (
-                            <pixiText text={KIND_LABEL[entry.kind]} anchor={{ x: 1, y: 0 }} x={NODE_WIDTH - 8} y={entry.height - 15} resolution={2} style={FAINT} />
-                        ) }
-                    </pixiContainer>
+                    <NodeView
+                        key={entry.node.id}
+                        entry={entry}
+                        title={entry.kind === 'pick' ? entry.node.label || 'Room furni' : entry.node.label || state.names[entry.node.type] || entry.node.type}
+                        selected={entry.node.id === state.selectedNode}
+                        failed={errors.some(error => error.nodeId === entry.node.id)}
+                        picking={state.picking === entry.node.id}
+                        wired={wired} />
+                )) }
+            </pixiContainer>
+            <pixiContainer eventMode="none">
+                <pixiGraphics draw={drawOverlay} />
+                { CONTROLS.map(control => (
+                    <pixiText key={control.id} text={control.label || `${Math.round(view.zoom * 100)}%`} anchor={0.5} x={control.x + control.width / 2} y={CONTROL_Y + CONTROL_HEIGHT / 2} resolution={2} style={LABEL} />
                 )) }
             </pixiContainer>
         </Box>
     );
 };
 
+interface NodeViewProps {
+    entry: Laid;
+    title: string;
+    selected: boolean;
+    failed: boolean;
+    picking: boolean;
+    wired: Set<string>;
+}
+
+/** One node: its own graphics and texts, so a node over another hides it whole. */
+const NodeView = memo(({ entry, title, selected, failed, picking, wired }: NodeViewProps) => {
+    const { node, kind, places, height } = entry;
+    const built = (node.kind === 'pick') || !!node.itemId;
+
+    const draw = (g: Graphics) => {
+        const edge = selected ? COLOR.select : failed ? COLOR.bad : '#0b0d11';
+
+        g.clear();
+
+        if (selected) g.roundRect(-4, -4, NODE_WIDTH + 8, height + 8, 7).fill({ color: hex(COLOR.select), alpha: 0.18 });
+
+        g.roundRect(2, 3, NODE_WIDTH, height, 4).fill({ color: 0x000000, alpha: 0.4 });
+        g.roundRect(0, 0, NODE_WIDTH, height, 4).fill({ color: hex(COLOR.raised) }).stroke({ color: hex(edge), width: selected || failed ? 2 : 1 });
+        g.roundRect(1, 1, NODE_WIDTH - 2, HEADER_HEIGHT, 3).fill({ color: hex(KIND_COLOR[kind]) });
+        g.rect(1, HEADER_HEIGHT - 4, NODE_WIDTH - 2, 5).fill({ color: hex(KIND_COLOR[kind]) });
+        // A light edge along the top of the header and a dark one under it, as a raised bar has.
+        g.rect(2, 2, NODE_WIDTH - 4, 1).fill({ color: 0xffffff, alpha: 0.22 });
+        g.rect(1, HEADER_HEIGHT, NODE_WIDTH - 2, 1).fill({ color: 0x000000, alpha: 0.45 });
+
+        if (kind === 'pick') g.roundRect(8, height - CHIP_ROW - 2, NODE_WIDTH - 16, CHIP_ROW - 4, 3).fill({ color: hex(picking ? COLOR.select : COLOR.inset) }).stroke({ color: hex(picking ? COLOR.select : COLOR.line), width: 1 });
+
+        for (const place of places) {
+            const x = place.x - node.x;
+            const y = place.y - node.y;
+            const color = hex(FLOW_COLOR[place.pin.flow]);
+            const joined = wired.has(place.pin.output ? `${node.id}>${place.pin.name}` : `${node.id}<${place.pin.name}`);
+
+            if (place.pin.flow === 'exec') {
+                // An arrow, as a blueprint's flow pins are.
+                g.poly([ x - 4, y - 6, x + 5, y, x - 4, y + 6 ]).fill({ color: joined ? color : hex(COLOR.raised) }).stroke({ color, width: 1.5 });
+            } else {
+                g.circle(x, y, PIN_RADIUS).fill({ color: joined ? color : hex(COLOR.inset) }).stroke({ color, width: 2 });
+            }
+        }
+    };
+
+    return (
+        <pixiContainer x={node.x} y={node.y} alpha={built ? 1 : 0.75}>
+            <pixiGraphics draw={draw} />
+            <pixiText text={clip(title, kind === 'pick' ? 20 : 25)} x={8} y={4} resolution={2} style={TITLE} />
+            { kind === 'pick' ? <pixiText text={`x${node.furni.length}`} anchor={{ x: 1, y: 0 }} x={NODE_WIDTH - 8} y={4} resolution={2} style={TITLE} /> : null }
+            { places.map(place => (place.pin.label ? (
+                <pixiText
+                    key={place.pin.name}
+                    text={place.pin.label}
+                    anchor={{ x: place.pin.output ? 1 : 0, y: 0.5 }}
+                    x={place.pin.output ? NODE_WIDTH - 23 : 23}
+                    y={place.y - node.y}
+                    resolution={2}
+                    style={LABEL} />
+            ) : null)) }
+            { kind === 'pick' ? (
+                <pixiText
+                    text={picking ? 'Click furni in the room - Esc' : node.furni.length ? 'Pick in room' : 'Pick furni in the room'}
+                    anchor={0.5}
+                    x={NODE_WIDTH / 2}
+                    y={height - CHIP_ROW / 2 - 4}
+                    resolution={2}
+                    style={picking ? LABEL_DARK : LABEL} />
+            ) : null }
+        </pixiContainer>
+    );
+});
+
 const clip = (text: string, length: number) => (text.length > length ? `${text.slice(0, length - 1)}…` : text);
 
 const FONT = 'Ubuntu, Arial, sans-serif';
-const TITLE = { fontFamily: FONT, fontSize: 12, fontWeight: 'bold', fill: 0xffffff };
-const LABEL = { fontFamily: FONT, fontSize: 11, fill: 0xd7dde8 };
-const LABEL_DARK = { fontFamily: FONT, fontSize: 11, fill: 0x1b1f27 };
-const FAINT = { fontFamily: FONT, fontSize: 9, fill: 0x7d8797 };
+const TITLE = { fontFamily: FONT, fontSize: 12, fontWeight: 'bold', fill: 0xffffff, dropShadow: { color: 0x000000, alpha: 0.55, distance: 1, angle: Math.PI / 2, blur: 0 } };
+const LABEL = { fontFamily: FONT, fontSize: 11, fill: hex(COLOR.text) };
+const LABEL_DARK = { fontFamily: FONT, fontSize: 11, fill: hex(COLOR.board) };
