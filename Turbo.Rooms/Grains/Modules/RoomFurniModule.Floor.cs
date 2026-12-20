@@ -38,11 +38,14 @@ public sealed partial class RoomFurniModule
         PlayerId? toldFirst = null
     )
     {
+        // The spot and the limits tell what kind of furni a new item is by its logic (no roller
+        // goes on a roller, one controller to a room), which it does not have yet. Asked before
+        // it had one, the spot took a roller from the inventory onto a roller.
+        ObjectModule.EnsureLogic(item);
+
         if (!CanPlaceFloorItem(item, x, y, rot))
             return false;
 
-        // A limit tells its own kind of furni by the logic, which a new item does not have yet.
-        ObjectModule.EnsureLogic(item);
         EnsureWithinPlacementLimits(item);
 
         // The item stands where it goes before it is attached, so its logic and the map see
@@ -226,8 +229,8 @@ public sealed partial class RoomFurniModule
     }
 
     /// <summary>
-    /// Whether an avatar can stay on top of this item. A new item may not have its logic yet;
-    /// its definition says as much then.
+    /// Whether an avatar can stay on top of this item. One whose definition names no logic has
+    /// none; its definition says as much then.
     /// </summary>
     private static bool CanHoldAvatar(IRoomFloorItem item) =>
         item.Logic is { } logic

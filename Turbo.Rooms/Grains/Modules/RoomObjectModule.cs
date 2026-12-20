@@ -368,9 +368,9 @@ public sealed partial class RoomObjectModule(RoomGrain roomGrain) : RoomGrainCom
 
     /// <summary>
     /// Gives a furni its logic without attaching it: nothing hears of it and the room does
-    /// not change. Placement uses it so the room's limits can tell what kind of furni a new item
-    /// is (<see cref="RoomFurniModule.EnsureWithinPlacementLimits"/>) before anything is done
-    /// that would have to be undone. Attaching later keeps the logic made here.
+    /// not change. Placement uses it so the spot check and the room's limits can tell what kind
+    /// of furni a new item is (<see cref="RoomFurniModule.PlaceFloorItemAsync"/>) before anything
+    /// is done that would have to be undone. Attaching later keeps the logic made here.
     /// </summary>
     internal bool EnsureLogic(IRoomItem item)
     {

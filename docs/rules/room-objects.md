@@ -489,9 +489,11 @@ plugin authors.
   would inherit them.
 - A new item has no logic until it is attached, and a check that type-tests `Logic` before
   then silently answers "not mine": the wired and variable-fx placement caps tested it and so
-  refused nothing for as long as they existed. Placement calls `RoomObjectModule.EnsureLogic`
-  before asking the limits; anything that runs earlier still falls back to the definition
-  (`tItem.Logic?.CanWalk() ?? tItem.Definition.CanWalk`).
+  refused nothing for as long as they existed. `PlaceFloorItemAsync` calls
+  `RoomObjectModule.EnsureLogic` before it checks the spot, not only before the limits: asked
+  before, the roller did not know a roller from the inventory and let it onto itself. A check that
+  can still see an item without one (its definition names no logic) falls back to the definition
+  (`item.Logic is { } logic ? logic.CanWalk() : item.Definition.CanWalk`).
 - **Placement is checked in the entry point, never at its callers.**
   `RoomFurniModule.PlaceFloorItemAsync` / `PlaceWallItemAsync` own the spot (`CanPlaceFloorItem`,
   one occupancy rule for new and moved items) and the limits. The limits used to be asked by two

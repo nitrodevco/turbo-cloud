@@ -18,8 +18,8 @@ public class FurnitureRollerLogic(IStuffDataFactory stuffDataFactory, IRoomFloor
     public override bool CanRoll() => false;
 
     /// <summary>
-    /// A roller carries furni one tile across and no other roller. A new item has no logic yet
-    /// when it is placed, so only one already in the room is known for a roller.
+    /// A roller carries furni one tile across, and no roller goes on a roller, from the
+    /// inventory or moved there.
     /// </summary>
     public override bool CanStackItem(IRoomFloorItem item) =>
         item.Definition.Width <= 1
