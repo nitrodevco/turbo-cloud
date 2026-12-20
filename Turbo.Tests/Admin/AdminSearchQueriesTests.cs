@@ -18,6 +18,7 @@ using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Snapshots;
+using Turbo.Primitives.Texts;
 using Turbo.Tests.Catalog;
 using Xunit;
 
@@ -208,7 +209,13 @@ public sealed class AdminSearchQueriesTests : IDisposable
                 options,
                 TimeProvider.System
             ),
-            new AdminRoomQueries(_catalog.Db, grains, options, TimeProvider.System),
+            new AdminRoomQueries(
+                _catalog.Db,
+                grains,
+                options,
+                TimeProvider.System,
+                fakes.Create<IHotelTextProvider>()
+            ),
             new AdminCatalogQueries(
                 _catalog.Db,
                 _catalog.Definitions,

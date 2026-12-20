@@ -14,5 +14,10 @@ public sealed record RoomCopyRequest
     public string? OwnerName { get; init; }
 
     public string? Name { get; init; }
+
+    /// <summary>The room category; 0 for none, when the room goes in a Public tab category instead.</summary>
     public int CategoryId { get; init; }
+
+    /// <summary>The Public tab category the room is put in, first; null or 0 for none.</summary>
+    public int? PublicCategoryId { get; init; }
 }

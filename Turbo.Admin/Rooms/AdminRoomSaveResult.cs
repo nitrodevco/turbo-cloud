@@ -8,4 +8,7 @@ public sealed record AdminRoomSaveResult(AdminRoomSaveOutcome Outcome, string Me
 
     public static AdminRoomSaveResult Invalid(string message) =>
         new(AdminRoomSaveOutcome.Invalid, message);
+
+    public static AdminRoomSaveResult Forbidden(string message) =>
+        new(AdminRoomSaveOutcome.Forbidden, message);
 }

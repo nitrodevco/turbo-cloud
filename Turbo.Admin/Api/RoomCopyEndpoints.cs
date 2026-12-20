@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -12,6 +13,7 @@ using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Commands;
 using Turbo.Admin.Rooms;
 using Turbo.Primitives.Commands;
+using Turbo.Primitives.Navigator;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Permissions;
@@ -26,11 +28,13 @@ namespace Turbo.Admin.Api;
 /// a room on Habbo: staff see what it would come to first, then say whose room it becomes. That needs
 /// <c>admin.rooms.import</c>, since the furni in a copy are made out of nothing. Both need
 /// <c>admin.rooms.view</c> besides, and every export and build, a refused one too, is in the command
-/// log.
+/// log. A room built into a Public tab category, rather than a room category, needs what changing
+/// the Public tab needs as well.
 /// </summary>
 internal sealed class RoomCopyEndpoints(
     IRoomCopyService copies,
     AdminRoomQueries rooms,
+    IPublicRoomEditor publicTab,
     AdminJobs jobs,
     AdminActionLog actions,
     IGrainFactory grainFactory,
@@ -133,9 +137,36 @@ internal sealed class RoomCopyEndpoints(
                 $"There is no player called {ownerName}."
             );
 
-        var categories = await rooms.GetCategoriesAsync(ct).ConfigureAwait(false);
+        var publicId = request.PublicCategoryId is > 0 and var listed ? listed : (int?)null;
 
-        if (categories.All(x => x.Id != request.CategoryId))
+        if (publicId is { } listIn)
+        {
+            if (
+                !await NavigatorPublicEndpoints
+                    .CanPlaceRoomsAsync(grainFactory, http, ct)
+                    .ConfigureAwait(false)
+            )
+                return AdminResults.Error(
+                    StatusCodes.Status403Forbidden,
+                    "You can't change the navigator's Public tab."
+                );
+
+            if (
+                (await rooms.GetPublicCategoriesAsync(ct).ConfigureAwait(false)).All(x =>
+                    x.Id != listIn
+                )
+            )
+                return Refused($"There is no Public tab category {listIn} to put rooms in.");
+        }
+
+        // A room in a Public tab category needs no room category besides.
+        if (
+            request.CategoryId == 0
+                ? publicId is null
+                : (await rooms.GetCategoriesAsync(ct).ConfigureAwait(false)).All(x =>
+                    x.Id != request.CategoryId
+                )
+        )
             return Refused("Pick a navigator category for the room.");
 
         var target = new RoomCopyTarget
@@ -149,7 +180,7 @@ internal sealed class RoomCopyEndpoints(
         return await jobs.RunAsync(
                 who,
                 "Building the room",
-                jobCt => BuildForAsync(who, copy, target, jobCt),
+                jobCt => BuildForAsync(who, copy, target, publicId, jobCt),
                 ct
             )
             .ConfigureAwait(false);
@@ -159,6 +190,7 @@ internal sealed class RoomCopyEndpoints(
         PlayerId who,
         RoomCopy copy,
         RoomCopyTarget target,
+        int? publicId,
         CancellationToken ct
     )
     {
@@ -172,6 +204,30 @@ internal sealed class RoomCopyEndpoints(
                 return Refused(outcome.Problem);
 
             built = outcome.Value;
+
+            if (publicId is { } listIn)
+            {
+                try
+                {
+                    await publicTab
+                        .AddRoomAsync(listIn, built.RoomId, true, who, ct)
+                        .ConfigureAwait(false);
+                }
+                catch (ArgumentException ex)
+                {
+                    // Checked before the build, so only a category removed meanwhile lands here.
+                    logger.LogWarning(
+                        ex,
+                        "Room {RoomId} was built, but Public tab category {CategoryId} refused it",
+                        built.RoomId.Value,
+                        listIn
+                    );
+
+                    return Refused(
+                        $"Room {built.RoomId.Value} was built, but the Public tab refused it: {ex.Message}"
+                    );
+                }
+            }
 
             return Results.Ok(
                 new RoomCopyBuiltResponse(built.RoomId.Value, built.Name, built.Plan)

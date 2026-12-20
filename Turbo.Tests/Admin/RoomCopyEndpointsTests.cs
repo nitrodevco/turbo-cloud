@@ -7,11 +7,16 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Turbo.Database.Entities.Navigator;
+using Turbo.Database.Entities.Players;
+using Turbo.Database.Entities.Room;
 using Turbo.Primitives.Admin.Snapshots;
+using Turbo.Primitives.Navigator.Enums;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Copies;
+using Turbo.Primitives.Rooms.Enums;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -28,6 +33,7 @@ public sealed class RoomCopyEndpointsTests : IAsyncDisposable
     private const int STAFF = 1;
     private const int OWNER = 3;
     private const int CATEGORY = 12;
+    private const int PUBLIC_CATEGORY = 30;
 
     private static readonly RoomCopyPlan PLAN = new()
     {
@@ -208,6 +214,100 @@ public sealed class RoomCopyEndpointsTests : IAsyncDisposable
         (await db.CommandLogs.AsNoTracking().SingleAsync(Ct))
             .Arguments.Should()
             .Be($"copy {OWNER} My lab", "a refused build is logged too");
+    }
+
+    [Fact]
+    public async Task A_room_built_into_a_Public_tab_category_needs_no_room_category_but_the_Public_tabs_permission()
+    {
+        _db.Insert(new NavigatorPublicCategoryEntity { Id = PUBLIC_CATEGORY, Name = "Games" });
+        BuiltRoomRow();
+        await _server.StartAsync(Ct);
+
+        static void Public(JsonObject body, int id)
+        {
+            body["categoryId"] = 0;
+            body["publicCategoryId"] = id;
+        }
+
+        _refused.Add(PermissionNodes.Navigator.PUBLIC_MANAGE);
+        await RefusedAsync(
+            "",
+            Body(x => Public(x, PUBLIC_CATEGORY)),
+            "You can't change the navigator's Public tab.",
+            HttpStatusCode.Forbidden
+        );
+        _refused.Clear();
+        await RefusedAsync("", Body(x => Public(x, 99)), "There is no Public tab category 99");
+        await RefusedAsync("", Body(x => x["categoryId"] = 0), "Pick a navigator category");
+        _fakes.Log.Of(nameof(IRoomCopyService.BuildAsync)).Should().BeEmpty();
+
+        var (status, answer) = await SendAsync("", Body(x => Public(x, PUBLIC_CATEGORY)));
+
+        status.Should().Be(HttpStatusCode.OK, answer.ToString());
+
+        ((RoomCopyTarget)_fakes.Log.Of(nameof(IRoomCopyService.BuildAsync)).Single().Args[1]!)
+            .CategoryId.Should()
+            .Be(0, "the room is in no room category");
+
+        await using var db = await _db.CreateDbContextAsync(Ct);
+        var listed = await db.NavigatorPublicRooms.AsNoTracking().SingleAsync(Ct);
+        (listed.CategoryEntityId, listed.RoomEntityId, listed.AddedBy)
+            .Should()
+            .Be((PUBLIC_CATEGORY, 77, STAFF), "the built room is listed, by who built it");
+    }
+
+    /// <summary>The row the (faked) build would have made: room 77, the owner's, on a model.</summary>
+    private void BuiltRoomRow()
+    {
+        _db.Insert(
+            new PlayerEntity
+            {
+                Id = OWNER,
+                Name = "next",
+                Figure = "hd-180-1",
+                Gender = AvatarGenderType.Male,
+                PlayerStatus = PlayerStatusType.Offline,
+            }
+        );
+        _db.Insert(
+            new RoomModelEntity
+            {
+                Id = 1,
+                Name = "model",
+                Model = "00\r00",
+                DoorX = 0,
+                DoorY = 0,
+                DoorRotation = Rotation.North,
+                Enabled = true,
+                Custom = false,
+            }
+        );
+        _db.Insert(
+            new RoomEntity
+            {
+                Id = 77,
+                Name = "My lab",
+                PlayerEntityId = OWNER,
+                RoomModelEntityId = 1,
+                DoorMode = RoomDoorModeType.Open,
+                UsersNow = 0,
+                PlayersMax = 25,
+                WallHeight = -1,
+                HideWalls = false,
+                AllowBlocking = false,
+                AllowPets = true,
+                AllowPetsEat = true,
+                ThicknessWall = RoomThicknessType.Normal,
+                ThicknessFloor = RoomThicknessType.Normal,
+                TradeType = RoomTradeModeType.Disabled,
+                MuteType = ModSettingType.Owner,
+                KickType = ModSettingType.Owner,
+                BanType = ModSettingType.Owner,
+                ChatFloodType = ChatFloodSensitivityType.Minimal,
+                PlayerEntity = null!,
+                RoomModelEntity = null!,
+            }
+        );
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -7,6 +8,7 @@ using Orleans;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Database.Context;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Navigator;
 using Turbo.Primitives.Navigator.Enums;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
@@ -23,16 +25,28 @@ namespace Turbo.Admin.Rooms;
 /// everyone inside. Two things the game's packet handler does first are done here instead: the
 /// category is checked to exist (staff may put a room in any category, staff-only ones included),
 /// and a password door keeps its password when none is typed, since the panel never sees it.
+/// The same save sets what staff set besides: the staff pick, and the Public tab category the
+/// room is listed in, each checked against its own permission before anything is saved, and set
+/// only once the room has taken its settings.
 /// </summary>
 public sealed class AdminRoomEditor(
     IDbContextFactory<TurboDbContext> database,
-    IGrainFactory grainFactory
+    IGrainFactory grainFactory,
+    AdminRoomQueries rooms,
+    IPublicRoomEditor publicTab
 )
 {
+    private const string NO_STAFF_PICK = "You can't change whether a room is a staff pick.";
+    private const string NO_PUBLIC_TAB = "You can't change the navigator's Public tab.";
+
+    /// <param name="mayStaffPick">The editor holds <c>navigator.staff_pick</c>.</param>
+    /// <param name="mayPlacePublic">The editor may change the navigator's Public tab.</param>
     public async Task<AdminRoomSaveResult> SaveSettingsAsync(
         PlayerId editor,
         int roomId,
         RoomSettingsRequest request,
+        bool mayStaffPick,
+        bool mayPlacePublic,
         CancellationToken ct
     )
     {
@@ -42,7 +56,7 @@ public sealed class AdminRoomEditor(
         var saved = await db
             .Rooms.AsNoTracking()
             .Where(x => x.Id == roomId)
-            .Select(x => new { x.Password })
+            .Select(x => new { x.Password, x.StaffPick })
             .FirstOrDefaultAsync(ct)
             .ConfigureAwait(false);
 
@@ -73,6 +87,34 @@ public sealed class AdminRoomEditor(
                 .ConfigureAwait(false)
         )
             return AdminRoomSaveResult.Invalid($"There is no category {categoryId}.");
+
+        var staffPick =
+            request.StaffPick is { } pick && pick != saved.StaffPick ? pick : (bool?)null;
+
+        if (staffPick is not null && !mayStaffPick)
+            return AdminRoomSaveResult.Forbidden(NO_STAFF_PICK);
+
+        var listedIn = request.PublicCategoryId is null
+            ? []
+            : await rooms.GetPublicCategoriesOfAsync(roomId, ct).ConfigureAwait(false);
+        var shownIn = listedIn.Count > 0 ? listedIn[0].Id : 0;
+        var moveTo =
+            request.PublicCategoryId is { } to && Math.Max(0, to) != shownIn
+                ? Math.Max(0, to)
+                : (int?)null;
+
+        if (moveTo is not null && !mayPlacePublic)
+            return AdminRoomSaveResult.Forbidden(NO_PUBLIC_TAB);
+
+        if (
+            moveTo is > 0 and var publicId
+            && (await rooms.GetPublicCategoriesAsync(ct).ConfigureAwait(false)).All(x =>
+                x.Id != publicId
+            )
+        )
+            return AdminRoomSaveResult.Invalid(
+                $"There is no Public tab category {publicId} to put rooms in."
+            );
 
         var password =
             doorMode == RoomDoorModeType.Password && string.IsNullOrWhiteSpace(request.Password)
@@ -114,9 +156,58 @@ public sealed class AdminRoomEditor(
             )
             .ConfigureAwait(false);
 
-        return result.Error switch
+        if (result.Error != RoomSettingsSaveErrorType.None)
+            return Refused(result);
+
+        if (staffPick is { } picked)
+            await grainFactory
+                .GetRoomGrain(new RoomId(roomId))
+                .SetStaffPickAsync(picked, ct)
+                .ConfigureAwait(false);
+
+        if (moveTo is { } target)
         {
-            RoomSettingsSaveErrorType.None => AdminRoomSaveResult.Saved,
+            try
+            {
+                await RelistAsync(editor, new RoomId(roomId), listedIn, shownIn, target, ct)
+                    .ConfigureAwait(false);
+            }
+            catch (ArgumentException ex)
+            {
+                // Checked above, so only a category removed in the meantime lands here.
+                return AdminRoomSaveResult.Invalid(
+                    $"The settings were saved, but the Public tab refused the room: {ex.Message}"
+                );
+            }
+        }
+
+        return AdminRoomSaveResult.Saved;
+    }
+
+    /// <summary>
+    /// Moves the room's listing from the category its page shows (the first it is in) to
+    /// <paramref name="target"/>, or out of it for 0; one it is in besides stays.
+    /// </summary>
+    private async Task RelistAsync(
+        PlayerId editor,
+        RoomId roomId,
+        IReadOnlyList<RoomCategoryItem> listedIn,
+        int shownIn,
+        int target,
+        CancellationToken ct
+    )
+    {
+        if (target == 0 || listedIn.Any(x => x.Id == target))
+            await publicTab.RemoveRoomAsync(shownIn, roomId, ct).ConfigureAwait(false);
+        else if (shownIn == 0)
+            await publicTab.AddRoomAsync(target, roomId, true, editor, ct).ConfigureAwait(false);
+        else
+            await publicTab.MoveRoomAsync(shownIn, roomId, target, null, ct).ConfigureAwait(false);
+    }
+
+    private static AdminRoomSaveResult Refused(RoomSettingsSaveResultSnapshot result) =>
+        result.Error switch
+        {
             RoomSettingsSaveErrorType.NameRequired => AdminRoomSaveResult.Invalid(
                 "A room needs a name."
             ),
@@ -130,7 +221,6 @@ public sealed class AdminRoomEditor(
                 "The room refused those settings: you need to own it or hold room.control.any, and the password must not be too long."
             ),
         };
-    }
 
     private static bool TryParse<T>(string? value, out T parsed)
         where T : struct, Enum =>

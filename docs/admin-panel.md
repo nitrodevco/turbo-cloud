@@ -549,9 +549,10 @@ group rooms' rights, the settings' limits). Buttons only appear for what you may
 | Action | Needs | Room must be loaded |
 | --- | --- | --- |
 | **Settings** (a tab on the room page): name, description, category, tags, door and password, maximum players, trading, pets, walk-through, walls, who can mute, kick and ban, chat flood protection, idle players | Owning the room, or `room.control.any` | No |
+| A Public tab category as the room's category (in Settings) | Settings' permission, and `admin.content.view`, `content.manage` and `navigator.public.manage` | No |
 | Remove one player's rights, or everyone's | Owning the room, or `room.control.any` | No |
 | Kick, mute (up to an hour) or ban (an hour, a day or for good) a player; lift a ban | Owning the room, or `room.moderate.any` (staff with it act on anyone who lacks it) | Kick and mute: yes. Ban and lift: no |
-| Staff pick | `navigator.staff_pick` | No |
+| Staff pick (in Settings, under the category) | Settings' permission, and `navigator.staff_pick` | No |
 | Mute the whole room; lift it | `command.roommute` to mute, `command.roomunmute` to lift it (either shows the switch) | Yes |
 | Kick everyone (its owner and room moderators stay) | `command.roomkickall` | Yes |
 | Unload (sends everyone out) | `command.unloadroom` | Yes |
@@ -563,6 +564,17 @@ The settings are saved through the room itself, the same way the owner's setting
 them: values are kept within the hotel's limits, the navigator is updated, and everyone inside
 sees the change at once. Staff may put a room in any category, staff-only ones included. A
 password door keeps its password when you leave the password box empty; the panel never shows it.
+
+The category list (`GET /api/admin/rooms/categories`) comes grouped by the navigator tab each
+category is on, the tab named as the hotel's texts name it (`navigator.toplevelview.hotel_view`,
+"All Rooms", for the room categories; `navigator.toplevelview.official_view`, "Public", for the
+Public tab's). The Public tab's are listed only to staff who may change that tab, and the staff
+picks block is not among them: the **Staff pick** switch puts a room there. Picking a Public tab
+category lists the room in it, first, and takes it out of its room category; picking a room
+category takes it off the Public tab again. A room in several Public tab categories shows the
+first in the tab's order, and only that listing moves. The save sends `publicCategoryId` (0 for
+none) and `staffPick`; one that would change either without its permission is refused, and
+nothing of it is saved. The staff pick and the listing are set once the room has taken the rest.
 
 Actions on the people inside a room need it loaded, and the panel refuses them for a room that
 isn't. Editing the settings, rights or bans of an unloaded room loads it lightly (its details,
@@ -631,6 +643,8 @@ nothing, so the node is worth as much as giving furni out.
    up to 32 MB) and makes nothing: how many furni, wired boxes, bots and pets, each furni this hotel
    has no definition for, and everything that is left out or comes out different.
 3. Name the owner, the room and its navigator category, and build it (`POST /api/admin/rooms/copies`).
+   The category may be a Public tab category (`publicCategoryId`, with `categoryId` 0) for staff
+   who may change that tab: the room is built in no room category and listed there first.
    The owner's room limit and the name rules are the ones they would meet making the room
    themselves. Each build makes another room, and each is in the [command log](#command-log) as
    `room copy <owner id> <name> as <room id>`, a refused one without the `as`.
@@ -1649,7 +1663,7 @@ The **Content** page is the game's content, each change made at once and on reco
   node they need), the event categories and the tabs along the navigator's top. A change reloads
   the navigator's categories and drops the listings kept under a renamed or removed category, so
   players see it the next time they open the navigator. A category rooms are in, or an event
-  category events are in, can't be removed. Staff picks stay on each room's page.
+  category events are in, can't be removed. Staff picks are set in each room's settings.
 - **Public rooms** (`/api/admin/content/navigator/public`): the navigator's Public tab. As on Habbo
   (official client capture 2026-10-13 .. 10-18), the tab is a list of categories, each one block
   (`official_<id>`) titled by its name, with its own "opens closed" and list or thumbnails, and
@@ -1669,7 +1683,8 @@ The **Content** page is the game's content, each change made at once and on reco
   categories down the left, dragged into order, each shown or hidden, opened closed, as a list or
   thumbnails, renamed, added or removed; the picked category's rooms on the right, dragged into
   order or onto another category to move them, removed, and added by searching a room by name,
-  owner or id (first or last); "Public tab now" beside it is the preview. A plugin's category
+  owner or id (first or last), or from a room's own settings, whose category list has the Public
+  tab's; "Public tab now" beside it is the preview. A plugin's category
   (`hotel.Navigator.Public`, `docs/hotel-api.md`) shows "from plugin X" and stays editable; its
   changes are in the command log with source `plugin`. A plugin may order a category's rooms its
   own way with an `IPublicRoomOrder` policy (`docs/plugin-policies.md`).

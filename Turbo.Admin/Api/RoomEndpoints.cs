@@ -49,6 +49,11 @@ internal sealed class RoomEndpoints(
 {
     private const string NO_ACCESS = "You can't look up rooms.";
 
+    private static readonly IResult NO_PERMISSION = AdminResults.Error(
+        StatusCodes.Status403Forbidden,
+        "You don't have the permission this needs in this room."
+    );
+
     private static readonly IResult NOT_LOADED = AdminResults.Error(
         StatusCodes.Status409Conflict,
         "The room is not loaded, so nobody is in it."
@@ -76,7 +81,6 @@ internal sealed class RoomEndpoints(
         group.MapPut("/{id:int}/pets/{petId:int}", SavePetAsync);
         group.MapPost("/{id:int}/pets/{petId:int}/pickup", PickupPetAsync);
         group.MapPut("/{id:int}/settings", SaveSettingsAsync);
-        group.MapPut("/{id:int}/staff-pick", SetStaffPickAsync);
         group.MapPut("/{id:int}/owner", TransferOwnerAsync);
         group.MapPost("/{id:int}/kick", KickAsync);
         group.MapPost("/{id:int}/mute", MuteAsync);
@@ -102,8 +106,18 @@ internal sealed class RoomEndpoints(
             await rooms.SearchAsync(q, ModeOf(by), page ?? 1, sort, dir, ct).ConfigureAwait(false)
         );
 
-    private async Task<IResult> CategoriesAsync(CancellationToken ct) =>
-        Results.Ok(await rooms.GetCategoriesAsync(ct).ConfigureAwait(false));
+    /// <summary>The categories a room may be put in by tab, the Public tab's to staff who may change it.</summary>
+    private async Task<IResult> CategoriesAsync(HttpContext http, CancellationToken ct) =>
+        Results.Ok(
+            await rooms
+                .GetCategoryGroupsAsync(
+                    await NavigatorPublicEndpoints
+                        .CanPlaceRoomsAsync(grainFactory, http, ct)
+                        .ConfigureAwait(false),
+                    ct
+                )
+                .ConfigureAwait(false)
+        );
 
     private async Task<IResult> GetAsync(HttpContext http, int id, CancellationToken ct) =>
         await rooms.GetAsync(id, AdminIdentity.Of(http).PlayerId, ct).ConfigureAwait(false)
@@ -244,40 +258,46 @@ internal sealed class RoomEndpoints(
         CancellationToken ct
     )
     {
-        if (await RefuseAsync(http, id, x => x.EditSettings, ct).ConfigureAwait(false) is { } no)
-            return no;
+        if (await AbilitiesAsync(http, id, ct).ConfigureAwait(false) is not { } can)
+            return NoSuchRoom(id);
 
+        if (!can.EditSettings)
+            return NO_PERMISSION;
+
+        // The staff pick and the Public tab are asked for only when the request names them.
         var result = await editor
-            .SaveSettingsAsync(AdminIdentity.Of(http).PlayerId, id, request, ct)
+            .SaveSettingsAsync(
+                AdminIdentity.Of(http).PlayerId,
+                id,
+                request,
+                can.StaffPick,
+                request.PublicCategoryId is not null
+                    && await NavigatorPublicEndpoints
+                        .CanPlaceRoomsAsync(grainFactory, http, ct)
+                        .ConfigureAwait(false),
+                ct
+            )
             .ConfigureAwait(false);
 
         if (result.Outcome == AdminRoomSaveOutcome.Saved)
-            Log(http, "saved the settings of room {RoomId}", id);
+            Log(
+                http,
+                "saved the settings of room {RoomId} (staff pick {StaffPick}, Public tab category {PublicCategoryId})",
+                id,
+                request.StaffPick?.ToString() ?? "unchanged",
+                request.PublicCategoryId?.ToString() ?? "unchanged"
+            );
 
         return result.Outcome switch
         {
             AdminRoomSaveOutcome.Saved => Done(result.Message),
             AdminRoomSaveOutcome.NotFound => NoSuchRoom(id),
+            AdminRoomSaveOutcome.Forbidden => AdminResults.Error(
+                StatusCodes.Status403Forbidden,
+                result.Message
+            ),
             _ => AdminResults.Error(StatusCodes.Status400BadRequest, result.Message),
         };
-    }
-
-    private async Task<IResult> SetStaffPickAsync(
-        HttpContext http,
-        int id,
-        RoomStaffPickRequest request,
-        CancellationToken ct
-    )
-    {
-        if (await RefuseAsync(http, id, x => x.StaffPick, ct).ConfigureAwait(false) is { } no)
-            return no;
-
-        await Room(id).SetStaffPickAsync(request.StaffPick, ct).ConfigureAwait(false);
-        Log(http, "set room {RoomId} staff pick to {StaffPick}", id, request.StaffPick);
-
-        return Done(
-            request.StaffPick ? "The room is a staff pick." : "The room is no longer a staff pick."
-        );
     }
 
     /// <summary>
@@ -619,22 +639,22 @@ internal sealed class RoomEndpoints(
         int id,
         Func<RoomAbilities, bool> may,
         CancellationToken ct
-    )
-    {
-        if (await rooms.GetOwnerIdAsync(id, ct).ConfigureAwait(false) is not { } ownerId)
-            return NoSuchRoom(id);
+    ) =>
+        await AbilitiesAsync(http, id, ct).ConfigureAwait(false) is not { } can ? NoSuchRoom(id)
+        : may(can) ? null
+        : NO_PERMISSION;
 
-        var can = await AdminRoomAbilities
-            .ForAsync(grainFactory, AdminIdentity.Of(http).PlayerId, ownerId, ct)
-            .ConfigureAwait(false);
-
-        return may(can)
-            ? null
-            : AdminResults.Error(
-                StatusCodes.Status403Forbidden,
-                "You don't have the permission this needs in this room."
-            );
-    }
+    /// <summary>What the viewer may do to the room; null when there is no such room.</summary>
+    private async Task<RoomAbilities?> AbilitiesAsync(
+        HttpContext http,
+        int id,
+        CancellationToken ct
+    ) =>
+        await rooms.GetOwnerIdAsync(id, ct).ConfigureAwait(false) is { } ownerId
+            ? await AdminRoomAbilities
+                .ForAsync(grainFactory, AdminIdentity.Of(http).PlayerId, ownerId, ct)
+                .ConfigureAwait(false)
+            : null;
 
     /// <summary>As <see cref="RefuseAsync"/>, for actions on the people inside, which never load the room.</summary>
     private async Task<IResult?> RefuseLoadedAsync(

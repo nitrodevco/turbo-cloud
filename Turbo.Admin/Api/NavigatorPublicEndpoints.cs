@@ -202,7 +202,7 @@ internal sealed class NavigatorPublicEndpoints(
                         )
                     ),
                 ],
-                await CanManageAsync(http, ct).ConfigureAwait(false)
+                await CanPlaceRoomsAsync(grainFactory, http, ct).ConfigureAwait(false)
             )
         );
 
@@ -238,8 +238,20 @@ internal sealed class NavigatorPublicEndpoints(
             ])
         );
 
-    private async Task<bool> CanManageAsync(HttpContext http, CancellationToken ct) =>
+    /// <summary>
+    /// Whether the staff member may change the Public tab, and so put a room in one of its
+    /// categories wherever the panel offers it (a room's settings, an imported room): what this
+    /// group's changes need.
+    /// </summary>
+    internal static async Task<bool> CanPlaceRoomsAsync(
+        IGrainFactory grainFactory,
+        HttpContext http,
+        CancellationToken ct
+    ) =>
         await grainFactory
+            .HoldsAsync(http, PermissionNodes.Admin.CONTENT_VIEW, ct)
+            .ConfigureAwait(false)
+        && await grainFactory
             .HoldsAsync(http, PermissionNodes.Content.MANAGE, ct)
             .ConfigureAwait(false)
         && await grainFactory
