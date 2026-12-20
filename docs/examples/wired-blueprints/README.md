@@ -125,7 +125,7 @@ A wire runs from an output pin to an input pin:
 | selector | `out` | selector | `in` | the next selector of the chain |
 | selector | `out` | box | `furni:n` / `users:n` | slot *n* takes the stack's selection |
 | pick, channel | `out` | box | `furni:n` | slot *n* takes these furni |
-| add-on | `attach` | trigger, condition, effect | `addons` | changes that node's stack |
+| add-on | `attach` | trigger | `addons` | changes that trigger's stack |
 
 A slot with no wire keeps the source set in the box's form (the triggering user, and so on).
 
@@ -143,7 +143,8 @@ are checked before any effect. A drawing is freer than that, so the compiler spl
   Signal on the second, and an antenna between them. The send forwards the triggering furni and
   user, and unwired slots in the second stack are moved from "triggering" to "signal" so they
   still mean who started the flow.
-- A selector and an add-on stand in the stack of what they are wired to.
+- A selector stands in the stack of what it is wired to. An add-on is a stack's, not a box's: it
+  is wired to the trigger, the one node with an Add-ons pin, and stands in that trigger's stack.
 - A node no flow reaches is parked on a stack of its own, so what was set on it is kept.
 
 The boxes the build adds are in `BlueprintGraph.Generated`, by what they are for, and are reused
@@ -175,6 +176,8 @@ wired (`docs/permissions.md`). A build only ever moves or removes items the blue
 
 ## Not here yet
 
+- An add-on for a stack the build splits off (a condition's False side, a condition after an
+  effect): those have no trigger of their own in the drawing to attach it to.
 - More of a box's settings on its node than its text (a delay, a team, a variable), and being
   told when a form is saved: a module is not, so the editor asks again for a while after one opens.
 - Copying a box's settings with it, copying more than one node at a time.

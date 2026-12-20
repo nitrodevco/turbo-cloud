@@ -228,7 +228,12 @@ export const start = (moduleApi: ClientModuleApi) => {
 
         if (!allowed) return set({ ...initial(), status: 'refused' });
 
-        const blueprints = graphs.map(readBlueprint).filter((blueprint): blueprint is Blueprint => !!blueprint);
+        const kindOfType = Object.fromEntries(toolbox.map(entry => [ entry.type, entry.kind ]));
+        const blueprints = graphs.map(readBlueprint).filter((blueprint): blueprint is Blueprint => !!blueprint).map(blueprint => ({
+            ...blueprint,
+            // Add-ons were once wired to any box; only a trigger has the pin now.
+            wires: blueprint.wires.filter(wire => (wire.toPin !== 'addons') || (kindOfType[blueprint.nodes.find(node => node.id === wire.to)?.type ?? ''] === 'trigger')),
+        }));
 
         if (!blueprints.length) blueprints.push(emptyBlueprint('Blueprint 1'));
 
@@ -236,7 +241,7 @@ export const start = (moduleApi: ClientModuleApi) => {
             ...initial(),
             status: 'ready',
             toolbox,
-            kinds: Object.fromEntries(toolbox.map(entry => [ entry.type, entry.kind ])),
+            kinds: kindOfType,
             names: Object.fromEntries(toolbox.map(entry => [ entry.type, entry.name ])),
             pins: Object.fromEntries(pins.map(pin => [ pin.type, pin ])),
             blueprints,

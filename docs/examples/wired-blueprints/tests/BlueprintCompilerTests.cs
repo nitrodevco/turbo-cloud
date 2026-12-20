@@ -189,6 +189,18 @@ public sealed class BlueprintCompilerTests
     }
 
     [Fact]
+    public void An_add_on_is_a_stacks_and_is_attached_to_its_trigger_alone()
+    {
+        Box("say", WiredType.Trigger);
+        Box("toggle", WiredType.Action);
+        Box("once", WiredType.Addon);
+        Flow("say", "toggle");
+        Wire("once", BlueprintPins.ATTACH, "toggle", BlueprintPins.ADDONS);
+
+        Assert.Contains(Compile().Errors, x => x.NodeId == "once" && x.Code == "wire.addon");
+    }
+
+    [Fact]
     public void A_selector_feeding_two_stacks_is_an_error_on_the_selector()
     {
         Box("say", WiredType.Trigger);

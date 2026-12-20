@@ -92,15 +92,18 @@ const dataPins = (pins: TypePins | undefined): Pin[] => [
     ...Array.from({ length: pins?.users ?? 0 }, (_, slot) => input(`users:${slot}`, pins!.users > 1 ? `Users ${slot + 1}` : 'Users', 'users')),
 ];
 
-/** The pins of a node, inputs and outputs, each top to bottom. */
+/**
+ * The pins of a node, inputs and outputs, each top to bottom. Add-ons are a stack's, not a box's,
+ * so only the trigger, which stands for its stack, takes them.
+ */
 export const pinsOf = (kind: BoxKind, pins: TypePins | undefined): Pin[] => {
     switch (kind) {
         case 'trigger':
             return [ output('then', 'Then', 'exec'), input('addons', 'Add-ons', 'addon'), ...dataPins(pins) ];
         case 'action':
-            return [ input('exec', '', 'exec'), output('then', 'Then', 'exec'), input('addons', 'Add-ons', 'addon'), ...dataPins(pins) ];
+            return [ input('exec', '', 'exec'), output('then', 'Then', 'exec'), ...dataPins(pins) ];
         case 'condition':
-            return [ input('exec', '', 'exec'), output('true', 'True', 'exec'), output('false', 'False', 'exec'), input('addons', 'Add-ons', 'addon'), ...dataPins(pins) ];
+            return [ input('exec', '', 'exec'), output('true', 'True', 'exec'), output('false', 'False', 'exec'), ...dataPins(pins) ];
         case 'selector':
             return [ input('in', 'After', 'selector'), output('out', 'Selection', 'selector'), ...dataPins(pins) ];
         case 'addon':

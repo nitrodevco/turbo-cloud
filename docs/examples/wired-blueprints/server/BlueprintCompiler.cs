@@ -234,12 +234,12 @@ public static class BlueprintCompiler
             if (
                 from != WiredType.Addon
                 || wire.FromPin != BlueprintPins.ATTACH
-                || to is not (WiredType.Trigger or WiredType.Condition or WiredType.Action)
+                || to != WiredType.Trigger
             )
                 Fail(
                     wire.From,
                     "wire.addon",
-                    "An add-on is attached to a trigger, a condition or an effect."
+                    "An add-on changes a whole stack: attach it to the stack's trigger."
                 );
             else if (!_addonOn.TryAdd(wire.From, wire.To))
                 Fail(wire.From, "addon.twice", "An add-on changes one stack; attach it once.");
