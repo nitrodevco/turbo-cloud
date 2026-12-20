@@ -10,16 +10,18 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { type BlueprintNode, type BoxKind, canWire, CHIP_ROW, COMMENT_HEADER, HEADER_HEIGHT, NODE_WIDTH, nodeHeight, type Pin, PIN_RADIUS, PIN_ROW, type PinPlace, pinsOf, placePins, type ToolboxEntry } from './model';
 import { Dot, Field, Text } from './kit';
 import { COLOR, FLOW_COLOR, hex, KIND_COLOR } from './palette';
-import { addNode, addWire, checkpoint, configure, currentOf, type EditorState, getState, kindOf, moveNode, placeComment, redo, removeComment, removeNode, removeWire, select, setPicking, setView, undo, useEditor } from './store';
+import { addNode, addWire, checkpoint, configure, currentOf, type EditorState, getState, kindOf, moveNode, placeComment, redo, removeComment, removeNode, removeWire, select, setPicking, setView, tidy, undo, useEditor } from './store';
 
-export const CANVAS_WIDTH = 700;
-export const CANVAS_HEIGHT = 500;
+export const CANVAS_WIDTH = 860;
+export const CANVAS_HEIGHT = 540;
 
 const MIN_ZOOM = 0.4;
 const MAX_ZOOM = 1.6;
 const GRID = 24;
 /** Every this many grid lines is a stronger one. */
 const GRID_STRONG = 4;
+/** A dragged node stops on half a grid square, so that nodes line up. */
+const snap = (value: number) => Math.round(value / (GRID / 2)) * (GRID / 2);
 
 /** The zoom buttons, bottom left: where each is and what it does to the zoom. */
 const CONTROL_Y = CANVAS_HEIGHT - 30;
@@ -186,6 +188,14 @@ const fit = (laid: Laid[]) => {
     setView({ zoom, x: (CANVAS_WIDTH - all.width * zoom) / 2 - all.left * zoom, y: (CANVAS_HEIGHT - 30 - all.height * zoom) / 2 - all.top * zoom });
 };
 
+/** The toolbar's "Tidy": the drawing laid out left to right, and all of it in view. */
+export const tidyDrawing = () => {
+    const heights = new Map(layOut(getState()).map(entry => [ entry.node.id, entry.height ]));
+
+    tidy(node => heights.get(node.id) ?? 0);
+    fit(layOut(getState()));
+};
+
 /** A toolbox entry pressed: the canvas places it where the pointer is let go, or in its middle. */
 let beginPlacing: ((entry: ToolboxEntry | 'pick') => void) | undefined;
 
@@ -284,7 +294,7 @@ export const Canvas = () => {
             if (!active.moved) checkpoint();
 
             active.moved = true;
-            moveNode(active.id, Math.round(at.x - active.offsetX), Math.round(at.y - active.offsetY));
+            moveNode(active.id, snap(at.x - active.offsetX), snap(at.y - active.offsetY));
         } else if (active.type === 'comment') {
             if (!active.moved) checkpoint();
 

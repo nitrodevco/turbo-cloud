@@ -27,6 +27,7 @@ bundles `client/src/index.tsx`.
 | `client/src/store.ts` | the editor's state, and saving to the server |
 | `client/src/kit.tsx` | the editor's controls in the client's Illumina style, as the wired setup forms use it: the frame, buttons, fields, rulers and inset boxes |
 | `client/src/palette.ts` | the colours of each kind of wired and each kind of pin |
+| `client/src/arrange.ts` | "Tidy": the drawing laid out left to right |
 | `client/src/Canvas.tsx` | the canvas: nodes, pins, wires, pan and zoom, minimap |
 | `client/src/EditorWindow.tsx` | the window: toolbox, tabs, inspector, status bar, picking furni in the room |
 | `client/src/index.tsx` | the module: window, toolbar icon, `:blueprints` |
@@ -50,6 +51,10 @@ in the middle, the inspector on the right and a status bar along the bottom.
   drawing, and the minimap at the bottom right shows all of it (press it to go there).
 - Let a wire go over the empty board and a list offers the boxes with a pin that takes it,
   searched by name: the one pressed is added there, wired.
+- **Tidy** lays the drawing out as a blueprint reads: what runs goes left to right, a column a
+  step; what feeds a box (picked furni, selectors, add-ons) stands in the column before it, under
+  the boxes that run; comment frames are drawn again around their boxes. A dragged node stops on
+  half a grid square, so nodes line up.
 - **Comment** puts a frame with a line of text behind the nodes that belong together (around the
   selected node, or in the middle of the board). Its title bar moves it with the nodes inside it,
   its corner resizes it. Nothing is built of a comment.

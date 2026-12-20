@@ -7,7 +7,7 @@ import { type ClientModuleWindowProps, useApi } from '@nitrodevco/client-module-
 import { Box, Region } from '@nitrodevco/client-module-sdk/theme';
 import { useEffect, useMemo, useState } from 'react';
 
-import { Canvas, CANVAS_HEIGHT, CANVAS_WIDTH, placeFromToolbox } from './Canvas';
+import { Canvas, CANVAS_HEIGHT, CANVAS_WIDTH, placeFromToolbox, tidyDrawing } from './Canvas';
 import { type Blueprint, type BlueprintComment, type BlueprintNode, type BoxKind, NODE_WIDTH, pinsOf, type ToolboxEntry } from './model';
 import { Btn, clip, Dot, Field, FRAME, Inset, Ruler, Text, useIllumina } from './kit';
 import { COLOR, FLOW_COLOR, KIND_COLOR, KIND_LABEL } from './palette';
@@ -113,6 +113,7 @@ const Toolbar = () => {
             )) }
             <Btn label="+" onTap={addBlueprint} />
             <Box layout={{ flexGrow: 1 }} />
+            <Btn label="Tidy" onTap={tidyDrawing} />
             <Btn label="Comment" onTap={commentHere} />
             <Box layout={{ width: 6 }} />
             <Btn label="Undo" enabled={!!steps?.undo.length} onTap={undo} />
@@ -363,7 +364,7 @@ export const EditorWindow = ({ close }: ClientModuleWindowProps) => {
             dropShadow={FRAME.dropShadow}
             margins={FRAME.margins}
             caption={room ? `${title}  -  ${room.name}  -  room ${room.id}${room.isOwner ? '  -  editing as owner' : ''}` : title}
-            defaultPosition={{ x: 150, y: 60 }}
+            defaultPosition={{ x: 70, y: 40 }}
             resizeDirection="none"
             onClose={close}
             fitContent

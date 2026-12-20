@@ -7,6 +7,7 @@
 import type { ClientModuleApi } from '@nitrodevco/client-module-sdk';
 import { useSyncExternalStore } from 'react';
 
+import { arrange } from './arrange';
 import { type Blueprint, type BlueprintComment, type BlueprintError, type BlueprintNode, type BlueprintWire, type BoxKind, emptyBlueprint, newId, readBlueprint, type ToolboxEntry, type TypePins } from './model';
 
 export const OPEN = 'wiredblueprints.open';
@@ -401,6 +402,9 @@ export const togglePicked = (furniId: number) => {
 export const setLabel = (id: string, label: string) => edit(blueprint => ({ ...blueprint, nodes: blueprint.nodes.map(node => (node.id === id ? { ...node, label } : node)) }), {}, `label:${id}`);
 
 export const clearPicked = (id: string) => edit(blueprint => ({ ...blueprint, nodes: blueprint.nodes.map(node => ((node.id === id) && node.furni.length ? { ...node, furni: [] } : node)) }));
+
+/** Lays the drawing out left to right, as `arrange` says; one step to undo. */
+export const tidy = (heightOf: (node: BlueprintNode) => number) => edit(blueprint => arrange(blueprint, heightOf));
 
 const COMMENT_MIN = { width: 120, height: 70 };
 
