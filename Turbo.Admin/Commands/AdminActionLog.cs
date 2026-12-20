@@ -46,8 +46,7 @@ public sealed class AdminActionLog(
     /// A room given to another player: <c>room owner &lt;room id&gt; &lt;player id&gt;</c>; a room
     /// built from a file: <c>room copy &lt;owner id&gt; &lt;name&gt; as &lt;room id&gt;</c>; a room
     /// saved as one: <c>room export &lt;room id&gt; &lt;name&gt;</c>; or a room model changed on the
-    /// Content page: <c>room model add|save|delete &lt;id&gt; &lt;name&gt;</c> or
-    /// <c>room model import ...</c> with what the file did.
+    /// Content page: <c>room model add|save|delete &lt;id&gt; &lt;name&gt;</c>.
     /// </summary>
     public const string ROOM = "room";
 

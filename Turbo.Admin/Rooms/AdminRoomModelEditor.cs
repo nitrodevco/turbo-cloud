@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -8,6 +9,7 @@ using Microsoft.Extensions.Options;
 using Turbo.Admin.Api;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Configuration;
+using Turbo.Admin.Content;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Room;
 using Turbo.Primitives.Rooms;
@@ -143,63 +145,118 @@ public sealed class AdminRoomModelEditor(
     /// </summary>
     public async Task<int?> SaveAsync(int id, RoomModelRequest request, CancellationToken ct)
     {
-        var (name, heightmap, doorX, doorY, doorRotation) = Check(request);
+        var saved = (
+            await SaveManyAsync([new(id, request)], dryRun: false, ct).ConfigureAwait(false)
+        )[0];
 
+        return saved.Gone ? null : saved.Require();
+    }
+
+    /// <summary>
+    /// Adds or changes several models at once, each checked as <see cref="SaveAsync"/> checks
+    /// one: a refused one is left out with why and the rest are saved together. On a dry run
+    /// nothing is saved.
+    /// </summary>
+    public async Task<ImmutableArray<BatchSaved>> SaveManyAsync(
+        IReadOnlyList<BatchSave<RoomModelRequest>> items,
+        bool dryRun,
+        CancellationToken ct
+    )
+    {
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        RoomModelEntity row;
+        var ids = items.Where(x => x.Id != 0).Select(x => x.Id).Distinct().ToList();
+        var names = items.Select(x => (x.Request.Name ?? string.Empty).Trim()).Distinct().ToList();
+        var rows =
+            ids.Count == 0
+                ? []
+                : await dbCtx
+                    .RoomModels.Where(x => ids.Contains(x.Id))
+                    .ToDictionaryAsync(x => x.Id, ct)
+                    .ConfigureAwait(false);
 
-        if (id == 0)
-        {
-            row = new RoomModelEntity
-            {
-                Name = name,
-                Model = heightmap,
-                DoorX = doorX,
-                DoorY = doorY,
-                DoorRotation = doorRotation,
-                Enabled = request.Enabled ?? true,
-                Custom = false,
-            };
+        // Who has each name the batch asks for, kept up as the batch takes and frees names.
+        var holders = new Dictionary<string, RoomModelEntity>(StringComparer.OrdinalIgnoreCase);
 
-            dbCtx.RoomModels.Add(row);
-        }
-        else
-        {
-            var found = await dbCtx
-                .RoomModels.FirstOrDefaultAsync(x => x.Id == id, ct)
-                .ConfigureAwait(false);
-
-            if (found is null)
-                return null;
-
-            if (found.Custom)
-                throw new ArgumentException(
-                    "This is a room's own floor plan. Change it in the room, with the floor plan editor."
-                );
-
-            row = found;
-            row.Name = name;
-            row.Model = heightmap;
-            row.DoorX = doorX;
-            row.DoorY = doorY;
-            row.DoorRotation = doorRotation;
-            row.Enabled = request.Enabled ?? row.Enabled;
-        }
-
-        if (
-            await dbCtx
-                .RoomModels.AsNoTracking()
-                .AnyAsync(x => x.Name == name && x.Id != id, ct)
+        foreach (
+            var holder in await dbCtx
+                .RoomModels.Where(x => names.Contains(x.Name))
+                .ToListAsync(ct)
                 .ConfigureAwait(false)
         )
-            throw new ArgumentException($"A model is called {name} already.");
+            holders.TryAdd(holder.Name, holder);
 
-        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
-        await models.ReloadModelAsync(row.Id, ct).ConfigureAwait(false);
+        var saved = await BatchSaves
+            .SaveAsync(
+                dbCtx,
+                items,
+                item =>
+                {
+                    var (name, heightmap, doorX, doorY, doorRotation) = Check(item.Request);
+                    RoomModelEntity? row = null;
 
-        return row.Id;
+                    if (item.Id != 0)
+                    {
+                        if (!rows.TryGetValue(item.Id, out row))
+                            return null;
+
+                        if (row.Custom)
+                            throw new ArgumentException(
+                                "This is a room's own floor plan. Change it in the room, with the floor plan editor."
+                            );
+                    }
+
+                    if (holders.TryGetValue(name, out var named) && !ReferenceEquals(named, row))
+                        throw new ArgumentException($"A model is called {name} already.");
+
+                    if (row is null)
+                    {
+                        row = new RoomModelEntity
+                        {
+                            Name = name,
+                            Model = heightmap,
+                            DoorX = doorX,
+                            DoorY = doorY,
+                            DoorRotation = doorRotation,
+                            Enabled = item.Request.Enabled ?? true,
+                            Custom = false,
+                        };
+
+                        dbCtx.RoomModels.Add(row);
+                    }
+                    else
+                    {
+                        holders.Remove(row.Name);
+                        row.Name = name;
+                        row.Model = heightmap;
+                        row.DoorX = doorX;
+                        row.DoorY = doorY;
+                        row.DoorRotation = doorRotation;
+                        row.Enabled = item.Request.Enabled ?? row.Enabled;
+                    }
+
+                    holders[name] = row;
+
+                    return row;
+                },
+                x => x.Id,
+                dryRun,
+                ct
+            )
+            .ConfigureAwait(false);
+
+        if (dryRun)
+            return saved;
+
+        var changed = saved.Where(x => x.Done).Select(x => x.Id).ToList();
+
+        if (changed.Count == 1)
+            await models.ReloadModelAsync(changed[0], ct).ConfigureAwait(false);
+        else if (changed.Count > 1)
+            await models.ReloadAsync(ct).ConfigureAwait(false);
+
+        return saved;
     }
 
     /// <summary>
@@ -208,160 +265,109 @@ public sealed class AdminRoomModelEditor(
     /// </summary>
     public async Task<bool> DeleteAsync(int id, CancellationToken ct)
     {
-        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+        var removed = (await DeleteManyAsync([id], dryRun: false, ct).ConfigureAwait(false))[0];
 
-        var row = await dbCtx
-            .RoomModels.FirstOrDefaultAsync(x => x.Id == id, ct)
-            .ConfigureAwait(false);
+        removed.Require();
 
-        if (row is null)
-            return false;
-
-        var rooms = await dbCtx
-            .Rooms.AsNoTracking()
-            .CountAsync(x => x.RoomModelEntityId == id, ct)
-            .ConfigureAwait(false);
-
-        if (rooms > 0)
-            throw new ArgumentException(
-                rooms == 1
-                    ? "A room is built on it, so it can't be removed."
-                    : $"{rooms} rooms are built on it, so it can't be removed."
-            );
-
-        dbCtx.RoomModels.Remove(row);
-
-        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
-
-        models.ForgetModel(id);
-
-        return true;
+        return !removed.Gone;
     }
 
-    /// <summary>The hotel's models as a file keeps them, by name; the rooms' own are not part of it.</summary>
-    public async Task<RoomModelExportResponse> ExportAsync(CancellationToken ct)
+    /// <summary>
+    /// Removes several models at once, each as <see cref="DeleteAsync"/> removes one: one with
+    /// rooms on it stays, with why. On a dry run none is removed.
+    /// </summary>
+    public async Task<ImmutableArray<BatchSaved>> DeleteManyAsync(
+        IReadOnlyList<int> ids,
+        bool dryRun,
+        CancellationToken ct
+    )
     {
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
         var rows = await dbCtx
-            .RoomModels.AsNoTracking()
-            .Where(x => !x.Custom)
-            .OrderBy(x => x.Name)
-            .ToListAsync(ct)
+            .RoomModels.Where(x => ids.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, ct)
+            .ConfigureAwait(false);
+        var rooms = await dbCtx
+            .Rooms.AsNoTracking()
+            .Where(x => ids.Contains(x.RoomModelEntityId))
+            .GroupBy(x => x.RoomModelEntityId)
+            .Select(x => new { Id = x.Key, Count = x.Count() })
+            .ToDictionaryAsync(x => x.Id, x => x.Count, ct)
             .ConfigureAwait(false);
 
-        return new RoomModelExportResponse([
-            .. rows.Select(x => new RoomModelRequest(
-                x.Name,
-                string.Join(SHOWN_ROW_END, Rows(x.Model)),
-                x.DoorX,
-                x.DoorY,
-                (int)x.DoorRotation,
-                x.Enabled
-            )),
-        ]);
+        var removed = await BatchSaves
+            .RemoveAsync(
+                dbCtx,
+                ids,
+                rows,
+                row =>
+                    rooms.GetValueOrDefault(row.Id) switch
+                    {
+                        0 => null,
+                        1 => "A room is built on it, so it can't be removed.",
+                        var count => $"{count} rooms are built on it, so it can't be removed.",
+                    },
+                dryRun,
+                ct
+            )
+            .ConfigureAwait(false);
+
+        if (dryRun)
+            return removed;
+
+        foreach (var gone in removed.Where(x => x.Done))
+            models.ForgetModel(gone.Id);
+
+        return removed;
     }
 
     /// <summary>
-    /// Takes in the models of an exported file, matched by name: a new name is added, and one the
-    /// hotel has is changed when <see cref="RoomModelImportRequest.Overwrite"/> says so, else
-    /// left as it is. Each is checked as a save is; one that is refused is left out with why and
-    /// the rest are saved together. More than <see cref="AdminConfig.RoomModelsImportMax"/> at
-    /// once throws <see cref="ArgumentException"/>.
+    /// The hotel's models as a plugin holds them (<c>docs/packs.md</c>), each with its id: those
+    /// with one of these names or ids, or all of them when neither is given. The rooms' own are
+    /// not part of it.
     /// </summary>
-    public async Task<RoomModelImportResponse> ImportAsync(
-        RoomModelImportRequest request,
+    public async Task<IReadOnlyList<(int Id, RoomModelRequest Model)>> ReadAsync(
+        IReadOnlyCollection<string>? names,
+        IReadOnlyCollection<int>? ids,
         CancellationToken ct
     )
     {
-        var incoming = request.Models ?? [];
-        var most = Math.Max(1, config.Value.RoomModelsImportMax);
-
-        if (incoming.Count == 0)
-            throw new ArgumentException("The file holds no room models.");
-
-        if (incoming.Count > most)
-            throw new ArgumentException(
-                $"The file holds {incoming.Count} models; {most} at most are taken in at once."
-            );
-
-        var overwrite = request.Overwrite ?? false;
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        var names = incoming.Select(x => (x.Name ?? string.Empty).Trim()).Distinct().ToList();
-        var existing = new Dictionary<string, RoomModelEntity>(StringComparer.OrdinalIgnoreCase);
+        var rows = dbCtx.RoomModels.AsNoTracking().Where(x => !x.Custom);
 
-        foreach (
-            var found in await dbCtx
-                .RoomModels.Where(x => names.Contains(x.Name))
-                .ToListAsync(ct)
-                .ConfigureAwait(false)
-        )
-            existing.TryAdd(found.Name, found);
-
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var refused = new List<RoomModelImportRefusal>();
-        var (added, updated, skipped) = (0, 0, 0);
-
-        foreach (var model in incoming)
+        if (names is not null || ids is not null)
         {
-            try
-            {
-                var (name, heightmap, doorX, doorY, doorRotation) = Check(model);
+            var named = names ?? [];
+            var numbered = ids ?? [];
 
-                if (!seen.Add(name))
-                    throw new ArgumentException("The file has this name more than once.");
-
-                if (!existing.TryGetValue(name, out var row))
-                {
-                    dbCtx.RoomModels.Add(
-                        new RoomModelEntity
-                        {
-                            Name = name,
-                            Model = heightmap,
-                            DoorX = doorX,
-                            DoorY = doorY,
-                            DoorRotation = doorRotation,
-                            Enabled = model.Enabled ?? true,
-                            Custom = false,
-                        }
-                    );
-                    added++;
-                }
-                else if (row.Custom)
-                {
-                    throw new ArgumentException("A room's own floor plan has this name.");
-                }
-                else if (!overwrite)
-                {
-                    skipped++;
-                }
-                else
-                {
-                    row.Model = heightmap;
-                    row.DoorX = doorX;
-                    row.DoorY = doorY;
-                    row.DoorRotation = doorRotation;
-                    row.Enabled = model.Enabled ?? row.Enabled;
-                    updated++;
-                }
-            }
-            catch (ArgumentException ex)
-            {
-                refused.Add(new RoomModelImportRefusal(model.Name ?? string.Empty, ex.Message));
-            }
+            rows = rows.Where(x => named.Contains(x.Name) || numbered.Contains(x.Id));
         }
 
-        if (added + updated > 0)
-        {
-            await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
-            await models.ReloadAsync(ct).ConfigureAwait(false);
-        }
+        var found = await rows.OrderBy(x => x.Name)
+            .ThenBy(x => x.Id)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
 
-        return new RoomModelImportResponse(added, updated, skipped, refused);
+        return
+        [
+            .. found.Select(x =>
+                (
+                    x.Id,
+                    new RoomModelRequest(
+                        x.Name,
+                        string.Join(SHOWN_ROW_END, Rows(x.Model)),
+                        x.DoorX,
+                        x.DoorY,
+                        (int)x.DoorRotation,
+                        x.Enabled
+                    )
+                )
+            ),
+        ];
     }
 
     /// <summary>
@@ -428,7 +434,7 @@ public sealed class AdminRoomModelEditor(
     /// A heightmap's rows, however its lines end: lower case, nothing trailing a row, and no
     /// empty rows after the last, which is how a text box ends a line rather than a row.
     /// </summary>
-    private static List<string> Rows(string model)
+    internal static List<string> Rows(string model)
     {
         List<string> rows =
         [

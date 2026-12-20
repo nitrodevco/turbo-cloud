@@ -1047,10 +1047,10 @@ read the series again, so switching it off stops it at once. Players see the new
 publish.
 
 **Currencies.** An offer's second price names a row of `currency_types`, and the hotel charges
-that row's activity-point type. A new hotel starts with `credits`, `duckets` (activity point type 0)
-and `diamonds` (type 5), the three the client always draws in the purse (`SeedCurrencyTypes`, which
-adds a row only where the hotel has no currency of that kind); staff rename, disable or add others
-on the Content page. Duckets are row 4 but type 0, so earlier code that charged the row
+that row's activity-point type. A new hotel has none: the `starter` pack (`docs/packs.md`) gives
+it `credits`, `duckets` (activity point type 0) and `diamonds` (type 5), the three the client
+always draws in the purse, each only where the hotel has no currency of that kind; staff rename,
+disable or add others on the Content page. Duckets are row 4 but type 0, so earlier code that charged the row
 number charged the wrong currency. The editor only offers activity-point currencies that are
 enabled.
 
@@ -1646,7 +1646,10 @@ The **Content** page is the game's content, each change made at once and on reco
   Staff who may see the gamedata also edit its name and description (`badge_name_<code>`,
   `badge_desc_<code>`), saved to the external texts.
 - **Navigator**: the room categories (name, order, shown, staff only, lowest rank, a permission
-  node they need), the event categories and the tabs along the navigator's top. A change reloads
+  node they need), the event categories and the tabs along the navigator's top. The client titles
+  an event category by its number, never its name (the text
+  `navigator.searchcode.title.eventcategory__<number>`), so a new one may ask for the number its
+  text has (`number` in the request) and keeps it; left out, it takes the next free one. A change reloads
   the navigator's categories and drops the listings kept under a renamed or removed category, so
   players see it the next time they open the navigator. A category rooms are in, or an event
   category events are in, can't be removed. Staff picks stay on each room's page.
@@ -1688,14 +1691,9 @@ The **Content** page is the game's content, each change made at once and on reco
   editor, which moves what stands on it; here it can be deleted once no room is on it. Routes:
   `GET` (`q`, `kind` `stock`, `own` or `all`, `page`, `sort` `name` or `id`), `GET /{id}`, `POST`,
   `PUT /{id}`, `DELETE /{id}`. Every change, refused ones too, is in the command log as
-  `room model add|save|delete <id> <name>`. **Export** downloads the hotel's models as one JSON
-  file (`GET /export`: `models`, each a `name`, `model`, `doorX`, `doorY`, `doorRotation` and
-  `enabled`; the rooms' own are not in it), and **Import** takes such a file in (`POST /import`:
-  `models`, `overwrite`), matched by name: a new name is added, and a model the hotel has is left
-  as it is unless the panel's "replace the ones this hotel has" is ticked. Each model is checked
-  as a save is; the ones refused are listed with why and the rest are saved. A file holds
-  `RoomModelsImportMax` models at most. An import is in the command log as `room model import`
-  with how many it added, changed, kept and refused.
+  `room model add|save|delete <id> <name>`. Models move between hotels as a pack's `room-models`
+  section (`docs/packs.md`): the Plugins page's **Make a pack** packages the ones chosen, and
+  installing it adds the names a hotel lacks; **Packs** on this tab leads there.
 - **Groups**: found by name, owner, group or room id. Staff rename a group (as typed, not
   word-filtered), put its badge back to the default, take any member, admin, request or block out,
   or delete it, whatever its size or `Turbo:Guilds:DeletionEnabled`. Each goes through the group's
@@ -1872,6 +1870,7 @@ template patches: `docs/plugin-data.md`) is the same zip with no C# source. Who 
 | --- | --- |
 | A data plugin: no C# source, and only JSON, text, Markdown and PNG, GIF, JPEG or WebP files (or files with no extension) | `admin.plugins.manage` |
 | A data plugin with a `gamedata/` folder (external texts or variables) | `admin.plugins.manage` and `gamedata.manage` |
+| A data plugin with a `content/` folder (rows for the hotel's own tables) | `admin.plugins.manage` and the node of each section it brings: `content.manage`, or `catalog.manage` for the catalog root (`docs/packs.md`, "Who may install what") |
 | Anything else: C# sources, any other file (a page or script could run from the address a plugin's files are served at), or one replacing an installed plugin that has code | `admin.plugins.manage` and `admin.plugins.install`, which no wildcard grants: it is server code that runs with the hotel's own access |
 
 The manifest is checked first (it needs `Name`, `Key` and `Version`, its key only letters,
@@ -1882,6 +1881,22 @@ a refusal says what it needs. The page always shows **Install**, **Link from Git
 and a link to their own page under Access, where **Nodes** grants it. It is installed into `<plugin folder>/<key>`, replacing that
 plugin's files if it is installed already, and loaded. `Turbo:Plugin:MaxUploadBytes` (16 MB)
 bounds the package, packed and unpacked. A plugin from `DevPluginPaths` can't be replaced this way.
+
+**Content.** A package with a `content/` folder (`docs/packs.md`) gives the hotel rows of its
+own: room layouts, navigator tabs and categories, currencies, the catalog's root. They are
+written once the plugin is in place, through the editors the panel saves that data with, and the
+install answers what became of each item: added, adopted (the hotel had it, equal), kept (the
+hotel's own differs, or staff changed it since), refused with why, or left removed. `POST
+/plugins/install/plan` runs the same checks and answers the same report with nothing installed;
+a rollback has `/plugins/{key}/rollback/plan`. `GET /plugins/{key}/content` is what the hotel
+holds of a plugin, and `POST /plugins/{key}/content` installs its content again from its folder
+(`dryRun` for the plan, `overwrite` to write the plugin's values over rows the hotel keeps as its
+own); it needs what installing the package needed. Nothing is installed as the server starts or
+as a plugin loads. On the page, **Install** and **Roll back** show that plan first, with a tick
+to replace the rows the hotel keeps as its own, and then what was done; a plugin with content has
+a **Content** tab on its row (what the hotel holds of it, and **Install its content again**); and
+**Make a pack** packages the hotel's own rows, chosen by section and by key, into a plugin that
+holds nothing else.
 
 Every install keeps the version it replaces, zipped, in `<plugin folder>/.versions/<key>/`
 (the newest `Turbo:Plugin:KeepVersions`, 3); the plugin's **Earlier versions** roll back to one,
@@ -1923,15 +1938,20 @@ installed from, and its data with how much of each:
 - the **grants** of its permission nodes and meta keys to groups and players: `plugin.<key>.*` (its
   panel nodes) and `<key>.*` (an `IPermissionNodeSource`'s prefix is the plugin id), wildcards and
   denials included, unless core uses that root.
+- its **content** (`docs/packs.md`): per section, the rows it gave that are still as it gave them
+  and that the section would remove, with what stays in words (rows staff changed since, rows the
+  hotel had already, rows in use such as a currency players hold or a model rooms are built on).
 
 Then one of two:
 
 - **Uninstall, keep data** unloads it and deletes its folder, kept versions and links, and takes it
-  out of `plugins.json`. Its tables, settings and grants stay: installing it again picks them up
-  (its migrations are applied already, its settings and grants apply as it loads).
+  out of `plugins.json`. Its tables, settings, grants and content stay: installing it again picks
+  them up (its migrations are applied already, its settings and grants apply as it loads, and its
+  content reads as unchanged).
 - **Uninstall and delete data** does that, then drops its tables, puts its settings back (each
-  written to the settings history) and takes its grants away through the permission groups and
-  players, so each removal is in the permission audit and reaches the players online.
+  written to the settings history), takes its grants away through the permission groups and
+  players, so each removal is in the permission audit and reaches the players online, and removes
+  the content listed through each section's editor.
 
 Either needs the plugin's key typed again. **Download SQL** first writes its tables (each dropped
 if there, created as it is now, and its rows inserted) to a file to keep. An uninstall is refused
@@ -1942,7 +1962,9 @@ could not be looked at.
 
 Every action on the page, refused ones included, is written to the command log as `plugin
 <action> <key>` (`plugin source add owner/repo`, `plugin update owner/repo`, `plugin rollback key
-version`, `plugin uninstall key delete-data`, `plugin export key`, ...) from the `panel`, whoever takes it.
+version`, `plugin uninstall key delete-data`, `plugin export key`, `plugin content install key`,
+...) from the `panel`, whoever takes it. A plan that goes through changes nothing and is not
+logged; a refused one is (`plugin install plan key version`).
 
 ## Server settings
 
@@ -2020,7 +2042,6 @@ them.
 | `MaxCommandLength` | `1000` | | The longest command line the console accepts. |
 | `RoomSearchPageSize` | `25` | | Rooms per page on the Rooms page. |
 | `RoomModelsPageSize` | `50` | | Room models per page on the panel's Room models page. |
-| `RoomModelsImportMax` | `500` | | The most room models one imported file may hold. |
 | `RoomSearchMaxLength` | `64` | | The longest room search text; longer text is cut. |
 | `PlayerSearchPageSize` | `25` | | Players per page on the Players page. |
 | `CommandLogPageSize` | `50` | | Entries per page on the Command log page. |

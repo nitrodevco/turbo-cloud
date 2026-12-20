@@ -5,10 +5,12 @@
 - [Shared host pieces](#shared-host-pieces)
 - [Web routes](#web-routes)
 - [Themes](#themes)
+- [Plugin content](#plugin-content)
 - [AI continuations](#ai-continuations)
 
 Rules for host-side features an operator drives from the admin panel: hand items and vending
-configuration, asset discovery and jobs, the web host's routes, themes, and AI continuations.
+configuration, asset discovery and jobs, the web host's routes, themes, plugin content, and AI
+continuations.
 [`CONTEXT.md`](../../CONTEXT.md) says which type owns each of them.
 
 ## Hand items and vending
@@ -145,6 +147,34 @@ needed a proxy rule per port.
 - Theme creation and package installation (staging, the key reservation, publishing under the
   reload gate, rollback) are a boundary of the plugin manager: [`CONTEXT.md`](../../CONTEXT.md),
   *Hard boundaries*.
+
+## Plugin content
+
+What a plugin's `content/` folder gives the hotel (`docs/packs.md`). `PluginContent`
+(`Turbo.Plugins/Content/`) owns the rules and the ledger; a section
+(`IContentSection`, beside the service that owns its data) only says what an item is and how the
+hotel reads, saves and removes its rows.
+
+- **Default data is a pack, not a migration and not a table in C#.** A migration seeds what the
+  code can't run without. What a player sees (room layouts, navigator tabs, currencies, the
+  catalog) is installed from a plugin's `content/` by staff, never on start. The currency seed
+  migration wrote rows into every hotel as it migrated, an install nobody asked for, and was
+  retired for the `starter` pack.
+- **A section writes through the editor the panel uses, as one batch with a dry run.** The
+  editor's save of one row is a batch of one (`BatchSaves`), so a plugin's item and a row staff
+  typed pass the same checks. The room model import had its own loop over the single save and its
+  own "replace" rule beside the editor's. Removal has a dry run too: the uninstall plan listed
+  every row a plugin gave, though the editor then refused the currency in use and the catalog's
+  root, so it promised deletions that did not happen.
+- **An item's key is what the client knows the row by, checked in the client.** Event categories
+  were keyed by name, with a new "no two of one name" rule in the editor to make that work, until
+  Habbo's own list and `RoomAdsCatalogWidget` showed the client never shows the name: it titles a
+  category by `navigator.searchcode.title.eventcategory__<id>`. The key is the number, the new
+  row takes the number the item names, and the name rule was taken out again.
+- **`Normalize` gives an item the JSON the hotel's row reads back as**: trimmed, cased and
+  defaulted as the editor stores it. The ledger's hash is of the row as the hotel has it after
+  the write, read back through the section, never of what the pack held, so a value the editor
+  adjusts does not read as "staff changed it" at the next install.
 
 ## AI continuations
 

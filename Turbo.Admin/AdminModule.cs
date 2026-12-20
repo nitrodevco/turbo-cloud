@@ -10,6 +10,7 @@ using Turbo.Admin.ClientUpdates;
 using Turbo.Admin.Commands;
 using Turbo.Admin.Configuration;
 using Turbo.Admin.Content;
+using Turbo.Admin.Content.Sections;
 using Turbo.Admin.Links;
 using Turbo.Admin.Live;
 using Turbo.Admin.Media;
@@ -22,6 +23,7 @@ using Turbo.Admin.Rooms;
 using Turbo.Admin.Search;
 using Turbo.Admin.Telemetry;
 using Turbo.Contracts.Plugins;
+using Turbo.Primitives.Plugins.Content;
 using Turbo.WebApi;
 
 namespace Turbo.Admin;
@@ -79,6 +81,11 @@ public sealed class AdminModule : IHostPluginModule
         services.AddSingleton<AdminCurrencyEditor>();
         services.AddSingleton<AdminQuestEditor>();
         services.AddSingleton<AdminPollEditor>();
+        services.AddSingleton<IContentSection, CurrencyContentSection>();
+        services.AddSingleton<IContentSection, RoomModelContentSection>();
+        services.AddSingleton<IContentSection, NavigatorTabContentSection>();
+        services.AddSingleton<IContentSection, NavigatorCategoryContentSection>();
+        services.AddSingleton<IContentSection, EventCategoryContentSection>();
         services.AddSingleton<AdminSearchQueries>();
         services.AddSingleton<AdminNotificationQueries>();
         services.AddSingleton<ClientAssets>();

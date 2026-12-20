@@ -151,6 +151,63 @@ public sealed class AdminCurrencyEditorTests : IDisposable
     }
 
     [Fact]
+    public async Task A_batch_saves_what_is_taken_together_and_reloads_once()
+    {
+        BatchSave<CurrencyRequest>[] batch =
+        [
+            new(0, new("tokens", "silver", null, null)),
+            new(0, new("coins", "silver", null, null)),
+            new(0, new("diamonds", "activity_points", 9, null)),
+            new(DUCKETS_ROW, new("pixels", "activity_points", 0, null)),
+            new(CREDITS_ROW, new("credits", "credits", null, false)),
+            new(DUCKETS_ROW, new("seasonal", "activity_points", 7, null)),
+        ];
+        bool[] taken = [true, false, false, true, false, false];
+
+        (await _editor.SaveManyAsync(batch, ACTOR, dryRun: true, Ct))
+            .Select(x => x.Done)
+            .Should()
+            .Equal(taken);
+        (await _editor.ListAsync(Ct)).Items.Should().HaveCount(3, "a dry run saves nothing");
+        Reloads().Should().Be(0);
+
+        var saved = await _editor.SaveManyAsync(batch, ACTOR, dryRun: false, Ct);
+
+        saved.Select(x => x.Done).Should().Equal(taken);
+        saved[1].Refusal.Should().Contain("silver is a currency already");
+        saved[2].Refusal.Should().Contain("called diamonds already");
+        saved[4].Refusal.Should().Contain("Credits can't be turned off");
+        saved[5].Refusal.Should().Contain("can't become another kind");
+        Reloads().Should().Be(1);
+        (await _editor.ListAsync(Ct))
+            .Items.Select(x => x.Name)
+            .Should()
+            .BeEquivalentTo("credits", "pixels", "diamonds", "tokens");
+
+        int[] ids = [saved[0].Id, CREDITS_ROW, DUCKETS_ROW, 999];
+        (bool Done, bool Gone)[] gone =
+        [
+            (true, false),
+            (false, false),
+            (false, false),
+            (false, true),
+        ];
+
+        (await _editor.DeleteManyAsync(ids, ACTOR, dryRun: true, Ct))
+            .Select(x => (x.Done, x.Gone))
+            .Should()
+            .Equal(gone);
+        (await _editor.ListAsync(Ct)).Items.Should().HaveCount(4, "a dry run deletes nothing");
+        Reloads().Should().Be(1);
+
+        var removed = await _editor.DeleteManyAsync(ids, ACTOR, dryRun: false, Ct);
+
+        removed.Select(x => (x.Done, x.Gone)).Should().Equal(gone);
+        removed[2].Refusal.Should().Contain("priced in it");
+        Reloads().Should().Be(2);
+    }
+
+    [Fact]
     public async Task Only_a_currency_nothing_uses_is_deleted()
     {
         var unused = await _editor.SaveAsync(

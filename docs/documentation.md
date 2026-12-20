@@ -44,6 +44,7 @@
     - [Wallet Credits](wallet-idempotent-credit.md)
     - [Gamedata](gamedata.md)
     - [Asset Bundles](asset-bundles.md)
+    - [Content Packs](packs.md)
     - [Media Library](media-library.md)
     - [Telemetry](telemetry.md)
     - [MCP Tools](plugin-mcp-tools.md)

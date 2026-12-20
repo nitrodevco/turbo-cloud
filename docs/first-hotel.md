@@ -3,6 +3,7 @@
 - [Introduction](#introduction)
 - [What a New Hotel Has and Lacks](#what-a-new-hotel-has-and-lacks)
 - [Getting In](#getting-in)
+- [The Starter Pack](#the-starter-pack)
 - [Taking Habbo's Data In](#taking-habbos-data-in)
 - [Room Models](#room-models)
 - [The Navigator](#the-navigator)
@@ -17,10 +18,10 @@
 [Installation](installation.md) leaves you with a server that starts, migrates its own database
 and takes a client's connection. It does not leave you with a hotel: Turbo ships no database
 dump, by design. The schema and the rules come from the migrations, and the content comes from
-two places you drive yourself: Habbo's own files, which the server downloads and you take in from
-the admin panel, and the panel's editors and importers. Until you do, the hotel view opens on an
-empty catalog, a navigator with no tabs, a purse at zero and a "Create room" that refuses every
-layout.
+three places you drive yourself: the starter pack, which you install from the admin panel;
+Habbo's own files, which the server downloads and you take in from the panel; and the panel's
+editors and importers. Until you do, the hotel view opens on an empty catalog, a navigator with
+no tabs, a purse at zero and a "Create room" that refuses every layout.
 
 This page is the sequence from an empty database to a hotel you can play in, as installed from
 nothing on 2026-10-29 and checked against `main` since. Each step says what is missing, what
@@ -40,10 +41,10 @@ seeded anything a player sees:
 | Table | Fills | Without it |
 | --- | --- | --- |
 | `furniture_definitions`, `gamedata_texts`, `gamedata_products`, `gamedata_figure_records` | [Taking Habbo's data in](#taking-habbos-data-in) | One furni, no clothing, no texts of its own |
-| `room_models` | [Room models](#room-models) | Every room creation refused: `Rejected room creation by player 1: unknown model model_a` |
-| `navigator_top_level_contexts`, `navigator_flatcats` | [The navigator](#the-navigator) | A navigator with no tabs and no categories |
-| `catalog_pages`, `catalog_offers` | [The catalog](#the-catalog) | An empty shop, and nothing for a catalogue import to hang pages on |
-| `currency_types` | [Currencies and credits](#currencies-and-credits) | A purse at zero, prices that cannot be charged, `:give` that knows no currency |
+| `room_models` | [The starter pack](#the-starter-pack) | Every room creation refused: `Rejected room creation by player 1: unknown model model_a` |
+| `navigator_top_level_contexts`, `navigator_flatcats`, `navigator_eventcats` | [The starter pack](#the-starter-pack) | A navigator with no tabs and no categories |
+| `currency_types` | [The starter pack](#the-starter-pack) | A purse at zero, prices that cannot be charged, `:give` that knows no currency |
+| `catalog_pages`, `catalog_offers` | [The starter pack](#the-starter-pack) for the root, [the catalog](#the-catalog) for the rest | An empty shop, and nothing for a catalogue import to hang pages on |
 | `players`, `security_tickets` | [Getting in](#getting-in) | No one to log in as |
 
 ## Getting In
@@ -70,6 +71,34 @@ is the panel:
 > A ticket the server did not issue also works when written to `security_tickets` as it is, with
 > `is_locked = 1` so a login does not use it up ([Login tickets](admin-panel.md#login-tickets)).
 > It saves the panel round trip on a machine of your own. Never on a hotel other people reach.
+
+## The Starter Pack
+
+The `starter` pack is a plugin with no code, only data for the hotel's own tables
+([Content packs](packs.md#the-starter-pack)): the 36 room layouts the client's room creation
+window names, the navigator's four tabs, Habbo's room and event categories, the three currencies
+the client draws in the purse, and the catalog's root. Installing it is the one step that turns
+"Create room refuses every layout" into a hotel you can walk around.
+
+1. Let the server take packages: `Turbo:Plugin:UploadEnabled` is `true`
+   ([Plugins](admin-panel.md#plugins)).
+2. On the panel's **Plugins** page, **Install** the pack's folder as a zip, or **Link from
+   GitHub** `nitrodevco/turbo-packs` with the folder `starter`.
+3. Install shows the plan before anything is written: every item and what would become of it. On
+   an empty hotel every item is added. On a hotel that has some of this already, an equal row is
+   adopted, and one that differs is kept as the hotel's. A link installs straight away, and its
+   job says what became of each section.
+4. Confirm the install. The plugin's **Content** tab then lists what the hotel holds of it.
+
+```bash
+B=http://127.0.0.1:8090/api/admin/plugins; A="Authorization: Bearer $TOKEN"
+curl -s -H "$A" -F file=@starter.zip $B/install/plan     # what it would do, nothing installed
+curl -s -H "$A" -F file=@starter.zip $B/install          # content.summary: "65 added"
+```
+
+It needs `admin.plugins.manage`, and `content.manage` and `catalog.manage` for what it brings.
+The rows are the hotel's from then on: change them on the pages the sections below name, and
+installing the pack again leaves your changes alone.
 
 ## Taking Habbo's Data In
 
@@ -106,16 +135,16 @@ vending machines included ([Gamedata](gamedata.md#how-it-works)). What it cannot
 A room is created on a model: the floor plan the client offers in its room creation window,
 `model_a` to `model_z` and `model_0` to `model_9`, which it names by letter
 (`CreateFlatMessageComposer`'s `model_<name>`). The server looks the name up in `room_models`
-([NavigatorProvider.GetRoomModelIdByNameAsync](../Turbo.Navigator/NavigatorProvider.cs)), and the
-table starts empty: Habbo's gamedata has no room models, and Turbo ships none. The built-in
-starter room ([New user flow](onboarding.md#starter-rooms)) needs `model_h` as well.
+([NavigatorProvider.GetRoomModelIdByNameAsync](../Turbo.Navigator/NavigatorProvider.cs)). Habbo's
+gamedata has no room models; the starter pack brings these 36. The built-in starter room
+([New user flow](onboarding.md#starter-rooms)) needs `model_h` among them.
 
-A model row is a name, a heightmap, the door and two flags:
+A model is a name, a heightmap, the door and two flags:
 
 | Column | Holds |
 | --- | --- |
 | `name` | What the client asks for: `model_a` |
-| `model` | The heightmap, one text row per tile row, rows separated by a line break. `x` is no tile; `0` to `9` and `a` to `z` are a tile at that height (`a` is 10). Rows may differ in length: a short row is `x` to the right. |
+| `model` | The heightmap, one text row per tile row. `x` is no tile; `0` to `9` and `a` to `z` are a tile at that height (`a` is 10). Rows may differ in length: a short row is `x` to the right. |
 | `door_x`, `door_y`, `door_rotation` | The door tile and the way in (`0` north, `2` east, `4` south, `6` west) |
 | `enabled` | Offered to room creation |
 | `custom` | A plan the floor plan editor saved for one room; never offered |
@@ -132,26 +161,28 @@ xxx000000000
 xxxx00000000
 ```
 
-with the door at `3, 5` facing east. The classic plans are the same in every emulator that
-plays Habbo's client, and a hotel takes them from wherever it already has them; a model that
-does not read is left out of the load with an error that names it, and the others load. Restart
-after inserting them, or create one room with the floor plan editor: the provider reads the
-table at startup ([RoomModelProvider](../Turbo.Rooms/Providers/RoomModelProvider.cs)).
+with the door at `3, 5` facing east. Add or change a model on the Rooms page's **Room models**
+tab ([Content](admin-panel.md#content)): a save is checked as a room reads a model and is in the model
+cache at once, with no restart. A model that does not read is left out of the load with an error
+that names it, and the others load.
 
 ## The Navigator
 
 The navigator's tabs are rows of `navigator_top_level_contexts`, the room categories rows of
-`navigator_flatcats`, and both start empty, so the window opens with no tabs at all. In the panel,
-under **Content > Navigator** ([Content](admin-panel.md#content)), add the four tabs Habbo's
-client knows, by search code and in this order: `official_view`, `hotel_view`, `roomads_view`,
-`myworld_view`. Then the categories a room may be filed under; Habbo's own are Habbo Life,
-Trading, Games, Chat & Discussion, Fansites, Help & Support, Role Play, Builds & Art, Parties &
-Events, Agencies. From the API:
+`navigator_flatcats`, and the event categories rows of `navigator_eventcats`. The starter pack
+brings Habbo's: the four tabs the client knows (`official_view`, `hotel_view`, `roomads_view`,
+`myworld_view`), the ten categories a room may be filed under, and the eleven event categories.
+Seven of the room categories are titled by a text of the client's
+(`navigator.flatcategory.global.GAMES` is "Habbo Games"), and every event category by the text of
+its number (`navigator.searchcode.title.eventcategory__5` is "Trading"), so their names in the
+table are only what staff see.
+
+Change them, or add your own, under **Content > Navigator** ([Content](admin-panel.md#content)).
+From the API:
 
 ```bash
 B=http://127.0.0.1:8090/api/admin/content/navigator; J="Content-Type: application/json"
-curl -s -X POST -H "$A" -H "$J" -d '{"searchCode":"hotel_view","visible":true,"orderNum":2}' $B/tabs
-curl -s -X POST -H "$A" -H "$J" -d '{"name":"Habbo Life","visible":true,"orderNum":1}' $B/categories
+curl -s -X POST -H "$A" -H "$J" -d '{"name":"Quizzes","visible":true,"orderNum":11}' $B/categories
 ```
 
 The change reaches the navigator at once. The Public tab lists the rooms staff put in its
@@ -160,18 +191,10 @@ categories ([Public rooms](admin-panel.md#content)); a new hotel has none, which
 ## The Catalog
 
 The catalog is a tree of pages under one root, and the editor makes every page under another
-(`POST /api/admin/catalog/pages` answers "Say which page to put it under" without a parent). The root
-itself is made by hand, once:
-
-```sql
-INSERT INTO catalog_pages (parent_id, localization, name, layout, display)
-SELECT NULL, 'Catalog', 'root', 'default_3x3', 2
-FROM (SELECT 1) AS seed
-WHERE NOT EXISTS (SELECT 1 FROM catalog_pages WHERE parent_id IS NULL);
-```
-
-`display` 2 is both catalogs. Then, under **Catalog**, fill it one of two ways, both planned or
-checked before anything changes and both one step to undo:
+(`POST /api/admin/catalog/pages` answers "Say which page to put it under" without a parent). The
+root itself comes with the starter pack, which gives it only to a catalog without one. Then,
+under **Catalog**, fill it one of two ways, both planned or checked before anything changes and
+both one step to undo:
 
 - **Import** takes Habbo's catalogues in from a JSON capture of what its client was sent: the
   pages where Habbo has them, the offers for the furniture you took in, and the front page's
@@ -185,11 +208,11 @@ page sells afterwards is under **Audit > Not sold**, to be put on pages by hand.
 
 ## Currencies and Credits
 
-Every wallet credit, every catalog price and `:give` name a row of `currency_types`, and a new
-hotel has none. Under **Content > Currencies** add the three the client draws in the purse:
-`credits` (type Credits), `duckets` (activity points, type 0) and `diamonds` (activity points,
-type 5); the change reaches the wallets at once. ([#502](https://github.com/nitrodevco/turbo-cloud/pull/502)
-proposes seeding these three.) Then give yourself something to spend, in the hotel:
+Every wallet credit, every catalog price and `:give` name a row of `currency_types`. The starter
+pack brings the three the client draws in the purse: `credits` (type Credits), `duckets`
+(activity points, type 0) and `diamonds` (activity points, type 5). A seasonal currency is added
+under **Content > Currencies**, and the change reaches the wallets at once. Then give yourself
+something to spend, in the hotel:
 
 ```
 :give YourName credits 10000
@@ -224,9 +247,10 @@ new logic as they load again.
 
 ## Checking the Result
 
-- The server log at start: `Loaded room models: TotalModels=59, LeftOut=0`,
+- The server log at start: `Loaded room models: TotalModels=36, LeftOut=0`,
   `Loaded currency type mapping: Count=3`, `Loaded catalog snapshot: Type=Normal, TotalPages=...`,
-  `Loaded navigator snapshot: TotalTopLevelContexts=4, FlatCategories=10`.
+  `Loaded navigator snapshot: TotalTopLevelContexts=4, FlatCategories=10, EventCategories=11`.
+- The **Plugins** page, on the starter pack: every item given, none refused or waiting.
 - In the client: the navigator has four tabs, **Create room** makes a room on `model_a`, the
   shop opens on its front page, a fridge bought and placed hands a drink out, and
   `:give` fills the purse.
@@ -236,10 +260,9 @@ new logic as they load again.
 
 ## Scripting It
 
-Everything above is SQL and calls to the admin API, so a hotel of your own can hold it in one
-script and run it after `bootstrap`: insert the owner and the room models, take Habbo's files in,
-add the tabs and categories, insert the root, import a capture and publish, give the credits, restart
-where the server reads a table at startup (the room models). The panel's session token is the
+Everything above is one row of SQL and calls to the admin API, so a hotel of your own can hold
+it in one script and run it after `bootstrap`: insert the owner, install the starter pack, take
+Habbo's files in, import a capture and publish, give the credits. The panel's session token is the
 one its sign-in stores (`turbo-admin-session` in the browser's local storage), or, on a machine of
 your own, a row of `admin_sessions` holding the SHA-256 of a token you made up, upper-case hex,
 read when the auth grain activates.

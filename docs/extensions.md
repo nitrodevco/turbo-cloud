@@ -44,10 +44,15 @@ plugins/skills/
   gamedata/
     external_texts.txt          its words, editable by staff
     external_variables.json     its client settings
+  content/
+    room-models.json            rows it gives the hotel's own tables, by section (docs/packs.md)
 ```
 
 Turbo is the host for both halves: it compiles the server half from its sources (`docs/plugin-loading.md`), serves `wwwroot/src/` and the patch file beside it (`docs/client-modules.md` §3), seeds the texts and
 variables it owns, tells clients which modules to run, and takes all of it away when the plugin goes.
+`content/` is the exception: it is installed into the hotel's own tables through the hotel's
+editors, recorded in a ledger, and stays the hotel's (`docs/packs.md`). A plugin with nothing else
+is a pack, and packs are how default data reaches a hotel.
 Nitro runs what Turbo names and gives modules a versioned API. That split is the Laravel-and-Inertia
 shape: the server owns routing, data, auth and packaging; the client owns rendering, and a shared
 contract joins them. We keep it. We do **not** add a second package format or a second manifest.
@@ -70,6 +75,7 @@ What already works (each with its guide):
 | Tools AI assistants call over MCP | `McpTool<TInput>` + `[RequiresPermission]`, `IMcpTools`, `Turbo.Testing.McpToolTester` | `plugin-mcp-tools.md` |
 | Actions that wait for a staff member's yes (an assistant's, an agent's, a big refund) | `IApprovals`, `ApprovalHandler<TArgs>`, `McpTool.RequiresApproval` | `approvals.md` |
 | Install, update, rollback, uninstall with data choice | `IPluginAdministration`, `IPluginDataOwner` | `admin-panel.md` |
+| Data for the hotel's own tables (room layouts, navigator, currencies, the catalog root) | a `content/` folder; `IContentSection` for a new kind | `packs.md` |
 | An AI assistant that knows all of this (guideline, skills, dev tools over MCP) | `ai/` shipped in `plugin-sdk/`, the template's `npm run ai`, `IServerLog` | `turbo-boost.md` |
 | Tests that play the game against the plugin, loaded as the server loads it | `Turbo.Testing.TestHotel` (`plugin-sdk/Turbo.Plugin.Tests.props`) | `plugin-testing.md` |
 

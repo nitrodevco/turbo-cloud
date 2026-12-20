@@ -4,9 +4,11 @@ namespace Turbo.Database.Migrations;
 
 /// <summary>
 /// The emulator's own migrations it shipped and took back (<see cref="IRetiredMigrations"/>).
-/// Each only gave the definitions a hotel had the logic their classname stands for, which the
-/// furni library now gives them (<c>StockFurnitureLogics</c>: on import, and its fix for furni
-/// tagged wrong logic).
+/// All but one only gave the definitions a hotel had the logic their classname stands for, which
+/// the furni library now gives them (<c>StockFurnitureLogics</c>: on import, and its fix for furni
+/// tagged wrong logic). <c>SeedCurrencyTypes</c> gave a hotel credits, duckets and diamonds: a
+/// hotel's default data is content staff install now (the <c>starter</c> pack,
+/// <c>docs/packs.md</c>), and a new hotel starts empty.
 /// </summary>
 public static class CoreRetiredMigrations
 {
@@ -22,6 +24,7 @@ public static class CoreRetiredMigrations
         "20261018140000_MapCustomStackHeightLogic",
         "20261018163700_MapRollerSpeedAndWiredDisableLogic",
         "20261021143000_MapWiredLinkLogic",
+        "20261101090000_SeedCurrencyTypes",
         "20261129120000_MapHopperAndClubGateLogic",
         "20261212120000_ConsolidateCounterLogics",
         "20261212130000_ConsolidatePushableLogics",

@@ -1,0 +1,243 @@
+# Content packs
+
+- [Introduction](#introduction)
+- [A pack](#a-pack)
+- [The sections](#the-sections)
+- [What becomes of each item](#what-becomes-of-each-item)
+- [When content is installed](#when-content-is-installed)
+- [Who may install what](#who-may-install-what)
+- [Uninstalling](#uninstalling)
+- [Making a pack from a hotel](#making-a-pack-from-a-hotel)
+- [The starter pack](#the-starter-pack)
+- [Writing a section](#writing-a-section)
+- [Routes](#routes)
+
+## Introduction
+
+A new hotel has no room layouts, no navigator tabs, no currencies and no catalog root: nothing a
+player sees ([The First Hotel](first-hotel.md)). A **pack** brings that data. It is a plugin with
+a `content/` folder, installed, updated, rolled back and uninstalled from the Plugins page as any
+plugin is ([Admin panel](admin-panel.md#plugins)), from an upload or a GitHub link. There is no
+second package format and no second place to install from.
+
+Content differs from the rest of a plugin's files in one way: it becomes the hotel's. A plugin's
+theme, patches and `gamedata/` are served while the plugin is loaded and gone when it is not
+([Themes & Patches Without Code](plugin-data.md)). A plugin's content is written into the hotel's
+own tables, through the same editor the panel saves that data with, and stays when the plugin is
+turned off. Staff edit it afterwards like any other row.
+
+> [!NOTE]
+> Nothing is installed as the server starts or as a plugin loads. Content is installed when staff
+> install, update or roll back the plugin, or ask for it again on the plugin's page.
+
+## A pack
+
+```
+starter/
+  manifest.json              { "Name": "Starter", "Key": "starter", "Version": "1.0.0", "Author": "Turbo" }
+  content/
+    currencies.json          one file per section: a JSON list of items
+    room-models.json
+    navigator-tabs.json
+    navigator-categories.json
+    event-categories.json
+    catalog-root.json
+```
+
+A pack with nothing but a manifest and `content/` is a data plugin: it runs no code. A plugin with
+code, a theme or `gamedata/` may have a `content/` folder too.
+
+Each file is a list of items. Comments and trailing commas are allowed. An item names the hotel's
+data the way staff do, never by a database id: a room model by its name, a tab by its search
+code, a currency by its type. A field left out takes the default the table below gives. A field
+the section does not know is an error for that item, so a misspelt one is reported rather than
+ignored; the other items are still read.
+
+```json
+// content/room-models.json
+[
+  { "name": "model_s", "doorX": 0, "doorY": 3, "doorRotation": 2,
+    "model": ["xxxxxx", "x00000", "x00000", "000000", "x00000", "x00000", "x00000", "x00000"] }
+]
+```
+
+## The sections
+
+Sections are installed in this order, so one whose items name another's comes after it.
+
+| File | Its key | Fields (default when left out) |
+| --- | --- | --- |
+| `currencies.json` | The type, and for activity points their number: `credits`, `activity_points:5` | `name` (what `:give` takes it by), `type` (`credits`, `silver`, `emeralds`, `activity_points`), `activityPointType` (0 is duckets, 5 diamonds), `enabled` (true) |
+| `room-models.json` | `name` | `doorX`, `doorY` (0), `doorRotation` (0, north; 2 east), `enabled` (true), `model` (the heightmap, one row a line) |
+| `navigator-tabs.json` | `searchCode` | `visible` (true), `order` (0) |
+| `navigator-categories.json` | `name` | `visible` (true), `staffOnly` (false), `minRank` (1), `requiredNode`, `order` (0), `automatic` (false), `automaticCategory`, `globalCategory` |
+| `event-categories.json` | `number` | `name`, `visible` (true) |
+| `catalog-root.json` | Always `root`: a catalog has one | `title`, `name`, `icon` (0), `layout` |
+
+An event category is the one item with a number. The client never shows an event category's
+name: it titles one by the text `navigator.searchcode.title.eventcategory__<number>`, in the
+navigator and in the room ad purchase. So the number is what an event category is. A pack's
+category takes its number when the hotel has none there, and a pack that adds one of its own
+ships the text for its number in `gamedata/external_texts.txt`. A room category with a
+`globalCategory` is titled by `navigator.flatcategory.global.<key>`; one without, by its name.
+
+The catalog's root is the page every tab hangs under. A hotel has one, so a pack's root is given
+only to a catalog without one.
+
+## What becomes of each item
+
+The hotel keeps a ledger of what each plugin gave it (`plugin_content_items`): the item's key,
+the row it became, and a hash of that row as it was saved. The ledger is how a later install
+tells a row staff changed from one still as the plugin gave it. The same rules apply to every
+section:
+
+| The hotel has | Outcome |
+| --- | --- |
+| No row under the key | **Given**: written through the section's editor. **Refused**, with the editor's reason, when it does not take the item. **Waiting** when the item names something the hotel lacks: it is given when the content is installed again once the hotel has it. |
+| A row of its own, equal to the item | **Adopted**: nothing is written, and the ledger records the row. |
+| A row of its own that differs | **Kept**: the hotel's row stays. |
+| The row the plugin gave, still as given, and the pack has a new value | **Updated** |
+| The row the plugin gave, equal to the pack | **Unchanged** |
+| The row the plugin gave, changed by staff since | **Kept**: staff's change stays. |
+| Nothing, where the plugin gave a row before | **Removed**: staff deleted it, and it stays deleted. |
+
+Installing with **overwrite** writes the pack's value over a kept row. It does not bring back a
+row staff deleted. An item a newer version of the pack no longer has keeps its row: an update
+adds and changes, and never deletes.
+
+The install answers a report, section by section, with each item's outcome and the reason for a
+kept or refused one. In a line it reads like `3 added, 1 kept as the hotel's, 1 refused`.
+
+## When content is installed
+
+- **Installing a package**, **updating from a GitHub link** and **rolling back** install the
+  content of the version that is then in place. A plugin that is turned off has its content
+  installed too: content is the hotel's once given. A version that fails to load is taken out
+  again, and brings no content.
+- **Plan** shows what an install would do and changes nothing: the package is unpacked to a
+  staging folder, every section runs as a dry run through its editor, and the answer is the same
+  report an install gives. `POST /plugins/install/plan` and `/plugins/{key}/rollback/plan` take
+  what the install routes take. The Plugins page shows the plan before it installs a package or
+  rolls one back, with a tick to replace the rows the hotel keeps as its own, and what was done
+  afterwards.
+- **The plugin's Content tab**, on its row of the Plugins page, shows what the hotel holds of it,
+  section by section, and says when that is from another version than the plugin has now.
+  **Install its content again** reads its folder as it is, behind the same plan. Use it after
+  freeing a name an item was refused for, or to put the pack's values back over rows staff
+  changed.
+- A link set to update on its own installs with the defaults (no overwrite), and its job log has a
+  line per section.
+
+A section that fails (its editor throws) is reported with why, and the other sections are
+installed. The plugin's version is recorded as installed only when no section failed, so the
+page shows content that is behind. A `content/` entry this server has no section for is reported
+and left alone: a newer pack on an older server installs what the server knows.
+
+## Who may install what
+
+Content is written into the hotel's own tables, so a package that brings a section needs the node
+the panel's page for that data needs, beside the node for plugins:
+
+| Section | To install | To package |
+| --- | --- | --- |
+| Currencies, room models, navigator tabs, room categories, event categories | `content.manage` | `admin.content.view` |
+| Catalog root | `catalog.manage` | `admin.catalog.view` |
+
+A refusal names the section and the node. Staff with `admin.plugins.install`, the node for
+plugins with code, install any package.
+
+## Uninstalling
+
+A plugin's content is listed in the uninstall's dry run with the rest of its data
+([Admin panel](admin-panel.md#plugins)): per section, how many rows would go and what stays.
+
+- **Uninstall, keep data** leaves every row and the ledger. Installing the plugin again finds its
+  rows unchanged.
+- **Uninstall and delete data** removes the rows the plugin gave that are still as it gave them,
+  last section first, then forgets the plugin in the ledger. What stays:
+    - a row staff changed since;
+    - a row the hotel had already (an adopted one);
+    - a row in use, as its editor refuses to delete it: a currency players hold, a model rooms
+      are built on, a category rooms or events are in, and the catalog's root.
+
+## Making a pack from a hotel
+
+**Make a pack**, on the Plugins page, puts the hotel's own rows into a pack. Choose sections, and
+within a section the rows, by key; each section needs its node from the table above. The zip
+holds a manifest and one `content/` file per section, written as an install reads them, and
+nothing else. Installed on the hotel it came from, every item is adopted.
+
+**Make a plugin** ([Themes & Patches Without Code](plugin-data.md#in-the-panel)), which packages
+a theme or the hotel's client changes, offers the same choice and carries the rows beside the
+plugin's own files.
+
+Both are `POST /plugins/{key}/package` with `content`. A pack names the hotel's own plugin
+(`hotel`) and sends `contentOnly`, which leaves that plugin's files out and needs at least one
+section.
+
+## The starter pack
+
+`starter` is what a hotel needs before anyone can play, as Habbo has it:
+
+- the 36 room layouts the client's room creation window names (`model_a` to `model_z`, `model_0`
+  to `model_9`);
+- the navigator's four tabs (`official_view`, `hotel_view`, `roomads_view`, `myworld_view`);
+- the ten room categories Habbo's players file a room under, with Habbo's names and text keys;
+- Habbo's eleven event categories, by number;
+- `credits`, `duckets` and `diamonds`, the three currencies the client draws in the purse;
+- the catalog's root.
+
+The categories are the lists Habbo's server sent on 2026-12-20 (hhus, `UserFlatCats` and
+`UserEventCats`). Left out of Habbo's room categories: the six hidden ones, which no player can
+choose, and the second `global personal space`, the one Builders Club rooms are filed under on
+their own. A room category's name is its search code here, so two can't share one.
+
+The official packs are in the `nitrodevco/turbo-packs` repository, one folder per pack. Link the
+repository on the Plugins page and name the pack's folder, or upload the folder as a zip.
+
+## Writing a section
+
+A section is an `IContentSection` (`Turbo.Primitives/Plugins/Content/`), registered as a
+singleton beside the service that owns the data. The plugin system finds every section in the
+container and applies the ledger's rules; the section only says what an item is and how the
+hotel reads, saves and removes its rows.
+
+- **Go through the editor the panel uses.** `WriteAsync` calls the editor's batch save, so an
+  item is checked, logged and reloaded as a row staff typed. A section over one of the panel's
+  editors extends `EditorContentSection<TItem, TRequest>`; one whose items are one JSON file,
+  `JsonContentSection<TItem>`.
+- **The editor saves a batch, with a dry run.** One call for the whole section, each item
+  answering the row it became or why it was refused, a refused one never stopping the rest. The
+  editor's own save of one row is a batch of one (`BatchSaves`), so both paths check the same
+  things. A dry run saves nothing and answers as the real one would: that is the plan.
+- **Removal has a dry run too.** The uninstall's plan counts only the rows the section would
+  really remove.
+- **The key is what the client or staff know the row by.** A name, a search code, a type. When
+  the client keys its own files by the row's number (an event category's title text), the number
+  is the key, and a new row takes the number the item names.
+- **`Normalize` writes an item the way the hotel stores it**: trimmed, cased as the editor cases
+  it, every default filled in. Two items that mean the same must have the same JSON, or an
+  untouched row reads as changed. After a write the ledger hashes the row as the hotel has it,
+  read back through the section, so a value the editor adjusts is not taken for staff's change.
+- **A field added later is null while it has its default**, so rows given before it hash as they
+  did.
+
+`Turbo.Tests/Plugins/ContentSectionsTests.cs` runs every section over its real editor: what one
+hotel packages, an empty hotel installs and then holds the same. Add a new section to it.
+
+## Routes
+
+Under `/api/admin/plugins`:
+
+| Route | Does |
+| --- | --- |
+| `POST /install` (form `file`, optional `overwrite`) | Installs a package and its content; the answer's `content` is the report |
+| `POST /install/plan` | The same checks and the report, with nothing installed |
+| `POST /{key}/rollback`, `/{key}/rollback/plan` (`version`, `overwrite`) | Rolls back, or plans it |
+| `GET /{key}/content` | What the hotel holds of the plugin, the sections its folder brings, and its version |
+| `POST /{key}/content` (`overwrite`, `dryRun`) | Installs its content again from its folder |
+| `GET /content-sections` | The sections this server installs, and whether the caller may install and package each |
+| `GET /content-sections/{name}` | The keys of the hotel's rows of one section, to choose from |
+| `POST /{key}/package` (`content`: sections, each with optional `keys`; `contentOnly`) | Make a plugin with the hotel's rows, or a pack of them alone |
+
+A plan that goes through is not in the command log, since it changes nothing; a refused one is.

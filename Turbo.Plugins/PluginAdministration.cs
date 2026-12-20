@@ -12,27 +12,33 @@ using Microsoft.Extensions.Logging;
 using Turbo.Contracts.Plugins;
 using Turbo.Database.Migrations;
 using Turbo.Plugins.Compilation;
+using Turbo.Plugins.Content;
 using Turbo.Plugins.Data;
 using Turbo.Plugins.Exceptions;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Plugins;
+using Turbo.Primitives.Plugins.Content;
 
 namespace Turbo.Plugins;
 
 /// <summary>
 /// <see cref="IPluginAdministration"/> over the <see cref="PluginManager"/>: the same loads,
 /// unloads and scans the console's <c>reload-plugin</c> and hot reload use, plus turning a plugin
-/// off (<see cref="PluginStateFile"/>) and installing a package into the plugin folder.
+/// off (<see cref="PluginStateFile"/>) and installing a package into the plugin folder. A plugin
+/// that loads after an install has its <c>content/</c> installed into the hotel
+/// (<see cref="PluginContent"/>); without <paramref name="contentInstaller"/> no content is.
 /// </summary>
 internal sealed partial class PluginAdministration(
     PluginManager manager,
     PluginTables tables,
     IEnumerable<IPluginDataOwner> owners,
-    ILogger<PluginAdministration> logger
+    ILogger<PluginAdministration> logger,
+    PluginContent? contentInstaller = null
 ) : IPluginAdministration
 {
     private const string MANIFEST = "manifest.json";
+    private const string UPLOAD_OFF = "Installing plugins from the panel is off.";
 
     /// <summary>A plugin's own external texts and variables, given to the hotel as it loads.</summary>
     private const string GAMEDATA = "gamedata";
@@ -207,8 +213,109 @@ internal sealed partial class PluginAdministration(
     public Task<PluginActionResult> InstallAsync(
         Stream package,
         Func<PluginPackage, string?> refuse,
+        PluginContentOptions content,
         CancellationToken ct
-    ) => InstallAsync(package, null, refuse, ct);
+    ) => InstallAsync(package, null, refuse, content, ct);
+
+    public Task<PluginActionResult> PlanInstallAsync(
+        Stream package,
+        Func<PluginPackage, string?> refuse,
+        PluginContentOptions content,
+        CancellationToken ct
+    ) => PlanAsync(package, null, refuse, content, ct);
+
+    public ImmutableArray<ContentSectionInfo> ContentSections => contentInstaller?.Sections ?? [];
+
+    public async Task<ImmutableArray<string>?> ContentKeysAsync(
+        string section,
+        CancellationToken ct
+    ) =>
+        contentInstaller?.Find(section) is { } found
+            ? [.. (await found.ReadAsync(null, ct).ConfigureAwait(false)).Select(x => x.Key)]
+            : null;
+
+    public async Task<PluginContentStatus?> ContentOfAsync(string key, CancellationToken ct)
+    {
+        manager.Refresh();
+
+        if (Find(key) is not { } plugin)
+            return null;
+
+        return new PluginContentStatus(
+            contentInstaller is null
+                ? new PluginContentReport(plugin.Key, null, [])
+                : await contentInstaller.LedgerAsync(plugin.Key, ct).ConfigureAwait(false),
+            manager.FolderOf(plugin.Key) is { } folder ? PluginContent.SectionsIn(folder) : [],
+            plugin.Version
+        );
+    }
+
+    public async Task<PluginActionResult?> InstallContentAsync(
+        string key,
+        Func<PluginPackage, string?> refuse,
+        PluginContentOptions content,
+        bool dryRun,
+        CancellationToken ct
+    )
+    {
+        // A plan changes nothing, so it does not wait for an install to end.
+        if (!dryRun)
+            await _changes.WaitAsync(ct).ConfigureAwait(false);
+
+        try
+        {
+            manager.Refresh();
+
+            if (Find(key) is not { } plugin || manager.FolderOf(plugin.Key) is not { } folder)
+                return null;
+
+            PluginManifest manifest;
+
+            try
+            {
+                manifest = PluginHelpers.ReadManifest(folder);
+            }
+            catch (PluginException ex)
+            {
+                return new PluginActionResult(false, Describe(ex), plugin);
+            }
+
+            if (refuse(PackageOf(manifest, folder, null)) is { } refused)
+                return new PluginActionResult(false, refused, plugin);
+
+            if (contentInstaller is null || PluginContent.SectionsIn(folder).IsEmpty)
+                return new PluginActionResult(true, $"{plugin.Name} brings no content.", plugin);
+
+            if (!dryRun)
+                return await WithContentAsync(
+                        new PluginActionResult(
+                            true,
+                            $"Installed the content of {plugin.Name} {manifest.Version}.",
+                            plugin
+                        ),
+                        manifest,
+                        folder,
+                        content
+                    )
+                    .ConfigureAwait(false);
+
+            var plan = await contentInstaller
+                .PlanAsync(manifest.Key, folder, manifest.Version, content, ct)
+                .ConfigureAwait(false);
+
+            return new PluginActionResult(
+                true,
+                $"The content of {plugin.Name} {manifest.Version} can be installed.{ContentNote(plan)}",
+                plugin,
+                plan
+            );
+        }
+        finally
+        {
+            if (!dryRun)
+                _changes.Release();
+        }
+    }
 
     public ImmutableArray<string> VersionsOf(string key)
     {
@@ -233,21 +340,16 @@ internal sealed partial class PluginAdministration(
         string key,
         string version,
         Func<PluginPackage, string?> refuse,
+        PluginContentOptions content,
         CancellationToken ct
     )
     {
-        var folder = VersionFolder(key);
-        var path = folder is null ? null : Path.Combine(folder, FileNameOf(version) + ".zip");
+        using var copy = await KeptAsync(key, version, ct).ConfigureAwait(false);
 
-        if (path is null || !File.Exists(path))
+        if (copy is null)
             return null;
 
-        // Read whole first: installing keeps the version it replaces in this same folder.
-        using var copy = new MemoryStream(
-            await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false)
-        );
-
-        var result = await InstallAsync(copy, key, refuse, ct).ConfigureAwait(false);
+        var result = await InstallAsync(copy, key, refuse, content, ct).ConfigureAwait(false);
 
         if (!result.Ok)
             return result;
@@ -256,8 +358,38 @@ internal sealed partial class PluginAdministration(
 
         return result with
         {
-            Message = $"Rolled {result.Plugin?.Name ?? key} back to {version}.",
+            Message =
+                $"Rolled {result.Plugin?.Name ?? key} back to {version}.{ContentNote(result.Content)}",
         };
+    }
+
+    public async Task<PluginActionResult?> PlanRollbackAsync(
+        string key,
+        string version,
+        Func<PluginPackage, string?> refuse,
+        PluginContentOptions content,
+        CancellationToken ct
+    )
+    {
+        using var copy = await KeptAsync(key, version, ct).ConfigureAwait(false);
+
+        return copy is null
+            ? null
+            : await PlanAsync(copy, key, refuse, content, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The kept version's package, read whole: installing keeps the version it replaces in the
+    /// same folder. Null when the plugin has no such version kept.
+    /// </summary>
+    private async Task<MemoryStream?> KeptAsync(string key, string version, CancellationToken ct)
+    {
+        var folder = VersionFolder(key);
+        var path = folder is null ? null : Path.Combine(folder, FileNameOf(version) + ".zip");
+
+        return path is null || !File.Exists(path)
+            ? null
+            : new MemoryStream(await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false));
     }
 
     public async Task<PluginUninstallPlan?> PlanUninstallAsync(string key, CancellationToken ct)
@@ -554,29 +686,38 @@ internal sealed partial class PluginAdministration(
             summary +=
                 $", {Count(PluginDataKind.Variable, "variable", "variables")}, {Count(PluginDataKind.Text, "text", "texts")}";
 
+        // What its content gave the hotel that went with it, only when it gave any.
+        if (
+            data.Where(x => x.Kind == PluginDataKind.Content).Sum(x => x.Count) is > 0 and var given
+        )
+            summary += $", {given} {(given == 1 ? "row" : "rows")} its content gave";
+
         return summary;
     }
 
     /// <summary>
-    /// <see cref="InstallAsync(Stream, Func{PluginPackage, string?}, CancellationToken)"/>; with
-    /// <paramref name="expectedKey"/>, a package holding another plugin is refused. The version
-    /// replaced is kept (see <see cref="VersionsOf"/>), and put back when the new one does not load.
+    /// <see cref="InstallAsync(Stream, Func{PluginPackage, string?}, PluginContentOptions, CancellationToken)"/>;
+    /// with <paramref name="expectedKey"/>, a package holding another plugin is refused. The
+    /// version replaced is kept (see <see cref="VersionsOf"/>), and put back when the new one
+    /// does not load.
     /// </summary>
     internal async Task<PluginActionResult> InstallAsync(
         Stream package,
         string? expectedKey,
         Func<PluginPackage, string?> refuse,
+        PluginContentOptions content,
         CancellationToken ct
     )
     {
         if (!UploadEnabled)
-            return new PluginActionResult(false, "Installing plugins from the panel is off.", null);
+            return new PluginActionResult(false, UPLOAD_OFF, null);
 
         await _changes.WaitAsync(ct).ConfigureAwait(false);
 
         try
         {
-            return await InstallHeldAsync(package, expectedKey, refuse, ct).ConfigureAwait(false);
+            return await InstallHeldAsync(package, expectedKey, refuse, content, ct)
+                .ConfigureAwait(false);
         }
         finally
         {
@@ -584,62 +725,73 @@ internal sealed partial class PluginAdministration(
         }
     }
 
+    /// <summary>
+    /// The dry run of an install: the package is unpacked and checked as
+    /// <see cref="InstallHeldAsync"/> checks it, its content is planned, and nothing is put in
+    /// place. It holds no key reservation and does not wait for an install running: it changes
+    /// nothing either could trip over.
+    /// </summary>
+    private async Task<PluginActionResult> PlanAsync(
+        Stream package,
+        string? expectedKey,
+        Func<PluginPackage, string?> refuse,
+        PluginContentOptions content,
+        CancellationToken ct
+    )
+    {
+        if (!UploadEnabled)
+            return new PluginActionResult(false, UPLOAD_OFF, null);
+
+        var staging = NewStaging();
+
+        try
+        {
+            var (manifest, refusal) = await ReadPackageAsync(package, staging, expectedKey, ct)
+                .ConfigureAwait(false);
+
+            if (manifest is null)
+                return new PluginActionResult(false, refusal!, null);
+
+            if (InstallRefusal(manifest, staging, refuse, out _) is { } refused)
+                return new PluginActionResult(false, refused, null);
+
+            var installed = Find(manifest.Key);
+            var plan = contentInstaller is null
+                ? null
+                : await contentInstaller
+                    .PlanAsync(manifest.Key, staging, manifest.Version, content, ct)
+                    .ConfigureAwait(false);
+
+            return new PluginActionResult(
+                true,
+                $"{manifest.Name} {manifest.Version} can be installed{(installed is null ? "" : $" over {installed.Version}")}.{ContentNote(plan)}",
+                installed,
+                plan is { IsEmpty: false } ? plan : null
+            );
+        }
+        finally
+        {
+            RemoveStaging(staging);
+        }
+    }
+
     private async Task<PluginActionResult> InstallHeldAsync(
         Stream package,
         string? expectedKey,
         Func<PluginPackage, string?> refuse,
+        PluginContentOptions content,
         CancellationToken ct
     )
     {
-        var staging = Path.Combine(
-            Path.GetTempPath(),
-            "turbo-plugin-" + Guid.NewGuid().ToString("N")
-        );
+        var staging = NewStaging();
 
         try
         {
-            if (await UnpackAsync(package, staging, ct).ConfigureAwait(false) is { } refusal)
-                return new PluginActionResult(false, refusal, null);
+            var (manifest, refusal) = await ReadPackageAsync(package, staging, expectedKey, ct)
+                .ConfigureAwait(false);
 
-            PluginManifest manifest;
-
-            try
-            {
-                manifest = PluginHelpers.ReadManifest(staging);
-            }
-            catch (PluginException ex)
-            {
-                return new PluginActionResult(false, Describe(ex), null);
-            }
-
-            // The server compiles a plugin from its sources: a package with an executable file
-            // in it would be refused as it loads, so it is not installed.
-            if (PluginFolderGate.Find(staging) is { Count: > 0 } executables)
-                return new PluginActionResult(
-                    false,
-                    $"The package holds {string.Join(", ", executables)}: a plugin is installed as its C# sources and the server compiles them, so a package has no executable file.",
-                    null
-                );
-
-            if (!KeyPattern().IsMatch(manifest.Key))
-                return new PluginActionResult(
-                    false,
-                    $"The manifest's Key \"{manifest.Key}\" can only have letters, digits, '.', '_' and '-'.",
-                    null
-                );
-
-            if (
-                expectedKey is not null
-                && !string.Equals(manifest.Key, expectedKey, StringComparison.OrdinalIgnoreCase)
-            )
-                return new PluginActionResult(
-                    false,
-                    $"The package holds the plugin \"{manifest.Key}\", not \"{expectedKey}\".",
-                    null
-                );
-
-            if (PluginApi.Refusal(manifest) is { } apiRefusal)
-                return new PluginActionResult(false, apiRefusal, null);
+            if (manifest is null)
+                return new PluginActionResult(false, refusal!, null);
 
             using var publication = manager.TryReservePublication(manifest.Key);
             if (publication is null)
@@ -649,18 +801,7 @@ internal sealed partial class PluginAdministration(
                     null
                 );
 
-            manager.Refresh();
-
-            var existing = manager.FolderOf(manifest.Key);
-
-            if (existing is not null && manager.IsDev(existing))
-                return new PluginActionResult(
-                    false,
-                    $"A development plugin with the key \"{manifest.Key}\" is loaded from {existing}; it can't be replaced from the panel.",
-                    null
-                );
-
-            if (refuse(PackageOf(manifest, staging, existing)) is { } refused)
+            if (InstallRefusal(manifest, staging, refuse, out var existing) is { } refused)
                 return new PluginActionResult(false, refused, null);
 
             var target = existing ?? Path.Combine(manager.Config.PluginFolderPath, manifest.Key);
@@ -678,12 +819,19 @@ internal sealed partial class PluginAdministration(
 
             manager.Refresh();
 
+            // Content is the hotel's once given, so a plugin turned off brings its too.
             if (Find(manifest.Key) is { State: PluginStateType.Disabled } off)
-                return new PluginActionResult(
-                    true,
-                    $"Installed {manifest.Name} {manifest.Version}. It is turned off: turn it on to load it.",
-                    off
-                );
+                return await WithContentAsync(
+                        new PluginActionResult(
+                            true,
+                            $"Installed {manifest.Name} {manifest.Version}. It is turned off: turn it on to load it.",
+                            off
+                        ),
+                        manifest,
+                        target,
+                        content
+                    )
+                    .ConfigureAwait(false);
 
             var loaded = await RunAsync(
                     manifest.Key,
@@ -692,7 +840,12 @@ internal sealed partial class PluginAdministration(
                 )
                 .ConfigureAwait(false);
 
-            if (loaded.Ok || kept is null)
+            // A version that does not load brings no content: the one put back has its own.
+            if (loaded.Ok)
+                return await WithContentAsync(loaded, manifest, target, content)
+                    .ConfigureAwait(false);
+
+            if (kept is null)
                 return loaded;
 
             return await PutBackAsync(manifest, kept.Value, target, loaded.Message, ct)
@@ -700,22 +853,160 @@ internal sealed partial class PluginAdministration(
         }
         finally
         {
-            try
+            RemoveStaging(staging);
+        }
+    }
+
+    /// <summary>
+    /// Unpacks the package into <paramref name="staging"/> and reads its manifest; the reason to
+    /// refuse it when it is no plugin package, holds an executable, has a key the plugin folder
+    /// can't take or another than <paramref name="expectedKey"/>, or asks for an API this server
+    /// has not.
+    /// </summary>
+    private async Task<(PluginManifest? Manifest, string? Refusal)> ReadPackageAsync(
+        Stream package,
+        string staging,
+        string? expectedKey,
+        CancellationToken ct
+    )
+    {
+        if (await UnpackAsync(package, staging, ct).ConfigureAwait(false) is { } refusal)
+            return (null, refusal);
+
+        PluginManifest manifest;
+
+        try
+        {
+            manifest = PluginHelpers.ReadManifest(staging);
+        }
+        catch (PluginException ex)
+        {
+            return (null, Describe(ex));
+        }
+
+        // The server compiles a plugin from its sources: a package with an executable file
+        // in it would be refused as it loads, so it is not installed.
+        if (PluginFolderGate.Find(staging) is { Count: > 0 } executables)
+            return (
+                null,
+                $"The package holds {string.Join(", ", executables)}: a plugin is installed as its C# sources and the server compiles them, so a package has no executable file."
+            );
+
+        if (!KeyPattern().IsMatch(manifest.Key))
+            return (
+                null,
+                $"The manifest's Key \"{manifest.Key}\" can only have letters, digits, '.', '_' and '-'."
+            );
+
+        if (
+            expectedKey is not null
+            && !string.Equals(manifest.Key, expectedKey, StringComparison.OrdinalIgnoreCase)
+        )
+            return (
+                null,
+                $"The package holds the plugin \"{manifest.Key}\", not \"{expectedKey}\"."
+            );
+
+        return PluginApi.Refusal(manifest) is { } apiRefusal
+            ? (null, apiRefusal)
+            : (manifest, null);
+    }
+
+    /// <summary>
+    /// What stands in the way of putting the unpacked package in place: a development plugin
+    /// with its key, or what <paramref name="refuse"/> says of it. <paramref name="existing"/> is
+    /// the folder of the plugin it replaces, null when it replaces none.
+    /// </summary>
+    private string? InstallRefusal(
+        PluginManifest manifest,
+        string staging,
+        Func<PluginPackage, string?> refuse,
+        out string? existing
+    )
+    {
+        manager.Refresh();
+
+        existing = manager.FolderOf(manifest.Key);
+
+        return existing is not null && manager.IsDev(existing)
+            ? $"A development plugin with the key \"{manifest.Key}\" is loaded from {existing}; it can't be replaced from the panel."
+            : refuse(PackageOf(manifest, staging, existing));
+    }
+
+    /// <summary>
+    /// <paramref name="installed"/> with the plugin's content installed into the hotel, and what
+    /// became of it. The plugin is in place by now, so this runs to its end whatever the caller
+    /// does; content that could not be installed is told, and the plugin stays.
+    /// </summary>
+    private async Task<PluginActionResult> WithContentAsync(
+        PluginActionResult installed,
+        PluginManifest manifest,
+        string folder,
+        PluginContentOptions content
+    )
+    {
+        if (contentInstaller is null)
+            return installed;
+
+        try
+        {
+            var report = await contentInstaller
+                .InstallAsync(
+                    manifest.Key,
+                    folder,
+                    manifest.Version,
+                    content,
+                    CancellationToken.None
+                )
+                .ConfigureAwait(false);
+
+            return report.IsEmpty
+                ? installed
+                : installed with
+                {
+                    Message = installed.Message + ContentNote(report),
+                    Content = report,
+                };
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Installing the content of the plugin {Key} failed", manifest.Key);
+
+            return installed with
             {
-                if (Directory.Exists(staging))
-                    Directory.Delete(staging, recursive: true);
-            }
-            catch (IOException ex)
-            {
-                logger.LogWarning(ex, "Could not remove the staging folder {Folder}", staging);
-            }
+                Message =
+                    $"{installed.Message} Its content could not be installed: {ex.Message} Install its content again from the plugin's page.",
+            };
+        }
+    }
+
+    /// <summary>" Its content: 3 new, 1 kept as the hotel's." for a report that says anything; nothing for none.</summary>
+    private static string ContentNote(PluginContentReport? report) =>
+        report is null or { IsEmpty: true } ? string.Empty
+        : report.Summary() is { Length: > 0 } summary ? $" Its content: {summary}."
+        : " Its content is in the hotel as it is.";
+
+    private static string NewStaging() =>
+        Path.Combine(Path.GetTempPath(), "turbo-plugin-" + Guid.NewGuid().ToString("N"));
+
+    private void RemoveStaging(string staging)
+    {
+        try
+        {
+            if (Directory.Exists(staging))
+                Directory.Delete(staging, recursive: true);
+        }
+        catch (IOException ex)
+        {
+            logger.LogWarning(ex, "Could not remove the staging folder {Folder}", staging);
         }
     }
 
     /// <summary>
     /// What the unpacked package in <paramref name="staging"/> holds: the file that makes it code,
     /// if one does, whether the plugin it replaces in <paramref name="existing"/> has code (one
-    /// whose manifest can't be read is taken to), and whether it brings gamedata.
+    /// whose manifest can't be read is taken to), whether it brings gamedata, and the sections of
+    /// content it brings.
     /// </summary>
     private static PluginPackage PackageOf(
         PluginManifest manifest,
@@ -754,7 +1045,8 @@ internal sealed partial class PluginAdministration(
             manifest.Version,
             codeFile,
             replacesCode,
-            Directory.Exists(gamedata) && Directory.EnumerateFiles(gamedata).Any()
+            Directory.Exists(gamedata) && Directory.EnumerateFiles(gamedata).Any(),
+            PluginContent.SectionsIn(staging)
         );
     }
 
@@ -787,10 +1079,7 @@ internal sealed partial class PluginAdministration(
         CancellationToken ct
     )
     {
-        var staging = Path.Combine(
-            Path.GetTempPath(),
-            "turbo-plugin-" + Guid.NewGuid().ToString("N")
-        );
+        var staging = NewStaging();
 
         try
         {

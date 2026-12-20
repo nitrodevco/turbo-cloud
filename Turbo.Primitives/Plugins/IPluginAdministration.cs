@@ -4,6 +4,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Plugins.Content;
 using Turbo.Primitives.Policies;
 
 namespace Turbo.Primitives.Plugins;
@@ -60,11 +61,27 @@ public interface IPluginAdministration
     /// with the same key is replaced, and the plugin is loaded. <paramref name="refuse"/> is
     /// shown what the package holds (<see cref="PluginPackage"/>), still before anything changes,
     /// and gives the reason to refuse it, or null to go on: who may install which kind of
-    /// package is the caller's to decide.
+    /// package is the caller's to decide. Once the plugin has loaded, what its <c>content/</c>
+    /// folder brings is installed into the hotel as <paramref name="content"/> says
+    /// (<c>docs/packs.md</c>), and the result carries what became of each item.
     /// </summary>
     public Task<PluginActionResult> InstallAsync(
         Stream package,
         Func<PluginPackage, string?> refuse,
+        PluginContentOptions content,
+        CancellationToken ct
+    );
+
+    /// <summary>
+    /// The dry run of <see cref="InstallAsync"/>: the package is unpacked beside the plugin
+    /// folder and checked as an install checks it, and its content is planned against the hotel
+    /// as it is now. Nothing is put in place and nothing is written; a package that would be
+    /// refused answers why.
+    /// </summary>
+    public Task<PluginActionResult> PlanInstallAsync(
+        Stream package,
+        Func<PluginPackage, string?> refuse,
+        PluginContentOptions content,
         CancellationToken ct
     );
 
@@ -76,13 +93,56 @@ public interface IPluginAdministration
 
     /// <summary>
     /// Installs a kept earlier version again, as a package is installed (<paramref name="refuse"/>
-    /// as for <see cref="InstallAsync"/>); the version it replaces is kept in turn. Null when the
-    /// plugin has no such version kept.
+    /// and <paramref name="content"/> as for <see cref="InstallAsync"/>); the version it replaces
+    /// is kept in turn. Null when the plugin has no such version kept.
     /// </summary>
     public Task<PluginActionResult?> RollbackAsync(
         string key,
         string version,
         Func<PluginPackage, string?> refuse,
+        PluginContentOptions content,
+        CancellationToken ct
+    );
+
+    /// <summary>
+    /// The dry run of <see cref="RollbackAsync"/>, as <see cref="PlanInstallAsync"/> is of an
+    /// install. Null when the plugin has no such version kept.
+    /// </summary>
+    public Task<PluginActionResult?> PlanRollbackAsync(
+        string key,
+        string version,
+        Func<PluginPackage, string?> refuse,
+        PluginContentOptions content,
+        CancellationToken ct
+    );
+
+    /// <summary>The kinds of content a plugin can bring to this server, in the order they are installed.</summary>
+    public ImmutableArray<ContentSectionInfo> ContentSections { get; }
+
+    /// <summary>
+    /// The keys of the hotel's rows of a content section, as a new plugin would hold them, to
+    /// choose from; null for a section this server has not.
+    /// </summary>
+    public Task<ImmutableArray<string>?> ContentKeysAsync(string section, CancellationToken ct);
+
+    /// <summary>
+    /// How the plugin's content stands in the hotel: what the ledger holds of it, and what its
+    /// folder brings now. Null when no plugin has the key.
+    /// </summary>
+    public Task<PluginContentStatus?> ContentOfAsync(string key, CancellationToken ct);
+
+    /// <summary>
+    /// Installs the content of the plugin as it is on disk, again or for the first time: for a
+    /// plugin whose folder was put there by hand, and to try again what was left waiting or
+    /// refused. <paramref name="refuse"/> and <paramref name="content"/> as for
+    /// <see cref="InstallAsync"/>, or the plan alone with <paramref name="dryRun"/>. Null when no
+    /// plugin has the key.
+    /// </summary>
+    public Task<PluginActionResult?> InstallContentAsync(
+        string key,
+        Func<PluginPackage, string?> refuse,
+        PluginContentOptions content,
+        bool dryRun,
         CancellationToken ct
     );
 
@@ -201,7 +261,8 @@ public sealed record PluginSnapshot(
 /// names, or the first file that is not data (data is JSON, text, Markdown and PNG, GIF, JPEG or
 /// WebP images; a page or script a client could run is not). <see cref="ReplacesCode"/>: it replaces
 /// an installed plugin that has an assembly. <see cref="Gamedata"/>: it brings external texts or
-/// variables (its <c>gamedata/</c> folder).
+/// variables (its <c>gamedata/</c> folder). <see cref="Content"/>: the sections of hotel data its
+/// <c>content/</c> folder brings, by name.
 /// </summary>
 public sealed record PluginPackage(
     string Key,
@@ -209,12 +270,22 @@ public sealed record PluginPackage(
     string Version,
     string? CodeFile,
     bool ReplacesCode,
-    bool Gamedata
+    bool Gamedata,
+    ImmutableArray<string> Content
 )
 {
     /// <summary>Server or client code goes in place, or comes out: neither is a data plugin's doing.</summary>
     public bool HasCode => CodeFile is not null || ReplacesCode;
 }
 
-/// <summary>What an action did: whether it worked, what to tell the operator, and the plugin after it.</summary>
-public sealed record PluginActionResult(bool Ok, string Message, PluginSnapshot? Plugin);
+/// <summary>
+/// What an action did: whether it worked, what to tell the operator, and the plugin after it.
+/// <see cref="Content"/> is what became of the plugin's content, item by item, for an action
+/// that installed or planned it; null for one that did not, or for a plugin that brings none.
+/// </summary>
+public sealed record PluginActionResult(
+    bool Ok,
+    string Message,
+    PluginSnapshot? Plugin,
+    PluginContentReport? Content = null
+);

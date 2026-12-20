@@ -132,6 +132,42 @@ public sealed partial class CatalogEditService(
         return Changed(editor, $"added the page {page.Localization}", page.Id, changes);
     }
 
+    public async Task<CatalogEditResult> CreateRootAsync(
+        PlayerId editor,
+        CatalogPageDraft draft,
+        CancellationToken ct
+    )
+    {
+        if (CheckPage(draft) is { } refused)
+            return refused;
+
+        // Both catalogs are cut from under the one root, and the normal one always holds it.
+        if (draft.Display != CatalogPageDisplay.Regular)
+            return CatalogEditResult.Refused("The catalog's root is a page of the normal catalog.");
+
+        var db = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbScope = db.ConfigureAwait(false);
+
+        if (await db.CatalogPages.AnyAsync(x => x.ParentEntityId == null, ct).ConfigureAwait(false))
+            return CatalogEditResult.Refused("The catalog has a root already.");
+
+        var page = new CatalogPageEntity
+        {
+            ParentEntityId = null,
+            SortOrder = 0,
+            Localization = string.Empty,
+            Icon = 0,
+            Layout = string.Empty,
+            Display = draft.Display,
+        };
+
+        Apply(page, draft);
+        db.CatalogPages.Add(page);
+        var changes = await SaveAsync(db, ct).ConfigureAwait(false);
+
+        return Changed(editor, $"added the root page {page.Localization}", page.Id, changes);
+    }
+
     public async Task<CatalogEditResult> UpdatePageAsync(
         PlayerId editor,
         int pageId,

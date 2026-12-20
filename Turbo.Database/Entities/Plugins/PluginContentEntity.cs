@@ -1,0 +1,26 @@
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+using Microsoft.EntityFrameworkCore;
+using Turbo.Database.Entities.Gamedata;
+
+namespace Turbo.Database.Entities.Plugins;
+
+/// <summary>
+/// The version of a plugin whose <c>content/</c> the hotel last installed. A plugin on disk with
+/// another version, or with no row here, has content the hotel has not taken in: content is
+/// installed when staff install the plugin, never as the server starts.
+/// </summary>
+[Table("plugin_content")]
+[Index(nameof(PluginKey), IsUnique = true)]
+public class PluginContentEntity : TurboEntity
+{
+    public const int VERSION_MAX_LENGTH = 255;
+
+    [Column("plugin_key")]
+    [MaxLength(GamedataPluginValueEntity.PLUGIN_KEY_MAX_LENGTH)]
+    public required string PluginKey { get; set; }
+
+    [Column("version")]
+    [MaxLength(VERSION_MAX_LENGTH)]
+    public required string Version { get; set; }
+}

@@ -696,17 +696,53 @@ internal sealed class PluginNoCodeEndpoints(
                 : AdminResults.Error(StatusCodes.Status404NotFound, "There is no such window.")
         );
 
-    private Task<IResult> PackageAsync(
+    /// <summary>
+    /// The plugin as a new package, with the hotel's rows of each content section the request
+    /// chooses (<c>docs/packs.md</c>): each needs the node that seeing that data in the panel
+    /// does, checked before anything is read.
+    /// </summary>
+    private async Task<IResult> PackageAsync(
         string key,
         PluginExportRequest request,
         HttpContext http,
         CancellationToken ct
-    ) =>
-        ManageAsync(http, $"package {key} as {request.Key} {request.Version}", ct, async _ =>
-            await Hotel.ExportAsync(key, request, ct).ConfigureAwait(false) is { } zip
-                ? Results.File(zip, "application/zip", $"{request.Key}-{request.Version}.zip")
-                : AdminResults.Error(StatusCodes.Status404NotFound, NO_PLUGIN)
-        );
+    )
+    {
+        var arguments = $"package {key} as {request.Key} {request.Version}";
+
+        foreach (var chosen in request.Content ?? [])
+        {
+            // A section this server has not is refused by the export, with why.
+            if (
+                plugins?.ContentSections.FirstOrDefault(x => x.Name == chosen.Section)
+                    is not { } section
+                || await HoldsAsync(http, section.ExportNode, ct).ConfigureAwait(false)
+            )
+                continue;
+
+            await audit
+                .WriteAsync(
+                    AdminActionLog.PLUGIN,
+                    AdminIdentity.Of(http).PlayerId,
+                    arguments,
+                    CommandOutcome.Refused,
+                    ct
+                )
+                .ConfigureAwait(false);
+
+            return AdminResults.Error(
+                StatusCodes.Status403Forbidden,
+                $"Packaging the hotel's {section.Title.ToLowerInvariant()} needs {section.ExportNode}."
+            );
+        }
+
+        return await ManageAsync(http, arguments, ct, async _ =>
+                await Hotel.ExportAsync(key, request, ct).ConfigureAwait(false) is { } zip
+                    ? Results.File(zip, "application/zip", $"{request.Key}-{request.Version}.zip")
+                    : AdminResults.Error(StatusCodes.Status404NotFound, NO_PLUGIN)
+            )
+            .ConfigureAwait(false);
+    }
 
     /// <summary>
     /// A change by someone who holds <c>admin.plugins.manage</c>, written to the command log with

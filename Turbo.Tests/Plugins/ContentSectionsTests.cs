@@ -1,0 +1,528 @@
+using System.IO.Compression;
+using System.Text;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Orleans;
+using Turbo.Admin.Api.Contracts;
+using Turbo.Admin.Configuration;
+using Turbo.Admin.Content;
+using Turbo.Admin.Content.Sections;
+using Turbo.Admin.Rooms;
+using Turbo.Catalog.Content;
+using Turbo.Catalog.Editing;
+using Turbo.Catalog.Providers;
+using Turbo.Navigator;
+using Turbo.Navigator.Configuration;
+using Turbo.Plugins;
+using Turbo.Plugins.Configuration;
+using Turbo.Plugins.Content;
+using Turbo.Plugins.Data;
+using Turbo.Primitives.Catalog.Editing;
+using Turbo.Primitives.Catalog.Enums;
+using Turbo.Primitives.Catalog.Providers;
+using Turbo.Primitives.Catalog.Tags;
+using Turbo.Primitives.Furniture.Providers;
+using Turbo.Primitives.Networking;
+using Turbo.Primitives.Players;
+using Turbo.Primitives.Players.Providers;
+using Turbo.Primitives.Plugins;
+using Turbo.Primitives.Plugins.Content;
+using Turbo.Primitives.Plugins.Enums;
+using Turbo.Primitives.Rooms.Providers;
+using Turbo.Rooms.Providers;
+using Turbo.Runtime.AssemblyProcessing;
+using Turbo.Tests.Support;
+using Xunit;
+
+namespace Turbo.Tests.Plugins;
+
+/// <summary>
+/// The content sections a hotel starts on (<c>docs/packs.md</c>): currencies, room models, the
+/// navigator's tabs, room categories and event categories, and the catalog's root, each over the
+/// editor the panel saves that data through. What one hotel packages with Make a plugin, an empty
+/// hotel installs and then holds the same; installing it again changes nothing; and deleting the
+/// plugin's data leaves what the hotel stands on.
+/// </summary>
+public sealed class ContentSectionsTests : IDisposable
+{
+    private const string PACK = "starter";
+
+    private static readonly PlayerId STAFF = new(1);
+
+    private readonly ContentHotel _source = new();
+    private readonly ContentHotel _fresh = new();
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public void Dispose()
+    {
+        _source.Dispose();
+        _fresh.Dispose();
+    }
+
+    [Fact]
+    public async Task What_one_hotel_packages_an_empty_hotel_installs_and_holds_the_same()
+    {
+        await _source.SeedAsync(Ct);
+
+        var package = await PackageAsync(null);
+
+        Entries(package)
+            .Should()
+            .Equal(
+                "content/catalog-root.json",
+                "content/currencies.json",
+                "content/event-categories.json",
+                "content/navigator-categories.json",
+                "content/navigator-tabs.json",
+                "content/room-models.json",
+                "manifest.json"
+            );
+
+        var install = await _fresh.InstallAsync(package, Ct);
+
+        install.Ok.Should().BeTrue(install.Message);
+        install
+            .Content!.Sections.Select(x =>
+                (x.Section, x.Count(PluginContentOutcome.Given), x.Items.Length, x.Unreadable)
+            )
+            .Should()
+            .Equal(
+                ("currencies", 3, 3, 0),
+                ("room-models", 2, 2, 0),
+                ("navigator-tabs", 2, 2, 0),
+                ("navigator-categories", 2, 2, 0),
+                ("event-categories", 2, 2, 0),
+                ("catalog-root", 1, 1, 0)
+            );
+        (await _fresh.RowsAsync(Ct)).Should().Be(await _source.RowsAsync(Ct));
+
+        // Installed again, every row is as the plugin gave it.
+        var again = (
+            await _fresh.Plugins.InstallContentAsync(
+                PACK,
+                _ => null,
+                new PluginContentOptions(STAFF),
+                dryRun: false,
+                Ct
+            )
+        )!;
+
+        again.Content!.Count(PluginContentOutcome.Unchanged).Should().Be(12, again.Message);
+        again.Message.Should().EndWith("Its content is in the hotel as it is.");
+
+        // On the hotel it was made from, every row is the hotel's own and equal: adopted.
+        var home = await _source.InstallAsync(package, Ct);
+
+        home.Content!.Count(PluginContentOutcome.Adopted).Should().Be(12, home.Message);
+    }
+
+    [Fact]
+    public async Task Deleting_the_plugins_data_leaves_what_the_hotel_stands_on()
+    {
+        await _source.SeedAsync(Ct);
+        (await _fresh.InstallAsync(await PackageAsync(null), Ct)).Ok.Should().BeTrue();
+
+        var plan = (await _fresh.Plugins.PlanUninstallAsync(PACK, Ct))!;
+
+        plan.Data.Where(x => x.Kind == PluginDataKind.Content)
+            .Select(x => (x.Name, x.Count, x.Detail))
+            .Should()
+            .Equal(
+                ("Currencies", 2L, "Stay: 1 in use."),
+                ("Room models", 2L, null),
+                ("Navigator tabs", 2L, null),
+                ("Room categories", 2L, null),
+                ("Event categories", 2L, null),
+                ("Catalog root", 0L, "Stay: 1 in use.")
+            );
+        (await _fresh.RowsAsync(Ct))
+            .Should()
+            .Be(await _source.RowsAsync(Ct), "a plan removes nothing");
+
+        var gone = (
+            await _fresh.Plugins.UninstallAsync(PACK, PluginUninstallMode.DeleteData, STAFF, Ct)
+        )!;
+
+        gone.Ok.Should().BeTrue(gone.Message);
+        gone.Message.Should().Contain("10 rows its content gave");
+        (await _fresh.RowsAsync(Ct))
+            .Should()
+            .Be("currency credits Credits  True\npage root  1 default_3x3 Regular\n");
+    }
+
+    [Fact]
+    public async Task Only_the_rows_chosen_are_packaged_and_one_the_hotel_lacks_is_refused()
+    {
+        await _source.SeedAsync(Ct);
+
+        (await _source.Plugins.ContentKeysAsync("room-models", Ct))!
+            .Value.Should()
+            .Equal("model_a", "model_b");
+        (await _source.Plugins.ContentKeysAsync("currencies", Ct))!
+            .Value.Should()
+            .Equal("credits", "activity_points:0", "activity_points:5");
+        (await _source.Plugins.ContentKeysAsync("stickers", Ct)).HasValue.Should().BeFalse();
+
+        var package = await PackageAsync([
+            new ContentSelection("room-models", ["model_b"]),
+            new ContentSelection("currencies", []),
+        ]);
+
+        Entries(package).Should().Equal("content/room-models.json", "manifest.json");
+
+        var install = await _fresh.InstallAsync(package, Ct);
+
+        install.Content!.Sections.Single().Items.Select(x => x.Key).Should().Equal("model_b");
+        (await _fresh.RowsAsync(Ct)).Should().Be("model model_b 00|00 0 1 South False\n");
+
+        var missing = () => PackageAsync([new ContentSelection("room-models", ["model_z"])]);
+        var unknown = () => PackageAsync([new ContentSelection("stickers", null)]);
+
+        (await missing.Should().ThrowAsync<ArgumentException>()).WithMessage(
+            "*the hotel has no model_z*"
+        );
+        (await unknown.Should().ThrowAsync<ArgumentException>()).WithMessage(
+            "*no content section called stickers*"
+        );
+    }
+
+    [Fact]
+    public async Task A_pack_holds_the_hotels_data_and_none_of_its_client_changes()
+    {
+        await _source.SeedAsync(Ct);
+        await _source.Maker.SaveFileAsync("logo.png", new MemoryStream([1, 2, 3]), Ct);
+
+        ContentSelection[] tabs = [new("navigator-tabs", null)];
+
+        Entries(await PackageAsync(tabs)).Should().Contain("wwwroot/src/logo.png");
+        Entries(await PackageAsync(tabs, contentOnly: true))
+            .Should()
+            .Equal("content/navigator-tabs.json", "manifest.json");
+
+        var empty = () => PackageAsync([], contentOnly: true);
+
+        (await empty.Should().ThrowAsync<ArgumentException>()).WithMessage(
+            "Choose the hotel data the new plugin holds.*"
+        );
+    }
+
+    /// <summary>
+    /// A plugin made from the source hotel's rows: these, or every section whole; with
+    /// <paramref name="contentOnly"/>, a pack.
+    /// </summary>
+    private async Task<byte[]> PackageAsync(
+        ContentSelection[]? selections,
+        bool contentOnly = false
+    ) =>
+        (
+            await _source.Maker.ExportAsync(
+                IHotelDataPlugin.KEY,
+                new PluginExportRequest(
+                    PACK,
+                    "Starter",
+                    "1.0.0",
+                    null,
+                    [
+                        .. selections
+                            ?? _source.Plugins.ContentSections.Select(x => new ContentSelection(
+                                x.Name,
+                                null
+                            )),
+                    ],
+                    contentOnly
+                ),
+                Ct
+            )
+        )!;
+
+    private static string[] Entries(byte[] package)
+    {
+        using var archive = new ZipArchive(new MemoryStream(package), ZipArchiveMode.Read);
+
+        return [.. archive.Entries.Select(x => x.FullName).Order(StringComparer.Ordinal)];
+    }
+
+    /// <summary>
+    /// A hotel with nothing in it: a relational database, the editors the panel saves through,
+    /// their content sections, and the plugin system that installs and packages them.
+    /// </summary>
+    private sealed class ContentHotel : IDisposable
+    {
+        private readonly SqliteDb _db = new();
+        private readonly Fakes _fakes = new();
+        private readonly string _folder = Path.Combine(
+            Path.GetTempPath(),
+            "turbo-content-sections-" + Guid.NewGuid().ToString("N")
+        );
+        private readonly NavigatorProvider _navigator;
+        private readonly AdminRoomModelEditor _models;
+        private readonly AdminNavigatorEditor _navigatorEditor;
+        private readonly AdminCurrencyEditor _currencies;
+        private readonly CatalogEditService _catalog;
+
+        public PluginAdministration Plugins { get; }
+
+        public HotelDataPlugin Maker { get; }
+
+        public ContentHotel()
+        {
+            Directory.CreateDirectory(_folder);
+
+            var definitions = _fakes.Create<IFurnitureDefinitionProvider>();
+
+            _navigator = new NavigatorProvider(
+                _db,
+                Options.Create(new NavigatorConfig()),
+                NullLogger<NavigatorProvider>.Instance
+            );
+            _models = new AdminRoomModelEditor(
+                _db,
+                new RoomModelProvider(_db, NullLogger<IRoomModelProvider>.Instance),
+                Options.Create(new AdminConfig())
+            );
+            _navigatorEditor = new AdminNavigatorEditor(
+                _db,
+                _navigator,
+                _fakes.Create<IGrainFactory>(),
+                NullLogger<AdminNavigatorEditor>.Instance
+            );
+            _currencies = new AdminCurrencyEditor(
+                _db,
+                _fakes.Create<ICurrencyTypeProvider>(),
+                NullLogger<AdminCurrencyEditor>.Instance
+            );
+            _catalog = new CatalogEditService(
+                _db,
+                definitions,
+                new CatalogSnapshotProvider<NormalCatalog>(
+                    _db,
+                    NullLogger<ICatalogSnapshotProvider<NormalCatalog>>.Instance,
+                    definitions,
+                    CatalogType.Normal
+                ),
+                new CatalogSnapshotProvider<BuildersClubCatalog>(
+                    _db,
+                    NullLogger<ICatalogSnapshotProvider<BuildersClubCatalog>>.Instance,
+                    definitions,
+                    CatalogType.BuildersClub
+                ),
+                _fakes.Create<ISessionGateway>(),
+                _fakes.Create<IGrainFactory>(),
+                NullLogger<ICatalogEditService>.Instance
+            );
+
+            var ledger = new PluginContentLedger(_db);
+            var host = new ServiceCollection()
+                .AddSingleton<IContentSection>(new CurrencyContentSection(_currencies))
+                .AddSingleton<IContentSection>(new RoomModelContentSection(_models))
+                .AddSingleton<IContentSection>(new NavigatorTabContentSection(_navigatorEditor))
+                .AddSingleton<IContentSection>(
+                    new NavigatorCategoryContentSection(_navigatorEditor)
+                )
+                .AddSingleton<IContentSection>(new EventCategoryContentSection(_navigatorEditor))
+                .AddSingleton<IContentSection>(new CatalogRootContentSection(_catalog, _db))
+                .AddSingleton(sp => new PluginContent(
+                    sp,
+                    ledger,
+                    NullLogger<PluginContent>.Instance
+                ))
+                .BuildServiceProvider();
+            var content = host.GetRequiredService<PluginContent>();
+            var manager = new PluginManager(
+                host,
+                new AssemblyProcessor([]),
+                Options.Create(
+                    new PluginConfig { PluginFolderPath = _folder, UploadEnabled = true }
+                ),
+                NullLogger<PluginManager>.Instance
+            );
+            var tables = new PluginTables(
+                _db,
+                TestDatabaseDump.Create(),
+                NullLogger<PluginTables>.Instance
+            );
+
+            Plugins = new PluginAdministration(
+                manager,
+                tables,
+                [
+                    tables,
+                    new PluginContentData(content, ledger, NullLogger<PluginContentData>.Instance),
+                ],
+                NullLogger<PluginAdministration>.Instance,
+                content
+            );
+            Maker = new HotelDataPlugin(manager, host);
+        }
+
+        public void Dispose()
+        {
+            _navigator.Dispose();
+            _db.Dispose();
+
+            if (Directory.Exists(_folder))
+                Directory.Delete(_folder, recursive: true);
+        }
+
+        /// <summary>Two rows of each kind, saved as staff save them, with values no default has.</summary>
+        public async Task SeedAsync(CancellationToken ct)
+        {
+            await _currencies.SaveManyAsync(
+                [
+                    new(0, new CurrencyRequest("credits", "credits", null, null)),
+                    new(0, new CurrencyRequest("duckets", "activity_points", 0, null)),
+                    new(0, new CurrencyRequest("diamonds", "activity_points", 5, false)),
+                ],
+                "test",
+                dryRun: false,
+                ct
+            );
+            await _models.SaveManyAsync(
+                [
+                    new(0, new RoomModelRequest("model_a", "xxx\nx00\nx00", 1, 1, 2, null)),
+                    new(0, new RoomModelRequest("model_b", "00\n00", 0, 1, 4, false)),
+                ],
+                dryRun: false,
+                ct
+            );
+            await _navigatorEditor.SaveContextsAsync(
+                [
+                    new(0, new NavigatorContextRequest("official_view", null, 0)),
+                    new(0, new NavigatorContextRequest("hotel_view", false, 1)),
+                ],
+                dryRun: false,
+                ct
+            );
+            await _navigatorEditor.SaveFlatCategoriesAsync(
+                [
+                    new(
+                        0,
+                        new NavigatorFlatCategoryRequest(
+                            "Chat",
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null
+                        )
+                    ),
+                    new(
+                        0,
+                        new NavigatorFlatCategoryRequest(
+                            "Staff",
+                            false,
+                            true,
+                            5,
+                            "navigator.staff",
+                            3,
+                            true,
+                            "staff",
+                            "games"
+                        )
+                    ),
+                ],
+                dryRun: false,
+                ct
+            );
+            await _navigatorEditor.SaveEventCategoriesAsync(
+                [
+                    new(0, new NavigatorEventCategoryRequest("Parties", null, 2)),
+                    new(0, new NavigatorEventCategoryRequest("Quizzes", false, 40)),
+                ],
+                dryRun: false,
+                ct
+            );
+
+            var root = await _catalog.CreateRootAsync(
+                STAFF,
+                new CatalogPageDraft(
+                    "root",
+                    null,
+                    1,
+                    "default_3x3",
+                    [],
+                    [],
+                    CatalogPageDisplay.Regular
+                ),
+                ct
+            );
+
+            root.Saved.Should().BeTrue(root.Error);
+        }
+
+        public async Task<PluginActionResult> InstallAsync(byte[] package, CancellationToken ct)
+        {
+            await using var stream = new MemoryStream(package);
+
+            return await Plugins.InstallAsync(
+                stream,
+                _ => null,
+                new PluginContentOptions(STAFF),
+                ct
+            );
+        }
+
+        /// <summary>Every row a section holds, column by column but for its id and when it was made.</summary>
+        public async Task<string> RowsAsync(CancellationToken ct)
+        {
+            await using var db = await _db.CreateDbContextAsync(ct);
+            var text = new StringBuilder();
+
+            foreach (
+                var x in await db.CurrencyTypes.AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct)
+            )
+                text.Append(
+                    $"currency {x.Name} {x.CurrencyType} {x.ActivityPointType} {x.Enabled}\n"
+                );
+
+            foreach (
+                var x in await db.RoomModels.AsNoTracking().OrderBy(x => x.Name).ToListAsync(ct)
+            )
+                text.Append(
+                    $"model {x.Name} {x.Model.Replace('\r', '|')} {x.DoorX} {x.DoorY} {x.DoorRotation} {x.Enabled}\n"
+                );
+
+            foreach (
+                var x in await db
+                    .NavigatorTopLevelContexts.AsNoTracking()
+                    .OrderBy(x => x.SearchCode)
+                    .ToListAsync(ct)
+            )
+                text.Append($"tab {x.SearchCode} {x.Visible} {x.OrderNum}\n");
+
+            foreach (
+                var x in await db
+                    .NavigatorFlatCategories.AsNoTracking()
+                    .OrderBy(x => x.Name)
+                    .ToListAsync(ct)
+            )
+                text.Append(
+                    $"category {x.Name} {x.Visible} {x.StaffOnly} {x.MinRank} {x.RequiredNode} {x.OrderNum} {x.Automatic} {x.AutomaticCategory} {x.GlobalCategory}\n"
+                );
+
+            foreach (
+                var x in await db
+                    .NavigatorEventCategories.AsNoTracking()
+                    .OrderBy(x => x.Id)
+                    .ToListAsync(ct)
+            )
+                // An event category's number is what the client knows it by, so it is the same
+                // in both hotels; every other row's id is the hotel's own.
+                text.Append($"event {x.Id} {x.Name} {x.Visible}\n");
+
+            foreach (
+                var x in await db.CatalogPages.AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct)
+            )
+                text.Append($"page {x.Localization} {x.Name} {x.Icon} {x.Layout} {x.Display}\n");
+
+            return text.ToString();
+        }
+    }
+}

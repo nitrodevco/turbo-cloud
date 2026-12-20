@@ -44,7 +44,13 @@ plugins/mytheme/
   chatstyles/
     chatstyles.json        its chat bubbles (below)
     mytheme_plane/         one folder per bubble, by its asset id: chat_bubble_base.png, ...
+  content/
+    room-models.json       data it gives the hotel for good: room layouts, navigator tabs, currencies...
 ```
+
+`content/` is the one folder whose data stays when the plugin is turned off: it is written into
+the hotel's own tables as the plugin is installed, and is the hotel's from then on. A data plugin
+with nothing but `content/` is a **pack** (`docs/packs.md`).
 
 ### Chat bubbles
 
@@ -273,7 +279,11 @@ own by default.
   under the themes, have it too): a zip of it under a new key, name and version, ready
   to install on another hotel. A theme's package carries this hotel's style values as its defaults
   (and the images uploaded for them); the hotel's own plugin's carries its enabled patches, its
-  images, and a `theme.json` that extends `habbo` with the base theme's values staff changed.
+  images, and a `theme.json` that extends `habbo` with the base theme's values staff changed. A
+  package can also carry the hotel's own rows as `content/`, chosen in the dialog under **Hotel
+  data** (`POST /plugins/{key}/package` with `content`: the sections, each with the keys chosen
+  or all of its rows). The Plugins page's **Make a pack** makes one of those rows alone:
+  `docs/packs.md`, "Making a pack from a hotel".
 - **Gamedata > Texts**, filtered to a plugin: the phrases it brought, each marked when staff changed
   it from the plugin's default, with the default beside it to put back. A label's text key is in
   its caption: the client's alt-click inspector copies a label as a patch whose `caption` is
@@ -285,7 +295,8 @@ own by default.
   can instead become that text's new words in the theme, everywhere it shows.
 - **Installing** one needs `admin.plugins.manage` only, not `admin.plugins.install`: it runs no
   code. That holds while its files are data (JSON, text, Markdown, images, fonts); one bringing texts or
-  variables needs `gamedata.manage` as well (`docs/admin-panel.md`, "Installing a package").
+  variables needs `gamedata.manage` as well, and one with a `content/` folder the node of each
+  section it brings (`docs/admin-panel.md`, "Installing a package").
 
 ## Themes made in the panel, and where edits land
 

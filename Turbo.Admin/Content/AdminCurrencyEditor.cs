@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -90,107 +91,147 @@ public sealed partial class AdminCurrencyEditor(
         CurrencyRequest request,
         string actor,
         CancellationToken ct
+    ) =>
+        (await SaveManyAsync([new(id, request)], actor, dryRun: false, ct).ConfigureAwait(false))[0]
+            .Require();
+
+    /// <summary>
+    /// Adds or changes several currencies at once, each checked as <see cref="SaveAsync"/> checks
+    /// one: a refused one is left out with why and the rest are saved together. On a dry run
+    /// nothing is saved.
+    /// </summary>
+    public async Task<ImmutableArray<BatchSaved>> SaveManyAsync(
+        IReadOnlyList<BatchSave<CurrencyRequest>> items,
+        string actor,
+        bool dryRun,
+        CancellationToken ct
     )
     {
-        var name = (request.Name ?? string.Empty).Trim().ToLowerInvariant();
-
-        if (!NamePattern().IsMatch(name))
-            throw new ArgumentException(
-                $"A currency's name is how :give names it: lowercase letters, digits and _, {NAME_MAX_LENGTH} at most."
-            );
-
-        if (TypeOf(request.Type) is not { } type)
-            throw new ArgumentException(
-                "A currency is credits, silver, emeralds or activity points."
-            );
-
-        int? activityPointType =
-            type == CurrencyType.ActivityPoints ? request.ActivityPointType : null;
-
-        if (
-            type == CurrencyType.ActivityPoints
-            && activityPointType is not (>= 0 and <= ACTIVITY_POINT_TYPE_MAX)
-        )
-            throw new ArgumentException(
-                $"Activity points need the number the client shows them by, 0 to {ACTIVITY_POINT_TYPE_MAX} (0 is duckets, 5 diamonds)."
-            );
-
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        var others = await dbCtx
-            .CurrencyTypes.AsNoTracking()
-            .Where(x => x.Id != id)
-            .Select(x => new
-            {
-                x.Name,
-                x.CurrencyType,
-                x.ActivityPointType,
-            })
-            .ToListAsync(ct)
+        // Every currency: a name and a kind are each one currency's, whichever row asks.
+        var all = await dbCtx.CurrencyTypes.ToListAsync(ct).ConfigureAwait(false);
+        var inUse = await InUseAsync(
+                dbCtx,
+                [.. items.Where(x => x.Id != 0).Select(x => x.Id).Distinct()],
+                ct
+            )
             .ConfigureAwait(false);
 
-        if (others.Any(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)))
-            throw new ArgumentException($"There is a currency called {name} already.");
+        var saved = await BatchSaves
+            .SaveAsync(
+                dbCtx,
+                items,
+                item =>
+                {
+                    var request = item.Request;
+                    var name = (request.Name ?? string.Empty).Trim().ToLowerInvariant();
 
-        if (others.Any(x => x.CurrencyType == type && x.ActivityPointType == activityPointType))
-            throw new ArgumentException(
-                activityPointType is { } number
-                    ? $"Activity points {number} are a currency already."
-                    : $"{NameOf(type)} is a currency already."
-            );
+                    if (!NamePattern().IsMatch(name))
+                        throw new ArgumentException(
+                            $"A currency's name is how :give names it: lowercase letters, digits and _, {NAME_MAX_LENGTH} at most."
+                        );
 
-        CurrencyTypeEntity row;
+                    if (TypeOf(request.Type) is not { } type)
+                        throw new ArgumentException(
+                            "A currency is credits, silver, emeralds or activity points."
+                        );
 
-        if (id == 0)
-        {
-            row = new CurrencyTypeEntity
-            {
-                Name = name,
-                CurrencyType = type,
-                ActivityPointType = activityPointType,
-                Enabled = request.Enabled ?? true,
-            };
-            dbCtx.CurrencyTypes.Add(row);
-        }
-        else
-        {
-            row = await dbCtx
-                .CurrencyTypes.FirstOrDefaultAsync(x => x.Id == id, ct)
-                .ConfigureAwait(false)
-                ?? throw new ArgumentException($"There is no currency {id}.");
+                    int? activityPointType =
+                        type == CurrencyType.ActivityPoints ? request.ActivityPointType : null;
 
-            if (
-                (row.CurrencyType != type || row.ActivityPointType != activityPointType)
-                && await InUseAsync(dbCtx, id, ct).ConfigureAwait(false) is { } use
+                    if (
+                        type == CurrencyType.ActivityPoints
+                        && activityPointType is not (>= 0 and <= ACTIVITY_POINT_TYPE_MAX)
+                    )
+                        throw new ArgumentException(
+                            $"Activity points need the number the client shows them by, 0 to {ACTIVITY_POINT_TYPE_MAX} (0 is duckets, 5 diamonds)."
+                        );
+
+                    var row =
+                        item.Id == 0
+                            ? null
+                            : all.FirstOrDefault(x => x.Id == item.Id)
+                                ?? throw new ArgumentException($"There is no currency {item.Id}.");
+                    var others = all.Where(x => !ReferenceEquals(x, row)).ToList();
+
+                    if (
+                        others.Any(x =>
+                            string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)
+                        )
+                    )
+                        throw new ArgumentException($"There is a currency called {name} already.");
+
+                    if (
+                        others.Any(x =>
+                            x.CurrencyType == type && x.ActivityPointType == activityPointType
+                        )
+                    )
+                        throw new ArgumentException(
+                            activityPointType is { } number
+                                ? $"Activity points {number} are a currency already."
+                                : $"{NameOf(type)} is a currency already."
+                        );
+
+                    if (
+                        row is not null
+                        && (row.CurrencyType != type || row.ActivityPointType != activityPointType)
+                        && inUse.TryGetValue(row.Id, out var use)
+                    )
+                        throw new ArgumentException(
+                            $"{use}, kept in what it is now; it can't become another kind. Add a new currency instead."
+                        );
+
+                    var enabled = request.Enabled ?? row?.Enabled ?? true;
+
+                    if (type == CurrencyType.Credits && !enabled)
+                        throw new ArgumentException(
+                            "Credits can't be turned off; every wallet has them."
+                        );
+
+                    if (row is null)
+                    {
+                        row = new CurrencyTypeEntity
+                        {
+                            Name = name,
+                            CurrencyType = type,
+                            Enabled = enabled,
+                        };
+                        dbCtx.CurrencyTypes.Add(row);
+                        all.Add(row);
+                    }
+
+                    row.Name = name;
+                    row.CurrencyType = type;
+                    row.ActivityPointType = activityPointType;
+                    row.Enabled = enabled;
+
+                    return row;
+                },
+                x => x.Id,
+                dryRun,
+                ct
             )
-                throw new ArgumentException(
-                    $"{use}, kept in what it is now; it can't become another kind. Add a new currency instead."
-                );
+            .ConfigureAwait(false);
 
-            row.Name = name;
-            row.CurrencyType = type;
-            row.ActivityPointType = activityPointType;
-            row.Enabled = request.Enabled ?? row.Enabled;
-        }
+        if (dryRun || !saved.Any(x => x.Done))
+            return saved;
 
-        if (row.CurrencyType == CurrencyType.Credits && !row.Enabled)
-            throw new ArgumentException("Credits can't be turned off; every wallet has them.");
-
-        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
         await currencies.ReloadAsync(ct).ConfigureAwait(false);
 
-        logger.LogInformation(
-            "{Actor} saved the currency {CurrencyId} ({Name}: {Type} {ActivityPointType}, enabled {Enabled})",
-            actor,
-            row.Id,
-            row.Name,
-            row.CurrencyType,
-            row.ActivityPointType,
-            row.Enabled
-        );
+        foreach (var row in all.Where(x => saved.Any(done => done.Done && done.Id == x.Id)))
+            logger.LogInformation(
+                "{Actor} saved the currency {CurrencyId} ({Name}: {Type} {ActivityPointType}, enabled {Enabled})",
+                actor,
+                row.Id,
+                row.Name,
+                row.CurrencyType,
+                row.ActivityPointType,
+                row.Enabled
+            );
 
-        return row.Id;
+        return saved;
     }
 
     /// <summary>
@@ -199,64 +240,115 @@ public sealed partial class AdminCurrencyEditor(
     /// </summary>
     public async Task<bool> DeleteAsync(int id, string actor, CancellationToken ct)
     {
-        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+        var removed = (await DeleteManyAsync([id], actor, dryRun: false, ct).ConfigureAwait(false))[
+            0
+        ];
 
-        var row = await dbCtx
-            .CurrencyTypes.FirstOrDefaultAsync(x => x.Id == id, ct)
-            .ConfigureAwait(false);
+        removed.Require();
 
-        if (row is null)
-            return false;
-
-        if (row.CurrencyType == CurrencyType.Credits)
-            throw new ArgumentException("Credits can't be deleted; every wallet has them.");
-
-        if (await InUseAsync(dbCtx, id, ct).ConfigureAwait(false) is { } use)
-            throw new ArgumentException($"{use}; turn it off instead.");
-
-        dbCtx.CurrencyTypes.Remove(row);
-        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
-        await currencies.ReloadAsync(ct).ConfigureAwait(false);
-
-        logger.LogInformation(
-            "{Actor} deleted the currency {CurrencyId} ({Name})",
-            actor,
-            id,
-            row.Name
-        );
-
-        return true;
+        return !removed.Gone;
     }
 
-    /// <summary>What keeps a currency in use, in words; null when nothing does.</summary>
-    private static async Task<string?> InUseAsync(
-        TurboDbContext dbCtx,
-        int id,
+    /// <summary>
+    /// Deletes several currencies at once, each as <see cref="DeleteAsync"/> deletes one: credits
+    /// and a currency in use stay, with why. On a dry run none is deleted.
+    /// </summary>
+    public async Task<ImmutableArray<BatchSaved>> DeleteManyAsync(
+        IReadOnlyList<int> ids,
+        string actor,
+        bool dryRun,
         CancellationToken ct
     )
     {
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        var rows = await dbCtx
+            .CurrencyTypes.Where(x => ids.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, ct)
+            .ConfigureAwait(false);
+        var inUse = await InUseAsync(dbCtx, [.. rows.Keys], ct).ConfigureAwait(false);
+
+        var removed = await BatchSaves
+            .RemoveAsync(
+                dbCtx,
+                ids,
+                rows,
+                row =>
+                    row.CurrencyType == CurrencyType.Credits
+                        ? "Credits can't be deleted; every wallet has them."
+                    : inUse.TryGetValue(row.Id, out var use) ? $"{use}; turn it off instead."
+                    : null,
+                dryRun,
+                ct
+            )
+            .ConfigureAwait(false);
+
+        if (dryRun || !removed.Any(x => x.Done))
+            return removed;
+
+        await currencies.ReloadAsync(ct).ConfigureAwait(false);
+
+        foreach (var gone in removed.Where(x => x.Done))
+            logger.LogInformation(
+                "{Actor} deleted the currency {CurrencyId} ({Name})",
+                actor,
+                gone.Id,
+                rows[gone.Id].Name
+            );
+
+        return removed;
+    }
+
+    /// <summary>What keeps each of these currencies in use, in words; one nothing uses is left out.</summary>
+    private static async Task<Dictionary<int, string>> InUseAsync(
+        TurboDbContext dbCtx,
+        IReadOnlyCollection<int> ids,
+        CancellationToken ct
+    )
+    {
+        var use = new Dictionary<int, string>();
+
+        if (ids.Count == 0)
+            return use;
+
         var holders = await dbCtx
-            .PlayerCurrencies.CountAsync(x => x.CurrencyTypeEntityId == id, ct)
+            .PlayerCurrencies.Where(x => ids.Contains(x.CurrencyTypeEntityId))
+            .GroupBy(x => x.CurrencyTypeEntityId)
+            .Select(x => new { x.Key, Count = x.Count() })
+            .ToListAsync(ct)
             .ConfigureAwait(false);
-
-        if (holders > 0)
-            return $"{holders} {(holders == 1 ? "player holds" : "players hold")} it";
-
         var offers = await dbCtx
-            .CatalogOffers.CountAsync(x => x.CurrencyTypeId == id, ct)
+            .CatalogOffers.Where(x =>
+                x.CurrencyTypeId != null && ids.Contains(x.CurrencyTypeId.Value)
+            )
+            .GroupBy(x => x.CurrencyTypeId!.Value)
+            .Select(x => new { x.Key, Count = x.Count() })
+            .ToListAsync(ct)
             .ConfigureAwait(false);
-
-        if (offers > 0)
-            return $"{offers} catalog {(offers == 1 ? "offer is" : "offers are")} priced in it";
-
         var vouchers = await dbCtx
-            .Vouchers.CountAsync(x => x.CurrencyTypeEntityId == id, ct)
+            .Vouchers.Where(x =>
+                x.CurrencyTypeEntityId != null && ids.Contains(x.CurrencyTypeEntityId.Value)
+            )
+            .GroupBy(x => x.CurrencyTypeEntityId!.Value)
+            .Select(x => new { x.Key, Count = x.Count() })
+            .ToListAsync(ct)
             .ConfigureAwait(false);
 
-        return vouchers > 0
-            ? $"{vouchers} {(vouchers == 1 ? "voucher gives" : "vouchers give")} it"
-            : null;
+        // The first that applies names it, as one currency's check always did: players, offers, vouchers.
+        foreach (var x in holders)
+            use.TryAdd(x.Key, $"{x.Count} {(x.Count == 1 ? "player holds" : "players hold")} it");
+
+        foreach (var x in offers)
+            use.TryAdd(
+                x.Key,
+                $"{x.Count} catalog {(x.Count == 1 ? "offer is" : "offers are")} priced in it"
+            );
+
+        foreach (var x in vouchers)
+            use.TryAdd(x.Key, $"{x.Count} {(x.Count == 1 ? "voucher gives" : "vouchers give")} it");
+
+        return use;
     }
 
     /// <summary>A currency's type as the panel names it.</summary>

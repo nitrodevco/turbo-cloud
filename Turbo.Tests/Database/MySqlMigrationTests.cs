@@ -435,7 +435,7 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
     {
         RequireServer();
         await using var db = Context();
-        await db.Database.MigrateAsync("20261101090000_SeedCurrencyTypes", Ct);
+        await db.Database.MigrateAsync("20261028184335_AddFurnitureTradeReceipts", Ct);
         await db.Database.ExecuteSqlRawAsync(
             "INSERT INTO `server_settings` (`setting_path`, `value`, `created_at`) VALUES "
                 + "('Turbo:Navigator:MaxPlayersLimit', '100', NOW()), "

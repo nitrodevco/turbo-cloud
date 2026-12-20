@@ -47,8 +47,9 @@ DOTNET_ENVIRONMENT=Development dotnet run --project Turbo.Main/Turbo.Main.csproj
 ## From a Server to a Hotel
 The server makes and migrates its own database, but ships no dump: a new hotel has the rules and
 none of the content. Habbo's furniture, texts, products and clothing are downloaded by the server
-and taken in from the admin panel; the catalog is imported from a capture of Habbo's; the navigator's tabs and
-categories, the room models and the first player are yours to add. Each step, what it fills and
+and taken in from the admin panel; the catalog is imported from a capture of Habbo's; the room
+layouts, the navigator's tabs and categories and the currencies come with the starter pack, installed
+from the panel's Plugins page; the first player is yours to add. Each step, what it fills and
 how to check it: [The First Hotel](docs/first-hotel.md). Without it the client opens on an empty
 shop, a navigator with no tabs and a "Create room" that refuses every layout.
 

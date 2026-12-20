@@ -17,6 +17,7 @@ using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Players.Grains.Permissions;
 using Turbo.Primitives.Plugins;
+using Turbo.Primitives.Plugins.Content;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Runtime.AssemblyProcessing;
 using Turbo.Tests.Support;
@@ -129,7 +130,7 @@ public sealed class PluginUninstallTests : IDisposable
         _fakes.Log.Of("UnsetNodeAsync").Should().BeEmpty();
 
         await using (var package = new MemoryStream(Package("sample", "sample_")))
-            await _plugins.InstallAsync(package, _ => null, Ct);
+            await _plugins.InstallAsync(package, _ => null, new PluginContentOptions(1), Ct);
 
         Directory.Exists(Path.Combine(_folder, "sample")).Should().BeTrue();
         (await _plugins.PlanUninstallAsync("sample", Ct))!

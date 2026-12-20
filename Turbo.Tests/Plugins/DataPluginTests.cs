@@ -20,6 +20,7 @@ using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Snapshots;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Plugins;
+using Turbo.Primitives.Plugins.Content;
 using Turbo.Primitives.Settings;
 using Turbo.Primitives.Texts;
 using Turbo.Runtime.AssemblyProcessing;
@@ -736,6 +737,7 @@ public sealed class DataPluginTests : IDisposable
         var result = await install.InstallAsync(
             new MemoryStream(zip!),
             package => package.HasCode ? $"it has code: {package.CodeFile}" : null,
+            new PluginContentOptions(1),
             Ct
         );
 

@@ -66,6 +66,13 @@ public enum PluginDataKind
 
     /// <summary>An external text it brought, still as it gave it; <see cref="PluginDataItem.Detail"/> is the value.</summary>
     Text,
+
+    /// <summary>
+    /// A section of hotel data its <c>content/</c> gave (room models, currencies):
+    /// <see cref="PluginDataItem.Count"/> is the rows still as it gave them, which go with it;
+    /// <see cref="PluginDataItem.Detail"/> says what stays.
+    /// </summary>
+    Content,
 }
 
 /// <summary>One thing a plugin left: its kind, its name (a table, a setting's path, a node), how many rows or holders, and what to show of it.</summary>

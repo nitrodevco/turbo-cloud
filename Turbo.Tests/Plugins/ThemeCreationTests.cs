@@ -10,6 +10,7 @@ using Turbo.Plugins;
 using Turbo.Plugins.Configuration;
 using Turbo.Plugins.Data;
 using Turbo.Primitives.Plugins;
+using Turbo.Primitives.Plugins.Content;
 using Turbo.Runtime;
 using Turbo.Runtime.AssemblyProcessing;
 using Turbo.Tests.Support;
@@ -392,7 +393,12 @@ public sealed class ThemeCreationTests : IDisposable
         try
         {
             using var package = new MemoryStream(Package("NIGHT"));
-            var install = await admin.InstallAsync(package, _ => null, Ct);
+            var install = await admin.InstallAsync(
+                package,
+                _ => null,
+                new PluginContentOptions(1),
+                Ct
+            );
             install.Ok.Should().BeFalse();
             install.Message.Should().Contain("already being published");
             Directory.Exists(Path.Combine(_folder, "NIGHT")).Should().BeFalse();
@@ -428,6 +434,7 @@ public sealed class ThemeCreationTests : IDisposable
                 creation = _themes.CreateAsync(Request("NIGHT"), Ct);
                 return "Refused for this test";
             },
+            new PluginContentOptions(1),
             Ct
         );
         install.Ok.Should().BeFalse();

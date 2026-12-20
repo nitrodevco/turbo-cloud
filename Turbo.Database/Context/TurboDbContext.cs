@@ -22,6 +22,7 @@ using Turbo.Database.Entities.Navigator;
 using Turbo.Database.Entities.Permissions;
 using Turbo.Database.Entities.Pets;
 using Turbo.Database.Entities.Players;
+using Turbo.Database.Entities.Plugins;
 using Turbo.Database.Entities.Polls;
 using Turbo.Database.Entities.Protocol;
 using Turbo.Database.Entities.Quests;
@@ -98,6 +99,8 @@ public class TurboDbContext(DbContextOptions<TurboDbContext> options)
     public DbSet<GamedataFigureEntity> GamedataFigures { get; init; }
     public DbSet<GamedataVariableEntity> GamedataVariables { get; init; }
     public DbSet<GamedataPluginValueEntity> GamedataPluginValues { get; init; }
+    public DbSet<PluginContentItemEntity> PluginContentItems { get; init; }
+    public DbSet<PluginContentEntity> PluginContent { get; init; }
     public DbSet<GamedataThemeEntity> GamedataThemes { get; init; }
     public DbSet<ServerSettingEntity> ServerSettings { get; init; }
     public DbSet<ServerSettingChangeEntity> ServerSettingChanges { get; init; }
@@ -383,6 +386,9 @@ public class TurboDbContext(DbContextOptions<TurboDbContext> options)
             .UseCollation(GamedataVariableEntity.KEY_COLLATION);
         mb.Entity<GamedataPluginValueEntity>()
             .Property(x => x.Key)
+            .UseCollation(GamedataVariableEntity.KEY_COLLATION);
+        mb.Entity<PluginContentItemEntity>()
+            .Property(x => x.ItemKey)
             .UseCollation(GamedataVariableEntity.KEY_COLLATION);
     }
 }

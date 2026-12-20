@@ -85,6 +85,17 @@ public interface ICatalogEditService
         CancellationToken ct
     );
 
+    /// <summary>
+    /// Makes the catalog's root, the page every tab is under: a hotel with an empty catalog has
+    /// none, and no page can be added until it has. Refused when the catalog has one, or for a
+    /// root that would not be in the normal catalog.
+    /// </summary>
+    Task<CatalogEditResult> CreateRootAsync(
+        PlayerId editor,
+        CatalogPageDraft draft,
+        CancellationToken ct
+    );
+
     Task<CatalogEditResult> UpdatePageAsync(
         PlayerId editor,
         int pageId,

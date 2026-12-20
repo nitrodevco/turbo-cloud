@@ -45,7 +45,7 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
   create them), and each makes and drops a database of its own. CI does not set it, so run them
   yourself when a change touches migrations, raw SQL, transactions or the provider: seven of them
   once broke unnoticed, and a migration that seeds rows changes what every one of them starts
-  from (`MySqlHostHotelReadsTests` inserted currencies 1 to 3 after `SeedCurrencyTypes` had). A fixture that drives the real host `IHotel` builds it through
+  from (`MySqlHostHotelReadsTests` inserted currencies 1 to 3 after a migration, since retired, had seeded them). A fixture that drives the real host `IHotel` builds it through
   `Turbo.Tests/Hotel/HostHotelServices.Build`.
 - A test that reads a hotel's own git-ignored file (`appsettings.Development.json`,
   `appsettings.Production.json`) skips with `Assert.SkipUnless(File.Exists(...))` when the checkout
@@ -74,4 +74,14 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
   `NewDefinitions.KeyOf(typeof(TLogic))` the key a logic class registers under. A room runs the
   logic its definition names, so a test of which logic a furni gets asks this, and a room test
   gives its furni that logic.
+- `NotesContentSection(name?, title?, order?)`: a plugin content section (`docs/packs.md`) over
+  rows it keeps itself, for the rules every section shares. `.Put(note, text)` is a row staff
+  saved, `.TextOf(note)`, `.Remove(note)`, `.Writes`; `.Has` is what a note's `needs` may name
+  (a note naming something else waits), `.Stores` how the hotel stores a text, `.Fails` an
+  exception a write throws. A text `REFUSED` is refused, and a note whose text starts with `HELD`
+  can't be removed. Its nodes are the hotel's (`INSTALL_NODE`, `EXPORT_NODE`), since the panel
+  resolves only nodes the hotel registers. `ContentSectionsTests` is where a real section is
+  tested, over its real editor.
+- Text a test compares with text the code built is built the same way (`"a\nb\n"`), not a
+  multi-line raw string literal: `core.autocrlf` checks the literal out with CRLF on Windows.
 - Copy the shape of the one example test closest to your subject; there is no need to read them all.
