@@ -25,12 +25,25 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// whoever walks in.
 /// </summary>
 [RoomObjectLogic("area_hide")]
-public class FurnitureAreaHideLogic(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
-    : FurnitureFloorLogic(stuffDataFactory, ctx),
-        IIndexedValueLogic
+public class FurnitureAreaHideLogic : FurnitureFloorLogic, IIndexedValueLogic
 {
+    /// <summary>
+    /// A hider that never stored its settings: off, no area, hiding wall items too. Habbo's
+    /// dialog opens on a new hider with "Hide wall items" ticked (official client, 2026-12-20),
+    /// and Flash's <c>AreaHideFurniWidget.open</c> ticks it only from the furni's own data.
+    /// </summary>
+    private static readonly int[] Defaults = [SwitchStates.OFF, 0, 0, 0, 0, 0, 1, 0];
+
     // Picked up: it hides nothing any more, though it is still on.
     private bool _detached;
+
+    public FurnitureAreaHideLogic(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
+        : base(stuffDataFactory, ctx)
+    {
+        // What it never stored is the default; what it did (a state alone, say) stays.
+        if (StuffData is INumberStuffData numbers)
+            numbers.Data.AddRange(Defaults.Skip(numbers.Data.Count));
+    }
 
     protected override StuffDataType _stuffDataType => StuffDataType.NumberKey;
 
@@ -135,19 +148,27 @@ public class FurnitureAreaHideLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
 
         var maxSize = RoomConfig.AreaHideMaxSize;
 
+        // No area at all: Flash saves every change as it is made (AreaHideFurniWidget.AUTO_SAVE),
+        // so Clear sends the 0x0 area RoomAreaSelectionManager.clearHighlight leaves, and an option
+        // ticked before any area is chosen comes with one too.
+        var noArea = area.Width == 0 && area.Length == 0;
+
         if (
-            area.Width < 1
-            || area.Length < 1
-            || area.Width > maxSize
-            || area.Length > maxSize
-            || !MapModule.InBounds(area.RootX, area.RootY)
+            !noArea
+            && (
+                area.Width < 1
+                || area.Length < 1
+                || area.Width > maxSize
+                || area.Length > maxSize
+                || !MapModule.InBounds(area.RootX, area.RootY)
+            )
         )
             return Reject(ctx, interaction, "area out of range");
 
         await ApplyAsync([
             numbers.ValueAt(AreaHideValues.STATE),
-            area.RootX,
-            area.RootY,
+            noArea ? 0 : area.RootX,
+            noArea ? 0 : area.RootY,
             area.Width,
             area.Length,
             area.Invisibility ? 1 : 0,

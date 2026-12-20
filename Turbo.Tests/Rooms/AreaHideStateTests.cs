@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Interactions;
 using Turbo.Primitives.Messages.Outgoing.Room.Engine;
 using Turbo.Primitives.Messages.Outgoing.Room.Furniture;
@@ -109,6 +110,51 @@ public sealed class AreaHideStateTests
             .SelectMany(x => x.ObjectIdsToRemove)
             .Should()
             .Equal(CRATE);
+    }
+
+    [Fact]
+    public void A_new_hider_hides_wall_items_and_has_no_area()
+    {
+        // Habbo's dialog on a new hider: "Hide wall items" ticked, nothing else (2026-12-20).
+        var hider = (FurnitureAreaHideLogic)_hider.Logic;
+
+        Enumerable
+            .Range(0, AreaHideValues.COUNT)
+            .Select(hider.ValueAt)
+            .Should()
+            .Equal(0, 0, 0, 0, 0, 0, 1, 0);
+    }
+
+    [Fact]
+    public async Task Clearing_the_area_is_saved_as_no_area()
+    {
+        await SetAreaAsync();
+
+        // Clear sends the 0x0 area the selection manager leaves, with the options as they stand.
+        (
+            await _hider.Logic.OnInteractAsync(
+                Owner,
+                new SetAreaHideInteraction
+                {
+                    RootX = 0,
+                    RootY = 0,
+                    Width = 0,
+                    Length = 0,
+                    Invisibility = false,
+                    WallItems = true,
+                    Invert = false,
+                },
+                Ct
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        var hider = (FurnitureAreaHideLogic)_hider.Logic;
+
+        hider.ValueAt(AreaHideValues.WIDTH).Should().Be(0);
+        hider.ValueAt(AreaHideValues.LENGTH).Should().Be(0);
+        hider.ValueAt(AreaHideValues.WALL_ITEMS).Should().Be(1);
     }
 
     private (int Areas, int Removes) SentCount() =>
