@@ -12,6 +12,7 @@ using Turbo.Primitives.Rooms.Object.Furniture.Wall;
 using Turbo.Primitives.Rooms.Snapshots.Wired;
 using Turbo.Primitives.Rooms.Wired;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired;
+using Turbo.Rooms.Wired;
 
 namespace Turbo.Rooms.Grains.Systems;
 
@@ -105,6 +106,41 @@ public sealed partial class RoomWiredSystem : IRoomPlacementLimit
         await wiredLogic.LoadWiredAsync(ct);
 
         return wiredLogic.ApplyFurniSnapshot();
+    }
+
+    /// <summary>
+    /// A box's settings as its editor would save them again, with <paramref name="wiring"/> over
+    /// them; null when the item is not a wired box. Nothing is saved here.
+    /// </summary>
+    public async Task<UpdateWiredMessage?> GetRewiredUpdateAsync(
+        RoomObjectId itemId,
+        WiredBoxWiringSnapshot wiring,
+        CancellationToken ct
+    )
+    {
+        if (
+            !FurniModule.TryGetItemAnywhere(itemId, out var item)
+            || item.Logic is not FurnitureWiredLogic wiredLogic
+        )
+            return null;
+
+        await wiredLogic.EnsureWiredLoadedAsync(ct);
+
+        var stored = wiredLogic.CaptureConfig();
+
+        return new UpdateWiredMessage
+        {
+            Id = itemId.Value,
+            IntParams = [.. stored.IntParams],
+            StringParam = stored.StringParam,
+            StuffIds = wiring.StuffIds ?? WiredFurniIds.ToClient(FurniModule, stored.StuffIds),
+            StuffIds2 = wiring.StuffIds2 ?? WiredFurniIds.ToClient(FurniModule, stored.StuffIds2),
+            DefinitionSpecifics = [.. stored.DefinitionSpecifics],
+            FurniSources = wiring.FurniSources ?? [.. stored.FurniSources],
+            PlayerSources = wiring.PlayerSources ?? [.. stored.PlayerSources],
+            VariableIds = [.. stored.VariableIds],
+            TypeSpecifics = [.. stored.TypeSpecifics],
+        };
     }
 
     public async Task<bool> ApplyUpdateAsync(

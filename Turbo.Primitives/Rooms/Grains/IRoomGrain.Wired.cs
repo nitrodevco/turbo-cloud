@@ -91,6 +91,18 @@ public partial interface IRoomGrain
     );
 
     /// <summary>
+    /// Saves what a wired box is connected to and leaves the rest of it as it is: the box's own
+    /// settings with <paramref name="wiring"/> over them, through the checks of
+    /// <see cref="ApplyWiredUpdateAsync"/>.
+    /// </summary>
+    public Task<WiredSaveResult> ApplyWiredWiringAsync(
+        ActionContext ctx,
+        RoomObjectId itemId,
+        WiredBoxWiringSnapshot wiring,
+        CancellationToken ct
+    );
+
+    /// <summary>
     /// Stores the current state of a wired box's picked furni as its snapshot (the editor's
     /// "apply furni to set conditions"). False when refused, or when the box keeps no snapshot.
     /// </summary>

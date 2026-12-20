@@ -1,0 +1,9 @@
+{
+    "Name": "Wired Blueprints",
+    "Key": "wiredblueprints",
+    "Version": "0.1.0",
+    "Author": "Turbo",
+    "Sources": ["server/*.cs"],
+    "Dependencies": [],
+    "ApiVersion": 1
+}

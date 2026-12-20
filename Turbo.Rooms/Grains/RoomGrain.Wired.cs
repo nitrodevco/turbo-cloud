@@ -118,6 +118,16 @@ public sealed partial class RoomGrain
         }
     }
 
+    public async Task<WiredSaveResult> ApplyWiredWiringAsync(
+        ActionContext ctx,
+        RoomObjectId itemId,
+        WiredBoxWiringSnapshot wiring,
+        CancellationToken ct
+    ) =>
+        await WiredSystem.GetRewiredUpdateAsync(itemId, wiring, ct) is { } update
+            ? await ApplyWiredUpdateAsync(ctx, itemId, update, ct)
+            : WiredSaveResult.ServerError;
+
     public async Task<bool> ApplyWiredSnapshotAsync(
         ActionContext ctx,
         RoomObjectId itemId,

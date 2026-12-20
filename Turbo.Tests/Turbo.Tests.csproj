@@ -55,6 +55,11 @@
       Include="..\docs\examples\room-window\server\*.cs;..\docs\examples\room-window\tests\*.cs"
       LinkBase="Examples\RoomWindow"
     />
+    <!-- The wired blueprints example, the same way (WiredBlueprintsExampleTests). -->
+    <Compile
+      Include="..\docs\examples\wired-blueprints\server\*.cs;..\docs\examples\wired-blueprints\tests\*.cs"
+      LinkBase="Examples\WiredBlueprints"
+    />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />

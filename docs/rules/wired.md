@@ -106,6 +106,12 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
     `MoveVirtualWiredItemAsync` and `RemoveVirtualWiredItemAsync`. Opening and saving a virtual
     box goes through the ordinary box entry points under the room's wired rights alone. A box
     added to a placed stack is real furni placed on its tile; nothing here does that.
+  - **A tool that connects boxes saves through `IRoomGrain.ApplyWiredWiringAsync`**
+    (`WiredBoxWiringSnapshot`: picked furni and slot sources, null keeps): the room reads the
+    box's stored settings, lays the wiring over them and runs the box's own save, so its
+    validation and permission are the editor's. Do not rebuild an `UpdateWiredMessage` outside
+    the room from a `WiredDataSnapshot`: its params and specifics are the form's view, not what
+    the box saves. `docs/examples/wired-blueprints` builds whole stacks this way.
   - Known gap: a virtual Link speaker (`WiredAddonLinkSpeaker`) speaks at tile 0,0.
 - A plugin's box is not one of these: it derives from a contract (`Turbo.Contracts.Wired`) and is
   hosted by `Object/Logic/Plugins/PluginWired*Logic`, core's own kinds that read its declaration
