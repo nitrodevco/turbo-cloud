@@ -54,6 +54,15 @@ Room entry is measured from both direct and navigator entry roots. Stages identi
 
 The `turbo.room.operation.duration` histogram is measured in seconds and tagged with stage and outcome. The `turbo.room.stream.delivery.delay` histogram is measured in seconds from UTC publication to eligibility for presence subscribers; it does not measure socket receipt or client rendering. Clock synchronization is required for meaningful cross-process stream delay values.
 
+A loaded room's tick (every `Turbo:Rooms:RoomTickMs`, or `AvatarTickMs` while nobody is in it) is measured by stage, in the order it runs them:
+
+- `room.tick.logics` (furni whose plugin reloaded get the new logic), `room.tick.pets`, `room.tick.bots`, `room.tick.avatars`
+- `room.tick.wired`, `room.tick.variable_fx`, `room.tick.leaderboards`, `room.tick.rollers`, `room.tick.timers`
+- `room.tick.held_places`, `room.tick.raised_wired`, `room.tick.tiles`, `room.tick.persistence`
+- `room.tick`, the whole tick
+
+The `turbo.room.tick.duration` histogram is measured in seconds and tagged with stage and `dormant` (a room nobody is in, which skips pets, bots, avatars, variable fx, leaderboards and rollers). A stage is recorded on every tick that runs it, also when nothing was due and it only checked, so read its sum over time for its share of the room's time and its upper percentiles for spikes; pets and bots run on the avatar boundary only. The `turbo.room.tick.publications` histogram counts the room stream publications made while a tick ran, tagged `dormant`. Every publication reaches each player's presence as a call of its own, so this is the count one publication per tick would replace. Neither is listened to by the admin panel's performance page, so they cost a tick nothing unless OpenTelemetry export is on.
+
 Custom room metrics never carry room or player identifiers. Application room spans may carry the numeric `room.id` attribute to correlate stages for a room. Orleans propagation adds its RPC service/method and target/source grain IDs to grain-call spans, so Orleans spans can contain grain identifiers beyond `room.id`. Orleans also creates exception message and full stacktrace tags on failed sampled calls; the host removes `exception.message`, `exception.stacktrace`, `exception.stack_trace`, and `error.message` before export while retaining exception type and error status. Do not add player identity, packet contents, SQL text, or other user payload to application telemetry. This host does not enable SQL or packet-content instrumentation.
 
 The `System.Runtime` meter includes .NET runtime and GC measurements such as allocation, heap size, collection counts, and pause time. Orleans spans provide application grain-call and lifecycle context, while `Microsoft.Orleans` exports its runtime meters including activation counts, message activity, and request latency.

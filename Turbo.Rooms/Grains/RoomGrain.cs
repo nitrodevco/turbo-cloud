@@ -347,17 +347,25 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
         );
     }
 
-    private async Task ProcessRoomTickAsync(CancellationToken ct)
+    /// <summary>
+    /// One tick of the room, each stage timed (<see cref="RoomTickTiming"/>). Internal so a test
+    /// can run a whole tick; the room runs it from its tick timer only.
+    /// </summary>
+    internal async Task ProcessRoomTickAsync(CancellationToken ct)
     {
         _tickRunning = true;
+
+        var timing = RoomTickTiming.Start(_outboundSequence);
+        var dormant = false;
 
         try
         {
             var now = NowMs();
-            var dormant = IsDormant();
+            dormant = IsDormant();
 
             // A plugin reloaded since: its furni get the new load's logic, not the disposed one.
             await ObjectModule.RebindStaleLogicsAsync(ct);
+            timing.Lap(RoomTelemetry.TICK_LOGICS, dormant);
 
             if (!dormant)
             {
@@ -367,31 +375,43 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
                 if (now >= _state.NextAvatarBoundaryMs)
                 {
                     await PetTickSystem.ProcessPetsAsync(now, ct);
+                    timing.Lap(RoomTelemetry.TICK_PETS, dormant);
                     await BotTickSystem.ProcessBotsAsync(now, ct);
+                    timing.Lap(RoomTelemetry.TICK_BOTS, dormant);
                 }
 
                 await AvatarTickSystem.ProcessAvatarsAsync(now, ct);
+                timing.Lap(RoomTelemetry.TICK_AVATARS, dormant);
             }
 
             await WiredSystem.ProcessWiredAsync(now, dormant, ct);
+            timing.Lap(RoomTelemetry.TICK_WIRED, dormant);
 
             if (!dormant)
             {
                 await VariableFxSystem.ProcessAsync(now, ct);
+                timing.Lap(RoomTelemetry.TICK_VARIABLE_FX, dormant);
                 await VariableLeaderboardSystem.ProcessAsync(now, ct);
+                timing.Lap(RoomTelemetry.TICK_LEADERBOARDS, dormant);
                 await RollerSystem.ProcessRollersAsync(now, ct);
+                timing.Lap(RoomTelemetry.TICK_ROLLERS, dormant);
             }
 
             await TimerSystem.ProcessTimersAsync(now, ct);
+            timing.Lap(RoomTelemetry.TICK_TIMERS, dormant);
 
             // Dormant or not: a place held for the line that ran out goes to the next in it.
             await ExpireHeldPlacesAsync(now, ct);
+            timing.Lap(RoomTelemetry.TICK_HELD_PLACES, dormant);
 
             // A floor switch flipping on its timer, or furni a roller moved, fire their stacks
             // in this tick too.
             await WiredSystem.RunRaisedEventsAsync(ct);
+            timing.Lap(RoomTelemetry.TICK_RAISED_WIRED, dormant);
             await FlushDirtyTilesAsync(ct);
+            timing.Lap(RoomTelemetry.TICK_TILES, dormant);
             await HandOverToPersistenceIfDueAsync(now, ct);
+            timing.Lap(RoomTelemetry.TICK_PERSISTENCE, dormant);
             UnloadIfLeftEmpty(now);
         }
         catch (Exception ex)
@@ -404,6 +424,8 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
 
             // Always re-arm: a failed tick must not stop the room.
             RearmTickTimer();
+
+            timing.Finish(dormant, _outboundSequence);
         }
     }
 

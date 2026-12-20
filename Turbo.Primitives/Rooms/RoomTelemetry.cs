@@ -30,6 +30,25 @@ public static class RoomTelemetry
     public const string LOAD_BOTS = "room.load.bots";
     public const string LOAD_PERMISSIONS = "room.load.permissions";
 
+    public const string TICK_DURATION_NAME = "turbo.room.tick.duration";
+    public const string TICK_PUBLICATIONS_NAME = "turbo.room.tick.publications";
+
+    // The stages of a room tick, in the order it runs them; TICK is the whole tick.
+    public const string TICK = "room.tick";
+    public const string TICK_LOGICS = "room.tick.logics";
+    public const string TICK_PETS = "room.tick.pets";
+    public const string TICK_BOTS = "room.tick.bots";
+    public const string TICK_AVATARS = "room.tick.avatars";
+    public const string TICK_WIRED = "room.tick.wired";
+    public const string TICK_VARIABLE_FX = "room.tick.variable_fx";
+    public const string TICK_LEADERBOARDS = "room.tick.leaderboards";
+    public const string TICK_ROLLERS = "room.tick.rollers";
+    public const string TICK_TIMERS = "room.tick.timers";
+    public const string TICK_HELD_PLACES = "room.tick.held_places";
+    public const string TICK_RAISED_WIRED = "room.tick.raised_wired";
+    public const string TICK_TILES = "room.tick.tiles";
+    public const string TICK_PERSISTENCE = "room.tick.persistence";
+
     private static readonly ActivitySource SOURCE = new(SOURCE_NAME);
     private static readonly Meter METER = new(SOURCE_NAME);
     private static readonly Histogram<double> DURATION = METER.CreateHistogram<double>(
@@ -41,6 +60,16 @@ public static class RoomTelemetry
         STREAM_DELAY_NAME,
         "s",
         "Room stream publication to eligible presence delivery; requires synchronized silo clocks."
+    );
+    private static readonly Histogram<double> TICK_DURATION = METER.CreateHistogram<double>(
+        TICK_DURATION_NAME,
+        "s",
+        "Room tick time, whole and by stage, including awaited grain calls."
+    );
+    private static readonly Histogram<long> TICK_PUBLICATIONS = METER.CreateHistogram<long>(
+        TICK_PUBLICATIONS_NAME,
+        "{publication}",
+        "Room stream publications made while a tick ran; each is delivered to every subscriber on its own."
     );
 
     public static Task MeasureAsync(string stage, RoomId roomId, Func<Task> action) =>
@@ -93,6 +122,39 @@ public static class RoomTelemetry
                 new TagList { { "stage", stage }, { "outcome", outcome } }
             );
         }
+    }
+
+    /// <summary>
+    /// The timestamp a room tick's stages are timed from, or 0 while nothing listens for tick
+    /// timings: a tick runs twenty times a second in every room, and pays only this check then.
+    /// </summary>
+    public static long StartTickTiming() => TICK_DURATION.Enabled ? Stopwatch.GetTimestamp() : 0;
+
+    /// <summary>
+    /// Records how long a tick <paramref name="stage"/> took since <paramref name="started"/> (from
+    /// <see cref="StartTickTiming"/>, or the stage before), and returns when the next stage starts.
+    /// Nothing is recorded for a tick that began while nothing listened.
+    /// </summary>
+    public static long RecordTickStage(string stage, bool dormant, long started)
+    {
+        if (started == 0)
+            return 0;
+
+        var now = Stopwatch.GetTimestamp();
+
+        TICK_DURATION.Record(
+            Stopwatch.GetElapsedTime(started, now).TotalSeconds,
+            new TagList { { "stage", stage }, { "dormant", dormant } }
+        );
+
+        return now;
+    }
+
+    /// <summary>How many times a tick published to the room's stream.</summary>
+    public static void RecordTickPublications(long publications, bool dormant)
+    {
+        if (TICK_PUBLICATIONS.Enabled)
+            TICK_PUBLICATIONS.Record(publications, new TagList { { "dormant", dormant } });
     }
 
     public static long GetPublicationTimestamp() =>

@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using Turbo.Primitives.Messages.Outgoing.Room.Action;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
+using Turbo.Primitives.Rooms.Object;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -162,6 +164,140 @@ public class RoomTelemetryTests
 
         var delay = Assert.Single(measurements);
         Assert.True(delay >= 0.9);
+    }
+
+    [Fact]
+    public async Task Tick_OfARoomWithSomeoneInItTimesEveryStageItRunsAndTheWholeTick()
+    {
+        var room = new WiredRoom(8, 8);
+        room.Enter(1, 3, 3);
+        // A tick on the avatar boundary, when the pets and bots decide too.
+        room.Harness.State.NextAvatarBoundaryMs = room.Harness.NowMs();
+        using var ticks = new TickMeasurements();
+
+        await room.Harness.Room.ProcessRoomTickAsync(Ct);
+
+        Assert.Equal(
+            [
+                RoomTelemetry.TICK_LOGICS,
+                RoomTelemetry.TICK_PETS,
+                RoomTelemetry.TICK_BOTS,
+                RoomTelemetry.TICK_AVATARS,
+                RoomTelemetry.TICK_WIRED,
+                RoomTelemetry.TICK_VARIABLE_FX,
+                RoomTelemetry.TICK_LEADERBOARDS,
+                RoomTelemetry.TICK_ROLLERS,
+                RoomTelemetry.TICK_TIMERS,
+                RoomTelemetry.TICK_HELD_PLACES,
+                RoomTelemetry.TICK_RAISED_WIRED,
+                RoomTelemetry.TICK_TILES,
+                RoomTelemetry.TICK_PERSISTENCE,
+                RoomTelemetry.TICK,
+            ],
+            ticks.Stages.Select(x => x.Stage)
+        );
+        Assert.All(ticks.Stages, x => Assert.False(x.Dormant));
+        Assert.All(ticks.Stages, x => Assert.True(x.Seconds >= 0));
+        // The stages follow one another, so none of them takes longer than the whole tick.
+        Assert.All(ticks.Stages, x => Assert.True(x.Seconds <= ticks.Stages[^1].Seconds));
+    }
+
+    [Fact]
+    public async Task Tick_OfAnEmptyRoomTimesOnlyWhatADormantRoomRuns()
+    {
+        var room = new WiredRoom(8, 8);
+        using var ticks = new TickMeasurements();
+
+        await room.Harness.Room.ProcessRoomTickAsync(Ct);
+
+        Assert.Equal(
+            [
+                RoomTelemetry.TICK_LOGICS,
+                RoomTelemetry.TICK_WIRED,
+                RoomTelemetry.TICK_TIMERS,
+                RoomTelemetry.TICK_HELD_PLACES,
+                RoomTelemetry.TICK_RAISED_WIRED,
+                RoomTelemetry.TICK_TILES,
+                RoomTelemetry.TICK_PERSISTENCE,
+                RoomTelemetry.TICK,
+            ],
+            ticks.Stages.Select(x => x.Stage)
+        );
+        Assert.All(ticks.Stages, x => Assert.True(x.Dormant));
+        Assert.Equal((0L, true), Assert.Single(ticks.Publications));
+    }
+
+    [Fact]
+    public async Task Tick_CountsEachPublicationItMadeToTheRoom()
+    {
+        var room = new WiredRoom(8, 8);
+        room.Enter(1, 3, 3);
+        var grain = room.Harness.Room;
+        // Two furni timers that each tell the room something when they run in the tick.
+        foreach (var objectId in new[] { 10, 11 })
+            grain.TimerSystem.Schedule((RoomObjectId)objectId, 0, ct =>
+                grain.SendComposerToRoomAsync(
+                    new SleepMessageComposer { ObjectId = objectId, IsSleeping = true },
+                    ct
+                )
+            );
+        var publishedBefore = room.Harness.Fakes.RoomPublishes().Count();
+        using var ticks = new TickMeasurements();
+
+        await grain.ProcessRoomTickAsync(Ct);
+
+        var published = room.Harness.Fakes.RoomPublishes().Count() - publishedBefore;
+        Assert.True(published >= 2);
+        Assert.Equal(((long)published, false), Assert.Single(ticks.Publications));
+    }
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    /// <summary>What the room ticks record while it is alive: each stage's time, and each tick's publications.</summary>
+    private sealed class TickMeasurements : IDisposable
+    {
+        private readonly MeterListener _listener = new();
+
+        public List<(string Stage, bool Dormant, double Seconds)> Stages { get; } = [];
+
+        public List<(long Count, bool Dormant)> Publications { get; } = [];
+
+        public TickMeasurements()
+        {
+            _listener.InstrumentPublished = (instrument, listener) =>
+            {
+                if (
+                    instrument.Name
+                    is RoomTelemetry.TICK_DURATION_NAME
+                        or RoomTelemetry.TICK_PUBLICATIONS_NAME
+                )
+                    listener.EnableMeasurementEvents(instrument);
+            };
+            _listener.SetMeasurementEventCallback<double>(
+                (_, value, tags, _) =>
+                    Stages.Add((Tag<string>(tags, "stage"), Dormant(tags), value))
+            );
+            _listener.SetMeasurementEventCallback<long>(
+                (_, value, tags, _) => Publications.Add((value, Dormant(tags)))
+            );
+            _listener.Start();
+        }
+
+        public void Dispose() => _listener.Dispose();
+
+        private static bool Dormant(ReadOnlySpan<KeyValuePair<string, object?>> tags) =>
+            Tag<bool>(tags, "dormant");
+
+        private static T Tag<T>(ReadOnlySpan<KeyValuePair<string, object?>> tags, string key)
+        {
+            foreach (var tag in tags)
+            {
+                if (tag.Key == key)
+                    return (T)tag.Value!;
+            }
+
+            throw new InvalidOperationException($"The measurement has no {key} tag.");
+        }
     }
 
     private static ActivityListener Listen(List<Activity> activities)
