@@ -7,7 +7,6 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Xml;
 using System.Xml.Linq;
-using Turbo.Gamedata.Habbo;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 
@@ -44,9 +43,10 @@ internal static class HabboAssetLists
     private static readonly string[] FURNITURE_LISTS = ["roomitemtypes", "wallitemtypes"];
 
     /// <summary>
-    /// Each furniture asset furnidata names (its classname without the <c>*N</c> colour), at the
-    /// highest revision any of its items has; then, as the client loads them
-    /// (<see cref="FurnitureAssetNames"/>), each campaign alias at its furniture's revision, and each
+    /// Each furniture asset furnidata's items load, under the name the client loads it by (its
+    /// classname without the <c>*N</c> colour, <c>post.it</c> as <c>post_it</c>: see
+    /// <see cref="FurnitureAssetNames.BundleNameOf"/>), at the highest revision any of those items
+    /// has; then, as the client loads them, each campaign alias at its furniture's revision, and each
     /// of <paramref name="posterIds"/> as <c>poster&lt;id&gt;</c> at the <c>poster</c> item's
     /// revision, in place of <c>poster</c>, which has no file.
     /// </summary>
@@ -72,7 +72,7 @@ internal static class HabboAssetLists
                 )
                     continue;
 
-                var name = HabboFurnitureFiles.AssetName(className.GetString()!);
+                var name = FurnitureAssetNames.BundleNameOf(className.GetString()!);
 
                 if (name.Length == 0)
                     continue;
@@ -99,18 +99,12 @@ internal static class HabboAssetLists
         [
             .. revisions
                 .OrderBy(x => x.Key, StringComparer.Ordinal)
-                .Select(x =>
-                {
-                    var bundle = FurnitureAssetNames.BundleNameOf(x.Key);
-
-                    return new HabboLibrary(
-                        AssetBundleKind.Furniture,
-                        bundle,
-                        x.Value.ToString(CultureInfo.InvariantCulture),
-                        null,
-                        bundle == x.Key ? null : x.Key
-                    );
-                }),
+                .Select(x => new HabboLibrary(
+                    AssetBundleKind.Furniture,
+                    x.Key,
+                    x.Value.ToString(CultureInfo.InvariantCulture),
+                    null
+                )),
         ];
     }
 

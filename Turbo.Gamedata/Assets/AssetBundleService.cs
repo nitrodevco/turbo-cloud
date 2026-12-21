@@ -619,13 +619,20 @@ internal sealed class AssetBundleService(
         switch (row.Kind)
         {
             case AssetBundleKind.Furniture:
-                var className = FurnitureAssetNames.AssetNameOf(row.Name);
-                var colours = $"{className}*";
+                foreach (var className in FurnitureAssetNames.ClassNamesOf(row.Name))
+                {
+                    var colours = $"{className}*";
 
-                return await dbCtx
-                    .FurnitureDefinitions.AsNoTracking()
-                    .AnyAsync(x => x.Name == className || x.Name.StartsWith(colours), ct)
-                    .ConfigureAwait(false);
+                    if (
+                        await dbCtx
+                            .FurnitureDefinitions.AsNoTracking()
+                            .AnyAsync(x => x.Name == className || x.Name.StartsWith(colours), ct)
+                            .ConfigureAwait(false)
+                    )
+                        return true;
+                }
+
+                return false;
             case AssetBundleKind.Pet:
                 var types = AssetBundleIds.Parse(row.Ids).ToList();
 

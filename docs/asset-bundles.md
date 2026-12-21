@@ -73,9 +73,10 @@ serves it, so it can itself be served, or published as it is:
 This is the layout nitro-studio publishes a hotel's assets in, so a folder published from either is the
 same: each client variable above is the target's public address with the path after it. A publish
 points the picture addresses there itself ([Where players load them from](#where-players-load-them-from)). The two
-wall items the client loads under another name (`RoomContentLoader`: `post.it` as `post_it`,
-`post.it.vd` as `post_it_vd`) have their bundles and icons under the client's name; their files are
-downloaded under Habbo's.
+old wall items the client loads under another item's name (`RoomContentLoader`: `post.it` as
+`post_it`, `post.it.vd` as `post_it_vd`) draw from that item's bundle, which is taken at the highest
+revision of the two, as the client asks for it: Habbo's furnidata gives `post.it` revision 0 and has
+no `post.it.swf`, only `post_it.swf`.
 
 Each bundle has a row in `asset_bundles`: its kind and name, the revision it was taken at, where it
 came from (`habbo`, `upload`, or `built` for a template the server builds from the hotel's own data: the chat styles, see `docs/admin-panel.md`), its SHA-1 and size, the ids that load it (the effects sharing an

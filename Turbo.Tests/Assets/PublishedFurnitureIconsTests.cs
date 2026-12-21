@@ -28,7 +28,7 @@ public sealed class PublishedFurnitureIconsTests : IDisposable
     public async Task A_publish_sends_each_bundle_and_colour_its_icon_drawn_as_the_studio_draws_it()
     {
         await _hotel.PutBundleAsync("chair", Chair(), Ct);
-        await _hotel.PutBundleAsync("lamp", Lamp(), Ct, revision: "4");
+        await _hotel.PutBundleAsync("lamp", NoIcon("lamp"), Ct, revision: "4");
         await DefineAsync("chair", "chair*3", "lamp");
         _hotel.Habbo["https://images.habbo.com/dcr/hof_furni/4/lamp_icon.png"] = Png(
             1,
@@ -90,6 +90,31 @@ public sealed class PublishedFurnitureIconsTests : IDisposable
         )
             .Should()
             .Equal("chair_icon.png", "lamp_icon.png");
+    }
+
+    [Fact]
+    public async Task The_pad_of_stickies_has_habbos_icon_under_the_name_the_client_loads_it_by()
+    {
+        // The old post.it item stands in for post_it: Habbo has neither a post.it.swf nor its icon.
+        const string HABBOS = "https://images.habbo.com/dcr/hof_furni/6/post_it_icon.png";
+
+        await _hotel.PutBundleAsync("post_it", NoIcon("post_it"), Ct, revision: "6");
+        await DefineAsync("post.it", "post_it");
+        _hotel.Habbo[HABBOS] = Png(1, 1, 0xFFFF00FF);
+
+        var target = await _hotel.AddFolderTargetAsync(Ct);
+
+        (await _hotel.PublishAsync(target.Id, Ct))
+            .Log.Should()
+            .Contain(x => x.StartsWith("Furniture icons: 1 drawn for 1 bundles"));
+        (
+            await File.ReadAllBytesAsync(
+                Path.Combine(_hotel.TargetFolder, "images", "furni-icons", "post_it_icon.png"),
+                Ct
+            )
+        )
+            .Should()
+            .Equal(_hotel.Habbo[HABBOS]);
     }
 
     private RgbaImage Icon(string file) =>
@@ -155,13 +180,15 @@ public sealed class PublishedFurnitureIconsTests : IDisposable
             )
             .Write();
 
-    /// <summary>A lamp with no icon visualization: nothing to draw its icon from.</summary>
-    private static byte[] Lamp() =>
+    /// <summary>A furniture with no icon visualization: nothing to draw its icon from.</summary>
+    private static byte[] NoIcon(string name) =>
         NitroBundle
             .Create(
                 new Dictionary<string, byte[]>
                 {
-                    ["lamp.json"] = """{"type":"lamp","visualizations":[]}"""u8.ToArray(),
+                    [$"{name}.json"] = Encoding.UTF8.GetBytes(
+                        $$"""{"type":"{{name}}","visualizations":[]}"""
+                    ),
                 }
             )
             .Write();

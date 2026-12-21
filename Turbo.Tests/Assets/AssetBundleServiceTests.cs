@@ -244,6 +244,33 @@ public sealed class AssetBundleServiceTests : IDisposable
             .BeTrue();
     }
 
+    [Theory]
+    [InlineData("post_it")]
+    [InlineData("post.it")]
+    public async Task The_pad_of_stickies_bundle_is_used_by_either_item_the_client_loads_it_for(
+        string item
+    )
+    {
+        _catalog.AddDefinition(21, item, ProductType.Wall);
+        Bundle(AssetBundleKind.Furniture, "post_it");
+
+        (await _service.GetAsync(AssetBundleKind.Furniture, "post_it", Ct))!
+            .Bundle.Used.Should()
+            .BeTrue();
+        (
+            await _service.ListAsync(
+                AssetBundleKind.Furniture,
+                "post_it",
+                AssetBundleStatusFilter.All,
+                0,
+                Ct
+            )
+        )
+            .Items.Single()
+            .Used.Should()
+            .BeTrue();
+    }
+
     [Fact]
     public async Task An_upload_is_converted_kept_opened_and_deleted()
     {

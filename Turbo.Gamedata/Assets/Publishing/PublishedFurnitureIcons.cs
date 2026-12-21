@@ -195,7 +195,6 @@ internal sealed class PublishedFurnitureIcons(
         if (bundle.Source != AssetBundleSource.Habbo || string.IsNullOrEmpty(bundle.Revision))
             return null;
 
-        var className = FurnitureAssetNames.AssetNameOf(bundle.Name);
         var url = config
             .Value.FurnitureIconUrl.Replace(
                 "{domain}",
@@ -207,8 +206,8 @@ internal sealed class PublishedFurnitureIcons(
                 "{name}",
                 Uri.EscapeDataString(
                     color is { } n
-                        ? $"{className}_{n.ToString(CultureInfo.InvariantCulture)}"
-                        : className
+                        ? $"{bundle.Name}_{n.ToString(CultureInfo.InvariantCulture)}"
+                        : bundle.Name
                 ),
                 StringComparison.Ordinal
             );

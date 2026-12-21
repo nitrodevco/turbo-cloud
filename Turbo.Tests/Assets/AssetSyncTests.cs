@@ -496,12 +496,10 @@ public sealed class AssetSyncTests : IAsyncDisposable
             "https://images.habbo.com/dcr/hof_furni/mp3/sound_machine_sample_0.mp3",
             "mp3"
         );
-        // The client loads post.it as post_it; Habbo's file keeps its own name.
         _habbo.Serve(
             FURNIDATA,
-            """{ "roomitemtypes": { "furnitype": [] }, "wallitemtypes": { "furnitype": [ { "classname": "post.it", "revision": 6 } ] } }"""
+            """{ "roomitemtypes": { "furnitype": [] }, "wallitemtypes": { "furnitype": [] } }"""
         );
-        _habbo.Serve($"{FURNI}/6/post.it.swf", NitroConverterTests.Swf());
 
         var job = await RunAsync();
 
@@ -510,7 +508,6 @@ public sealed class AssetSyncTests : IAsyncDisposable
         string[] files =
         [
             "bundled/room/HabboRoomContent.nitro",
-            "bundled/furniture/post_it.nitro",
             "images/badges/ACH_Test1.gif",
             "images/badges/ACH_Test2.gif",
             "images/badges/TEAM.gif",
@@ -542,7 +539,6 @@ public sealed class AssetSyncTests : IAsyncDisposable
         rows[(AssetBundleKind.Room, "TileCursor")]
             .Should()
             .Match<AssetBundleEntity>(x => x.Hash == null && x.Error != null && !x.Retry);
-        rows.Should().NotContainKey((AssetBundleKind.Furniture, "post.it"));
 
         // What was found by asking is kept: the next sync asks above it, and takes nothing again.
         _habbo.ClearRequests();
@@ -1545,6 +1541,41 @@ public sealed class AssetSyncTests : IAsyncDisposable
 
         rows[(AssetBundleKind.Furniture, "chair")].Revision.Should().Be("8");
         rows[(AssetBundleKind.Effect, "Dance1")].Ids.Should().Be("1,6");
+    }
+
+    [Fact]
+    public async Task The_pads_of_stickies_are_taken_from_post_its_file_at_its_revision_as_the_client_loads_them()
+    {
+        // Habbo's furnidata keeps the old post.it items at revision 0, beside post_it: the client
+        // loads both as post_it at the higher revision, and Habbo has no post.it.swf.
+        _habbo.Serve(
+            FURNIDATA,
+            """
+            { "roomitemtypes": { "furnitype": [] }, "wallitemtypes": { "furnitype": [
+              { "classname": "post.it", "revision": 0 },
+              { "classname": "post.it.vd", "revision": 0 },
+              { "classname": "post_it_vd", "revision": 4 },
+              { "classname": "post_it", "revision": 6 }
+            ] } }
+            """
+        );
+        _habbo.Serve($"{FURNI}/6/post_it.swf", NitroConverterTests.Swf());
+        _habbo.Serve($"{FURNI}/4/post_it_vd.swf", NitroConverterTests.Swf());
+
+        var job = await RunAsync();
+
+        job.Status.Should().Be(AssetJobStatus.Done, job.Error);
+        _habbo.Requests.Should().NotContain(x => x.Contains("/post.it", StringComparison.Ordinal));
+
+        var rows = await RowsAsync();
+
+        rows[(AssetBundleKind.Furniture, "post_it")]
+            .Should()
+            .Match<AssetBundleEntity>(x => x.Revision == "6" && x.Hash != null && x.Error == null);
+        rows[(AssetBundleKind.Furniture, "post_it_vd")]
+            .Should()
+            .Match<AssetBundleEntity>(x => x.Revision == "4" && x.Hash != null && x.Error == null);
+        rows.Keys.Should().NotContain(x => x.Item2.StartsWith("post.it", StringComparison.Ordinal));
     }
 
     [Fact]
