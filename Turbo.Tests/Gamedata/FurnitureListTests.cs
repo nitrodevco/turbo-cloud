@@ -1,9 +1,11 @@
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Turbo.Admin.Api.Contracts;
 using Turbo.Catalog.Providers;
 using Turbo.Database.Entities.Assets;
 using Turbo.Database.Entities.Catalog;
@@ -228,6 +230,28 @@ public sealed class FurnitureListTests : IDisposable
         listed.AssetName.Should().Be("post_it");
         listed.BundleSize.Should().Be(10);
         detail!.AssetName.Should().Be("post_it");
+    }
+
+    [Fact]
+    public async Task the_definition_the_editor_opens_carries_its_directions_and_every_other_field()
+    {
+        // The response left the directions out, so the editor showed every furni's as empty and
+        // flagged them all as differing from Habbo's.
+        var chair = Own(3, "chair_norja", "default_floor");
+        chair.Directions = [0, 2, 4, 6];
+        _db.Insert(chair);
+
+        var detail = await _furniture.GetDefinitionAsync(3, Ct);
+        var json = JsonSerializer
+            .SerializeToNode(FurnitureDefinitionResponse.From(detail!), JsonSerializerOptions.Web)!
+            .AsObject();
+
+        json["directions"]!.AsArray().Select(x => x!.GetValue<int>()).Should().Equal(0, 2, 4, 6);
+        typeof(Turbo.Primitives.Gamedata.Snapshots.FurnitureDefinitionDetail)
+            .GetProperties()
+            .Select(x => JsonNamingPolicy.CamelCase.ConvertName(x.Name))
+            .Should()
+            .BeSubsetOf(json.Select(x => x.Key));
     }
 
     [Fact]

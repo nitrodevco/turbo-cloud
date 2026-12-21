@@ -128,6 +128,12 @@ needed a proxy rule per port.
   domain forwards `/api/admin/`, the public site's `/api/public/` and `/api/plugins/`. A route
   is never safe because "only the panel's domain reaches it"; an admin route still declares who
   may call it (`AGENTS.md`, *Admin API routes*).
+- **A member added to a snapshot the panel shows is added to its response record too**
+  (`<Name>Response` and its `From`, in the project's `Api/Contracts`), in the same change as the
+  panel's type in `turbo-admin/src/api/`. `FurnitureDefinitionDetail` gained `Directions` and the
+  panel's `FurnitureDefinition` did, but `FurnitureDefinitionResponse` did not, so the editor
+  showed every furni's directions as empty and as differing from Habbo's, even after an import had
+  filled them; `FurnitureListTests` now checks every member of the detail reaches the JSON.
 - **A JSON file staff pick is read with `AdminJsonBody.ReadAsync`**, with the most bytes the route
   takes. Model binding refuses a body over Kestrel's 30 MB and answers a wrong one with an empty
   400; this raises the limit for that route alone and says in words what is wrong with the file.
