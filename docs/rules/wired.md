@@ -517,6 +517,12 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   `ReadOnOneHolder`, which draws a holder each run, as Habbo does. The operand read the first
   holder and the Send Dataframe box had its own copy of that loop, so the box Habbo was asked
   about and the one it was not both read the same furni every time.
+- Where Habbo has no value it still answers: -1 for a number (`WiredVariableValue.NoNumber`)
+  and "null" for a text (`WiredPlaceholderText.NO_VALUE_TEXT`). A box that sends, prints or
+  stores "nothing" writes one of those; it does not leave the key out or the placeholder as
+  written. The dataframe boxes left a row nobody held out of the frame and a key the frame did
+  not carry unfilled, where Habbo sent and filled -1 and "null"; and "null" was spelt out in
+  two boxes before it had a name.
 - What a box does only in the client is sent to the selected players and nothing is kept:
   `wf_act_click_conf` sends `WiredClickSettings`, the client applies it and forgets it on
   leaving the room. It goes out with `LogAndForget`, like everything a box sends from the tick.

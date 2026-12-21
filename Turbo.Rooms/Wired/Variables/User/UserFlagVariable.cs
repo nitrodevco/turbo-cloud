@@ -21,7 +21,7 @@ public abstract class UserFlagVariable<TAvatar>(RoomGrain roomGrain)
     )
     {
         // The same as a furni flag (inference: only furni flags were captured).
-        value = WiredVariableValue.HeldFlag;
+        value = WiredVariableValue.NoNumber;
 
         return HasFlag(avatar);
     }

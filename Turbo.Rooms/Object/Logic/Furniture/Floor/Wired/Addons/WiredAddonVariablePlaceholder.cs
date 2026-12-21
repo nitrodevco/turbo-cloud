@@ -145,7 +145,7 @@ public class WiredAddonVariablePlaceholder(
                 if (variable is WiredSubVariable sub && !sub.HoldsNoValueFor(key))
                     continue;
 
-                values.Add("null");
+                values.Add(WiredPlaceholderText.NO_VALUE_TEXT);
 
                 if (!GetIntParamOrDefault(0, false))
                     break;

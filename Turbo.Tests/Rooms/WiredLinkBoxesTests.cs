@@ -13,6 +13,7 @@ using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -343,6 +344,158 @@ public sealed class WiredLinkBoxesTests
         );
 
         Wired.GetRoomLogs().Select(x => x.Message).Should().Contain("df: 42 / hi_there");
+    }
+
+    /// <summary>
+    /// A row whose variable nobody holds is sent all the same: -1 as a value, "null" as text. On
+    /// Habbo a context variable the sending stack never gave went as "-1" and "null" (official
+    /// client capture 2026-12-21, stack lab ctx26 e4), as a furni variable on a furni without it
+    /// did (ctx25 d6); ours left both keys out.
+    /// </summary>
+    [Fact]
+    public async Task A_dataframe_row_nobody_holds_is_sent_as_minus_one_or_null()
+    {
+        var context = await ContextVariableAsync();
+
+        _room.AddBox<WiredTriggerClickFurni>(1, 0, 0, "wf_trg_click_furni");
+        _room.AddBox<WiredActionSendDataframe>(2, 0, 0, "wf_act_send_dataframe");
+        await SaveClickAsync(1);
+        (
+            await _room.SaveAsync<UpdateActionMessage>(
+                2,
+                intParams:
+                [
+                    3,
+                    WiredActionSendDataframe.MODE_VARIABLE_VALUE,
+                    0,
+                    (int)WiredVariableTargetType.Context,
+                    WiredActionSendDataframe.MODE_VARIABLE_TEXT,
+                    0,
+                    (int)WiredVariableTargetType.Context,
+                    WiredActionSendDataframe.MODE_NUMBER,
+                    9,
+                    (int)WiredVariableTargetType.Context,
+                ],
+                stringParam: """[["a",""],["b",""],["c",""]]""",
+                stuffIds: [LINK],
+                definitionSpecifics: [0],
+                variableIds: [context, context, .. Enumerable.Repeat("0", 10)]
+            )
+        )
+            .Should()
+            .BeTrue();
+        await StartAsync(0, 0);
+
+        await ClickLampAsync();
+
+        var send = _room.Harness.Fakes.Log.Of(nameof(IWiredLinkOwnerGrain.SendAsync)).Single();
+
+        ((WiredLinkPayload)send.Args[2]!)
+            .Rows.Should()
+            .Equal(
+                new WiredLinkDataframeRow("a", "-1"),
+                new WiredLinkDataframeRow("b", "null"),
+                new WiredLinkDataframeRow("c", "9")
+            );
+    }
+
+    /// <summary>
+    /// Every row of a receiver fills its destination. A placeholder takes the value as sent, an
+    /// empty one too, and "null" for a key the dataframe does not carry; a context variable takes
+    /// a whole number of 64 bits with an optional sign, and -1 for anything else (official client
+    /// capture 2026-12-21, stack lab ctx25 d1 to d13 and ctx26 e5 to e7). Ours left a key not
+    /// carried as written and the variable not given, and skipped a value that was no number.
+    /// </summary>
+    [Theory]
+    [InlineData("12", "12")]
+    [InlineData("+6", "6")]
+    [InlineData("-0", "0")]
+    [InlineData("9999999999", "9999999999")]
+    [InlineData("abc", "-1")]
+    [InlineData("3.5", "-1")]
+    [InlineData(" 7", "-1")]
+    [InlineData("", "-1")]
+    [InlineData("99999999999999999999", "-1")]
+    public async Task A_received_dataframe_fills_every_row_null_or_minus_one_where_nothing_fits(
+        string sent,
+        string held
+    )
+    {
+        await ReceiverAsync();
+
+        await ReceiveAsync(
+            new WiredLinkPayload { SourceRoomId = 2, Rows = [new("a", ""), new("c", sent)] }
+        );
+
+        Wired.GetRoomLogs().Select(x => x.Message).Should().Equal($"R a= b=null cv={held}");
+    }
+
+    /// <summary>A dataframe with no rows fires the receiver, every row empty-handed (ctx25 d15).</summary>
+    [Fact]
+    public async Task A_dataframe_with_no_rows_fires_the_receiver_with_null_and_minus_one()
+    {
+        await ReceiverAsync();
+
+        await ReceiveAsync(new WiredLinkPayload { SourceRoomId = 2, Rows = [] });
+
+        Wired.GetRoomLogs().Select(x => x.Message).Should().Equal("R a=null b=null cv=-1");
+    }
+
+    /// <summary>
+    /// A receiver mapping a and b to placeholders and c to a context variable, which a Variable
+    /// placeholder prints, and a log line printing all three.
+    /// </summary>
+    private async Task ReceiverAsync()
+    {
+        var context = await ContextVariableAsync();
+
+        _room.AddBox<WiredTriggerReceiveDataframe>(1, 0, 0, "wf_trg_receive_dataframe");
+        _room.AddBox<WiredActionWriteToLogs>(2, 0, 0, "wf_act_log");
+        _room.AddBox<WiredAddonVariablePlaceholder>(3, 0, 0, "wf_xtra_text_output_variable");
+        (
+            await _room.SaveAsync<UpdateTriggerMessage>(
+                1,
+                intParams:
+                [
+                    3,
+                    WiredTriggerReceiveDataframe.KIND_PLACEHOLDER,
+                    WiredTriggerReceiveDataframe.KIND_PLACEHOLDER,
+                    WiredTriggerReceiveDataframe.KIND_VARIABLE,
+                    .. Enumerable.Repeat(0, 9),
+                ],
+                stringParam: """[["a","pa"],["b","pb"],["c",""]]""",
+                stuffIds: [LINK],
+                variableIds: ["0", "0", context, .. Enumerable.Repeat("0", 9)]
+            )
+        )
+            .Should()
+            .BeTrue();
+        (
+            await _room.SaveAsync<UpdateAddonMessage>(
+                3,
+                intParams: [0, (int)WiredVariableTargetType.Context, 0],
+                stringParam: "cv",
+                variableIds: [context]
+            )
+        )
+            .Should()
+            .BeTrue();
+        await LogAsync(2, "R a=$(pa) b=$(pb) cv=$(cv)");
+        await StartAsync(0, 0);
+    }
+
+    /// <summary>A context variable "dcv" on (6,6), loaded; answers its id.</summary>
+    private async Task<string> ContextVariableAsync()
+    {
+        var context = _room.AddBox<WiredVariableContext>(20, 6, 6, "wf_var_context");
+
+        (await _room.SaveAsync<UpdateVariableMessage>(20, intParams: [1], stringParam: "dcv"))
+            .Should()
+            .BeTrue();
+        await context.LoadWiredAsync(Ct);
+        await StartAsync(6, 6);
+
+        return context.GetVarSnapshot().VariableId.ToString();
     }
 
     [Fact]

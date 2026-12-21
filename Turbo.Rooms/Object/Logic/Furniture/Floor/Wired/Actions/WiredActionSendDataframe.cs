@@ -15,6 +15,7 @@ using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Primitives.Rooms.Snapshots.Wired.Variables;
 using Turbo.Primitives.Rooms.Wired;
 using Turbo.Primitives.Rooms.Wired.Link;
+using Turbo.Primitives.Rooms.Wired.Variable;
 using Turbo.Rooms.Wired;
 using Turbo.Rooms.Wired.Link;
 using Turbo.Rooms.Wired.Rules;
@@ -192,9 +193,13 @@ public class WiredActionSendDataframe(IStuffDataFactory stuffDataFactory, IRoomF
 
     /// <summary>
     /// A row's value as text: its number, its variable's value or text on one holder of its
-    /// selection (<see cref="FurnitureWiredLogic.ReadOnOneHolder"/>), or its message with the
-    /// stack's placeholders filled. Null when the variable has no holder with a value, which
-    /// leaves the key out of the dataframe.
+    /// selection (<see cref="FurnitureWiredLogic.ReadOnOneHolder"/>), each row drawing its own, or
+    /// its message with the stack's placeholders filled. A variable nobody in the selection holds
+    /// is still sent: its value as -1 and its text as "null", whatever its text connectors say (a
+    /// furni variable on a furni without it, and a context variable the sending stack never gave,
+    /// official client capture 2026-12-21, stack lab ctx25 d6 and ctx26 e3, e4; a connector's
+    /// fallback "_=fb" did not change the "null"). Null, which leaves the key out, only for a row
+    /// with no variable picked.
     /// </summary>
     private async Task<string?> RowValueAsync(
         IWiredExecutionContext ctx,
@@ -223,11 +228,15 @@ public class WiredActionSendDataframe(IStuffDataFactory stuffDataFactory, IRoomF
             .ForSlot(this, ctx, row + 1)
             .UnionWith(WiredSlotSelection.ForUserSlot(this, ctx, row));
 
-        if (ReadOnOneHolder(variable, targetType, selection) is not { } value)
-            return null;
+        var held = ReadOnOneHolder(variable, targetType, selection);
 
         if (mode == MODE_VARIABLE_VALUE)
-            return value.Value.ToString(CultureInfo.InvariantCulture);
+            return (held ?? WiredVariableValue.NoNumber).Value.ToString(
+                CultureInfo.InvariantCulture
+            );
+
+        if (held is not { } value)
+            return WiredPlaceholderText.NO_VALUE_TEXT;
 
         var snapshot = variable.GetVarSnapshot();
 

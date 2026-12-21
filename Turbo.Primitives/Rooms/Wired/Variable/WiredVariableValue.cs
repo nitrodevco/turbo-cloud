@@ -35,10 +35,13 @@ public readonly record struct WiredVariableValue(long Value) : IComparable<Wired
     public static WiredVariableValue Default => new(1);
 
     /// <summary>
-    /// What a held flag variable (one without a value of its own) reports: -1, as Habbo's
-    /// inspection answers for <c>@is_stackable</c> and <c>@can_stand_on</c> (official client
-    /// capture, WIN63-202610121624). The client draws no value for such a variable, but the menu
-    /// and Web API read the number.
+    /// What Habbo reports where there is no number: -1. A held flag variable (one without a value
+    /// of its own) reads it, as Habbo's inspection answers for <c>@is_stackable</c> and
+    /// <c>@can_stand_on</c> (official client capture, WIN63-202610121624); the client draws no
+    /// value for such a variable, but the menu and Web API read the number. So does a variable
+    /// made without a value once given, a Send Link Dataframe row whose variable nobody holds, and
+    /// a context variable a received dataframe maps to a key it does not carry or that is no whole
+    /// number (official client capture 2026-12-21, stack lab ctx25 and ctx26).
     /// </summary>
-    public static WiredVariableValue HeldFlag => new(-1);
+    public static WiredVariableValue NoNumber => new(-1);
 }

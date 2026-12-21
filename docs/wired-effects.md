@@ -218,7 +218,9 @@ Write to logs takes a line of 400 characters; Send Link Message a text area of 1
 with the placeholders, refused past 1000 UTF-8 bytes.
 Send Link Dataframe has 0 to 12 rows, each a 40-character key, a mode (0 number, 1 variable, 2
 variable text, 3 custom message), the value and its holder, written as 37 ints and a JSON text
-(`WiredActionSendDataframe`).
+(`WiredActionSendDataframe`). A variable row reads one of its holders, drawn for each row, and
+one nobody holds sends -1 as a value and `null` as text
+([Wired Stacks at Runtime](wired-stacks.md#the-link)).
 
 ### Chests and visuals
 

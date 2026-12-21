@@ -167,9 +167,15 @@ public class WiredTriggerReceiveDataframe(
             .Where(x => x.Length > 0);
 
     /// <summary>
-    /// Writes the values of <paramref name="payload"/> whose keys this box captures into the
-    /// stack's placeholders and context variables. A context variable takes a whole number only;
-    /// a key the dataframe does not carry leaves its destination as it is.
+    /// Writes the values of <paramref name="payload"/> into the stack's placeholders and context
+    /// variables, one per row of this box. Every row fills its destination, whether or not the
+    /// dataframe carries its key: a placeholder takes the value as sent, an empty one included,
+    /// and "null" for a key not sent; a context variable takes a whole number of 64 bits written
+    /// with digits and an optional sign ("+6" is 6, "-0" is 0, 9999999999 fits), and -1 for
+    /// anything else ("abc", "3.5", " 7", an empty text, 20 digits) or a key not sent (official
+    /// client capture 2026-12-21, stack lab ctx25 d1 to d17 and ctx26 e5 to e7, a dataframe with no
+    /// rows and one whose only key nothing maps among them). Before, a key not sent left the
+    /// placeholder as written and the variable not given.
     /// </summary>
     public async Task CaptureAsync(
         WiredLinkPayload payload,
@@ -187,26 +193,18 @@ public class WiredTriggerReceiveDataframe(
         foreach (var (key, kind, destination) in Rows())
         {
             var slot = index++;
-
-            if (!values.TryGetValue(key, out var value))
-                continue;
+            var sent = values.TryGetValue(key, out var value);
 
             if (kind == KIND_PLACEHOLDER)
             {
-                placeholders[WiredPlaceholderText.Token('$', destination)] = value;
+                placeholders[WiredPlaceholderText.Token('$', destination)] = sent
+                    ? value!
+                    : WiredPlaceholderText.NO_VALUE_TEXT;
 
                 continue;
             }
 
-            if (
-                GetVariable(slot) is not { } variable
-                || !long.TryParse(
-                    value,
-                    NumberStyles.AllowLeadingSign,
-                    CultureInfo.InvariantCulture,
-                    out var number
-                )
-            )
+            if (GetVariable(slot) is not { } variable)
                 continue;
 
             await contextValues.GiveValueAsync(
@@ -215,7 +213,15 @@ public class WiredTriggerReceiveDataframe(
                     WiredVariableTargetType.Context,
                     0
                 ),
-                new WiredVariableValue(number),
+                sent
+                && long.TryParse(
+                    value,
+                    NumberStyles.AllowLeadingSign,
+                    CultureInfo.InvariantCulture,
+                    out var number
+                )
+                    ? new WiredVariableValue(number)
+                    : WiredVariableValue.NoNumber,
                 true
             );
         }

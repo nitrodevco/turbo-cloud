@@ -504,14 +504,14 @@ public abstract class FurnitureWiredVariableLogic
 
     /// <summary>
     /// What a holder given this variable holds: the number it was given, or -1 for a variable
-    /// made without a value, as a flag holds (<see cref="WiredVariableValue.HeldFlag"/>). On
+    /// made without a value, as a flag holds (<see cref="WiredVariableValue.NoNumber"/>). On
     /// Habbo a user variable saved without "Has value" reads -1 once Give Variable has given it
     /// 1 or 0 (official lab replay wlab6/1, wlab6/4).
     /// </summary>
     private WiredVariableValue Given(WiredVariableValue value) =>
         GetVarSnapshot().Flags.Has(WiredVariableFlags.HasValue)
             ? value
-            : WiredVariableValue.HeldFlag;
+            : WiredVariableValue.NoNumber;
 
     private async Task<bool> GiveAndNotifyAsync(
         KeyValueStore store,

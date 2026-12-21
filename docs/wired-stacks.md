@@ -71,8 +71,9 @@ where Habbo's ended, so the next window starts alike.
 
 Three more scenarios (`ctx6` to `ctx8`) asked which of several holders a box takes when it
 takes one. Their answers are random, so they are on this page and in unit tests, not in the
-fixture. So are three of 2026-12-21 (`ctx22` to `ctx24`): which furni lie on the bare floor
-only, how Furni To Furni deals its targets out, and which holder an operand is read on.
+fixture. So are five of 2026-12-21: which furni lie on the bare floor only, how Furni To
+Furni deals its targets out, and which holder an operand is read on (`ctx22` to `ctx24`), and
+what a dataframe carries through the Link and what its receiver makes of it (`ctx25`, `ctx26`).
 
 ## Recording a new scenario
 
@@ -417,6 +418,32 @@ A Send Link Message and a Receive Link Message in one room, on a network the roo
 - A received message has no triggering user. A Send Link Message with no network sends nothing
   and the stack's other effects run.
 
+A Send Link Dataframe and a Receive Link Dataframe on one Link with "receive local" on, a Link
+Speaker saying each dataframe that went through (`ctx25`, `ctx26`). The receiver mapped a and b to
+placeholders and c to a context variable:
+
+- A number row sends its number; a variable row its value, or its text through the variable's
+  text connectors (7 with "_=many" sent `many`, 1 with "1=one" sent `one`, 4 without connectors
+  sent `4`). A custom message is sent with the sending stack's placeholders filled and the
+  others as written (`g=2 t=$(trigger_text) x=$(px)`).
+- A variable several holders hold is read on one of them, each row drawing its own: three rows
+  on furni holding 10, 20 and 30 sent all three values, and two rows of one run differed.
+- A variable nobody holds is sent all the same: its value as `-1`, its text as `null`, whatever
+  its text connectors say (a fallback "_=fb" sent `fb` for a holder with 10 and `null` without
+  one). So is a context variable the sending stack never gave.
+- The receiver fires whatever arrives: a dataframe with no rows (which the speaker does not
+  say), and one whose only key nothing maps. Each of its rows fills its destination every time:
+  a placeholder takes the value as sent, an empty one too, and `null` for a key the dataframe
+  does not carry; a context variable takes a whole number of 64 bits with digits and an
+  optional sign (`+6` is 6, `-0` is 0, 9999999999 fits) and `-1` for anything else (`abc`,
+  `3.5`, ` 7`, an empty text, twenty digits) or a key not carried. `$(trigger_text)` is left as
+  written. A dataframe does not fire a Receive Link Message on the same Link.
+- Two or three sends in one run each fire the receiver once, in the same tick. They are sent in
+  a random order, as effects of one kind run, and received in another: of six runs of two, the
+  speaker said a, b four times and the receiver took b, a in two of them; of three runs of
+  three, the receiver's order differed from the speaker's every time. Ours receives them in the
+  order it sent them.
+
 ## Where ours differed
 
 - **A receiver's triggering furni was the antenna.** It is the sender's triggering furni now
@@ -427,7 +454,11 @@ A Send Link Message and a Receive Link Message in one room, on a network the roo
   than 500 ms apart never both ran. The windows lie on the room's clock.
 - **A single name or value of several was always the first.** Username, Furni Name and Variable
   placeholder draw one each run. For Furni Name that is inferred from the other two. An operand
-  read on several holders draws one too, and so does a Send Dataframe row, which is inferred.
+  read on several holders draws one too, and so does each Send Link Dataframe row.
+- **A dataframe row nobody holds was left out.** It is sent as `-1` or `null`.
+- **A received dataframe left a key it did not carry as it was**: its placeholder printed as
+  written and its context variable was not given, and a value that was no whole number was
+  skipped. The placeholder prints `null` now and the variable holds `-1`.
 - **Match To Snapshot put its furni back in pick order**, so the same one always lost a tile
   two wanted. The order is drawn each run.
 - **Furni To Furni gave every mover the same drawn target** and moved them in pick order. The

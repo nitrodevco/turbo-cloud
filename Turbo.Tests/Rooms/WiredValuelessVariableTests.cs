@@ -137,7 +137,7 @@ public sealed class WiredValuelessVariableTests
         mark.TryGetValue(Key(id, WiredVariableTargetType.User, USER), out var held)
             .Should()
             .BeTrue();
-        held.Should().Be(WiredVariableValue.HeldFlag);
+        held.Should().Be(WiredVariableValue.NoNumber);
         HolderIds(id).Should().Equal(USER);
         (await HeldOnAsync(WiredVariableTargetType.User, USER)).Should().Contain(id);
 
