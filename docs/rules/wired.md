@@ -510,9 +510,13 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   move of the stack as the jump power of a user and the curve strength of a furni. An action
   never sets either.
 - A value-or-variable input is read one way: the switch as a bool, then the literal, or the
-  variable through `TryReadVariableOperand` (the first selected target that holds it).
-  `TryResolveOperand` is that plus a literal stored as a long; a box whose editor stores one
-  int reads the literal itself (`WiredAddonJumpStrength`).
+  variable through `TryReadVariableOperand`. `TryResolveOperand` is that plus a literal stored
+  as a long; a box whose editor stores one int reads the literal itself
+  (`WiredAddonJumpStrength`).
+- A box that wants one value of a variable its selection holds several times reads it through
+  `ReadOnOneHolder`, which draws a holder each run, as Habbo does. The operand read the first
+  holder and the Send Dataframe box had its own copy of that loop, so the box Habbo was asked
+  about and the one it was not both read the same furni every time.
 - What a box does only in the client is sent to the selected players and nothing is kept:
   `wf_act_click_conf` sends `WiredClickSettings`, the client applies it and forgets it on
   leaving the room. It goes out with `LogAndForget`, like everything a box sends from the tick.
@@ -565,7 +569,8 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   that only listens on its picks, as Receive Signal does, must not add them to
   `ctx.Selected`); Users By Type read a mask (one kind, the number held within 1 to 4);
   Execution Limit's window began at the first firing (the windows lie on the room's clock);
-  and a placeholder's single name or value was the first (one is drawn each run). A new
+  and a placeholder's single name or value, or an operand on several holders, was the first
+  (one is drawn each run). A new
   runtime rule comes with a scenario in `scripts/wired-stack-lab/`, recorded into
   `official-wired-stack-replay.json` and replayed by
   `WiredOfficialLabReplayTests.Stacks_do_what_Habbo_does`; a scenario saves every box it
@@ -593,8 +598,12 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   (`GetFloorPicksInRandomOrder`), as Habbo's does: Match To Snapshot and Furni To Furni went
   through their picks in pick order, so of two furni wanting one tile the same one always won.
 - **Where a furni may be moved to is asked of `WiredGhostLayout.CanMove`, for every effect.**
-  It holds the rules a kind of furni has of its own (a Battle Banzai or Freeze tile moves only
-  onto bare floor); a rule added in one move effect is missing from the others.
+  It adds the movement physics to `RoomFurniModule.CanPlaceFloorItem`, the check a placement and
+  a player's move make too, which holds the rules a kind of furni has of its own (a Battle Banzai
+  or Freeze tile lies on the bare floor only, `IFurnitureFloorLogic.StandsOnFloorOnly`). A rule
+  added in one move effect is missing from the others, and one added in wired alone is missing
+  for players: the game tiles' rule lived in the ghost layout, and a player stacked a Battle
+  Banzai tile on a box that Habbo refused.
 - **A stack another stack starts gets the context it is handed, not the caller's own.** A
   signal's receiver shares the sender's context variables; a stack run by Execute Stacks gets
   what its caller was started with (`ContextValues.Parent`) and never what the caller gave

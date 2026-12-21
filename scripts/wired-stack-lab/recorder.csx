@@ -516,10 +516,12 @@ foreach (var s in sc.GetProperty("steps").EnumerateArray())
         }
         else if (op == "move")
         {
+            // Moved as it faces: a furni of two tiles turned to 0 would cover others.
             var mid = keys[s[1].GetString()];
+            var facing = (int)FloorItems.First(f => f.Id.ToString() == mid.ToString()).Direction;
             Row("move", mid.ToString(), s[2].GetInt32(), s[3].GetInt32());
-            MoveFloorItem(mid, s[2].GetInt32(), s[3].GetInt32(), 0);
-            await Delay(s.GetArrayLength() > 4 ? s[4].GetInt32() : 1000);
+            MoveFloorItem(mid, s[2].GetInt32(), s[3].GetInt32(), facing);
+            await Delay(s.GetArrayLength() > 4 ? s[4].GetInt32() : 1200);
         }
     }
     catch (Exception e)

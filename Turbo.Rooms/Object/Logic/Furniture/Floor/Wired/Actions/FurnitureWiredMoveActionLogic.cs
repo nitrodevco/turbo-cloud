@@ -65,8 +65,10 @@ public abstract class FurnitureWiredMoveActionLogic(
     /// times of 15 and the other 8, whichever order they were picked in). With
     /// <paramref name="anyTarget"/> the targets are dealt out, one to each mover, before any is
     /// used again: two lamps sent onto two tiles took one each, either way round, 6 times of 6
-    /// (qlab-ctx15 e), and one lamp took either tile (qlab-ctx15 h). That they are dealt rather
-    /// than drawn afresh for each mover is inferred from those six.
+    /// (qlab-ctx15 e), and one lamp took either tile (qlab-ctx15 h). Boxes, which take furni on
+    /// top, showed it is a deal (official client capture 2026-12-21, WIRED TEST): three sent
+    /// onto three put one on each 24 times of 24, three onto two all moved with two on one
+    /// target 10 of 10, and four onto two put two on each 8 of 8.
     /// </summary>
     protected void PlanOntoTargetFurni(
         IWiredContext ctx,

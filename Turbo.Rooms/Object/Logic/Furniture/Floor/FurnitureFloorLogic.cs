@@ -29,6 +29,8 @@ public class FurnitureFloorLogic(IStuffDataFactory stuffDataFactory, IRoomFloorI
 
     public virtual bool CanStackItem(IRoomFloorItem item) => true;
 
+    public virtual bool StandsOnFloorOnly() => false;
+
     public virtual bool SetsTileHeight() => false;
 
     public virtual bool ListensForTileClicks() => false;

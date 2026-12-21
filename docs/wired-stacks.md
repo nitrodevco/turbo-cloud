@@ -71,7 +71,8 @@ where Habbo's ended, so the next window starts alike.
 
 Three more scenarios (`ctx6` to `ctx8`) asked which of several holders a box takes when it
 takes one. Their answers are random, so they are on this page and in unit tests, not in the
-fixture.
+fixture. So are three of 2026-12-21 (`ctx22` to `ctx24`): which furni lie on the bare floor
+only, how Furni To Furni deals its targets out, and which holder an operand is read on.
 
 ## Recording a new scenario
 
@@ -260,6 +261,14 @@ Change Variable Value on furni holding 5, 5 and 9 (`qlab-ctx5` v1 to v16):
 - The operand read from a variable on "the same furni" is each holder's own value (5 becomes
   10). Read from another furni, it is that furni's value; from a furni that does not hold the
   variable, nothing is changed.
+- Read from several furni that hold it, the operand is one of them, drawn each run (`ctx24`).
+  Set to the variable of five furni holding 10 to 50, a furni read all five over 24 runs, and
+  four runs of one save read 40, 10, 10 and 30. Nothing else decided it: the picks the other
+  way round, the values the other way round, and the furni given the variable in another order
+  read 50, 40, 30, 40, then 50, 30, 20, 20, then 20, 20, 50, 30. Of two holders it read either.
+  The one probe of `qlab-ctx5` (v16) added 9 of B's 5 and C's 9, and three saves of `ctx6`
+  read 2 of five furni holding 2 to 6, one run each: a chance of 1 in 125, which `ctx24` puts
+  down to luck.
 - Variable Changed as a fresh box has it, `[1, 1, 0, 7, -1, 0]` with a variable picked, did not
   fire on an add, a set or the removal and giving of the variable.
 
@@ -339,11 +348,21 @@ Lamps, a chair, game tiles and a floor switch moved by the movement effects (`ql
   tiles and then swapped: sixteen runs brought both back ten times and one of them six.
 - **Furni To Furni** takes its movers in a random order and deals them one target each: two
   movers onto one tile, either may be the one that lands; two movers and two tiles, each takes
-  one. One mover with two targets takes either.
+  one. One mover with two targets takes either. It is a deal, not a draw for each mover
+  (`ctx23`, boxes that take furni on top): three onto three put one on each 24 times of 24,
+  three onto two moved all three with two on one target 10 of 10, four onto two put two on
+  each 8 of 8, and two onto three took two different targets 8 of 8.
 - **A Battle Banzai tile and a Freeze tile are moved only onto bare floor.** Neither was moved
   onto another game tile, a floor switch, a lamp, a chair or a stack of boxes. A lamp, a chair
   and a floor switch were moved onto a game tile, and onto boxes (a floor switch on two boxes stood
-  at 1.3). A lamp was not moved onto a floor switch.
+  at 1.3). A lamp was not moved onto a floor switch. The two tiles are the only ones (`ctx22`):
+  Move And Rotate put every other furni tried onto a box beside it, the games' gates, exits,
+  blocks, scoreboards, pyramids, geysers and ice stars, wired colour, team, number and ring
+  tiles, arrow plates, blobs and fire gates, a ski jump and a cone. Nor does a Habbo put a game
+  tile on a box: one moved there by hand was sent back, and one placed there from Builders Club
+  was refused (`${room.error.cant_set_item}`). In `qlab-ctx13` d3 and d7 a lamp sent onto a
+  game tile stayed put for another reason: d2 had sent the lamp clicked, which the reset does
+  not put back, onto that tile, and a lamp takes nothing on top.
 - **A furni with one direction does not turn.** Move And Rotate turned a chair 0, 2, 4, 6 and
   left a lamp and a game tile facing as they were.
 - **Carry Users** moves the Habbo standing on the furni with it; without the add-on the Habbo
@@ -407,13 +426,15 @@ A Send Link Message and a Receive Link Message in one room, on a network the roo
 - **Execution Limit started its window at the first firing**, so at 1 per pulse two clicks less
   than 500 ms apart never both ran. The windows lie on the room's clock.
 - **A single name or value of several was always the first.** Username, Furni Name and Variable
-  placeholder draw one each run. For Furni Name that is inferred from the other two.
+  placeholder draw one each run. For Furni Name that is inferred from the other two. An operand
+  read on several holders draws one too, and so does a Send Dataframe row, which is inferred.
 - **Match To Snapshot put its furni back in pick order**, so the same one always lost a tile
   two wanted. The order is drawn each run.
 - **Furni To Furni gave every mover the same drawn target** and moved them in pick order. The
   movers are shuffled and dealt one target each.
 - **A game tile was moved onto other furni.** A Battle Banzai or Freeze tile now moves only
-  onto a tile where it would be the furni on the floor.
+  onto a tile where it would be the furni on the floor. A Habbo still placed one on a box, from
+  the inventory or by hand; neither does now.
 - **A stack called with Execute In Order ran after its caller's effects.** It runs where the
   call stands. Without the add-on it runs after them, as before.
 - **A called stack read the context variables its caller gave.** It reads only what its caller
@@ -467,17 +488,9 @@ A Send Link Message and a Receive Link Message in one room, on a network the roo
   `3,2,1,5,4,6` whatever order they were picked in, as picks and as a selector's: Habbo's order
   is its own, and neither the picks', the ids' nor the tiles'. Ours prints them in the order
   the source lists them. (Furni Name printed its picks in pick order in the lab of 2026-10.)
-- **Which holder an operand is read on when its source has several.** With B (5) and C (9) as
-  second picks Habbo added 9; with five furni holding 2 to 6, three saves each read 2. Ours
-  reads the first that holds it. `qlab-ctx5` v16 and x3, x4 are recorded and not compared.
 - What Users By Type 3 picks in a room with a pet: nobody here, where there was none.
 - Whether the windows of an Execution Limit of several pulses start on a multiple of their
   length on the room's clock, as here. The bursts recorded fit it and do not prove it.
-- Whether Furni To Furni deals its targets or draws one for each mover and happened never to
-  repeat: two movers took one of two tiles each every time recorded.
-- Which other furni are moved only onto bare floor, as the two game tiles are. In `qlab-ctx13`
-  two probes that moved a lamp onto a tile moved nothing; in `qlab-ctx15` and `qlab-ctx16` the
-  same move was made. Why is not known.
 - What a pet on a team holds, and who the triggering user of Bot Reaches Habbo is; ours has the
   Habbo reached.
 - What the Link hands a room other than the sender's: one room was used.

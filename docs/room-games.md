@@ -42,7 +42,10 @@ and in its logic fix. A counter
 that counts down goes through the times its definition's custom params list
 (`30,60,120,180,300,600` in Habbo's furnidata); with none it has the one time
 `GameDefaultDurationSeconds`. A football counter does nothing to football; it runs the room's
-game like the others.
+game like the others. A room may hold any number of them: Habbo placed a third
+`wf_game_upcounter1`, a second `wf_game_upcounter2` and three football counters in a room
+that had one of each wired kind (official client capture 2026-12-21), and ours sets no limit
+either.
 
 Every counter that runs the game works the same:
 

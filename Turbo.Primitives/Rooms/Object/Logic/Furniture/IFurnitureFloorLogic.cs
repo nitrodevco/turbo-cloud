@@ -20,6 +20,12 @@ public interface IFurnitureFloorLogic : IFurnitureLogic
     public bool CanStackItem(IRoomFloorItem item);
 
     /// <summary>
+    /// Whether it goes on the bare floor only, never on top of another furni, however it gets
+    /// there: placed, moved by hand or moved by wired (a Battle Banzai or a Freeze tile).
+    /// </summary>
+    public bool StandsOnFloorOnly();
+
+    /// <summary>
     /// Whether it decides its tiles' height whatever else stands there, its own top being the
     /// tile's (a stacking helper). Of several on a tile, the highest does.
     /// </summary>

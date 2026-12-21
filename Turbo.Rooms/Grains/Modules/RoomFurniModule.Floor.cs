@@ -14,6 +14,7 @@ using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
+using Turbo.Primitives.Rooms.Object.Logic.Furniture;
 using Turbo.Primitives.Rooms.Snapshots.Furniture;
 
 namespace Turbo.Rooms.Grains.Modules;
@@ -154,7 +155,8 @@ public sealed partial class RoomFurniModule
     /// one occupancy check: moving, placing and every wired mover ask here. Bounds-safe: a
     /// footprint that leaves the map is simply a no, so callers do not check bounds first.
     /// <paramref name="canStackOnAnyway"/> names furni the item may land on top of even though
-    /// nothing may be stacked on them (wired movement physics, "move through furni").
+    /// nothing may be stacked on them (wired movement physics, "move through furni"); a furni
+    /// that stands on the floor only lands on none (<see cref="IFurnitureFloorLogic.StandsOnFloorOnly"/>).
     /// <paramref name="tiles"/> reads the tiles from moves not made yet; the room as it stands
     /// without one.
     /// </summary>
@@ -221,7 +223,11 @@ public sealed partial class RoomFurniModule
                     return false;
             }
 
-            if (!isSelf && top is not null && !top.Logic.CanStackItem(item))
+            if (
+                !isSelf
+                && top is not null
+                && (item.Logic.StandsOnFloorOnly() || !top.Logic.CanStackItem(item))
+            )
                 return false;
         }
 

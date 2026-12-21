@@ -191,9 +191,10 @@ public class WiredActionSendDataframe(IStuffDataFactory stuffDataFactory, IRoomF
     }
 
     /// <summary>
-    /// A row's value as text: its number, its variable's value or text on the first holder of
-    /// its selection that has one, or its message with the stack's placeholders filled. Null when
-    /// the variable has no holder with a value, which leaves the key out of the dataframe.
+    /// A row's value as text: its number, its variable's value or text on one holder of its
+    /// selection (<see cref="FurnitureWiredLogic.ReadOnOneHolder"/>), or its message with the
+    /// stack's placeholders filled. Null when the variable has no holder with a value, which
+    /// leaves the key out of the dataframe.
     /// </summary>
     private async Task<string?> RowValueAsync(
         IWiredExecutionContext ctx,
@@ -222,22 +223,16 @@ public class WiredActionSendDataframe(IStuffDataFactory stuffDataFactory, IRoomF
             .ForSlot(this, ctx, row + 1)
             .UnionWith(WiredSlotSelection.ForUserSlot(this, ctx, row));
 
-        foreach (var targetId in GetTargetIds(targetType, selection))
-        {
-            if (ReadVariable(variable, targetType, targetId) is not { } value)
-                continue;
+        if (ReadOnOneHolder(variable, targetType, selection) is not { } value)
+            return null;
 
-            if (mode == MODE_VARIABLE_VALUE)
-                return value.Value.ToString(CultureInfo.InvariantCulture);
+        if (mode == MODE_VARIABLE_VALUE)
+            return value.Value.ToString(CultureInfo.InvariantCulture);
 
-            var snapshot = variable.GetVarSnapshot();
+        var snapshot = variable.GetVarSnapshot();
 
-            return snapshot.TextConnectors.TryGetValue(value.Value, out var label)
-                ? label
-                : snapshot.TextConnectorFallback
-                    ?? value.Value.ToString(CultureInfo.InvariantCulture);
-        }
-
-        return null;
+        return snapshot.TextConnectors.TryGetValue(value.Value, out var label)
+            ? label
+            : snapshot.TextConnectorFallback ?? value.Value.ToString(CultureInfo.InvariantCulture);
     }
 }
