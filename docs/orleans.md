@@ -50,10 +50,7 @@ Current configuration includes:
 - Silo endpoint: `127.0.0.1:11111`
 - Gateway endpoint: `127.0.0.1:30001` (not 3000, which the client's dev server takes)
 - Grain collection age: 2 minutes (`GrainCollectionOptions.CollectionAge`)
-- In-memory grain stores:
-  - `PubSubStore`
-  - `PlayerStore`
-  - `RoomStore`
+- In-memory grain store: `PubSubStore`, which the memory streams keep their subscriptions in
 - In-memory stream providers:
   - `DefaultStreamProvider`
   - `RoomStreamProvider`
@@ -170,7 +167,7 @@ Orleans remains the core domain runtime for shared emulator state and cross-feat
 1. Define grain interface and contracts in `Turbo.Primitives` (or the relevant shared abstraction project).
 2. Implement grain in the owning module (for example `Turbo.Players/Grains`, `Turbo.Rooms/Grains`, etc.).
 3. Keep in-memory state in a `<GrainName>LiveState` and durable state in the database, written by
-   the grain (`docs/rules/grains.md`). The grain stores registered above are in memory only.
+   the grain (`docs/rules/grains.md`). No grain storage is registered for grain state.
 4. If event fan-out is needed, choose stream provider/name constants and implement subscription lifecycle.
 5. Call the grain via `IGrainFactory` from packet handlers/services.
 

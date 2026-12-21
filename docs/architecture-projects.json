@@ -9,7 +9,8 @@
     "Turbo.Commands",
     "Turbo.Contracts",
     "Turbo.Database",
-    "Turbo.Primitives"
+    "Turbo.Primitives",
+    "Turbo.WebApi"
   ],
   "Turbo.Ai": [
     "Turbo.Contracts",
@@ -64,12 +65,18 @@
     "Turbo.Assets",
     "Turbo.Contracts",
     "Turbo.Database",
-    "Turbo.Primitives"
+    "Turbo.Primitives",
+    "Turbo.Runtime",
+    "Turbo.WebApi"
   ],
   "Turbo.Guilds": [
     "Turbo.Contracts",
     "Turbo.Database",
     "Turbo.Players",
+    "Turbo.Primitives"
+  ],
+  "Turbo.Import": [
+    "Turbo.Database",
     "Turbo.Primitives"
   ],
   "Turbo.Inventory": [
@@ -96,6 +103,7 @@
     "Turbo.Furniture",
     "Turbo.Gamedata",
     "Turbo.Guilds",
+    "Turbo.Import",
     "Turbo.Inventory",
     "Turbo.Logging",
     "Turbo.Messages",
@@ -111,7 +119,8 @@
     "Turbo.Rooms",
     "Turbo.Runtime",
     "Turbo.Testing",
-    "Turbo.Web"
+    "Turbo.Web",
+    "Turbo.WebApi"
   ],
   "Turbo.Messages": [
     "Turbo.Contracts",
@@ -125,7 +134,8 @@
     "Turbo.Database",
     "Turbo.Furniture",
     "Turbo.Players",
-    "Turbo.Primitives"
+    "Turbo.Primitives",
+    "Turbo.Rooms"
   ],
   "Turbo.Networking": [
     "Turbo.Crypto",
@@ -146,7 +156,6 @@
     "Turbo.Catalog",
     "Turbo.Contracts",
     "Turbo.Crypto",
-    "Turbo.Database",
     "Turbo.Furniture",
     "Turbo.Messages",
     "Turbo.Players",
@@ -217,17 +226,25 @@
     "Turbo.Commands",
     "Turbo.Gamedata",
     "Turbo.Guilds",
+    "Turbo.Import",
     "Turbo.Inventory",
     "Turbo.Main",
     "Turbo.Navigator",
     "Turbo.Operations",
     "Turbo.PacketHandlers",
     "Turbo.Primitives",
-    "Turbo.Testing"
+    "Turbo.Testing",
+    "Turbo.WebApi"
   ],
   "Turbo.Web": [
     "Turbo.Contracts",
     "Turbo.Database",
+    "Turbo.Players",
+    "Turbo.Primitives",
+    "Turbo.WebApi"
+  ],
+  "Turbo.WebApi": [
+    "Turbo.Contracts",
     "Turbo.Primitives"
   ]
 }

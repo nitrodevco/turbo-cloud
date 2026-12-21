@@ -478,8 +478,8 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   editor, so "apply furni to set conditions" (`ApplySnapshot`, which re-captures a box's furni
   snapshot through `FurnitureWiredLogic.ApplyFurniSnapshot`) answers nothing at all: the client
   expects no reply and keeps the editor open.
-- Which boxes the server still lacks is measured too: `python scripts/wiredgap.py` (the
-  deobfuscated client is found through `HABBO_CLIENT`) lists every wired code the client has an
+- Which boxes the server still lacks is measured too: `python scripts/wiredgap.py` (the official
+  client, habbo-js, is found through `HABBO_JS`) lists every wired code the client has an
   editor for and no box returns. The client knows codes, never furni names; the furni a code
   belongs to is looked up in the hotel's `furniture_definitions`. Do not write a box for a code
   no furni in the hotel carries: nobody can place it, and its param layout goes untested.

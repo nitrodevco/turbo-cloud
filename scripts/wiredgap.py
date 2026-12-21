@@ -1,10 +1,11 @@
-"""Which wired boxes does the Flash client have an editor for that the server has no logic for?
+"""Which wired boxes does the official client have an editor for that the server has no logic for?
 Per kind (trigger, action, condition, selector, addon, variable) the client's editor classes each
 return a code from the kind's code table; the server's boxes each return `WiredCode => (int)Enum.X`.
 The report is the codes on the first list and not on the second, plus any code two server boxes
 both claim.
 
 Usage: python scripts/wiredgap.py
+The client is the official JavaScript client, deobfuscated (habbo-js), found through HABBO_JS.
 An editor class carries the code of its negative twin as well (`negativeCode`), so one class can
 stand for two boxes; both are counted. The client has no furni names, only codes: which furni a
 missing code belongs to is found in the hotel's furniture_definitions, not here."""
@@ -13,13 +14,14 @@ import io
 import os
 import re
 
-# The server is the repository this script lives in; the deobfuscated client is wherever
-# HABBO_CLIENT says (the folder that holds com/sulake/habbo).
+# The server is the repository this script lives in; the client is wherever HABBO_JS says (the
+# habbo-js folder, which holds com/sulake/habbo and the classes the deobfuscator could not name).
 SERVER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CLIENT = os.path.join(
-    os.environ.get('HABBO_CLIENT', r'D:\Habbo\WIN63-202609091217-117204808\scripts-deob'),
-    'com', 'sulake', 'habbo', 'roomevents', 'wired_setup',
-)
+HABBO_JS = os.environ.get('HABBO_JS', r'D:\Repositories\nitro-next\scripts\habbo-js')
+CLIENT = os.path.join(HABBO_JS, 'com', 'sulake', 'habbo', 'roomevents', 'wired_setup')
+# Editors the deobfuscator could not place (`UnknownDefaultActionType_*`, ...) are outside the
+# kind's folder; a class there counts for the kind whose code table its getter names.
+UNPLACED = [os.path.join(HABBO_JS, folder) for folder in ('_unmatched', '_obf')]
 BOXES = os.path.join(SERVER, 'Turbo.Rooms', 'Object', 'Logic', 'Furniture', 'Floor', 'Wired')
 ENUMS = os.path.join(SERVER, 'Turbo.Primitives', 'Rooms', 'Enums', 'Wired')
 
@@ -43,32 +45,37 @@ def read(path):
 
 def client_codes(folder, table_name):
     """Every code the kind's editors declare, positive and negative, to the class declaring it."""
+    table_path = os.path.join(CLIENT, folder, table_name + '.js')
+
+    if not os.path.isfile(table_path):
+        raise SystemExit(f'{table_path} not found: point HABBO_JS at the habbo-js folder.')
+
     table = {
         name: int(value)
-        for name, value in re.findall(
-            r'static var (\S+?):int = (-?\d+);',
-            read(os.path.join(CLIENT, folder, table_name + '.as')),
-        )
+        for name, value in re.findall(r'static (\w+) = (-?\d+);', read(table_path))
     }
+    paths = glob.glob(os.path.join(CLIENT, folder, '**', '*.js'), recursive=True)
+
+    for unplaced in UNPLACED:
+        paths += glob.glob(os.path.join(unplaced, '**', '*.js'), recursive=True)
+
     codes = {}
 
-    for path in glob.glob(os.path.join(CLIENT, folder, '**', '*.as'), recursive=True):
+    for path in paths:
         text = read(path)
 
         for getter in CODE_GETTERS:
-            match = re.search(
-                r'function get ' + getter + r'\(\) : int\s*\{\s*return ([^;]+);', text
-            )
+            match = re.search(r'\bget ' + getter + r'\(\)\s*\{\s*return ([^;]+);', text)
 
             if not match:
                 continue
 
-            named = re.match(table_name + r'\.(\S+)$', match.group(1).strip())
+            named = re.match(table_name + r'\.(\w+)$', match.group(1).strip())
             code = table.get(named.group(1)) if named else None
 
             if code is not None:
                 codes.setdefault(code, []).append(
-                    (named.group(1), os.path.relpath(path, CLIENT).replace('\\', '/'))
+                    (named.group(1), os.path.relpath(path, HABBO_JS).replace('\\', '/'))
                 )
 
     return codes

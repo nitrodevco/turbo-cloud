@@ -13,10 +13,9 @@ settles findings 1, 2, 4, 5 and 6. Finding 3 is open, and with it steps 7 and 8.
 
 ## Current dependency map
 
-[architecture-projects.json](architecture-projects.json) inventoried all 34 root-level
-.NET projects and their 171 declared direct project references at the audited commit. It has
-not been regenerated since and lacks `Turbo.Import` and `Turbo.WebApi`; regenerate it with
-`python scripts/architecture.py map`. Conditional references are included
+[architecture-projects.json](architecture-projects.json) inventories the 35 root-level
+.NET projects and their 182 declared direct project references (regenerated 2026-12-21 with
+`python scripts/architecture.py map`). Conditional references are included
 regardless of build condition. This is a source inventory, not an evaluated MSBuild graph;
 it excludes package dependencies, runtime DI edges and the separate admin frontend.
 

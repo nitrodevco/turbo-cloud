@@ -48,8 +48,6 @@ public static class HostApplicationBuilderExtensions
                             gatewayPort: orleansConfig.GatewayPort
                         )
                         .AddMemoryGrainStorage(OrleansStorageNames.PUB_SUB_STORE)
-                        .AddMemoryGrainStorage(OrleansStorageNames.PLAYER_STORE)
-                        .AddMemoryGrainStorage(OrleansStorageNames.ROOM_STORE)
                         .AddMemoryStreams(OrleansStreamProviders.DEFAULT_STREAM_PROVIDER, streams =>
                             ConfigureStreamCache(streams, orleansConfig)
                         )
