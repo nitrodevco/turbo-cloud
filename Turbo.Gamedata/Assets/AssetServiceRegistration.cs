@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Turbo.Gamedata.Assets.Publishing;
 using Turbo.Gamedata.Configuration;
 using Turbo.Primitives.Gamedata;
+using Turbo.Primitives.Plugins.Content;
 
 namespace Turbo.Gamedata.Assets;
 
@@ -42,7 +43,11 @@ internal static class AssetServiceRegistration
         services.AddSingleton<AssetJobs>();
         services.AddSingleton<IAssetJobs>(sp => sp.GetRequiredService<AssetJobs>());
         services.AddSingleton<AssetBundleChecks>();
-        services.AddSingleton<IAssetBundleService, AssetBundleService>();
+        services.AddSingleton<AssetBundleService>();
+        services.AddSingleton<IAssetBundleService>(sp =>
+            sp.GetRequiredService<AssetBundleService>()
+        );
+        services.AddSingleton<IContentSection, AssetBundleContentSection>();
         services.AddSingleton<AssetDiscoveryCatalog>();
         services.AddHostedService(sp => sp.GetRequiredService<AssetDiscoveryCatalog>());
         // Stop jobs before their discovery catalog; transfers and final saves outlive discovery.

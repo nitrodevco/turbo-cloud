@@ -92,7 +92,6 @@ public sealed class AdminCatalogQueries(
                 x.SortOrder,
                 Offers = x.Offers!.Count,
                 x.FolderOnly,
-                x.SafeFromImports,
             })
             .ToListAsync(ct)
             .ConfigureAwait(false);
@@ -128,8 +127,7 @@ public sealed class AdminCatalogQueries(
                     x.Display.ToName(),
                     x.SortOrder,
                     x.Offers,
-                    x.FolderOnly,
-                    x.SafeFromImports
+                    x.FolderOnly
                 )),
             ],
             canManage,
@@ -292,8 +290,7 @@ public sealed class AdminCatalogQueries(
             ],
             page.FolderOnly,
             page.MinRank,
-            page.RequiredNode,
-            page.SafeFromImports
+            page.RequiredNode
         );
     }
 

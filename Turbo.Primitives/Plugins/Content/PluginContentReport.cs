@@ -41,6 +41,8 @@ public sealed record PluginContentReport(
             Part(PluginContentOutcome.Waiting, "waiting"),
             Part(PluginContentOutcome.Refused, "refused"),
             Part(PluginContentOutcome.Removed, "left removed"),
+            Part(PluginContentOutcome.Dropped, "no longer in the pack"),
+            Part(PluginContentOutcome.Pruned, "deleted"),
             unreadable > 0 ? $"{unreadable} unreadable" : null,
         ];
 

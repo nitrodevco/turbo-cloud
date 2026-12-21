@@ -72,6 +72,8 @@ internal sealed partial class AssetBundleStore(
                 && name.Split('/').All(IsValidName)
             : IsValidName(name);
 
+    public string HashOf(byte[] bundle) => GamedataBytes.Hash(bundle);
+
     public async Task<string> WriteAsync(
         AssetBundleKind kind,
         string name,

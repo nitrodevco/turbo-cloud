@@ -9,8 +9,8 @@ using Microsoft.Extensions.Options;
 using Turbo.Achievements;
 using Turbo.Achievements.Configuration;
 using Turbo.Admin.Api.Contracts;
+using Turbo.Admin.Commands;
 using Turbo.Admin.Content;
-using Turbo.Database.Entities.Gamedata;
 using Turbo.Primitives.Admin.Snapshots;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
@@ -25,9 +25,9 @@ using Xunit;
 namespace Turbo.Tests.Admin;
 
 /// <summary>
-/// The panel's reward tracks: Habbo's taken in from a capture of what its client was sent at
-/// login (a plan that changes nothing, then the import), every change logged and sent to the
-/// players online as a reload, and all of it behind <c>admin.rewardtracks.manage</c>.
+/// The panel's reward tracks: saved, removed and ordered, every change logged and sent to the
+/// players online as a reload, and all of it behind <c>admin.rewardtracks.manage</c>. Tracks
+/// from a pack are <c>RewardTrackContentTests</c>.
 /// </summary>
 public sealed class RewardTrackAdminTests : IDisposable
 {
@@ -55,6 +55,7 @@ public sealed class RewardTrackAdminTests : IDisposable
             _fakes.Create<ISessionGateway>(),
             _fakes.Create<Orleans.IGrainFactory>(),
             _db,
+            new AdminActionLog(_db, NullLogger<AdminActionLog>.Instance),
             TimeProvider.System,
             NullLogger<AdminRewardTracks>.Instance
         );
@@ -63,70 +64,11 @@ public sealed class RewardTrackAdminTests : IDisposable
     public void Dispose() => _db.Dispose();
 
     [Fact]
-    public async Task A_capture_is_planned_without_a_change_then_imported_once()
-    {
-        var plan = await _tracks.PlanAsync(Request(), Ct);
-
-        plan.Saved.Should().BeFalse();
-        plan.Tracks.Should()
-            .ContainSingle()
-            .Which.Action.Should()
-            .Be(RewardTrackImportChange.ADDED);
-        _store.Tracks.Should().BeEmpty();
-
-        var imported = await _tracks.ImportAsync(STAFF, Request(), Ct);
-
-        imported.Saved.Should().BeTrue();
-        var track = _store.Tracks.Should().ContainSingle().Subject;
-        track.Id.Should().Be("habboween2026");
-        track.Premium!.CostDiamonds.Should().Be(75);
-        track
-            .Tasks.Select(x => x.ActionType)
-            .Should()
-            .Equal("CUSTOM_WIRED_ACTION", "PET_OTHER_USERS_ROOM");
-        track
-            .Prizes.Select(x => (x.Id, x.ProductType))
-            .Should()
-            .Equal(("free1", ProductDisplayType.Habbicon), ("free30", ProductDisplayType.Badge));
-
-        var again = await _tracks.ImportAsync(STAFF, Request(), Ct);
-
-        again.Saved.Should().BeFalse();
-        again.Changes.Should().BeFalse();
-        again.Tracks[0].Action.Should().Be(RewardTrackImportChange.UNCHANGED);
-    }
-
-    [Fact]
-    public async Task A_changed_capture_says_what_changed_and_keeps_the_hotels_own_choices()
-    {
-        await _tracks.ImportAsync(STAFF, Request(), Ct);
-        var saved = _store.Tracks[0];
-        saved.Enabled = false;
-        saved.EndsAt = new DateTime(2026, 11, 2, 0, 0, 0, DateTimeKind.Utc);
-        saved.Prizes[1].Name = "kept";
-        await _tracks.SaveAsync(STAFF, saved, Ct);
-
-        var capture = Request(prizePoints: 1700);
-        var plan = await _tracks.PlanAsync(capture, Ct);
-
-        plan.Tracks[0].Action.Should().Be(RewardTrackImportChange.CHANGED);
-        plan.Tracks[0].PrizesChanged.Should().Equal("free30");
-        plan.Tracks[0].TasksChanged.Should().BeEmpty();
-
-        await _tracks.ImportAsync(STAFF, capture, Ct);
-
-        var after = _store.Tracks[0];
-        after.Enabled.Should().BeFalse();
-        after.EndsAt.Should().Be(saved.EndsAt);
-        after.Prizes[1].RequiredPoints.Should().Be(1700);
-        after.Prizes[1].Name.Should().Be("kept");
-    }
-
-    [Fact]
     public async Task Each_change_is_logged_and_the_players_online_are_sent_the_tracks_again()
     {
-        await _tracks.ImportAsync(STAFF, Request(), Ct);
+        await _tracks.SaveAsync(STAFF, new() { Id = "habboween2026" }, Ct);
         (await _tracks.DeleteAsync(STAFF, "habboween2026", Ct)).Should().BeTrue();
+        (await _tracks.DeleteAsync(STAFF, "habboween2026", Ct)).Should().BeFalse();
         await _tracks.ReloadAsync(STAFF, Ct);
 
         await using var db = await _db.CreateDbContextAsync(Ct);
@@ -134,9 +76,9 @@ public sealed class RewardTrackAdminTests : IDisposable
             .Select(x => (x.Command, x.Arguments, x.Source, x.PlayerEntityId))
             .Should()
             .Equal(
-                (AdminRewardTracks.COMMAND, "import habboween2026", AdminRewardTracks.SOURCE, 3),
-                (AdminRewardTracks.COMMAND, "delete habboween2026", AdminRewardTracks.SOURCE, 3),
-                (AdminRewardTracks.COMMAND, "reload", AdminRewardTracks.SOURCE, 3)
+                (AdminRewardTracks.COMMAND, "save habboween2026", AdminActionLog.SOURCE, 3),
+                (AdminRewardTracks.COMMAND, "delete habboween2026", AdminActionLog.SOURCE, 3),
+                (AdminRewardTracks.COMMAND, "reload", AdminActionLog.SOURCE, 3)
             );
         _fakes
             .Log.Of("ReloadTracksAsync")
@@ -198,72 +140,86 @@ public sealed class RewardTrackAdminTests : IDisposable
     }
 
     [Fact]
-    public async Task What_this_hotel_cannot_do_of_a_track_is_listed()
+    public async Task What_this_hotel_cannot_do_of_a_track_is_listed_and_a_furni_prize_shows_its_furni()
     {
-        var warnings = (await _tracks.PlanAsync(Request(actionType: "SOMETHING_NEW"), Ct))
-            .Tracks[0]
-            .Warnings;
+        HotelHas(Furni(41, "hween_c26_chair"));
 
-        warnings
+        var track = await _tracks.SaveAsync(
+            STAFF,
+            new()
+            {
+                Id = "habboween2026",
+                Tasks =
+                [
+                    new()
+                    {
+                        Id = "start_campaign",
+                        ActionType = "CUSTOM_WIRED_ACTION",
+                        Levels = [new() { RequiredCount = 1, Points = 100 }],
+                    },
+                    new()
+                    {
+                        Id = "pet_visit",
+                        ActionType = "SOMETHING_NEW",
+                        Levels = [new() { RequiredCount = 1, Points = 20 }],
+                    },
+                ],
+                Prizes =
+                [
+                    new()
+                    {
+                        Id = "chair",
+                        ProductType = ProductDisplayType.FloorItem,
+                        RewardTypeId = "41",
+                    },
+                    new()
+                    {
+                        Id = "gone",
+                        ProductType = ProductDisplayType.FloorItem,
+                        RewardTypeId = "4582",
+                    },
+                ],
+            },
+            Ct
+        );
+
+        _tracks
+            .Warnings(track)
             .Should()
-            .Contain(
-                "task start_campaign: counted only by a wired Progress Reward Track box naming habboween2026/start_campaign"
-            )
-            .And.Contain("task pet_visit: the server does not count SOMETHING_NEW")
-            .And.Contain(
-                "prize furni: Habbo's floor furni 4582 is in no Habbo release taken in here, so nothing says which furni it is"
+            .Equal(
+                "task pet_visit: the server does not count SOMETHING_NEW",
+                "task start_campaign: counted only by a wired Progress Reward Track box naming habboween2026/start_campaign",
+                "prize gone: it names no furni this hotel has"
             );
+        _tracks
+            .PrizeFurni(track)
+            .Should()
+            .Equal(new RewardTrackPrizeFurni("chair", 41, "hween_c26_chair"));
     }
 
     [Fact]
-    public async Task A_capture_without_tracks_or_with_a_broken_one_is_refused()
+    public async Task A_track_the_rules_refuse_is_not_saved_and_says_why()
     {
         await _tracks
-            .Invoking(x => x.PlanAsync(new RewardTrackImportRequest(null, null), Ct))
-            .Should()
-            .ThrowAsync<ArgumentException>();
-        await _tracks
-            .Invoking(x => x.PlanAsync(Request(prizePoints: -1), Ct))
+            .Invoking(x =>
+                x.SaveAsync(
+                    STAFF,
+                    new()
+                    {
+                        Id = "habboween2026",
+                        Prizes = [new() { Id = "free1", RequiredPoints = -1 }],
+                    },
+                    Ct
+                )
+            )
             .Should()
             .ThrowAsync<ArgumentException>()
-            .WithMessage("*not usable*");
-    }
+            .WithMessage("*prize free1*");
 
-    /// <summary>
-    /// Habbo names a furni prize by Habbo's number for the furni, which is no number of this
-    /// hotel's: the import reads it through Habbo's records and stores the hotel's definition.
-    /// </summary>
-    [Fact]
-    public async Task A_furni_prize_names_the_hotels_furni_for_habbos_number()
-    {
-        HabboKnows(4582, "hween_c26_chair");
-        // The hotel's furni 4582 is another furni: Habbo's number must not be read as its id.
-        HotelHas(Furni(7, "hween_c26_chair"), Furni(4582, "rare_dragon"));
+        _store.Tracks.Should().BeEmpty();
 
-        await _tracks.ImportAsync(STAFF, Request(withFurni: true), Ct);
-
-        var prize = _store.Tracks[0].Prizes.Single(x => x.Id == "furni");
-        prize.RewardTypeId.Should().Be("7");
-        _tracks
-            .PrizeFurni(_store.Tracks[0])
-            .Should()
-            .Equal(new RewardTrackPrizeFurni("furni", 7, "hween_c26_chair"));
-        _tracks.Warnings(_store.Tracks[0]).Should().NotContain(x => x.StartsWith("prize furni"));
-    }
-
-    [Fact]
-    public async Task A_furni_prize_the_hotel_has_no_furni_for_draws_none_and_says_so()
-    {
-        HabboKnows(4582, "hween_c26_chair");
-        HotelHas(Furni(4582, "rare_dragon"));
-
-        var plan = await _tracks.ImportAsync(STAFF, Request(withFurni: true), Ct);
-
-        plan.Tracks[0]
-            .Warnings.Should()
-            .Contain("prize furni: no floor furni here is Habbo's hween_c26_chair");
-        _store.Tracks[0].Prizes.Single(x => x.Id == "furni").RewardTypeId.Should().Be("0");
-        _tracks.PrizeFurni(_store.Tracks[0]).Should().BeEmpty();
+        await using var db = await _db.CreateDbContextAsync(Ct);
+        (await db.CommandLogs.AsNoTracking().AnyAsync(Ct)).Should().BeFalse();
     }
 
     private static FurnitureDefinitionSnapshot Furni(int id, string name) =>
@@ -283,33 +239,6 @@ public sealed class RewardTrackAdminTests : IDisposable
             furni.FirstOrDefault(x => x.Id == (int)call.Args[0]!);
         _fakes.Handlers[nameof(IFurnitureDefinitionProvider.TryGetDefinitionByName)] = call =>
             furni.FirstOrDefault(x => x.Name == (string)call.Args[0]!);
-    }
-
-    /// <summary>A Habbo release taken in that has the furni under Habbo's number.</summary>
-    private void HabboKnows(int number, string className)
-    {
-        _db.Insert(
-            new HabboReleaseEntity
-            {
-                Id = 1,
-                Domain = "com",
-                Revision = "PRODUCTION-1",
-                FurnitureDataHash = string.Empty,
-                FurnitureData = [],
-                FurnitureCount = 1,
-                CheckedAt = DateTime.UtcNow,
-            }
-        );
-        _db.Insert(
-            new HabboFurnitureEntity
-            {
-                ProductType = ProductType.Floor,
-                ClassName = className,
-                SpriteId = number,
-                Data = "{}",
-                HabboReleaseEntityId = 1,
-            }
-        );
     }
 
     [Theory]
@@ -400,13 +329,11 @@ public sealed class RewardTrackAdminTests : IDisposable
                         $"http://127.0.0.1:{port}/api/admin/reward-tracks"
                     ),
                     new HttpRequestMessage(
-                        HttpMethod.Post,
-                        $"http://127.0.0.1:{port}/api/admin/reward-tracks/import"
+                        HttpMethod.Put,
+                        $"http://127.0.0.1:{port}/api/admin/reward-tracks/introduction"
                     )
                     {
-                        Content = JsonContent.Create(
-                            new { capture = new { tracks = Array.Empty<object>() } }
-                        ),
+                        Content = JsonContent.Create(new { theme = "blue" }),
                     },
                     new HttpRequestMessage(
                         HttpMethod.Post,
@@ -429,45 +356,4 @@ public sealed class RewardTrackAdminTests : IDisposable
             await server.StopAsync(CancellationToken.None);
         }
     }
-
-    /// <summary>Two tasks and two prizes of Habbo's Habboween 2026 track, as its client read them.</summary>
-    private static RewardTrackImportRequest Request(
-        int prizePoints = 1650,
-        string actionType = "PET_OTHER_USERS_ROOM",
-        bool withFurni = false
-    ) =>
-        new(
-            new RewardTrackCapture([
-                new RewardTrackCaptureTrack(
-                    "habboween2026",
-                    "red",
-                    HasPremiumConfig: true,
-                    TaskPointsBoost: 1.2,
-                    InstantPoints: 0,
-                    CostDiamonds: 75,
-                    CostCredits: 75,
-                    [
-                        new(
-                            "start_campaign",
-                            "CUSTOM_WIRED_ACTION",
-                            "",
-                            false,
-                            [new(1, 100, false)]
-                        ),
-                        new("pet_visit", actionType, "", false, [new(1, 20, false)]),
-                    ],
-                    [
-                        new("free1", 100, 12, "72", "", 1, false),
-                        new("free30", prizePoints, 4, "DAD18", "", 1, false),
-                        .. actionType == "SOMETHING_NEW" || withFurni
-                            ? new RewardTrackCapturePrize[]
-                            {
-                                new("furni", 200, 1, "4582", "", 1, true),
-                            }
-                            : [],
-                    ]
-                ),
-            ]),
-            null
-        );
 }

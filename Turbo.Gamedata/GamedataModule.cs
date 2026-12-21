@@ -100,6 +100,7 @@ public sealed class GamedataModule : IHostPluginModule
         services.AddSingleton<IGamedataFurnitureService>(sp =>
             sp.GetRequiredService<GamedataFurnitureService>()
         );
+        services.AddSingleton<IContentSection, FurnitureContentSection>();
         services.AddSingleton<IContentSection, FurnitureBehaviourContentSection>();
         services.AddSingleton<IGamedataHistoryService, GamedataHistoryService>();
         services.AddSingleton<IGamedataTextService, GamedataTextService>();
@@ -119,7 +120,9 @@ public sealed class GamedataModule : IHostPluginModule
         services.AddSingleton<IFigureDataProvider, FigureDataProvider>();
         services.AddSingleton<IGamedataImportJobs, FurnitureImportJobs>();
         services.AddAssetBundleServices();
-        services.AddSingleton<IChatStyleService, ChatStyleService>();
+        services.AddSingleton<ChatStyleService>();
+        services.AddSingleton<IChatStyleService>(sp => sp.GetRequiredService<ChatStyleService>());
+        services.AddSingleton<IContentSection, ChatStyleContentSection>();
         services.AddAssetPublishingServices();
         services.AddHostedService<HabboReleaseWatcher>();
         services.AddHostedService<ClientBuildAfterDownload>();

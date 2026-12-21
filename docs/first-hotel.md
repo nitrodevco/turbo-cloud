@@ -12,6 +12,7 @@
 - [Achievements](#achievements)
 - [Furniture That Does Something](#furniture-that-does-something)
 - [The Recycler](#the-recycler)
+- [Reward Tracks](#reward-tracks)
 - [Checking the Result](#checking-the-result)
 - [Scripting It](#scripting-it)
 
@@ -46,10 +47,11 @@ sees:
 | `room_models` | [The starter pack](#the-starter-pack) | Every room creation refused: `Rejected room creation by player 1: unknown model model_a` |
 | `navigator_top_level_contexts`, `navigator_flatcats`, `navigator_eventcats` | [The starter pack](#the-starter-pack) | A navigator with no tabs and no categories |
 | `currency_types` | [The starter pack](#the-starter-pack) | A purse at zero, prices that cannot be charged, `:give` that knows no currency |
-| `catalog_pages`, `catalog_offers` | [The starter pack](#the-starter-pack) for the root, [the catalog](#the-catalog) for the rest | An empty shop, and nothing for a catalogue import to hang pages on |
+| `catalog_pages`, `catalog_offers` | [The starter pack](#the-starter-pack) for the root, [the catalog](#the-catalog) for the rest | An empty shop, and nothing for a page to hang under |
 | `achievement_definitions` | [The `habbo-achievements` pack](#achievements) | An empty achievements window, and nothing earned |
 | The `crackable`, `vending` and `crafting` sections of `furniture_definitions.extra_data` | [The `habbo-furniture` pack](#furniture-that-does-something) | Fridges that hand nothing out, boxes with nothing in them, crafting tables without recipes |
 | `recycler_levels`, `recycler_prizes` | [The `habbo-recycler` pack](#the-recycler) | A recycler that says it is closed |
+| `reward_tracks` and the tables of their tasks, levels and prizes | [The `habbo-reward-tracks` pack](#reward-tracks) | No reward track sent to anyone |
 | `players`, `security_tickets` | [Getting in](#getting-in) | No one to log in as |
 
 ## Getting In
@@ -136,9 +138,7 @@ vending machines included ([Gamedata](gamedata.md#how-it-works)). What it cannot
 [Furniture that does something](#furniture-that-does-something).
 
 A furni's number, to the client, is the id its definition got here, so nothing made before the
-import knows the furni by number. The two reward tracks every hotel starts with are such: their
-furni prizes name no furni until you pick each one's on the Reward tracks page
-([Reward tracks](reward-tracks.md)).
+import knows the furni by number. A pack names a furni by its classname for that reason.
 
 ## Room Models
 
@@ -206,10 +206,9 @@ root itself comes with the starter pack, which gives it only to a catalog withou
 under **Catalog**, fill it one of two ways, both planned or checked before anything changes and
 both one step to undo:
 
-- **Import** takes Habbo's catalogues in from a JSON capture of what its client was sent: the
-  pages where Habbo has them, the offers for the furniture you took in, and the front page's
-  featured items ([Importing Habbo's catalogue](admin-panel.md#importing-habbos-catalogue)).
-  **Plan it** lists what would be made and what is left out and why; **Import** makes it.
+- **A pack** brings pages with their offers, the pictures they show and the front page's
+  featured items ([Catalog pages](packs.md#catalog-pages)). Install it on the Plugins page: the
+  plan lists what each page becomes, and a page that sells furni the hotel lacks waits for them.
 - **Backups > Restore from a file** puts back a catalog another hotel with the same furniture
   downloaded as a backup ([Catalog](admin-panel.md#catalog), "Backups").
 
@@ -284,6 +283,15 @@ before or after Habbo's furniture is in: a prize is given once the hotel has a f
 classname. Or enter your own levels on the **Recycler** tab of the Catalog page
 ([Admin panel](admin-panel.md#recycler)).
 
+## Reward Tracks
+
+A new hotel has no reward tracks, so players are sent none. Habbo's Introduction and Habboween
+2026 tracks are the `habbo-reward-tracks` pack: install it as you installed the starter pack,
+from the folder `habbo-reward-tracks` of `nitrodevco/turbo-packs`, before or after Habbo's
+furniture is in. Its furni prizes name their furni by classname, so a track is given once the
+hotel has every furni it names; until then the plan lists the track as waiting, with the
+classnames. Or make your own on the **Reward tracks** page ([Reward tracks](reward-tracks.md)).
+
 ## Checking the Result
 
 - The server log at start: `Loaded room models: TotalModels=36, LeftOut=0`,
@@ -301,7 +309,7 @@ classname. Or enter your own levels on the **Recycler** tab of the Catalog page
 
 Everything above is one row of SQL and calls to the admin API, so a hotel of your own can hold
 it in one script and run it after `bootstrap`: insert the owner, install the starter pack, take
-Habbo's files in, import a capture and publish, give the credits. The panel's session token is the
+Habbo's files in, install a catalogue pack and publish, give the credits. The panel's session token is the
 one its sign-in stores (`turbo-admin-session` in the browser's local storage), or, on a machine of
 your own, a row of `admin_sessions` holding the SHA-256 of a token you made up, upper-case hex,
 read when the auth grain activates.

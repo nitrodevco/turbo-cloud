@@ -159,6 +159,28 @@ internal sealed class PluginContentLedger(IDbContextFactory<TurboDbContext> dbCt
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 
+    /// <summary>Forgets these items of one section: their rows are gone, or the hotel's own from here on.</summary>
+    public async Task DropAsync(
+        string pluginKey,
+        string section,
+        IReadOnlyCollection<string> keys,
+        CancellationToken ct
+    )
+    {
+        if (keys.Count == 0)
+            return;
+
+        var db = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbScope = db.ConfigureAwait(false);
+
+        await db
+            .PluginContentItems.Where(x =>
+                x.PluginKey == pluginKey && x.Section == section && keys.Contains(x.ItemKey)
+            )
+            .ExecuteDeleteAsync(ct)
+            .ConfigureAwait(false);
+    }
+
     /// <summary>The version of the plugin whose content was last installed; null when none was.</summary>
     public async Task<string?> VersionAsync(string pluginKey, CancellationToken ct)
     {

@@ -20,10 +20,6 @@ namespace Turbo.Primitives.Catalog.Editing;
 /// A permission node a player must hold to see the page and what is under it; null leaves a saved
 /// page as it is, empty takes it off.
 /// </param>
-/// <param name="SafeFromImports">
-/// Whether an import of Habbo's catalogue leaves the page and its offers as they are; null leaves
-/// a saved page as it is and makes a new one a page an import can change.
-/// </param>
 public sealed record CatalogPageDraft(
     string Localization,
     string? Name,
@@ -34,6 +30,5 @@ public sealed record CatalogPageDraft(
     CatalogPageDisplay Display,
     bool? FolderOnly = null,
     int? MinRank = null,
-    string? RequiredNode = null,
-    bool? SafeFromImports = null
+    string? RequiredNode = null
 );

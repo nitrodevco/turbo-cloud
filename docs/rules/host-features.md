@@ -123,10 +123,6 @@ needed a proxy rule per port.
   domain forwards `/api/admin/`, the public site's `/api/public/` and `/api/plugins/`. A route
   is never safe because "only the panel's domain reaches it"; an admin route still declares who
   may call it (`AGENTS.md`, *Admin API routes*).
-- **A JSON file staff pick is read with `AdminJsonBody.ReadAsync`**, with the most bytes the route
-  takes. Model binding refuses a body over Kestrel's 30 MB and answers a wrong one with an empty
-  400; this raises the limit for that route alone and says in words what is wrong with the file.
-  The catalogue capture reads through it.
 - **A public route says what it answers where it is mapped**, with
   `.WithApiDoc(new ApiDoc(tag, summary) { Response = typeof(...) })`. The server's build writes
   `api-docs.json` from those (`Turbo.Main api-docs`, the `TurboApiDocs` target), and
@@ -249,6 +245,85 @@ hotel reads, saves and removes its rows.
 - **Nothing a section needs is asked of items the orchestrator will not write.** `MissingAsync`
   gets the items that would be written, not the whole pack: planning a room walks its every
   furni, and an update asked that of every room already built.
+- **A row's target is what stays the same when the row is saved again.** The reward track store
+  writes a track whole, so its row id changes with every save; the ledger's target is the track's
+  own id. A target that moved would read as "staff deleted the row" at the next install.
+- **An item never holds a number that is the hotel's own.** A reward track stores the id of the
+  furni a prize draws, which is another number in every hotel: the item names the classname, the
+  section writes the id, and reads the classname back. The seeded tracks held Habbo's numbers,
+  which named no furni or the wrong one on every hotel but Habbo.
+- **A plugin's write is logged as the plugin's, under the staff member who installed it.** The
+  command log's source is `plugin` (`AdminActionLog.PLUGIN_SOURCE`) and the arguments end with
+  `for <plugin key>`: the source column holds 16 characters, so the key does not go in it. An
+  editor writes its line through `AdminActionLog`, and takes the plugin's key beside the actor;
+  the reward track editor had a private copy of the log's write that could only say `panel`.
+- **A file that comes with an item is told by what it holds, not by its bytes.** A chat style's
+  bitmap is in the item's value as a hash of its size and pixels (`ChatStyleService.PixelsOf`).
+  The hotel keeps Habbo's PNG files as Habbo wrote them and its own as its encoder writes them,
+  so a hash of the file would call a style changed for being saved again. The bytes are read
+  from the pack's folder as the item is written (`ContentBatch.Folder`); the ledger never holds
+  them.
+- **A domain whose every save rebuilds something saves a section as one batch.** The chat style
+  service built the client's bundle after each style, and a plugin's seed looped over the single
+  save. `SaveManyAsync` saves them in one transaction, so a later style is checked against the
+  earlier ones and a dry run leaves nothing, and builds once. The single save is a batch of one.
+- **A second way in is removed when a section replaces it.** A plugin's `chatstyles/` folder was
+  read on every load with its own rule for which bubbles to add, and the panel took a whole
+  bundle file. Both went with the `chat-styles` section: one format, one set of outcomes.
+- **A row's value is what the pack would say of it, or it is updated forever.** The ledger
+  takes an untouched row for changed when its read-back differs from the pack's item, and
+  writes it again on every install. So the furniture item leaves out what another section puts
+  on the definition (its behaviour's section) and every field that is a plain definition's, and
+  the write keeps what it leaves out. Check a new section with a second install of the same
+  pack: every item is unchanged.
+- **A shared file is its own section, not a field of the rows that use it.** A furni's bundle
+  in the furni's value made one changed file read as every colour's change, and gave the file
+  no owner to take it back. `bundles` has its own ledger rows and is installed before
+  `furniture`.
+- **The uninstall's plan tells a section what goes before it.** Sections are removed last
+  first, so a bundle's furni are gone by the time it is asked. Asked alone, its dry run said
+  "in use" for a bundle the uninstall then removed. A section that another's rows hold in
+  place overrides `PlanRemovalAsync` and reads the leaving rows by `ContentNames.RowsOf`.
+- **A folder in `content/` is a section.** There is no list of folder names set aside for
+  sections' files (`files`, `bundles`): an item's files lie in its own section's folder, and a
+  folder no section has is reported.
+- **A section of files alone extends `FileContentSection`.** Bundles and catalog pictures
+  differ in the key a path has, the hash and the store behind them; reading the folder, the
+  faults, the ledger's value and the export are the base's.
+- **What staff arrange is not what the plugin gave.** A catalog page's parent is where it is
+  first put. The section hashes a page without it (`IContentSection.Compared`), so a page staff
+  moved is still the plugin's and an update leaves it where it is. Hashed with the parent, a
+  moved page would be kept as the hotel's for good, or moved back by every update.
+- **An item of several rows is saved whole or not at all.** A catalog page is the page and its
+  offers, saved as one step of the editor's history; an offer the editor refuses undoes the
+  step. Half a page reads back as a page staff changed, and the next install would keep it.
+- **A choice staff make of the hotel's rows names the row by its id.** The page new catalog
+  pages go under is `PluginContentOptions.CatalogParentId`. Its first form was the page's link
+  key, which a page need not have and the panel's own tree does not pick by. A pack names
+  another row by its key; staff name the hotel's by what the panel holds.
+- **Deleting what a pack no longer has is the ledger's call, never the pack's.** Only a section
+  whose pack may be the whole table says it prunes (`IContentSection.Prunes`), and then only
+  rows the plugin gave that are still as given go, through the section's own `RemoveAsync`,
+  for a section the pack still has items of and whose file read without a fault. The catalogue
+  import this replaced deleted every page its capture lacked, the hotel's own with them, and
+  needed a mark on each page to be usable; a list that failed to read would have emptied the
+  catalog.
+- **What an install gives has arrived.** The orchestrator queues what each given item brings
+  (`Brings`) for the retry, so an item of a later section or another plugin that waited for it
+  is given with no section saying so. A section calls `IPluginContentRetry.ArrivedAsync`
+  itself only for rows that are made outside an install (the furni library's own writes).
+- **What a section ends an install with goes in `InstalledAsync`, not at the end of
+  `WriteAsync`.** After a section's write come the ledger's save, the rows the install deletes
+  and every later section. The catalog pages' section published at the end of its write: a
+  page pruned by the same install stayed in front of players, a pack with pages and a front
+  page published twice, and a publish that threw lost the ledger's record of pages already
+  saved. The orchestrator calls `InstalledAsync` once every section is done, for each section
+  that added, changed or deleted a row; sections that end with the same thing share one call
+  that does nothing the second time (`CatalogContentPublish`).
+- **An item that is the whole of something has one constant key and one constant target.** The
+  catalog's root and its front page are one item each: the featured items are deleted and made
+  again by every save, so their row ids are no target, and the ledger knows the front page as
+  the one thing it is.
 
 ## AI continuations
 

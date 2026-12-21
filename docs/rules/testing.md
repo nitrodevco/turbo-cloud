@@ -83,8 +83,8 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
   rows it keeps itself, for the rules every section shares. `.Put(note, text)` is a row staff
   saved, `.TextOf(note)`, `.Remove(note)`, `.Writes`; `.Has` is what a note's `needs` may name
   (a note naming something else waits), `.Stores` how the hotel stores a text, `.Fails` an
-  exception a write throws. A text `REFUSED` is refused, and a note whose text starts with `HELD`
-  can't be removed. Its nodes are the hotel's (`INSTALL_NODE`, `EXPORT_NODE`), since the panel
+  exception a write throws, `.Pruning` whether it deletes what a pack no longer has. A text
+  `REFUSED` is refused, and a note whose text starts with `HELD` can't be removed. Its nodes are the hotel's (`INSTALL_NODE`, `EXPORT_NODE`), since the panel
   resolves only nodes the hotel registers. `ContentSectionsTests` is where a real section is
   tested, over its real editor.
 - Text a test compares with text the code built is built the same way (`"a\nb\n"`), not a

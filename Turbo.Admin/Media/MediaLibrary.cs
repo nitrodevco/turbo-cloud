@@ -68,6 +68,9 @@ public sealed class MediaLibrary(
     // The client library whose PNGs a notice names (`static_bitmap.assetUri` without a `/`).
     private const string WINDOW_LIBRARY = "habbo-window-manager-com";
 
+    private const string CATALOG_ICON_PREFIX = "icon_";
+    private const string CATALOG_ICON_TYPE = ".png";
+
     private const string NOTICE_PREFIX = "notifications.new_feature.";
     private const string NOTICE_IMAGE = NOTICE_PREFIX + "image.";
 
@@ -297,6 +300,96 @@ public sealed class MediaLibrary(
             : (null, "The icon was not kept.");
     }
 
+    /// <summary>
+    /// Why <paramref name="data"/>, the file called <paramref name="file"/> where it comes from,
+    /// can't be a catalog icon, as <see cref="UploadCatalogIconAsync"/> would refuse it; null
+    /// when it can.
+    /// </summary>
+    public static string? CatalogIconProblem(string file, byte[] data) =>
+        Path.GetExtension(file).Equals(CATALOG_ICON_TYPE, StringComparison.OrdinalIgnoreCase)
+            ? Problem(file, data)
+            : $"{file} is not a PNG.";
+
+    /// <summary>
+    /// The number a picture is the catalog icon of: that of an uploaded icon that is the same
+    /// picture, else the next free number, which it is kept under. A pack's page brings its
+    /// icon as a file, and the number an icon has is each hotel's own.
+    /// </summary>
+    public async Task<(int? Number, string? Error)> KeepCatalogIconAsync(
+        byte[] data,
+        PlayerId player,
+        CancellationToken ct
+    )
+    {
+        var hash = store.HashOf(data);
+        var uploaded = await UploadedCatalogIconsAsync(ct).ConfigureAwait(false);
+
+        if (uploaded.FirstOrDefault(x => x.Value == hash) is { Value: not null } same)
+            return (same.Key, null);
+
+        var db = await database.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbScope = db.ConfigureAwait(false);
+
+        // Habbo's icons a sync has listed and not yet fetched have their number too, and so
+        // has an icon a page names before the hotel has its file.
+        var taken = (
+            await db
+                .AssetBundles.AsNoTracking()
+                .Where(x => x.Kind == AssetBundleKind.CatalogIcon)
+                .Select(x => x.Name)
+                .ToListAsync(ct)
+                .ConfigureAwait(false)
+        )
+            .Concat(store.NamesOnDisk(AssetBundleKind.CatalogIcon))
+            .Select(CatalogIconNumber)
+            .Append(await db.CatalogPages.MaxAsync(x => (int?)x.Icon, ct).ConfigureAwait(false))
+            .OfType<int>()
+            .DefaultIfEmpty(0)
+            .Max();
+        var (icon, error) = await UploadCatalogIconAsync(taken + 1, data, player, ct)
+            .ConfigureAwait(false);
+
+        return icon is null ? (null, error) : (taken + 1, null);
+    }
+
+    /// <summary>The hash of each catalog icon that was uploaded, by its number: Habbo's are told by their number alone.</summary>
+    public async Task<IReadOnlyDictionary<int, string>> UploadedCatalogIconsAsync(
+        CancellationToken ct
+    )
+    {
+        var db = await database.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbScope = db.ConfigureAwait(false);
+
+        var rows = await db
+            .AssetBundles.AsNoTracking()
+            .Where(x =>
+                x.Kind == AssetBundleKind.CatalogIcon
+                && x.Source == AssetBundleSource.Upload
+                && x.Hash != null
+            )
+            .OrderBy(x => x.Id)
+            .Select(x => new { x.Name, x.Hash })
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        var icons = new Dictionary<int, string>();
+
+        foreach (var row in rows)
+            if (CatalogIconNumber(row.Name) is { } number)
+                icons.TryAdd(number, row.Hash!);
+
+        return icons;
+    }
+
+    /// <summary>An uploaded catalog icon's file; null when the hotel has no file for the number.</summary>
+    public async Task<byte[]?> ReadCatalogIconAsync(int number, CancellationToken ct)
+    {
+        var path = store.FullPathOf(AssetBundleKind.CatalogIcon, CatalogIconFile(number));
+
+        return File.Exists(path)
+            ? await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false)
+            : null;
+    }
+
     /// <summary>Renames an image (its folder kept) and sets its tags; see <see cref="MediaEditOutcome"/>.</summary>
     public async Task<MediaEditOutcome> EditAsync(
         string id,
@@ -388,7 +481,24 @@ public sealed class MediaLibrary(
     /// <summary>The id the index gives the catalog icon of a number.</summary>
     public static string CatalogIconId(int number) => $"catalog-icon:{CatalogIconFile(number)}";
 
-    private static string CatalogIconFile(int number) => $"icon_{number}.png";
+    private static string CatalogIconFile(int number) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"{CATALOG_ICON_PREFIX}{number}{CATALOG_ICON_TYPE}"
+        );
+
+    /// <summary>The number of the icon a file is; null for a file that is no icon's.</summary>
+    private static int? CatalogIconNumber(string file) =>
+        file.StartsWith(CATALOG_ICON_PREFIX, StringComparison.Ordinal)
+        && file.EndsWith(CATALOG_ICON_TYPE, StringComparison.Ordinal)
+        && int.TryParse(
+            file[CATALOG_ICON_PREFIX.Length..^CATALOG_ICON_TYPE.Length],
+            NumberStyles.None,
+            CultureInfo.InvariantCulture,
+            out var number
+        )
+            ? number
+            : null;
 
     private async Task<MediaEditOutcome> DeleteAsync(
         string id,
@@ -718,14 +828,14 @@ public sealed class MediaLibrary(
             AssetBundleKind.CatalogIcon => new(
                 null,
                 null,
-                bare.StartsWith("icon_", StringComparison.Ordinal)
-                && int.TryParse(bare["icon_".Length..], out var icon)
+                bare.StartsWith(CATALOG_ICON_PREFIX, StringComparison.Ordinal)
+                && int.TryParse(bare[CATALOG_ICON_PREFIX.Length..], out var icon)
                     ? icon
                     : null,
                 null,
                 null,
-                bare.StartsWith("icon_", StringComparison.Ordinal)
-                    ? Fill(assets.CatalogIcon, "%name%", bare["icon_".Length..])
+                bare.StartsWith(CATALOG_ICON_PREFIX, StringComparison.Ordinal)
+                    ? Fill(assets.CatalogIcon, "%name%", bare[CATALOG_ICON_PREFIX.Length..])
                     : ""
             ),
             _ => new(null, null, null, null, null, ""),

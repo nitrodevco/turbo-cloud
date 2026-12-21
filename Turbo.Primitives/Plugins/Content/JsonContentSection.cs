@@ -17,7 +17,9 @@ namespace Turbo.Primitives.Plugins.Content;
 /// A content section whose items are one file, <c>content/&lt;name&gt;.json</c>: a JSON list of
 /// <typeparamref name="TItem"/>. It reads and writes that file; the section says what an item's
 /// key is, how one is made whole (<see cref="Normalize"/>) and how the hotel reads, saves and
-/// removes its rows.
+/// removes its rows. A section whose items come with files beside the list (a chat style's
+/// bitmaps) says so in <see cref="ReadFilesAsync"/>, <see cref="FilesOfAsync"/> and
+/// <see cref="FileValueOf"/>.
 /// <para>
 /// An item's value is its JSON as <see cref="ValueOf"/> writes it: property names in camel case,
 /// in the order <typeparamref name="TItem"/> declares them, nulls left out. The ledger keeps a
@@ -68,6 +70,9 @@ public abstract class JsonContentSection<TItem> : IContentSection
     /// <summary>A row of a file follows its plugin.</summary>
     public bool Updates => true;
 
+    /// <summary>A row stays when its item leaves the pack, unless the section says otherwise.</summary>
+    public virtual bool Prunes => false;
+
     /// <summary>A file's rows are few enough to list, and each has its key.</summary>
     public bool Listed => true;
 
@@ -99,10 +104,56 @@ public abstract class JsonContentSection<TItem> : IContentSection
         CancellationToken ct
     );
 
+    /// <summary>The whole value: a section whose rows staff may move or place overrides it.</summary>
+    public virtual string Compared(string value) => value;
+
+    /// <summary>Nothing, unless the section ends an install with something (a publish).</summary>
+    public virtual Task InstalledAsync(
+        ContentActor actor,
+        PluginContentOptions options,
+        CancellationToken ct
+    ) => Task.CompletedTask;
+
+    /// <summary>As the dry run answers: a section whose rows a later section's hold in place overrides it.</summary>
+    public virtual Task<ImmutableArray<ContentWritten>> PlanRemovalAsync(
+        ImmutableArray<ContentRow> rows,
+        ContentActor actor,
+        IReadOnlySet<string> leaving,
+        CancellationToken ct
+    ) => RemoveAsync(rows, actor, dryRun: true, ct);
+
     public ImmutableArray<string> Brings(ContentItem item) => [.. Brings(ItemOf(item.Value))];
 
     /// <summary>Nothing another section's items wait for: a section whose rows they name overrides it.</summary>
     protected virtual IEnumerable<string> Brings(TItem item) => [];
+
+    /// <summary>
+    /// The item with what its files in the pack say of it. A section whose items come with
+    /// files reads each from <paramref name="folder"/>, the pack's <c>content/</c>, and puts
+    /// what tells the file from another into the item, so a changed file is a changed item.
+    /// Throws <see cref="ArgumentException"/> for a file that can't be the item's.
+    /// </summary>
+    protected virtual Task<TItem> ReadFilesAsync(TItem item, string folder, CancellationToken ct) =>
+        Task.FromResult(item);
+
+    /// <summary>
+    /// The files the items of <paramref name="rows"/> come with, by their path in
+    /// <c>content/</c>, as <see cref="ReadFilesAsync"/> finds them. None for a section whose
+    /// items are the list alone.
+    /// </summary>
+    protected virtual Task<IReadOnlyDictionary<string, byte[]>> FilesOfAsync(
+        ImmutableArray<ContentRow> rows,
+        CancellationToken ct
+    ) =>
+        Task.FromResult<IReadOnlyDictionary<string, byte[]>>(
+            ImmutableDictionary<string, byte[]>.Empty
+        );
+
+    /// <summary>
+    /// A value as a pack's file holds it: without what <see cref="ReadFilesAsync"/> reads from
+    /// the item's files, which a file that says it too could only contradict.
+    /// </summary>
+    protected virtual string FileValueOf(string value) => value;
 
     /// <summary>Nothing missing: a section whose items name other data overrides it.</summary>
     public virtual Task<ImmutableDictionary<string, ImmutableArray<string>>> MissingAsync(
@@ -151,10 +202,15 @@ public abstract class JsonContentSection<TItem> : IContentSection
 
                 try
                 {
-                    var item = Normalize(
-                        element.Deserialize<TItem>(JSON)
-                            ?? throw new ArgumentException("It is null.")
-                    );
+                    var item = await ReadFilesAsync(
+                            Normalize(
+                                element.Deserialize<TItem>(JSON)
+                                    ?? throw new ArgumentException("It is null.")
+                            ),
+                            folder,
+                            ct
+                        )
+                        .ConfigureAwait(false);
                     var key = KeyOf(item);
 
                     if (key.Length is 0 or > KEY_MAX_LENGTH)
@@ -176,19 +232,21 @@ public abstract class JsonContentSection<TItem> : IContentSection
         }
     }
 
-    public Task<IReadOnlyDictionary<string, byte[]>> WritePackAsync(
+    public async Task<IReadOnlyDictionary<string, byte[]>> WritePackAsync(
         ImmutableArray<ContentRow> rows,
         CancellationToken ct
     ) =>
-        Task.FromResult<IReadOnlyDictionary<string, byte[]>>(
-            new Dictionary<string, byte[]>(StringComparer.Ordinal)
-            {
-                [Name + FILE_TYPE] = Encoding.UTF8.GetBytes(
-                    new JsonArray([.. rows.Select(x => JsonNode.Parse(x.Value))]).ToJsonString(FILE)
-                        + "\n"
-                ),
-            }
-        );
+        new Dictionary<string, byte[]>(
+            await FilesOfAsync(rows, ct).ConfigureAwait(false),
+            StringComparer.Ordinal
+        )
+        {
+            [Name + FILE_TYPE] = Encoding.UTF8.GetBytes(
+                new JsonArray([
+                    .. rows.Select(x => JsonNode.Parse(FileValueOf(x.Value))),
+                ]).ToJsonString(FILE) + "\n"
+            ),
+        };
 
     /// <summary>An item's value: what the ledger hashes and a pack's file holds.</summary>
     protected static string ValueOf(TItem item) => JsonSerializer.Serialize(item, JSON);
@@ -200,6 +258,33 @@ public abstract class JsonContentSection<TItem> : IContentSection
 
     /// <summary>One of the hotel's rows as a pack would hold it; <paramref name="item"/> is as the row is, whole.</summary>
     protected ContentRow RowOf(TItem item, int id) => new(KeyOf(item), TargetOf(id), ValueOf(item));
+
+    /// <summary>
+    /// Takes back the rows whose target is an id through <paramref name="take"/>, and answers
+    /// every one of <paramref name="rows"/> in order: a row whose target is no id of this
+    /// section holds nothing to take.
+    /// </summary>
+    protected static async Task<ImmutableArray<ContentWritten>> RemoveByIdAsync(
+        ImmutableArray<ContentRow> rows,
+        Func<IReadOnlyList<(string Key, int Id)>, Task<ImmutableArray<ContentWritten>>> take
+    )
+    {
+        var taken = (
+            await take([
+                    .. rows.Select(x => (x.Key, Id: IdOf(x.TargetId)))
+                        .Where(x => x.Id is not null)
+                        .Select(x => (x.Key, x.Id!.Value)),
+                ])
+                .ConfigureAwait(false)
+        ).ToDictionary(x => x.Key, StringComparer.Ordinal);
+
+        return
+        [
+            .. rows.Select(row =>
+                taken.GetValueOrDefault(row.Key) ?? ContentWritten.Done(row.Key, row.TargetId)
+            ),
+        ];
+    }
 
     /// <summary>A row's id as the ledger keeps it.</summary>
     protected static string TargetOf(int id) =>

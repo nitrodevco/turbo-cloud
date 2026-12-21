@@ -173,7 +173,10 @@ public sealed record PluginRollbackRequest(
     string? Version,
     bool? Overwrite = null,
     string? RoomOwner = null,
-    bool? RoomsWithoutMissingFurni = null
+    bool? RoomsWithoutMissingFurni = null,
+    int? CatalogParentId = null,
+    bool? PublishCatalog = null,
+    bool? Prune = null
 );
 
 /// <summary>

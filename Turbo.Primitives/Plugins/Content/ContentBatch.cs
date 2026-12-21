@@ -12,4 +12,12 @@ public sealed record ContentBatch(
     ContentActor Actor,
     bool DryRun,
     PluginContentOptions Options
-);
+)
+{
+    /// <summary>
+    /// The pack's <c>content/</c> folder, where a section whose items come with files (a chat
+    /// style's bitmaps) reads them as it writes. An item's value holds only what tells one
+    /// file from another, never the file.
+    /// </summary>
+    public string Folder { get; init; } = string.Empty;
+}

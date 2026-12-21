@@ -98,8 +98,8 @@ a snapshot mapping or a literal.
   Flash's own client does (`tempCategoryMapping`: 3001, 3002, 4057), and its 4057 was already
   another furni on Habbo by 2026-12.
   - A number that came from Habbo's hotel (a captured catalogue or reward track) is Habbo's, not
-    an id here: read it through `TurboDbContext.HabboClassNamesByNumberAsync` to a classname, then
-    to the hotel's definition. Never look it up as an id.
+    an id here, and the server reads none: what writes the pack turns it into a classname first.
+    Never look one up as an id.
   - A type id the client sends with its kind (floor or wall) is looked up with
     `IFurnitureDefinitionProvider.TryGetDefinition(type, id)`, which answers nothing for the id of
     a furni of the other kind.

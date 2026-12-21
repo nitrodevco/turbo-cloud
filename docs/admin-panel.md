@@ -724,9 +724,8 @@ Use the console for them.
 ## Catalog
 
 Staff with `admin.catalog.view` get a **Catalog** page. Its header's tabs are **Editor**,
-**Audit** (switching between **Not sold**, the missing furni, and **Sold twice**, the duplicates),
-**Import** and **Backups**, then **Vouchers**, **Songs** and **Recycler**, which are pages of
-their own. The
+**Audit** (switching between **Not sold**, the missing furni, and **Sold twice**, the duplicates)
+and **Backups**, then **Vouchers**, **Songs** and **Recycler**, which are pages of their own. The
 editor is in three columns:
 
 - **The page tree** on the left, as the client's navigator shows it: tabs as section rows, a guide
@@ -759,8 +758,6 @@ A move the server refuses springs back, with a note saying why.
 - where it is shown: the normal catalog, both, Builders Club only, or hidden;
 - a layout, picked from every layout the client draws, each described with the pictures and
   words it takes;
-- **Safe from imports**, off unless set: an import of Habbo's catalogue leaves the page as it is
-  (*Importing Habbo's catalogue* below), and the tree marks it with a shield;
 - the layout's pictures and words, each named for where it shows ("Header banner", "Teaser
   image", "Description"...).
 
@@ -863,9 +860,9 @@ kept in the database (`catalog_backups`) until deleted. **Download** saves a bac
 a copy off the server: `catalog-backup-<id>-<taken>.json`. Anyone who can see the catalog can
 download one.
 
-The file is JSON laid out as a capture of Habbo's catalogue is (*Importing Habbo's catalogue*
-below), but with nothing left out: every column of every row, ids included, under its column's
-name in camel case (`sort_order` is `sortOrder`), and an enum by its name.
+The file is JSON with the pages as a tree and nothing left out: every column of every row, ids
+included, under its column's name in camel case (`sort_order` is `sortOrder`), and an enum by
+its name.
 
 ```json
 {
@@ -874,7 +871,7 @@ name in camel case (`sort_order` is `sortOrder`), and an enum by its name.
     {
       "id": 1, "localization": "root", "name": null, "icon": 0, "layout": "default_3x3",
       "imageData": [], "textData": [], "sortOrder": 0, "display": "Regular",
-      "folderOnly": false, "minRank": 1, "requiredNode": null, "safeFromImports": false,
+      "folderOnly": false, "minRank": 1, "requiredNode": null,
       "expiry": { "id": 3, "expiresAt": "2026-12-31T00:00:00Z", "image": "xmas" },
       "offers": [
         {
@@ -1078,71 +1075,17 @@ in the Builders Club catalog, and names the offers whose furni takes no colour.
 `GET /api/admin/catalog/recolorable-palettes?names=a,b` (`admin.catalog.view`) answers each named furni
 that is recolorable (by its logic or its `*_recolorable` class) with its colours as `RRGGBB`.
 
-### Importing Habbo's catalogue
+### A catalogue from a pack
 
-The Catalog page's **Import** tab takes Habbo's catalogues in from what its client was sent: a
-JSON capture of either catalogue or both (`normalIndex` and `normalPages`, `bcIndex` and
-`bcPages`), as QX's *Catalog Capture* script writes it. A capture may be up to 256 MB
-(`AdminCatalogImport.CAPTURE_MAX_BYTES`); the route lifts the web host's usual request limit for
-it alone.
+Pages, their pictures and the front page's featured items move between hotels, and come from
+Habbo, as a plugin's content: `content/catalog-pages.json`, `content/catalog-images/` and
+`content/catalog-front-page.json` ([Content packs](packs.md#catalog-pages)). The pack is
+installed on the Plugins page, behind a plan that lists what each page becomes, and **Make a
+pack** there writes one from the pages chosen here. The editor has no import of its own.
 
-A capture is planned first. The plan lists, for each catalogue, the pages to add, bring in line and
-remove, the offers to add, change, move and remove, Habbo's featured items, and what is left out and
-why. Nothing changes until **Import** is pressed, and then the whole import is one step to undo.
-Both catalogues of one capture are one step.
-
-A page the capture has **replaces** the one here:
-
-- **Pages.** A page is matched by its link name (`pageName`), and made where Habbo has it when
-  there is none. One that is here already takes Habbo's title, icon, layout, images, texts and
-  place. A page shown in both of Habbo's catalogues is shown in both here; what it is and sells is
-  the normal catalogue's capture's to say, the Builders Club having no prices.
-- **Offers.** Only the offers Habbo lists on the page stay on it. An offer Habbo sells on another
-  page now is moved there, with its id, and brought in line, not made again: the import takes it
-  from a page that no longer sells it, the one most like it first (same furni at the same price,
-  then same furni). Every other offer the page had is deleted, hidden ones too.
-- **Hidden offers.** An offer the capture marks as hidden (`"visible": false` on the offer) is taken
-  in hidden, and an offer hidden here that it matches stays hidden. Offers are read from the pages
-  alone, never from the ids the index lists (`offerIds`): this hotel's index and furnidata get their
-  own offer ids, of the offers shown, when the catalog is published.
-- **What an import never deletes.** A limited series, a club gift and a membership are set up here
-  by hand, and stay on their page.
-- **A page the capture never opened.** The capture's index names it but the capture has no page
-  for it, so what Habbo shows and sells there is not known: the page here keeps its layout, images,
-  texts and offers, and the plan names it in a warning.
-- **A page that is safe from imports** (`safeFromImports`, a switch in the page's settings) stays as
-  it is: its title, icon, layout, images, texts, offers, place, and which catalogs show it. It is for
-  a page the hotel made itself, or one of Habbo's it changed. The plan lists it as *safe*.
-  - What the capture has for a page of its name in a catalog that shows it is not taken in. In a
-    catalog that does not show it, Habbo's page of that name is made as a page of its own.
-  - **Remove unknown pages** never deletes it, nor the pages above it.
-  - The pages under it are not covered: the capture's go under it, and each is changed or removed as
-    any other unless it is safe too.
-  - Only an import keeps to it. An edit by hand, a rollback, a restore and a reset change the page as
-    any other.
-- **Pages the capture does not have** stay as they are, unless **Remove unknown pages** is on
-  (`removeUnknownPages`). Then they are deleted with their offers, hidden pages too, after what the
-  capture sells elsewhere has moved off them. A page both catalogues show only leaves the one
-  imported. A page that sells something an import never deletes stays, and so does a page that leads
-  to one staying, as a normal heading over Builders Club pages does when the capture has only the
-  normal catalogue.
-
-An import that deletes anything first takes a backup, *Before importing a catalogue capture*, listed
-as automatic on the **Backups** tab: an import published at once can't be undone, but it can be
-rolled back.
-
-**Featured items.** Habbo's front page (the first page of its normal catalogue that is sent
-featured items) replaces this hotel's featured items, up to four, in Habbo's order:
-
-- Each item ends when Habbo's does: a capture records that time (`expiresAtUtc`).
-- An item that opens a page keeps opening it.
-- An item that opens one of Habbo's offers opens the offer here that the import matched or made.
-  When the offer is not taken in, the item opens the page Habbo sells it on.
-- An item that has ended, or that opens nothing this catalogue or the capture has, is left out,
-  with the reason in the plan.
-
-When none of Habbo's featured items can be taken in, this hotel's stay as they are. An import
-from the Builders Club alone leaves them as they are too.
+What a pack saves are edits like any other: a step of the editor's history for each page, live
+once the catalog is published. A page staff changed since its plugin gave it is kept when the
+plugin is updated, and a page no plugin gave is never touched by one.
 
 ### Catalog pictures
 
@@ -1764,8 +1707,8 @@ bitmaps (`player_chat_style_bitmaps`, each kept untrimmed: the nine-slice counts
 Under the stage the game draws it too: the client's preview host in a frame (`Turbo:Admin:ClientPreviewUrl`,
 its `preview.allowed_origins` naming the panel) is sent the draft on every change - each bitmap as saving
 would send it, the reg points, the flags, the speaker and the bubble width - and the line says the size it
-drew, or why it could not; nothing is saved. A theme plugin brings bubbles of its own as data, in its
-`chatstyles/` folder (`docs/plugin-data.md`, "Chat bubbles").
+drew, or why it could not; nothing is saved. A plugin brings bubbles of its own as content, in its
+`content/chat-styles.json` (`docs/plugin-data.md`, "Chat bubbles").
 
 The stage draws the style picked as a room does: the client's own text renderer and fonts (vendored
 from nitro-theme into the panel), the room's bubble widths and chat font sizes, the speaker's head
@@ -1784,12 +1727,13 @@ the hotel's order with the library's own bitmaps, as a **template** bundle in
 loads from `asset.bundles.templates`. The looks come in from Habbo's client - the chat library
 (`generated/habbo-free-flow-chat-com.hab`) of the release of Habbo's HTML client the hotel builds
 from: `chatstyles_xml`, each style's `style_<assetId>_regpoints` and bitmaps, and the library's own
-bitmaps (its tray and scrollbar) - or from a bundle file, and both are taken in on **Sync &
+bitmaps (its tray and scrollbar) - and are taken in on **Sync &
 publish**, under **From Habbo** > **Chat styles**, not on Chat bubbles. That category counts what
 taking in the client's styles would do (`GET /api/admin/content/chat-styles/import-client`, which writes
 nothing): the styles the hotel lacks, those whose look differs, and those changed here that Habbo
-has drawn anew since, each listed with what of its look differs; **Take in** takes them, and **Take
-in a bundle file** takes another hotel's (or one built elsewhere), and **Reset to Habbo's**
+has drawn anew since, each listed with what of its look differs; **Take in** takes them, **Packs**
+leads to the Plugins page, where another hotel's styles come in as a plugin's content
+(`docs/packs.md`, *Chat styles*), and **Reset to Habbo's**
 (`POST /api/admin/content/chat-styles/reset-client`) puts every style the client has back to the
 client's own - its look, the hotel's changes replaced, and who may speak with it - leaving the
 styles the hotel added itself. Each style taken in is given its
@@ -1875,7 +1819,7 @@ template patches: `docs/plugin-data.md`) is the same zip with no C# source. Who 
 | --- | --- |
 | A data plugin: no C# source, and only JSON, text, Markdown and PNG, GIF, JPEG or WebP files (or files with no extension) | `admin.plugins.manage` |
 | A data plugin with a `gamedata/` folder (external texts or variables) | `admin.plugins.manage` and `gamedata.manage` |
-| A data plugin with a `content/` folder (rows for the hotel's own tables) | `admin.plugins.manage` and the node of each section it brings: `content.manage`, or `catalog.manage` for the catalog root (`docs/packs.md`, "Who may install what") |
+| A data plugin with a `content/` folder (rows for the hotel's own tables) | `admin.plugins.manage` and the node of each section it brings: `content.manage`, or `catalog.manage` for the catalog's root, pages, pictures and front page (`docs/packs.md`, "Who may install what") |
 | Anything else: C# sources, any other file (a page or script could run from the address a plugin's files are served at), or one replacing an installed plugin that has code | `admin.plugins.manage` and `admin.plugins.install`, which no wildcard grants: it is server code that runs with the hotel's own access |
 
 The manifest is checked first (it needs `Name`, `Key` and `Version`, its key only letters,
@@ -1901,7 +1845,10 @@ as a plugin loads. On the page, **Install** and **Roll back** show that plan fir
 to replace the rows the hotel keeps as its own, and then what was done. A plugin that brings
 rooms has two more choices on its plan: the player they are built for (the hotel's owner unless
 one is named, `roomOwner`), and whether a room that waits for furni the hotel lacks is built
-without them (`roomsWithoutMissingFurni`). A plugin with content has a **Content** tab on its
+without them (`roomsWithoutMissingFurni`). One that brings catalog pages has three: the page its
+new pages go under (`catalogParentId`; a new tab each unless one is picked or the pack names
+one), whether the catalog is published once they are saved (`publishCatalog`), and whether the
+pages it gave before and no longer has are deleted (`prune`). A plugin with content has a **Content** tab on its
 row (what the hotel holds of it, and **Install its content again**); and **Make a pack** packages
 the hotel's own rows, chosen by section and by key (rooms by their id), into a plugin that holds
 nothing else.

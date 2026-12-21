@@ -34,17 +34,20 @@ internal sealed class AssetBundleUsage
     /// What the hotel names of the bundles of <paramref name="kind"/>, or of every kind when null:
     /// a list of effects reads neither the definitions nor the breeds. The names are told apart
     /// here, exactly: the database's <c>DISTINCT</c> takes a temporary table and its collation folds
-    /// case, merging names the bundles keep apart.
+    /// case, merging names the bundles keep apart. The definitions numbered one of
+    /// <paramref name="leaving"/> are not counted: they are about to go.
     /// </summary>
     public static async Task<AssetBundleUsage> LoadAsync(
         TurboDbContext dbCtx,
         AssetBundleKind? kind,
-        CancellationToken ct
+        CancellationToken ct,
+        IReadOnlyCollection<int>? leaving = null
     )
     {
         var names = kind is null or AssetBundleKind.Furniture
             ? await dbCtx
                 .FurnitureDefinitions.AsNoTracking()
+                .Where(x => leaving == null || !leaving.Contains(x.Id))
                 .Select(x => x.Name)
                 .ToListAsync(ct)
                 .ConfigureAwait(false)

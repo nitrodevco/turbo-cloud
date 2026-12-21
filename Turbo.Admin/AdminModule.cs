@@ -65,7 +65,6 @@ public sealed class AdminModule : IHostPluginModule
         services.AddSingleton<AdminCatalogQueries>();
         services.AddSingleton<AdminCatalogBuilder>();
         services.AddSingleton<AdminCatalogAudit>();
-        services.AddSingleton<AdminCatalogImport>();
         services.AddSingleton<AdminJobs>();
         services.AddSingleton<AdminDatabaseBackups>();
         services.AddHostedService(sp => sp.GetRequiredService<AdminDatabaseBackups>());
@@ -89,6 +88,11 @@ public sealed class AdminModule : IHostPluginModule
         services.AddSingleton<IContentSection, EventCategoryContentSection>();
         services.AddSingleton<IContentSection, RecyclerLevelContentSection>();
         services.AddSingleton<IContentSection, RecyclerPrizeContentSection>();
+        services.AddSingleton<IContentSection, RewardTrackContentSection>();
+        services.AddSingleton<IContentSection, CatalogImageContentSection>();
+        services.AddSingleton<CatalogPageContentRows>();
+        services.AddSingleton<IContentSection, CatalogPageContentSection>();
+        services.AddSingleton<IContentSection, CatalogFrontPageContentSection>();
         services.AddSingleton<AdminSearchQueries>();
         services.AddSingleton<AdminNotificationQueries>();
         services.AddSingleton<ClientAssets>();

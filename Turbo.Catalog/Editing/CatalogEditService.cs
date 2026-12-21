@@ -520,16 +520,8 @@ public sealed partial class CatalogEditService(
         CancellationToken ct
     )
     {
-        if (items.Count > CatalogPageLayouts.FEATURED_ITEMS_MAX)
-            return CatalogEditResult.Refused(
-                $"The front page shows {CatalogPageLayouts.FEATURED_ITEMS_MAX} featured items at most."
-            );
-
-        foreach (var item in items)
-        {
-            if (CheckFeaturedItem(item) is { } refused)
-                return CatalogEditResult.Refused(refused);
-        }
+        if (CheckFeaturedItems(items) is { } refused)
+            return CatalogEditResult.Refused(refused);
 
         var db = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbScope = db.ConfigureAwait(false);
@@ -575,7 +567,12 @@ public sealed partial class CatalogEditService(
     /// A featured item the client can draw and open: a title, a picture path that fits, what it
     /// opens named the way the client looks it up, and an end that is still to come.
     /// </summary>
-    public string? CheckFeaturedItem(CatalogFeaturedItemDraft item)
+    public string? CheckFeaturedItems(IReadOnlyList<CatalogFeaturedItemDraft> items) =>
+        items.Count > CatalogPageLayouts.FEATURED_ITEMS_MAX
+            ? $"The front page shows {CatalogPageLayouts.FEATURED_ITEMS_MAX} featured items at most."
+            : items.Select(CheckFeaturedItem).FirstOrDefault(x => x is not null);
+
+    private string? CheckFeaturedItem(CatalogFeaturedItemDraft item)
     {
         if (item.Title.Trim().Length is 0 or > FEATURED_TITLE_MAX_LENGTH)
             return $"Give each featured item a title of up to {FEATURED_TITLE_MAX_LENGTH} characters.";
@@ -1564,7 +1561,6 @@ public sealed partial class CatalogEditService(
         page.Display = draft.Display;
         page.FolderOnly = draft.FolderOnly ?? page.FolderOnly;
         page.MinRank = draft.MinRank ?? page.MinRank;
-        page.SafeFromImports = draft.SafeFromImports ?? page.SafeFromImports;
 
         if (draft.RequiredNode is { } node)
             page.RequiredNode = string.IsNullOrWhiteSpace(node) ? null : node.Trim();

@@ -464,7 +464,7 @@ internal sealed partial class GamedataFurnitureService(
     /// The fields' values as a definition of the kind holds them. Throws
     /// <see cref="ArgumentException"/> for a key it can't hold or a value of the wrong kind.
     /// </summary>
-    private static Dictionary<string, JsonNode?> Checked(JsonObject fields, ProductType type)
+    internal static Dictionary<string, JsonNode?> Checked(JsonObject fields, ProductType type)
     {
         var isWall = type == ProductType.Wall;
         var values = new Dictionary<string, JsonNode?>(StringComparer.Ordinal);
@@ -503,14 +503,17 @@ internal sealed partial class GamedataFurnitureService(
     {
         if (
             values.GetValueOrDefault(FurnitureRecords.LOGIC_KEY)?.GetValue<string>() is { } logic
-            && logics.LogicTypes.Contains(logic, StringComparer.Ordinal)
-            && !logics.LogicTypesFor(type).Contains(logic, StringComparer.Ordinal)
+            && LogicKindProblem(logic, type) is { } problem
         )
-            throw new ArgumentException(
-                $"{logic} is not a logic a {(type == ProductType.Wall ? "wall" : "floor")} item can run.",
-                FurnitureRecords.LOGIC_KEY
-            );
+            throw new ArgumentException(problem, FurnitureRecords.LOGIC_KEY);
     }
+
+    /// <summary>Why a definition of the kind can't run the logic; null when it can.</summary>
+    private string? LogicKindProblem(string logic, ProductType type) =>
+        logics.LogicTypes.Contains(logic, StringComparer.Ordinal)
+        && !logics.LogicTypesFor(type).Contains(logic, StringComparer.Ordinal)
+            ? $"{logic} is not a logic a {(type == ProductType.Wall ? "wall" : "floor")} item can run."
+            : null;
 
     public async Task<FurnitureDraft?> DraftFromBundleAsync(string bundle, CancellationToken ct)
     {

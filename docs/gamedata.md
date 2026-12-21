@@ -145,10 +145,10 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   the client sends is looked up as one (`IFurnitureDefinitionProvider.TryGetDefinition`, with the
   kind when the client said floor or wall). No two furni can share a number, whoever added them,
   and nothing is numbered by hand. Habbo's own number for an item is kept in
-  `habbo_furniture.sprite_id` alone, as Habbo's record: it is read only to tell which furni a
-  capture of Habbo's hotel means (a catalogue or a reward track, which name furni by that
-  number), never sent to the client. The numbers differ from hotel to hotel, so nothing may name
-  a furni by one: code, a plugin and the client name it by classname.
+  `habbo_furniture.sprite_id` alone, as Habbo's record, and is never sent to the client: what
+  captures Habbo's hotel (a catalogue or a reward track, which name furni by that number) looks
+  the classname up there as it writes a pack. The numbers differ from hotel to hotel, so nothing
+  may name a furni by one: code, a plugin and the client name it by classname.
 - **The definitions are the source.** `furniture_definitions` holds every furnidata field. Some
   are the columns the server already used (`xdim` is `width`, `canstandon` is `can_walk`,
   `height` is `stack_height`, `specialtype` is `category`). The rest are columns only the client's
@@ -218,11 +218,16 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   furnidata and server key, `colors`) makes the definition and one `classname*N` for each colour
   chosen, as one change set that rolls back as a whole. Its fields are checked as an edit's; a
   classname another definition of its kind has is refused.
+- **A plugin's furni** (`content/furniture.json`, with the bundles beside it:
+  [Content packs](packs.md#furniture)) are definitions of the hotel's own, made by the plugin's
+  install as one change set and checked as an edit's. A classname Habbo has is refused: a
+  plugin adds furni and never replaces Habbo's.
 - **History.** Every import, edit and rollback is a change set in `gamedata_change_sets` and
   `gamedata_changes`. Each change records the fields before and after.
   - Rolling a set back restores each field unless it has changed again since.
-  - It removes each definition the set made, unless furniture, an offer or a Builders Club
-    placement uses it.
+  - It removes each definition the set made, unless something uses it: a player's furni, an
+    offer, a voucher, a marketplace sale, a prize, bound clothing, a pet's saddle or a Builders
+    Club placement (`FurnitureDefinitionUse`, which a plugin's uninstall asks too).
   - It restores Habbo's items as last taken in, so the next import sees Habbo's changes again.
   - What it leaves alone is reported. A rollback can't itself be rolled back.
 - **The offers** are stamped whenever the file is built, from the catalogs players see:

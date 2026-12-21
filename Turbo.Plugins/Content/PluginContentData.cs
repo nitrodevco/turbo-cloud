@@ -110,14 +110,17 @@ internal sealed class PluginContentData(
     /// <summary>
     /// Each section the ledger holds items of for the plugin, in install order: the rows that
     /// would go (those the plugin added that are still as it gave them, and that their section
-    /// would remove), and in words what stays.
+    /// would remove), and in words what stays. The sections are asked last first, as they are
+    /// removed, each told the rows of the later ones that go before its own: a bundle is free
+    /// to go once the furni drawn from it does.
     /// </summary>
     private async Task<ImmutableArray<Held>> SurveyAsync(string pluginKey, CancellationToken ct)
     {
         var known = await ledger.LoadAsync(pluginKey, ct).ConfigureAwait(false);
         var held = ImmutableArray.CreateBuilder<Held>();
+        var leaving = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var name in content.InOrder(known.Keys))
+        foreach (var name in content.InOrder(known.Keys).Reverse())
         {
             var items = known[name];
             var adopted = items.Values.Count(x => x.State == PluginContentState.Adopted);
@@ -164,23 +167,25 @@ internal sealed class PluginContentData(
             [
                 .. rows.Where(x =>
                     hashes.TryGetValue(x.TargetId, out var hash)
-                    && (!section.Updates || PluginContentRules.HashOf(x.Value) == hash)
+                    && (!section.Updates || PluginContentRules.HashOf(section, x.Value) == hash)
                 ),
             ];
             var changed = rows.Count(x => hashes.ContainsKey(x.TargetId)) - asGiven.Length;
 
-            // Asked of the section as a dry run, which removes nothing and so has nobody for
+            // Asked of the section as a plan, which removes nothing and so has nobody for
             // its actor: what players hold or the hotel stands on stays too.
             var answers = asGiven.IsEmpty
                 ? []
                 : await section
-                    .RemoveAsync(asGiven, new ContentActor(pluginKey, default), dryRun: true, ct)
+                    .PlanRemovalAsync(asGiven, new ContentActor(pluginKey, default), leaving, ct)
                     .ConfigureAwait(false);
             ImmutableArray<ContentRow> goes =
             [
                 .. asGiven.Zip(answers).Where(x => x.Second.Refusal is null).Select(x => x.First),
             ];
             var inUse = asGiven.Length - goes.Length;
+
+            leaving.UnionWith(goes.Select(x => ContentNames.Row(section.Name, x.TargetId)));
 
             string?[] stays =
             [
@@ -201,6 +206,8 @@ internal sealed class PluginContentData(
                 )
             );
         }
+
+        held.Reverse();
 
         return held.ToImmutable();
     }

@@ -166,10 +166,11 @@ The migrator's guarantees rest on how migrations are written:
   first. Write `CASE WHEN col REGEXP '^[0-9]+$' THEN CAST(col AS SIGNED) END`, and seed the
   test's database with a value that does not read (`MoveEffectAndPetNumbersToRows`).
 - **A migration seeds what the code needs to run, not what a player sees.** Permission groups and
-  the rows a feature can't start without are seeded. Room layouts, navigator tabs, currencies and
-  the catalog are content: they come from a pack staff install (`docs/packs.md`), so a hotel that
-  has its own is not handed rows it did not ask for. The currency seed was retired for this
-  (`CoreRetiredMigrations`).
+  the rows a feature can't start without are seeded. Room layouts, navigator tabs, currencies,
+  reward tracks and the catalog are content: they come from a pack staff install
+  (`docs/packs.md`), so a hotel that has its own is not handed rows it did not ask for. The
+  currency seed was retired for this (`CoreRetiredMigrations`), and the migration that makes the
+  reward track tables no longer puts Habbo's two tracks in them.
 - **One logical change per migration**, named for it, so the log reads well.
 - **Plugins** keep their own history table (`__EFMigrationsHistory_<prefix>`) and table prefix, and
   are migrated by the same migrator as they load, so they get all of the above.

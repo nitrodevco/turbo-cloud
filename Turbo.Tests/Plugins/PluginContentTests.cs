@@ -510,7 +510,8 @@ public sealed class PluginContentTests : IDisposable
             ("content/notes.json", Notes(("a", "one"))),
             ("content/labels.json", Notes(("x", "one"))),
             ("content/stickers.json", "[]"),
-            ("content/files/picture.txt", "no section")
+            // A folder is a section as a list is: one that is none is said, not passed over.
+            ("content/pictures/picture.txt", "no section")
         );
 
         result.Ok.Should().BeTrue(result.Message);
@@ -520,6 +521,7 @@ public sealed class PluginContentTests : IDisposable
             .Equal(
                 ("notes", null),
                 ("labels", "It could not be installed: The editor is down."),
+                ("pictures", "This server has no content section called pictures."),
                 ("stickers", "This server has no content section called stickers.")
             );
         _notes.TextOf("a").Should().Be("one");
@@ -567,6 +569,86 @@ public sealed class PluginContentTests : IDisposable
         Outcomes(await InstallAsync("1.0.0", Pack()))
             .Should()
             .Equal(("a", Given), ("b", Kept), ("same", Adopted), ("kept", Adopted));
+    }
+
+    [Fact]
+    public async Task What_a_newer_pack_no_longer_has_stays_unless_the_install_prunes_what_is_still_as_given()
+    {
+        _notes.Put("same", "equal");
+        await InstallAsync(
+            "1.0.0",
+            Notes(
+                ("a", "one"),
+                ("b", "one"),
+                ("c", "one"),
+                ("same", "equal"),
+                ("kept", "held by players"),
+                ("gone", "one")
+            )
+        );
+        _notes.Put("b", "staff's");
+        _notes.Remove("gone");
+
+        // A section's rows stay when their items leave the pack, and it says nothing of them.
+        Outcomes(await InstallAsync("1.1.0", Notes(("a", "one"))))
+            .Should()
+            .Equal(("a", Unchanged));
+
+        // One that prunes names them, and deletes none until it is asked to.
+        _notes.Pruning = true;
+
+        var named = await RetryAsync();
+
+        Outcomes(named)
+            .Should()
+            .Equal(("a", Unchanged), ("b", Dropped), ("c", Dropped), ("kept", Dropped));
+        named.Message.Should().EndWith("Its content: 3 no longer in the pack.");
+        _notes.Rows.Should().HaveCount(5);
+
+        // A pack with an item that can't be read may still have what the ledger knows.
+        var unread = await InstallAsync(
+            "1.2.0",
+            new PluginContentOptions(STAFF) { Prune = true },
+            ("content/notes.json", """[{ "name": "a", "text": "one" }, { "text": "nameless" }]""")
+        );
+
+        Outcomes(unread).Should().Equal(("a", Unchanged));
+        _notes.Rows.Should().HaveCount(5);
+        await InstallAsync("1.3.0", Notes(("a", "one")));
+
+        var plan = (
+            await _plugins.InstallContentAsync(
+                KEY,
+                _ => null,
+                new PluginContentOptions(STAFF) { Prune = true },
+                dryRun: true,
+                Ct
+            )
+        )!;
+
+        Outcomes(plan).Should().Equal(("a", Unchanged), ("b", Kept), ("c", Pruned), ("kept", Kept));
+        _notes.Rows.Should().HaveCount(5, "the plan deletes nothing");
+
+        var pruned = await RetryAsync(prune: true);
+
+        // c goes; what staff changed and what players hold stay, and say why.
+        Outcomes(pruned)
+            .Should()
+            .Equal(("a", Unchanged), ("b", Kept), ("c", Pruned), ("kept", Kept));
+        pruned
+            .Content!.Sections.Single()
+            .Items.Select(x => x.Reason)
+            .Should()
+            .Equal(
+                null,
+                "The pack no longer has it, and staff changed it since the plugin gave it.",
+                null,
+                "The pack no longer has it. Players hold it."
+            );
+        pruned.Message.Should().EndWith("Its content: 2 kept as the hotel's, 1 deleted.");
+        _notes.Rows.Values.Select(x => x.Name).Should().BeEquivalentTo("a", "b", "same", "kept");
+        // What was deleted, here or by staff before, is forgotten; a row the hotel had is not the plugin's to delete.
+        Ledger().Should().BeEquivalentTo("a", "b", "same", "kept", KEY);
     }
 
     [Fact]
@@ -681,19 +763,20 @@ public sealed class PluginContentTests : IDisposable
         params (string Name, string Content)[] files
     ) => InstallAsync(version, false, files);
 
-    private async Task<PluginActionResult> InstallAsync(
+    private Task<PluginActionResult> InstallAsync(
         string version,
         bool overwrite,
+        params (string Name, string Content)[] files
+    ) => InstallAsync(version, new PluginContentOptions(STAFF, overwrite), files);
+
+    private async Task<PluginActionResult> InstallAsync(
+        string version,
+        PluginContentOptions options,
         params (string Name, string Content)[] files
     )
     {
         await using var package = new MemoryStream(Package(version, files));
-        var result = await _plugins.InstallAsync(
-            package,
-            _ => null,
-            new PluginContentOptions(STAFF, overwrite),
-            Ct
-        );
+        var result = await _plugins.InstallAsync(package, _ => null, options, Ct);
 
         result.Ok.Should().BeTrue(result.Message);
 
@@ -701,13 +784,13 @@ public sealed class PluginContentTests : IDisposable
     }
 
     /// <summary>The content of the installed plugin, installed again from its folder.</summary>
-    private async Task<PluginActionResult> RetryAsync(bool overwrite = false)
+    private async Task<PluginActionResult> RetryAsync(bool overwrite = false, bool prune = false)
     {
         var result = (
             await _plugins.InstallContentAsync(
                 KEY,
                 _ => null,
-                new PluginContentOptions(STAFF, overwrite),
+                new PluginContentOptions(STAFF, overwrite) { Prune = prune },
                 dryRun: false,
                 Ct
             )

@@ -36,7 +36,7 @@ namespace Turbo.Gamedata.Assets;
 /// are when asked (<see cref="AssetBundleUsage"/>), and the numbers that load it from the rows
 /// that hold them (<see cref="AssetBundleNumbers"/>).
 /// </summary>
-internal sealed class AssetBundleService(
+internal sealed partial class AssetBundleService(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
     IOptions<AssetBundleConfig> config,
     IAssetBundleStore store,

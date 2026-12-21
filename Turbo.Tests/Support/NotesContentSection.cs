@@ -9,6 +9,7 @@ namespace Turbo.Tests.Support;
 /// section: notes by name. It behaves as a hotel's editor would where a test needs it to: a note
 /// whose text is <see cref="REFUSED"/> is refused, one that needs something <see cref="Has"/>
 /// lacks is missing it, and one whose text starts with <see cref="HELD"/> is not taken back.
+/// It prunes only when a test sets <see cref="Pruning"/>.
 /// A note brings its own name: what a note of a later section may need.
 /// </summary>
 internal sealed class NotesContentSection(
@@ -58,6 +59,11 @@ internal sealed class NotesContentSection(
     public override string InstallNode => INSTALL_NODE;
 
     public override string ExportNode => EXPORT_NODE;
+
+    /// <summary>Whether an install may delete the notes its pack no longer has; a test says so.</summary>
+    public bool Pruning { get; set; }
+
+    public override bool Prunes => Pruning;
 
     /// <summary>A note staff made, or what they changed one to; answers its id.</summary>
     public int Put(string note, string text)

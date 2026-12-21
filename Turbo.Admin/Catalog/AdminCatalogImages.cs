@@ -156,32 +156,7 @@ public sealed class AdminCatalogImages(
         CancellationToken ct
     )
     {
-        if (data.Length == 0)
-            throw new ArgumentException("The file is empty.");
-
-        if (data.Length > UPLOAD_MAX_BYTES)
-            throw new ArgumentException(
-                $"A picture is at most {UPLOAD_MAX_BYTES / (1024 * 1024)} MB."
-            );
-
-        if (!IsGif(data) && !data.AsSpan().StartsWith(PngSignature))
-            throw new ArgumentException($"{fileName} is not a GIF or a PNG.");
-
-        var given = string.IsNullOrWhiteSpace(name)
-            ? Path.GetFileNameWithoutExtension(fileName)
-            : name.Trim();
-
-        // The client asks for <name>.gif, so that is the file, whichever the picture is.
-        if (IsPictureFile(given))
-            given = given[..^GIF.Length];
-
-        var file = given + GIF;
-
-        if (given.Length == 0 || !store.IsValidName(file))
-            throw new ArgumentException(
-                $"\"{given}\" can't be a picture's name: letters, digits, _ - and . only."
-            );
-
+        var file = Checked(name, fileName, data);
         var hash = await store.WriteAsync(KIND, file, data, ct).ConfigureAwait(false);
 
         var db = await database.CreateDbContextAsync(ct).ConfigureAwait(false);
@@ -223,6 +198,82 @@ public sealed class AdminCatalogImages(
         return ItemOf(file, await UsageAsync(db, ct).ConfigureAwait(false));
     }
 
+    /// <summary>
+    /// Why <paramref name="data"/> can't be the picture <paramref name="name"/>, as
+    /// <see cref="UploadAsync"/> would refuse it; null when it can. Nothing is written.
+    /// </summary>
+    public string? ProblemOf(string name, byte[] data)
+    {
+        try
+        {
+            Checked(name, FileOf(name), data);
+
+            return null;
+        }
+        catch (ArgumentException ex)
+        {
+            return ex.Message;
+        }
+    }
+
+    /// <summary>
+    /// The pictures a plugin's content may hold, as the hotel records them: those of one of
+    /// <paramref name="names"/> or numbered one of <paramref name="ids"/>, and, when both are
+    /// null, the hotel's own: every one staff uploaded. Habbo's come with Habbo's releases.
+    /// </summary>
+    internal async Task<List<AssetBundleEntity>> HeldAsync(
+        IReadOnlyCollection<string>? names,
+        IReadOnlyCollection<int>? ids,
+        CancellationToken ct
+    )
+    {
+        var db = await database.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbScope = db.ConfigureAwait(false);
+
+        var query = db.AssetBundles.AsNoTracking().Where(x => x.Kind == KIND);
+
+        if (names is null && ids is null)
+            return await query
+                .Where(x => x.Source == AssetBundleSource.Upload && x.Hash != null)
+                .OrderBy(x => x.Name)
+                .ToListAsync(ct)
+                .ConfigureAwait(false);
+
+        var files = (names ?? []).Select(FileOf).ToHashSet(StringComparer.Ordinal);
+        var numbered = (ids ?? []).ToHashSet();
+
+        return
+        [
+            .. (
+                await query
+                    .Where(x => files.Contains(x.Name) || numbered.Contains(x.Id))
+                    .OrderBy(x => x.Id)
+                    .ToListAsync(ct)
+                    .ConfigureAwait(false)
+            )
+            // The database's collation folds case; a file's name is told apart exactly.
+            .Where(x => numbered.Contains(x.Id) || files.Contains(x.Name)),
+        ];
+    }
+
+    /// <summary>
+    /// The files a page shows, once the pages numbered <paramref name="leaving"/> are gone: what
+    /// a picture can't be taken away from under.
+    /// </summary>
+    internal async Task<IReadOnlySet<string>> ShownAsync(
+        IReadOnlyCollection<int> leaving,
+        CancellationToken ct
+    )
+    {
+        var db = await database.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbScope = db.ConfigureAwait(false);
+
+        return (await UsageAsync(db, ct).ConfigureAwait(false))
+            .Where(x => x.Value.Any(page => !leaving.Contains(page.Id)))
+            .Select(x => x.Key)
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
     /// <summary>Deletes a picture's file, and its record when it has one; false when it had neither.</summary>
     public async Task<bool> DeleteAsync(string name, PlayerId player, CancellationToken ct)
     {
@@ -253,6 +304,42 @@ public sealed class AdminCatalogImages(
         logger.LogInformation("Player {PlayerId} deleted the catalog picture {File}", player, file);
 
         return true;
+    }
+
+    /// <summary>
+    /// The file an upload is written as: <paramref name="name"/>, or the file's own when none
+    /// is given, with <c>.gif</c> after it. Throws <see cref="ArgumentException"/>, with why,
+    /// for a name, file or size that can't be taken.
+    /// </summary>
+    private string Checked(string? name, string fileName, byte[] data)
+    {
+        if (data.Length == 0)
+            throw new ArgumentException("The file is empty.");
+
+        if (data.Length > UPLOAD_MAX_BYTES)
+            throw new ArgumentException(
+                $"A picture is at most {UPLOAD_MAX_BYTES / (1024 * 1024)} MB."
+            );
+
+        if (!IsGif(data) && !data.AsSpan().StartsWith(PngSignature))
+            throw new ArgumentException($"{fileName} is not a GIF or a PNG.");
+
+        var given = string.IsNullOrWhiteSpace(name)
+            ? Path.GetFileNameWithoutExtension(fileName)
+            : name.Trim();
+
+        // The client asks for <name>.gif, so that is the file, whichever the picture is.
+        if (IsPictureFile(given))
+            given = given[..^GIF.Length];
+
+        var file = given + GIF;
+
+        if (given.Length == 0 || !store.IsValidName(file))
+            throw new ArgumentException(
+                $"\"{given}\" can't be a picture's name: letters, digits, _ - and . only."
+            );
+
+        return file;
     }
 
     private static bool IsGif(ReadOnlySpan<byte> data) =>

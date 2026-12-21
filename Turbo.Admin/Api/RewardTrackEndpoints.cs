@@ -14,8 +14,9 @@ namespace Turbo.Admin.Api;
 
 /// <summary>
 /// The reward tracks of the Progression menu, for staff with <c>admin.rewardtracks.manage</c>:
-/// list, read, save, remove and order them, take Habbo's in from a capture (a plan first, then the
-/// import), and read them again from the database. See <c>docs/reward-tracks.md</c>.
+/// list, read, save, remove and order them, and read them again from the database. Tracks from
+/// another hotel or from Habbo come in a plugin's content (<c>docs/packs.md</c>). See
+/// <c>docs/reward-tracks.md</c>.
 /// </summary>
 internal sealed class RewardTrackEndpoints(AdminRewardTracks tracks)
 {
@@ -50,22 +51,6 @@ internal sealed class RewardTrackEndpoints(AdminRewardTracks tracks)
             await tracks.DeleteAsync(AdminIdentity.Of(http).PlayerId, id, ct).ConfigureAwait(false)
                 ? Results.NoContent()
                 : Results.NotFound()
-        );
-        group.MapPost("/import/preview", (RewardTrackImportRequest request, CancellationToken ct) =>
-            RefusingAsync(async () =>
-                Results.Ok(await tracks.PlanAsync(request, ct).ConfigureAwait(false))
-            )
-        );
-        group.MapPost(
-            "/import",
-            (RewardTrackImportRequest request, HttpContext http, CancellationToken ct) =>
-                RefusingAsync(async () =>
-                    Results.Ok(
-                        await tracks
-                            .ImportAsync(AdminIdentity.Of(http).PlayerId, request, ct)
-                            .ConfigureAwait(false)
-                    )
-                )
         );
         group.MapPost(
             "/order",

@@ -14,7 +14,6 @@ using Turbo.Database.Furniture;
 using Turbo.Gamedata.Furniture.Behaviours;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Gamedata.Enums;
-using Turbo.Primitives.Players;
 using Turbo.Primitives.Plugins.Content;
 
 namespace Turbo.Gamedata.Furniture;
@@ -272,12 +271,7 @@ internal sealed partial class GamedataFurnitureService
             return;
 
         dbCtx.GamedataChangeSets.Add(
-            GamedataChangeSets.Create(
-                GamedataChangeKind.Edit,
-                summary,
-                actor.Player.Value > 0 ? actor.Player : (PlayerId?)null,
-                changes
-            )
+            GamedataChangeSets.Create(GamedataChangeKind.Edit, summary, PlayerOf(actor), changes)
         );
 
         await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);

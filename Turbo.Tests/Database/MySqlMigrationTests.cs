@@ -501,8 +501,10 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
                 + "(6, 1, 1, 1, 1, 0, 20, '', 5)",
             Ct
         );
-        // The hotel's prizes are these alone: an earlier migration seeds Habbo's introduction track.
-        await db.Database.ExecuteSqlRawAsync("DELETE FROM `reward_track_prizes`", Ct);
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO `reward_tracks` (`id`, `track_id`, `theme`, `created_at`) VALUES (1, 'introduction', 'blue', NOW())",
+            Ct
+        );
         await db.Database.ExecuteSqlRawAsync(
             "INSERT INTO `reward_track_prizes` (`id`, `reward_track_id`, `prize_id`, `required_points`, `product_type`, `reward_type_id`, `extra_params`, `name`, `furniture_definition_id`) VALUES "
                 + "(1, 1, 'floor', 0, 1, '20', '', '', NULL), "
@@ -707,9 +709,10 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// A new hotel has no furniture when its migrations run, and the Introduction track seeded
-    /// before this one names its furni prizes by Habbo's numbers. Left as they are, each would be
-    /// read as the id of whatever definition the hotel's furniture import gives that number.
+    /// A hotel that took Habbo's Introduction track from the migration that once seeded it, and
+    /// has no furniture yet, has furni prizes named by Habbo's numbers. Left as they are, each
+    /// would be read as the id of whatever definition the hotel's furniture import gives that
+    /// number.
     /// </summary>
     [Fact]
     public async Task DroppingSpriteIds_OnAHotelWithNoFurnitureYet_LeavesNoPrizeNamingHabbosNumber()
@@ -718,19 +721,26 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
         await using var db = Context();
         await db.Database.MigrateAsync("20261220050329_AddPluginContent", Ct);
 
-        const string furniPrizes =
-            "SELECT COUNT(*) AS `Value` FROM `reward_track_prizes` WHERE `product_type` IN (0, 1)";
-        const string naming = furniPrizes + " AND `reward_type_id` <> '0'";
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO `reward_tracks` (`id`, `track_id`, `theme`, `created_at`) VALUES (1, 'introduction', 'blue', NOW())",
+            Ct
+        );
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO `reward_track_prizes` (`id`, `reward_track_id`, `prize_id`, `required_points`, `product_type`, `reward_type_id`, `extra_params`, `name`, `furniture_definition_id`) VALUES "
+                + "(1, 1, 'free_010', 500, 1, '1534', '', '', NULL), "
+                + "(2, 1, 'poster', 600, 0, '4582', '', '', NULL), "
+                + "(3, 1, 'free_013', 650, 4, 'ACH_TraderPass1', '', '', NULL)",
+            Ct
+        );
 
-        var seeded = await db.Database.SqlQueryRaw<int>(furniPrizes).SingleAsync(Ct);
-
-        seeded.Should().BePositive();
-        (await db.Database.SqlQueryRaw<int>(naming).SingleAsync(Ct)).Should().Be(seeded);
+        const string prizes =
+            "SELECT `reward_type_id` AS `Value` FROM `reward_track_prizes` ORDER BY `id`";
 
         await Migrator().MigrateAsync(db, "core", DROPS_ALLOWED, Ct);
 
-        (await db.Database.SqlQueryRaw<int>(furniPrizes).SingleAsync(Ct)).Should().Be(seeded);
-        (await db.Database.SqlQueryRaw<int>(naming).SingleAsync(Ct)).Should().Be(0);
+        (await db.Database.SqlQueryRaw<string>(prizes).ToListAsync(Ct))
+            .Should()
+            .Equal("0", "0", "ACH_TraderPass1");
     }
 
     /// <summary>

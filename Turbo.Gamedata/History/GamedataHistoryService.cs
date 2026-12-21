@@ -196,7 +196,7 @@ internal sealed class GamedataHistoryService(
             .Where(x => x.RecordType == GamedataRecordType.FurnitureDefinition && x.Before is null)
             .Select(x => x.RecordId)
             .ToList();
-        var inUse = await InUseAsync(dbCtx, made, ct).ConfigureAwait(false);
+        var inUse = await FurnitureDefinitionUse.InUseAsync(dbCtx, made, ct).ConfigureAwait(false);
         var textKeys = changes
             .Where(x => x.RecordType is GamedataRecordType.Text or GamedataRecordType.HabboText)
             .Select(x => TextKey(x))
@@ -430,9 +430,7 @@ internal sealed class GamedataHistoryService(
         {
             if (inUse.Contains(definition.Id))
             {
-                skipped.Add(
-                    $"{change.Label}: kept, because furniture, an offer or a Builders Club placement uses it."
-                );
+                skipped.Add($"{change.Label}: kept. {FurnitureDefinitionUse.IN_USE}");
 
                 return null;
             }
@@ -1001,48 +999,5 @@ internal sealed class GamedataHistoryService(
             Before = change.After,
             After = change.Before,
         };
-    }
-
-    /// <summary>Which of these definitions something uses: furniture, an offer, a Builders Club placement.</summary>
-    private static async Task<IReadOnlySet<int>> InUseAsync(
-        TurboDbContext dbCtx,
-        List<int> ids,
-        CancellationToken ct
-    )
-    {
-        if (ids.Count == 0)
-            return new HashSet<int>();
-
-        var used = new HashSet<int>();
-
-        used.UnionWith(
-            await dbCtx
-                .Furnitures.Where(x => ids.Contains(x.FurnitureDefinitionEntityId))
-                .Select(x => x.FurnitureDefinitionEntityId)
-                .Distinct()
-                .ToListAsync(ct)
-                .ConfigureAwait(false)
-        );
-        used.UnionWith(
-            await dbCtx
-                .CatalogProducts.Where(x =>
-                    x.FurnitureDefinitionEntityId != null
-                    && ids.Contains(x.FurnitureDefinitionEntityId.Value)
-                )
-                .Select(x => x.FurnitureDefinitionEntityId!.Value)
-                .Distinct()
-                .ToListAsync(ct)
-                .ConfigureAwait(false)
-        );
-        used.UnionWith(
-            await dbCtx
-                .BuildersClubFurnitures.Where(x => ids.Contains(x.FurnitureDefinitionEntityId))
-                .Select(x => x.FurnitureDefinitionEntityId)
-                .Distinct()
-                .ToListAsync(ct)
-                .ConfigureAwait(false)
-        );
-
-        return used;
     }
 }

@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -7,7 +6,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
 using Orleans;
@@ -48,9 +46,6 @@ internal sealed partial class ContentEndpoints(
 )
 {
     private const string NO_GROUP_DELETE = "You can't delete groups: that needs guild.delete_any.";
-
-    // The chat bubbles' bundle is a few hundred kilobytes; this leaves room for a hotel's own.
-    private const long CHAT_BUNDLE_MAX_BYTES = 32L * 1024 * 1024;
 
     public void Map(RouteGroupBuilder secured)
     {
@@ -288,7 +283,6 @@ internal sealed partial class ContentEndpoints(
                 )
             )
         );
-        group.MapPost("/chat-styles/import", ImportChatStylesAsync);
         // What taking in the client's styles would do: the Sync & publish page's From Habbo tab.
         group.MapGet("/chat-styles/import-client", async (CancellationToken ct) =>
         {
@@ -449,37 +443,6 @@ internal sealed partial class ContentEndpoints(
             )
         );
     }
-
-    /// <summary>A habbo-free-flow-chat-com bundle sent as a form's <c>file</c>, taken in.</summary>
-    private Task<IResult> ImportChatStylesAsync(HttpContext http, CancellationToken ct) =>
-        ContentAccess.ChangeAsync(async () =>
-        {
-            if (!http.Request.HasFormContentType)
-                return AdminResults.Error(
-                    StatusCodes.Status400BadRequest,
-                    "Send the bundle as a form."
-                );
-
-            if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
-                limit.MaxRequestBodySize = CHAT_BUNDLE_MAX_BYTES;
-
-            var form = await http.Request.ReadFormAsync(ct).ConfigureAwait(false);
-
-            if (form.Files.GetFile("file") is not { } file)
-                return AdminResults.Error(StatusCodes.Status400BadRequest, "Choose the bundle.");
-
-            using var memory = new MemoryStream((int)Math.Min(file.Length, CHAT_BUNDLE_MAX_BYTES));
-            var stream = file.OpenReadStream();
-            await using var streamScope = stream.ConfigureAwait(false);
-
-            await stream.CopyToAsync(memory, ct).ConfigureAwait(false);
-
-            return Results.Ok(
-                await chatStyles
-                    .ImportBundleAsync(memory.ToArray(), AdminIdentity.Of(http).PlayerId, ct)
-                    .ConfigureAwait(false)
-            );
-        });
 
     private async Task<IResult> ListAchievementsAsync(HttpContext http, CancellationToken ct) =>
         Results.Ok(

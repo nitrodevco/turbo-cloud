@@ -1,7 +1,9 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -194,163 +196,76 @@ internal sealed partial class ChatStyleService(
         CancellationToken ct
     )
     {
-        // Everything that can be checked without the database is, before anything is read.
-        var assetId = edit.AssetId?.Trim();
+        var saved = (
+            await SaveManyAsync([(id, edit)], player, null, dryRun: false, ct).ConfigureAwait(false)
+        )[0];
 
-        if (assetId is not null && !AssetIdPattern().IsMatch(assetId))
-            throw new ArgumentException(
-                "A chat style's name is the client's asset id for it: letters, digits, _ and -, 64 at most."
-            );
+        return saved.Refusal is { } why ? throw new ArgumentException(why) : saved.Id;
+    }
 
-        var regPoints = edit.RegPoints is null ? null : NormalizeRegPoints(edit.RegPoints);
-        var files = (edit.Files ?? new Dictionary<string, byte[]?>()).ToDictionary(
-            x => x.Key,
-            x => x.Value is null ? null : NormalizeBitmap(x.Key, x.Value)
-        );
-
+    /// <summary>
+    /// Several styles saved as one: each as <see cref="SaveAsync"/> saves it, which is a batch of
+    /// one, a later style checked against the earlier ones, and the bundle built once after them
+    /// all. Each answers its row id, or why it can't be kept; a style that is refused leaves the
+    /// others saved. On a dry run everything is checked and nothing is kept, and a style it would
+    /// add answers the id 0. <paramref name="pluginKey"/> is the plugin whose content the styles
+    /// are, which the log then names.
+    /// </summary>
+    internal async Task<ImmutableArray<(int Id, string? Refusal)>> SaveManyAsync(
+        IReadOnlyList<(int Id, ChatStyleEdit Edit)> saves,
+        PlayerId player,
+        string? pluginKey,
+        bool dryRun,
+        CancellationToken ct
+    )
+    {
         await _writes.WaitAsync(ct).ConfigureAwait(false);
 
         try
         {
             var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
             await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+            // One transaction: a later style finds the earlier ones, and a dry run leaves nothing.
+            var tx = await dbCtx.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+            await using var txScope = tx.ConfigureAwait(false);
 
-            PlayerChatStyleEntity row;
+            var saved = ImmutableArray.CreateBuilder<(int Id, string? Refusal)>(saves.Count);
+            var rows = new List<PlayerChatStyleEntity>();
 
-            if (id == 0)
+            foreach (var (id, edit) in saves)
             {
-                row = new PlayerChatStyleEntity
+                try
                 {
-                    ClientStyleId = 0,
-                    SortOrder =
-                        (
-                            await dbCtx
-                                .PlayerChatStyles.MaxAsync(x => (int?)x.SortOrder, ct)
-                                .ConfigureAwait(false)
-                            ?? -1
-                        ) + 1,
-                    Bitmaps = [],
-                };
-                dbCtx.PlayerChatStyles.Add(row);
-            }
-            else
-            {
-                row = await dbCtx
-                    .PlayerChatStyles.Include(x => x.Bitmaps)
-                    .FirstOrDefaultAsync(x => x.Id == id, ct)
-                    .ConfigureAwait(false)
-                    ?? throw new ArgumentException($"There is no chat style {id}.");
-            }
+                    var row = await StageAsync(dbCtx, id, edit, ct).ConfigureAwait(false);
 
-            var clientStyleId = edit.ClientStyleId ?? (id == 0 ? null : row.ClientStyleId);
-
-            if (clientStyleId is not >= 0)
-                throw new ArgumentException(
-                    "A chat style needs the id the client knows its bubble by, from 0."
-                );
-
-            assetId ??= row.Name;
-
-            if (string.IsNullOrEmpty(assetId))
-                throw new ArgumentException(
-                    "A chat style needs its asset id: its bitmaps are named after it."
-                );
-
-            var others = dbCtx.PlayerChatStyles.AsNoTracking().Where(x => x.Id != id);
-
-            if (
-                await others
-                    .AnyAsync(x => x.ClientStyleId == clientStyleId, ct)
-                    .ConfigureAwait(false)
-            )
-                throw new ArgumentException($"Chat style {clientStyleId} is in the list already.");
-
-            if (await others.AnyAsync(x => x.Name == assetId, ct).ConfigureAwait(false))
-                throw new ArgumentException($"Another chat style is called {assetId}.");
-
-            row.ClientStyleId = clientStyleId.Value;
-            row.Name = assetId;
-            row.ClubOnly = edit.ClubOnly ?? row.ClubOnly;
-            row.AmbassadorOnly = edit.AmbassadorOnly ?? row.AmbassadorOnly;
-            row.StaffOnly = edit.StaffOnly ?? row.StaffOnly;
-            row.Purchasable = edit.Purchasable ?? row.Purchasable;
-            row.System = edit.System ?? row.System;
-            row.StaffOverrideable = edit.StaffOverrideable ?? row.StaffOverrideable;
-            row.AllowHtml = edit.AllowHtml ?? row.AllowHtml;
-            row.Notification = edit.Notification ?? row.Notification;
-            row.RegPoints = regPoints ?? row.RegPoints;
-
-            if (
-                row.ClientStyleId == DEFAULT_STYLE_ID
-                && (
-                    row.ClubOnly
-                    || row.AmbassadorOnly
-                    || row.StaffOnly
-                    || row.Purchasable
-                    || row.System
-                )
-            )
-                throw new ArgumentException(
-                    "The normal bubble (0) is everyone's: a line in a bubble its speaker may not use falls back to it."
-                );
-
-            var bitmaps = row.Bitmaps ??= [];
-
-            // A new style starts with the bitmaps of the one it was made from.
-            if (id == 0 && edit.CopyFrom is { } from)
-            {
-                var source = await dbCtx
-                    .PlayerChatStyleBitmaps.AsNoTracking()
-                    .Where(x => x.ChatStyleId == from)
-                    .ToListAsync(ct)
-                    .ConfigureAwait(false);
-
-                foreach (var bitmap in source.Where(x => !files.ContainsKey(x.File)))
-                    bitmaps.Add(
-                        new PlayerChatStyleBitmapEntity
-                        {
-                            ChatStyleId = 0,
-                            File = bitmap.File,
-                            Data = bitmap.Data,
-                        }
-                    );
-            }
-
-            foreach (var (file, data) in files)
-            {
-                var kept = bitmaps.FirstOrDefault(x => x.File == file);
-
-                if (data is null)
-                {
-                    if (kept is not null)
-                        bitmaps.Remove(kept);
+                    rows.Add(row);
+                    saved.Add((dryRun && id == 0 ? 0 : row.Id, null));
                 }
-                else if (kept is not null)
-                    kept.Data = data;
-                else
-                    bitmaps.Add(
-                        new PlayerChatStyleBitmapEntity
-                        {
-                            ChatStyleId = 0,
-                            File = file,
-                            Data = data,
-                        }
-                    );
+                catch (ArgumentException ex)
+                {
+                    // What it changed before it was refused is not the next style's to save.
+                    dbCtx.ChangeTracker.Clear();
+                    saved.Add((0, ex.Message));
+                }
             }
 
-            await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
+            if (dryRun || rows.Count == 0)
+                return saved.MoveToImmutable();
 
-            logger.LogInformation(
-                "Player {PlayerId} saved chat style {ClientStyleId} ({AssetId}) with {Bitmaps} bitmaps",
-                player,
-                row.ClientStyleId,
-                row.Name,
-                bitmaps.Count
-            );
+            await tx.CommitAsync(ct).ConfigureAwait(false);
+
+            foreach (var row in rows)
+                logger.LogInformation(
+                    "{Who} saved chat style {ClientStyleId} ({AssetId}) with {Bitmaps} bitmaps",
+                    WhoOf(player, pluginKey),
+                    row.ClientStyleId,
+                    row.Name,
+                    row.Bitmaps?.Count ?? 0
+                );
 
             await AfterChangeAsync(dbCtx, ct).ConfigureAwait(false);
 
-            return row.Id;
+            return saved.MoveToImmutable();
         }
         finally
         {
@@ -358,7 +273,171 @@ internal sealed partial class ChatStyleService(
         }
     }
 
+    /// <summary>Who a change is logged as made by: the player, or the plugin whose content it is and who installed it.</summary>
+    private static string WhoOf(PlayerId player, string? pluginKey) =>
+        pluginKey is null ? $"Player {player}" : $"Plugin {pluginKey} (player {player})";
+
+    /// <summary>
+    /// One style checked and saved on <paramref name="dbCtx"/>, which the caller's transaction
+    /// keeps or drops; throws <see cref="ArgumentException"/>, with why, for one it can't keep.
+    /// </summary>
+    private static async Task<PlayerChatStyleEntity> StageAsync(
+        TurboDbContext dbCtx,
+        int id,
+        ChatStyleEdit edit,
+        CancellationToken ct
+    )
+    {
+        // Everything that can be checked without the database is, before anything is read.
+        var assetId = AssetIdOf(edit.AssetId);
+        var regPoints = edit.RegPoints is null ? null : NormalizeRegPoints(edit.RegPoints);
+        var files = (edit.Files ?? new Dictionary<string, byte[]?>()).ToDictionary(
+            x => x.Key,
+            x => x.Value is null ? null : DecodeBitmap(x.Key, x.Value).EncodePng()
+        );
+
+        PlayerChatStyleEntity row;
+
+        if (id == 0)
+        {
+            row = new PlayerChatStyleEntity
+            {
+                ClientStyleId = 0,
+                SortOrder =
+                    (
+                        await dbCtx
+                            .PlayerChatStyles.MaxAsync(x => (int?)x.SortOrder, ct)
+                            .ConfigureAwait(false)
+                        ?? -1
+                    ) + 1,
+                Bitmaps = [],
+            };
+            dbCtx.PlayerChatStyles.Add(row);
+        }
+        else
+        {
+            row = await dbCtx
+                .PlayerChatStyles.Include(x => x.Bitmaps)
+                .FirstOrDefaultAsync(x => x.Id == id, ct)
+                .ConfigureAwait(false)
+                ?? throw new ArgumentException($"There is no chat style {id}.");
+        }
+
+        var clientStyleId = edit.ClientStyleId ?? (id == 0 ? null : row.ClientStyleId);
+
+        if (clientStyleId is not >= 0)
+            throw new ArgumentException(
+                "A chat style needs the id the client knows its bubble by, from 0."
+            );
+
+        assetId ??= row.Name;
+
+        if (string.IsNullOrEmpty(assetId))
+            throw new ArgumentException(
+                "A chat style needs its asset id: its bitmaps are named after it."
+            );
+
+        var others = dbCtx.PlayerChatStyles.AsNoTracking().Where(x => x.Id != id);
+
+        if (await others.AnyAsync(x => x.ClientStyleId == clientStyleId, ct).ConfigureAwait(false))
+            throw new ArgumentException($"Chat style {clientStyleId} is in the list already.");
+
+        if (await others.AnyAsync(x => x.Name == assetId, ct).ConfigureAwait(false))
+            throw new ArgumentException($"Another chat style is called {assetId}.");
+
+        row.ClientStyleId = clientStyleId.Value;
+        row.Name = assetId;
+        row.ClubOnly = edit.ClubOnly ?? row.ClubOnly;
+        row.AmbassadorOnly = edit.AmbassadorOnly ?? row.AmbassadorOnly;
+        row.StaffOnly = edit.StaffOnly ?? row.StaffOnly;
+        row.Purchasable = edit.Purchasable ?? row.Purchasable;
+        row.System = edit.System ?? row.System;
+        row.StaffOverrideable = edit.StaffOverrideable ?? row.StaffOverrideable;
+        row.AllowHtml = edit.AllowHtml ?? row.AllowHtml;
+        row.Notification = edit.Notification ?? row.Notification;
+        row.RegPoints = regPoints ?? row.RegPoints;
+
+        if (
+            row.ClientStyleId == DEFAULT_STYLE_ID
+            && (
+                row.ClubOnly || row.AmbassadorOnly || row.StaffOnly || row.Purchasable || row.System
+            )
+        )
+            throw new ArgumentException(
+                "The normal bubble (0) is everyone's: a line in a bubble its speaker may not use falls back to it."
+            );
+
+        var bitmaps = row.Bitmaps ??= [];
+
+        // A new style starts with the bitmaps of the one it was made from.
+        if (id == 0 && edit.CopyFrom is { } from)
+        {
+            var source = await dbCtx
+                .PlayerChatStyleBitmaps.AsNoTracking()
+                .Where(x => x.ChatStyleId == from)
+                .ToListAsync(ct)
+                .ConfigureAwait(false);
+
+            foreach (var bitmap in source.Where(x => !files.ContainsKey(x.File)))
+                bitmaps.Add(
+                    new PlayerChatStyleBitmapEntity
+                    {
+                        ChatStyleId = 0,
+                        File = bitmap.File,
+                        Data = bitmap.Data,
+                    }
+                );
+        }
+
+        foreach (var (file, data) in files)
+        {
+            var kept = bitmaps.FirstOrDefault(x => x.File == file);
+
+            if (data is null)
+            {
+                if (kept is not null)
+                    bitmaps.Remove(kept);
+            }
+            else if (kept is not null)
+                kept.Data = data;
+            else
+                bitmaps.Add(
+                    new PlayerChatStyleBitmapEntity
+                    {
+                        ChatStyleId = 0,
+                        File = file,
+                        Data = data,
+                    }
+                );
+        }
+
+        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
+
+        return row;
+    }
+
     public async Task<bool> DeleteAsync(int id, PlayerId player, CancellationToken ct)
+    {
+        var (removed, refusal) = (
+            await DeleteManyAsync([id], player, null, dryRun: false, ct).ConfigureAwait(false)
+        )[0];
+
+        return refusal is { } why ? throw new ArgumentException(why) : removed;
+    }
+
+    /// <summary>
+    /// Several styles removed as one, the bundle built once after them: each answers whether it
+    /// was there to remove, or why it stays (the normal bubble, a style players own). On a dry
+    /// run nothing is removed, and each answers as it would. <see cref="DeleteAsync"/> is a batch
+    /// of one.
+    /// </summary>
+    internal async Task<ImmutableArray<(bool Removed, string? Refusal)>> DeleteManyAsync(
+        IReadOnlyList<int> ids,
+        PlayerId player,
+        string? pluginKey,
+        bool dryRun,
+        CancellationToken ct
+    )
     {
         await _writes.WaitAsync(ct).ConfigureAwait(false);
 
@@ -367,40 +446,59 @@ internal sealed partial class ChatStyleService(
             var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
             await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-            var row = await dbCtx
-                .PlayerChatStyles.FirstOrDefaultAsync(x => x.Id == id, ct)
+            var rows = await dbCtx
+                .PlayerChatStyles.Where(x => ids.Contains(x.Id))
+                .ToDictionaryAsync(x => x.Id, ct)
                 .ConfigureAwait(false);
-
-            if (row is null)
-                return false;
-
-            if (row.ClientStyleId == DEFAULT_STYLE_ID)
-                throw new ArgumentException(
-                    "The normal bubble (0) can't be removed: lines fall back to it."
-                );
-
             var owners = await dbCtx
-                .PlayerOwnedChatStyles.CountAsync(x => x.ChatStyleId == id, ct)
+                .PlayerOwnedChatStyles.Where(x => ids.Contains(x.ChatStyleId))
+                .GroupBy(x => x.ChatStyleId)
+                .Select(x => new { x.Key, Count = x.Count() })
+                .ToDictionaryAsync(x => x.Key, x => x.Count, ct)
                 .ConfigureAwait(false);
+            var answers = ImmutableArray.CreateBuilder<(bool Removed, string? Refusal)>(ids.Count);
+            var removed = new List<PlayerChatStyleEntity>();
 
-            if (owners > 0)
-                throw new ArgumentException(
-                    $"{owners} {(owners == 1 ? "player owns" : "players own")} it; make it a system style instead to stop it being used."
-                );
+            foreach (var id in ids)
+            {
+                // Gone already, or named twice.
+                if (!rows.Remove(id, out var row))
+                    answers.Add((false, null));
+                else if (row.ClientStyleId == DEFAULT_STYLE_ID)
+                    answers.Add(
+                        (false, "The normal bubble (0) can't be removed: lines fall back to it.")
+                    );
+                else if (owners.GetValueOrDefault(id) is > 0 and var count)
+                    answers.Add(
+                        (
+                            false,
+                            $"{count} {(count == 1 ? "player owns" : "players own")} it; make it a system style instead to stop it being used."
+                        )
+                    );
+                else
+                {
+                    removed.Add(row);
+                    answers.Add((true, null));
+                }
+            }
 
-            dbCtx.PlayerChatStyles.Remove(row);
+            if (dryRun || removed.Count == 0)
+                return answers.MoveToImmutable();
+
+            dbCtx.PlayerChatStyles.RemoveRange(removed);
             await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
 
-            logger.LogInformation(
-                "Player {PlayerId} removed chat style {ClientStyleId} ({AssetId})",
-                player,
-                row.ClientStyleId,
-                row.Name
-            );
+            foreach (var row in removed)
+                logger.LogInformation(
+                    "{Who} removed chat style {ClientStyleId} ({AssetId})",
+                    WhoOf(player, pluginKey),
+                    row.ClientStyleId,
+                    row.Name
+                );
 
             await AfterChangeAsync(dbCtx, ct).ConfigureAwait(false);
 
-            return true;
+            return answers.MoveToImmutable();
         }
         finally
         {
@@ -408,23 +506,48 @@ internal sealed partial class ChatStyleService(
         }
     }
 
-    public Task<ChatStyleImportResult> ImportBundleAsync(
-        byte[] bundle,
-        PlayerId player,
+    /// <summary>
+    /// The styles with these client ids or these row ids, each with its bitmaps, in the picker's
+    /// order; every style when neither is given.
+    /// </summary>
+    internal async Task<List<PlayerChatStyleEntity>> HeldAsync(
+        IReadOnlyCollection<int>? clientStyleIds,
+        IReadOnlyCollection<int>? ids,
         CancellationToken ct
-    ) => ApplyImportAsync(ReadBundle(bundle), "a chat style bundle", null, false, player, ct);
+    )
+    {
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        var query = dbCtx.PlayerChatStyles.AsNoTracking().Include(x => x.Bitmaps).AsQueryable();
+
+        if (clientStyleIds is not null || ids is not null)
+        {
+            var byClientId = clientStyleIds ?? [];
+            var byId = ids ?? [];
+
+            query = query.Where(x => byClientId.Contains(x.ClientStyleId) || byId.Contains(x.Id));
+        }
+
+        return await query
+            .OrderBy(x => x.SortOrder)
+            .ThenBy(x => x.ClientStyleId)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+    }
 
     /// <summary>
-    /// Styles taken in: each style read gets its look, and one the hotel lacks is added with who may
-    /// use it as the source says; the hotel's own say on the ones it has stays. The library's other
-    /// bitmaps are replaced by the source's. With <paramref name="looks"/> - the looks last taken from
-    /// Habbo's client, by client id - a style whose look the hotel changed since is left as it is
-    /// unless <paramref name="replaceChanged"/>, and the looks taken now are written into it.
+    /// Styles taken in from Habbo's client: each style read gets its look, and one the hotel lacks
+    /// is added with who may use it as the client says; the hotel's own say on the ones it has
+    /// stays. The library's other bitmaps are replaced by the client's. A style whose look the
+    /// hotel changed since <paramref name="looks"/> - the looks last taken, by client id - is left
+    /// as it is unless <paramref name="replaceChanged"/>, and the looks taken now are written
+    /// into it.
     /// </summary>
     private async Task<ChatStyleImportResult> ApplyImportAsync(
         ReadBundleResult read,
         string source,
-        Dictionary<int, string>? looks,
+        Dictionary<int, string> looks,
         bool replaceChanged,
         PlayerId player,
         CancellationToken ct,
@@ -454,7 +577,7 @@ internal sealed partial class ChatStyleService(
             {
                 var incoming = LookOf(style);
 
-                if (rows.TryGetValue(style.Id, out var existing) && looks is not null)
+                if (rows.TryGetValue(style.Id, out var existing))
                 {
                     var current = LookOf(existing);
 
@@ -473,8 +596,7 @@ internal sealed partial class ChatStyleService(
                     }
                 }
 
-                if (looks is not null)
-                    looks[style.Id] = incoming;
+                looks[style.Id] = incoming;
 
                 if (!rows.TryGetValue(style.Id, out var row))
                 {
@@ -494,7 +616,7 @@ internal sealed partial class ChatStyleService(
                     updated++;
                 }
 
-                // Another row with this asset id gives it up: the bundle's is the look it names.
+                // Another row with this asset id gives it up: the client's is the look it names.
                 foreach (var other in rows.Values.Where(x => x != row && x.Name == style.AssetId))
                     other.Name = null;
 
@@ -735,7 +857,37 @@ internal sealed partial class ChatStyleService(
         && REQUIRED_BITMAPS.All(files.Contains);
 
     /// <summary>A bitmap as the bundle keeps it: an image of a style's own files, read and written again as PNG.</summary>
-    private static byte[] NormalizeBitmap(string file, byte[] data)
+    /// <summary>An asset id trimmed, or none; throws for one the client's asset names can't hold.</summary>
+    internal static string? AssetIdOf(string? assetId)
+    {
+        var trimmed = assetId?.Trim();
+
+        return trimmed is null || AssetIdPattern().IsMatch(trimmed)
+            ? trimmed
+            : throw new ArgumentException(
+                "A chat style's name is the client's asset id for it: letters, digits, _ and -, 64 at most."
+            );
+    }
+
+    /// <summary>
+    /// What tells one bitmap from another, whatever wrote its file: a hash of its size and its
+    /// pixels. Two PNG files of one picture differ in their bytes and not in this.
+    /// </summary>
+    internal static string PixelsOf(RgbaImage image)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        Span<byte> size = stackalloc byte[8];
+
+        BinaryPrimitives.WriteInt32LittleEndian(size, image.Width);
+        BinaryPrimitives.WriteInt32LittleEndian(size[4..], image.Height);
+        hash.AppendData(size);
+        hash.AppendData(image.Pixels);
+
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
+    }
+
+    /// <summary>One of a style's bitmaps read; throws for a file that is none, is no image or is too large.</summary>
+    internal static RgbaImage DecodeBitmap(string file, byte[] data)
     {
         if (!BITMAPS.Contains(file))
             throw new ArgumentException(
@@ -758,7 +910,7 @@ internal sealed partial class ChatStyleService(
                 $"{file} is {image.Width}x{image.Height}; a chat style's bitmap is {BITMAP_MAX_SIDE} pixels a side at most."
             );
 
-        return image.EncodePng();
+        return image;
     }
 
     /// <summary>
@@ -875,117 +1027,6 @@ internal sealed partial class ChatStyleService(
         ["usePixelPerfectNineSlice"] = RegPointKind.Bool,
         ["fontFace"] = RegPointKind.Text,
     };
-
-    /// <summary>
-    /// A habbo-free-flow-chat-com bundle read back: each style its definitions name, with its reg
-    /// points and its bitmaps cut from the sheet (put back to their own size where the packer
-    /// trimmed them), and the library's other bitmaps.
-    /// </summary>
-    private static ReadBundleResult ReadBundle(byte[] data)
-    {
-        NitroBundle bundle;
-
-        try
-        {
-            bundle = NitroBundle.Read(data);
-        }
-        catch (AssetFormatException ex)
-        {
-            throw new ArgumentException($"The file is not a .nitro bundle: {ex.Message}", ex);
-        }
-
-        JsonNode? Read(string name) =>
-            bundle.Files.TryGetValue(name, out var file) ? JsonNode.Parse(file) : null;
-
-        var definitions =
-            Read(DEFINITIONS_FILE)?["styles"] as JsonArray
-            ?? throw new ArgumentException(
-                $"The bundle has no {DEFINITIONS_FILE}: it is not the chat styles' {LIBRARY}."
-            );
-        var sheetName = bundle.Files.Keys.FirstOrDefault(x =>
-            x.EndsWith("_spritesheet.json", StringComparison.Ordinal)
-        );
-        var frames = (sheetName is null ? null : Read(sheetName)?["frames"] as JsonObject)
-            ?? throw new ArgumentException("The bundle has no spritesheet.");
-        var imageName = Read(sheetName!)?["meta"]?["image"]?.GetValue<string>()
-            ?? sheetName![..^"_spritesheet.json".Length] + ".png";
-        var sheet = bundle.Files.TryGetValue(imageName, out var png)
-            ? RgbaImage.Decode(png)
-            : throw new ArgumentException($"The bundle has no {imageName}.");
-        var cut = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-
-        foreach (var (name, node) in frames)
-        {
-            if (node is not JsonObject frame || frame["rotated"]?.GetValue<bool>() == true)
-                continue;
-
-            var rect = frame["frame"]!;
-            var source = frame["spriteSourceSize"];
-            var size = frame["sourceSize"];
-            var w = rect["w"]!.GetValue<int>();
-            var h = rect["h"]!.GetValue<int>();
-
-            cut[name] = sheet
-                .Crop(
-                    rect["x"]!.GetValue<int>(),
-                    rect["y"]!.GetValue<int>(),
-                    w,
-                    h,
-                    size?["w"]?.GetValue<int>() ?? w,
-                    size?["h"]?.GetValue<int>() ?? h,
-                    source?["x"]?.GetValue<int>() ?? 0,
-                    source?["y"]?.GetValue<int>() ?? 0
-                )
-                .EncodePng();
-        }
-
-        var styles = new List<ImportedStyle>();
-        var claimed = new HashSet<string>(StringComparer.Ordinal);
-
-        foreach (var node in definitions.OfType<JsonObject>())
-        {
-            var id = node["id"]?.GetValue<int>();
-            var assetId = node["assetId"]?.GetValue<string>();
-
-            if (id is not >= 0 || assetId is null || !AssetIdPattern().IsMatch(assetId))
-                continue;
-
-            var bitmaps = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-
-            foreach (var file in BITMAPS)
-            {
-                var name = $"{STYLE_PREFIX}{assetId}_{file}";
-
-                if (cut.TryGetValue(name, out var bitmap))
-                {
-                    bitmaps[file] = bitmap;
-                    claimed.Add(name);
-                }
-            }
-
-            styles.Add(
-                new ImportedStyle(
-                    id.Value,
-                    assetId,
-                    node["flags"] as JsonObject ?? [],
-                    NormalizeRegPoints(node["regPoints"]?.ToJsonString() ?? "{}"),
-                    bitmaps
-                )
-            );
-        }
-
-        return new ReadBundleResult(
-            styles,
-            [
-                .. cut.Where(x =>
-                        !claimed.Contains(x.Key)
-                        && !x.Key.StartsWith(STYLE_PREFIX, StringComparison.Ordinal)
-                        && x.Key.Length <= ChatStyleLibraryBitmapEntity.NAME_MAX_LENGTH
-                    )
-                    .Select(x => (x.Key, x.Value)),
-            ]
-        );
-    }
 
     private static byte[] Json(JsonNode node) => Encoding.UTF8.GetBytes(node.ToJsonString(JSON));
 

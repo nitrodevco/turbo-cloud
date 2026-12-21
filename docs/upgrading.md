@@ -1,6 +1,9 @@
 # Upgrading a Plugin
 
 - [Introduction](#introduction)
+- [The catalogue comes from packs (2026-12-21)](#the-catalogue-comes-from-packs-2026-12-21)
+- [Chat styles are plugin content (2026-12-21)](#chat-styles-are-plugin-content-2026-12-21)
+- [Reward tracks come from packs (2026-12-21)](#reward-tracks-come-from-packs-2026-12-21)
 - [Rooms move between hotels in packs (2026-12-20)](#rooms-move-between-hotels-in-packs-2026-12-20)
 - [The recycler's prizes are rows (2026-12-20)](#the-recyclers-prizes-are-rows-2026-12-20)
 - [Furniture behaviours come from packs (2026-12-20)](#furniture-behaviours-come-from-packs-2026-12-20)
@@ -33,6 +36,106 @@ What a plugin author does when Turbo changes what plugins are. Each change, with
 whether it breaks a plugin, is in `docs/plugin-changelog.md` (one file per change in
 `docs/changelog/`); this page is the work, in order. A pull request with a breaking change adds its
 changelog entry and its steps here together.
+
+## The catalogue comes from packs (2026-12-21)
+
+Catalog pages, the pictures they show and the front page's featured items are sections of a
+plugin's content (`docs/packs.md`, *Catalog pages*). The Catalog page's **Import** tab, which
+read a capture of Habbo's catalogue, is gone with the routes behind it.
+
+**The hotel:**
+
+1. `POST /api/admin/catalog/import` and `/import/preview` are removed, and a capture file is no
+   longer read: there is no converter for one saved before. A catalogue from Habbo or from
+   another hotel is a pack with `content/catalog-pages.json`, installed on the Plugins page.
+   **Make a pack** there writes one from a hotel's pages.
+2. What differs from the import:
+    - a page that sells furni the hotel lacks waits whole and is made when the last of them
+      is; the import made the page and left those offers out;
+    - a page is found by its link key, and only pages a plugin gave are ever changed by it;
+    - pages a newer pack no longer has stay, unless the plan's **Delete what it gave before and
+      no longer has** is ticked, and then only the ones still as the plugin gave them go;
+    - nothing is published unless the plan's tick says so.
+3. **Safe from imports** is gone from a page's settings, and so is its column
+   (`catalog_pages.safe_from_imports`, dropped by the migration
+   `DropCatalogPageSafeFromImports`). The hotel's record of what each plugin gave does its
+   work: a page staff changed is kept as the hotel's on an update, and a page no plugin gave is
+   never touched. `safeFromImports` is no longer in the answers or the body of
+   `/api/admin/catalog/pages`.
+4. The node `admin.catalog.import` is gone. Installing a pack with catalog pages needs
+   `catalog.manage` beside the plugin nodes; a grant of the old node does nothing.
+5. A whole catalogue with its pictures may pass the largest package a hotel takes, uploaded or
+   from a GitHub link (`Turbo:Plugin:MaxUploadBytes`, 16 MB). Raise it for such a pack.
+
+**A plugin's code:**
+
+6. `CatalogPageDraft.SafeFromImports` and `PermissionNodes.Admin.CATALOG_IMPORT` are removed.
+   Drop the argument and the node.
+7. `TurboDbContext.HabboClassNamesByNumberAsync` is removed: nothing in the server reads
+   Habbo's own number for a furni any more. A tool that has one looks the classname up in
+   `habbo_furniture` (`sprite_id`) itself.
+8. New, and nothing to change for: `IContentSection.Prunes` and `Compared`, the options
+   `Prune`, `CatalogParentId` and `PublishCatalog`, and the outcomes `Dropped` and `Pruned`.
+
+## Chat styles are plugin content (2026-12-21)
+
+A plugin's chat bubbles are a section of its content, `content/chat-styles.json`
+(`docs/plugin-data.md`, *Chat bubbles*). The `chatstyles/` folder is no longer read, and the
+panel no longer takes in a `habbo-free-flow-chat-com` bundle file.
+
+**A plugin or theme with a `chatstyles/` folder:**
+
+1. Move `chatstyles/chatstyles.json` to `content/chat-styles.json`. The list and its fields are
+   the same; `system` may now be given too.
+2. Move each `chatstyles/<assetId>/` folder to `content/chat-styles/<assetId>/`.
+3. Raise the plugin's version and install it. Its bubbles are saved at the install, not at each
+   load. The bubbles the hotel has from the old folder, still as the plugin drew them, are
+   adopted; one staff changed is kept as the hotel's.
+4. Installing a plugin with chat styles needs `content.manage`, as saving one on the panel does.
+5. A bitmap that is no image, or a style without an id, is now reported in the install's plan.
+   It was only logged as the plugin loaded.
+
+**The hotel:**
+
+6. `POST /api/admin/content/chat-styles/import` and **Take in a bundle file** are removed.
+   Styles from another hotel come as a plugin: **Make a pack** on that hotel's Plugins page
+   writes one with the styles chosen and their bitmaps.
+7. A style whose look came from Habbo's client is not written over by a plugin, whatever the
+   install is asked to replace.
+
+**A plugin's code:**
+
+8. `IChatStyleService.ImportBundleAsync` is removed. Save a style with `SaveAsync`, or ship the
+   styles as content.
+
+## Reward tracks come from packs (2026-12-21)
+
+A reward track is an item of a plugin's `content/reward-tracks.json` (`docs/reward-tracks.md`,
+*Tracks in a pack*). The panel's **Import from Habbo** on the Reward tracks page and the routes
+behind it are gone, and a new hotel is no longer given Habbo's two tracks by a migration.
+
+**The hotel:**
+
+1. Nothing changes for the tracks a hotel has: the migration that put Habbo's Introduction and
+   Habboween 2026 tracks in left them there, and only stops doing so for a database made from
+   now on.
+2. A hotel whose two tracks have furni prizes that name no furni (the Reward tracks page lists
+   each as "it names no furni this hotel has") installs the `habbo-reward-tracks` pack from the
+   Plugins page, once Habbo's furniture is in, and ticks **Replace the rows the hotel keeps as
+   its own** in the plan. The pack's tracks take the place of the hotel's two, whole; players
+   keep their points and what they claimed.
+3. A new hotel installs `habbo-reward-tracks` to have the two tracks at all.
+4. `POST /api/admin/reward-tracks/import` and `/import/preview` are removed. A capture of
+   Habbo's `RewardTracks` message is no longer read: tracks from another hotel come as a pack,
+   which names each furni prize by classname. **Make a pack** on the Plugins page writes one
+   from the hotel's tracks.
+5. The command log has no `rewardtracks import` line any more. A track a plugin saved or
+   removed is `rewardtracks save <ids> for <plugin key>`, from `plugin`.
+
+**A plugin's code:**
+
+6. Nothing to change. `AdminRewardTracks`, in the admin project, is not part of the plugin
+   contracts.
 
 ## Rooms move between hotels in packs (2026-12-20)
 

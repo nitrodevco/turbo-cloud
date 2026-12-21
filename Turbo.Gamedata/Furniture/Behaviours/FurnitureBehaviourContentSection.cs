@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
@@ -89,26 +88,10 @@ internal sealed class FurnitureBehaviourContentSection(GamedataFurnitureService 
             ct
         );
 
-    public override async Task<ImmutableArray<ContentWritten>> RemoveAsync(
+    public override Task<ImmutableArray<ContentWritten>> RemoveAsync(
         ImmutableArray<ContentRow> rows,
         ContentActor actor,
         bool dryRun,
         CancellationToken ct
-    )
-    {
-        var held = rows.Select(x => (x.Key, Id: IdOf(x.TargetId)))
-            .Where(x => x.Id is not null)
-            .Select(x => (x.Key, x.Id!.Value))
-            .ToList();
-        var taken = (
-            await furniture.TakeBehavioursAsync(held, actor, dryRun, ct).ConfigureAwait(false)
-        ).ToDictionary(x => x.Key, StringComparer.Ordinal);
-
-        return
-        [
-            .. rows.Select(row =>
-                taken.GetValueOrDefault(row.Key) ?? ContentWritten.Done(row.Key, row.TargetId)
-            ),
-        ];
-    }
+    ) => RemoveByIdAsync(rows, held => furniture.TakeBehavioursAsync(held, actor, dryRun, ct));
 }

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Concurrent;
-using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
@@ -34,11 +33,6 @@ internal sealed class PluginContent(
     public const string FOLDER = "content";
 
     private const string FILE_TYPE = ".json";
-
-    /// <summary>Folders of <see cref="FOLDER"/> that hold the sections' files, and are no section.</summary>
-    private static readonly FrozenSet<string> SHARED = new[] { "files", "bundles" }.ToFrozenSet(
-        StringComparer.OrdinalIgnoreCase
-    );
 
     /// <summary>
     /// The sections, in install order. Asked for when first needed: a section stands on its
@@ -102,7 +96,7 @@ internal sealed class PluginContent(
                     : null
                 )
                 .OfType<string>()
-                .Where(name => !name.StartsWith('.') && !SHARED.Contains(name))
+                .Where(name => !name.StartsWith('.'))
                 .Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal),
         ];
@@ -528,11 +522,52 @@ internal sealed class PluginContent(
         if (!dryRun && !failed)
             await ledger.SetVersionAsync(pluginKey, version, ct).ConfigureAwait(false);
 
+        // Once every section has written and deleted, and the ledger says so: what a section
+        // ends an install with (the catalog's publish) is of the whole install.
+        if (!dryRun)
+            for (var i = 0; i < reports.Count; i++)
+            {
+                var report = reports[i];
+
+                if (!ChangedRows(report) || Find(report.Section) is not { } section)
+                    continue;
+
+                try
+                {
+                    await section
+                        .InstalledAsync(new ContentActor(pluginKey, options.Actor), options, ct)
+                        .ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogError(
+                        ex,
+                        "Finishing the {Section} of the plugin {PluginKey} failed",
+                        report.Section,
+                        pluginKey
+                    );
+
+                    reports[i] = report with
+                    {
+                        Error = $"Its rows are in the hotel, but it could not finish: {ex.Message}",
+                    };
+                }
+            }
+
         return new PluginContentReport(pluginKey, version, reports.ToImmutable())
         {
             RoomOwner = roomOwner,
         };
     }
+
+    /// <summary>Whether an install added, changed or deleted a row of the section.</summary>
+    private static bool ChangedRows(PluginContentSectionReport report) =>
+        report.Items.Any(x =>
+            x.Outcome
+                is PluginContentOutcome.Given
+                    or PluginContentOutcome.Updated
+                    or PluginContentOutcome.Pruned
+        );
 
     private async Task<PluginContentSectionReport> RunAsync(
         string pluginKey,
@@ -595,7 +630,7 @@ internal sealed class PluginContent(
                 byKey.GetValueOrDefault(item.Key),
                 missing,
                 options.Overwrite,
-                section.Updates
+                section
             );
         }
 
@@ -658,7 +693,10 @@ internal sealed class PluginContent(
                             new ContentActor(pluginKey, options.Actor),
                             dryRun,
                             options
-                        ),
+                        )
+                        {
+                            Folder = folder,
+                        },
                         ct
                     )
                     .ConfigureAwait(false)
@@ -683,26 +721,159 @@ internal sealed class PluginContent(
                 decision,
                 missing,
                 answer,
-                answer?.TargetId is { } id ? stored.GetValueOrDefault(id) : null
+                answer?.TargetId is { } id ? stored.GetValueOrDefault(id) : null,
+                section
             );
 
             items.Add(report);
             next[item.Key] = kept;
 
-            if (coming is not null && report.Outcome == PluginContentOutcome.Given)
-                coming.UnionWith(section.Brings(item));
+            if (report.Outcome != PluginContentOutcome.Given)
+                continue;
+
+            var brings = section.Brings(item);
+
+            coming?.UnionWith(brings);
+
+            // What is given may be what an item of a later section, or of another plugin,
+            // waited for: it is retried once this install or retry ends.
+            if (!dryRun)
+                foreach (var name in brings)
+                    _arrived.Enqueue(name);
         }
 
         if (!dryRun)
             await ledger.SaveAsync(pluginKey, section.Name, next, after).ConfigureAwait(false);
 
+        // Only a whole read tells what the pack no longer has: a retry is of some items, and
+        // an item that can't be read may be one the ledger knows.
+        if (only is null && section.Prunes && pack.Faults.IsEmpty)
+            items.AddRange(
+                await DroppedAsync(pluginKey, section, known, next, options, dryRun, after)
+                    .ConfigureAwait(false)
+            );
+
         return new PluginContentSectionReport(
             section.Name,
             section.Title,
-            items.MoveToImmutable(),
+            items.ToImmutable(),
             pack.Faults,
             null
         );
+    }
+
+    /// <summary>
+    /// What becomes of the rows the plugin added to a section that prunes, whose items its pack
+    /// no longer has (<paramref name="packed"/> is what it has). Each is named as dropped; when
+    /// the install prunes, one still as given is deleted through the section and forgotten,
+    /// and one staff changed, or that the section won't take back, stays and says why. A row
+    /// the hotel had already is never the plugin's to delete.
+    /// </summary>
+    private async Task<ImmutableArray<PluginContentItemReport>> DroppedAsync(
+        string pluginKey,
+        IContentSection section,
+        Dictionary<string, LedgerItem> known,
+        Dictionary<string, LedgerItem> packed,
+        PluginContentOptions options,
+        bool dryRun,
+        CancellationToken ct
+    )
+    {
+        var gone = known
+            .Where(x =>
+                !packed.ContainsKey(x.Key)
+                && x.Value is { State: PluginContentState.Given, TargetId: not null }
+            )
+            .OrderBy(x => x.Key, StringComparer.Ordinal)
+            .ToList();
+
+        if (gone.Count == 0)
+            return [];
+
+        var rows = new Dictionary<string, ContentRow>(StringComparer.Ordinal);
+
+        foreach (
+            var row in await section
+                .ReadAsync(new ContentLookup([], [.. gone.Select(x => x.Value.TargetId!)]), ct)
+                .ConfigureAwait(false)
+        )
+            rows.TryAdd(row.TargetId, row);
+
+        var reports = ImmutableArray.CreateBuilder<PluginContentItemReport>(gone.Count);
+        var forgotten = new List<string>();
+        var leaving = new List<(string Key, ContentRow Row)>();
+
+        foreach (var (key, entry) in gone)
+        {
+            // A row staff deleted already leaves nothing to name.
+            if (!rows.TryGetValue(entry.TargetId!, out var row))
+            {
+                if (options.Prune)
+                    forgotten.Add(key);
+
+                continue;
+            }
+
+            if (!options.Prune)
+                reports.Add(
+                    new(
+                        key,
+                        PluginContentOutcome.Dropped,
+                        row.TargetId,
+                        [],
+                        PluginContentRules.DROPPED
+                    )
+                );
+            else if (
+                section.Updates
+                && PluginContentRules.HashOf(section, row.Value) != entry.GivenHash
+            )
+                reports.Add(
+                    new(
+                        key,
+                        PluginContentOutcome.Kept,
+                        row.TargetId,
+                        [],
+                        PluginContentRules.DROPPED_CHANGED
+                    )
+                );
+            else
+                leaving.Add((key, row));
+        }
+
+        if (leaving.Count > 0)
+        {
+            var answers = await section
+                .RemoveAsync(
+                    [.. leaving.Select(x => x.Row)],
+                    new ContentActor(pluginKey, options.Actor),
+                    dryRun,
+                    ct
+                )
+                .ConfigureAwait(false);
+
+            foreach (var ((key, row), answer) in leaving.Zip(answers))
+                if (answer.Refusal is { } refusal)
+                    reports.Add(
+                        new(
+                            key,
+                            PluginContentOutcome.Kept,
+                            row.TargetId,
+                            [],
+                            $"{PluginContentRules.DROPPED_KEPT} {refusal}"
+                        )
+                    );
+                else
+                {
+                    reports.Add(new(key, PluginContentOutcome.Pruned, null, [], null));
+                    forgotten.Add(key);
+                }
+        }
+
+        if (!dryRun)
+            await ledger.DropAsync(pluginKey, section.Name, forgotten, ct).ConfigureAwait(false);
+
+        return reports.ToImmutable();
     }
 
     /// <summary>

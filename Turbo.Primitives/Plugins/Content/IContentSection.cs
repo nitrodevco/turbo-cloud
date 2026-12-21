@@ -46,6 +46,14 @@ public interface IContentSection
     public bool Updates { get; }
 
     /// <summary>
+    /// Whether an install may delete the rows the plugin gave whose items its pack no longer
+    /// has, when it is asked to (<see cref="PluginContentOptions.Prune"/>): for a section a
+    /// pack holds the whole of, as a catalogue's pages. A row of any other section stays when
+    /// its item leaves the pack, and goes only with the plugin's data.
+    /// </summary>
+    public bool Prunes => false;
+
+    /// <summary>
     /// Whether the hotel's rows can be listed for staff to choose from, and a new plugin can take
     /// them all. False for a table players fill (rooms): its rows have no key of their own, so
     /// one is chosen by the id the hotel gave it, and no row of the hotel is ever taken for the
@@ -113,6 +121,41 @@ public interface IContentSection
         bool dryRun,
         CancellationToken ct
     );
+
+    /// <summary>
+    /// What the section ends an install with, once every section of the plugin has written and
+    /// deleted what the install asked: the catalog's sections publish it when staff asked, so
+    /// what goes live has the pages the install deleted gone too. Asked only of a section the
+    /// install added, changed or deleted a row of, and never on a plan. Most sections end with
+    /// nothing.
+    /// </summary>
+    public Task InstalledAsync(
+        ContentActor actor,
+        PluginContentOptions options,
+        CancellationToken ct
+    ) => Task.CompletedTask;
+
+    /// <summary>
+    /// What of a value tells whether a row is still as the plugin gave it: the value, unless the
+    /// section leaves out what staff change without the row becoming theirs (where a catalog
+    /// page sits). The ledger compares and hashes this, never the value itself.
+    /// </summary>
+    public string Compared(string value) => value;
+
+    /// <summary>
+    /// What <see cref="RemoveAsync"/> would answer for <paramref name="rows"/> once the rows
+    /// <paramref name="leaving"/> names are gone, with nothing removed: the rows of the plugin's
+    /// later sections that the same uninstall takes back first, each named as
+    /// <see cref="ContentNames.Row"/> names it. A section whose rows another's hold in place (a
+    /// bundle the furni drawn from it) says here that those no longer do; every other section
+    /// answers as its dry run does.
+    /// </summary>
+    public Task<ImmutableArray<ContentWritten>> PlanRemovalAsync(
+        ImmutableArray<ContentRow> rows,
+        ContentActor actor,
+        IReadOnlySet<string> leaving,
+        CancellationToken ct
+    ) => RemoveAsync(rows, actor, dryRun: true, ct);
 
     /// <summary>
     /// The pack files that hold <paramref name="rows"/>, by their path in <c>content/</c>, as

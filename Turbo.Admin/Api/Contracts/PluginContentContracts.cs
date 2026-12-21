@@ -38,6 +38,8 @@ public sealed record PluginContentItemView(
             PluginContentOutcome.Refused => "refused",
             PluginContentOutcome.Removed => "removed",
             PluginContentOutcome.Updated => "updated",
+            PluginContentOutcome.Dropped => "dropped",
+            PluginContentOutcome.Pruned => "pruned",
             _ => "unchanged",
         };
 }
@@ -113,13 +115,20 @@ public sealed record PluginContentStatusView(
 /// <see cref="RoomOwner"/> names the player its rooms are built for: left out, whoever was
 /// named before, and empty, the hotel's owner again. With
 /// <see cref="RoomsWithoutMissingFurni"/>, a room is built without the furni the hotel lacks
-/// rather than waiting for them.
+/// rather than waiting for them. <see cref="CatalogParentId"/> is the catalog page a new page
+/// goes under when its pack names none the hotel has, a tab when left out; with
+/// <see cref="PublishCatalog"/> the catalog is published once its pages are saved, every
+/// unpublished edit with them. With <see cref="Prune"/>, what it gave of a section that allows
+/// it (its catalog pages) and its pack no longer has is deleted.
 /// </summary>
 public sealed record PluginContentRequest(
     bool? Overwrite,
     bool? DryRun,
     string? RoomOwner = null,
-    bool? RoomsWithoutMissingFurni = null
+    bool? RoomsWithoutMissingFurni = null,
+    int? CatalogParentId = null,
+    bool? PublishCatalog = null,
+    bool? Prune = null
 );
 
 /// <summary>

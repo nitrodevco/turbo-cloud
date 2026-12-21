@@ -19,18 +19,24 @@ internal static class PluginContentRules
     public const string HOTELS_OWN = "The hotel has its own, which differs.";
     public const string STAFF_REMOVED = "Staff removed what the plugin gave.";
     public const string GONE = "It was removed while the plugin was being installed.";
+    public const string DROPPED =
+        "Its row stays unless the install is asked to delete what the pack no longer has.";
+    public const string DROPPED_CHANGED =
+        "The pack no longer has it, and staff changed it since the plugin gave it.";
+    public const string DROPPED_KEPT = "The pack no longer has it.";
 
-    /// <summary>The hash the ledger keeps of a value.</summary>
-    public static string HashOf(string value) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+    /// <summary>The hash the ledger keeps of a value: of what its section compares of it.</summary>
+    public static string HashOf(IContentSection section, string value) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(section.Compared(value))));
 
     /// <summary>
     /// What to do with <paramref name="item"/>. <paramref name="given"/> is the hotel's row the
     /// ledger says the plugin gave or adopted, when it is still there; <paramref name="named"/>
     /// the hotel's row under the item's key. With <paramref name="missing"/>, the item names
-    /// something the hotel lacks, so it is not written yet. Without <paramref name="updates"/>
+    /// something the hotel lacks, so it is not written yet. For a section that never updates
     /// (<see cref="IContentSection.Updates"/>), the row the plugin gave is left as it is,
-    /// whatever the pack holds now.
+    /// whatever the pack holds now; values are compared as <paramref name="section"/> compares
+    /// them (<see cref="IContentSection.Compared"/>).
     /// </summary>
     public static ContentDecision Decide(
         ContentItem item,
@@ -39,21 +45,21 @@ internal static class PluginContentRules
         ContentRow? named,
         bool missing,
         bool overwrite,
-        bool updates
+        IContentSection section
     )
     {
         var plugins = ledger is { State: PluginContentState.Given or PluginContentState.Adopted };
 
         // What is made once is never made again, nor written over.
-        if (plugins && given is not null && !updates)
+        if (plugins && given is not null && !section.Updates)
             return new(PluginContentOutcome.Unchanged, false, given.TargetId, null);
 
-        var hash = HashOf(item.Value);
+        var hash = HashOf(section, item.Value);
 
         // The row the plugin gave: it follows the plugin while staff leave it as it was given.
         if (plugins && given is not null)
         {
-            var current = HashOf(given.Value);
+            var current = HashOf(section, given.Value);
 
             if (current == hash)
                 return new(PluginContentOutcome.Unchanged, false, given.TargetId, null);
@@ -66,7 +72,7 @@ internal static class PluginContentRules
         // A row under the item's key that the plugin did not give is the hotel's own.
         if (named is not null)
         {
-            if (HashOf(named.Value) == hash)
+            if (HashOf(section, named.Value) == hash)
                 return new(PluginContentOutcome.Adopted, false, named.TargetId, null);
 
             return overwrite
@@ -95,10 +101,11 @@ internal static class PluginContentRules
         ContentDecision decision,
         ImmutableArray<string> missing,
         ContentWritten? written,
-        string? stored
+        string? stored,
+        IContentSection section
     )
     {
-        var hash = HashOf(item.Value);
+        var hash = HashOf(section, item.Value);
 
         // Whether the ledger already ties the item to the row the decision is about: what
         // happens to that row now must not lose the tie.
@@ -134,7 +141,7 @@ internal static class PluginContentRules
                     tied ? ledger!.State
                         : decision.Outcome == PluginContentOutcome.Given ? PluginContentState.Given
                         : PluginContentState.Adopted,
-                    stored is null ? hash : HashOf(stored),
+                    stored is null ? hash : HashOf(section, stored),
                     target,
                     [],
                     null

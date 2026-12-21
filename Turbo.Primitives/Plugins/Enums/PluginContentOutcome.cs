@@ -26,4 +26,10 @@ public enum PluginContentOutcome
 
     /// <summary>The row is as the plugin has it: nothing to do.</summary>
     Unchanged = 7,
+
+    /// <summary>The pack no longer has the item whose row the plugin gave: the row stays.</summary>
+    Dropped = 8,
+
+    /// <summary>The pack no longer has the item, and its row, still as given, was deleted as the install asked.</summary>
+    Pruned = 9,
 }

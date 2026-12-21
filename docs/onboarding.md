@@ -31,7 +31,7 @@ behaviour as the default.
 | How long a player counts as new | `Turbo:Onboarding:NewUserHours` | 24 |
 | The new user lobbies | `:nooblobby` in the hotel (below) | none |
 | The new user gifts and how long they are offered | `Turbo:Onboarding:Gifts`, `GiftDays` (below) | none, 7 days |
-| The reward tracks (Introduction, Habboween 2026) | the panel's Reward Tracks (`/api/admin/reward-tracks`, docs/reward-tracks.md) | Habbo's two |
+| The reward tracks | the panel's Reward Tracks (`/api/admin/reward-tracks`, docs/reward-tracks.md) | none; Habbo's Introduction and Habboween 2026 are the `habbo-reward-tracks` pack |
 | Suggestions for a taken name | `Turbo:Onboarding:NameSuggestions`, `SuggestionWords` | 3, Turbo's words |
 | Room types, pictures and names in the client | written by `:starterroom` (client `new.user.flow.roomTypes`, `new.user.flow.room.image.url`, texts `room.name.<type>` / `room.description.<type>`) | Habbo's |
 | The looks the dice rolls | client `new.user.flow.figures.male`, `.female` (comma-separated) | Habbo's 25 each |
@@ -88,11 +88,9 @@ Habbo's lobby (2026-10-12) was "Fresh Brew Coffee" by official_rooms, for 80, wi
 
 "**Start your Habbo Journey!**" is the client's new feature notification
 (`notifications.new_feature.active` `rewardtrack_intro`), shown while the `introduction` reward
-track is not complete. With no tracks of its own, Turbo offers Habbo's Introduction track as Habbo
-sent it to the new account (30 tasks, its points and premium) with the 16 of its 49 prizes Turbo can
-give: duckets, diamonds, badges and furni (on a new hotel staff first pick each furni prize's
-furni: [Reward tracks](reward-tracks.md)). Its 30 Habbicons, 2 pets and a bot are
-left out until Turbo can give those. Turbo counts 17 of the 30 task types so far.
+track is not complete. The `habbo-reward-tracks` pack brings Habbo's Introduction track as Habbo
+sent it to a new account: its 30 tasks, its points and premium, and its 49 prizes
+([Reward tracks](reward-tracks.md#tracks-in-a-pack)).
 
 ### New user gifts
 

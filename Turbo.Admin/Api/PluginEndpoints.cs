@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -290,8 +291,9 @@ internal sealed class PluginEndpoints(
     /// Installs the uploaded package, or with <paramref name="plan"/> answers what installing it
     /// would do, its content item by item, with nothing put in place. The form's
     /// <c>overwrite</c> field makes rows the hotel keeps as its own take the plugin's values;
-    /// <c>roomOwner</c> and <c>roomsWithoutMissingFurni</c> say how its rooms are built, as
-    /// <see cref="PluginContentRequest"/> says them.
+    /// <c>roomOwner</c> and <c>roomsWithoutMissingFurni</c> say how its rooms are built, and
+    /// <c>catalogParentId</c>, <c>publishCatalog</c> and <c>prune</c> where its catalog pages go and whether
+    /// they go live, as <see cref="PluginContentRequest"/> says them.
     /// </summary>
     private async Task<IResult> InstallAsync(HttpContext http, bool plan, CancellationToken ct)
     {
@@ -351,6 +353,17 @@ internal sealed class PluginEndpoints(
             RoomsWithoutMissingFurni =
                 bool.TryParse(form["roomsWithoutMissingFurni"], out var withoutFurni)
                 && withoutFurni,
+            CatalogParentId = int.TryParse(
+                form["catalogParentId"],
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var catalogParent
+            )
+                ? catalogParent
+                : null,
+            PublishCatalog =
+                bool.TryParse(form["publishCatalog"], out var publishCatalog) && publishCatalog,
+            Prune = bool.TryParse(form["prune"], out var prune) && prune,
         };
         PluginPackage? refused = null;
         PluginActionResult result;
@@ -437,6 +450,9 @@ internal sealed class PluginEndpoints(
                 {
                     RoomOwner = request.RoomOwner,
                     RoomsWithoutMissingFurni = request.RoomsWithoutMissingFurni ?? false,
+                    CatalogParentId = request.CatalogParentId,
+                    PublishCatalog = request.PublishCatalog ?? false,
+                    Prune = request.Prune ?? false,
                 },
                 plan,
                 plan ? ct : CancellationToken.None
@@ -711,6 +727,9 @@ internal sealed class PluginEndpoints(
         {
             RoomOwner = request.RoomOwner,
             RoomsWithoutMissingFurni = request.RoomsWithoutMissingFurni ?? false,
+            CatalogParentId = request.CatalogParentId,
+            PublishCatalog = request.PublishCatalog ?? false,
+            Prune = request.Prune ?? false,
         };
         var refusedPackage = false;
 

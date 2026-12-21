@@ -412,12 +412,8 @@ public sealed class CorePermissionNodeSource : IPermissionNodeSource
             "Change the catalog in the admin panel and publish it to players."
         ),
         new(
-            PermissionNodes.Admin.CATALOG_IMPORT,
-            "Import Habbo's Builders Club catalogue from a capture in the admin panel."
-        ),
-        new(
             PermissionNodes.Admin.REWARD_TRACKS_MANAGE,
-            "Manage the reward tracks in the admin panel: tracks, tasks, prizes, premium and dates, and import Habbo's from a capture."
+            "Manage the reward tracks in the admin panel: tracks, tasks, prizes, premium and dates."
         ),
         new(
             PermissionNodes.Admin.CAMPAIGNS_MANAGE,

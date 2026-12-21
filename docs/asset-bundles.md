@@ -56,6 +56,10 @@ name or a kind chosen for it (`AssetBundleService.UploadFileAsync`):
   long one use of it lasts, which staff can set there.
   A furniture bundle no definition draws from yet can be made one from its own data (see
   `docs/gamedata.md`, furniture of the hotel's own): the upload offers it.
+  A plugin's furniture bundles (`content/bundles/furniture/`, `docs/packs.md`) are kept the same
+  way, as uploads, without converting: a pack holds `.nitro` files as this server keeps them.
+  Its catalog pictures (`content/catalog-images/`) are kept as the Catalog page's Images tab
+  keeps an upload.
 - **A gamedata file** (furniture data, product data, figure data, the figure or effect map, texts,
   variables or a client config, as JSON, XML or text; `GamedataFileDetector`) is recognised and
   not taken: the hotel builds its gamedata from the database. The panel points to where it is
