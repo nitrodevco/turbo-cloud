@@ -19,6 +19,7 @@ using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Database.Extensions;
 using Turbo.Database.Furniture;
+using Turbo.Gamedata.Assets;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Habbo;
 using Turbo.Primitives.Furniture;
@@ -1216,12 +1217,13 @@ internal sealed class GamedataFurnitureService(
             HabboFileRead = file is { Error: null },
             States = definition.TotalStates,
             Directions = [.. definition.Directions ?? []],
-            AssetName = HabboFurnitureFiles.AssetName(definition.Name),
+            AssetName = FurnitureAssetNames.BundleNameOf(definition.Name),
             ServerFields = FurnitureRecords
                 .Fields(definition, FurnitureFields.All.Where(x => x.ServerOnly).Select(x => x.Key))
                 .ToJsonString(),
             Tags = listed?.Tags ?? [],
             MatchingLogic = listed?.MatchingLogic,
+            Posters = listed?.Posters,
         };
     }
 

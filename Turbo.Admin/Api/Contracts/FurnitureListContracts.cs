@@ -73,7 +73,8 @@ public sealed record FurnitureListItemResponse(
     long? BundleSize,
     string? BundleSource,
     string Logic,
-    string? MatchingLogic
+    string? MatchingLogic,
+    int? Posters
 )
 {
     public static FurnitureListItemResponse From(FurnitureListItem item) =>
@@ -91,7 +92,8 @@ public sealed record FurnitureListItemResponse(
             item.BundleSize,
             item.BundleSource is { } source ? AssetContractNames.Of(source) : null,
             item.Logic,
-            item.MatchingLogic
+            item.MatchingLogic,
+            item.Posters
         );
 }
 
@@ -130,7 +132,8 @@ public sealed record FurnitureDefinitionResponse(
     string AssetName,
     string[] Tags,
     string ServerFields,
-    string? MatchingLogic
+    string? MatchingLogic,
+    int? Posters
 )
 {
     public static FurnitureDefinitionResponse From(FurnitureDefinitionDetail detail) =>
@@ -146,6 +149,7 @@ public sealed record FurnitureDefinitionResponse(
             detail.AssetName,
             [.. detail.Tags.Select(FurnitureTagNames.Of)],
             detail.ServerFields,
-            detail.MatchingLogic
+            detail.MatchingLogic,
+            detail.Posters
         );
 }

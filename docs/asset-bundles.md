@@ -116,7 +116,8 @@ A sync (`Turbo.Gamedata/Assets`):
        and the client loads `poster<id>` (`poster5`) at the `poster` item's revision. The ids are
        those Habbo's external texts name (`poster_<id>_name` or `_desc`); an id with a text but no
        file (Habbo has a few) fails as any 404 does. The `poster` definition counts as having a
-       bundle once any poster has one.
+       bundle once any poster has one, and the furniture list and its editor show how many poster
+       bundles there are (`Posters`) where another definition shows its own bundle.
      - **Campaign versions** (`ads_cheetos_camp` for `ads_cheetos`, about fifty), each at its
        furniture's revision, and used while the hotel has that furniture.
    - **Effects**, from `effectmap.xml`: each library, with the effect ids that use it and the highest

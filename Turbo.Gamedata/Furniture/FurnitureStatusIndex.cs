@@ -120,7 +120,7 @@ internal sealed class FurnitureStatusIndex(
         ).ToDictionary(x => x.Name, StringComparer.Ordinal);
         var files = await furnitureFiles.LoadAsync(ct).ConfigureAwait(false);
         var habboRevisions = AssetRevisions(latest);
-        var hasPosters = bundles.Values.Any(x => x.HasFile && FurnitureAssetNames.IsPoster(x.Name));
+        var posters = bundles.Values.Count(x => x.HasFile && FurnitureAssetNames.IsPoster(x.Name));
         var registeredByType = definitions
             .Select(x => x.ProductType)
             .Distinct()
@@ -151,6 +151,7 @@ internal sealed class FurnitureStatusIndex(
                             ? JsonNode.Parse(data) as JsonObject
                             : null;
                     var asset = FurnitureAssetNames.BundleNameOf(definition.Name);
+                    int? drawnFromPosters = asset == FurnitureAssetNames.POSTER ? posters : null;
                     var bundle = bundles.GetValueOrDefault(asset) is { HasFile: true } kept
                         ? kept
                         : null;
@@ -178,13 +179,14 @@ internal sealed class FurnitureStatusIndex(
                         BundleSource = bundle?.Source,
                         Logic = definition.Logic,
                         MatchingLogic = matching,
+                        Posters = drawnFromPosters,
                         Tags = TagsOf(
                             definition,
                             habbo,
                             @base,
                             bundles.GetValueOrDefault(asset),
                             habboRevisions.TryGetValue(asset, out var revision) ? revision : null,
-                            asset == FurnitureAssetNames.POSTER && hasPosters,
+                            drawnFromPosters > 0,
                             stamps.Sold.Contains(definition.Id),
                             IsMismatch(definition.Logic, matching, registered),
                             IsVendingConfigurationMissing(definition),

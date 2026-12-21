@@ -188,6 +188,49 @@ public sealed class FurnitureListTests : IDisposable
     }
 
     [Fact]
+    public async Task the_poster_item_says_how_many_poster_bundles_it_is_drawn_from()
+    {
+        // The client loads no poster.swf: each placed poster loads poster<id>.
+        await _furniture.ImportAsync(
+            Release(1, Floor(30, "chair_norja", "Chair"), Poster()),
+            STAFF,
+            Ct
+        );
+        Bundle("chair_norja", revision: "61856");
+        Bundle("poster5", revision: "45508");
+        Bundle("poster12", revision: "45508");
+        Bundle("poster83", revision: "45508", error: "Habbo has no file at its address.");
+
+        var ids = await IdsAsync();
+        var listed = (await _furniture.ListAsync(null, null, null, 0, Ct)).Items.ToDictionary(x =>
+            x.ClassName
+        );
+
+        listed["poster"]
+            .Should()
+            .Match<Turbo.Primitives.Gamedata.Snapshots.FurnitureListItem>(x =>
+                x.Posters == 2 && x.BundleSize == null && !x.Tags.Contains(FurnitureTag.NoBundle)
+            );
+        listed["chair_norja"].Posters.Should().BeNull();
+        (await _furniture.GetDefinitionAsync(ids["poster"], Ct))!.Posters.Should().Be(2);
+        (await _furniture.GetDefinitionAsync(ids["chair_norja"], Ct))!.Posters.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task the_old_sticky_pad_is_drawn_from_the_bundle_the_client_loads_it_by()
+    {
+        _db.Insert(OnTheWall(Own(3, "post.it", "default_wall")));
+        Bundle("post_it", revision: "75025");
+
+        var listed = (await _furniture.ListAsync(null, null, null, 0, Ct)).Items.Single();
+        var detail = await _furniture.GetDefinitionAsync(3, Ct);
+
+        listed.AssetName.Should().Be("post_it");
+        listed.BundleSize.Should().Be(10);
+        detail!.AssetName.Should().Be("post_it");
+    }
+
+    [Fact]
     public async Task the_list_is_found_by_words_kind_id_and_tag_with_each_tag_counted()
     {
         await _furniture.ImportAsync(

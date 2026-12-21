@@ -32,7 +32,10 @@ public sealed record FurnitureListItem
     [Id(6)]
     public string? Category { get; init; }
 
-    /// <summary>The bundle it is drawn from: its classname without the <c>*N</c> colour.</summary>
+    /// <summary>
+    /// The bundle it is drawn from: its classname without the <c>*N</c> colour, as the client
+    /// loads it (<c>post.it</c> as <c>post_it</c>).
+    /// </summary>
     [Id(7)]
     public required string AssetName { get; init; }
 
@@ -61,4 +64,12 @@ public sealed record FurnitureListItem
     /// </summary>
     [Id(13)]
     public string? MatchingLogic { get; init; }
+
+    /// <summary>
+    /// For the <c>poster</c> item, which has no bundle of its own (each placed poster loads
+    /// <c>poster&lt;id&gt;</c> by the id it carries): how many poster bundles the hotel has. Null
+    /// for every other item.
+    /// </summary>
+    [Id(14)]
+    public int? Posters { get; init; }
 }

@@ -74,10 +74,13 @@ configuration, asset discovery and jobs, the web host's routes, themes, and AI c
   picture's has folders in it, which the check for a name alone refuses, and a sync then skips it.
 - A furniture file's address at Habbo is the one the client builds (`RoomContentLoader`), from the
   name it loads the item by: `FurnitureAssetNames.BundleNameOf`, never furnidata's classname, at the
-  highest revision of every item loaded under that name. The sync, the furniture status, the used
-  check and Habbo's icons all go by it. The sync once downloaded `post.it` under its own name at its
-  own revision 0, which Habbo has no file for, so the Pad of Stickies (`post_it`, a second item in
-  the same furnidata) never downloaded; the rename had been copied from nitro-studio, not the client.
+  highest revision of every item loaded under that name. The sync, the furniture status and its
+  editor (`AssetName`), the used check and Habbo's icons all go by it. The sync once downloaded
+  `post.it` under its own name at its own revision 0, which Habbo has no file for, so the Pad of
+  Stickies (`post_it`, a second item in the same furnidata) never downloaded; the rename had been
+  copied from nitro-studio, not the client. The `poster` item has no bundle of its own at all:
+  what shows a definition's bundle shows `Posters` for it. The panel showed it as missing, and the
+  editor offered to upload a `poster` bundle no client would load.
 
 ## Shared host pieces
 

@@ -42,7 +42,7 @@ public sealed record FurnitureDefinitionDetail
     [Id(7)]
     public required int States { get; init; }
 
-    /// <summary>The bundle it is drawn from: its classname without the <c>*N</c> colour.</summary>
+    /// <summary>As <see cref="FurnitureListItem.AssetName"/>.</summary>
     [Id(8)]
     public required string AssetName { get; init; }
 
@@ -68,4 +68,8 @@ public sealed record FurnitureDefinitionDetail
     /// </summary>
     [Id(12)]
     public ImmutableArray<int> Directions { get; init; } = [];
+
+    /// <summary>As <see cref="FurnitureListItem.Posters"/>.</summary>
+    [Id(13)]
+    public int? Posters { get; init; }
 }
