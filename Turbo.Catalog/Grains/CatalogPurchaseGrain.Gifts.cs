@@ -14,6 +14,7 @@ using Turbo.Primitives.Inventory;
 using Turbo.Primitives.Movements;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Players.Wallet;
 using Turbo.Primitives.Policies;
 
@@ -75,6 +76,7 @@ internal sealed partial class CatalogPurchaseGrain
         var receiverId = await GetGiftReceiverAsync(request.ReceiverName, buyerId, ct);
 
         var buyer = await _grainFactory.GetPlayerGrain(buyerId).GetSummaryAsync(ct);
+        var showPurchaser = await ShowsPurchaserAsync(request, buyerId, ct);
 
         // A gift holds one item whatever a policy says of the amount; its price it may change.
         var purchase = new PurchaseRequest(
@@ -110,8 +112,8 @@ internal sealed partial class CatalogPurchaseGrain
                         BoxType = paidWrapping ? request.BoxType : 0,
                         RibbonType = paidWrapping ? request.RibbonType : 0,
                         Message = message,
-                        PurchaserName = request.ShowPurchaserName ? buyer.Name : null,
-                        PurchaserFigure = request.ShowPurchaserName ? buyer.Figure : null,
+                        PurchaserName = showPurchaser ? buyer.Name : null,
+                        PurchaserFigure = showPurchaser ? buyer.Figure : null,
                         BuyerName = buyer.Name,
                     },
                     cause.StartingAt(debitRequests.Count),
@@ -143,6 +145,24 @@ internal sealed partial class CatalogPurchaseGrain
 
         return offer;
     }
+
+    /// <summary>
+    /// Whether the gift tag names its buyer. Hiding it is staff's: the official client offers the
+    /// choice to a moderator only and sends it ticked for everyone else
+    /// (<c>PurchaseConfirmationDialog.isShowPurchaserName</c>), so a hidden name from a buyer
+    /// without <c>catalog.gift.hide_sender</c> is shown all the same.
+    /// </summary>
+    private async Task<bool> ShowsPurchaserAsync(
+        CatalogGiftRequest request,
+        PlayerId buyerId,
+        CancellationToken ct
+    ) =>
+        request.ShowPurchaserName
+        || !await _grainFactory.HasPermissionAsync(
+            buyerId,
+            PermissionNodes.Catalog.GIFT_HIDE_SENDER,
+            ct
+        );
 
     /// <summary>
     /// The one piece of furni a giftable offer holds. An offer whose <c>can_gift</c> is off is

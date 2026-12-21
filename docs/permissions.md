@@ -729,6 +729,7 @@ projects to.
 | `room.furni.rent_cancel_any` | `FurnitureRentableSpaceLogic` | renter or room owner |
 | `room.furni.youtube_any` | `FurnitureYoutubeLogic`, playlist and playback | room rights |
 | `catalog.guild.any_group` | `CatalogPurchaseGrain`, group furni for a group the buyer is not in (which must exist) | members only |
+| `catalog.gift.hide_sender` | `CatalogPurchaseGrain.Gifts`, a gift tag that leaves the buyer's name off; without the node the name is shown, as the client offers the choice to a moderator only (`PurchaseConfirmationDialog.isShowPurchaserName`) | any sender could leave their name off |
 | `room.furni.branding`, `room.furni.custom_variables`, `room.furni.vimeo_edit` | `RoomActionModule.SetObjectDataAsync`: any one of them | any furni editor could write any object data |
 
 `SetObjectData` has exactly three senders in the Flash client — ad furni branding (security level
@@ -736,15 +737,12 @@ projects to.
 for Vimeo, so no player without one of those nodes has a client path to it. The gate does not yet
 tell the three furni kinds apart; any of the nodes opens the packet for any furni.
 
-`catalog.gift.hide_sender` is not read yet. Gifts are built (`CatalogPurchaseGrain.Gifts`), but the
-gift takes `ShowPurchaserName` as the client sends it, so any sender may leave their name off; the
-node is meant to make that a holder's alone.
 ## 14. Build order
 
 The nodes the audit found (§17.2) are registered as of phase 4 — so the projection already
 raises the level they need — and `SeedPermissions` grants `chat.speak` to `default`
 and the group, gift and group-furni nodes to `moderator`. Their server gates were built in phase 6
-with the rest of §7, all but `catalog.gift.hide_sender` (§13).
+with the rest of §7, and `catalog.gift.hide_sender`'s with gifts (§13).
 
 Each phase is testable on its own and ends with the tree building.
 
@@ -865,7 +863,7 @@ carries `Employee`, the level at which the client offers staff bubbles.
 ### 17.2 Client gates the catalogue (§7) is missing
 
 Every node the audit found is registered now, and every server gate among them is built (§13,
-*The other gates, as built*) but `catalog.gift.hide_sender`'s. The table keeps the client sites
+*The other gates, as built*). The table keeps the client sites
 their levels were read from.
 
 | Node | Client level | Client site |

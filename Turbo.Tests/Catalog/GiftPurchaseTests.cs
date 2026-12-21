@@ -14,6 +14,7 @@ using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Inventory;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Players.Snapshots;
 using Turbo.Primitives.Players.Wallet;
 using Turbo.Primitives.Policies;
@@ -120,12 +121,27 @@ public sealed class GiftPurchaseTests : IDisposable
     [Fact]
     public async Task AnAnonymousGift_HasABlankTag_ButStillNamesTheBuyerForEngraving()
     {
+        _catalog.Fakes.Handlers["HasAsync"] = call =>
+            Task.FromResult((string)call.Args[0]! == PermissionNodes.Catalog.GIFT_HIDE_SENDER);
+
         await GiveAsync(Request(sprite: FREE_BOX, showName: false));
 
         var grant = (PresentGrantRequest)Grants().Single().Args[0]!;
         grant.PurchaserName.Should().BeNull();
         grant.PurchaserFigure.Should().BeNull();
         grant.BuyerName.Should().Be("buyer");
+    }
+
+    [Fact]
+    public async Task ABuyerWhoMayNotHideTheirName_IsNamedOnTheTagAllTheSame()
+    {
+        // The client only lets a moderator untick "show my name"; anyone else asking is a client
+        // that sent the purchase anyway.
+        await GiveAsync(Request(sprite: FREE_BOX, showName: false));
+
+        var grant = (PresentGrantRequest)Grants().Single().Args[0]!;
+        grant.PurchaserName.Should().Be("buyer");
+        grant.PurchaserFigure.Should().Be("hd-180-1");
     }
 
     [Theory]
