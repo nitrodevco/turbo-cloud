@@ -243,10 +243,10 @@ plugin authors.
   `BotSkillListUpdate`, whose composers are complete but which nothing known causes.
   `SpecialRoomEffect` is sent by the `:roomeffect` room command.
 - The configuration furni (`FurnitureConfigurationControlLogic`: the Invisible Furni
-  Controller, the Handitem blocker and the `:chooser` disabler) each switch one flag of
-  `ConfigurationItemStates`. The room is told whenever a switched-on one changes, arrives or
-  leaves, and a player walking in only when one is on, because the client starts every room
-  with all four off. Free furni movement has no furni and is sent as off.
+  Controller, the Handitem blocker, the `:chooser` disabler and the Camera Disabler) each switch
+  one flag of `ConfigurationItemStates`. The room is told whenever a switched-on one changes,
+  arrives or leaves, and a player walking in only when one is on, because the client starts
+  every room with all of them off. Free furni movement has no furni and is sent as off.
 - **A furni that switches something for the whole room is a `FurnitureRoomSwitchLogic`**: two
   states whatever its definition counts, switched by rights holders. The configuration furni, the
   Wired Disabler and the Pet Movement Disabler build on it; the first two each had their own copy.

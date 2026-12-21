@@ -18,7 +18,9 @@ namespace Turbo.Rooms.Grains.Systems;
 /// Saving a wired window. The client's editor holds the same limits; every one is checked again
 /// here, each with the number of the hotel text that names it (<see cref="WiredUiSaveErrorType"/>).
 /// Title, message and labels are kept as they were written, spaces and line breaks included, and
-/// a window already open is not told (official client capture 2026-12-17).
+/// a window already open is not told (official client capture 2026-12-17). So is a cutscene's
+/// choice: "  Shut it  " came back with its spaces, while a choice of spaces alone or with a line
+/// break was refused (official client capture 2026-12-21).
 /// </summary>
 public sealed partial class RoomWiredUiSystem
 {
@@ -35,24 +37,10 @@ public sealed partial class RoomWiredUiSystem
         if (proposed.Type != ui.UiType)
             return WiredUiSaveErrorType.TypeMismatch;
 
-        var clean = proposed with
-        {
-            Options =
-            [
-                .. proposed.Options.Select(x =>
-                    x with
-                    {
-                        // A line break is refused below rather than taken out.
-                        Text = x.Text.Trim(),
-                    }
-                ),
-            ],
-        };
-
-        if (Check(ui, clean) is var error and not WiredUiSaveErrorType.None)
+        if (Check(ui, proposed) is var error and not WiredUiSaveErrorType.None)
             return error;
 
-        await ui.StoreAsync(ctx, clean, ct);
+        await ui.StoreAsync(ctx, proposed, ct);
 
         return WiredUiSaveErrorType.None;
     }
@@ -137,7 +125,9 @@ public sealed partial class RoomWiredUiSystem
             return WiredUiSaveErrorType.DuplicateOptionId;
 
         return ui.Options.Any(x =>
-            x.Text.Length is 0 or > WiredUiData.OPTION_TEXT_MAX_LENGTH || x.Text.Any(char.IsControl)
+            string.IsNullOrWhiteSpace(x.Text)
+            || x.Text.Length > WiredUiData.OPTION_TEXT_MAX_LENGTH
+            || x.Text.Any(char.IsControl)
         )
             ? WiredUiSaveErrorType.InvalidOptionText
             : WiredUiSaveErrorType.None;

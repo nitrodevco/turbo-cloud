@@ -60,8 +60,12 @@ public sealed partial class RoomWiredSystem
 
         var parameters = ImmutableDictionary<string, string>.Empty.Add("message", message);
 
-        if (config.ErrorNoticeImage.Length > 0)
-            parameters = parameters.Add("image", config.ErrorNoticeImage);
+        var image = config.ErrorNoticeImages.TryGetValue(kind, out var own)
+            ? own
+            : config.ErrorNoticeImage;
+
+        if (image.Length > 0)
+            parameters = parameters.Add("image", image);
 
         var notice = new NotificationDialogMessageComposer
         {

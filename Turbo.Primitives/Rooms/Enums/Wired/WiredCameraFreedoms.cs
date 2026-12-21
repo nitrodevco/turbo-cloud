@@ -16,4 +16,11 @@ public enum WiredCameraFreedoms
 
     /// <summary>Give the camera back with "Skip".</summary>
     Skip = 16,
+
+    /// <summary>
+    /// Talk: the chat bar, which shows only while room speech stays visible. Without it Habbo
+    /// drops what the user says, and wired does not hear it either (official client capture
+    /// 2026-12-21).
+    /// </summary>
+    Chat = 32,
 }

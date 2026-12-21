@@ -19,6 +19,9 @@ public class WiredConditionCameraIsControlled(
 {
     public override int WiredCode => (int)WiredConditionType.CAMERA_IS_CONTROLLED;
 
+    // Habbo shows the users' "all / any" radio (official client capture 2026-12-21).
+    protected override WiredQuantifierType QuantifierType => WiredQuantifierType.Users;
+
     public override List<WiredPlayerSourceType[]> GetAllowedPlayerSources() => [WiredSources.Users];
 
     protected override bool EvaluateCore(IWiredProcessingContext ctx) =>

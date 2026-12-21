@@ -53,7 +53,8 @@ public class WiredActionPlayTraxSound(IStuffDataFactory stuffDataFactory, IRoomF
             new WiredRangeParamRule(1, int.MaxValue, WiredTraxPacks.DEFAULT),
             new WiredBoolParamRule(false),
             new WiredRangeParamRule(1, WiredTraxPacks.SAMPLES, 1),
-            WiredRules.VariableTarget(WiredVariableTargetType.User),
+            // A fresh box's (official client capture 2026-12-21).
+            WiredRules.VariableTarget(WiredVariableTargetType.Context),
             new WiredBoolParamRule(false),
             new WiredBoolParamRule(false),
         ];

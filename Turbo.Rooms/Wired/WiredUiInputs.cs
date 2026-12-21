@@ -56,8 +56,10 @@ internal static class WiredUiInputs
                         IsSupportedKey(x) && !(ui.BindWasdToArrows && WASD_KEYS.Contains(x))
                     )
                     .Select(x => KEY_NAMES[x]);
+            // A cutscene never saved has no identifier and is never shown, so its blank choice
+            // is no input.
             case WiredUiType.Cutscene:
-                return ui.Options.Select(OptionName);
+                return ui.WindowId.Length > 0 ? ui.Options.Select(OptionName) : [];
             default:
                 return ui.SecondaryLabel is null ? [PRIMARY, CLOSE] : [PRIMARY, SECONDARY, CLOSE];
         }

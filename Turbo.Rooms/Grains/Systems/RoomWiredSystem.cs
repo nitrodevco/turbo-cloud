@@ -282,6 +282,9 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
     /// <summary>Whether the event waits for its stacks to run.</summary>
     internal bool IsWaiting(RoomEvent evt) => _eventQueue.Any(x => ReferenceEquals(x, evt));
 
+    /// <summary>Whether an execution is running: what it sends may wait for its end.</summary>
+    internal bool IsExecuting => _execution is not null;
+
     /// <summary>
     /// Runs one execution: <paramref name="start"/> fires the stacks it starts with, then every
     /// action chain they and the signals and stack calls they make choose runs, in the order
@@ -327,6 +330,7 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
             _execution = null;
 
             WriteUnsavedStorage();
+            CinematicSystem.SendHeldOperations();
 
             // Only executions count as the room's wired time: loading boxes and building stacks,
             // which a room does once when it wakes, is not.

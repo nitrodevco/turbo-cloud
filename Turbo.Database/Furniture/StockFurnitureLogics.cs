@@ -572,6 +572,7 @@ public static class StockFurnitureLogics
         ("roller_speed_control", ["conf\\_queue\\_speed"], []),
         ("wired_disable", ["conf\\_wired\\_disable"], []),
         ("pet_movement_disable", ["conf\\_pet\\_movement\\_disable"], []),
+        ("camera_disable", ["conf\\_camera\\_disable"], []),
         // The room branding furni (furniture_bg and furniture_bb to the client) and the room
         // background toners (furniture_background_color).
         (

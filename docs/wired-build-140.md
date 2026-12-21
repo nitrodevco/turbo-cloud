@@ -25,10 +25,12 @@ User clicks context menu and Context Menu Item opened fresh on Habbo on 2026-12-
 WIN63-202612181410, read through QX), and their replies joined them; the ten above opened as before.
 The other boxes were not for sale then: what Habbo's server does with them is taken from the
 texts, and where they say nothing the choice is ours and is listed under [Not known](#not-known).
-On 2026-12-21 they still were not: Builders Club had none of Move Furni Towards, Set Speech
-Visibility, Give User Effect, Play Trax Sound, the camera and group boxes or User Walks to Furni,
-nor did the catalogue pages that loaded (four wired pages did not answer) or the test account's
-inventory, so none of those questions could be put to Habbo.
+Later on 2026-12-21 Builders Club sold the camera boxes (the ten effects, both conditions and User
+Skips Camera Control), User Walks to Furni, Play Trax Sound, the Cutscene Choices window and the
+Camera Disabler (client WIN63-202612181410-370497333, read through QX). Their fresh editors joined
+`WiredOfficialEditorContractTests`, and each was run; what that showed is marked (2026-12-21)
+below. Move Furni Towards, Set Speech Visibility, Give User Effect and the group boxes were still
+not for sale.
 
 ## The boxes
 
@@ -89,7 +91,12 @@ Recorded on Habbo, except where it says otherwise:
   it nothing opens.
 - An open window keeps what it was opened with: saving its furni changes nothing about it, and
   neither does picking the furni up. The triggers that had picked the furni still fire for it.
-- Title, message and labels are kept as written, spaces and line breaks included.
+- Title, message and labels are kept as written, spaces and line breaks included. So is a
+  cutscene's choice, but one of spaces alone or with a line break is refused (2026-12-21).
+- A fresh cutscene has one choice with no id and no text, and is not shown until it is saved with
+  an identifier (2026-12-21). Its save is checked as the dialogs' are: identifiers of lowercase
+  letters, digits and underscores, a choice id that may be empty, a pressed choice closing the
+  window before its answer, any other input refused with 2.
 - A window is shown with the placeholders of the stack that opens it filled in: a Variable
   Placeholder `$(id)` of `@user_id` showed the user's id in the message. That the title, the
   labels and a cutscene's choices take them too is inferred; the group, identifier and choice ids
@@ -108,7 +115,6 @@ Recorded on Habbo, except where it says otherwise:
 - A user may make `UiInputBurst` (6) presses at once and one more every `UiInputRefillMs` (100 ms).
   One past them gets no answer. A context menu press counts the same way, which is inferred.
 - `UiMaxOpenWindows` windows per user is our own limit. Habbo opened 14 at once.
-- The cutscene follows the dialogs, which is inferred: it was not for sale.
 
 ## Context menus
 
@@ -132,8 +138,16 @@ what they may still do, and the speech cards they have open.
   operation is not sent then and counts as `CAMERA_NOT_CONTROLLED` in the room's monitor. Dizzy,
   Blind / Flash and Blur need control too.
 - Control User Camera runs before the other effects of its stack, and after Stop Camera Control.
+- What one execution plays for a user goes out as one `CinematicWired`, in the order played:
+  Control, Shake, Move and Zoom of one stack came as one message (2026-12-21).
+- Stop Camera Control is sent whether or not wired has the user's camera, with or without
+  "stop effects" (2026-12-21).
 - Walking, clicking users and furni, and using furni are refused by the room while the box does not
-  leave them to the user. The chat bar and the zoom are the client's alone.
+  leave them to the user. So is talking without the chat bar, which shows only while room speech
+  stays visible: Habbo dropped what the user said, and "User Says Keyword" did not hear it
+  (2026-12-21). The zoom is the client's alone.
+- An effect that needs control tells the room's owner `camera_not_controlled` with the image
+  `album1584/WIRD0.png` (`WiredConfig.ErrorNoticeImages`); the other wired errors carry WIRD2.
 - "Skip" is taken from a user the box lets skip, and from anyone who may modify wired.
 - A speech card ends once. The client names the ending ("Next", timeout, speaker gone) and the
   room checks that the card can have ended so: not before "Next" shows, not before its timeout.
@@ -153,7 +167,8 @@ at most 10 times a minute ("Maximum 10 group invitations per user per minute"), 
 
 - **Move Furni Towards** takes the shortest way past whatever a wired move could not put the furni
   on, so many tiles along, in one slide.
-- **User Walks to Furni** works only while wired has the user's camera.
+- **User Walks to Furni** works only while wired has the user's camera, and walks the user there
+  whether or not the box leaves walking to them (2026-12-21).
 - **Give User Effect** writes `@wired_effect`. What it offers is `WiredConfig.UserEffectIds`, or the
   hotel's effect boxes (`fxbox_*`) when that is empty. The sandbox box takes any effect up to
   `MaxEffectId` that `BlockedSandboxEffectIds` does not list.
@@ -161,7 +176,10 @@ at most 10 times a minute ("Maximum 10 group invitations per user per minute"), 
   line sets off are tried without running their effects, and only their audience and the speaker
   get the line. Bots' lines and whispers are left alone.
 - **Play Trax Sound** needs the pack's furni (`sound_set_N`) in the room, when it is saved and when
-  it runs. A sample's number is the client's (`WiredTraxPacks`).
+  it runs: a save without it is refused with `trax_sound.pack_not_in_room`, a pack the client does
+  not have with `trax_sound.invalid_configuration`, and a run without it tells the owner
+  `trax_pack_not_in_room` (2026-12-21). A sample's number is the client's (`WiredTraxPacks`):
+  samples 3, 9 and 5 of pack 1 went out as 3, 9 and 5.
 
 ## Errors
 
@@ -176,6 +194,9 @@ The monitor's list ends with four more, ids 9 to 12: `GROUP_INVITATION_LIMIT`,
   it is never sent.
 - How the "UI is open" conditions count several users.
 - What a skip does to the cards that are open; here they close and change nothing.
+- Whether the effects of two stacks one execution runs share one `CinematicWired`; here they do.
+- Whether talking is refused when the chat bar is ticked and room speech is not; here it is, as
+  the client is sent no chat bar then. Shouting and whispering are refused alike.
 - Which of several targets a camera goes to; here the first. Whether the camera may follow a wall
   furni; here it may.
 - Whether Move Furni Towards goes diagonally; here it does, and users are in its way.

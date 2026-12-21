@@ -17,6 +17,7 @@ using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Players.Snapshots.Permissions;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
+using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events;
 using Turbo.Primitives.Rooms.Events.Bot;
 using Turbo.Primitives.Rooms.Events.Player;
@@ -68,6 +69,9 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
             return false;
 
         if (await IsMutedAsync(ctx.PlayerId, ct))
+            return false;
+
+        if (!CinematicSystem.Allows(ctx, WiredCameraFreedoms.Chat))
             return false;
 
         // Match the original line before chat truncation or filtering. Truncating first could turn

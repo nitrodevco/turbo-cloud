@@ -47,12 +47,14 @@ public class WiredActionCinematicDarkness(
     private const int SLOT_TARGET_FURNI = 2;
     private const int SLOT_TARGET_USERS = 3;
 
+    // The defaults are a fresh box's (official client capture 2026-12-21).
     private const int MAX_AMOUNT = 100;
-    private const int DEFAULT_AMOUNT = 80;
+    private const int DEFAULT_AMOUNT = 90;
     private const int MIN_RADIUS = 1;
     private const int MAX_RADIUS = 25;
-    private const int DEFAULT_RADIUS = 3;
+    private const int DEFAULT_RADIUS = 6;
     private const int MAX_EDGE = 2;
+    private const int DEFAULT_EDGE = 2;
 
     // No object has this id: a darkness without a light.
     private const int NO_TARGET = -1;
@@ -70,12 +72,14 @@ public class WiredActionCinematicDarkness(
             new WiredBoolParamRule(false),
             new WiredBoolParamRule(false),
             new WiredRangeParamRule(0, MAX_AMOUNT, DEFAULT_AMOUNT),
-            WiredRules.VariableTarget(WiredVariableTargetType.User),
+            WiredRules.VariableTarget(WiredVariableTargetType.Context),
             new WiredBoolParamRule(false),
             new WiredRangeParamRule(MIN_RADIUS, MAX_RADIUS, DEFAULT_RADIUS),
-            WiredRules.VariableTarget(WiredVariableTargetType.User),
-            new WiredEnumParamRule<WiredSpotlightShapeType>(WiredSpotlightShapeType.Circle),
-            new WiredRangeParamRule(0, MAX_EDGE, 0),
+            WiredRules.VariableTarget(WiredVariableTargetType.Context),
+            new WiredEnumParamRule<WiredSpotlightShapeType>(
+                WiredSpotlightShapeType.IsometricAndObjectsInArea
+            ),
+            new WiredRangeParamRule(0, MAX_EDGE, DEFAULT_EDGE),
             new WiredBoolParamRule(false),
             new WiredBoolParamRule(true),
         ];
@@ -141,8 +145,11 @@ public class WiredActionCinematicDarkness(
                 // A variable can hold any number; these are what the client takes.
                 (int)Math.Clamp(amount, 0, MAX_AMOUNT),
                 (int)Math.Clamp(radius, MIN_RADIUS, MAX_RADIUS),
-                (int)GetIntParamOrDefault(PARAM_SHAPE, WiredSpotlightShapeType.Circle),
-                GetIntParamOrDefault(PARAM_EDGE, 0),
+                (int)GetIntParamOrDefault(
+                    PARAM_SHAPE,
+                    WiredSpotlightShapeType.IsometricAndObjectsInArea
+                ),
+                GetIntParamOrDefault(PARAM_EDGE, DEFAULT_EDGE),
                 GetIntParamOrDefault(PARAM_SLOW, false) ? 1 : 0,
                 category,
                 objectId,

@@ -146,6 +146,50 @@ public sealed class RoomConfigurationFurniTests
             .BeFalse("the switched-on disabler is the one leaving");
     }
 
+    // Official client capture 2026-12-21: switching Habbo's on told the room 000000000001, the
+    // last flag alone, and switching it off all zeros.
+    [Fact]
+    public async Task A_switched_on_camera_disabler_closes_the_camera_for_the_room_and_newcomers()
+    {
+        var disabler = _room.AddFloorItem(
+            CONTROLLER,
+            1,
+            1,
+            "camera_disable",
+            createLogic: (factory, ctx) => new FurnitureCameraDisableLogic(factory, ctx)
+        );
+
+        NewcomerStates().PhotosDisabled.Should().BeFalse();
+
+        await disabler.Logic.OnUseAsync(Owner, 0, Ct);
+
+        _room
+            .Harness.Fakes.SentToRoom<ConfigurationItemStatesMessageComposer>()
+            .Should()
+            .ContainSingle()
+            .Which.Should()
+            .Be(
+                new ConfigurationItemStatesMessageComposer
+                {
+                    IsHanditemControlBlocked = false,
+                    ChooserDisabled = false,
+                    FreeFurniMovementsEnabled = false,
+                    InvisibleFurni = false,
+                    PhotosDisabled = true,
+                }
+            );
+        NewcomerStates().PhotosDisabled.Should().BeTrue();
+
+        await disabler.Logic.OnUseAsync(Owner, 0, Ct);
+
+        _room
+            .Harness.Fakes.SentToRoom<ConfigurationItemStatesMessageComposer>()
+            .Last()
+            .PhotosDisabled.Should()
+            .BeFalse();
+        NewcomerStates().PhotosDisabled.Should().BeFalse();
+    }
+
     [Fact]
     public async Task The_hider_hides_its_area_and_what_stands_in_it_and_shows_it_again()
     {

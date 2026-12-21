@@ -48,6 +48,7 @@ PlacementFailureNotificationCooldownMs = legacy
 ErrorNoticeRecipients = policy
 ErrorNoticeCooldownMs = legacy
 ErrorNoticeImage = data
+ErrorNoticeImages = data
 NotifyTriggerTextCaptureOnEntry = policy
 ReadWhispers = policy
 NotifyWhisperRead = policy

@@ -14,8 +14,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// "Control User Camera" (habbo-js 140 <c>UnknownDefaultActionType_9620d3</c>). Its ten ints go to
 /// the client as they are: walking, chat bar (only while room speech stays visible), zoom, the
 /// initial zoom level and its duration, furni use, skip, room speech, clicking users, clicking
-/// furni. The client does nothing with furni use, so the room alone refuses it; walking and the
-/// clicks the room refuses as well.
+/// furni. The client does nothing with furni use, so the room alone refuses it; walking, talking
+/// and the clicks the room refuses as well.
 /// </summary>
 [RoomObjectLogic("wf_act_cine_control_camera")]
 public class WiredActionCinematicControlCamera(
@@ -48,7 +48,8 @@ public class WiredActionCinematicControlCamera(
             new WiredRangeParamRule(MIN_ZOOM, MAX_ZOOM, DEFAULT_ZOOM),
             new WiredRangeParamRule(0, MAX_ZOOM_DURATION_MS, DEFAULT_ZOOM_DURATION_MS),
             new WiredBoolParamRule(false),
-            new WiredBoolParamRule(false),
+            // A fresh box lets the user skip (official client capture 2026-12-21).
+            new WiredBoolParamRule(true),
             new WiredBoolParamRule(false),
             new WiredBoolParamRule(false),
             new WiredBoolParamRule(false),
@@ -59,7 +60,8 @@ public class WiredActionCinematicControlCamera(
         var viewers = GetViewers(ctx);
         var keepsSpeech = IsOn(PARAM_KEEP_SPEECH);
         var freedoms =
-            When(PARAM_WALK, WiredCameraFreedoms.Walk)
+            (keepsSpeech ? When(PARAM_CHAT, WiredCameraFreedoms.Chat) : WiredCameraFreedoms.None)
+            | When(PARAM_WALK, WiredCameraFreedoms.Walk)
             | When(PARAM_USE_FURNI, WiredCameraFreedoms.UseFurni)
             | When(PARAM_SKIP, WiredCameraFreedoms.Skip)
             | When(PARAM_CLICK_USERS, WiredCameraFreedoms.ClickUsers)

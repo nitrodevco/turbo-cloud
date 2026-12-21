@@ -162,9 +162,14 @@ public sealed class WiredUiFurniTests
         Results().Should().Equal(WiredUiInputResultType.Refused, WiredUiInputResultType.Accepted);
     }
 
+    // Official client capture 2026-12-21: Habbo's fresh cutscene held one choice with no id and no
+    // text, and Open UI on it sent nothing.
     [Fact]
-    public async Task A_cutscene_shows_nothing_until_it_has_choices()
+    public async Task A_fresh_cutscene_has_one_blank_choice_and_shows_nothing_until_it_is_saved()
     {
+        _cutscene
+            .Ui.Options.Should()
+            .Equal(new WiredUiOptionSnapshot { OptionId = string.Empty, Text = string.Empty });
         (await OpenAsync(_cutscene)).Should().BeFalse();
 
         (
@@ -186,6 +191,33 @@ public sealed class WiredUiFurniTests
             .ContainSingle()
             .Which.Text.Should()
             .Be("Open it");
+    }
+
+    // Official client capture 2026-12-21: "  Shut it  " came back with its spaces; a choice of
+    // spaces alone, or with a line break, was refused (28).
+    [Theory]
+    [InlineData("  Shut it  ", WiredUiSaveErrorType.None)]
+    [InlineData("   ", WiredUiSaveErrorType.InvalidOptionText)]
+    [InlineData("a\nb", WiredUiSaveErrorType.InvalidOptionText)]
+    public async Task A_choice_is_kept_as_it_was_written_and_a_blank_one_is_refused(
+        string text,
+        WiredUiSaveErrorType expected
+    )
+    {
+        (
+            await SaveAsync(
+                _cutscene.Ui with
+                {
+                    WindowId = "door",
+                    Options = [new WiredUiOptionSnapshot { OptionId = "shut", Text = text }],
+                }
+            )
+        )
+            .Should()
+            .Be(expected);
+
+        if (expected == WiredUiSaveErrorType.None)
+            _cutscene.Ui.Options.Should().ContainSingle().Which.Text.Should().Be(text);
     }
 
     // A Variable Placeholder "$(id)" of @user_id on the stack: Habbo's window showed the user's id

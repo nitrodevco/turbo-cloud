@@ -314,11 +314,13 @@ public sealed partial class RoomWiredUiSystem(RoomGrain roomGrain)
     }
 
     /// <summary>
-    /// Whether there is anything to show. A cutscene nobody filled in has no choice to make and
-    /// would leave its user with a window they cannot answer; the others have the client's texts.
+    /// Whether there is anything to show. A cutscene never saved, whose one choice has no id and
+    /// no text, is not shown (official client capture 2026-12-21: Open UI on a fresh one sent
+    /// nothing, and its choice "1" was refused); a saved one always has an identifier. The others
+    /// have the client's texts.
     /// </summary>
     private static bool CanShow(WiredUiSnapshot ui) =>
-        ui.Type != WiredUiType.Cutscene || ui.Options.Length > 0;
+        ui.Type != WiredUiType.Cutscene || ui.WindowId.Length > 0;
 
     private IEnumerable<OpenWindow> Matching(PlayerId playerId, WiredUiSnapshot ui, bool sameGroup)
     {

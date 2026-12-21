@@ -115,8 +115,6 @@ Found by reading rather than by the tool. None of these is a packet.
 - **Free furni movement** (the third flag of `ConfigurationItemStates`) always goes out off. No
   configuration furni switches it; the only candidate, `free_placement_room`, is an internal
   "extras" item whose purpose is unproven.
-- **No photos here** (the last flag of `ConfigurationItemStates`, client build 140) always goes out
-  off as well: which furni or setting of Habbo's switches it is not known.
 
 ## 5. Wired
 
@@ -208,7 +206,8 @@ Recorded so nobody goes looking:
   furni is the `FURNI_STEAL` permission (`FurniturePickupType.SendToCtx`).
 - **`ConfigurationItemStates`** carries the Invisible Furni Controller, the Handitem blocker
   (`handitem_block`, which also refuses a hand item passed between players) and the `:chooser`
-  disabler (`chooser_disable`), told to the room on every change and to each player walking in.
+  disabler (`chooser_disable`) and the Camera Disabler (`camera_disable`), told to the room on
+  every change and to each player walking in.
 - **`ObjectRemoveConfirm`**: picking up a wired variable box asks first
   (`wiredfurni.variables.pickup.*`) and goes through only on the client's confirmed resend
   (`IFurnitureLogic.GetPickupConfirmation`).

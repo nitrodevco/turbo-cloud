@@ -534,6 +534,10 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
 - What a box does only in the client is sent to the selected players and nothing is kept:
   `wf_act_click_conf` sends `WiredClickSettings`, the client applies it and forgets it on
   leaving the room. It goes out with `LogAndForget`, like everything a box sends from the tick.
+- Count the messages Habbo sends, not only what is in them. Its camera operations of one
+  execution reach a user as one `CinematicWired`, so `RoomWiredCinematicSystem` holds them while
+  `RoomWiredSystem.IsExecuting` and sends them when the execution ends; a box that sent its own
+  message each time played the same operations as four messages where Habbo sent one.
 - A variable box described again takes its dependents with it. `ProcessVariableBoxesAsync`
   rebuilds the boxes that changed and then `DependentBoxIds`: the sub-variable add-ons whose
   variables hang on one of them or that stand on its tile, and the echoes of it. A box that

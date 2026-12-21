@@ -62,6 +62,10 @@ public sealed class RoomWiredCinematicSystem(RoomGrain roomGrain)
     private sealed record OpenCard(int SpeechId, WiredSpeechCard Card, long ShownAtMs);
 
     private readonly Dictionary<PlayerId, Viewer> _viewers = [];
+
+    // What the running wired execution has played for each user, sent when it ends.
+    private readonly Dictionary<PlayerId, List<WiredCinematicOperationSnapshot>> _held = [];
+
     private int _lastSpeechId;
 
     public bool IsControlled(PlayerId playerId) =>
@@ -96,19 +100,18 @@ public sealed class RoomWiredCinematicSystem(RoomGrain roomGrain)
     /// <summary>
     /// "Stop Camera Control": gives the camera back and closes the user's speech cards, as their
     /// client does with it; with <paramref name="stopEffects"/> the screen effects and the
-    /// darkness go as well. False when there was nothing to stop.
+    /// darkness go as well. It is sent whether or not wired had the camera, with either switch
+    /// (official client capture 2026-12-21: Stop with and without the effects reached a user
+    /// whose camera nothing controlled).
     /// </summary>
-    public async Task<bool> StopAsync(
+    public async Task StopAsync(
         IRoomPlayer player,
         int zoomBackMs,
         bool stopEffects,
         CancellationToken ct
     )
     {
-        var hadAny = _viewers.Remove(player.PlayerId, out var viewer);
-
-        if (!hadAny && !stopEffects)
-            return false;
+        _viewers.Remove(player.PlayerId, out var viewer);
 
         await SendStopAsync(player.PlayerId, zoomBackMs, stopEffects, ct);
 
@@ -119,8 +122,6 @@ public sealed class RoomWiredCinematicSystem(RoomGrain roomGrain)
                 WiredSpeechCompletionFlags.ClosedByWired,
                 ct
             );
-
-        return true;
     }
 
     /// <summary>
@@ -404,28 +405,58 @@ public sealed class RoomWiredCinematicSystem(RoomGrain roomGrain)
             ct
         );
 
+    /// <summary>
+    /// Sends one operation, or holds it until the wired execution playing it ends: Habbo sends
+    /// everything an execution plays for a user as one message, in the order played (official
+    /// client capture 2026-12-21: Control User Camera, Camera Shake, Move Camera and Zoom Camera
+    /// of one stack came as one <c>CinematicWired</c>). Whether two stacks of one execution share
+    /// it was not seen; here they do.
+    /// </summary>
     private Task SendAsync(
         PlayerId playerId,
         WiredActionType action,
         ImmutableArray<int> operation,
         string text,
         CancellationToken ct
-    ) =>
-        GrainFactory.SendComposerToPlayerAsync(
-            playerId,
-            new WiredCinematicMessageComposer
-            {
-                RoomId = State.RoomId,
-                Operations =
-                [
-                    new WiredCinematicOperationSnapshot
-                    {
-                        Action = action,
-                        Params = operation,
-                        Text = text,
-                    },
-                ],
-            },
-            ct
-        );
+    )
+    {
+        var snapshot = new WiredCinematicOperationSnapshot
+        {
+            Action = action,
+            Params = operation,
+            Text = text,
+        };
+
+        if (!WiredSystem.IsExecuting)
+            return GrainFactory.SendComposerToPlayerAsync(playerId, Composer([snapshot]), ct);
+
+        if (!_held.TryGetValue(playerId, out var held))
+            _held[playerId] = held = [];
+
+        held.Add(snapshot);
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Sends each user what the execution that just ended played for them.</summary>
+    internal void SendHeldOperations()
+    {
+        if (_held.Count == 0)
+            return;
+
+        foreach (var (playerId, operations) in _held)
+            GrainFactory
+                .SendComposerToPlayerAsync(playerId, Composer([.. operations]), default)
+                .LogAndForget(
+                    Logger,
+                    "send the camera operations of a wired execution in room {RoomId}",
+                    State.RoomId
+                );
+
+        _held.Clear();
+    }
+
+    private WiredCinematicMessageComposer Composer(
+        ImmutableArray<WiredCinematicOperationSnapshot> operations
+    ) => new() { RoomId = State.RoomId, Operations = operations };
 }

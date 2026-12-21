@@ -46,8 +46,13 @@ public class WiredActionCinematicSpeech(
     private const int SLOT_REFERENCE_FURNI = 1;
     private const int SLOT_REFERENCE_USERS = 2;
 
+    // A fresh box's, though the client's editor starts at 4000 (official client capture
+    // 2026-12-21, like the operand of 1 and "Next" or a timeout counting).
     private const int MIN_TIMEOUT_MS = 1000;
-    private const int DEFAULT_TIMEOUT_MS = 4000;
+    private const int DEFAULT_TIMEOUT_MS = 3000;
+    private const int DEFAULT_OPERAND = 1;
+    private const WiredSpeechCompletionFlags DEFAULT_COMPLETION =
+        WiredSpeechCompletionFlags.Next | WiredSpeechCompletionFlags.Timeout;
     private const int DEFAULT_NEXT_AFTER_MS = 1000;
     private const int NO_NEXT = -1;
 
@@ -69,10 +74,10 @@ public class WiredActionCinematicSpeech(
             new WiredRangeParamRule(0, MAX_DURATION_MS, DEFAULT_NEXT_AFTER_MS),
             new WiredEnumParamRule<WiredVariableOperationType>(WiredVariableOperationType.Add),
             new WiredBoolParamRule(false),
-            WiredRules.AnyInt(),
+            WiredRules.AnyInt(DEFAULT_OPERAND),
             WiredRules.VariableTarget(WiredVariableTargetType.User),
             new WiredBoolParamRule(false),
-            new WiredFlagsParamRule<WiredSpeechCompletionFlags>(WiredSpeechCompletionFlags.Next),
+            new WiredFlagsParamRule<WiredSpeechCompletionFlags>(DEFAULT_COMPLETION),
         ];
 
     protected override IReadOnlyList<WiredTextField> GetTextFields() => [ChatMessageField];
@@ -136,7 +141,7 @@ public class WiredActionCinematicSpeech(
     /// </summary>
     private WiredSpeechCompletion? GetCompletion(IWiredExecutionContext ctx)
     {
-        var when = GetIntParamOrDefault(PARAM_COMPLETION, WiredSpeechCompletionFlags.Next);
+        var when = GetIntParamOrDefault(PARAM_COMPLETION, DEFAULT_COMPLETION);
 
         if (
             when == WiredSpeechCompletionFlags.None
@@ -146,7 +151,7 @@ public class WiredActionCinematicSpeech(
         )
             return null;
 
-        long operand = GetIntParamOrDefault(PARAM_OPERAND, 0);
+        long operand = GetIntParamOrDefault(PARAM_OPERAND, DEFAULT_OPERAND);
 
         if (
             GetIntParamOrDefault(PARAM_OPERAND_IS_VARIABLE, false)

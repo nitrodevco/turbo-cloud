@@ -1,6 +1,12 @@
 using FluentAssertions;
+using Turbo.Commands;
+using Turbo.Primitives.Commands;
+using Turbo.Primitives.Messages.Outgoing.Notifications;
+using Turbo.Primitives.Messages.Outgoing.Userdefinedroomevents;
+using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Player;
+using Turbo.Primitives.Rooms.Snapshots.Wired;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 using Turbo.Tests.Support;
@@ -63,17 +69,128 @@ public sealed class WiredCinematicTests
     }
 
     [Fact]
-    public async Task A_stop_gives_the_camera_back_and_a_second_one_sends_nothing()
+    public async Task A_stop_gives_the_camera_back()
     {
         await ControlAsync(CONTROL);
 
         await Cinematic.StopAsync(_stacks.Room.Avatars[USER], 400, stopEffects: false, Ct);
-        (await Cinematic.StopAsync(_stacks.Room.Avatars[USER], 400, stopEffects: false, Ct))
-            .Should()
-            .BeFalse();
 
         Cinematic.IsControlled(_stacks.Room.Avatars[USER].PlayerId).Should().BeFalse();
         _stacks.OperationsOf(USER)[^1].Params.Should().Equal(400, 0);
+    }
+
+    // Official client capture 2026-12-21: Habbo's Stop Camera Control box sent [800, 0] and
+    // [800, 1] alike to a user whose camera wired did not control.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task A_stop_is_sent_to_a_user_whose_camera_wired_does_not_control(int stopEffects)
+    {
+        await AddAsync<WiredActionCinematicStopCamera>(
+            "wf_act_cine_stop_camera",
+            [800, stopEffects]
+        );
+
+        await _stacks.FireAsync(USER);
+
+        _stacks
+            .OperationsOf(USER)
+            .Should()
+            .ContainSingle()
+            .Which.Should()
+            .Match<WiredCinematicOperationSnapshot>(x =>
+                x.Action == WiredActionType.CINEMATIC_STOP_CAMERA
+                && x.Params.SequenceEqual(new[] { 800, stopEffects })
+            );
+    }
+
+    // Official client capture 2026-12-21: Control User Camera, Camera Shake, Move Camera and Zoom
+    // Camera of one stack came to the user as one CinematicWired, the control first.
+    [Fact]
+    public async Task What_one_execution_plays_for_a_user_goes_out_as_one_message()
+    {
+        await AddAsync<WiredActionCinematicControlCamera>("wf_act_cine_control_camera", CONTROL);
+        await _stacks.AddActionAsync<WiredActionCinematicCameraShake>(
+            0,
+            0,
+            "wf_act_cine_camera_shake",
+            [1000, 8]
+        );
+        await _stacks.AddActionAsync<WiredActionCinematicZoomCamera>(
+            0,
+            0,
+            "wf_act_cine_zoom_camera",
+            [500, 300]
+        );
+
+        await _stacks.FireAsync(USER);
+
+        _stacks
+            .Room.Harness.Fakes.SentToPlayer<WiredCinematicMessageComposer>(
+                _stacks.Room.Avatars[USER].PlayerId.Value
+            )
+            .Should()
+            .ContainSingle()
+            .Which.Operations.Select(x => x.Action)
+            .Should()
+            .Equal(
+                WiredActionType.CINEMATIC_CONTROL_CAMERA,
+                WiredActionType.CINEMATIC_CAMERA_SHAKE,
+                WiredActionType.CINEMATIC_ZOOM_CAMERA
+            );
+    }
+
+    // Official client capture 2026-12-21: under a fresh Control User Camera Habbo dropped what the
+    // user said, and wired did not hear it; with the chat bar and room speech left, it was said.
+    [Theory]
+    [InlineData(0, 1, false)]
+    [InlineData(1, 0, false)]
+    [InlineData(1, 1, true)]
+    public async Task A_controlled_user_talks_only_when_the_box_leaves_the_chat_bar(
+        int chat,
+        int keepsSpeech,
+        bool said
+    )
+    {
+        var events = new TestEventBus();
+        events.Record<PlayerChatEvent>();
+        _stacks.Room.Harness.Room.UseEventSystem(events.System);
+        _stacks.Room.Harness.Room.UseCommands(
+            new CommandRegistryProvider(new CapturingLogger<ICommandRegistryProvider>())
+        );
+        await ControlAsync([0, chat, 0, 200, 800, 0, 1, keepsSpeech, 0, 0]);
+
+        await _stacks.Room.Harness.Room.SendChatFromPlayerAsync(
+            _stacks.Room.ContextFor(USER),
+            RoomChatType.Chat,
+            "hello",
+            0,
+            trackingId: -1,
+            recipientName: null,
+            Ct
+        );
+
+        events.Of<PlayerChatEvent>().Should().HaveCount(said ? 1 : 0);
+    }
+
+    // Official client capture 2026-12-21: Habbo's camera error carries WIRD0, not the WIRD2 of
+    // its other wired errors.
+    [Fact]
+    public async Task The_owner_is_told_of_an_effect_without_control_with_the_camera_errors_image()
+    {
+        await AddAsync<WiredActionCinematicCameraShake>("wf_act_cine_camera_shake", [1000, 8]);
+
+        await _stacks.FireAsync(USER);
+
+        // Filtered by its text: on a loaded machine the room may also be marked heavy.
+        _stacks
+            .Room.Harness.Fakes.Sent<NotificationDialogMessageComposer>()
+            .Where(x => x.Parameters["message"] == "${room.error.wired.camera_not_controlled}")
+            .Should()
+            .ContainSingle()
+            .Which.Parameters["image"]
+            .Should()
+            .Be("${image.library.url}album1584/WIRD0.png");
     }
 
     [Fact]
@@ -158,6 +275,25 @@ public sealed class WiredCinematicTests
         (await room.Harness.Room.WalkAvatarToAsync(room.ContextFor(USER), 2, 2, Ct))
             .Should()
             .BeTrue();
+    }
+
+    // Official client capture 2026-12-21: with Habbo's camera controlled by a box that left no
+    // walking, User Walks to Furni walked the user onto the picked plate.
+    [Fact]
+    public async Task Walk_to_furni_walks_a_controlled_user_the_box_leaves_no_walking()
+    {
+        await AddAsync<WiredActionCinematicControlCamera>("wf_act_cine_control_camera", CONTROL);
+        _stacks.Room.AddFloorItem(40, 6, 7);
+        await _stacks.AddActionAsync<WiredActionUserWalkToFurni>(
+            0,
+            0,
+            "wf_act_user_walk_to_furni",
+            stuffIds: [40]
+        );
+
+        await _stacks.FireAsync(USER);
+
+        _stacks.Room.Avatars[USER].GoalTileId.Should().Be(_stacks.Room.Map.ToIdx(6, 7));
     }
 
     [Fact]

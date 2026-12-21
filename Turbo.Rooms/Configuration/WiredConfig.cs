@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using Turbo.Rooms.Wired;
+
 namespace Turbo.Rooms.Configuration;
 
 /// <summary>
@@ -213,9 +216,19 @@ public class WiredConfig
 
     /// <summary>
     /// The bubble's image; empty lets the client pick its default for the type. Habbo's carries
-    /// <c>album1584/WIRD2.png</c> (usage cap and placement failure, recorded).
+    /// <c>album1584/WIRD2.png</c> (usage cap, placement failure and Trax pack not in the room,
+    /// recorded).
     /// </summary>
     public string ErrorNoticeImage { get; init; } = "${image.library.url}album1584/WIRD2.png";
+
+    /// <summary>
+    /// The bubble's image for the errors whose image is not <see cref="ErrorNoticeImage"/>; empty
+    /// sends none. Habbo's camera error carries <c>album1584/WIRD0.png</c> (official client capture
+    /// 2026-12-21: Move Camera, Camera Shake, Cinematic Speech and User Walks to Furni without
+    /// control of the camera).
+    /// </summary>
+    public Dictionary<WiredErrorKind, string> ErrorNoticeImages { get; init; } =
+        new() { [WiredErrorKind.CameraNotControlled] = "${image.library.url}album1584/WIRD0.png" };
 
     /// <summary>
     /// Whether a player entering a room whose wired writes <c>$(trigger_text)</c> is told that the
