@@ -150,7 +150,8 @@ public sealed class FurnitureFromBundleTests : IDisposable
                     """
                     {
                         "classname": "old_chest", "logic": "dice", "name": "old_chest",
-                        "description": "", "states": 2, "xdim": 2, "ydim": 1, "height": 0.5
+                        "description": "", "states": 2, "xdim": 2, "ydim": 1, "height": 0.5,
+                        "directions": [2, 4]
                     }
                     """
                 )

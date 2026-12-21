@@ -1,6 +1,8 @@
 using System;
+using System.Linq;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Primitives.Furniture.Snapshots;
+using Turbo.Primitives.Rooms.Enums;
 
 namespace Turbo.Database.Extensions;
 
@@ -36,5 +38,7 @@ public static class FurnitureDefinitionEntityExtensions
             ExtraData = entity.ExtraData,
             CustomParams = entity.CustomParams,
             PublicName = entity.PublicName,
+            Directions = [.. (entity.Directions ?? []).Select(x => (Rotation)x)],
+            DefaultDirection = (Rotation)entity.DefaultDirection,
         };
 }

@@ -1,3 +1,6 @@
+using System.Collections.Immutable;
+using Turbo.Primitives.Messages.Outgoing.Notifications;
+
 namespace Turbo.Primitives.Furniture;
 
 /// <summary>
@@ -33,4 +36,12 @@ public static class FurniturePlacementNotifications
     /// 2026-10-12), Habbo's answer to a room admin picking up a variable.
     /// </summary>
     public const string VARIABLE_PERMISSIONS_MESSAGE = "${room.error.variable_permissions}";
+
+    /// <summary>The bubble, showing the hotel text <paramref name="message"/> names.</summary>
+    public static NotificationDialogMessageComposer Error(string message) =>
+        new()
+        {
+            NotificationType = PLACEMENT_ERROR,
+            Parameters = ImmutableDictionary<string, string>.Empty.Add("message", message),
+        };
 }

@@ -86,20 +86,19 @@ public sealed class WiredOfficialLabReplayTests
     /// </summary>
     private static readonly Dictionary<string, int> KnownDifferences = new()
     {
-        // Move And Rotate turns a lamp, which on Habbo has one direction and stays as it is:
-        // which directions a furni has is in its asset, and a definition here does not say.
-        ["qlab-ctx10/0/stack"] = 1,
-        ["qlab-ctx13/0/stack"] = 2,
+        // A box moved onto another stack now leaves the one it stood on and joins the other, as
+        // in the room: 2 fewer each in wlab6/1 and wlab7/2, 7 each in wlabduo/0 and 3 in the
+        // selector windows of wlab10/3.
         ["wlab10/1/chest"] = 2,
         ["wlab10/2/chest"] = 18,
         ["wlab10/2/selector"] = 15,
-        ["wlab10/3/selector"] = 4,
+        ["wlab10/3/selector"] = 1,
         ["wlab11/1/selector"] = 2,
         ["wlab5/0/selector"] = 10,
         ["wlab5/0/variable"] = 3,
         // A user variable made without a value reads -1 once given, as on Habbo: 3 fewer each.
-        ["wlab6/1/selector"] = 7,
-        ["wlab6/1/variable"] = 7,
+        ["wlab6/1/selector"] = 5,
+        ["wlab6/1/variable"] = 5,
         ["wlab6/2/selector"] = 10,
         ["wlab6/2/variable"] = 11,
         ["wlab6/3/selector"] = 19,
@@ -109,11 +108,11 @@ public sealed class WiredOfficialLabReplayTests
         ["wlab7/1/chest"] = 12,
         ["wlab7/1/selector"] = 5,
         ["wlab7/2/chest"] = 1,
-        ["wlab7/2/selector"] = 25,
+        ["wlab7/2/selector"] = 23,
         // Add-ons flashing with their stack put 5 more windows here: Kick on the room owner, whom
         // the replay does not make the owner ("Wired kick exception: Room owner" is pinned by
         // WiredUserLabAnswersTests).
-        ["wlab7/2/variable"] = 17,
+        ["wlab7/2/variable"] = 15,
         // Two-int numbers read whole, as Habbo reads them, and values compared as the packet
         // carries them: 12 fewer variable windows and 1 selector window (Set with 2147483647 and
         // -1, Divide by 1 and 0...).
@@ -126,8 +125,8 @@ public sealed class WiredOfficialLabReplayTests
         ["wlab9/0/variable"] = 52,
         ["wlabbuy/0/chest"] = 12,
         ["wlabduo/0/chest"] = 12,
-        ["wlabduo/0/selector"] = 35,
-        ["wlabduo/0/variable"] = 23,
+        ["wlabduo/0/selector"] = 28,
+        ["wlabduo/0/variable"] = 16,
     };
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -376,7 +375,9 @@ public sealed class WiredOfficialLabReplayTests
                     case "set":
                     {
                         var id = evt[2].GetInt32();
-                        var known = _room.Harness.State.ItemsById.ContainsKey(id);
+                        var known = _room.Harness.State.ItemsById.TryGetValue(id, out var before);
+                        var from = known ? _room.Map.ToIdx(before!.X, before.Y) : -1;
+                        var to = _room.Map.ToIdx(evt[4].GetInt32(), evt[5].GetInt32());
 
                         // In a stack recording nothing but wired moves a furni that is there:
                         // the move is Habbo's answer, compared at the window's end.
@@ -399,8 +400,13 @@ public sealed class WiredOfficialLabReplayTests
 
                         _classOf[id] = Fixture.Value.Types[evt[3].GetInt32()][0].GetString()!;
                         recorded.Set(evt, 2);
-                        if (!known && IsBox(id))
-                            await StacksChangedAsync([id]);
+
+                        // A box moved from one stack to another changes both (qlab-ctx21 moves its
+                        // Execute In Order box on and off a stack).
+                        if (IsBox(id) && known && from != to)
+                            await StackChangedAsync(from);
+                        if (IsBox(id) && from != to)
+                            await StackChangedAsync(to);
                         break;
                     }
                     case "state":

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Reflection;
 using System.Text.Json;
 using Turbo.Primitives.Furniture.Enums;
@@ -134,21 +135,21 @@ public sealed class RecordedRoom
                 .MakeGenericMethod(box)
                 .Invoke(Room, [id, x, y, type[0].GetString()!]);
 
-            if (!_boxHeights)
-                return;
-
             var placed = (RoomFloorItem)Room.FloorItem(id);
+            var definition = placed.Definition with { Directions = Directions(type) };
+
+            if (_boxHeights)
+                definition = definition with
+                {
+                    StackHeight = Altitude.FromValue(row[at + 6].GetDouble()),
+                };
 
             typeof(RoomFloorItem)
                 .GetProperty(nameof(RoomFloorItem.Definition))!
-                .SetValue(
-                    placed,
-                    placed.Definition with
-                    {
-                        StackHeight = Altitude.FromValue(row[at + 6].GetDouble()),
-                    }
-                );
-            map.MoveFloorItem(placed, map.ToIdx(x, y), z, rotation);
+                .SetValue(placed, definition);
+
+            if (_boxHeights)
+                map.MoveFloorItem(placed, map.ToIdx(x, y), z, rotation);
 
             return;
         }
@@ -180,6 +181,7 @@ public sealed class RecordedRoom
                 CanSell = true,
                 UsagePolicy = FurnitureUsageType.Everybody,
                 ExtraData = null,
+                Directions = Directions(type),
             },
         };
 
@@ -217,6 +219,13 @@ public sealed class RecordedRoom
             FurnitureWiredLinkLogic.CLASSNAME when _boxHeights => typeof(FurnitureWiredLinkLogic),
             _ => WiredBoxLogic(classname),
         };
+
+    // The directions the furni can face, from Habbo's asset file of it (convert.py); a type
+    // without them faces any way.
+    private static ImmutableArray<Rotation> Directions(JsonElement type) =>
+        type.GetArrayLength() > 8
+            ? [.. type[8].EnumerateArray().Select(x => (Rotation)x.GetInt32())]
+            : [];
 
     private static Type? WiredBoxLogic(string classname) =>
         typeof(FurnitureWiredLogic)

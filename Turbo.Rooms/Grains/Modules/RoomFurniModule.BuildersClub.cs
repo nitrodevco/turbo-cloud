@@ -33,7 +33,8 @@ public sealed partial class RoomFurniModule
     /// <summary>
     /// Borrows a floor item and stands it on a tile. False for every refusal; the client greys
     /// its own button out from the same rules, so a refusal here is logged with the ids rather
-    /// than answered with an error the client has no dialog for.
+    /// than answered with an error the client has no dialog for. A way the furni cannot face is
+    /// the exception: Habbo answers it with <c>${room.error.cant_set_item}</c>.
     /// </summary>
     public async Task<bool> PlaceBuildersClubFloorItemAsync(
         ActionContext ctx,
@@ -51,6 +52,24 @@ public sealed partial class RoomFurniModule
 
         if (borrow is not { } prepared)
             return false;
+
+        // Only a way it can face, or its default for a 0 it cannot (FacingWhenPlaced): refused,
+        // the player is told, as Habbo told a lamp borrowed facing 2 (official client capture
+        // 2026-12-21, WIRED TEST).
+        if (prepared.Definition.FacingWhenPlaced(rot) is not { } facing)
+        {
+            await GrainFactory.SendComposerToPlayerAsync(
+                ctx.PlayerId,
+                FurniturePlacementNotifications.Error(
+                    FurniturePlacementNotifications.CANT_SET_ITEM_MESSAGE
+                ),
+                ct
+            );
+
+            return false;
+        }
+
+        rot = facing;
 
         if (
             !await MayBorrowWhileLapsedAsync(

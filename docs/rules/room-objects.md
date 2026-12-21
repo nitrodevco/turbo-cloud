@@ -497,7 +497,12 @@ plugin authors.
 - **Placement is checked in the entry point, never at its callers.**
   `RoomFurniModule.PlaceFloorItemAsync` / `PlaceWallItemAsync` own the spot (`CanPlaceFloorItem`,
   one occupancy rule for new and moved items) and the limits. The limits used to be asked by two
-  of four placement paths, so a Builders Club wired box skipped the cap.
+  of four placement paths, so a Builders Club wired box skipped the cap. The one exception is the
+  way a player asks the furni to face: `RoomActionModule` (inventory placement, move) and the
+  Builders Club placement apply `FurnitureDefinitionSnapshot.FacingWhenPlaced` /
+  `FacingAfterMove` themselves, because crackable rewards, present contents and temporary furni
+  place through the same entry point at ways of their own, and Habbo's rule is for a player's
+  request.
 - **A bounds question returns false; it does not throw.** `RoomMapModule.GetTileIdForSize` /
   `TryGetTileIds` answer by coordinate. It used to throw while its callers checked for `false`,
   and the wired movers guarded it three ways (a pre-check, a `try`, nothing).

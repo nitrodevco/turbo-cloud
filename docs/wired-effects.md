@@ -136,7 +136,7 @@ To User (35), Teleport to Room (44) and Remove Temporary Furni (56). None of the
 | 0 | 0 | "Choose toggle type:" | 0 next state (default), 1 previous state |
 | 3 | 0-3 | "Select Furni criteria that have to be matched:" | current state, direction, position, altitude; each 0 or 1 |
 | 4 | 0 | "Move furni:" | 0 no movement, 1 random, 2 east or west, 3 north or south, 4 to 7 north, east, south, west, 8 to 11 north-east, south-east, south-west, north-west |
-| 4 | 1 | "Rotate furni:" | 0 none, 1 clockwise, 2 counter clockwise, 3 to a random direction |
+| 4 | 1 | "Rotate furni:" | 0 none, 1 clockwise, 2 counter clockwise, 3 one of the two at random; each to the next direction the furni has (`docs/wired-stacks.md`) |
 | 13 | 0 | start direction | 0 to 7 |
 | 13 | 1 | "When move is blocked" | 0 wait, 1 right 45°, 2 right 90°, 3 left 45°, 4 left 90°, 5 turn back, 6 random |
 | 13 | 2 | "When colliding with user" | 0 off, 1 "Block furni movements" (default) |

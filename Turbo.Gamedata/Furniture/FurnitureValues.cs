@@ -116,6 +116,60 @@ internal static class FurnitureValues
         return new JsonObject { ["color"] = list };
     }
 
+    /// <summary>
+    /// <c>directions</c>: the room directions a furniture can face, each once and in order. None
+    /// is null: a furniture whose directions are not known faces any.
+    /// </summary>
+    public static List<int>? ToDirections(JsonNode? value, string key)
+    {
+        var list = value switch
+        {
+            null => null,
+            JsonArray array => array,
+            JsonValue v when v.GetValueKind() == JsonValueKind.Null => null,
+            _ => throw Wrong(key, value, "a list of directions"),
+        };
+
+        if (list is null || list.Count == 0)
+            return null;
+
+        var directions = new SortedSet<int>();
+
+        foreach (var direction in list)
+            directions.Add(ToInt(direction, key));
+
+        return [.. directions];
+    }
+
+    public static JsonNode? FromDirections(List<int>? directions)
+    {
+        if (directions is null || directions.Count == 0)
+            return null;
+
+        var list = new JsonArray();
+
+        foreach (var direction in directions)
+            list.Add(direction);
+
+        return list;
+    }
+
+    /// <summary>
+    /// The room directions an asset file's degrees are (90 is 2), each once and in order: the
+    /// client turns a furniture by an eighth of a turn, so a degree that is no eighth is no
+    /// direction. Null when none is one.
+    /// </summary>
+    public static List<int>? DirectionsFromDegrees(IEnumerable<int>? degrees)
+    {
+        var directions = new SortedSet<int>();
+
+        foreach (var degree in degrees ?? [])
+            if (degree is >= 0 and < 360 && degree % 45 == 0)
+                directions.Add(degree / 45);
+
+        return directions.Count == 0 ? null : [.. directions];
+    }
+
     // A number parsed from a file and one made in code (JsonValue<int>) convert differently;
     // as JSON text they read alike.
     private static double Number(JsonNode value) =>

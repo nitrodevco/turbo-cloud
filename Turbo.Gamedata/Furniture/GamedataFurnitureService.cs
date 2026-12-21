@@ -1215,6 +1215,7 @@ internal sealed class GamedataFurnitureService(
             HabboFile = file?.Error ?? file?.Info,
             HabboFileRead = file is { Error: null },
             States = definition.TotalStates,
+            Directions = [.. definition.Directions ?? []],
             AssetName = HabboFurnitureFiles.AssetName(definition.Name),
             ServerFields = FurnitureRecords
                 .Fields(definition, FurnitureFields.All.Where(x => x.ServerOnly).Select(x => x.Key))

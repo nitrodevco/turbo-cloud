@@ -12,7 +12,9 @@ namespace Turbo.Tests.Rooms;
 /// <summary>
 /// <c>@position</c> and <c>@occupation</c> (official, October 2026), with the numbers of the Wired
 /// Faculty tutorial "Info on @position and @occupation": x 13, y 16 is 3344; x 1, y 5, rotation 3
-/// is 66819; writing 1285 moves a chair from 1,1 to 5,5 in one move.
+/// is 66819; writing 1285 moves a chair from 1,1 to 5,5 in one move. <c>@rotation</c>, which
+/// <c>@occupation</c> carries, counts quarter turns: a chair facing 2, 4 and 6 read 1, 2 and 3
+/// (lab recording qlab-ctx21, 2026-12-20).
 /// </summary>
 public sealed class WiredPackedPositionVariableTests
 {
@@ -35,10 +37,67 @@ public sealed class WiredPackedPositionVariableTests
     public void Occupation_packs_x_y_and_rotation_into_one_value()
     {
         var chair = _room.AddFloorItem(CHAIR, 1, 5);
-        chair.SetRotation((Rotation)3);
+        chair.SetRotation(Rotation.West);
         var variable = Register(new FurnitureOccupationVariable(_room.Harness.Room));
 
         Read(variable).Should().Be(66819);
+    }
+
+    [Theory]
+    [InlineData(Rotation.North, 0)]
+    [InlineData(Rotation.East, 1)]
+    [InlineData(Rotation.South, 2)]
+    [InlineData(Rotation.West, 3)]
+    public void Rotation_counts_quarter_turns(Rotation facing, int read)
+    {
+        var chair = _room.AddFloorItem(CHAIR, 1, 1);
+        chair.SetRotation(facing);
+        var variable = Register(new FurnitureRotationVariable(_room.Harness.Room));
+
+        Read(variable).Should().Be(read);
+    }
+
+    [Fact]
+    public async Task Writing_rotation_turns_the_furni_by_quarter_turns()
+    {
+        var chair = _room.AddFloorItem(CHAIR, 1, 1);
+        var variable = Register(new FurnitureRotationVariable(_room.Harness.Room));
+
+        (await Write(variable, 3)).Should().BeTrue();
+
+        chair.Rotation.Should().Be(Rotation.West);
+    }
+
+    [Fact]
+    public async Task A_turn_the_furni_cannot_make_moves_and_turns_nothing()
+    {
+        // A table that faces 0 and 2, quarter turns 0 and 1, as Habbo's 2x2 Lodge table took
+        // only those and refused the others whole (QX notes of 2026-10-14).
+        var table = _room.AddFloorItem(CHAIR, 1, 1, directions: [Rotation.North, Rotation.East]);
+        var rotation = Register(new FurnitureRotationVariable(_room.Harness.Room));
+        var occupation = Register(new FurnitureOccupationVariable(_room.Harness.Room));
+
+        await Write(rotation, 2);
+        await Write(occupation, (4 << 16) | (6 << 8) | 3);
+
+        (table.X, table.Y, table.Rotation).Should().Be((1, 1, Rotation.North));
+
+        (await Write(occupation, (4 << 16) | (6 << 8) | 1)).Should().BeTrue();
+
+        (table.X, table.Y, table.Rotation).Should().Be((4, 6, Rotation.East));
+    }
+
+    [Fact]
+    public async Task A_room_direction_written_to_rotation_leaves_the_furni_as_it_stands()
+    {
+        // Habbo ignored 4 written to @rotation (QX notes of 2026-10-15).
+        var chair = _room.AddFloorItem(CHAIR, 1, 1);
+        chair.SetRotation(Rotation.East);
+        var variable = Register(new FurnitureRotationVariable(_room.Harness.Room));
+
+        await Write(variable, 4);
+
+        chair.Rotation.Should().Be(Rotation.East);
     }
 
     [Fact]
@@ -60,7 +119,25 @@ public sealed class WiredPackedPositionVariableTests
 
         (await Write(variable, (4 << 16) | (6 << 8) | 2)).Should().BeTrue();
 
-        (chair.X, chair.Y, chair.Rotation).Should().Be((4, 6, Rotation.East));
+        (chair.X, chair.Y, chair.Rotation).Should().Be((4, 6, Rotation.South));
+    }
+
+    /// <summary>
+    /// Habbo refused a negative value, one past 24 bits and a rotation that is not a quarter turn,
+    /// moving nothing (QX notes of 2026-10-14); none is masked into a tile.
+    /// </summary>
+    [Theory]
+    [InlineData((4 << 16) | (6 << 8) | 4)]
+    [InlineData((1 << 24) | (4 << 16) | (6 << 8))]
+    [InlineData(int.MinValue | (4 << 16) | (6 << 8))]
+    public async Task An_occupation_Habbo_refuses_leaves_the_furni_where_and_as_it_stands(int value)
+    {
+        var chair = _room.AddFloorItem(CHAIR, 1, 1);
+        var variable = Register(new FurnitureOccupationVariable(_room.Harness.Room));
+
+        await Write(variable, value);
+
+        (chair.X, chair.Y, chair.Rotation).Should().Be((1, 1, Rotation.North));
     }
 
     [Fact]

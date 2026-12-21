@@ -1,14 +1,19 @@
+using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans;
 using Turbo.Database.Context;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Catalog.Snapshots;
 using Turbo.Primitives.Figures;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Players.Grains.Subscriptions;
+using Turbo.Primitives.Players.Snapshots;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object;
@@ -127,7 +132,8 @@ public sealed class WiredRoom
 
     /// <summary>
     /// A floor furni on a tile. Two with the same <paramref name="definitionId"/> are the same
-    /// kind of furni; without one each is its own kind.
+    /// kind of furni; without one each is its own kind. Without <paramref name="directions"/> it
+    /// faces any way; <paramref name="defaultDirection"/> is its furnidata <c>defaultdir</c>.
     /// </summary>
     public IRoomFloorItem AddFloorItem(
         int id,
@@ -148,7 +154,9 @@ public sealed class WiredRoom
         int length = 1,
         string? definitionExtraData = null,
         bool canStack = true,
-        string? extraData = null
+        string? extraData = null,
+        Rotation[]? directions = null,
+        Rotation defaultDirection = Rotation.North
     )
     {
         var item = NewFloorItem(
@@ -169,7 +177,9 @@ public sealed class WiredRoom
             width: width,
             length: length,
             definitionExtraData: definitionExtraData,
-            canStack: canStack
+            canStack: canStack,
+            directions: directions,
+            defaultDirection: defaultDirection
         );
 
         var context = new RoomFloorItemContext(Harness.Room, item);
@@ -228,7 +238,9 @@ public sealed class WiredRoom
         int width = 1,
         int length = 1,
         string? definitionExtraData = null,
-        bool canStack = true
+        bool canStack = true,
+        Rotation[]? directions = null,
+        Rotation defaultDirection = Rotation.North
     )
     {
         var item = new RoomFloorItem
@@ -260,6 +272,8 @@ public sealed class WiredRoom
                 ExtraData = definitionExtraData,
                 CustomParams = customParams,
                 PublicName = publicName,
+                Directions = [.. directions ?? []],
+                DefaultDirection = defaultDirection,
             },
         };
 
@@ -403,5 +417,63 @@ public sealed class WiredRoom
             message,
             CancellationToken.None
         );
+    }
+
+    /// <summary>
+    /// Lets a Builders Club borrow of <paramref name="offerId"/> go through: the offer holds
+    /// <paramref name="definition"/>, the borrower is a member with room under their limit, and
+    /// the borrowed furni is a plain floor item of it owned by <paramref name="ownerId"/>.
+    /// </summary>
+    public void StubBuildersClubBorrow(
+        FurnitureDefinitionSnapshot definition,
+        int offerId,
+        int ownerId
+    )
+    {
+        var fakes = Harness.Fakes;
+        var product = (CatalogProductSnapshot)
+            RuntimeHelpers.GetUninitializedObject(typeof(CatalogProductSnapshot)) with
+        {
+            ProductType = ProductType.Floor,
+            FurniDefinitionId = definition.Id,
+        };
+        var offer = (CatalogOfferSnapshot)
+            RuntimeHelpers.GetUninitializedObject(typeof(CatalogOfferSnapshot)) with
+        {
+            Visible = true,
+            Products = ImmutableArray.Create(product),
+        };
+        var catalog = (CatalogSnapshot)
+            RuntimeHelpers.GetUninitializedObject(typeof(CatalogSnapshot)) with
+        {
+            OffersById = ImmutableDictionary<int, CatalogOfferSnapshot>.Empty.Add(offerId, offer),
+        };
+        var subscription = (PlayerSubscriptionSnapshot)
+            RuntimeHelpers.GetUninitializedObject(typeof(PlayerSubscriptionSnapshot)) with
+        {
+            SecondsLeft = 3600,
+            FurniLimit = 100,
+        };
+
+        fakes.Handlers["GetCatalogSnapshot"] = _ => catalog;
+        fakes.Handlers["TryGetDefinition"] = _ => definition;
+        fakes.Handlers["GetAsync"] = call =>
+            call.Interface == typeof(IPlayerSubscriptionGrain)
+                ? Task.FromResult(subscription)
+                : Fakes.NotHandled;
+        fakes.Handlers["CreateFromDefinition"] = call =>
+        {
+            var item = new RoomFloorItem
+            {
+                ObjectId = (RoomObjectId)call.Args[0]!,
+                OwnerId = ownerId,
+                OwnerName = string.Empty,
+                Definition = definition,
+            };
+            item.SetExtraData(null);
+
+            return item;
+        };
+        fakes.Handlers["InsertBuildersClubItemAsync"] = _ => Task.FromResult(true);
     }
 }

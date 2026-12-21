@@ -514,6 +514,13 @@ foreach (var s in sc.GetProperty("steps").EnumerateArray())
             PickupFloorItem(keys[s[1].GetString()]);
             await Delay(600);
         }
+        else if (op == "move")
+        {
+            var mid = keys[s[1].GetString()];
+            Row("move", mid.ToString(), s[2].GetInt32(), s[3].GetInt32());
+            MoveFloorItem(mid, s[2].GetInt32(), s[3].GetInt32(), 0);
+            await Delay(s.GetArrayLength() > 4 ? s[4].GetInt32() : 1000);
+        }
     }
     catch (Exception e)
     {

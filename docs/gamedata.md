@@ -176,34 +176,45 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   of each furniture it needs (`FurnitureFileUrl`, `hof_furni/<revision>/<name>.swf`), once per
   asset and revision; a furniture's colours share one file. What a file says is kept in
   `habbo_furniture_assets`: its **states** (which set `total_states`), Habbo's logic and
-  visualization, its size, directions, colours and layers. A file that can't be fetched or read
-  keeps why, and is tried again by the next import.
+  visualization, its size, its **directions** (which set the definition's `directions`), colours
+  and layers. A file that can't be fetched or read keeps why, and is tried again by the next
+  import.
   - States count the animations Habbo numbers 0-99 that are not transitions: one past the highest,
     so a lamp (off, then animation 1) has 2. Transitions (from 100, or marked `transitionTo` /
     `transitionFrom`) and special animations (below 0, a dice rolling) are not states.
-  - `states` merges like any other field. A hotel's own `total_states` stays when Habbo's file
-    changes, and **Use Habbo's values** puts the file's back.
+  - Directions are the ways the file's logic lets a floor furniture face, in degrees (90 is room
+    direction 2); a definition holds them as room directions, 0 to 7. In a room it faces only
+    those: Move And Rotate steps through them, another wired turn to another way leaves it
+    facing as it was, `@rotation` and `@occupation` refuse one, a Habbo's move to another way
+    turns it to its `defaultdir`, and a placement at another way is refused unless it asks for 0,
+    which places it at its `defaultdir` (`docs/wired-stacks.md`). A definition without them (no
+    file read yet, or furniture of the hotel's own) faces any way. Files read before definitions held
+    directions keep theirs from what was read then; the next import gives them to the
+    definitions, or **Use Habbo's values** with **Directions** chosen gives them at once.
+  - `states` and `directions` merge like any other field. A hotel's own `total_states` stays when
+    Habbo's file changes, and **Use Habbo's values** puts the file's back.
   - A first import reads every file Habbo has, about 18,000. The panel shows its progress.
 - **Using Habbo's values.** On **Furniture**, staff choose fields (`canputstuffon`, `recyclable`,
-  `states`, ...) and replace the hotel's values with those of Habbo's newest release, taken in or
+  `states`, `directions`, ...) and replace the hotel's values with those of Habbo's newest release, taken in or
   not, for every furniture Habbo has. Each field shows how many definitions differ first. It is one change set (`habbo values`)
   that rolls back as one. The hotel's own furniture and the fields not chosen are left alone.
   The editor also offers **Use Habbo's** beside each field of one definition that differs.
 - **Furniture of the hotel's own** is made from its bundle. Once a furniture bundle is uploaded
   (see `docs/asset-bundles.md`), `GET /api/admin/gamedata/furniture/draft/{bundle}` reads what its own
   asset data says (`FurnitureAssetReader`) and prefills a definition: the classname is the
-  bundle's name; `xdim`, `ydim` and `height` are its logic's dimensions; `states` counts its
-  state animations as an import does; it is a wall item when its logic or visualization is one
-  only wall items have (`furniture_stickie`, `furniture_window`, `furniture_poster`,
-  `furniture_external_image_wallitem`), otherwise a floor item. Its logic is the one the server
-  registers under its classname, else the server's logic its client logic names
-  (`furniture_dice` is `dice`), else plain furniture. Whether it is a seat, a bed or a surface is
-  not in a bundle and is left for staff. The draft lists its colours and the definitions already
-  drawn from it. `POST /api/admin/gamedata/furniture` (`type` `floor` or `wall`, the `fields` by
-  furnidata and server key, `colors`) makes the definition and one `classname*N` for each colour
-  chosen, each under the sprite id above every one the hotel's definitions and Habbo's items of
-  its kind use (or the `id` given), as one change set that rolls back as a whole. Its fields are
-  checked as an edit's; a classname or sprite id another definition of its kind has is refused.
+  bundle's name; `xdim`, `ydim` and `height` are its logic's dimensions; `directions` are its
+  logic's directions; `states` counts its state animations as an import does; it is a wall item
+  when its logic or visualization is one only wall items have (`furniture_stickie`,
+  `furniture_window`, `furniture_poster`, `furniture_external_image_wallitem`), otherwise a floor
+  item. Its logic is the one the server registers under its classname, else the server's logic its
+  client logic names (`furniture_dice` is `dice`), else plain furniture. Whether it is a seat, a
+  bed or a surface is not in a bundle and is left for staff. The draft lists its colours and the
+  definitions already drawn from it. `POST /api/admin/gamedata/furniture` (`type` `floor` or
+  `wall`, the `fields` by furnidata and server key, `colors`) makes the definition and one
+  `classname*N` for each colour chosen, each under the sprite id above every one the hotel's
+  definitions and Habbo's items of its kind use (or the `id` given), as one change set that rolls
+  back as a whole. Its fields are checked as an edit's; a classname or sprite id another
+  definition of its kind has is refused.
 - **History.** Every import, edit and rollback is a change set in `gamedata_change_sets` and
   `gamedata_changes`. Each change records the fields before and after.
   - Rolling a set back restores each field unless it has changed again since.

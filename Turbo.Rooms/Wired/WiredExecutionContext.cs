@@ -138,9 +138,11 @@ public sealed class WiredExecutionContext(RoomGrain roomGrain)
             var (flightToX, flightToY) = MapModule.GetTileXY(tileIdx);
             var (flightX, flightY) = (flightToX - sourceX, flightToY - sourceY);
 
+            // As any wired turn (WiredMovePlan.TryMove), one the furni cannot make is not made.
             if (
                 projectile?.RotateBy is { } system
                 && WiredDirections.Resolve(system, flightX, flightY) is { } facing
+                && floorItem.Definition.CanFace(facing.Rotate(projectile.RotationOffset))
             )
                 rot = facing.Rotate(projectile.RotationOffset);
 

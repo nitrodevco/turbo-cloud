@@ -111,6 +111,13 @@ public class FurnitureDefinitionEntity : TurboEntity
     [DefaultValue(0)]
     public int DefaultDirection { get; set; }
 
+    /// <summary>
+    /// The room directions it can face (0 to 7), as its asset file gives them; null when they are
+    /// not known, and then it faces any.
+    /// </summary>
+    [Column("directions")]
+    public List<int>? Directions { get; set; }
+
     /// <summary>The colour of each tinted layer (furnidata <c>partcolors</c>); null for furniture without.</summary>
     [Column("part_colors")]
     public List<string>? PartColors { get; set; }

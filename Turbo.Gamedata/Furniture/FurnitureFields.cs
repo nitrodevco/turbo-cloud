@@ -3,6 +3,7 @@ using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Turbo.Gamedata.Habbo;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Rooms.Enums;
 
@@ -82,6 +83,11 @@ internal static class FurnitureFields
             e => e.TotalStates,
             (e, v) => e.TotalStates = v,
             fromFile: true
+        ),
+        FurnitureField.Directions(
+            HabboFurnitureFiles.DIRECTIONS_KEY,
+            e => e.Directions,
+            (e, v) => e.Directions = v
         ),
         // The server's own columns: neither furnidata nor Habbo's files have them, so an import
         // never touches them (FurnitureField.ServerOnly). The classname and sprite id are the

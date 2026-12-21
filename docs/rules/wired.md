@@ -213,7 +213,10 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   checked ones (each re-checked against the room when made, for delays). Effects run in a random
   order unless "Execute In Order" sets `IWiredPolicy.ExecuteInOrder`. Placement rules live once,
   in `RoomMapModule.EvaluateTile` and `CanPlaceFloorItem`; a ghost reads them through
-  `IRoomTileView`, never through a copy. Text an action shows goes through `FormatTextAsync` so the
+  `IRoomTileView`, never through a copy. A quarter turn is `FurnitureDefinitionSnapshot.Turned`,
+  which steps through the directions the furni's asset file gives; any other turn a mover asks
+  for, the plan leaves out when the furni cannot make it (`CanFace`), keeping the move. Turbo
+  turned lamps Habbo leaves facing one way, because no definition knew a furni's directions. Text an action shows goes through `FormatTextAsync` so the
   placeholder addons apply, also when the text is another furni's: Open UI sent a window's texts
   as the furni held them, so `$(id)` reached the user as written. Selections carry player ids and
   furni object ids; bots are not in them, bot actions resolve the named bot from their string

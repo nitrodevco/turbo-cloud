@@ -61,4 +61,11 @@ public sealed record FurnitureDefinitionDetail
     /// <summary>As <see cref="FurnitureListItem.MatchingLogic"/>.</summary>
     [Id(11)]
     public string? MatchingLogic { get; init; }
+
+    /// <summary>
+    /// The room directions it can face (0 to 7), which the file does not carry: furnidata has no
+    /// directions. Empty when they are not known.
+    /// </summary>
+    [Id(12)]
+    public ImmutableArray<int> Directions { get; init; } = [];
 }

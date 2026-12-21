@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Orleans;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Rooms.Enums;
@@ -101,4 +102,67 @@ public sealed record FurnitureDefinitionSnapshot
     /// when the hotel's furnidata has none.
     /// </summary>
     public string DisplayName => string.IsNullOrWhiteSpace(PublicName) ? Name : PublicName;
+
+    /// <summary>
+    /// The directions it can face, in order, as its asset file gives them; empty when they are not
+    /// known, and then it faces any (<see cref="CanFace"/>).
+    /// </summary>
+    [Id(22)]
+    public ImmutableArray<Rotation> Directions { get; init; } = [];
+
+    /// <summary>Whether it can face this way: any way when its directions are not known.</summary>
+    public bool CanFace(Rotation rotation) =>
+        Directions.IsDefaultOrEmpty || Directions.Contains(rotation);
+
+    /// <summary>The furnidata's <c>defaultdir</c>: the way it faces when nothing says otherwise.</summary>
+    [Id(23)]
+    public Rotation DefaultDirection { get; init; }
+
+    /// <summary>
+    /// The way a Habbo's move turns it: the way asked, or its default when it cannot face that
+    /// one; the move is made either way. A floor switch (2 and 6, default 2) moved to 4 from 6,
+    /// and a wired box (0 and 2, default 2) moved to 4 from 0, both faced 2 (official client
+    /// capture 2026-12-21, WIRED TEST).
+    /// </summary>
+    public Rotation FacingAfterMove(Rotation asked) => CanFace(asked) ? asked : DefaultDirection;
+
+    /// <summary>
+    /// The way a Habbo's placement turns it, or null when it is refused: the way asked; 0 when it
+    /// cannot face 0 is its default; any other way it cannot face is refused. A carpet (2 and 4,
+    /// default 4) asked for 0 was placed at 4 and refused at 6; a lamp (0) was refused at 2, from
+    /// the inventory and from Builders Club alike (official client capture 2026-12-21).
+    /// </summary>
+    public Rotation? FacingWhenPlaced(Rotation asked) =>
+        CanFace(asked) ? asked
+        : asked == Rotation.North ? DefaultDirection
+        : null;
+
+    /// <summary>
+    /// The way one of wired's quarter turns leaves it: the next of its directions clockwise, or
+    /// the one before, wrapping round, so a furni with two flips between them and one with one
+    /// stays (Move And Rotate in place, official client capture 2026-12-21: a floor switch faced
+    /// 2, 6, 2 clockwise and counter-clockwise alike). Facing a way it does not have, it steps
+    /// from where that way sorts in, as the client's own turn does
+    /// (<c>RoomObjectEventHandler</c>). Without known directions it turns a quarter.
+    /// </summary>
+    public Rotation Turned(Rotation from, bool clockwise)
+    {
+        if (Directions.IsDefaultOrEmpty)
+            return from.Rotate(clockwise ? 2 : -2);
+
+        var count = Directions.Length;
+        var index = Directions.IndexOf(from);
+
+        if (index < 0)
+        {
+            index = 0;
+
+            while (index < count && Directions[index] < from)
+                index++;
+
+            index %= count;
+        }
+
+        return Directions[clockwise ? (index + 1) % count : (index - 1 + count) % count];
+    }
 }

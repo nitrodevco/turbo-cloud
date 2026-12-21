@@ -11,6 +11,7 @@
 - [Variables](#variables)
 - [Effects on a furni's state](#effects-on-a-furnis-state)
 - [Random, Unseen and Filter](#random-unseen-and-filter)
+- [Effects of different kinds in one stack](#effects-of-different-kinds-in-one-stack)
 - [Movement](#movement)
 - [Teams and games](#teams-and-games)
 - [Bots and pets](#bots-and-pets)
@@ -28,15 +29,16 @@ writes; this page says what the saved box then does beside others.
 
 ## How this was checked
 
-On 2026-12-13 and 2026-12-14 stacks were built for the purpose in a Habbo test room through the
-QX scripter, from Builders Club boxes on an empty row: five Up Counters to click and to hold
-variables (A, B, C, D and a reset button), an antenna, a furni variable, a user variable, and
-one small stack per question. A scenario saves one box of a stack again and again, each save a
-different source, flag or option, clicks the furni that fires it, and reads back what it could
-have reached: the variables of the furni and users involved, and the whispers of a Show Message.
-The room held one Habbo and one bot.
+On 2026-12-13, 2026-12-14 and 2026-12-20 stacks were built for the purpose in a Habbo test room
+through the QX scripter, from Builders Club boxes on an empty row: five Up Counters to click
+and to hold variables (A, B, C, D and a reset button), an antenna, a furni variable, a user
+variable, and one small stack per question. A scenario saves one box of a stack again and
+again, each save a different source, flag or option, clicks the furni that fires it, and reads
+back what it could have reached: the variables of the furni and users involved, and the
+whispers of a Show Message. The room held one Habbo and one bot (and, on 2026-12-20, a pet
+the replay leaves out).
 
-Seventeen scenarios are kept in `Turbo.Tests/Rooms/Fixtures/official-wired-stack-replay.json`,
+Eighteen scenarios are kept in `Turbo.Tests/Rooms/Fixtures/official-wired-stack-replay.json`,
 with every save as it was sent and every answer:
 
 | Recording | What it asks | Probes |
@@ -54,6 +56,7 @@ with every save as it was sent and every answer:
 | `qlab-ctx14` | Global, context and echo variables; the Link | 21 |
 | `qlab-ctx18` | The Link with and without local receipt; Has Variable on a global variable | 7 |
 | `qlab-ctx19`, `qlab-ctx20` | What a stack run by Execute Stacks reads of its caller's context, and when it runs | 7, 9 |
+| `qlab-ctx21` | Which of two effects of different kinds runs first, with and without Execute In Order | 157 |
 | `qlab-ctx11` | Join and Leave Team, the team conditions and selector, scores with and without a game | 53 |
 | `qlab-ctx12` | A bot and a pet as the triggerer of Walks On/Off, Bot Reaches Furni and Click User | 11 |
 
@@ -76,11 +79,12 @@ fixture.
 
 - `recorder.csx`, a QX script. It reads `scenario.json` (furni to place by Builders Club offer,
   then steps: `save`, `click`, `use`, `say`, `wait`, `walk`, `readf`, `readu`, `readg`,
-  `clickuser`, `placepet`, `removepet`, `link`, `linklocal`, `unlink`, `pickup`, `note`), places
-  what is not placed yet, runs the steps and writes `out-<name>.json`: the room, and every save
-  result, chat line, furni update, avatar step and variable read with its time. A user is named
-  by index or as `"self"`, `"bot"` or `"pet"`. A scenario's `"internal"` list names the
-  variables of Habbo's own (`@team.color`) to read with the room's. Set `DIR` at its top.
+  `clickuser`, `placepet`, `removepet`, `link`, `linklocal`, `unlink`, `pickup`, `move`,
+  `note`), places what is not placed yet, runs the steps and writes `out-<name>.json`: the room,
+  and every save result, chat line, furni update, avatar step and variable read with its time. A
+  user is named by index or as `"self"`, `"bot"` or `"pet"`. A scenario's `"internal"` list
+  names the variables of Habbo's own (`@team.color`) to read with the room's. Set `DIR` at its
+  top.
 - `offers.json`, the Builders Club page and offer of each furni a scenario places. The ids
   change when Habbo rebuilds its catalogue; look them up again then.
 - `scenario_ctx*.py`, which write `scenario.json`. Each saves every box it relies on first, so
@@ -294,6 +298,38 @@ Three Toggle States in a stack with the add-on (`qlab-ctx9` n, r, f):
   "avoid the last 2".
 - **Filter To X** on a selector of four lamps kept 1, 3 or 4 of them, drawn anew each click.
 
+## Effects of different kinds in one stack
+
+Six pairs of effects, each pair in a stack of its own as A, B and A again, one of the two A
+boxes saved as a no-op so that a save puts A below or above B (`qlab-ctx21`). Each pair was
+fired 20 times without Execute In Order, 10 with A below and 10 above, then 3 times each way
+with the add-on moved onto the stack. The whole run was made three times; the fixture holds the
+third, which started from fresh furni and variables.
+
+| Pair | Without Execute In Order, either box below |
+|---|---|
+| Toggle State, and Change Variable reading the lamp's `@state` | the toggle first, 60 of 60 |
+| Move And Rotate, and Change Variable reading the chair's `@rotation` | the move first, 60 of 60: the change reads the turned chair |
+| Give Variable, and Change Variable adding 1, on one furni variable | the give first, 40 of 40 |
+| Change Variable, and Show Message printing the variable | the change first, 60 of 60: the message prints the new value |
+| Toggle State, and Match To Snapshot of the lamp's state | the toggle first, 60 of 60: the lamp ends as in the snapshot |
+| Change Variable setting 3, and Change Variable multiplying by 2 | the set first, 60 of 60: 6 |
+
+- **Without the add-on the kind decides, not the height.** No pair ran the other way once.
+  This is the order ours runs effects of different kinds in (`IWiredAction.RunOrder`, the
+  effect's wired code: Toggle State 0, Move And Rotate 4, Give Variable 39, Change Variable 41;
+  Show Message just after Change Variable, Match To Snapshot and Set Furni Altitude last).
+- **Change Variable boxes on one variable are one change**, made in a fixed order of operations
+  (`WiredVariableChangeBatch`): the set came before the multiplication wherever the boxes stood.
+- **With Execute In Order every pair ran from the bottom box up**, 18 of 18 (Give Variable 12
+  of 12), each effect reading what the one below left: a Show Message below the change printed
+  the old value, a Match To Snapshot below the toggle left the lamp toggled.
+- Effects of one kind run in a random order: six Move And Rotate boxes on one sofa among gates
+  ended in eight places, as often as a random order predicts (`WiredMoveRotateThroughGatesTests`).
+- Give Variable on a global variable does nothing (as in `qlab-ctx14`), so the first run's
+  Give pair, on a global, answered nothing. The pair uses a furni variable, taken off its furni
+  before each firing.
+
 ## Movement
 
 Lamps, a chair, game tiles and a floor switch moved by the movement effects (`qlab-ctx10`,
@@ -386,11 +422,29 @@ A Send Link Message and a Receive Link Message in one room, on a network the roo
   taken; the first two do nothing and the condition is true.
 - **A bot on a team held no team variables.**
 - **Bot Reaches Furni had no triggering user.** It is the bot.
-
-One difference stands: **ours turns a furni that has one direction.** The server does not know
-which directions a furni has (they are in its asset, `FurnitureAssetInfo.Directions`, and not
-in its definition), so Move And Rotate and a Habbo's own turn rotate a lamp Habbo leaves alone.
-The replay counts these windows as known differences (`qlab-ctx10`, `qlab-ctx13`).
+- **A furni's `@rotation` read its direction.** Habbo counts quarter turns: the chair facing 2,
+  4 and 6 read 1, 2 and 3 (`qlab-ctx21`, pair M). Ours reads and writes quarter turns now, and
+  so does the rotation `@occupation` carries. A number that is not 0 to 3 written to `@rotation`
+  leaves the furni as it stands, as Habbo ignored a 4 (QX notes of 2026-10-15), and an
+  `@occupation` that is negative, past 24 bits or turned by more than 3 moves nothing.
+- **Ours turned a furni that has one direction.** The server did not know which directions a
+  furni has. A definition holds them now, read from its asset file at import
+  (`docs/gamedata.md`). Move And Rotate turns a furni to the next of its own directions,
+  clockwise or back, wrapping round, as the client's turn button does: a floor switch (2 and 6)
+  faced 6, then 2, whichever way it was turned, an upcounter (2 and 4) 4 then 2, a lamp (0)
+  never turned, and random turned a chair one step either way (official client capture
+  2026-12-21, five clicks each way and 30 random). The move is made either way (`qlab-ctx10`,
+  `qlab-ctx13`). Another wired turn to a direction the furni does not have (the projectile
+  add-on, Match To Snapshot) leaves it facing as it was, and `@rotation` and `@occupation`
+  refuse the write whole, as Habbo did (QX notes of 2026-10-14). A definition whose file was
+  not read faces any way and turns a quarter.
+- **A Habbo's own move or placement took any direction.** The client never sends one the furni
+  does not have (its turn steps through them, `RoomObjectEventHandler`,
+  `FURNITURE_ALLOWED_DIRECTIONS`), but Habbo answers one (official client capture 2026-12-21):
+  a move is made and turns the furni to its furnidata default (a wired box facing 0 and 2,
+  default 2, moved from 0 to 4 or 6 faced 2); a placement, from the inventory or Builders
+  Club, is refused with `${room.error.cant_set_item}`, except at 0, which places it at its
+  default (a carpet facing 2 and 4, default 4, asked for 0 went in at 4).
 
 ## Not known
 
@@ -412,6 +466,11 @@ The replay counts these windows as known differences (`qlab-ctx10`, `qlab-ctx13`
 - What a pet on a team holds, and who the triggering user of Bot Reaches Habbo is; ours has the
   Habbo reached.
 - What the Link hands a room other than the sender's: one room was used.
+- What `@rotation` reads on a furni facing a diagonal, and on a wall item. Ours reads half the
+  direction, rounded down: 2 for the left wall, 3 for the right.
+- Where Move And Rotate turns a furni that faces a direction it does not have, which Habbo's
+  own moves and placements never leave it facing. Ours steps from where that direction sorts
+  in, as the client's turn does.
 
 ## Not run yet
 

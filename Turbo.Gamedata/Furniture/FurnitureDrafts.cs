@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Turbo.Assets.Furniture;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Furniture;
+using Turbo.Gamedata.Habbo;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
 
@@ -167,6 +168,11 @@ internal static class FurnitureDrafts
             fields["xdim"] = Tiles(info.DimensionX);
             fields["ydim"] = Tiles(info.DimensionY);
             fields["height"] = Math.Round(Math.Max(0, info.DimensionZ ?? 0), 4);
+
+            if (FurnitureValues.DirectionsFromDegrees(info.Directions) is { } directions)
+                fields[HabboFurnitureFiles.DIRECTIONS_KEY] = FurnitureValues.FromDirections(
+                    directions
+                );
         }
 
         return fields;

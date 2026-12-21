@@ -11,7 +11,6 @@ using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Interactions;
-using Turbo.Primitives.Messages.Outgoing.Notifications;
 using Turbo.Primitives.Messages.Outgoing.Room.Engine;
 using Turbo.Primitives.Moderation;
 using Turbo.Primitives.Movements;
@@ -55,11 +54,7 @@ public sealed partial class RoomActionModule(RoomGrain roomGrain) : RoomGrainCom
         {
             await GrainFactory.SendComposerToPlayerAsync(
                 ctx.PlayerId,
-                new NotificationDialogMessageComposer
-                {
-                    NotificationType = FurniturePlacementNotifications.PLACEMENT_ERROR,
-                    Parameters = ImmutableDictionary<string, string>.Empty.Add("message", refusal),
-                },
+                FurniturePlacementNotifications.Error(refusal),
                 ct
             );
 

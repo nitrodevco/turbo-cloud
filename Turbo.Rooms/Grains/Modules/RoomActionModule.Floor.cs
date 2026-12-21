@@ -29,6 +29,12 @@ public sealed partial class RoomActionModule
         if (item is not IRoomFloorItem floorItem)
             throw new TurboException(TurboErrorCodeEnum.FloorItemNotFound);
 
+        // Only a way it can face, or its default for a 0 it cannot (FacingWhenPlaced).
+        if (floorItem.Definition.FacingWhenPlaced(rot) is not { } facing)
+            return false;
+
+        rot = facing;
+
         // Room rights, or a furni that lets this player build on exactly these tiles.
         if (
             !await SecurityModule.CanPlaceFurniAsync(ctx)
@@ -83,6 +89,11 @@ public sealed partial class RoomActionModule
         CancellationToken ct
     )
     {
+        // A way it cannot face turns it to its default, and the move is still made
+        // (FacingAfterMove).
+        if (FurniModule.TryGetFloorItem(itemId, out var moved))
+            rot = moved.Definition.FacingAfterMove(rot);
+
         // Without room rights a player still moves their own furni inside an area they may
         // build on: it has to stand there now and end up there.
         if (

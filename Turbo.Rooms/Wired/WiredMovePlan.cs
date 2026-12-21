@@ -79,7 +79,13 @@ public sealed class WiredMovePlan
         Rotation? rotation = null
     )
     {
-        var rot = rotation ?? Where(item).Rotation;
+        // A turn the furni cannot make leaves it facing as it was, and the move is still made:
+        // Move And Rotate stepped two lamps, which face one way, east and left them facing it
+        // (lab recording qlab-ctx13 m5; ctx10 c4 turned one in place and it stayed).
+        var rot =
+            rotation is { } turned && item.Definition.CanFace(turned)
+                ? turned
+                : Where(item).Rotation;
 
         if (!_layout.CanMove(item, x, y, rot, _policy))
             return false;
