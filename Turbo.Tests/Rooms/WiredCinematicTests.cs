@@ -296,6 +296,25 @@ public sealed class WiredCinematicTests
         _stacks.Room.Avatars[USER].GoalTileId.Should().Be(_stacks.Room.Map.ToIdx(6, 7));
     }
 
+    // Habbo: User Walks to Furni "only works while the user's camera is controlled by Wired".
+    [Fact]
+    public async Task Walk_to_furni_leaves_a_user_whose_camera_wired_does_not_control()
+    {
+        await _stacks.AddTriggerAsync(0, 0);
+        _stacks.Room.AddFloorItem(40, 6, 7);
+        await _stacks.AddActionAsync<WiredActionUserWalkToFurni>(
+            0,
+            0,
+            "wf_act_user_walk_to_furni",
+            stuffIds: [40]
+        );
+
+        await _stacks.FireAsync(USER);
+
+        _stacks.Room.Avatars[USER].GoalTileId.Should().NotBe(_stacks.Room.Map.ToIdx(6, 7));
+        _stacks.ErrorCount("CAMERA_NOT_CONTROLLED").Should().Be(1);
+    }
+
     [Fact]
     public async Task A_user_may_skip_only_when_the_box_lets_them()
     {
