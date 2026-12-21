@@ -67,6 +67,24 @@ public static class WiredTimeZones
             : TimeZoneInfo.FindSystemTimeZoneById(id);
     }
 
+    /// <summary>
+    /// Whether a box's timezone names a zone of this host, or a legacy link to one; an empty one
+    /// is the room's own.
+    /// </summary>
+    public static bool IsKnown(string? timezoneId)
+    {
+        if (string.IsNullOrWhiteSpace(timezoneId))
+            return true;
+
+        var id = timezoneId.Trim();
+
+        return TimeZoneInfo.TryFindSystemTimeZoneById(id, out _)
+            || (
+                LegacyLinks.TryGetValue(id, out var link)
+                && TimeZoneInfo.TryFindSystemTimeZoneById(link, out _)
+            );
+    }
+
     // A lookup that throws is not kept: the next one asks the host again.
     private static TimeZoneInfo FindLegacy(string id)
     {

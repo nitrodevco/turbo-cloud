@@ -111,8 +111,21 @@ public abstract class FurnitureWiredVariableLogic
         )
             throw new WiredSaveRefusedException(WiredSaveErrors.VARIABLE_PERMANENT_LIMIT);
 
+        if (
+            update.VariableIds is [var pickedId, ..]
+            && WiredVariableId.TryParse(pickedId, out var id)
+            && WiredSystem.GetVariableById(id) is { } picked
+        )
+            RefusePickedVariable(picked.GetVarSnapshot());
+
         return await base.ApplyWiredUpdateAsync(ctx, update, ct);
     }
+
+    /// <summary>
+    /// Throws <see cref="WiredSaveRefusedException"/> for a variable this box may not be built
+    /// on, the first one a save picks; a box that picks none takes any.
+    /// </summary>
+    protected virtual void RefusePickedVariable(WiredVariableSnapshot picked) { }
 
     /// <summary>
     /// The variable's name in a box's string param. For most boxes the whole param; a box that

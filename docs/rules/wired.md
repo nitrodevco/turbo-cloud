@@ -381,18 +381,26 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   - One rule per int param, the narrowest that fits: `WiredEnumParamRule<T>`,
     `WiredFlagsParamRule<T>` (a set of checkboxes), `WiredBoolParamRule`, `WiredRangeParamRule`,
     or a shared one from `WiredRules` (`VariableTarget`, `HandItem`, `TileOffset`,
-    `NonNegative`, `ThreeWayComparison`, `Team`, `UserTypes`). `WiredRules.AnyInt`
+    `NonNegative`, `ThreeWayComparison`, `Team`, `UserType`). `WiredRules.AnyInt`
     is only for values with no bound at all (half of a 64-bit value, a bit mask, a variable's
     value). A radio or dropdown the editor numbers is an enum in
     `Turbo.Primitives/Rooms/Enums/Wired/` with an enum rule, read as that enum, not a range
     rule and `private const int` names in the box: the three-way comparison radio is the first
     three members of `WiredComparisonType` (six boxes had a `0, 2` range and a second compare
-    method beside `WiredComparison.Compare`), the "User type" mask is `WiredUserTypeFlags`
-    through `WiredUsers.TypeOf` (two boxes each named 1, 2 and 4), the four teams are
+    method beside `WiredComparison.Compare`), the "User type" radio is one `WiredUserTypeFlags`
+    kind compared with `WiredUsers.TypeOf` (two boxes each named 1, 2 and 4, and Triggerer
+    Matches read it as a mask, which matched a Habbo on 3), the four teams are
     `GameTeams.All` (three boxes listed them), and easing and the highlight's type and
     animation are enums the snapshots carry. Never cast an unchecked int to an enum, and never
     use a client int as a loop bound or an array index; rectangles go through `WiredArea`,
     which cuts them to the map and to `WiredConfig.SelectorMaxAreaSize`.
+  - A value out of range is stored or refused as Habbo's server does it, which is per box and
+    seen only by saving it there: a box that pulls it in (Time Utilities' unit 5 stored as 2,
+    User Direction's 511 as 255) takes `WiredClampParamRule`; one that refuses it takes a range
+    or enum rule with the hotel's key as its `ErrorKey` (Set Highlight's `invalid_type`,
+    `invalid_strength`, `invalid_color`). Without a key a refusal answers server error 1, which
+    Habbo never sent for these. Ints past a box's rules are taken and dropped, as Habbo took
+    Show Message's fourth (`TryNormalizeIntParams`); a box refused them until 2026-12-21.
   - The key a refused save answers with is a constant in `WiredSaveErrors`, with the hotel's
     text as its summary. Twenty-one of them sat in the boxes and the Link helpers, six of
     those second copies of keys `WiredSaveErrors` already had under another name.
@@ -623,7 +631,9 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   the two were both seen.
 - **An event names its triggering user where it is seeded** (`SeedSelectionFromEvent` and the
   switch beside it in `RoomWiredSystem`). Bot Reaches Furni named its furni and no user, so a
-  box on the triggering user did nothing.
+  box on the triggering user did nothing. Bot Reaches User named the user reached, where Habbo
+  names the bot; whoever else an event concerns goes in `EventTargets`, which a source of its
+  own reads ("The reached user", "The clicked user"), never in the triggering user's place.
 
 ## Variable fx
 - A variable fx draws a wired variable over whoever holds it: a bar, hearts, a level badge or a

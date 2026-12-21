@@ -142,12 +142,15 @@ Context Menu Item (2004) came later and is in
   anew each time the stack runs when there are several ([Wired Stacks at Runtime](wired-stacks.md#add-ons)),
   `[1]` all of them. The text is the name, and with `[1]` a tab and the delimiter. The name's
   input takes 32 characters, lower case letters, digits and "_" (it writes a space as "_"); the
-  delimiter's takes 5.
+  delimiter's takes 5. Habbo's server took a name of 35 and refused one of 41, stores it in lower
+  case, and without `[1]` drops a tab and what follows; here a name of up to 40 is taken, and the
+  Variable placeholder's name is stored the same way.
 - **Variable placeholder (15):** `[show all, target, text mode]`, the same text, and one
   variable id. The editor turns "show all" off for a global or a context variable, and text mode
   off for a variable without a text connector.
 - **Variable capturer (16):** `[text mode]`, the name alone as its text, and one variable id; the
-  editor lists context variables only.
+  editor lists context variables only. A tab in the name is refused with
+  `wiredfurni.error.placeholder.name_syntax`.
 - **Chest Furni of Type (18):** `[0]` or `[1]`, how it scans, and one variable id, a context
   variable.
 - **Custom Contract (20):** five ints for the payment and five for the reward: enabled (0/1),
@@ -164,10 +167,10 @@ These stand on a variable box's tile and belong to it.
   makes, then 0 manual (two ints, and the table of "level=xp" lines as its text, 1000
   characters), 1 linear (`step, max level`) or 2 exponential (`first level xp, factor, max
   level`); the amounts are 1 to 100000 and a max level 2 to 100000. The editor writes no text
-  outside manual mode. Here a factor below 1 and a max level below 2 are raised, as Habbo's
-  server raised them.
+  outside manual mode, and Habbo's server keeps none there. Here a factor below 1 and a max level
+  below 2 are raised, and a step held within 1 to 100000, as Habbo's server did.
 - **Time Utilities (1002):** `[mask, unit]`: which calendar and duration sub-variables it makes,
-  and a dropdown of 0 to 2.
+  and a dropdown of 0 to 2; a unit past 2 is stored as 2.
 - **Share (1003), Import (1004):** three checkboxes: text connectors, sub-variable creators and
   variable fx.
 - **Leaderboard (1005):** 19 ints: the sort (0 to 5), the number of columns (1 to 4), the four
@@ -221,26 +224,31 @@ A box here does what Habbo's does and nothing more, with no option of our own
   was kept up to 2000 characters; it is now cut at 1000.
 - The highest/lowest filters dropped the amount's variable when it was the variable sorted by,
   so the filter kept one. The two are now read by position.
+- A placeholder's name was kept as sent; it is now stored in lower case ("ABC" opened as "abc"
+  on Habbo), and without "show all" a tab and what follows are dropped ("u", a tab and "x"
+  opened as "u"). A capturer's name with a tab was saved; Habbo refused it with `name_syntax`,
+  and so does ours (`qlab-ctx29` a1, a2).
+- The Level-up System kept any step from 0 up and a table in any mode. Habbo stored a step of 0
+  as 1 and 200000 as 100000, and dropped a table sent with linear mode (`qlab-ctx29` a5); so does
+  ours, for the exponential first level's xp too (inference).
+- Time Utilities refused a unit past 2. Habbo stored 5 as 2 (`qlab-ctx29` a6), and so does ours.
+
+Saves Habbo took as sent, as ours does (`qlab-ctx29`, official client capture 2026-12-21): a
+placeholder's name of 35 characters; a capturer of a furni variable; Filter Users by a furni
+variable; "show all" with a global or a context variable and text mode for a variable without a
+text connector in the Variable placeholder; a Level-up or Time Utilities mask of 65535. Habbo
+refused an empty name with `name_length`, a name of 41 the same, and "show all" with an empty
+delimiter with `delimiter_empty`, as ours does.
 
 Not known, because the editor never sends it and no such save was made on Habbo:
 
-- Whether a placeholder's name of 33 to 40 characters, or one with upper case letters, is
-  taken. The editor writes at most 32 in lower case; here a name of up to 40 letters, digits
-  and "_" is saved as sent, the rule Habbo's server holds a variable's name to.
-- What an empty name, or "show all" with an empty delimiter, does; here both are refused.
-- Whether a tab and more after a capturer's name, or after a placeholder's name without "show
-  all", is kept; here it is, within the input's length.
-- Whether a variable of another target type than the editor lists is refused: a furni variable
-  to sort users by, a variable that is not a context one in the capturer and the chest scanner,
-  a leaderboard filter that is not a user variable or an fx override that is not the fx's kind.
-  Here the id is saved and the box does nothing with it when it runs.
-- Whether "show all" with a global or a context variable, or text mode for a variable without a
-  text connector, is refused; here both are saved.
-- What the Level-up System does with a step of 0, an amount above 100000, a table sent outside
-  manual mode or a table with a blank line. Here the amounts are kept from 0 up, a table is kept
-  in any mode, and a table with a line that is not "level=xp" is stored empty.
-- What bits outside the editor's checkboxes do in the masks of the Level-up System and Time
-  Utilities; here they are kept and make nothing.
+- What the Level-up System does with the manual table "1=10", a new line and "2=20". Habbo
+  answered neither save of it (two ints, and five), and then answered no save for about half a
+  minute; it took "5=100", a new line and "10=500" (2026-10-22). Here it is kept.
+- Whether a variable that is not a context one is refused in the chest scanner, a leaderboard
+  filter that is not a user variable, or an fx override that is not the fx's kind; the capturer
+  and Filter Users took a furni variable. Here the id is saved and the box does nothing with it
+  when it runs.
 - What a variable fx keeps of a style, colour, width or renderer its kind does not have, of an
   override target that is not its source's, of an audience value without an audience, or of a
   lowest and highest value other than 0 and 100 in Levelling Progress. Here they are stored as

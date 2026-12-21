@@ -38,6 +38,8 @@ public class WiredConditionTimeMatches(
     // The timezone picked in the editor's dropdown.
     protected override int GetStringParamMaxLength() => TIMEZONE_MAX_LENGTH;
 
+    protected override bool TextIsATimezone => true;
+
     protected override bool EvaluateCore(IWiredProcessingContext ctx)
     {
         var now = WiredTimeZones.GetLocalTime(_roomGrain, _wiredData.StringParam);

@@ -19,7 +19,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Selectors;
 /// <remarks>
 /// The number is no mask. Habbo's server takes any, holds it within 1 to 4 and picks the one
 /// kind it then names: 0 and -1 picked the Habbos, 5 to 8 the bots, and 3 nobody in a room with
-/// a Habbo and a bot (official client capture 2026-12-14, stack lab ctx3 u4b and ctx4 b).
+/// a Habbo and a bot (official client capture 2026-12-14, stack lab ctx3 u4b and ctx4 b), and
+/// nobody in one with a pet as well, where 2 picked the pet (2026-12-21, qlab-ctx27 t0 to t5).
 /// </remarks>
 [RoomObjectLogic("wf_slc_users_bytype")]
 public class WiredSelectorEntitiesByType(
@@ -33,14 +34,7 @@ public class WiredSelectorEntitiesByType(
 
     public override bool SelectsUsers => true;
 
-    public override List<IWiredParamRule> GetIntParamRules() =>
-        [
-            new WiredClampParamRule(
-                (int)WiredUserTypeFlags.Player,
-                (int)WiredUserTypeFlags.Bot,
-                (int)WiredUserTypeFlags.Player
-            ),
-        ];
+    public override List<IWiredParamRule> GetIntParamRules() => [WiredRules.UserType()];
 
     public override Task<IWiredSelectionSet> SelectAsync(
         IWiredProcessingContext ctx,

@@ -67,6 +67,24 @@ public sealed class WiredNeighborhoodParamsTests
         _selector.GetSnapshot().IntParams.Take(3).Should().Equal(1, 64, -64);
     }
 
+    /// <summary>
+    /// qlab-ctx29 s1 (official client capture 2026-12-21): with every bit set, Habbo stored -1 up
+    /// to the int holding the 441st tile, that int's 25 tiles (33554431), and 0 after. Ours kept
+    /// every bit.
+    /// </summary>
+    [Fact]
+    public async Task Bits_past_the_441_tiles_are_cleared()
+    {
+        int[] everyBit = [.. Enumerable.Repeat(-1, 15)];
+
+        (await SaveAsync([1, 0, 0, .. everyBit])).IsSaved.Should().BeTrue();
+
+        _selector
+            .GetSnapshot()
+            .IntParams.Should()
+            .Equal([1, 0, 0, .. Enumerable.Repeat(-1, 13), SQUARE, 0]);
+    }
+
     [Theory]
     [InlineData(0, new[] { CENTRE, NEXT_TO_IT })]
     [InlineData(1, new int[0])]

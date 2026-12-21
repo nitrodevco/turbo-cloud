@@ -35,7 +35,8 @@ public sealed class FurnitureHourglassCounterLogic(
 
     /// <summary>
     /// The state says where the clock was, not its time, which is not kept: it comes back at
-    /// rest. (What Habbo's does over a room reload was not measured.)
+    /// rest. On Habbo one left running and one held both showed 0 after the room loaded again
+    /// (official client capture 2026-12-21, a Room Initialized stack proving the reload).
     /// </summary>
     public override Task OnAttachAsync(CancellationToken ct)
     {

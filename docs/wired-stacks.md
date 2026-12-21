@@ -74,6 +74,10 @@ takes one. Their answers are random, so they are on this page and in unit tests,
 fixture. So are five of 2026-12-21: which furni lie on the bare floor only, how Furni To
 Furni deals its targets out, and which holder an operand is read on (`ctx22` to `ctx24`), and
 what a dataframe carries through the Link and what its receiver makes of it (`ctx25`, `ctx26`).
+Three more of that day are kept as scripts only: a Habbo, a bot and a pet before Users By
+Type, User Count In Room, Join Team and Bot Reaches User (`ctx27`, with a bot that walks and a
+pet that wanders), the order of "show all" (`ctx28`), and saves the editors never write, each
+read back from the box (`ctx29`).
 
 ## Recording a new scenario
 
@@ -82,11 +86,13 @@ what a dataframe carries through the Link and what its receiver makes of it (`ct
 - `recorder.csx`, a QX script. It reads `scenario.json` (furni to place by Builders Club offer,
   then steps: `save`, `click`, `use`, `say`, `wait`, `walk`, `readf`, `readu`, `readg`,
   `clickuser`, `placepet`, `removepet`, `link`, `linklocal`, `unlink`, `pickup`, `move`,
-  `note`), places what is not placed yet, runs the steps and writes `out-<name>.json`: the room,
-  and every save result, chat line, furni update, avatar step and variable read with its time. A
-  user is named by index or as `"self"`, `"bot"` or `"pet"`. A scenario's `"internal"` list
-  names the variables of Habbo's own (`@team.color`) to read with the room's. Set `DIR` at its
-  top.
+  `config`, `note`), places what is not placed yet, runs the steps and writes `out-<name>.json`:
+  the room, and every save result, chat line, furni update, avatar step, variable read and box
+  configuration (`config`, the box as its editor would open it) with its time. A user is named
+  by index or as `"self"`, `"bot"` or `"pet"`, the pet placed by `placepet` or else the room's
+  first. A scenario's `"existing"` map names furni already in the room by id, and its
+  `"internal"` list the variables of Habbo's own (`@team.color`) to read with the room's. Set
+  `DIR` at its top, or keep a copy that sets it and run that with `#load`.
 - `offers.json`, the Builders Club page and offer of each furni a scenario places. The ids
   change when Habbo rebuilds its catalogue; look them up again then.
 - `scenario_ctx*.py`, which write `scenario.json`. Each saves every box it relies on first, so
@@ -98,6 +104,13 @@ what a dataframe carries through the Link and what its receiver makes of it (`ct
 A variable is named in a save as `=name`. Reading a variable right after saving a variable box
 can time out; the recorder waits and retries. Pick the furni up afterwards. The recorder keeps
 the furni it placed in `keys-<name>.json` and places only what is missing on a second run.
+
+A save Habbo's server cannot handle gets no answer, and Habbo then answers no save for half a
+minute to a minute: Show Message with an emoji, and the Level-up manual table "1=10", a new line
+and "2=20" (`ctx29`). The run then ends on a timeout the recorder cannot catch. The recorder
+writes `out-<name><part>.json` after every step, so what came before is kept; put such a probe
+last, wait a minute after it, and give a scenario `"from"` (the step to start at) and `"part"`
+(the file's suffix) to run the rest again.
 
 ## Where a box's furni come from
 
@@ -120,7 +133,8 @@ with a Users By Type selector in the stack (`qlab-ctx3` u1 to u10):
 - Triggering user (0): the Habbo who clicked.
 - Selector (200): the selector's users, a bot among them: a bot holds a user variable and a
   Username placeholder prints its name. A selector of pets in a room with none gives nobody, and
-  "show all" then prints nothing (`U=`).
+  "show all" then prints nothing (`U=`); in a room with a pet it prints the pet's name
+  (`qlab-ctx27` t2).
 - Signal (201) in a stack no signal fired: nobody.
 - A Show Message to the selector's users whispers to each Habbo of them; to bots, or to the
   signal's users outside a signal, nobody hears it.
@@ -224,8 +238,9 @@ Two Furni Picks, a Furni By Type and a Furni In Area on one stack, a Give Variab
   others do.
 
 Users By Type holds one kind, not a mask of kinds. Its editor writes 1, 2 or 4; of the other
-numbers 0 and -1 picked the Habbos, 5 to 8 the bots, and 3 nobody in a room with a Habbo and a
-bot: the number is held within 1 to 4 and names one kind.
+numbers 0 and -1 picked the Habbos, 5 to 8 the bots, and 3 nobody: the number is held within 1
+to 4 and names one kind. 3 picked nobody in a room with a Habbo and a bot, and nobody in one with
+a Habbo, a bot and a pet, where 2 picked the pet (`qlab-ctx27` t0 to t5).
 
 ## Add-ons
 
@@ -391,15 +406,25 @@ game counter (`qlab-ctx11`):
   was 1st and yellow 4th, and blue was not 2nd nor green 3rd: teams level on points rank by
   colour, red, green, blue, yellow.
 - A team's score stays when its last member leaves, and a user on no team is given nothing.
+- **A pet joins no team.** Join Team handed a pet by Users By Type 2 left the red team's size at
+  0 and the pet holding no team variable; handed the bot, it put the bot on red (`qlab-ctx27`
+  j1, j2).
 
 ## Bots and pets
 
-A bot sent to a chair by Bot Move, a pet put down beside it (`qlab-ctx12`):
+A bot sent to a chair by Bot Move, a pet put down beside it (`qlab-ctx12`), and a bot told to
+follow the Habbo by Bot Follows User in a room with a pet (`qlab-ctx27`):
 
 - A bot and a pet fire Walks On Furni and Walks Off Furni, and they are the triggering user:
   a Give Variable gave them the stack's user variable.
 - **Bot Reaches Furni has the bot as its triggering user**, and the furni as its triggering
   furni.
+- **Bot Reaches User has the bot as its triggering user too.** It reached the Habbo twice, and
+  both times a Username placeholder on the triggering user printed the bot's name and a Give
+  Variable on the triggering user gave the bot the variable (`qlab-ctx27` r1, r2). The Habbo it
+  reached is what "The reached user" hands on.
+- User Count In Room counts the Habbos alone: with a Habbo, a bot and a pet in the room, 1 to 1
+  and 1 to 3 held, and 2 to 2 and 3 to 3 did not (`qlab-ctx27` c).
 - Triggering User Is Of Type passes for the kind it asks and fails for another: with a bot
   walking on and a Habbo asked for, its stack did not run, nor with a Habbo walking on and a bot
   asked for.
@@ -474,6 +499,8 @@ placeholders and c to a context variable:
   taken; the first two do nothing and the condition is true.
 - **A bot on a team held no team variables.**
 - **Bot Reaches Furni had no triggering user.** It is the bot.
+- **Bot Reaches User had the Habbo it reached as its triggering user.** It is the bot, and the
+  Habbo is "The reached user".
 - **A furni's `@rotation` read its direction.** Habbo counts the furni's place among its own
   directions, from 0: the chair (0, 2, 4 and 6) facing 2, 4 and 6 read 1, 2 and 3 (`qlab-ctx21`,
   pair M), a floor switch (2 and 6) facing 6 read 1, a greenhouse corner (1, 3, 5 and 7) facing
@@ -516,14 +543,15 @@ placeholders and c to a context variable:
 ## Not known
 
 - **The order of "show all".** A Variable placeholder over the same six furni printed
-  `3,2,1,5,4,6` whatever order they were picked in, as picks and as a selector's: Habbo's order
-  is its own, and neither the picks', the ids' nor the tiles'. Ours prints them in the order
+  `3,2,1,5,4,6` whatever order they were picked in, as picks and as a selector's. Six lamps of
+  consecutive ids, F1 to F6, printed as F2, F4, F5, F1, F3, F6 in every round of `ctx28`: given
+  the variable in the order F1 to F6, F6 to F1 or at random, with F1 holding the lowest value
+  or the highest, picked F1 to F6 or F6 to F1. The order is fixed for a set of furni and follows
+  neither the values, the order the variable was given, the picks nor the ids, and no hash
+  table we tried (Java's `HashMap`, fastutil's, Scala's) gives it. Ours prints them in the order
   the source lists them. (Furni Name printed its picks in pick order in the lab of 2026-10.)
-- What Users By Type 3 picks in a room with a pet: nobody here, where there was none.
 - Whether the windows of an Execution Limit of several pulses start on a multiple of their
   length on the room's clock, as here. The bursts recorded fit it and do not prove it.
-- What a pet on a team holds, and who the triggering user of Bot Reaches Habbo is; ours has the
-  Habbo reached.
 - What the Link hands a room other than the sender's: one room was used.
 - Where Move And Rotate turns a furni that faces a direction it does not have, which Habbo's
   own moves and placements never leave it facing. Ours steps from where that direction sorts

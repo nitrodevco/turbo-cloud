@@ -15,8 +15,25 @@ public static class WiredNeighborhood
     /// </summary>
     public const int RADIUS = 10;
 
+    /// <summary>The drawing's tiles: the (2r+1)² square, 441.</summary>
+    public const int TILES = ((RADIUS * 2) + 1) * ((RADIUS * 2) + 1);
+
     /// <summary>The ints the drawing packs into: a bit per tile, 32 to an int (<c>SpiralUtils.boolMaskToIntParams</c>).</summary>
-    public const int MASK_INTS = (((RADIUS * 2) + 1) * ((RADIUS * 2) + 1) + 31) / 32;
+    public const int MASK_INTS = (TILES + 31) / 32;
+
+    /// <summary>
+    /// A mask int with the bits past the drawing's last tile cleared: Habbo stored a save with
+    /// every bit set as -1 up to the int holding tile 441, 33554431 (its 25 tiles) there and 0
+    /// after (official client capture 2026-12-21, qlab-ctx29 s1).
+    /// </summary>
+    public static int CutToTiles(int maskIndex, int mask)
+    {
+        var tiles = TILES - (maskIndex * 32);
+
+        return tiles >= 32 ? mask
+            : tiles <= 0 ? 0
+            : mask & (int)((1u << tiles) - 1);
+    }
 
     // The drawing's tiles in spiral order. The radius never changes, so neither does the walk;
     // it was walked again for every furni and user a selector started from, on every firing.

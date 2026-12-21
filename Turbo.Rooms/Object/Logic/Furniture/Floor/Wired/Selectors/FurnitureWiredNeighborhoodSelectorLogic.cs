@@ -16,7 +16,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Selectors;
 /// Params: what the neighbourhood is around ("In neighbourhood of": 1 the users of the user
 /// slot, 0 the furni of the furni slot), root x, root y, then 15 ints of the spiral tile mask.
 /// The editor sends 14 mask ints; Habbo stores 15, padding with 0 and dropping any past them,
-/// and clamps the root into -64..64 (official client capture 2026-10-22T22-51-19 / 22-53-42).
+/// and clamps the root into -64..64 (official client capture 2026-10-22T22-51-19 / 22-53-42;
+/// 100 stored as 64, 2026-12-21, qlab-ctx29 s1). The bits past the 441 tiles are cleared
+/// (<see cref="WiredNeighborhood.CutToTiles"/>).
 /// The furni and the users selector differ only in what they collect from a tile.
 /// </summary>
 public abstract class FurnitureWiredNeighborhoodSelectorLogic(
@@ -71,7 +73,13 @@ public abstract class FurnitureWiredNeighborhoodSelectorLogic(
         while (sent.Count >= MASK_START_INDEX && sent.Count < count)
             sent.Add(0);
 
-        return base.TryNormalizeIntParams(sent, out normalized);
+        if (!base.TryNormalizeIntParams(sent, out normalized))
+            return false;
+
+        for (var i = MASK_START_INDEX; i < normalized.Count; i++)
+            normalized[i] = WiredNeighborhood.CutToTiles(i - MASK_START_INDEX, normalized[i]);
+
+        return true;
     }
 
     protected abstract void CollectTile(int tileId, WiredSelectionSet output);

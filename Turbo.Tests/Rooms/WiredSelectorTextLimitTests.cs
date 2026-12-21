@@ -66,14 +66,17 @@ public sealed class WiredSelectorTextLimitTests
         box.GetSnapshot().StringParam.Should().Be(text);
     }
 
-    /// <summary>The names' text area takes 1000 characters, written joined by tabs.</summary>
+    /// <summary>
+    /// The names' text area takes 1000 characters, written joined by tabs. A blank line counts
+    /// towards the 20 names (WiredSaveErrorKeysTests), so the text runs past 1000 here in spaces.
+    /// </summary>
     [Fact]
     public async Task Users_by_name_keeps_a_thousand_characters_of_names()
     {
         var box = AddBox(typeof(WiredSelectorEntitiesByName), "wf_slc_users_byname");
-        var names = string.Join('\t', Enumerable.Repeat(new string('a', 30), 20)) + "\t";
+        var names = string.Join('\t', Enumerable.Repeat(new string('a', 30), 20));
 
-        (await SaveSelectorAsync([], names + new string('\t', 1200))).Should().BeTrue();
+        (await SaveSelectorAsync([], names + new string(' ', 1200))).Should().BeTrue();
 
         box.GetSnapshot().StringParam.Should().HaveLength(1000).And.StartWith(names);
     }

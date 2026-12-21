@@ -5,6 +5,7 @@ using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Wired;
+using Turbo.Primitives.Rooms.Wired;
 using Turbo.Primitives.Rooms.Wired.Variable;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
@@ -31,6 +32,8 @@ public sealed class WiredVariablePointerTests
     private const int GEMS = 13;
     private const int CONTEXT = 11;
     private const int POINTER = 12;
+    private const int FURNI_VARIABLE = 14;
+    private const int ECHO = 15;
 
     private readonly WiredRoom _room = new(8, 8);
     private long _now = 10_000;
@@ -161,6 +164,61 @@ public sealed class WiredVariablePointerTests
             )
             .Should()
             .BeFalse();
+    }
+
+    /// <summary>
+    /// qlab-ctx29 v3 and v4 (official client capture 2026-12-21): an Echo of a pointer was refused
+    /// with <c>requires_execution_context</c>, and a Pointer on a furni variable with
+    /// <c>missing_variable</c>; each box kept what it held.
+    /// </summary>
+    [Fact]
+    public async Task An_echo_of_a_pointer_and_a_pointer_on_a_furni_variable_are_refused()
+    {
+        await BuildAsync(pointsAt: COINS);
+        var accessor = _pointer.GetSnapshot().VariableIds;
+        var furni = _room.AddBox<WiredVariableFurni>(FURNI_VARIABLE, 6, 6, "wf_var_furni");
+        (
+            await _room.SaveAsync<UpdateVariableMessage>(
+                FURNI_VARIABLE,
+                intParams: [1, 1],
+                stringParam: "zf"
+            )
+        )
+            .Should()
+            .BeTrue();
+        await furni.LoadWiredAsync(Ct);
+        await StartAsync(6, 6);
+        _room.AddBox<WiredVariableEcho>(ECHO, 6, 5, "wf_var_echo");
+
+        (
+            await _room.SaveWithResultAsync<UpdateVariableMessage>(
+                POINTER,
+                intParams: [(int)WiredVariableTargetType.Global],
+                stringParam: "p",
+                variableIds: [furni.GetVarSnapshot().VariableId.ToString()]
+            )
+        )
+            .ErrorKey.Should()
+            .Be(WiredSaveErrors.VARIABLE_MISSING);
+        _pointer.GetSnapshot().VariableIds.Should().Equal(accessor);
+        (
+            await _room.SaveWithResultAsync<UpdateVariableMessage>(
+                ECHO,
+                stringParam: "ze",
+                variableIds: [_pointer.GetVarSnapshot().VariableId.ToString()]
+            )
+        )
+            .ErrorKey.Should()
+            .Be(WiredSaveErrors.VARIABLE_REQUIRES_EXECUTION_CONTEXT);
+        (
+            await _room.SaveAsync<UpdateVariableMessage>(
+                ECHO,
+                stringParam: "ze",
+                variableIds: [furni.GetVarSnapshot().VariableId.ToString()]
+            )
+        )
+            .Should()
+            .BeTrue();
     }
 
     /// <summary>A fresh pointer opens on users (official client capture lab60, WIN63-202610201032: ints [1]).</summary>

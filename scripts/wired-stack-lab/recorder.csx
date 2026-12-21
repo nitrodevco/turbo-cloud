@@ -8,6 +8,10 @@ var offers = System
     .Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(DIR + "offers.json"))
     .RootElement;
 var name = sc.GetProperty("name").GetString();
+
+// A run cut short goes on from a step ("from", counted from 1) into out-<name><part>.json.
+var from = sc.TryGetProperty("from", out var fr) ? fr.GetInt32() : 1;
+var part = sc.TryGetProperty("part", out var pa) ? pa.GetString() : "";
 var sw = System.Diagnostics.Stopwatch.StartNew();
 var rows = new List<object[]>();
 var gate = new object();
@@ -248,15 +252,33 @@ Id petId = default;
 int Who(System.Text.Json.JsonElement e) =>
     e.ValueKind == System.Text.Json.JsonValueKind.Number ? e.GetInt32()
     : e.GetString() == "bot" ? Room.Avatars.First(a => a.GetType().Name == "Bot").Index
-    : e.GetString() == "pet" ? petIndex
+    : e.GetString() == "pet" ? (petIndex >= 0 ? petIndex : Pets.First().Index)
     : SelfAvatar.Index;
+
+// Written after every step as well as at the end, so a run the hotel stalls keeps what it saw.
+void Write()
+{
+    head["internal"] = internalNames.ToList();
+    lock (gate)
+    {
+        head["rows"] = rows;
+        System.IO.File.WriteAllText(
+            DIR + "out-" + name + part + ".json",
+            System.Text.Json.JsonSerializer.Serialize(head, J)
+        );
+    }
+}
 
 int stepNo = 0;
 foreach (var s in sc.GetProperty("steps").EnumerateArray())
 {
     if (Ct.IsCancellationRequested)
         break;
+    if (stepNo >= from)
+        Write();
     stepNo++;
+    if (stepNo < from)
+        continue;
     var op = s[0].GetString();
     try
     {
@@ -509,6 +531,27 @@ foreach (var s in sc.GetProperty("steps").EnumerateArray())
         }
         else if (op == "note")
             Row("note", s[1].GetString());
+        else if (op == "config")
+        {
+            // What the box holds now, as its editor would open it.
+            var c = await GetWiredConfig(keys[s[1].GetString()], 8000);
+            Row(
+                "config",
+                keys[s[1].GetString()].ToString(),
+                c.IntParams,
+                c.StringParam,
+                c.StuffIds.Select(i => i.ToString()).ToList(),
+                c.StuffIds2.Select(i => i.ToString()).ToList(),
+                c.VariableIds,
+                c.FurniSourceTypes,
+                c.UserSourceTypes,
+                c.DelayInPulses,
+                c.QuantifierCode,
+                c.IsFilter,
+                c.IsInvert
+            );
+            await Delay(300);
+        }
         else if (op == "pickup")
         {
             PickupFloorItem(keys[s[1].GetString()]);
@@ -533,10 +576,5 @@ foreach (var s in sc.GetProperty("steps").EnumerateArray())
 await Delay(2500);
 foreach (var d in subs)
     d.Dispose();
-head["internal"] = internalNames.ToList();
-head["rows"] = rows;
-System.IO.File.WriteAllText(
-    DIR + "out-" + name + ".json",
-    System.Text.Json.JsonSerializer.Serialize(head, J)
-);
+Write();
 Log("done " + name + " rows " + rows.Count + " ms " + sw.ElapsedMilliseconds);

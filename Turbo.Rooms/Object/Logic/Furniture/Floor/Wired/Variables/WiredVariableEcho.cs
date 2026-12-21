@@ -34,6 +34,18 @@ public class WiredVariableEcho(IStuffDataFactory stuffDataFactory, IRoomFloorIte
     public override List<WiredVariableContextSnapshot> GetWiredContextSnapshots() =>
         AllVariablesContext();
 
+    /// <summary>
+    /// A pointer cannot be echoed: Habbo refused an Echo of one and kept what the box held
+    /// (official client capture 2026-12-21, qlab-ctx29 v3).
+    /// </summary>
+    protected override void RefusePickedVariable(WiredVariableSnapshot picked)
+    {
+        if (picked.Flags.Has(WiredVariableFlags.RequiresExecutionContext))
+            throw new WiredSaveRefusedException(
+                WiredSaveErrors.VARIABLE_REQUIRES_EXECUTION_CONTEXT
+            );
+    }
+
     public override bool TryGetValue(in WiredVariableKey key, out WiredVariableValue value)
     {
         value = WiredVariableValue.Default;

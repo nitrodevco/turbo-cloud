@@ -57,12 +57,23 @@ public class WiredActionSetHighlight(IStuffDataFactory stuffDataFactory, IRoomFl
 
     protected override bool AllowsWallFurni => true;
 
+    // A type, strength or colour out of range is refused with its own hotel text: type 9,
+    // strength 250 and colour 0x1FFFFFF were (official client capture 2026-12-21, qlab-ctx29 e3).
     public override List<IWiredParamRule> GetIntParamRules() =>
         [
             new WiredBoolParamRule(false),
-            new WiredEnumParamRule<WiredHighlightType>(WiredHighlightType.Outline),
-            new WiredRangeParamRule(0, 100, DEFAULT_STRENGTH),
-            new WiredRangeParamRule(0, 0xFFFFFF, DEFAULT_COLOR),
+            new WiredEnumParamRule<WiredHighlightType>(WiredHighlightType.Outline)
+            {
+                ErrorKey = WiredSaveErrors.SET_FURNI_HIGHLIGHT_INVALID_TYPE,
+            },
+            new WiredRangeParamRule(0, 100, DEFAULT_STRENGTH)
+            {
+                ErrorKey = WiredSaveErrors.SET_FURNI_HIGHLIGHT_INVALID_STRENGTH,
+            },
+            new WiredRangeParamRule(0, 0xFFFFFF, DEFAULT_COLOR)
+            {
+                ErrorKey = WiredSaveErrors.SET_FURNI_HIGHLIGHT_INVALID_COLOR,
+            },
             new WiredEnumParamRule<WiredHighlightAnimationType>(WiredHighlightAnimationType.Steady),
             new WiredEnumParamRule<WiredEasingModeType>(WiredEasingModeType.EaseInOut),
             new WiredBoolParamRule(false),

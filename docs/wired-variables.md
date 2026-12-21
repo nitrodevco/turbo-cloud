@@ -67,10 +67,17 @@ The last column is how many variable ids the box sends.
 - **Global Variable (2):** `[availability]`: 1, 10 or 11.
 - **Context Variable (3):** `[has value]`.
 - **From Another Room (4):** `[read only]`, and one variable id: a variable one of the owner's
-  other rooms shares. Here a save without one, or with one that is not on that list, is refused.
-- **Echo (7):** no ints, and one variable id: the variable it repeats, of any target.
+  other rooms shares. A save with no id, or with "0", is refused with
+  `wiredfurni.error.variables.reference.valid`, on Habbo (`qlab-ctx29` v5, v6) and here, and here
+  so is one that is not on that list.
+- **Echo (7):** no ints, and one variable id: the variable it repeats, of any target but a
+  pointer. An Echo of a pointer is refused with
+  `wiredfurni.error.variables.requires_execution_context` (`qlab-ctx29` v3).
 - **Pointer Variable (9):** `[target]`, the target it points at (furni 0, user 1, global -10 or
-  context -20), and one variable id: the context variable that holds what it points at.
+  context -20), and one variable id: the context variable that holds what it points at. A
+  Pointer on another kind of variable is refused with `wiredfurni.error.variables.missing_variable`
+  (`qlab-ctx29` v4), a key the hotel's texts file under
+  `wiredfurni.error.variables.variables.variables.missing_variable`.
 
 ## Not in the checked room
 
@@ -88,12 +95,10 @@ A box here does what Habbo's does and nothing more, with no option of our own
 - Quest, Quest Chain and Daily Task cut the name and the code as one total, so a short name
   let a code run past its input, to 539 or 139 characters. The code is now cut to its own 500
   or 100.
+- An Echo of a pointer, and a Pointer on a variable that is not a context one, were saved. Both
+  are refused now, as on Habbo.
 
 Not known, because the editor never sends it and no such save was made on Habbo:
 
-- Whether Habbo refuses a From Another Room saved without a variable; here it is refused.
-- Whether an Echo of a variable that needs an execution context (a pointer), or a Pointer whose
-  variable is not a context variable with a value, is refused. The editor does not offer them;
-  here the id is saved.
 - What a Quest, Quest Chain or Daily Task saved without the tab keeps; here it is the name, with
   no code.

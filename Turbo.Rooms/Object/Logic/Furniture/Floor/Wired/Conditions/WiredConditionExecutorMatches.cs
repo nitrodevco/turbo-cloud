@@ -11,9 +11,10 @@ using Turbo.Rooms.Wired.Rules;
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Conditions;
 
 /// <summary>
-/// True when the triggerer is of the wanted kind. Param 0 is a bitmask as the editor saves it
-/// (<c>wiredfurni.params.usertype.1</c> / <c>.2</c> / <c>.4</c>: 1 Habbo, 2 pet, 4 bot); the string
-/// param names one avatar, empty for any. The selection holds players, pets and bots alike.
+/// True when the triggerer is of the wanted kind. Param 0 is the editor's user type
+/// (<c>wiredfurni.params.usertype.1</c> / <c>.2</c> / <c>.4</c>: 1 Habbo, 2 pet, 4 bot), one kind
+/// as on Users By Type (<see cref="WiredRules.UserType"/>); the string param names one avatar,
+/// empty for any. The selection holds players, pets and bots alike.
 /// </summary>
 [RoomObjectLogic("wf_cnd_triggerer_match")]
 public class WiredConditionExecutorMatches(
@@ -23,7 +24,7 @@ public class WiredConditionExecutorMatches(
 {
     public override int WiredCode => (int)WiredConditionType.TRIGGERER_MATCHES;
 
-    public override List<IWiredParamRule> GetIntParamRules() => [WiredRules.UserTypes()];
+    public override List<IWiredParamRule> GetIntParamRules() => [WiredRules.UserType()];
 
     // "Specific user", TextInputParam("", 32, ...) (habbo-js conditions/TriggererMatches.js).
     protected override int GetStringParamMaxLength() => 32;
@@ -48,7 +49,7 @@ public class WiredConditionExecutorMatches(
 
     protected override bool EvaluateCore(IWiredProcessingContext ctx)
     {
-        var mask = GetIntParamOrDefault(0, WiredUserTypeFlags.Player);
+        var kind = (WiredUserTypeFlags)GetIntParamOrDefault(0, (int)WiredUserTypeFlags.Player);
         var wantedName = GetStringParam();
 
         // By name, an empty name is any user; otherwise a user matches when it is one of the
@@ -61,7 +62,7 @@ public class WiredConditionExecutorMatches(
         return Quantify(
             GetAvatars(WiredSlotSelection.ForUserSlot(this, ctx, 0))
                 .Select(avatar =>
-                    (mask & WiredUsers.TypeOf(avatar)) != 0
+                    kind == WiredUsers.TypeOf(avatar)
                     && (
                         compareWith?.Contains(avatar.ObjectId)
                         ?? (wantedName.Length == 0 || NamesMatch(avatar.Name, wantedName))

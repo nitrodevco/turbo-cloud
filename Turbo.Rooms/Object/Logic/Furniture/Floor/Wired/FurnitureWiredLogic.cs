@@ -780,6 +780,13 @@ public abstract partial class FurnitureWiredLogic(
     /// </summary>
     protected virtual int GetRequiredIntParamCount() => GetIntParamRules().Count;
 
+    /// <summary>
+    /// The ints a save is stored with: each checked by its rule, those left out given their
+    /// defaults. A box without a tail rule takes ints past its rules and drops them, as Habbo
+    /// does: Show Message saved with a fourth int opened with three (official client capture
+    /// 2026-12-21, qlab-ctx29 e1), and a room variable took two ints where its editor writes one
+    /// (wlab7/2). More than <see cref="GetMaxIntParams"/> are refused.
+    /// </summary>
     protected virtual bool TryNormalizeIntParams(List<int> proposed, out List<int> normalized)
     {
         normalized = [];
@@ -794,7 +801,7 @@ public abstract partial class FurnitureWiredLogic(
 
         if (tailRule is null)
         {
-            if (proposed.Count > fixedRules.Count || proposed.Count < GetRequiredIntParamCount())
+            if (proposed.Count < GetRequiredIntParamCount())
                 return false;
 
             for (var i = 0; i < fixedRules.Count; i++)

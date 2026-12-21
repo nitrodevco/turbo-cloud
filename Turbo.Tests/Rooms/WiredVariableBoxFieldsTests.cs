@@ -210,20 +210,14 @@ public sealed class WiredVariableBoxFieldsTests
                 [0, 3],
                 false
             },
-            // addon.1002.E9/E10: sub-variable bits 1..10 and 20..26, time source 0..2.
+            // addon.1002.E9: sub-variable bits 1..10 and 20..26, time source 0..2 (a source past
+            // 2 is stored as 2: WiredVariableTimeUtilTests).
             {
                 "addon.1002.E9",
                 typeof(WiredAddonVariableTimeUtil),
                 "wf_xtra_var_time_util",
                 [(1 << 27) - 2, 2],
                 true
-            },
-            {
-                "addon.1002.E10",
-                typeof(WiredAddonVariableTimeUtil),
-                "wf_xtra_var_time_util",
-                [0, 3],
-                false
             },
             // addon.1200-1205.E9-E29: the shared fx fields at the ends of their sanitize
             // (wired_setup/addons/variablefx/model/VariableFxEditorState.as:107-181): source 0/1,

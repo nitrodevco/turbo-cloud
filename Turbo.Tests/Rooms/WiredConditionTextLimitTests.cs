@@ -43,16 +43,15 @@ public sealed class WiredConditionTextLimitTests
 
     /// <summary>
     /// "Badge code:" is <c>TextInputParam("", 1e3, ...)</c>, "Specific user"
-    /// <c>TextInputParam("", 32, ...)</c>; a timezone is one name of the tz database, a group an
-    /// id, and an action's filter "17" or "dance 4".
+    /// <c>TextInputParam("", 32, ...)</c>; a group is an id, and an action's filter "17" or
+    /// "dance 4". A timezone is one name of the tz database, and one the server does not know is
+    /// stored as none (WiredGamesTimeEditorTests).
     /// </summary>
     [Theory]
     [InlineData(typeof(WiredConditionHabboHasWearingBadge), "wf_cnd_wearing_badge", 1000)]
     [InlineData(typeof(WiredNegativeConditionHabboHasWearingBadge), "wf_cnd_not_wearing_b", 1000)]
     [InlineData(typeof(WiredConditionExecutorMatches), "wf_cnd_triggerer_match", 32)]
     [InlineData(typeof(WiredNegativeConditionExecutorMatches), "wf_cnd_not_triggerer_match", 32)]
-    [InlineData(typeof(WiredConditionTimeMatches), "wf_cnd_match_time", 32)]
-    [InlineData(typeof(WiredConditionDateMatches), "wf_cnd_match_date", 32)]
     [InlineData(typeof(WiredConditionGroupMember), "wf_cnd_actor_in_group", 10)]
     [InlineData(typeof(WiredConditionHabboPerformsAction), "wf_cnd_user_performs_action", 7)]
     public async Task A_condition_with_a_text_input_cuts_the_text_to_the_inputs_length(

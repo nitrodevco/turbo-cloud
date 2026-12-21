@@ -111,8 +111,9 @@ public sealed class WiredOfficialLabReplayTests
         ["wlab7/2/selector"] = 23,
         // Add-ons flashing with their stack put 5 more windows here: Kick on the room owner, whom
         // the replay does not make the owner ("Wired kick exception: Room owner" is pinned by
-        // WiredUserLabAnswersTests).
-        ["wlab7/2/variable"] = 15,
+        // WiredUserLabAnswersTests). The room variable saved with two ints, which Habbo took and
+        // ours refused, is taken: 1 fewer.
+        ["wlab7/2/variable"] = 14,
         // Two-int numbers read whole, as Habbo reads them, and values compared as the packet
         // carries them: 12 fewer variable windows and 1 selector window (Set with 2147483647 and
         // -1, Divide by 1 and 0...).

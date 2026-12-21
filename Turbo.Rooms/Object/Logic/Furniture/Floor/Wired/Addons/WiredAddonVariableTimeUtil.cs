@@ -73,8 +73,9 @@ public class WiredAddonVariableTimeUtil(
 
     public override List<IWiredParamRule> GetIntParamRules() =>
         // A fresh box reads the creation time on the official server (defaults [0,1],
-        // 2026-10-20T17-35-39-Open-wait).
-        [WiredRules.AnyInt(), new WiredRangeParamRule(MODE_VALUE, MODE_UPDATED, MODE_CREATED)];
+        // 2026-10-20T17-35-39-Open-wait). A mask of 65535 was kept and a time source of 5
+        // stored as 2 (official client capture 2026-12-21, qlab-ctx29 a6).
+        [WiredRules.AnyInt(), new WiredClampParamRule(MODE_VALUE, MODE_UPDATED, MODE_CREATED)];
 
     protected override IEnumerable<IWiredVariable> BuildSubVariables(
         FurnitureWiredVariableLogic parent,

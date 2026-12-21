@@ -53,6 +53,20 @@ public sealed class WiredSaveErrorKeysTests
         tooMany.Parameters.Should().Equal(("max_usernames", "20"));
     }
 
+    /// <summary>
+    /// qlab-ctx29 s4 (official client capture 2026-12-21): 20 names with three blank lines among
+    /// them were refused with <c>usernames_count</c>. Ours counted the names only and saved them.
+    /// </summary>
+    [Fact]
+    public async Task Users_by_name_counts_blank_lines_towards_the_twenty()
+    {
+        _room.AddBox<WiredSelectorEntitiesByName>(BOX, 0, 0, "wf_slc_users_byname");
+
+        (await SaveNamesAsync(Names(10) + "\t\t\t" + Names(10) + "\t"))
+            .ErrorKey.Should()
+            .Be("wiredfurni.error.usernames_count");
+    }
+
     private static string Names(int count) =>
         string.Join('\t', Enumerable.Range(1, count).Select(i => $"u{i}"));
 

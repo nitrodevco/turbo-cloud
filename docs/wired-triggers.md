@@ -141,7 +141,8 @@ whoever scored is the triggering user.
 The text is the bot's name, from the "Bot Name" box, which takes 32 characters. The user source,
 titled "Select bots source:", is a bot by that name (100, the default) or a selector's bots
 (200). Bot reaches Furni also picks the furni the bot is to reach (picked or a selector's);
-in its stack the bot is the triggering user and the furni the triggering furni
+in its stack the bot is the triggering user and the furni the triggering furni. In Bot reaches
+user's stack the bot is the triggering user too, and the user it reached is "The reached user"
 ([Wired Stacks](wired-stacks.md#bots-and-pets)).
 
 ### Counter Reaches Set Time (15)
@@ -284,6 +285,7 @@ imported room ([Wired Rules](rules/wired.md#wired)). User Enters Room used to ke
 that Morningstar rooms brought; it now fires for anyone, and the importer reports the name as
 lost. User Performs Action fired Sit and Stand from the sit and stand buttons only, Idle on
 every request to sleep and never Lay or Awake; it now fires as Habbo's does. The two bot
-triggers kept a name of up to 2000 characters, and now keep the editor's 32. Nothing else is
+triggers kept a name of up to 2000 characters, and now keep the editor's 32. Bot reaches user
+made the user it reached the triggering user; the bot is now, as on Habbo. Nothing else is
 known to differ. A pet's posture fires nothing and a bot's fires it as a user's does, on Habbo
 and here.

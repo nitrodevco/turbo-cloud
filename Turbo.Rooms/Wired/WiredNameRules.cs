@@ -58,20 +58,25 @@ public static class WiredNameRules
     {
         var text = stringParam ?? string.Empty;
         var tab = text.IndexOf('\t');
-        var name = tab < 0 ? text : text[..tab];
 
-        if (!HasValidLength(name))
-            return WiredSaveErrors.PLACEHOLDER_NAME_LENGTH;
-
-        if (!HasValidSyntax(name))
-            return WiredSaveErrors.PLACEHOLDER_NAME_SYNTAX;
-
-        if (name.Equals(WiredPlaceholderText.TRIGGER_TEXT_NAME, StringComparison.OrdinalIgnoreCase))
-            return WiredSaveErrors.PLACEHOLDER_RESERVED;
+        if (PlaceholderNameError(tab < 0 ? text : text[..tab]) is { } error)
+            return error;
 
         if (showsAll && (tab < 0 || tab == text.Length - 1))
             return WiredSaveErrors.PLACEHOLDER_DELIMITER_EMPTY;
 
         return null;
     }
+
+    /// <summary>
+    /// What is wrong with a placeholder's name, the capturer's whole text: a tab in it is no
+    /// letter, so "cap", a tab and "x" was refused with <c>name_syntax</c> (official client capture
+    /// 2026-12-21, qlab-ctx29 a2). Null when nothing is.
+    /// </summary>
+    public static string? PlaceholderNameError(string? name) =>
+        !HasValidLength(name ?? string.Empty) ? WiredSaveErrors.PLACEHOLDER_NAME_LENGTH
+        : !HasValidSyntax(name!) ? WiredSaveErrors.PLACEHOLDER_NAME_SYNTAX
+        : name!.Equals(WiredPlaceholderText.TRIGGER_TEXT_NAME, StringComparison.OrdinalIgnoreCase)
+            ? WiredSaveErrors.PLACEHOLDER_RESERVED
+        : null;
 }

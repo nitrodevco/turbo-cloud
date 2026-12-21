@@ -94,6 +94,11 @@ public class WiredActionSendDataframe(IStuffDataFactory stuffDataFactory, IRoomF
     protected override string? RefusePickInSlot(int slot, IRoomItem? item) =>
         slot == 0 && !WiredLinkBoxes.IsLink(item) ? WiredSaveErrors.REQUIRE_LINK_FURNI : null;
 
+    /// <summary>
+    /// Refused as the editor would refuse it; a save of no rows and no text is stored with the
+    /// text "[]", as Habbo stored one of four ints (official client capture 2026-12-21,
+    /// qlab-ctx29 e5).
+    /// </summary>
     public override Task<bool> ApplyWiredUpdateAsync(
         ActionContext ctx,
         UpdateWiredMessage update,
@@ -103,7 +108,11 @@ public class WiredActionSendDataframe(IStuffDataFactory stuffDataFactory, IRoomF
         if (Refusal(update) is { } refusal)
             throw new WiredSaveRefusedException(refusal.Key, refusal.Parameters);
 
-        return base.ApplyWiredUpdateAsync(ctx, update, ct);
+        return base.ApplyWiredUpdateAsync(
+            ctx,
+            string.IsNullOrEmpty(update.StringParam) ? update with { StringParam = "[]" } : update,
+            ct
+        );
     }
 
     /// <summary>What the editor would refuse in this save (AS3 <c>LinkDataframeSendPreset.validationError</c>).</summary>

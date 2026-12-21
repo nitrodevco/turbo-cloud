@@ -3,10 +3,13 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
+using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Providers;
+using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Wired;
+using Turbo.Rooms.Wired;
 
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Conditions;
 
@@ -93,6 +96,31 @@ public abstract class FurnitureWiredConditionLogic(
     /// <c>conditions/ObfDefaultConditionType_02a.js</c>).
     /// </summary>
     protected const int TIMEZONE_MAX_LENGTH = 32;
+
+    /// <summary>Whether the box's text is a timezone (Time Matches, Date Matches).</summary>
+    protected virtual bool TextIsATimezone => false;
+
+    /// <summary>
+    /// A timezone the server does not know is stored as none, the room's own: Habbo opened Time
+    /// Matches and Date Matches saved with "Mars/Olympus" with no timezone, and kept
+    /// "Europe/Helsinki", which its list does not offer (official client capture 2026-12-21,
+    /// qlab-ctx29 c10 to c12).
+    /// </summary>
+    public override Task<bool> ApplyWiredUpdateAsync(
+        ActionContext ctx,
+        UpdateWiredMessage update,
+        CancellationToken ct
+    ) =>
+        base.ApplyWiredUpdateAsync(
+            ctx,
+            TextIsATimezone && !WiredTimeZones.IsKnown(update.StringParam)
+                ? update with
+                {
+                    StringParam = string.Empty,
+                }
+                : update,
+            ct
+        );
 
     /// <summary>
     /// Folds per-target outcomes with the box quantifier: zero requires every target to

@@ -99,7 +99,8 @@ another selector's selection as a source.
 ### Users
 
 - **Users By Type (2):** one radio, `[1]` Habbos, `[2]` pets or `[4]` bots. Habbo's server
-  holds any other number within 1 to 4 and picks the one kind it then names
+  holds any other number within 1 to 4 and picks the one kind it then names, and 3 names none:
+  it picked nobody in a room with a Habbo, a bot and a pet
   ([Wired Stacks at Runtime](wired-stacks.md#selectors-together)).
 - **Users In Team (3):** one radio, `[0]` to `[4]`.
 - **Users On Furni (8), Users From Signal (10):** no options.
@@ -107,7 +108,7 @@ another selector's selection as a source.
   be its number, "0" to "17"; for a dance (11), "dance 1" to "dance 4"; otherwise it is empty.
 - **Users By Name (11):** no ints. A text area of 1000 characters on 20 lines, a name on each,
   written joined by tabs. Habbo's server refuses a name of more than 30 characters and more than
-  20 names, and so does the box here.
+  20 entries, a blank line counting as one, and so does the box here.
 - **Users In Neighborhood (12), Users In Area (13), Users With Variable (18):** as their furni
   twins.
 - **Users With Handitem (14):** `[hand item]`: 0, 2, 5, 7, 8, 9, 10 or 27 from the list, or the
@@ -129,17 +130,20 @@ A box here does what Habbo's does and nothing more, with no option of our own
 - Every selector kept up to 2000 characters of text, even one whose editor writes none. A
   selector now keeps only what its editor writes: none in 17 of them, 1000 characters of names,
   a sign or dance, or a group's id.
+- The neighbourhood selectors kept every bit of their mask. Habbo stored a save with every bit
+  set as -1 up to the int holding the 441st tile, that int's 25 tiles (33554431) and 0 after
+  (`qlab-ctx29` s1), and so does ours. It stored a root of 100 as 64, as ours does.
+- Users By Name counted only the names towards the 20. Habbo refused 20 names with three blank
+  lines among them with `usernames_count` (`qlab-ctx29` s4), and so does ours.
+
+Saves Habbo took as sent, as ours does (`qlab-ctx29`, official client capture 2026-12-21): an
+area of no width away from the corner and one of all zeros; a variable selector's number with a
+high word (5 · 2^32 + 7), its same-holder flag without a variable, and five ints, the sixth
+stored as 0; Users By Action on a wave with the text "5" or "dance 2".
 
 Not known, because the editor never sends it and no such save was made on Habbo:
 
-- What "Users By Type" 3 picks in a room with a pet. In one with a Habbo and a bot it picked
-  nobody, and so it does here.
-- What a neighbourhood keeps of fewer than 17 ints, of bits past the 441 tiles or of a root
-  past 64. Here 3 to 18 ints are taken, the bits are kept and the root is brought into range.
-- Whether an area of no width or height away from the corner is refused; here it is saved.
-- Whether a variable selector's number may be longer than an int, its same-holder flag set
-  without a variable to compare with, or its sixth int left out. Here all three are saved.
-- Whether more than 20 entries are refused in Users By Name when some are blank; here only
-  names count.
-- What Users By Action does with a text for an action that has none; here it is kept, within 7
-  characters.
+- What a neighbourhood keeps of fewer than 17 ints. With 16 ints, or 3, Habbo's editor opened the
+  box with the 5×5 square ticked, which it held before; whether a save without a mask keeps what
+  the box held or takes the fresh box's square is not known. Here 3 to 18 ints are taken, and
+  a mask left out is empty.

@@ -1058,8 +1058,16 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
             case RoomItemEvent itemEvt:
                 ctx.Selected.SelectedFurniIds.Add(itemEvt.ObjectId);
                 break;
+            // The bot is the triggering user, as on Bot Reaches Furni: a Username placeholder on
+            // the triggering user printed the bot's name and a Give Variable gave it the variable
+            // (seen on Habbo 2026-12-21, qlab-ctx27 r1-r2). The user it reached is "The reached
+            // user".
             case BotReachedAvatarEvent botAvatarEvt:
-                AddAvatarByObjectId(ctx, botAvatarEvt.TargetObjectId);
+                AddAvatarByObjectId(ctx, botAvatarEvt.BotObjectId);
+
+                if (AvatarModule.TryGetAvatar(botAvatarEvt.TargetObjectId, out _))
+                    ctx.EventTargets.SelectedAvatarIds.Add(botAvatarEvt.TargetObjectId);
+
                 break;
             // The bot is the triggering user: a Give Variable on the triggering user gave it to
             // the bot each time it came onto a chair (seen on Habbo 2026-12-14, qlab-ctx12 b1-b3).

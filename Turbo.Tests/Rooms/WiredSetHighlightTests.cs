@@ -241,6 +241,38 @@ public sealed class WiredSetHighlightTests
             result.ErrorKey.Should().Be(WiredSaveErrors.SET_FURNI_HIGHLIGHT_INVALID_STRENGTH);
     }
 
+    /// <summary>
+    /// qlab-ctx29 e3 (official client capture 2026-12-21): type 9, strength 250 and colour
+    /// 0x1FFFFFF were each refused with their own key. Ours refused them with no text.
+    /// </summary>
+    [Theory]
+    [InlineData(9, 100, 16771584, WiredSaveErrors.SET_FURNI_HIGHLIGHT_INVALID_TYPE)]
+    [InlineData(0, 250, 16771584, WiredSaveErrors.SET_FURNI_HIGHLIGHT_INVALID_STRENGTH)]
+    [InlineData(0, 100, 0x1FFFFFF, WiredSaveErrors.SET_FURNI_HIGHLIGHT_INVALID_COLOR)]
+    public async Task A_value_out_of_range_is_refused_with_Habbos_key(
+        int type,
+        int strength,
+        int color,
+        string key
+    )
+    {
+        _room.AddFloorItem(LAMP, 5, 5);
+        _room.AddBox<WiredActionSetHighlight>(EFFECT, 0, 0, "wf_act_set_highlight");
+
+        var result = await _room.SaveWithResultAsync<UpdateActionMessage>(
+            EFFECT,
+            intParams: [0, type, strength, color, 1, 4, 0],
+            stuffIds: [LAMP],
+            furniSources:
+            [
+                [WiredFurniSourceType.SelectedItems],
+            ],
+            definitionSpecifics: [0]
+        );
+
+        result.ErrorKey.Should().Be(key);
+    }
+
     [Fact]
     public void A_new_box_opens_with_the_official_defaults()
     {

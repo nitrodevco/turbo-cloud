@@ -22,8 +22,9 @@ public class WiredConditionTimerMoreThan(
 
     public override List<IWiredParamRule> GetIntParamRules() =>
         // Flash saves the slider (1 to 1200 half seconds) plus one pulse, so 2 to 1201; the
-        // server stores 1 and 1202 as sent (official client capture 2026-10-24, condition.3.E10).
-        [new WiredRangeParamRule(1, int.MaxValue, 20)];
+        // server stores 0, 1, 1202 and 5000 as sent (official client capture 2026-10-24,
+        // condition.3.E10; 2026-12-21, qlab-ctx29 c4). Below 0 was not tried.
+        [WiredRules.NonNegative(20)];
 
     protected override bool EvaluateCore(IWiredProcessingContext ctx) =>
         WiredSystem.GetElapsedTimerPulses(NowMs()) >= GetIntParamOrDefault(0, 20);

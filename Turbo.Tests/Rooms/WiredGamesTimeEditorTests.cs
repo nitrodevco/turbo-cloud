@@ -581,6 +581,35 @@ public sealed class WiredGamesTimeEditorTests
     }
 
     /// <summary>
+    /// qlab-ctx29 c10 to c12 (official client capture 2026-12-21): Time Matches saved with
+    /// "Mars/Olympus" opened with no timezone, with "Europe/Helsinki", which Habbo's list does not
+    /// offer, kept it, and Date Matches with "Mars/Olympus" opened with none.
+    /// </summary>
+    [Theory]
+    [InlineData("wf_cnd_match_time", "Mars/Olympus", "")]
+    [InlineData("wf_cnd_match_time", "Europe/Helsinki", "Europe/Helsinki")]
+    [InlineData("wf_cnd_match_date", "Mars/Olympus", "")]
+    public async Task A_timezone_the_server_does_not_know_is_stored_as_none(
+        string name,
+        string sent,
+        string stored
+    )
+    {
+        var condition =
+            name == "wf_cnd_match_time"
+                ? (FurnitureWiredLogic)_room.AddBox<WiredConditionTimeMatches>(BOX, 0, 0, name)
+                : _room.AddBox<WiredConditionDateMatches>(BOX, 0, 0, name);
+        int[] ints =
+            name == "wf_cnd_match_time"
+                ? [0, 0, 0, 0, 0, 0, 0, 0, 0]
+                : [0, 0, 127, 1, 1, 4095, 0, 0];
+
+        (await SaveAsync(condition, ints, sent)).Should().BeTrue();
+
+        condition.GetSnapshot().StringParam.Should().Be(stored);
+    }
+
+    /// <summary>
     /// condition.29.B2-B2c (official client capture 2026-10-25 09:36-09:39Z, wlab13): Saturday
     /// 23:3x in US/Hawaii, Sunday the 25th in Europe/London. Weekday and day are read in the box's
     /// zone (11/11); a day range with min past max wraps over the month end (5/5); a year range

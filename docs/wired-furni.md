@@ -88,6 +88,8 @@ The Hourglass Counter has no digits, and it is a counter all the same
   it was over two seconds 1.3 s later. A click while it runs puts it back to rest at 0, where
   the other counters hold: after five seconds running it was not over two, and the next click
   counted from 0. The click's parameter does not matter (0, 1 and 2, two each).
+- It comes back at rest when its room loads again: one left running and one held both showed 0
+  once a Room Initialized stack had run (official client capture 2026-12-21).
 - Its state changing does not fire Furni State Changes (7 changes, none); a click fires Furni
   Is Used, as on any furni.
 
@@ -151,7 +153,5 @@ Not known, because the client never sends it or the answer is the server's alone
 - Whether a chest that is not a wired chest takes options, and whether the wired menu's "lock
   mine" needs the right to modify wired. Here both are taken from the chest's owner.
 - How many furni one chest trade may offer; the client stops at 1500 and here it is 500.
-- What an hourglass left running or held shows when its room loads again; here it comes back
-  at rest at 0.
 - Whether a link dataframe with fewer ints or ids than the editor always sends, or with a key
   not yet in its stored form, is taken; here it is.

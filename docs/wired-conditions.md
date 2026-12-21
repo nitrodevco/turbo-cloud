@@ -239,19 +239,23 @@ A box here does what Habbo's does and nothing more, with no option of our own
 - Has Variable and its "not" box accepted a global target, which their editor does not offer,
   and looked for the variable on no holder. The save is taken, as Habbo takes it, and a global
   variable is always held.
+- Triggerer Matches read its user type as a mask, so 3 matched a Habbo or a pet. It is one kind
+  held within 1 to 4, as on Users By Type: Habbo stored 0 as 1 and 5 and 8 as 4, and with a
+  Habbo clicking, 1 and 0 held and 2, 3, 5 and 8 did not (`qlab-ctx29` r1).
+- Less Than x Secs refused a time below 1 or past 1201, and More Than one of 0. Habbo stores 0,
+  1202 and 5000 as sent on both (`qlab-ctx29` c3, c4), and so does ours.
+- User Direction refused a mask past 255. Habbo stored 256 and 511 as 255 (`qlab-ctx29` r2), and
+  so does ours; with no direction ticked it never holds, there and here.
+- Time Matches and Date Matches kept a timezone the server does not know, and read the room's.
+  Habbo stores it as none (`Mars/Olympus`), and so does ours; it kept `Europe/Helsinki`, which
+  its list does not offer (`qlab-ctx29` c10 to c12).
+
+Saves Habbo took as sent, as ours does (`qlab-ctx29`, official client capture 2026-12-21): a
+Variable Age comparison of 1 (equals), which its editor does not offer; Has Variable picking an
+always-available variable (`@class_id`); Variable Value picking one without a value.
 
 Not known, because the editor never sends it and no such save was made on Habbo:
 
-- Whether Habbo takes a Variable Age comparison of 1 (equals), which its editor does not offer;
-  here it is taken and compares for the exact millisecond.
-- Whether Habbo takes a "User type:" other than 1, 2 or 4 in Triggerer Matches. Here it is read
-  as the mask the Users By Type selector saves, so 3 matches a Habbo or a pet.
-- What Less Than x Secs keeps of a time past its slider. More Than kept 1 and 1202 as sent; here
-  More Than takes any time from 1 up and Less Than 1 to 1201.
-- Whether a user name of more than 30 characters is refused in Triggerer Matches, as Users By
-  Name refuses one (`wiredfurni.error.username_length`); here it is cut to the input's 32.
-- What User Direction answers with no direction ticked; here it never holds.
-- Whether a pet or a bot counts in User count in Room; here only Habbos count.
-- Whether Habbo refuses a Has Variable save that picks an always-available variable, or a
-  Variable Value save that picks one without a value. Here both are saved.
-- What a timezone outside the hotel's list does; here the room's own timezone is used.
+- How long a user name Triggerer Matches keeps. Habbo kept 31, 32 and 33 characters, where
+  Users By Name refuses one of 31 (`wiredfurni.error.username_length`); here it is cut to the
+  input's 32.

@@ -30,7 +30,9 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 /// padding with 0 and zeroing the ones the mode does not use, raises a growth factor below 1
 /// and a max level below 2 instead of refusing them, keeps any sub-variable mask, and stores a
 /// manual table with a line that is not "level=xp" as empty (official client capture
-/// 2026-10-22T22-57-46 / 22-58-38 / 22-59-07).
+/// 2026-10-22T22-57-46 / 22-58-38 / 22-59-07). It holds a linear step within 1 to 100000 (0 was
+/// stored as 1 and 200000 as 100000) and keeps no table in linear mode (official client capture
+/// 2026-12-21, qlab-ctx29 a5; the exponential first level's xp, at the same place, is inferred).
 /// </summary>
 [RoomObjectLogic(LOGIC_NAME)]
 public class WiredAddonVariableLevelUp(
@@ -45,6 +47,7 @@ public class WiredAddonVariableLevelUp(
     private const int MODE_EXPONENTIAL = 2;
 
     private const int PARAM_MODE = 1;
+    private const int PARAM_AMOUNT = 2;
     private const int PARAM_LINEAR_MAX_LEVEL = 3;
     private const int PARAM_EXPONENTIAL_FACTOR = 3;
     private const int PARAM_EXPONENTIAL_MAX_LEVEL = 4;
@@ -53,6 +56,10 @@ public class WiredAddonVariableLevelUp(
     // Bounds of the level count slider in the client editor.
     private const int MIN_LEVELS = 2;
     private const int MAX_LEVELS = 100000;
+
+    // Bounds of the step and the first level's xp in the client editor.
+    private const int MIN_AMOUNT = 1;
+    private const int MAX_AMOUNT = 100000;
 
     // The manual level table's text area takes 1000 characters, TextAreaParam(60, -1, -1, 30,
     // 1e3) (habbo-js addons/ObfDefaultAddonType_3p.js buildInputs).
@@ -109,6 +116,11 @@ public class WiredAddonVariableLevelUp(
 
                 break;
             case MODE_LINEAR:
+                normalized[PARAM_AMOUNT] = Math.Clamp(
+                    normalized[PARAM_AMOUNT],
+                    MIN_AMOUNT,
+                    MAX_AMOUNT
+                );
                 normalized[PARAM_LINEAR_MAX_LEVEL] = Math.Max(
                     MIN_LEVELS,
                     normalized[PARAM_LINEAR_MAX_LEVEL]
@@ -117,6 +129,11 @@ public class WiredAddonVariableLevelUp(
 
                 break;
             case MODE_EXPONENTIAL:
+                normalized[PARAM_AMOUNT] = Math.Clamp(
+                    normalized[PARAM_AMOUNT],
+                    MIN_AMOUNT,
+                    MAX_AMOUNT
+                );
                 normalized[PARAM_EXPONENTIAL_FACTOR] = Math.Max(
                     MIN_FACTOR,
                     normalized[PARAM_EXPONENTIAL_FACTOR]
@@ -141,7 +158,10 @@ public class WiredAddonVariableLevelUp(
             ctx,
             update with
             {
-                StringParam = IsLevelTable(update.StringParam) ? update.StringParam : string.Empty,
+                StringParam =
+                    update.IntParams is [_, MODE_MANUAL, ..] && IsLevelTable(update.StringParam)
+                        ? update.StringParam
+                        : string.Empty,
             },
             ct
         );

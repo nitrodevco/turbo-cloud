@@ -293,22 +293,34 @@ A box here does what Habbo's does and nothing more, with no option of our own
 - Give Variable gave a variable made without a value the number in the box, and the Web API
   gave it 1; such a variable now holds -1, as on Habbo, where it read -1 after Give Variable
   gave it 1 and 0 (wlab6/1, wlab6/4).
+- A box refused a save with more ints than its editor writes, with server error 1. Habbo took
+  Show Message with a fourth int and opened it with three (`qlab-ctx29` e1), as it took a room
+  variable's two ints where its editor writes one (wlab7/2); every box now takes them and drops
+  the ones past its own, up to 16 (`WiredConfig.MaxIntParams`).
+- Set Highlight refused a type past 5, a strength past 100 and a colour past 24 bits with server
+  error 1. Habbo refused them with `wiredfurni.error.set_furni_highlight.invalid_type`,
+  `invalid_strength` and `invalid_color` (`qlab-ctx29` e3), and so does ours.
+- Send Link Dataframe saved with no rows and no text kept the text empty; Habbo stored `[]`,
+  and so does ours. Both pad the rows to 37 ints, each `[0, 0, -20]` (`qlab-ctx29` e5).
+
+Saves Habbo took as sent, as ours does (`qlab-ctx29`, official client capture 2026-12-21): Give
+Points of 0 and of -5; Write to logs with a placeholder in its text (whether it is filled was not
+seen). Habbo refused a Darken strength of 37 with `invalid_strength`, as ours does.
 
 Not known, because the editor never sends it and no box was saved on Habbo:
 
 - Whether Habbo takes Give Variable's initial value with a high word other than 0 or -1, as it
   takes Change Variable's operand; here it is refused.
-- Whether Habbo takes an effect save with more ints than its editor writes. It took a room
-  variable's (wlab7/2: two ints where the editor writes one); here a box refuses ints past the
-  ones it declares, with server error 1.
-- What Habbo's server does with 0 points (Give Points), with Set Highlight's strengths, colours
-  or a steady Brighten the editor does not offer (the hotel has the text "Brighten only supports
-  the Pulsating animation."), and with emoji (the editor strips them from a text area; here they
-  are kept).
+- What Give Points of 0 does when it runs; the save is taken, there and here.
+- Why Habbo refused a steady Brighten at strength 100 with `invalid_strength`: the hotel has the
+  text "Brighten only supports the Pulsating animation.", and the editor's Brighten writes 38.
+  Here it is saved.
+- What Habbo's server does with emoji (the editor strips them from a text area; here they are
+  kept). Show Message with "hi 😀 there" got no answer, and Habbo then answered no save for about
+  a minute; the text was not stored.
 - What Mute User does for 0 minutes, which its editor offers; here it mutes nobody.
 - Whether Habbo fills placeholders in Kick User's, Mute User's and Write to logs' text, which
   their editors do not offer; here they are filled.
-- What "To random direction" (Move and Rotate, 3) may turn to; here it turns 90° either way.
 - Whether "Give all" from a chest goes to several users; here it gives to one user only.
 - The default variable holder of Progress Achievement and Progress Reward Track, user here;
   every value box in the checked room opened with context.

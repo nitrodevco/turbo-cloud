@@ -94,6 +94,20 @@ public sealed class WiredVariableTimeUtilTests
     /// changed was described again: a renamed box left <c>stamp.year</c> in the room's list, and
     /// a box put onto an add-on's tile gave it no variables until the room was loaded again.
     /// </summary>
+    /// <summary>
+    /// qlab-ctx29 a6 (official client capture 2026-12-21): a mask of 65535 was kept and a time
+    /// source of 5 opened as 2. Ours refused the source.
+    /// </summary>
+    [Fact]
+    public async Task A_time_source_past_the_last_is_stored_as_the_last()
+    {
+        var box = _room.AddBox<WiredAddonVariableTimeUtil>(11, 4, 4, "wf_xtra_var_time_util");
+
+        (await _room.SaveAsync<UpdateAddonMessage>(11, intParams: [65535, 5])).Should().BeTrue();
+
+        box.GetSnapshot().IntParams.Should().Equal(65535, 2);
+    }
+
     [Fact]
     public async Task The_sub_variables_follow_the_variable_box_they_hang_on()
     {

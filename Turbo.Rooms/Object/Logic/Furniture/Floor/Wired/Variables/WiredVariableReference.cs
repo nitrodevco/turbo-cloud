@@ -127,8 +127,8 @@ public class WiredVariableReference(IStuffDataFactory stuffDataFactory, IRoomFlo
     /// no variable picked, or one that is no shared variable of the owner's other rooms ->
     /// <c>reference.valid</c>; a variable of this room -> <c>reference.same_room</c>; a variable
     /// another reference box of this room already refers to -> <c>reference.already_exists</c>.
-    /// Inference: which text Habbo sends for each case is read off the texts' wording; no official
-    /// refusal of a reference box was recorded.
+    /// Habbo refused a save with no id and one with "0" with <c>reference.valid</c> (official
+    /// client capture 2026-12-21, qlab-ctx29 v5, v6); the other texts are read off their wording.
     /// </summary>
     public override async Task<bool> ApplyWiredUpdateAsync(
         ActionContext ctx,

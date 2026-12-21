@@ -88,6 +88,18 @@ public static class WiredSaveErrors
     /// <summary>"You can only set up shared variables in your own room."</summary>
     public const string VARIABLE_SHARED_OWN_ROOM = "wiredfurni.error.variables.shared_var_own_room";
 
+    /// <summary>"You cannot select a pointer variable in this context."</summary>
+    public const string VARIABLE_REQUIRES_EXECUTION_CONTEXT =
+        "wiredfurni.error.variables.requires_execution_context";
+
+    /// <summary>
+    /// Sent by Habbo for a Pointer built on a variable that is not a context one (official client
+    /// capture 2026-12-21, qlab-ctx29 v4). The hotel's text is filed under
+    /// <c>wiredfurni.error.variables.variables.variables.missing_variable</c>: "Invalid or missing
+    /// variable furni pick."
+    /// </summary>
+    public const string VARIABLE_MISSING = "wiredfurni.error.variables.missing_variable";
+
     /// <summary>"A username can not be longer than %max_username_length% characters!"</summary>
     public const string USERNAME_LENGTH = "wiredfurni.error.username_length";
 
@@ -204,9 +216,20 @@ public static class WiredSaveErrors
     public const string SET_FURNI_HIGHLIGHT_NORMAL_FURNI =
         "wiredfurni.error.set_furni_highlight.normal_furni";
 
-    /// <summary>A Darken strength the hotel does not offer (no text on Habbo: the key shows).</summary>
+    /// <summary>
+    /// A strength past 0 to 100, or a Darken strength the hotel does not offer (no text on Habbo:
+    /// the key shows).
+    /// </summary>
     public const string SET_FURNI_HIGHLIGHT_INVALID_STRENGTH =
         "wiredfurni.error.set_furni_highlight.invalid_strength";
+
+    /// <summary>A colour past 24 bits (no text on Habbo: the key shows).</summary>
+    public const string SET_FURNI_HIGHLIGHT_INVALID_COLOR =
+        "wiredfurni.error.set_furni_highlight.invalid_color";
+
+    /// <summary>A highlight type past the six the editor offers (no text on Habbo: the key shows).</summary>
+    public const string SET_FURNI_HIGHLIGHT_INVALID_TYPE =
+        "wiredfurni.error.set_furni_highlight.invalid_type";
 
     /// <summary>"Select UI furniture"</summary>
     public const string REQUIRE_UI_FURNITURE = "wiredfurni.error.require_ui_furniture";

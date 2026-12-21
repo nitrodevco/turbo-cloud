@@ -388,10 +388,10 @@ public sealed class WiredGamesTimeLabTests
     }
 
     /// <summary>
-    /// action.6.E11, trigger.19.E10, trigger.12.E10, condition.3.E10: saved by packet past what
-    /// the editor offers, each answered WiredSaveSuccess and stored as the Open showed: Give
-    /// Score's points and times and the short repeater's units pulled into range, the long
-    /// repeater's units and Time Elapsed's time kept as sent.
+    /// action.6.E11, trigger.19.E10, trigger.12.E10, condition.3.E10, qlab-ctx29 c3 and c4: saved
+    /// by packet past what the editor offers, each answered WiredSaveSuccess and stored as the Open
+    /// showed: Give Score's points and times and the short repeater's units pulled into range, the
+    /// long repeater's units and Time Elapsed's time, less or more, kept as sent.
     /// </summary>
     [Theory]
     [InlineData("action.6.E11", "wf_act_give_score", new[] { 0, 0 }, new[] { 0, 0 })]
@@ -402,6 +402,12 @@ public sealed class WiredGamesTimeLabTests
     [InlineData("trigger.12.E10", "wf_trg_period_long", new[] { 121 }, new[] { 121 })]
     [InlineData("condition.3.E10", "wf_cnd_time_more_than", new[] { 1 }, new[] { 1 })]
     [InlineData("condition.3.E10", "wf_cnd_time_more_than", new[] { 1202 }, new[] { 1202 })]
+    // qlab-ctx29 c3, c4 (official client capture 2026-12-21): kept as sent on both, 0 too.
+    [InlineData("ctx29.c4", "wf_cnd_time_more_than", new[] { 0 }, new[] { 0 })]
+    [InlineData("ctx29.c4", "wf_cnd_time_more_than", new[] { 5000 }, new[] { 5000 })]
+    [InlineData("ctx29.c3", "wf_cnd_time_less_than", new[] { 0 }, new[] { 0 })]
+    [InlineData("ctx29.c3", "wf_cnd_time_less_than", new[] { 1202 }, new[] { 1202 })]
+    [InlineData("ctx29.c3", "wf_cnd_time_less_than", new[] { 5000 }, new[] { 5000 })]
     // condition.35.B2: minutes 100 Opened as 99 (official client capture 2026-10-25T05-16-36).
     [InlineData(
         "condition.35.B2",
@@ -427,6 +433,7 @@ public sealed class WiredGamesTimeLabTests
                 0,
                 name
             ),
+            "wf_cnd_time_less_than" => _room.AddBox<WiredConditionTimerLessThan>(BOX, 0, 0, name),
             _ => _room.AddBox<WiredConditionTimerMoreThan>(BOX, 0, 0, name),
         };
 

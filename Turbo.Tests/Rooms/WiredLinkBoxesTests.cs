@@ -163,6 +163,31 @@ public sealed class WiredLinkBoxesTests
             .Equal([0, .. Enumerable.Range(0, 12).SelectMany(_ => new[] { 0, 0, -20 })]);
     }
 
+    /// <summary>
+    /// qlab-ctx29 e5 (official client capture 2026-12-21): four ints and no text opened as 37 ints,
+    /// each row [0, 0, -20], and the text "[]". Ours kept the text empty.
+    /// </summary>
+    [Fact]
+    public async Task A_send_dataframe_of_no_rows_is_stored_with_an_empty_list()
+    {
+        var box = _room.AddBox<WiredActionSendDataframe>(1, 0, 0, "wf_act_send_dataframe");
+
+        (
+            await _room.SaveAsync<UpdateActionMessage>(
+                1,
+                intParams: [0, 0, 0, -20],
+                definitionSpecifics: [0]
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        box.GetSnapshot()
+            .IntParams.Should()
+            .Equal([0, .. Enumerable.Range(0, 12).SelectMany(_ => new[] { 0, 0, -20 })]);
+        box.GetSnapshot().StringParam.Should().Be("[]");
+    }
+
     [Theory]
     [InlineData(13, """[]""", "wiredfurni.error.link.invalid_dataframe")]
     [InlineData(1, """[["",""]]""", "wiredfurni.error.link.key_length")]
