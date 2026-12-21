@@ -13,7 +13,7 @@ wwwroot/src/     files clients load beside the module (its icon), served as they
                  as data, no code (nitro-next docs/template-patches.md)
 gamedata/        the plugin's texts, given to the hotel as it loads (staff can change them)
 tests/           server tests (xunit) and client/tests (node --test)
-manifest.json    key, version, Sources (the server compiles server/**/*.cs; no assembly is shipped)
+manifest.json    key, version; no Sources, so the server compiles server/**/*.cs (no assembly is shipped)
 ```
 
 ## Three commands

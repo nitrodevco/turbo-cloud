@@ -83,7 +83,7 @@ public sealed class Spectators(IHotel hotel)
   room (from then on they get its packets normally), or the plugin unloading.
 - A player watches only a room they could walk into (`Banned`, `DoorClosed`); a full room does not
   matter. At most 4 watched rooms a player, each for one plugin (`TooManyWatches`,
-  `WatchedForAnotherPlugin`); `NotOnline`, `InThatRoom`.
+  `WatchedForAnotherPlugin`); `NotOnline`, `InThatRoom`, `NotHeld`.
 - From furni logic, in the room's turn: `ctx.WatchRoomAsync(user, farRoom, envelope, lease, ct)` (asked,
   not awaited). A linked pair's half watching its other half's room passes that room's door.
 

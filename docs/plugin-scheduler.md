@@ -130,9 +130,11 @@ hotel.Notify.AssertAlerted(alice, WeeklyRotation.ROTATED);
 ```
 
 `NextRunOf` reads the schedule as the server does (`ScheduledTasks.ScheduleOf`), so a schedule
-from a setting is tested with the setting's value. The template's
-`tests/Skills.Tests/SkillsWeeklyResetTests.cs` is a working example. `TaskSchedule.Parse(text)
-.Next(after)` and `.Describe()` (in `Turbo.Primitives`) check a schedule on its own.
+from a setting is tested with the setting's value. The template's `tests/Skills.Tests/SkillsTests.cs`
+(`Everyone_is_back_at_level_one_after_monday_midnight`) runs its task in a test hotel instead,
+moving the clock with `hotel.Schedule.AdvanceAsync` (`docs/plugin-testing.md`).
+`TaskSchedule.Parse(text).Next(after)` and `.Describe()` (in `Turbo.Primitives`) check a schedule
+on its own.
 
 ## One run per server
 

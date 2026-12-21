@@ -12,6 +12,8 @@
 - [The hotel's own data plugin](#the-hotels-own-data-plugin)
 - [Who gets which theme](#who-gets-which-theme)
 - [Live reload](#live-reload)
+    - [Replacing audience resolution](#replacing-audience-resolution)
+- [Replacing the theme-file provider](#replacing-the-theme-file-provider)
 - [Not yet](#not-yet)
 
 ## Introduction
@@ -113,8 +115,9 @@ A property can also name where else its value goes, so it restyles something wit
 
 - `overlay` (an image): the library bitmap it stands in for, its `asset.overlays` entry.
 - `variable`: a variable themes add entries to and the path in it, `[ "frame.overrides", "catalog",
-  "color" ]`. One of `frame.overrides`, `loading.screen`, `text.styles.overrides`, `asset.overlays`,
-  `asset.bundles.templates.overrides`, `templates.patches`, `templates.styles`. A colour goes there as
+  "color" ]`. One of `frame.overrides`, `loading.screen`, `text.styles.overrides`, `text.fonts`,
+  `text.overrides`, `asset.overlays`, `asset.bundles.templates.overrides`, `templates.patches`,
+  `templates.windows`, `templates.styles`. A colour goes there as
   `#rrggbb`, anything else as clients get it. An entry the theme's own `external_variables.json` gives
   stays its own.
 
@@ -413,9 +416,10 @@ Habbo's: a Turbo feature, over a Turbo named message.
 
 - Every such change ends in the client's variables or texts being built again; a moment later
   (200 ms, a burst is one) the server works out each online player's theme again and its **look**:
-  the merged variables of its chain (`templates.patches`, `templates.styles`, `asset.overlays`,
-  `frame.overrides`, `text.styles.overrides`, `text.fonts`, `loading.screen`,
-  `asset.bundles.templates.overrides`) and the hotel's texts address (`gamedata.urls.externalTexts`),
+  the merged variables of its chain (`templates.patches`, `templates.windows`, `templates.styles`,
+  `asset.overlays`, `frame.overrides`, `text.styles.overrides`, `text.fonts`, `text.overrides`,
+  `loading.screen`, `asset.bundles.templates.overrides`) and the hotel's texts address
+  (`gamedata.urls.externalTexts`),
   named by a **revision** (a hash of them).
 - A player whose look's revision is not the one their client draws - the one it was given before it
   connected (`/gamedata/theme`), the last one sent, or else the default's as of the last time - is
@@ -485,11 +489,9 @@ cold requests.
 
 ## Not yet
 
-- Switching theme in the client's settings reloads the client.
 - A template library a theme swaps whole (`asset.bundles.templates.overrides`) and the loading
   screen reach a player at their next load: live reload sends them, the client reads them as it starts.
 - Changes made on another silo reach the players on this one at their next load.
-- Working on a theme, **Appearance > Texts** and **Chat bubbles** still save the hotel's own (a
-  plugin's texts reach clients only for keys the hotel has none of), and the studio's Skins
-  show the hotel's skin replacements.
+- Working on a theme, **Chat bubbles** still saves the hotel's own, and the studio's Skins show
+  the hotel's skin replacements.
 - One language per hotel: texts are the hotel's external texts, so "per language" is per hotel.

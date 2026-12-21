@@ -232,7 +232,7 @@ resolved permissions; nothing is cached per player.
 
 ### The client's own commands
 
-A client runs some `:words` itself (§1 of `docs/commands.md`: about 70 in AIR, 6 in nitro-next) and
+A client runs some `:words` itself (§1 of `docs/commands.md`: about 50 in AIR, 6 in nitro-next) and
 never sends them. Its own commands win over the tree's, as they do today: nitro-next lists both,
 completes both, and runs its own locally. The server's registry already warns when a command takes
 a name AIR keeps for itself.

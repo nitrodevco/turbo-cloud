@@ -30,14 +30,13 @@
 ## Introduction
 
 Implementation plan for the Builders Club, and for the subscription system it shares with Habbo
-Club. Every phase of section 7 is built except the one item in 7.8, which is blocked on a
-feature that does not exist; that entry says which and why. What was already in the tree before
-this work is called out as it comes up, because a good deal of it was present as empty stubs.
+Club. Every phase of section 7 is built.
 
-Client behaviour below was read from the deobfuscated Flash client
-(`com/sulake/habbo/**`), wire shapes from `packet-tool`, and the text and variable keys from the
-hotel's `ExternalTexts.json` / `ExternalVariables.json`. Verify against those three before
-changing anything here.
+Client behaviour below was first read from the deobfuscated Flash client and wire shapes from
+`packet-tool`; the class and method names are the same in `habbo-js`
+(`habbo-js/com/sulake/habbo/**`, packets under
+`habbo-js/com/sulake/habbo/communication/messages/incoming|outgoing`). Verify against `habbo-js`
+and the hotel's `ExternalTexts.json` / `ExternalVariables.json` before changing anything here.
 
 ## 1. What Builders Club is
 
@@ -100,17 +99,17 @@ then goes invisible (`notification.invisible.room.bc`, `notification.builders_cl
 ### A lapsed membership locks rooms
 
 `notification.builders_club.membership_expired.message`: *"Your rooms that contain Builders Club
-items will turn invisible if you want to continue building."* The `rooms.hidden_by_bc` column,
-`RoomSnapshot.HiddenByBc` and the room-settings field all exist already and nothing sets them.
+items will turn invisible if you want to continue building."* The lapse sweep of section 5.2 sets
+`rooms.hidden_by_bc` on those rooms.
 
 ### Furni identity is an id band
 
 `com.sulake.habbo.utils.FurniId`:
 
 ```text
-normal          id <= 0x7FFB_FFFF            (2147401727)
-temp (wired)    0x7FFC_0000 .. 0x7FFD_FFFF
-builders club   0x7FFE_0000 .. 0x7FFF_FFFF
+normal          id <= 0x7FFE_BFFF            (2147401727)
+temp (wired)    0x7FFE_C000 .. 0x7FFE_FFFF
+builders club   0x7FFF_0000 .. 0x7FFF_FFFF
 ```
 
 Five client sites read it, and this is the **only** way the client knows a furni is Builders
@@ -126,9 +125,8 @@ Club:
 ### Adjacent, already half-wired
 
 `BCFloorPlanEditor` disables *save* unless `bcSecondsLeft > 0` or security level 4 and above, and
-large floor plans need the `BUILDER_AT_WORK` perk, which the SSO handler already sends as
-`IsAllowed = false`. Both are out of scope here; `UpdateFloorPropertiesMessageHandler` is an empty
-stub today.
+large floor plans need the `BUILDER_AT_WORK` perk. The server keeps both rules when it saves a
+plan (phase 7 of section 7).
 
 ### What is hotel data, not code
 
@@ -141,21 +139,18 @@ config.
 
 ## 2. Packets
 
-Every packet below is now implemented. The **Was** column records what stood in the tree before
-this work, because it is what explains the shape of the change: the headers, parsers and
-serializer registrations were all there, and most of the gaps were empty records and handlers
-that returned without doing anything.
+Every packet below is implemented.
 
 ### Builders Club
 
-| Direction | Message | Was |
-| --- | --- | --- |
-| in | `BuildersClubQueryFurniCount` | Contract fine, handler is a no-op |
-| in | `BuildersClubPlaceRoomItem` | **Missing the trailing `bool`** in both contract and parser |
-| in | `BuildersClubPlaceWallItem` | Same |
-| out | `BuildersClubSubscriptionStatus` | Contract fine; the SSO handler sends all zeros |
-| out | `BuildersClubFurniCount` | **Contract and serializer missing entirely** (`int furniCount`) |
-| out | `BuildersClubPlacementWarning` | Contract empty, serializer empty |
+| Direction | Message |
+| --- | --- |
+| in | `BuildersClubQueryFurniCount` |
+| in | `BuildersClubPlaceRoomItem` (with a trailing `bool`, the confirmation) |
+| in | `BuildersClubPlaceWallItem` (the same) |
+| out | `BuildersClubSubscriptionStatus` |
+| out | `BuildersClubFurniCount` (`int furniCount`) |
+| out | `BuildersClubPlacementWarning` |
 
 `BuildersClubPlacementWarning` wire shape: `typeCode:int` (0 floor, 1 wall), `pageId:int`,
 `offerId:int`, `extraParam:string`, then `x,y,direction:int` for a floor item or
@@ -164,26 +159,26 @@ button sends that — so echo back whatever arrived rather than resolving it.
 
 ### Habbo Club
 
-| Direction | Message | Was |
-| --- | --- | --- |
-| out | `UserRights` | Contract fine; the SSO handler hardcodes `ClubLevelType.Vip` |
-| in/out | `ScrGetUserInfo` / `ScrSendUserInfo` | Serializer complete, handler sends zeros |
-| in/out | `GetClubOffers` / `HabboClubOffers` | Contract and serializer empty |
-| in/out | `GetHabboClubExtendOffer` / `HabboClubExtendOffer` | Contract and serializer empty |
-| in | `PurchaseBasicMembershipExtension` | Handler is a no-op |
-| in | `PurchaseVipMembershipExtension` | Handler is a no-op |
-| in/out | `GetClubGiftInfo` / `SelectClubGift` / `ClubGiftInfo` / `ClubGiftSelected` | Contracts empty, handlers no-ops |
-| out | `ClubGiftNotification` | Contract empty |
-| out | `NotificationDialog` | Contract and serializer empty |
+| Direction | Message |
+| --- | --- |
+| out | `UserRights` |
+| in/out | `ScrGetUserInfo` / `ScrSendUserInfo` |
+| in/out | `GetClubOffers` / `HabboClubOffers` |
+| in/out | `GetHabboClubExtendOffer` / `HabboClubExtendOffer` |
+| in | `PurchaseBasicMembershipExtension` |
+| in | `PurchaseVipMembershipExtension` |
+| in/out | `GetClubGiftInfo` / `SelectClubGift` / `ClubGiftInfo` / `ClubGiftSelected` |
+| out | `ClubGiftNotification` |
+| out | `NotificationDialog` |
 
 ## 3. Subscriptions, shared by both clubs
 
-New table, one row per player and subscription type:
+One table, one row per player and subscription type:
 
 ```text
 player_subscriptions
-  id, player_id, subscription_type, expires_at, first_subscribed_at,
-  total_days_subscribed, periods_purchased, furni_limit
+  id, player_id, subscription_type, expires_at, first_subscribed_at, run_started_at,
+  total_days_subscribed, purchased_days_subscribed, periods_purchased, furni_limit
 ```
 
 - `SubscriptionType { HabboClub = 0, BuildersClub = 1 }` in
@@ -204,25 +199,23 @@ In `Turbo.Players/Grains/`, keyed by player id, **write-through**, shaped like
 - `ExtendAsync(SubscriptionType, days, ct)` — adds days from `max(now, expires_at)`, bumps
   `periods_purchased` and `total_days_subscribed`, and raises `furni_limit` by the configured
   step, clamped to the configured maximum.
-- `HasActiveAsync(SubscriptionType, ct)` — the cheap predicate for room entry and for the wired
-  `@is_hc` variable, which the [wired rules](rules/wired.md) listed as reserved for want of this system (phase 6).
+- `HasActiveAsync(SubscriptionType, ct)` — the cheap predicate, which
+  `IGrainFactory.HasActiveClubAsync` wraps for Habbo Club checks.
 
 The grain sends its own outbound on every change, through `SendComposerToPlayerAsync`:
-`UserRightsMessage`, `ScrSendUserInfoMessageComposer` and
-`BuildersClubSubscriptionStatusMessageComposer`. No caller builds or sends those.
+`ScrSendUserInfoMessageComposer` and `BuildersClubSubscriptionStatusMessageComposer`, and it asks
+the permission grain to send `UserRights` with the new club level (`SendClubLevelAsync`). No
+caller builds or sends those.
 
-The `notification.builders_club.membership_extended` pop-up is not among them.
-`NotificationDialogMessageComposer` is still an empty record with an empty serializer, and giving
-it a payload is a notification-system change that every other pop-up in the hotel would use — it
-is not a subscription concern. It lands with the rest of the Builders Club notifications in
-phase 4.
+The `notification.builders_club.membership_extended` pop-up is not among them, and nothing else
+sends it.
 
 ### Purchasing
 
-`CatalogPurchaseGrain.PurchaseOfferFromCatalogAsync` splits an offer's products:
-`ProductType.HabboClub` (already defined, legacy `"h"`) goes to
-`IPlayerSubscriptionGrain.ExtendAsync` with the day count from `catalog_products.extra_param`;
-everything else stays on the existing inventory path in
+`CatalogPurchaseGrain.PurchaseOfferFromCatalogAsync` splits an offer's products: one with a
+`catalog_products.subscription_type` goes to `IPlayerSubscriptionGrain.ExtendPurchasedAsync` with
+its `subscription_days` (`ProductType.HabboClub`, legacy `"h"`, is only the letter the client is
+sent and says nothing about which club); everything else stays on the existing inventory path in
 `InventoryGrain.GrantCatalogOfferAsync`. A subscription is not inventory and must not be routed
 through `InventoryGrain`.
 
@@ -266,23 +259,24 @@ hotel-wide grain in section 5.
   under every tab, in tab order, under one category with id `-2`, which no row holds. A tab
   can't be shown in the Builders Club catalog (the editor refuses it); an invisible tab hides its
   pages there too.
-- Register `ICatalogSnapshotProvider<BuildersClubCatalog>` in `CatalogModule` and drop the
-  `CatalogTypeNotSupportedException` branch from `CatalogService.GetCatalogSnapshot`.
+- `ICatalogSnapshotProvider<BuildersClubCatalog>` is registered in `CatalogModule`, and
+  `CatalogService.GetCatalogSnapshot` answers both catalog types.
 - `GetCatalogIndexMessageHandler` and `GetCatalogPageMessageHandler` already dispatch on
   `message.CatalogType`; neither needs a change.
 - Builders Club offers carry a zero price. The client never draws one for this catalog type.
 - A page is a Builders Club page by its `display` (`bc_only` or `both`), never by its layout. The
   `builders_club_frontpage`, `builders_club_addons` and `builders_club_loyalty` layouts
-  (`PageLocalization.as:37-39`) are pages of the *normal* catalog that sell the membership and its
-  add-ons, so they stay `regular`. An import from a retro emulator maps its `catalog_pages_bc` rows
-  to `bc_only` pages and leaves its `catalog_pages` rows, those layouts included, `regular`.
+  (`habbo-js` `catalog/viewer/PageLocalization.js`) are pages of the *normal* catalog that sell
+  the membership and its add-ons, so they stay `regular`. An import from a retro emulator maps
+  its `catalog_pages_bc` rows to `bc_only` pages and leaves its `catalog_pages` rows, those
+  layouts included, `regular`.
 
 ## 5. Builders Club furni
 
 ### 5.1 Identity and storage
 
 Builders Club furni cannot be rows in `furniture`. Its ids have to fall inside
-`0x7FFE_0000 .. 0x7FFF_FFFF` or the client renders it as ordinary owned furni, and inserting an
+`0x7FFF_0000 .. 0x7FFF_FFFF` or the client renders it as ordinary owned furni, and inserting an
 explicit id that high would drag InnoDB's auto-increment counter up with it and poison every
 normal furni id after. It also does not belong there: `furniture` means "furni somebody owns", and
 every inventory, trade and ownership-count query in the tree reads it that way.
@@ -292,7 +286,7 @@ So, its own table, with the room-facing id as part of the key:
 ```text
 builders_club_furniture
   room_id, room_object_id          PRIMARY KEY (room_id, room_object_id)
-  definition_id, placed_by_player_id, offer_id
+  definition_id, placed_by_player_id
   x, y, z, direction, wall_offset, extra_data
 ```
 
@@ -321,13 +315,9 @@ to load is not in the room, but its row is, so its id is not free (`RoomLiveStat
 
 A `FurniIdBands` static class under `Turbo.Primitives/Furniture/` mirrors the client's `FurniId`,
 per the rule in [Room Object Logic Rules](rules/room-objects.md#logic-classes) about tables of protocol values the client interprets. It declares
-only the Builders Club band, because that is the only one of the three this server keeps to; the
-layout of all three is on the class, where it explains why the band starts where it does.
-
-> Noted but out of scope: `RoomItem.IsTemporary => ObjectId.Value < 0` puts wired temporary furni
-> in the client's *normal* band, so its `"Temp (Wired)"` label and colour never show. Moving it
-> into `0x7FFC_0000 .. 0x7FFD_FFFF` would fix that but would give up the "every handler already
-> refuses non-positive ids" safety property `AGENTS.md` documents. Decide that separately.
+the Builders Club and temporary bands, the two this server keeps to (wired temporary furni takes
+the client's temporary band, `RoomItem.IsTemporary`); the layout of all three is on the class,
+where it explains why each band starts where it does.
 
 ### 5.2 `IBuildersClubGrain`
 
@@ -367,7 +357,8 @@ sibling to `RoomFurniModule.Temporary.cs`, in this order:
    the client's codes 4 and 5.
 2. `IPlayerSubscriptionGrain.GetAsync(BuildersClub)` and
    `IBuildersClubGrain.GetBorrowedCountAsync`; refuse over the limit. Code 2.
-3. Resolve the offer from `ICatalogService.GetCatalogSnapshot(CatalogType.BuildersClub)`. Take the
+3. Resolve the offer from the Builders Club catalog
+   (`ICatalogService.GetCatalogSnapshotForPlayerAsync(CatalogType.BuildersClub, ...)`). Take the
    offer id from the client and nothing else — never a definition id — and reject an offer that is
    not on a page the Builders Club catalog shows.
 4. Trial and grace gate. If `SecondsLeft <= 0` and any other player is in the room, refuse
@@ -375,7 +366,8 @@ sibling to `RoomFurniModule.Temporary.cs`, in this order:
    is false, send `BuildersClubPlacementWarning` echoing the request and stop. Nothing is hidden
    here — only permission is settled — so a placement that then fails on a blocked tile does not
    take the room off the navigator for nothing.
-5. Ordinary map validation through `ValidateNewFloorItemPlacementAsync`.
+5. Ordinary map validation and the room's placement limits, which `PlaceFloorItemAsync` and
+   `PlaceWallItemAsync` check for every new item in the next step.
 6. Pick the lowest free band id among the room's loaded Builders Club items, attach and announce
    through the existing `PlaceFloorItemAsync` / `PlaceWallItemAsync`, then await
    `IRoomPersistenceGrain.InsertBuildersClubItemAsync`. The item is placed before the row is
@@ -387,19 +379,19 @@ sibling to `RoomFurniModule.Temporary.cs`, in this order:
 
 ### 5.4 Ownership, persistence and pickup
 
-- `IRoomItem` gains `Ownership` (`FurnitureOwnershipType`, already defined with a `BuildersClub`
-  member and a comment saying nothing grants it yet), derived from the id band.
-  `FurnitureTypeVariable` reads it instead of its current
-  `IsTemporary ? Temporary : Normal`, which closes that gap.
+- `IRoomItem` has `Ownership` (`FurnitureOwnershipType`), derived from the id band, and
+  `FurnitureTypeVariable` reads it.
 - `RoomItemsProvider.LoadByRoomIdAsync` loads both tables for the room and merges the results.
-- `RoomPersistenceGrain`: `FlushDirtyItemsAsync` and `FlushDeletedItemsAsync` split each batch on
-  `FurniIdBands.IsBuildersClub` and write to the right table. Builders Club furni has no "removed
-  from the room but kept" state, so a Builders Club id in `RemovedItemIds` means **delete**.
+- `RoomPersistenceGrain`: `FlushDirtyItemsAsync` splits each batch on
+  `FurniIdBands.IsBuildersClub` and writes to the right table. Builders Club furni has no "removed
+  from the room but kept" state: taken out of the room it is given back to the club
+  (`EnqueueGiveBackAsync`, then `IFurnitureCustody.GiveBackBorrowedAsync`), which **deletes** its
+  row.
 - `RoomActionModule.RemoveItemByIdAsync` and `ReturnItemsToOwnersAsync` take the
   `IsTemporary`-style branch for Builders Club furni — it never reaches an inventory — but unlike
   temporary furni it does enqueue a row delete and decrement the player's borrowed count. Every
-  site that currently checks `IsTemporary` needs the Builders Club case too, including room
-  deletion and an ended rentable space.
+  site that checks `IsTemporary` has the Builders Club case too, including room deletion and an
+  ended rentable space.
 - Pickup rights keep the existing `GetFurniPickupTypeAsync` rules **minus** the "your own furni is
   always yours" fallback: nobody owns a Builders Club item.
 - Moving and rotating already work. The ids are positive, so they pass every handler guard, and the
@@ -407,14 +399,14 @@ sibling to `RoomFurniModule.Temporary.cs`, in this order:
 
 ## 6. Room locking
 
-`HiddenByBc` already reaches `RoomEntity`, `RoomSnapshot` and `RoomSettingsData`. Two things still
-need to read it:
+`HiddenByBc` is on `RoomEntity`, `RoomInfoSnapshot` and `RoomSettingsData`, and read here:
 
 - `RoomEntryModule.CheckAccessAsync` denies non-owners when `HiddenByBc` is set, through the new
   `RoomEntryAccessType.HiddenByBuildersClub`, and the refusal carries
   `notification.builders_club.visit_denied_for_visitor`. The owner's half of that pair is
   deliberately not sent; see `BuildersClubNotifications.VISIT_DENIED_FOR_OWNER`.
-- `NavigatorService.IsPublic` checks `HiddenByBc` beside `DoorMode.Invisible`, and the door mode
+- `NavigatorService.IsPublic` checks `HiddenByBc` beside `DoorMode.Invisible`
+  (`RoomInfoSnapshot.ListedDoorMode`), and the door mode
   is **not** touched when a room is hidden. The flag alone decides, so the owner's own choice of
   door survives and there is nothing to put back on renewal — which is why no column records a
   previous door mode.
@@ -455,30 +447,27 @@ need to read it:
    (`IRoomPlayer.HabboClubExpiresAt`), loaded on entry beside the badges and pushed again on a
    purchase (subscription grain → presence → room); the variable compares it against now. It
    holds the moment rather than a verdict so that a membership expiring while its owner stands
-   in the room needs no push and no timer. It sits at user `Base 40`, between
-   `@achievement_score` and `@has_rights`, leaving 60 and 20 reserved for `@level` and
-   `@is_group_admin`.
-7. **The floor plan editor.** *Done.* `UpdateFloorProperties` was an empty handler, so the gate
-   had nothing to gate; the save itself is built now, in `RoomMapModule.FloorPlan`. A room that
+   in the room needs no push and no timer. It sits at user `Base 40`, between `@has_rights` (30)
+   and `@level` (45).
+7. **The floor plan editor.** *Done.* The save is built in `RoomMapModule.FloorPlan`. A room that
    draws its own plan gets a `room_models` row of its own, marked `custom` so it is never offered
    to somebody creating a room, and the second save edits that row — writing through to the
    shared model would redraw every other room built on it. Saving needs an active Builders Club
-   membership, which is what `BCFloorPlanEditor` greys out its own save button on. Afterwards the
+   membership, which is what `BCFloorPlanEditor` greys out its own save button on, or the
+   `room.floorplan.save_without_club` permission. Afterwards the
    room is put back together on the new plan and streamed to everybody standing in it, because
    nothing they were told about the old one still holds. No migration: `rooms.wall_height`,
    `thickness_wall`, `thickness_floor` and `room_models.custom` were all already there.
-8. **Not built, and why.** One thing, waiting on something outside the Builders Club.
-   - `BUILDER_AT_WORK` gates large floor plans, and its refusal text is
-     `requirement.unfulfilled.group_membership`: in the real hotel it is a group perk, not a
-     Builders Club one. Tying it to a Builders Club membership would invent a rule this client
-     does not have, so the SSO handler still sends it as not allowed. It belongs to whoever
-     builds groups. What it lifts is now real, though: the server enforces
-     `RoomConfig.FloorPlanMaxArea` on every save, counted the way the editor counts it
-     (`(width - 1) * (height - 1)`), so granting the perk is what would let a plan past it.
+8. **Large floor plans.** *Done.* `BUILDER_AT_WORK` gates large floor plans, and its refusal
+   text is `requirement.unfulfilled.group_membership`: in the real hotel it is a group perk, not
+   a Builders Club one, so it is not tied to a membership. The `room.floorplan.large` permission
+   node projects to the perk ([client perks](permissions-client-perks.md)), and the server lets
+   the same players past `RoomConfig.FloorPlanMaxArea` on a save, counted the way the editor
+   counts it (`(width - 1) * (height - 1)`).
 
-Gifting a membership is also not possible, because `PurchaseFromCatalogAsGift` is an empty
-handler for every offer, not just these. The seeded club offers carry `can_gift = 0` so the
-client does not draw a button that goes nowhere.
+Gifting a membership is not possible: a gift carries one piece of furni
+(`CatalogPurchaseGrain.Gifts`), so a club offer is refused. The seeded club offers carry
+`can_gift = 0` so the client does not draw a button that goes nowhere.
 
 ## Validation
 

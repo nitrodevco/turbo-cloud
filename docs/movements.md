@@ -540,7 +540,7 @@ These follow the design's recommendations and wait on review:
   consumer cannot disagree on it, and a late batch cannot move it back.
 - Pruning leaves a marker in place of the newest row it removed instead of a table of its own, so
   a gap survives a restart without core storing anything per consumer.
-- Primitives will take a required `MovementCause` (operation id, cause, cause ref, actor) rather
+- Primitives take a required `MovementCause` (operation id, cause, cause ref, actor) rather
   than an ambient context, so a path that forgets one does not build.
 - Badges, effects, clothing and subscriptions are out of scope; pets and bots are tracked for
   custody only.

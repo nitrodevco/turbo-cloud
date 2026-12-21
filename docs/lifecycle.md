@@ -17,7 +17,7 @@
 ## Introduction
 
 Every click in the client is a packet, and every packet takes the same road through the server:
-parsed by the client's revision, passed through behaviours and gates, handled, acted on by a grain,
+parsed by the protocol, passed through behaviours and gates, handled, acted on by a grain,
 and answered with a composer. This page follows one packet from the moment the client sends it to
 the moment the client gets its answer, naming the code at each step, so that the rest of the
 documentation has a picture to hang on.
@@ -45,9 +45,9 @@ works on messages and composers: no handler, grain or plugin ever sees a header 
 ### Parsing: Bytes Into a Message
 
 Each framed packet reaches `PackageHandler`
-([`Turbo.Networking/Package/PackageHandler.cs:42`](../Turbo.Networking/Package/PackageHandler.cs)),
-which asks the session's revision for the header's parser, then the plugin packets a plugin
-registered for a header the revision lacks. The parser reads the bytes into an **incoming
+([`Turbo.Networking/Package/PackageHandler.cs:39`](../Turbo.Networking/Package/PackageHandler.cs)),
+which asks the protocol (`IPacketProtocol`) for the header's parser, then the plugin packets a
+plugin registered for a header the protocol lacks. The parser reads the bytes into an **incoming
 message**, an immutable record in `Turbo.Primitives/Messages/Incoming`:
 
 ```csharp
@@ -160,9 +160,10 @@ What the server sends is a **composer**, an immutable record in
 | a player, wherever they are | `grainFactory.SendComposerToPlayerAsync(...)` / `SendComposerToPlayersAsync(...)` |
 | everyone in a room | `RoomGrain.SendComposerToRoomAsync(...)`, from inside the room |
 
-On the way out, the session's revision finds the composer's **serializer**
-([`Turbo.Networking/Package/PackageEncoder.cs:106`](../Turbo.Networking/Package/PackageEncoder.cs)),
-then a plugin's, which writes it with the revision's header:
+On the way out, the protocol finds the composer's **serializer** (one for a feature the client
+named in its hello comes first, `docs/client-features.md`)
+([`Turbo.Networking/Package/PackageEncoder.cs:110`](../Turbo.Networking/Package/PackageEncoder.cs)),
+then a plugin's, which writes it with the header the manifest gives it:
 
 ```csharp
 internal class CanCreateRoomMessageComposerSerializer(int header)
@@ -187,9 +188,9 @@ The client's "create room" window asks whether the player may create a room:
 | The client sends `CanCreateRoomMessageEvent` (header `2540` by default) | `Turbo.Protocol/Headers.cs`, `default-manifest.json` |
 | Its parser makes a `CanCreateRoomMessage` | `PacketTables.cs`, `Parsers/Navigator/CanCreateRoomMessageParser.cs` |
 | The handler asks the navigator service | `Turbo.PacketHandlers/Navigator/CanCreateRoomMessageHandler.cs` |
-| The service counts the player's rooms and reads their limit | `Turbo.Navigator/NavigatorService.cs:411` |
+| The service counts the player's rooms and reads their limit | `Turbo.Navigator/NavigatorService.cs:427` |
 | The handler answers with a `CanCreateRoomMessageComposer` | `Turbo.Primitives/Messages/Outgoing/Navigator/CanCreateRoomMessageComposer.cs` |
-| Its serializer writes header `3021` | `Headers.cs:673`, `Serializers/Navigator/CanCreateRoomMessageComposerSerializer.cs` |
+| Its serializer writes header `3021` (by default) | `Headers.cs:1182`, `Serializers/Navigator/CanCreateRoomMessageComposerSerializer.cs` |
 
 ## Where Plugins Join In
 

@@ -15,11 +15,12 @@
 
 Everything Turbo can be told lives in its configuration: the database to use, the ports to listen
 on, how many rooms a player may own, which web hosts are on. It is standard .NET configuration
-under one root, `Turbo`, so a setting has a path such as `Turbo:Rooms:MaxUsers`, and it can come
-from a file, the environment or the admin panel.
+under one root, `Turbo`, so a setting has a path such as `Turbo:Rooms:MaxPlayersLimit`, and it can
+come from a file, the environment or the admin panel.
 
-`appsettings.json` in the repository lists every section with its defaults. Don't edit it for
-your own hotel: put what you change in `appsettings.Development.json` (created for you by
+`appsettings.json` in the repository lists most sections with their defaults (a section left out,
+such as `Turbo:Plugin`, takes its class's defaults; the Settings page lists every one). Don't edit
+it for your own hotel: put what you change in `appsettings.Development.json` (created for you by
 [bootstrap](installation.md#bootstrapping), and ignored by git), in the environment, or on the
 admin panel's **Settings** page.
 
@@ -27,7 +28,7 @@ admin panel's **Settings** page.
 
 Lowest first; each source overrides the ones before it:
 
-1. **The default** the settings class ships with (`public int MaxUsers { get; init; } = 25;`).
+1. **The default** the settings class ships with (`public int MaxPlayersLimit { get; init; } = 50;`).
 2. **`appsettings.json`**, then `appsettings.{Environment}.json`.
 3. **The admin panel** (the `server_settings` table).
 4. **The environment and the command line.**
@@ -141,7 +142,7 @@ a field, so the panel can apply a change at once. Mark it only when that is true
 
 ## The Sections
 
-`appsettings.json` has every section. The ones you are most likely to change, and where each is
+The Settings page lists every section. The ones you are most likely to change, and where each is
 explained:
 
 | Section | What it is | Guide |

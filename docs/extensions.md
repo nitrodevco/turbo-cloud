@@ -78,37 +78,17 @@ What already works (each with its guide):
 Found by building a complete hotel's features as plugins only, then reading both code bases end to end (2026-10-23). Ranked by how much internal knowledge
 each forces on an author.
 
-1. **Changing an existing window means shipping a copy of its whole library.** A window's colour,
-   a hidden element or a moved button is a rebuilt `.nitro` bundle named in
-   `asset.bundles.templates.overrides`. The copy is frozen at the release it was made from, and when
-   two plugins name one library the first plugin's wins with no warning
-   (`ExternalVariablesFile.Merge`). Two add-ons cannot both change the friends window.
-2. **Nothing can be added inside an existing window.** Modules add whole windows, toolbar icons and
-   me menu entries; anything inside a core window needs a core change. (A decorate-callback prototype
-   exists outside main; it runs per render, clones and stringifies the template each time, and lets a
-   module overwrite core's own bindings.)
-3. **Plugin packets are numbered by hand on both sides.** Headers from a shared range, a C#
-   serializer and a JS parser written separately, no schema, no collision check for outgoing
-   headers between plugins.
-4. **Modules reach into private client state.** `api.libs.stores` hands out writable zustand stores
-   with internal field names; window names and link routes are the control surface.
-5. **The client API is unversioned in practice.** Members were added under `version: 1`; modules
-   feature-detect. Nothing is published with types.
-6. **Domain actions cannot be vetoed or adjusted.** Only chat, commands, game access and incoming
-   packets have hooks. No purchase, room entry or placement policy; trade has one host service
-   (`IPlayerTradePolicy`, §4.2).
-7. **A plugin cannot take part in host multi-registrations** (`IAchievementFactListener`,
+1. **Modules can still reach into private client state.** `api.libs.stores` (deprecated; `api.state`
+   and `api.events` read the client without it) hands out writable zustand stores with internal
+   field names; window names and link routes are the control surface.
+2. **Name and figure changes cannot be vetoed or adjusted.** Purchase, room entry, placement,
+   registration and play have plugin policies, and trade a replaceable host service
+   (`IPlayerTradePolicy`, §4.2); a name or figure change has neither.
+3. **A plugin cannot take part in host multi-registrations** (`IAchievementFactListener`,
    `IIncomeRewardSource`, word filter, name/figure policy): its container is separate and
    `IHostServices` only resolves.
-8. **Lifecycle edges**: every rescan reloads every plugin; one plugin's DI failure could stop the
-   host; a failed load could leave registrations behind; `MinVersion` is ignored; exports are never
-   unbound; a plugin overriding a core logic key leaves no logic behind on unload. (The first three
-   are being fixed in the plugin isolation work.)
-9. **A plugin cannot serve players over HTTP.** It has static `wwwroot/src/` files and the staff-only
-   admin API (`/api/admin/plugins/{key}/api/...`, panel sign-in). Anything a player's client or a hotel's
-   site asks a plugin for over the web - rare values, toplists, profiles, news, a shop page, a game's
-   leaderboard - needs the plugin to host its own web server beside Turbo's, with its own auth.
-   (Closed by plugin web routes, §4.8.)
+4. **Lifecycle edges**: `MinVersion` is ignored; exports are never unbound; a plugin overriding a
+   core logic key leaves no logic behind on unload.
 
 ## 3. The primitives
 
@@ -142,8 +122,20 @@ Rules every kind follows:
   hooks (room listeners, chat events) must not block or call back into their grain; slow work goes
   to a post-commit event (§4.1).
 - **Public means contract.** Only `Turbo.Contracts`, `Turbo.Primitives` and the client's
-  `ClientModuleApi` are API. A type an extension needs that lives in an implementation project
-  (wired base classes in `Turbo.Rooms`) is a gap to close, not something to depend on.
+  `ClientModuleApi` are API. A type an extension needs that lives in an implementation project is
+  a gap to close, not something to depend on.
+
+The **extension inspector** is the list ownership makes: every registry notes what a plugin's load
+registers in its container (`IPluginContributionLog`, `services.Contributes(kind, name)`, so a
+registry a plugin adds for others lists too), `GET /api/admin/plugins/{key}/contributions` lists it
+with the protocol it added, names another live plugin registers too and what clients report
+(`TurboClientExtensionReportMessage`, `docs/client-modules.md` §2); the panel's plugin row has
+Contributions and Client reports tabs. A refused client module is logged naming
+`client.modules.hosts`. In the client, staff with `client.inspector` alt-click a window element
+for its template key, the patches on it and a patch to copy (nitro-next
+`docs/template-patches.md`); a development build has it only after `NitroInspector()` in the
+browser console (off by default, remembered in that browser until `NitroInspector(false)`), so an
+alt-click presses what it always did.
 
 ## 4. The model, kind by kind
 
@@ -248,23 +240,23 @@ services (`docs/plugin-services.md`): `ICampaignCalendarService`, `IPlayerTradeP
 container gives for the contract forwards each call to the implementation in use, so core's
 handlers, the login, the admin API and other plugins call the plugin's while it is live, though they
 took the contract before it loaded, and nothing keeps a replaced one. The slot is a stack, as the
-furni logic override (§2.8) showed it must be: the last plugin loaded is used, an overlap is logged
+furni logic override (§2.4) showed it must be: the last plugin loaded is used, an overlap is logged
 as a conflict and listed in the inspector (kind `service`), and on unload the one under it is back,
 another plugin's or the host's. A replacement adds to the one it replaced through
 `IServiceSlot<T>.Under(this)`, or through `Host<T>()`, which gives a plugin the one under its own
 replacement, never itself (a plugin that called itself overflowed the stack and took the server
 down); one that takes its own contract by constructor fails the load. A host service a plugin registers that is not replaceable stays in the
 plugin's container, and the load logs it. Adding to host multi-registrations
-(`IAchievementFactListener`, `IIncomeRewardSource`, §2.7) is still to come.
+(`IAchievementFactListener`, `IIncomeRewardSource`, §2.3) is still to come.
 
 The contract a plugin *calls* is the hotel API (`docs/hotel-api.md`): `IHotel` with `Players`,
-`Rooms`, `Wallet`, `Inventory`, `Catalog`, `Notify` and `Clock`, about thirty-five methods, each marked
+`Rooms`, `Bots`, `Wallet`, `Inventory`, `Catalog`, `Notify`, `Navigator`, `Wired`, `Status` and
+`Clock`, about seventy methods, each marked
 with where it may be called from (`[HotelCall]`: anywhere, not from the grain it asks, or off the
 grain because it reads the database). Reads are query methods with limits (a toplist, circulation,
 a name search), never a `DbSet`. Every plugin's container has it, and `Turbo.Testing.FakeHotel` is
 the same API in memory with assertions, kept equal to the host's by one set of contract scenarios
-run on both. It replaces the per-plugin adapter over grains and tables that every tested plugin
-used to write. It is DI only, never a static facade: plugins load in their own contexts.
+run on both. It is DI only, never a static facade: plugins load in their own contexts.
 
 ### 4.4 Registries
 
@@ -286,7 +278,8 @@ Nitro draws windows from Habbo's own window layouts (`TemplateElement` trees in 
 
 A patch is data: `set` layout properties (colour, style, caption, visibility, rect, vars, layout
 params), `remove` an element, `insert` a new one before/after/inside another, `move` one there
-keeping its name (so the window's code still reaches it), or `bind` one - a value per window or per
+keeping its name (so the window's code still reaches it), `wrap` one in a new element (a framed
+pane of the window), or `bind` one - a value per window or per
 row of a list from the window's context, the row, a text or a style, so a theme with no code draws
 the catalogue's tabs as icons, or `arrange` one - its rect once the window is laid out, from formulas
 over what the layout measured and the window's context. Patches from every plugin apply where the
@@ -330,15 +323,15 @@ the base theme `habbo` names Habbo's own so staff change them in the panel's The
 
 Replace hand-numbered packets with **named, schema-described messages**: the plugin declares a
 message once in C# (a record and a name); the host assigns headers from the plugin range at load,
-refuses clashes, and sends clients the name -> header map and field schema as part of the module
-list. The client side reads and writes by name (`api.messages.on('skills.levelled', ...)`), decoded
+refuses clashes, and sends clients the name -> header map and field schema in a packet of its own,
+before the module list. The client side reads and writes by name (`api.messages.on('skills.levelled', ...)`), decoded
 by the schema it was sent, and a generated `.d.ts` gives the author types. No header coordination,
 no second serializer, and a mismatch between halves is detected, not misread.
 
 **Implemented** (`client.messages`, header 19910): `[PluginMessage]` records and
 `IPluginMessageHandler<T>` in `Turbo.Primitives.Plugins.Messages`, `api.messages.on/send` in the
-client and the SDK's `ClientModuleMessageOf<typeof schema>`; see `docs/plugin-messages.md`. The map
-is its own packet, sent before the module list; a `.d.ts` generator is still to come. A message
+client and the SDK's `ClientModuleMessageOf<typeof schema>`; see `docs/plugin-messages.md`. A
+`.d.ts` generator is still to come. A message
 can carry a whole core packet in its last field (an `IComposer`, schema type `"packet"`, sent as a
 `PluginEnvelopeComposer`; the client hands the module the packet its own parser read), which is
 how a room watch relays another room to a player, starting with the room as an entry draws it
@@ -405,76 +398,18 @@ links a Discord account it has proven to an existing player through `IHotel.Play
 
 ## 6. Roadmap
 
-Each step is a bounded, separately verifiable change. Later steps depend on earlier ones only where
-noted.
+Each step is a bounded, separately verifiable change. The steps already done are the guides §1
+lists.
 
-1. **Template patches** (client engine + module API + host listing of `template-patches.json`;
-   conflict and unmatched reports).
-2. **Plugin lifecycle isolation** (failure isolation, rollback of a failed load, reload only what
-   changed). A plugin's lifetime is the host's to give: `HotelReadyAsync` once the hotel is up (and
-   after a reload), `ctx.Stopping` cancelled as it starts to stop, and the services it registers
-   built over the host's (`docs/plugin-loading.md`).
-3. **Named messages** (§4.7). Removes header coordination; needs nothing above. Done (`docs/plugin-messages.md`).
-4. **Plugin web routes for players** (§4.8): the hotel's session and permissions on plugin HTTP
-   endpoints, `api.http` in the client. Unlocks site/API features a hotel today runs as a separate
-   web app beside the emulator (values, toplists, profiles, news, shop pages). Done, with play
-   policies: `docs/plugin-web-routes.md`.
-5. **Extension inspector**: one host endpoint and panel page listing every plugin's contributions
-   (modules, patches, overrides, messages, commands, listeners, settings) with conflicts and
-   failures; the client's patch report feeds it. Done: every registry notes what a plugin's load
-   registers in its container (`IPluginContributionLog`, `services.Contributes(kind, name)`, so a
-   registry a plugin adds for others lists too), `GET /api/admin/plugins/{key}/contributions` lists it
-   with the protocol it added, names another live plugin registers too and what clients report
-   (`TurboClientExtensionReportMessage`, `docs/client-modules.md` §2); the panel's plugin row has
-   Contributions and Client reports tabs. A refused client module is logged naming
-   `client.modules.hosts`. In the client, staff with `client.inspector` alt-click a window element
-   for its template key, the patches on it and a patch to copy (nitro-next
-   `docs/template-patches.md`); a development build has it only after `NitroInspector()` in the
-   browser console (off by default, remembered in that browser until `NitroInspector(false)`), so an
-   alt-click presses what it always did.
-6. **Typed client SDK**: `ClientModuleApi` published as types with `defineModule`, a narrow read-only
+1. **Typed client SDK**: `ClientModuleApi` published as types with `defineModule`, a narrow read-only
    store API in place of raw stores, namespaced links and layouts. The types, `defineModule`,
    `useApi` and a bundler preset are nitro-next's `packages/client-module-sdk`, kept equal to the
    client's API by its type check. It has the read-only state (`api.state`: own user, club,
    purse, room, permission checks) in place of `libs.stores` (deprecated), room events
    (`api.events`), buttons in the avatar menus and the furni infostand (`api.contextMenu`) and
    client chat commands (`api.chatCommands`); namespaced links and layouts are next.
-7. **Policies** for trade, purchase, room entry and placement (§4.2), then post-commit domain events
-   (§4.1). Purchase (room ads included), room entry, placement and registration done, with
-   `npm run make policy <kind>`, and seven post-commit events (`docs/plugin-policies.md`); trade's
-   policy is a replaceable host service (`docs/plugin-services.md`).
-8. **Data-only plugins** (themes without code) and per-asset overlays (§4.6). Done: a
-   plugin with no C# source loads its files only, `theme.json` style properties reach
-   patches as `${style:name}` with staff's values from the panel, staff's own patches live in the
-   hotel's data plugin, and the panel packages either as a data plugin (`docs/plugin-data.md`).
-9. **Scaffolding and dev loop**: `dotnet new turbo-plugin` generating both halves and their tests,
-   one command that rebuilds and hot-reloads both while a player is online, one that packages the
-   zip the panel installs: `docs/examples/turbo-plugin` (`docs/client-modules.md`, "Start from the
-   template"); `PluginTemplateTests` keeps it building against the server. Named messages and
-   `npm run make` are in it (step 10).
-10. **Conventions over boilerplate**: a `TurboPlugin` base that reads key and version from the
-    manifest, builds and registers `client/src/index.tsx` and `[PluginSettings]` classes by itself and gives
-    plugin databases their design-time factory; an assembly without a plugin class loads as one.
-    `npm run make <kind> <name>` in the scaffold writes a command, message, furni logic, listener,
-    setting, web route, window, template patch or migration in the shape the scan finds. Done
-    (`docs/plugin-loading.md`, `docs/client-modules.md`); scheduled tasks and policies get their
-    `make` kinds with their own steps. Furni logic is a contract since step 12.
-11. **Scheduled tasks** (a registry kind, §4.4): `IScheduledTask` with a cron or interval, run once
-    per cluster, never overlapping, cancelled and removed on unload, listed in the panel with last
-    and next run and Run now; `npm run make schedule <Name>`. Done (`docs/plugin-scheduler.md`);
-    core's own periodic jobs may move onto it later.
-12. **Wired kit** (§3, "Public means contract"): furni logic and wired boxes (effects, triggers,
-    conditions, selectors) built against `Turbo.Contracts` alone, hosted by core's own kinds so a
-    plugin box keeps core's checks, flashes, limits and stack rules; plugin events fire its
-    triggers (`IHotel.Wired.FireAsync`, or `FireWiredAsync` from furni logic in the room);
-    `npm run make wired <kind> <name>`. Done (`docs/plugin-wired.md`). Add-ons are core's (they
-    change how a stack runs), and a box opens an official editor: the client has no editor of a
-    plugin's own.
 
-10. **Hotel API** (§4.3): `IHotel` for the everyday actions, `FakeHotel` for plugins' tests, contract
-    tests on both. Done (`docs/hotel-api.md`); members are added when two plugins need the same one.
-
-**How we know it works** (run after steps 6 and 9, then every release):
+**How we know it works** (run after step 1, then every release):
 - **The stranger test**: an author with no knowledge of either code base - in practice an agent given
   only these docs, the SDK and the scaffold - builds a small real add-on (a window, a message, a
   setting, a patch on an existing window). Every time it has to read core source or gets stuck is a

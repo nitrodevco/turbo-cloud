@@ -39,7 +39,7 @@ Enable export in `appsettings.Development.json`:
 
 The same values can be set with `TURBO__Telemetry__Enabled=true`, `TURBO__Telemetry__Endpoint`, `TURBO__Telemetry__ServiceName`, and `TURBO__Telemetry__TraceSampleRatio`. The endpoint must be an absolute HTTP or HTTPS URI. The sample ratio must be between 0 and 1. OTLP uses gRPC; use the dashboard's loopback port `4317`.
 
-Traces subscribe to `Turbo.Rooms` and Orleans application and lifecycle sources. Metrics subscribe to `Turbo.Rooms`, `Microsoft.Orleans`, and `System.Runtime`. `ISiloBuilder.AddActivityPropagation` is enabled only with telemetry. The host is disposed during shutdown so the OTLP batch processors can flush.
+Traces subscribe to `Turbo.Rooms`, `Turbo.Commands` and Orleans application and lifecycle sources. Metrics subscribe to `Turbo.Rooms`, `Turbo.Commands`, `Microsoft.Orleans`, and `System.Runtime`. `ISiloBuilder.AddActivityPropagation` is enabled only with telemetry. The host is disposed during shutdown so the OTLP batch processors can flush.
 
 ## Room telemetry
 
@@ -69,10 +69,7 @@ The `System.Runtime` meter includes .NET runtime and GC measurements such as all
 
 ## Command telemetry
 
-Chat commands are measured by source and meter Turbo.Commands, subscribed with the room telemetry. A line that runs a command makes a command.execute span, tagged command.name, 
-oom.id and command.outcome, and records 	urbo.command.duration (seconds) tagged command and outcome. command is the registered name, so its cardinality is the number of loaded commands. outcome is one of completed, 
-efused, 
-oom_level, ind_failed, etoed, lood, rror or canceled. A command holds its room's turn, so the duration is how long that room waited; one over Turbo:Rooms:CommandSlowWarningMs is also logged as a warning. Lines that are not commands are not measured, and cost nothing when telemetry is off. Spans and metrics never carry a player, the arguments or a reply.
+Chat commands are measured by the source and meter `Turbo.Commands`, subscribed with the room telemetry. A line that runs a command makes a `command.execute` span, tagged `command.name`, `room.id` and `command.outcome`, and records `turbo.command.duration` (seconds) tagged `command` and `outcome`. `command` is the registered name, so its cardinality is the number of loaded commands. `outcome` is one of `completed`, `refused`, `room_level`, `bind_failed`, `vetoed`, `flood`, `canceled`, `confirm`, `failed`, `partial` or `error`. A command holds its room's turn, so the duration is how long that room waited; one over `Turbo:Rooms:CommandSlowWarningMs` is also logged as a warning. Lines that are not commands are not measured, and cost nothing when telemetry is off. Spans and metrics never carry a player, the arguments or a reply.
 
 ## Reproducible room check
 

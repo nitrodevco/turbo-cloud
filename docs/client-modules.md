@@ -109,9 +109,9 @@ public Task StopAsync(CancellationToken ct)
 `docs/examples/client-modules/hello` is a complete plugin: `HelloPlugin.cs`, its `manifest.json`,
 `client/src/index.ts` (a toolbar icon, a me menu entry and the `hello/open` link opening a window, and
 a small bar over the player's own avatar), its icon `wwwroot/src/hello.png`, and the texts and variables (the bar's colour and width) it brings. `Turbo.Tests` (`HelloExamplePluginTests`) builds and loads it
-as a hotel would, so it keeps working as the server changes. Build it with
-`dotnet build docs/examples/client-modules/hello/Hello.csproj` and copy `bin/Debug/net11.0/` to
-`plugins/hello/`, or name that folder in `Turbo:Plugin:DevPluginPaths`, with its `client/src/` beside it.
+as a hotel would, so it keeps working as the server changes. Copy the folder to `plugins/hello/`
+(a plugin folder holds no assembly, so leave out any `bin/` and `obj/`), or name it in
+`Turbo:Plugin:DevPluginPaths`: the server compiles its source.
 
 ### How the server builds a module
 
@@ -176,9 +176,9 @@ dotnet new turbo-plugin -n Skills --key skills --turbo <turbo-cloud> --nitro <ni
 cd Skills && npm run dev
 ```
 
-`npm run dev` builds the server half and copies `client/src/` into `dist/skills/` and keeps it
-current; name that folder once in `Turbo:Plugin:DevPluginPaths` and run the server in Development.
-A saved `.cs` file is rebuilt and the plugin reloaded; a saved client file is copied and the plugin
+`npm run dev` copies both halves' sources into `dist/skills/` and keeps it current; name that
+folder once in `Turbo:Plugin:DevPluginPaths` and run the server in Development. A saved `.cs` file
+is copied, and the hotel compiles the plugin again and reloads it; a saved client file is copied and the plugin
 reloaded, which builds the module again, so clients are sent its new address and run it without a
 page reload (measured before the server built modules: about 2.5-3 s from saving a server line,
 1.5 s from saving a client line, to the change in a player's open client).
@@ -190,8 +190,9 @@ the template keeps working as the server changes; the generated `README.md` has 
 
 `npm run make <kind> <name>` adds one piece in the shape the server and the client find by
 themselves (`tools/make.mjs`; the README's "Recipes" table): `command`, `message` (with its fields,
-and its handler or client listener), `logic`, `listener`, `setting`, `route`, `window`, `patch`
-and `migration` (the plugin's tables and `dotnet ef migrations add`, no design-time factory).
+and its handler or client listener), `logic`, `wired`, `listener`, `setting`, `route`, `mcp-tool`,
+`window`, `patch`, `migration` (the plugin's tables and `dotnet ef migrations add`, no design-time
+factory), `schedule` and `policy`.
 `PluginTemplateTests` runs every kind on a copy of the template and loads the result.
 `npm run clean-sample` takes the template's sample out, leaving an empty plugin that loads.
 
@@ -254,7 +255,7 @@ The presence drops the packet for a session that did not accept the extension, s
 never asks is never sent one, the later changes included.
 
 **`TurboClientExtensionReportMessage`** is the client telling the server what it found running the
-plugins' client halves, for the extension inspector (`docs/extensions.md` roadmap step 5). `owner`
+plugins' client halves, for the extension inspector (`docs/extensions.md` §3). `owner`
 is a plugin key; `kind` is `module.refused` (reason `host`, `hash`, `load`, `url` or `exports`),
 `module.failed` (`activate` threw), `patch.unmatched` (subject the template, reason the element key),
 `patch.ineffective` (an op that matched but changes nothing the window draws: its code setting that
@@ -353,7 +354,7 @@ short (`api.version` 1):
   widgets on the server sends them in a named message and the module adds one per slot), `http.get/post/put/patch/delete` (the plugin's own web routes, signed in as
   the player: `docs/plugin-web-routes.md`), `notifications.registerLayout` and `notifications.add` (a bubble that may `stay` up
   until the module takes it down).
-- Since 1.1 a module reads the client without its internals: `state` (the own user - id, name,
+- A module reads the client without its internals: `state` (the own user - id, name,
   figure, gender, motto, security level - their club, credits and activity points, and the room they
   are in, read-only, with `use(selector)` for components and `hasPermission(node, level?)`, which
   asks the permission nodes the server sent: `docs/permissions-client-gates.md`), `events.on`
@@ -437,7 +438,7 @@ plugin is turned off).
   load and builds its module from `client/src/` before it starts (`PluginClientBuilder`, with the
   esbuild and SDK `ClientBuild/ClientBuild.targets` puts beside the server); the seeding before a
   plugin starts, and the handle that sends its own while it is loaded.
-- `Turbo.Protocol`: `TurboClientModulesMessageComposer`, header 19909 by default.
+- `Turbo.Protocol`: `TurboClientModulesMessageSerializer`, header 19909 by default.
 
 ## 7. Tests
 
@@ -467,8 +468,6 @@ plugin is turned off).
 
 ## 8. Open
 
-- **The panel** lists a plugin's data by kind; it shows variables and texts once it names the two new
-  kinds (`variable`, `text`). Until then the uninstall still removes them and its summary counts them.
 - **More than one module per plugin.** One entry file covers what a plugin needs today (it bundles
   the rest); a plugin that wants two independent modules can be split, or the registry can take a
   module name beside the key when one needs it.

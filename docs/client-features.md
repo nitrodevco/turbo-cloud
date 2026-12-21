@@ -78,7 +78,7 @@ public IReadOnlyDictionary<
                 {
                     typeof(RoomDimmerPresetsMessageComposer),
                     new RoomDimmerPresetsMessageComposerSerializer(
-                        MessageComposer.RoomDimmerPresetsMessageComposer,
+                        ids.Outgoing(MessageComposer.RoomDimmerPresetsMessageComposer),
                         keepFurnitureLights: true
                     )
                 },
@@ -404,8 +404,7 @@ reads while bytes are left, so it always goes out and an older client ignores it
   `SetKeyboardLayoutMessage` (7786) and the second with a fourth `int` of `SetSoundSettings`; a
   client that sends three leaves the wired volume as it was. The server only keeps them.
 - **`ConfigurationItemStates`** ends with a `bool` nobody reads and `bool photosDisabled`, which
-  closes the camera. Nothing on this hotel switches it
-  ([room-gaps.md](room-gaps.md#4-rules-written-but-not-enforced)).
+  closes the camera. A switched-on Camera Disabler (`conf_camera_disable`) sets it.
 - **The integers build 116 left unexplained** in `Users` and `UserUpdate` are the user's standing
   in the homeroom's group, [above](#avatar_collectibles).
 

@@ -228,7 +228,8 @@ taught it, and many more.
   body is a copy.
 - **A composer that mirrors a snapshot carries the snapshot.**
 - **A claim about the client is checked in the client**, and so is a placeholder on the wire: read
-  the Flash client's AS3 source before writing a behaviour or a `0` into code or a comment.
+  the official JavaScript client (`habbo-js`) before writing a behaviour or a `0` into code or a
+  comment.
 - **Ask whose it is before where it fits.** New state, a setting or a method goes to the system
   that owns the concept, not to the one that needed it first.
 - **Remove what a change orphans**: the setting nothing reads, the interface member with no caller,

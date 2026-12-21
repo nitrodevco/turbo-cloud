@@ -64,7 +64,7 @@ than hiding one.
 
 Note also that `CAMERA` is the one perk that gates an **outgoing packet** rather than a button.
 Without it the client never sends the camera init, so the server's camera handlers are never
-reached — which is consistent with them all being no-ops today.
+reached.
 
 ## The full table the client declares, and what it does not read
 
@@ -88,10 +88,12 @@ Builders Club and `hasSecurity(4)` instead (see `docs/builders-club.md` §7).
 
 ## Against what the server has
 
-`PlayerPerkFlags` declares thirteen, with full legacy-string mapping both ways, and
-`SSOTicketMessageHandler` sends twelve of them as hardcoded literals.
+`PlayerPerkFlags` declares fourteen, with full legacy-string mapping both ways. Thirteen of them
+are a perk node's (`PermissionNodeDefinition.Perk`), and the server sends each of those with the
+value the player resolves to (`docs/permissions.md` §8); the last column is what a member of the
+`default` group alone is sent.
 
-| | Client declares | Client reads | Server `PlayerPerkFlags` | Server sends at login |
+| | Client declares | Client reads | Server `PlayerPerkFlags` | Server sends (`default`) |
 | --- | --- | --- | --- | --- |
 | `CAMERA` | yes | **yes** | yes | `true` |
 | `USE_GUIDE_TOOL` | yes | **yes** | yes | `false` |
@@ -101,7 +103,7 @@ Builders Club and `hasSecurity(4)` instead (see `docs/builders-club.md` §7).
 | `BUILDER_AT_WORK` | yes | **yes** | yes | `false` |
 | `NAVIGATOR_ROOM_THUMBNAIL_CAMERA` | yes | **yes** | yes | `true` |
 | `NAVIGATOR_PHASE_TWO_2014` | yes | **yes** | yes | `true` |
-| `NAVIGATOR_PHASE_ONE_2014` | yes | **yes** | **missing** | not sent |
+| `NAVIGATOR_PHASE_ONE_2014` | yes | **yes** | yes | `false` |
 | `TRADE` | yes | no | yes | `true` |
 | `VOTE_IN_COMPETITIONS` | yes | no | yes | `false` |
 | `CALL_ON_HELPERS` | yes | no | yes | `true` |
@@ -110,47 +112,43 @@ Builders Club and `hasSecurity(4)` instead (see `docs/builders-club.md` §7).
 | `HEIGHTMAP_EDITOR_BETA` | yes | no | **missing** | not sent |
 | `UNITY_TRADE` | **not declared** | no | yes | not sent |
 
-Three things fall out of that:
+Two things fall out of that:
 
-- **`NAVIGATOR_PHASE_ONE_2014` is missing from `PlayerPerkFlags` and the client reads it.** It is
-  the only read perk the server cannot express. Whether that matters depends on which navigator
-  the hotel wants; today the server sends `NAVIGATOR_PHASE_TWO_2014 = true`, so phase one is off
-  and its absence is consistent. Worth adding the flag so the choice is expressible rather than
-  accidental.
 - **`UNITY_TRADE` is in the server enum and in no client table.** It is a nitro/Unity-era code.
-  Harmless, and not sent.
+  Harmless; no node carries it, so it is not sent.
 - **`GIVE_GUIDE_TOURS` and `HEIGHTMAP_EDITOR_BETA` are missing from the server enum**, and the
   client does not read either, so neither is a gap today.
 
-`PlayerLiveState.Perks` is loaded from `players.perk_flags` on activation and **never read**: the
-SSO handler builds its list from literals instead. So the column exists, the mapping exists, and
-nothing joins the two. That join is step 3 of `docs/permissions.md`.
+`players.perk_flags` is no longer read: `SeedPermissions` turned each player's set flags into
+player nodes (`docs/permissions.md` §13).
 
 ## What this means for the permission plan
 
-1. **Perks are a projection, and a lossy one.** Only nine of thirteen server flags reach a
-   decision in this client, and one decision the client makes (`NAVIGATOR_PHASE_ONE_2014`) has no
-   server flag. So a `PermissionType` → `PlayerPerkFlags` map is the right shape, but it is not a
-   bijection and should not be written as one.
+1. **Perks are a projection, and a lossy one.** Only nine of fourteen server flags reach a
+   decision in this client. So a node → `PlayerPerkFlags` map (`PermissionNodeDefinition.Perk`) is
+   the right shape, but it is not a bijection and should not be written as one.
 2. **Fail-closed is already the client's behaviour**, so the projection can send only the perks a
    player holds and omit the rest. Sending the denials as well costs nothing and carries the
-   refusal text, which is what the hardcoded block does today — but since `errorMessage` is never
-   read by this client, that is style rather than function.
+   refusal text, which is what the projection does — but since `errorMessage` is never read by
+   this client, that is style rather than function.
 3. **Perks change live**, which the plan's "directory → presence → player" reload path already
    supports: re-sending `PerkAllowances` with the changed perks is enough, and the client merges.
 4. **Four perks gate nothing client-side** (`TRADE`, `CALL_ON_HELPERS`, `VOTE_IN_COMPETITIONS`,
    `HABBO_CLUB_OFFER_BETA`). If the hotel wants those gated, the gate is server-side and belongs
-   in the `PermissionType` catalogue, not in the perk list. `TRADE` is the live one: the server
-   currently sends it `true` for everyone and nothing anywhere enforces it.
-5. **`BUILDER_AT_WORK` is confirmed as the large-floor-plan perk** and nothing else, which
-   settles the open question in `docs/builders-club.md` §7.8: the server already enforces the same
-   `3025` limit that `FloorPlanCache` does, so granting the perk and granting the permission have
-   to happen together or the client and server will disagree about what may be drawn.
+   in the node catalogue, not in the perk list. `TRADE` is the live one: the server enforces the
+   `trade` node itself (`IPlayerTradePolicy`, `docs/permissions.md` §13).
+5. **`BUILDER_AT_WORK` is confirmed as the large-floor-plan perk** and nothing else
+   (`docs/builders-club.md` §7.8): the server enforces the same `3025`
+   limit that `FloorPlanCache` does (`RoomConfig.FloorPlanMaxArea`), so the perk and the
+   permission are one node, `room.floorplan.large`, and the client and server cannot disagree
+   about what may be drawn.
 
 ## Caveats
 
-- Flash only. nitro-next may read perks this client ignores; where they differ, `AGENTS.md` names
-  Flash as the authority.
+- Flash only, read before the official JavaScript client (`habbo-js`,
+  `habbo-js/com/sulake/habbo/...`) replaced it as the reference for client behaviour: check a
+  perk there before relying on it. nitro-next may read perks this client ignores; where they
+  differ, the server satisfies the official client.
 - Config flags sit in front of several perks (`guides.enabled`, `talent.track.citizenship.enabled`,
   `camera.launch.ui.position`). A perk can be allowed and the feature still hidden, so a hotel
   that grants a perk and sees nothing should check `ExternalVariables.json` before the server.

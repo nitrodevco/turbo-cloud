@@ -128,8 +128,8 @@ with nothing (a completed task, `default`, an empty array, another stand-in) and
 
 ```csharp
 hotel.Host.Use<IMyCoreThing>(new MyCoreThing());                       // a real one
-hotel.Host.Answer<IPlayerCurrencyGrain>("GetBalanceAsync", call => Task.FromResult(10));
-var asked = hotel.Host.CallsOf<IPlayerCurrencyGrain>("GetBalanceAsync");
+hotel.Host.Answer<IPlayerWalletGrain>("GetAmountForCurrencyAsync", call => Task.FromResult(10));
+var asked = hotel.Host.CallsOf<IPlayerWalletGrain>("GetAmountForCurrencyAsync");
 ```
 
 A player's permission grain answers from the kit's players; a session's player is theirs.

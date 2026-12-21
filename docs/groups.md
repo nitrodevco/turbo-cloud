@@ -36,25 +36,21 @@
 Implementation plan for the group system: identity and badges, membership, the guild homeroom,
 guild furni, the navigator's guild searches and group forums.
 
-**The first ship is complete.** Phases 1 to 7 of section 12 are built: a group can be made,
-seen, joined, run and deleted; its homeroom hands out the group's rights; its furni wears its
-badge and colours; and the navigator finds it. Every group system placeholder that was in the
-tree is gone.
-
-The second ship — group forums, phases 8 and 9 — is not started. Groups report `hasBoard =
-false`
-and the client draws no forum link, which is the truth rather than a stub.
+**Both ships are built.** Phases 1 to 7 of section 12 are the group system: a group can be
+made, seen, joined, run and deleted; its homeroom hands out the group's rights; its furni wears
+its badge and colours; and the navigator finds it. Phases 8 and 9 are the group forums, opened
+when a group's owner buys it a forum terminal, and the forum's edges.
 
 Each phase in section 12 says what it covers and marks itself *Done* when it lands. The rest of
-this document is written as the plan it started as: the wire shapes and client rules in sections
-1 to 4 hold whether or not the code behind them exists yet.
+this document is written as the plan it started as.
 
-Client behaviour below was read from the deobfuscated Flash client
+Client behaviour below was first read from the deobfuscated Flash client
 (`com/sulake/habbo/groups/**`, `com/sulake/habbo/friendbar/groupforums/**`,
-`com/sulake/habbo/session/HabboGroupInfoManager.as`), wire shapes from `packet-tool`, and the
-text and variable keys from the hotel's `ExternalTexts.json` / `ExternalVariables.json`. Verify
-against those three before changing anything here. Where `packet-tool`'s generated field names
-disagree with the SWF, the SWF wins and section 3 says so.
+`com/sulake/habbo/session/HabboGroupInfoManager.as`) and wire shapes from `packet-tool`; the
+text and variable keys are the hotel's external texts and variables. Verify against the official
+JavaScript client, `habbo-js` (the same classes under `habbo-js/com/sulake/habbo/groups/**`,
+`friendbar/groupforums/**` and `session/HabboGroupInfoManager.js`, packets under
+`communication/messages/incoming|outgoing`), before changing anything here.
 
 The client calls the feature *groups* in its texts and *guilds* on the wire. This document uses
 whichever the thing being named uses: the packets and the code are `Guild*`, the user-facing
@@ -215,27 +211,14 @@ favourite is picked), `HcRequiredWindowCtrl` (shown for join failure 4 and edit 
 
 ## 2. What already exists in the tree
 
-The packet layer was scaffolded ahead of the feature: every header, parser, serializer, message,
-composer and handler already existed, with the parsers ignoring their payload, the composers
-carrying `TODO: add properties if/when identified`, and the handlers being
-`await ValueTask.CompletedTask`. The table below is that starting state, kept because it is
-still true of everything phases 4 onwards will touch — the membership and forum packets are all
-still in it.
+The packet layer was scaffolded ahead of the feature, and every group and forum packet now carries
+its real payload. `Serializers/Users/Data/GuildInfoSerializer.cs` matches the client's
+`GuildMembershipsDataParser` field for field: reuse it; do not write a second one.
 
-| Layer | State |
-| --- | --- |
-| `Turbo.Protocol/Headers.cs` | All 30 group and forum packets present, both directions. |
-| `Parsers/Users/*Guild*`, `Parsers/Groupforums/*` | 18 + 12 files, each returning a fieldless record. |
-| `Serializers/Users/*Guild*`, `Serializers/Groupforums/*` | 17 + 9 files with empty `Serialize` bodies. |
-| `Messages/Incoming/Users`, `Messages/Incoming/Groupforums` | Records with no properties. |
-| `Messages/Outgoing/Users`, `Messages/Outgoing/Groupforums` | Composers with no properties. |
-| `PacketHandlers/Users`, `PacketHandlers/Groupforums` | 46 no-op handlers. |
-| `Turbo.Primitives/Guilds/` | `GuildId`, `GuildInfoSnapshot`. |
-| `Serializers/Users/Data/GuildInfoSerializer.cs` | Complete, and already matches the client's `GuildMembershipsDataParser` field for field. Reuse it; do not write a second one. |
-
-Behind that there is now a `Turbo.Guilds` project, four tables, and the
-`GuildDirectory`/`Guild`/`PlayerGuild` grains, carrying identity, editing, the whole roster, the
-room side, guild furni and the navigator searches. The forum tables and grain do not exist.
+Behind the packets is the `Turbo.Guilds` project, the tables of section 5, and the
+`GuildDirectory`/`Guild`/`PlayerGuild`/`PlayerGuildInvitation` and forum grains of section 6,
+carrying identity, editing, the whole roster, invitations, the room side, guild furni, the
+navigator searches and the forums.
 
 These sites were written against a group system that returned nothing, and each started working
 as the system behind it landed. **All of them are live now**; the table is kept because it is the
@@ -254,7 +237,7 @@ when any of it is touched.
 | `PlayerGrain.GetExtendedProfileSnapshotAsync` | `Guilds = []` |
 | `NavigatorSearchType` | `GuildBases = 14`, `MyGuildBases = 19` routed by handlers to a service with no case |
 | `RoomConfig.BuildersClubInGroupRooms` | written, unreachable |
-| `BUILDER_AT_WORK` perk | `docs/builders-club.md` §7.8 leaves it to whoever builds groups; its refusal text is `requirement.unfulfilled.group_membership` |
+| `BUILDER_AT_WORK` perk | `docs/builders-club.md` §7.8 left it to whoever built groups; its refusal text is `requirement.unfulfilled.group_membership`. It is the `room.floorplan.large` permission's now |
 
 ## 3. Packets
 
@@ -303,15 +286,15 @@ when any of it is touched.
 | `ModerateThread` | groupId, threadId, state |
 | `ModerateMessage` | groupId, threadId, messageId, state |
 | `UpdateForumSettings` | groupId, read, postMessage, postThread, moderate |
-| `UpdateForumReadMarker` | — |
+| `UpdateForumReadMarker` | count, then per forum groupId, lastReadMessageId, markAll |
 | `GetUnreadForumsCount` | — |
 
 ### Two traps
 
-`packet-tool` names fields from the client's local variables, and gets these two wrong. Both were
-checked against the SWF.
+`packet-tool` named fields from the client's local variables, and got these two wrong. Both were
+checked against the SWF, and `habbo-js`'s composers write the same.
 
-- **`UpdateGuildBadge`** is `groupId` then an `int[]` of badge parts. `packet-tool` renders the
+- **`UpdateGuildBadge`** is `groupId` then an `int[]` of badge parts. `packet-tool` rendered the
   array's length prefix as `userId`, which makes it look like the same shape as
   `AddAdminRightsToMember`. `UpdateGuildBadgeMessageComposer.as` pushes `param1`, then
   `param2.length`, then the array.
@@ -393,14 +376,18 @@ site.
   The client only offers Pending, Blocked and Invited when `allowedToManage`, and Blocked only when the hotel sets
   `group.blocking.enabled`; a client that asks for them anyway is answered as `All`.
 - `GuildRightsLevel` — `Owner = 0`, `Admins = 1`, `Members = 2`
+
+The forum enums are in `Turbo.Primitives/Guilds/Forums/Enums/`:
+
 - `GuildForumPermission` — `Everybody = 0`, `Members = 1`, `Admins = 2`, `Owner = 3`. Read may be
   anything; postMessage may not be looser than read, postThread not looser than postMessage, and
-  moderate is clamped to at least `Admins` (`ForumSettingsView.initControls` enforces the same
-  ladder client-side, so the server is re-checking, not inventing).
-- `GuildForumModerationState` — `Open = 0`, `Restore = 1`, `DeletedByAdmin = 10`,
-  `DeletedByStaff = 20`. `GroupForumController.deleteThread` picks 10 for a group moderator and
-  20 for staff; `unDelete*` always sends 1.
-- `GuildForumListCode` — `Active = 0`, `Popular = 1`, `Mine = 2`
+  moderate may not be below `Admins`; settings that break the ladder are refused
+  (`ForumSettingsView.initControls` enforces the same ladder client-side, so the server is
+  re-checking, not inventing).
+- `GuildForumState` — `Normal = 0`, `Restored = 1`, `HiddenByAdmin = 10`, `HiddenByStaff = 20`.
+  `GroupForumController.deleteThread` picks 10 for a group moderator and 20 for staff;
+  `unDelete*` always sends 1.
+- `GuildForumListType` — `MostActive = 0`, `MostViewed = 1`, `MyForums = 2`
 
 The failure codes come from the hotel's own text file, so these members are the real set rather
 than a guess. Anything the client has no text for should not be sent.
@@ -413,8 +400,8 @@ than a guess. Anything the client has no text for should not be sent.
 | `TooManyGroups` | 1 | 50 groups, 400 with HC |
 | `GroupClosed` | 2 | This Group is closed |
 | `RequestsNotAccepted` | 3 | Cannot accept membership requests at the moment |
-| `HcRequired` | 4 | no text — the client opens `HcRequiredWindowCtrl` instead |
-| `TargetNotHc` | 5 | the *player being accepted* is not HC and is at 50 |
+| `ClubRequired` | 4 | no text — the client opens `HcRequiredWindowCtrl` instead |
+| `TargetNotClubMember` | 5 | the *player being accepted* is not HC and is at 50 |
 | `TargetAtMaxMemberships` | 6 | the player being accepted is at 400 |
 
 `GuildEditFailedType`
@@ -423,8 +410,8 @@ than a guess. Anything the client has no text for should not be sent.
 | --- | --- | --- |
 | `RoomAlreadyHomeroom` | 0 | Room is already a homeroom |
 | `InvalidName` | 1 | Invalid Group name |
-| `HcRequired` | 2 | no text — `HcRequiredWindowCtrl` |
-| `TooManyGroupsOwned` | 3 | only 100 groups total |
+| `ClubRequired` | 2 | no text — `HcRequiredWindowCtrl` |
+| `TooManyGroups` | 3 | only 100 groups total |
 | `AccountLocked` | 4 | account is safety locked |
 
 `GuildMemberMgmtFailedType` — `NoLongerMember = 0`, `AlreadyRejected = 1`, `AlreadyAccepted = 2`.
@@ -434,10 +421,11 @@ reactivation apart.
 
 ## 5. Data model
 
-Two migrations, one per ship: `AddGuildSystem` for the first four tables below, and
-`AddGuildForums` for the four `guild_forum_*` ones when phase 8 starts. Entities under
-`Turbo.Database/Entities/Guilds/`, and every row-to-snapshot mapping as an extension method in a
-new `Turbo.Database/Extensions/GuildEntityExtensions.cs` — never `new XSnapshot { ... }` inside a
+One migration per ship: `AddGuildSystem` for the first four tables below, and `AddGuildForums`
+for the four forum ones; `AddGroupInvitations` later added `guild_invitations`
+([Invitations](#invitations)). Entities under `Turbo.Database/Entities/Guilds/`, and every
+row-to-snapshot mapping as an extension method in
+`Turbo.Database/Extensions/GuildEntityExtensions.cs` — never `new XSnapshot { ... }` inside a
 grain.
 
 - `guilds` — name, description, badge code, primary/secondary colour **id**, type, rights level,
@@ -458,13 +446,13 @@ grain.
 - `guild_colors` — all three palettes in one table, told apart by a `slot` column, seeded. The
   client reads badge, primary and secondary as three separate arrays; three tables holding the
   same two columns would only be the same table written out three times.
-- `guild_forum_settings` — the four permission levels, per guild. A guild with no row has no
-  forum, which is what `hasBoard` reports.
-- `guild_forum_threads` — guild id, author, header, sticky, locked, state, admin id, admin acted
-  at, created at, plus denormalised message count and last message pointer.
-- `guild_forum_messages` — thread id, index within the thread, author, body, state, admin id,
-  admin acted at, created at.
-- `guild_forum_read_markers` — guild id, player id, last read message id.
+- `guild_forums` — the four permission levels, per guild, and the forum's thread and message
+  counts and last message. A guild with no row has no forum, which is what `hasBoard` reports.
+- `guild_forum_threads` — guild id, author, subject, sticky, locked, state, moderator id,
+  moderated at, created at, plus denormalised message count and last message time.
+- `guild_forum_messages` — guild id, thread id, number within the forum, index within the
+  thread, author, text, state, moderator id, moderated at, created at.
+- `guild_forum_read_markers` — guild id, player id, last read message id, read at.
 
 ### Which side owns the homeroom link
 
@@ -478,8 +466,7 @@ call on room activation, not a query per room.
 No migration should add a guild column to `rooms`. If one is ever wanted for a query's sake, it
 is a denormalisation to argue for on its own terms, not the source of truth.
 
-Note that `deleted_at` is populated on every row of every table by `TurboEntity`, so a "deleted"
-guild is not distinguishable that way — deletion here is a real delete, and it has to return
+`TurboEntity` has no soft-delete column, so deletion here is a real delete, and it has to return
 furni first.
 
 ## 6. Grains
@@ -495,7 +482,7 @@ are `internal sealed`, inject `ILogger<T>`, and log every caught exception.
   sends its own outbound — a rank change pushes `GuildMembershipUpdated` itself rather than
   returning something for a handler to send.
 
-  **It calls no room grain and no player grain, and this is load-bearing.** From phase 5 the
+  **It awaits no room grain and no player grain, and this is load-bearing.** From phase 5 the
   room grain asks it for a member's rank on every controller-level check; grains are not
   reentrant, so a call in the other direction deadlocks the pair. That is why `GetViewAsync`
   answers with what the group itself knows and stops there: the homeroom's name, the owner's
@@ -508,9 +495,12 @@ are `internal sealed`, inject `ILogger<T>`, and log every caught exception.
   means re-reading every guild while every room activation waits on it.
 - **`GuildForumGrain`**, keyed by guild id. A separate grain because the forum is the heavy I/O
   half and the rule is one grain per responsibility — the group must stay responsive while
-  somebody pages through ten thousand posts. Read markers and the denormalised counters follow
-  the `RoomPersistenceGrain` timer-flush pattern: queue dirty, flush on `RegisterGrainTimer`,
-  flush again on `OnDeactivateAsync`.
+  somebody pages through ten thousand posts. It is write-through: every post, moderation and
+  settings change is saved before it is answered, and it numbers new messages within the forum
+  one at a time.
+- **`PlayerGuildForumGrain`**, keyed by player id, a player's side of the forums: the forum lists,
+  the unread count and the read markers. Stateless: every answer is a query and every read
+  marker is written through.
 - **`PlayerGuildGrain`**, keyed by player id, living in `Turbo.Guilds/Grains/` with its contract
   in `Turbo.Primitives/Players/Grains/Guilds/`. Holds the membership list and the favourite, and
   is what the profile, the catalog's group picker, the wired editor and room entry all read; it
@@ -530,10 +520,10 @@ Independent calls across guilds (resolving the badges of everybody in a room) go
 ## 7. Room integration
 
 **Which way the calls run.** The room asks the group grain for a member's rank on every
-controller-level check. So the group grain never calls a room grain while the group exists, and
-the room never calls the player's guild grain while that grain is the caller. Where a push is
-genuinely needed in the barred direction, it goes in the handler, after the grain call returns.
-Everything below keeps to that.
+controller-level check. So the group grain never awaits a room grain, and the room never calls
+the player's guild grain while that grain is the caller. Where a push is genuinely needed in the
+barred direction, it is told with `LogAndForget` (section 8) or goes in the handler, after the
+grain call returns. Everything below keeps to that.
 
 - `RoomGrain.GetIsGroupRoomAsync` resolves through `GuildDirectoryGrain` — the directory, not a
   group grain, because the directory calls nothing back — and holds the answer. `_guildResolved`
@@ -560,8 +550,8 @@ Everything below keeps to that.
   room avatar, and the room grain sends `FavoriteMembershipUpdate` to the room.
 - `GetHabboGroupBadges` answers with the badge of every group represented in the room — the
   avatars' favourites and any guild furni standing in it. The client asks on every room ready.
-- `BUILDER_AT_WORK` can finally be granted for real; see `docs/builders-club.md` §7.8 for what it
-  lifts.
+- `BUILDER_AT_WORK` is granted by the `room.floorplan.large` permission, not by a group; see
+  `docs/builders-club.md` §7.8 for what it lifts.
 
 ## 8. Guild furni
 
@@ -603,8 +593,8 @@ opens the page named `guild_custom_furni`, and the client picks the group with
 
 ## 9. Navigator
 
-- `NavigatorSearchCodes.GROUPS` returns the player's groups' homerooms — the `myworld_view` block
-  that currently returns `[]`.
+- `NavigatorSearchCodes.GROUPS` returns the player's groups' homerooms — the `myworld_view`
+  block.
 - `NavigatorSearchType.GuildBases` (14) is the hottest guild bases, reached from the group window's
   "show groups" link; `MyGuildBases` (19) is the player's own.
 - `GroupNameSearch` (13) searches groups by name.
@@ -614,13 +604,14 @@ existing cases do, rather than querying per search.
 
 ## 10. Forums
 
-A forum exists when the guild has a `guild_forum_settings` row; `hasBoard` on the group details
-and `hasForum` on the membership snapshot both report that.
+A forum exists when the guild has a `guild_forums` row, made when the group's owner buys a forum
+terminal for it; `hasBoard` on the group details and `hasForum` on the membership snapshot both
+report that.
 
 Permissions are evaluated per request and reported twice: as the four levels (so the settings
 window can draw them) and as five error keys (so the client can explain a refusal). An empty
-string means allowed; otherwise it is the suffix of `groupforum.view.error.<key>` —
-`not_member`, `not_admin`, `not_owner`, `muted`, `not_citizen`, `forum_disabled`. The client
+string means allowed; otherwise it is the suffix of `groupforum.view.error.<key>`: the server
+sends `not_member`, `not_admin` or `not_owner` (`GuildForumPermissionErrors`). The client
 derives `canRead`, `canPostMessage`, `canPostThread`, `canModerate` and `canReport` purely from
 those strings being empty, so the server must never send an empty key for something it will then
 refuse.
@@ -631,8 +622,7 @@ to 10 or 20 and records who did it and when, which is what the client renders as
 and 1 restores it.
 
 Read markers drive `unreadMessages`, `nUnreadMessages` and `UnreadForumsCount`.
-`UpdateForumReadMarker` carries no payload: it marks whatever forum the player currently has
-open, so the grain has to be holding that.
+`UpdateForumReadMarker` names each forum it marks, with the last message read in it.
 
 ## 11. Config
 
@@ -656,9 +646,14 @@ chooses (a page index, a page size it hopes for) are clamped against these.
 | `DeletionEnabled` | true | mirrors `group.deletion.enabled` |
 | `DeletionMaxMembers` | 500 | mirrors `group.deletion.maximum.members` |
 | `BlockingEnabled` | false | mirrors `group.blocking.enabled` (absent on Habbo, so off) |
-| `ForumsEnabled` | true | `forum_disabled` |
+| `GuildBaseSearchResultLimit` | 60 | homerooms the hottest-groups search returns (Habbo's, recorded) |
+| `NameSearchResultLimit` | 50 | groups a name search returns |
+| `DirectoryRefreshMs` | 300000 | how often the directory re-reads every group, catching rows edited behind the server's back |
+| `ChatListenerCheckMs` | 300000 | how often a group chat drops listeners whose session ended without leaving |
 | `ForumPageSize` | 20 | the size the client asks for |
-| `ForumThreadHeaderMaxLength`, `ForumMessageMaxLength` | | |
+| `ForumPostCooldownMs` | 30000 | the client's own 30 seconds between posts (`groupforum.compose.post_cooldown`) |
+| `ForumSubjectMinLength`, `ForumMessageMinLength` | 11, 11 | the client refuses 10 characters or fewer |
+| `ForumActivityDays` | 7 | the window Most Active and Most Viewed count over |
 | `CreationRequiresClub` | true | edit failure 2 (Habbo refuses a group without HC) |
 | `InvitationsMaxPerWindow`, `InvitationSendWindowMs` | 50, 600000 | invitations one player sends in ten minutes; `groups.invite_friends.result.14`. The client has no figure |
 | `OpenInvitationsMax` | 100 | open invitations one player may have; the same answer |
@@ -677,10 +672,10 @@ player told should add a notification key and send it here.
 
 Two ships, settled up front. **Phases 1–7 are the group system**, and that is a complete, useful
 hotel on its own: groups exist, are created and managed, hand out rights in their homeroom,
-recolour their furni and fill the navigator's guild blocks. It reports `hasBoard = false`
-everywhere and the client simply does not draw a forum link. **Phases 8–9 are the forum**, built
-and released separately afterwards. Nothing in 1–7 may be shaped around the forum arriving later
-— `GuildForumGrain` is a grain of its own precisely so that adding it is additive.
+recolour their furni and fill the navigator's guild blocks; a group without a forum reports
+`hasBoard = false` and the client draws no forum link. **Phases 8–9 are the forum**, built and
+released separately afterwards. Nothing in 1–7 is shaped around the forum — `GuildForumGrain` is
+a grain of its own precisely so that adding it was additive.
 
 1. **Foundation.** *Done.* The `Turbo.Guilds` project, `GuildConfig`, ten enums, the snapshots,
    the four entities, `AddGuildSystem`, `SeedGuildBadgeParts`, `GuildEntityExtensions` and
@@ -700,25 +695,15 @@ and released separately afterwards. Nothing in 1–7 may be shaped around the fo
    `Guilds` list. Nothing can be created yet, but a group seeded by hand is visible, which makes
    every later phase testable.
 
-   `HabboGroupBadges` answers with the viewer's own groups. That is the whole correct answer
-   today rather than a stub: the client asks for the badges of the groups represented in the
-   room, and no avatar advertises a group until phase 5 puts one on `RoomPlayerAvatar`. The
-   handler says where the room's own groups join the list when they exist.
-
    Grain code here uses no `ConfigureAwait`. Orleans' `ORLEANS0014` rejects `ConfigureAwait(false)`
    in a grain, and no grain in the tree uses it; handlers and services still do.
-3. **Create and edit.** *Done, less one piece.* `GetGuildCreationInfo`, `GetGuildEditorData`,
+3. **Create and edit.** *Done.* `GetGuildCreationInfo`, `GetGuildEditorData`,
    `CreateGuild`, `GetGuildEditInfo`, the four `UpdateGuild*`, `DeactivateGuild`,
    `GuildEditFailed`, `GroupDetailsChanged`, `HabboGroupDeactivated`.
 
-   **Deletion does not yet return homeroom furni to its owners.** Everything else about it works:
-   owner-only, refused above `DeletionMaxMembers`, the group and its roster go in one
-   transaction, every member's grain is told and every member gets `HabboGroupDeactivated`. The
-   furni is left where it is, which is a real gap against `group.deleteconfirm.desc` — it
-   promises the furniture comes back. Returning it means the room handing its items over, and
-   the room grain calls into the group grain from phase 5; per [Grain Rules](rules/grains.md#grains-are-not-reentrant-side-effects-on-other-grains-that-call-back-go-in-the-service) that side effect
-   belongs in a service rather than in either grain. It is phase 5's to finish, and nothing
-   about the current deletion has to change for it.
+   Deletion is owner-only and refused above `DeletionMaxMembers`; the group and its roster go in
+   one transaction, every member's grain is told and every member gets `HabboGroupDeactivated`.
+   Returning the homeroom's furni is phase 5's.
 
    `GroupDetailsChanged` goes to the actor alone: reaching everyone who might have the group open
    would mean asking the room who is in it.
@@ -738,7 +723,7 @@ and released separately afterwards. Nothing in 1–7 may be shaped around the fo
    it needs `GuildConfig`, and `Turbo.Players` cannot see it. `CatalogPurchaseGrain` is the
    precedent, keyed by player and living in the domain whose rules it enforces.
 4. **Membership.** *Done.* Join and request, approve, reject, approve-all, add and remove admin,
-   kick, leave, block, unblock, `GetGuildMembers` with its four search types and paging,
+   kick, leave, block, unblock, `GetGuildMembers` with its search types and paging,
    `GetMemberGuildItemCount` → `GuildMemberFurniCountInHQ`, and the three failure composers. The
    membership caps read `PlayerSubscriptionGrain` for the club tier. Every guild composer in the
    tree now carries a real payload; the stubs that remain are other domains'.
@@ -761,7 +746,7 @@ and released separately afterwards. Nothing in 1–7 may be shaped around the fo
    carries the two kinds separately so a handler cannot send the wrong one.
 
    Every membership change tells the homeroom to refresh that one player
-   (`RefreshGuildRoomMemberAsync`). Rights there are the group's, so somebody standing in it when
+   (`RefreshGuildMemberAsync`). Rights there are the group's, so somebody standing in it when
    they joined, left or were promoted would otherwise keep what they walked in with.
 
    `GetMemberGuildItemCount` counts from the **live room**, not from the furniture rows — an item
@@ -771,17 +756,14 @@ and released separately afterwards. Nothing in 1–7 may be shaped around the fo
 5. **Room integration.** *Done.* Everything in section 7. The two wired group boxes started
    working without being touched, which is what the phase was for.
 
-   Deletion now returns the homeroom's furni, closing the gap phase 3 left. The room does it, on
-   one call in from the group grain, with a system context so each item goes to its owner rather
-   than to whoever pressed delete. That call is the **only** one the group grain makes into a
-   room, and it is safe for one reason: it happens after the group is gone from the directory, so
-   the room resolves no group and cannot ask the group grain anything back.
+   Deletion returns the homeroom's furni to its owners, as `group.deleteconfirm.desc` promises.
+   The room does it, told by the group grain once the group is gone from the directory, with a
+   system context so each item goes to its owner rather than to whoever pressed delete.
 
-   A settings change cannot use that route, because the group still exists and the room answers
-   a rights check by asking the group grain — the two would wait on each other. So
-   `UpdateGuildSettingsMessageHandler` tells the room once the grain call has returned. This is
-   the rule in [Grain Rules](rules/grains.md#grains-are-not-reentrant-side-effects-on-other-grains-that-call-back-go-in-the-service) about side effects that call back belonging outside the grain, and it is
-   the shape to copy for anything similar.
+   The room answers a rights check by asking the group grain, so the group grain never awaits a
+   room: deletion, a settings change and every other change it publishes tell the homeroom with
+   `LogAndForget` (section 8). This is the rule in [Grain Rules](rules/grains.md#grains-are-not-reentrant-side-effects-on-other-grains-that-call-back-go-in-the-service)
+   about side effects that call back, and it is the shape to copy for anything similar.
 6. **Guild furni.** *Done.* The two logic classes, the context menu packets, and the purchase
    path validating `ExtraParam` against the buyer's memberships.
 
@@ -816,13 +798,14 @@ and released separately afterwards. Nothing in 1–7 may be shaped around the fo
    query, and hand their room ids to the same `GetRoomsInOrderAsync` the favourites and history
    blocks use — so live population, visibility and ordering work the way they already did.
    **End of the first ship.**
-8. **Forums.** Settings and the permission ladder, threads and messages, sticky and lock,
+8. **Forums.** *Done.* Settings and the permission ladder, threads and messages, sticky and lock,
    moderation states, read markers, `UnreadForumsCount`, the three list codes, `GetForumStats`.
-   Roughly a third of the total, and the second ship. `hasBoard` and `hasForum` start telling the
-   truth here; until then they are honestly `false`, not stubbed.
-9. **The edges.** `CallForHelpFromForumMessage` / `CallForHelpFromForumThread`,
-   `Game2GetTotalGroupLeaderboard` / `Game2GetWeeklyGroupLeaderboard`, and group entries in the
-   badge leaderboard.
+   Roughly a third of the total, and the second ship. A forum is opened by its group's owner
+   buying a forum terminal; `hasBoard` and `hasForum` report it from then on.
+9. **The edges.** *Done.* `CallForHelpFromForumMessage` / `CallForHelpFromForumThread` (calls for
+   help), and `Game2GetTotalGroupLeaderboard` / `Game2GetWeeklyGroupLeaderboard`, where a group
+   scores what the members whose favourite it is scored. The badge leaderboard's rows are players
+   on the wire (`habbo-js` `BadgeLeaderboardEntryData`), so it has no group entries to send.
 
 ## Hotel data, not code
 

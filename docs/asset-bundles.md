@@ -175,7 +175,7 @@ A sync (`Turbo.Gamedata/Assets`):
    (`figuremap.xml`, `effectmap.xml`) that are missing or unreadable leave that kind out of the
    sync, logged, rather than failing it.
 
-A Habbo check (the timer, or **Check now** on the Gamedata page) starts a sync when
+A Habbo check (the timer, or **Check Habbo** on Sync & publish) starts a sync when
 `Turbo:Assets:SyncAfterCheck` is on and none is running. The first sync on an empty folder takes the
 whole hotel: about 14,000 furniture and 2,000 clothing libraries, which takes a while and several
 GB.
@@ -251,12 +251,12 @@ What the hotel takes from the followed release:
     `variable-fx-tables.json` - each icon's offset and the renderer each id draws with.
 
   A bundle is stamped with its library's hash (and the actions'), so a sync builds it again only
-  when they change; one uploaded on the Assets tab is left alone.
+  when they change; an uploaded one is left alone.
 - **The window templates** (`ClientTemplates.cs`, nitro-studio's `packTemplateBundles`): a bundle
   for each library with a `<layout>`, and the window manager's, which every one draws from. Each has
   `templates.json` - every layout converted as nitro-theme's `layoutToTemplate` converts it, keyed
   `<library>/<asset>`, each window with its style (its own, 0 included, else its parent's, as
-  Flash's `WindowParser` gives it), a frame's content area from its window layout and a composite
+  the official client's `WindowParser` gives it), a frame's content area from its window layout and a composite
   window's window layouts (`skins`) from the window manager's element description - the asset data, and
   every bitmap the library has as `<library>-<asset>.png` (a layout's bitmap is found in its own
   library, else the window manager's). A layout the client would refuse and a bitmap no library has
@@ -290,9 +290,9 @@ What the hotel takes from the followed release:
   frame's layout places it (a header's margins, a scaler's corner, a frame's content area). A frame
   cascades only the parts nitro-theme's `Frame` draws from it: the windows of its content carry
   their template's styles. Nothing hand-written corrects the library: where nitro-theme draws a
-  component otherwise than Flash, it does so in its own code. A row whose window layout draws a
-  part with a skin no component draws (build 140's dialog frame 8, whose title bar is a container)
-  is left out, and the build says so in `.habbo-client/build.json`.
+  component otherwise than the official client, it does so in its own code. A row whose window
+  layout draws a part with a skin no component draws (build 140's dialog frame 8, whose title bar
+  is a container) is left out, and the build says so in `.habbo-client/build.json`.
   Which layer a group of skin entities becomes (sprite, nine-slice, composite, tile) and where each
   entity sits in it is nitro-theme's rule, `utils/skinLayers.ts`: `SkinArt`'s `GroupLayer` /
   `SlotLayer` follow it, and a change there is made here too.
@@ -493,7 +493,7 @@ Kinds are `furniture`, `effect`, `pet`, `figure`, `template`, `room`, `furni-ico
 `badge`, `catalog-image`, `library-image` and `sound`; protocols `folder`, `ftp`, `ftps`, `sftp`. Times are UTC.
 A refusal is the panel's usual `{ "message": "..." }` (`AdminResults.Error`) with 400, 404 or 409.
 
-**Job** (`AssetJob`): `{ id, kind: "sync"|"publish", title, status: "running"|"done"|"failed"|"canceled",
+**Job** (`AssetJob`): `{ id, kind: "sync"|"publish"|"client-build", title, status: "running"|"done"|"failed"|"canceled",
 phase, total, done, failed, log: string[], error, result, playerId, startedAt, finishedAt }`. One job
 runs at a time; starting another while one runs is 409.
 
@@ -529,7 +529,7 @@ runs at a time; starting another while one runs is 409.
 | `POST /assets/broken/unignore` | Body `{ source, key }`; 204, 404 when it was not ignored. |
 | `POST /assets/broken/badge-picture` | Multipart `code` and `file` (a GIF or a PNG): kept as `images/badges/<code>.gif`, recorded so a publish sends it; 204, 400 with why. |
 
-`AssetBundle`: `{ kind, name, revision, source: "habbo"|"upload", hash, size, ids: number[], error,
+`AssetBundle`: `{ kind, name, revision, source: "habbo"|"upload"|"built", hash, size, ids: number[], error,
 updatedAt, used }`. `used` is whether the hotel names it: a furniture definition for furniture, a
 breed's type for a pet; an effect and a clothing library are always used.
 

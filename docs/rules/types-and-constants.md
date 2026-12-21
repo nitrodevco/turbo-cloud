@@ -43,14 +43,14 @@ a snapshot mapping or a literal.
   compiler's required-member check for that constructor, so keep it to the one mapping site and
   keep a parameterless constructor beside it for everything else.
   The same applies to a factory that builds a derived snapshot from an instance of its base, not
-  just to an entity mapping. **Most derived snapshots in the tree do not do this yet** — of the
-  derived records under `Turbo.Primitives`, only `RoomSnapshot`, `ClubExtendOfferSnapshot` and
-  `GuildSnapshot` take their base in a constructor; the rest either add no fields (nothing to
-  do) or re-list the base's fields by hand, and those are the ones to convert as you touch them.
-  This is not a tidiness rule. `RoomActiveSnapshot.From` copies nineteen base fields one by one
+  just to an entity mapping. Of the derived records under `Turbo.Primitives`, `RoomSnapshot`,
+  `RoomActiveSnapshot`, `NavigatorSearchResultSnapshot`, `ClubExtendOfferSnapshot`,
+  `GuildSnapshot` and `GuildForumDetailSnapshot` take their base in a constructor; one that
+  re-lists its base's fields by hand is one to convert as you touch it.
+  This is not a tidiness rule. `RoomActiveSnapshot.From` copied nineteen base fields one by one
   and silently stopped copying `HiddenByBc` when that field moved up to `RoomInfoSnapshot`; the
-  field is not `required`, so nothing failed to compile, and a room hidden by Builders Club goes
-  on being listed by the navigator for as long as it is active, because `NavigatorService`
+  field is not `required`, so nothing failed to compile, and a room hidden by Builders Club went
+  on being listed by the navigator for as long as it was active, because `NavigatorService`
   filters live rooms on exactly that field. A `: base(room)` constructor could not have lost it.
 - What a furni leads to is stored on the item, in the `RoomLinkerData` extra data section: a
   fixed `RoomId` for a room linker, the paired `ItemId` for a teleporter. There is no link table.

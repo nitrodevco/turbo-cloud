@@ -56,7 +56,7 @@ environment variable overrides it, and **Put back** (or deleting its row) remove
 | Marked | Examples | In the panel |
 | --- | --- | --- |
 | `[SecretSetting]` | `Turbo:Crypto:PrivateKey`, `Turbo:Web:Discord:ClientSecret`, `Turbo:Database:ConnectionString` | Can be replaced, never shown. Its history records only that it changed. No external variable can follow it. |
-| `[StartupSetting]` | `Turbo:Database`, `Turbo:Orleans`, `Turbo:Admin:Enabled`, `Url`, `PanelUrl`, `PasskeyRpId` | Shown, not changed: the panel stands on it. A wrong value would lock staff out of the panel that could fix it. |
+| `[StartupSetting]` | `Turbo:Database`, `Turbo:Orleans`, `Turbo:WebApi:Url`, `Turbo:Admin:Enabled`, `PanelUrl`, `PasskeyRpId` | Shown, not changed: the panel stands on it. A wrong value would lock staff out of the panel that could fix it. |
 | `[LiveSetting]` | `Turbo:Operations:CountdownReminderMinutes`, `DefaultShutdownMinutes`, `MaintenanceExpectedMinutes`, `MaxCountdownMinutes`, `RestartExitCode`; `Turbo:Admin:ClientLoginUrl`, `ClientPreviewUrl`; `Turbo:Gamedata:ClientEnvironment` | Changed, **applies now**: every reader reads it through `IOptionsMonitor<T>.CurrentValue` as it uses it, so it never waits on a restart. |
 | `[UrlSetting]` | `Turbo:Admin:ClientLoginUrl`, `ClientPreviewUrl`, `ImagerUrl`, `Turbo:Web:SiteUrl`, `ClientUrl`, `Turbo:Gamedata:PublicUrl`, the asset and camera renderer addresses | Text that is a whole web address (`http://` or `https://` and a host) or empty; anything else is refused with a message. Placeholders (`{name}`, `%libname%`) may stand anywhere in it. Combines with the others. |
 | none of these | everything else | Changed, applies after a restart. |
@@ -88,10 +88,10 @@ that isn't JSON), the server runs without them, logs why, and the Settings page 
 list (`startupError` in `GET /api/admin/settings`) until it restarts and reads them.
 
 **Lists and maps are taken whole.** A list set in the panel replaces the list in
-`appsettings.json`; it is not merged item by item. The binder fills a list on top of the items its
-class starts with, though, so those can't be taken away by any configuration, a file's included.
-The panel keeps them first and saves only what follows. A map's default keys can be changed, not
-removed.
+`appsettings.json`; it is not merged item by item. Nor is it added to the items its class starts
+with: a list or map that any configuration names, a file's included, is the whole of it
+(`WholeCollectionBinding`), so a default item or key left out is taken out, and an empty list is
+empty.
 
 ## The admin API
 
@@ -118,8 +118,9 @@ A setting is the whole server's, so give `settings.manage` only to those who run
 
 ## External variables that follow a setting
 
-An external variable can be linked to a setting (**Gamedata > Variables**), so the client gets
-the setting's value, the same way one follows a gamedata file's address (see `docs/gamedata.md`). It follows the value configured now, so the variables
+An external variable can be linked to a setting (**Gamedata > Texts & variables**, its
+**Variables** tab), so the client gets the setting's value, the same way one follows a gamedata
+file's address (see `docs/gamedata.md`). It follows the value configured now, so the variables
 are built again as soon as the setting is saved, without waiting for the server's restart: at once
 on the silo it was saved on, within `CheckSeconds` on the others (below).
 

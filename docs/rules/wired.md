@@ -96,8 +96,8 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   rule to the editor's values, look for a save of that box in the lab replay
   (`official-wired-lab-replay.json`). Change Variable's operand high word was narrowed to the
   editor's 0 or -1, and the replay showed Habbo taking 1 and 2147483647.
-- Int params follow the Flash client editor exactly; declare them with `GetIntParamRules()` and
-  read them with `GetIntParamOrDefault`, as the type the rule declares: a
+- Int params follow the official client's editor exactly; declare them with
+  `GetIntParamRules()` and read them with `GetIntParamOrDefault`, as the type the rule declares: a
   `WiredEnumParamRule<T>` param is read as `T` (fallback `T.Member`), a bool rule as `bool`.
   Reading an enum param as `int` and casting throws inside the accessor, and the fallback
   hides it: `GetTargetType` did that, so every box with a variable target ignored the target
@@ -309,10 +309,11 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   or a pet could also do, and keep a `PlayerEvent` for what only an account can.
 - **How a player got into the room is the room's to remember, not the client's.**
   `OpenFlatConnection` carries no reason (its third field is always -1), so a furni that sends
-  someone elsewhere says so first: it puts a `RoomEntrySnapshot` on their presence against the
-  room it is forwarding them to (`SetPendingRoomEntryAsync`), and the room applies it as the
-  avatar is made and drops it. It is kept against one room id, so a forward the player never
-  followed cannot colour a later entry, and anything else is `RoomEntryMethodType.Default`.
+  someone elsewhere says so as it sends them: it hands a `RoomEntrySnapshot` to
+  `IGrainFactory.ForwardPlayerToRoomAsync`, which puts it on their presence against the room it
+  is forwarding them to, and the room applies it as the avatar is made and drops it. It is kept
+  against one room id, so a forward the player never followed cannot colour a later entry, and
+  anything else is `RoomEntryMethodType.Default`.
   `wf_act_teleport_to_room` tells the two apart by the `RoomLinkerData` it followed: a fixed
   `RoomId` is a room network, a paired `ItemId` is a teleporter arrival and the player arrives at
   that half, which is what `@room_entry.teleport_id` reports. It follows room linkers
@@ -321,25 +322,17 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   and follows one at random. It takes no text: with no linker it sends nobody.
 - **A text connector carries a word, not a key.** The editor writes it into its table as
   `12 (Bubble Juice)`, and the client only localises a string that *begins* with `${`, so a key
-  would be shown as a key. The hotel's own texts come from the client's `ExternalTexts.json`,
-  named by `Turbo:Texts:ExternalTextsPath` — either a path on disk or an `http`/`https` address,
-  because the file is usually served beside the rest of the client's assets. It is empty by
-  default, in which case the editor simply shows the number. `IHotelTextProvider.ReloadAsync`
-  reads it, called from `TurboEmulator.StartAsync` with the other providers rather than from a
-  constructor, so the fetch is awaited and a hotel that names something unreadable is logged and
-  started anyway: no names is cosmetic, refusing to boot is not. How long to wait on the address
-  is `Turbo:Texts:FetchTimeoutSeconds`, because a timeout is a setting and not a constant. The
-  request sends a `User-Agent`
-  because asset hosts answer 403 to a request that names none, and `HttpClient` sends none of its
-  own. `WiredTextConnectors` names hand items
-  (`handitem{id}`), effects (`fx_{id}`), dances and signs by the client's own keys, following a
-  text that is only a reference to another one. The provider sits in the room module because
-  wired is its only caller; move it when a second module wants texts.
+  would be shown as a key. The hotel's own texts are `IHotelTextProvider`'s
+  (`Turbo.Gamedata/Texts/`), read from `gamedata_texts` by key, and a text that is only a
+  reference to another one is followed to its end; for an id the hotel has no text for, the
+  editor simply shows the number. `WiredTextConnectors` names hand items (`handitem{id}`),
+  effects (`fx_{id}`), dances and signs by the client's own keys, and the room reads a
+  variable's family of texts (`TextPrefix`) before the variable is first described.
 - **A variable with no value is held or not, never a zero.** `WiredVariableFlags.HasValue` is
   what says a variable carries a number. Without it the client only draws who holds one, and
   "has variable" is the only question anything asks of it, so an avatar or furni it is false
   for must answer that it holds nothing. `@is_hc`, `@has_rights`, `@is_owner`, `@is_frozen`,
-  `@is_muted`, `@is_trading`, `@is_idle` and `@projectile.animation.is_traveling` each reported
+  `@is_muted`, `@is_trading`, `@is_idle` and `@projectile.animation.is_travelling` each reported
   `0` instead, which put every avatar and every furni in the room on the holder list and left
   each flag saying nothing at all. The user and furni families answer this the same way and
   have the same three shapes: `TryGetValueForAvatar` / `TryGetValueForItem` for a variable that
@@ -490,7 +483,7 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   editor for and no box returns. The client knows codes, never furni names; the furni a code
   belongs to is looked up in the hotel's `furniture_definitions`. Do not write a box for a code
   no furni in the hotel carries: nobody can place it, and its param layout goes untested.
-  On 2026-11-22 it found a box for every code and no code claimed by two
+  On 2026-12-21 it found a box for every code and no code claimed by two
   ([What the room system is still missing](../room-gaps.md)).
 - What an editor class does not say is in two other places, and both are read before a box is
   written or called unknowable. The hotel's texts and furnidata
@@ -500,13 +493,13 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   (22, the code table's JUMP_STRENGTH); neither name gives it away. And the editor's pictures:
   the projectile's four directional systems are explained only by
   `wired_misc_directional_system_N.png`, and `WiredDirections` was read off those tile by tile.
-- The projectile addon is partly done, and says so on the class: turning a projectile to its
-  flight direction, a curved trajectory and overshooting are in; scaling the animation time
-  with distance, the shooter's cosmetic direction and bunny hop, and the seven internal
-  variables are not, because nothing the server can read says how they work. Its nineteen
-  params are all declared anyway, so a save comes back as it was made. It speaks only for the
-  furni it picked as projectiles (`WiredProjectileSettings.ProjectileIds`), unlike the rest of
-  the policy, which covers the whole stack.
+- The projectile addon is partly done: turning a projectile to its flight direction, a curved
+  trajectory, overshooting, turning the shooter and the seven `@projectile.animation.*`
+  variables (`WiredProjectileFlight`) are in; scaling the animation time with distance and the
+  bunny hop are not, because nothing the server can read says how they work. Its nineteen
+  params are all declared anyway, so a save comes back as it was made. It speaks only for its
+  projectiles (`WiredProjectileSettings.ProjectileIds`, or every furni the stack moves when
+  that is its source, `AllMoved`), unlike the rest of the policy, which covers the whole stack.
 - Variable ids that mean something by position (fx: override min, override max, audience;
   place furni: spawn variable, value variable; projectile: time, distance; highest/lowest
   filters: sorted by, amount) set `HasPositionalVariableIds`. The base then keeps every slot
@@ -724,8 +717,8 @@ out of pulling it apart; they hold for any system that grows the same way.
 - **What wired drives is not wired's.** Teams, scores and the running game are
   `RoomGameSystem` (`GameTeamType`, `GameStartedEvent`, `GameEndedEvent`,
   `GameScoreChangedEvent`, `GameTeamChangedEvent`; the tag games' `TagHandedEvent` is no part of it and fires no wired): a counter furni starts a game, wired boxes
-  join teams and give points, wired triggers listen, and banzai or freeze furni will use the
-  same system. Joining or leaving a team is also what tells the client it is playing
+  join teams and give points, wired triggers listen, and the Battle Banzai and Freeze furni use
+  the same system. Joining or leaving a team is also what tells the client it is playing
   (`YouArePlayingGame`), so that is sent from the game system and nowhere else; the variable fx
   system learns of team changes from the event, not from whoever moved the player. Frozen is
   avatar state (`IRoomAvatar.SetFrozen(isFrozen, thawsOnTeleport)`), not a set kept by whoever
@@ -754,7 +747,7 @@ out of pulling it apart; they hold for any system that grows the same way.
 - **Wired reads the room through the modules, not through `_state`.** The avatar and furni
   modules have a read surface for everyone who is not them: `RoomAvatarModule.Avatars` /
   `Players` / `TryGetAvatar` / `GetAvatarsOnTile` / `HasAvatarOnTile` / `GetAvatarsOnItem` /
-  `TryGetNearestPlayer`, `RoomFurniModule.Items` / `TryGetItem` / `TryGetFloorItem` /
+  `TryGetNearestAvatar`, `RoomFurniModule.Items` / `TryGetItem` / `TryGetFloorItem` /
   `GetFloorItemsOnTile` / `IsHighestOnTile`, `RoomMapModule.IsTileDisabled`. They are
   bounds-safe, so a caller does not repeat the `InBounds` check or index a tile array. The only
   `_state` members wired code still touches are `RoomSnapshot` (its own masks and timezone) and

@@ -11,7 +11,7 @@
 - [Not known](#not-known)
 
 What client build 140 added to wired: windows of the room's own, buttons in the client's menus, a
-camera wired can take, and fifteen other boxes.
+camera wired can take, and twelve other boxes.
 
 ## How this was checked
 
@@ -158,7 +158,8 @@ what they may still do, and the speech cards they have open.
 ## Groups
 
 Invite to Group and Remove from Group take a group their saver owns, and call
-`IGroupInvitationWiredGateway`. With no gateway registered they do nothing. One user is invited
+`IGroupInvitationWiredGateway`, which the guilds register (`GuildInvitationWiredGateway`); with
+none registered they do nothing. One user is invited
 at most 10 times a minute ("Maximum 10 group invitations per user per minute"), counted per room.
 
 "Group Membership Changes" fires for a user in the room, however they joined or left.

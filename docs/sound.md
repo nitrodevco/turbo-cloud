@@ -107,8 +107,9 @@ client a machine whose last disk was taken out keeps the list it had.
 
 ## Setting up
 
-- Apply the migration `AddSongs`: it adds `songs` and `furniture.held_position`. The furni
-  library knows the stock definitions (`StockFurnitureLogics`: `%jukebox%` is `jukebox`;
+- The migration `AddSongs` adds `songs` and `furniture.held_position`; the server applies it as
+  it starts ([database.md](database.md)). The furni library knows the stock definitions
+  (`StockFurnitureLogics`: `%jukebox%` is `jukebox`;
   `sound_machine*`, `nouvelle_trax` and `ads_idol_trax` are `sound_machine`; every category 8
   furni is `song_disk`); run its logic fix once for the ones a hotel already had.
   `traxbronze`, `traxsilver` and `traxgold` are left alone.

@@ -93,24 +93,9 @@ Two Banzai furni take no part in the scoring (`BattleBanzaiSceneryTests`):
 
 ## Build plan
 
-| Phase | What | State |
-|---|---|---|
-| 0 | Counter ownership and pause, with the wired tests for Banzai scoring | Built (`GameCounterOwnershipTests`) |
-| 1 | Base additions | Built, each with the game that needed it |
-| 2 | Football | Built (`FootballTests`, `FootballGateTests`) |
-| 3 | Tag games | Built (`TagGameTests`) |
-| 4 | Freeze | Built (`FreezeGameTests`) |
-| 5 | Wired tests for Freeze and the mixed room | Built (`FreezeGameTests`) |
-
-### Phase 1: base additions
-
-- A value per avatar in the game, sent with `GamePlayerValueMessage` (Freeze's lives).
-- One mover for a rolling furni, lifted from the Banzai puck, for the football. Built, and
-  since made the one logic of every such furni: `FurniturePushableLogic` (*Pushable furni*
-  below).
-- Win records and achievements by the kind of gate an avatar joined through, since the two games
-  share one game (`RoomGameSystem.Finish`'s `GameRecords` has Banzai only).
-- Classname and Morningstar import mappings for the new furni.
+Every phase is built: counter ownership and pause with the wired tests for Banzai scoring
+(phase 0, `GameCounterOwnershipTests`), the base the games share (phase 1), and the four below,
+held by `FootballTests`, `FootballGateTests`, `TagGameTests` and `FreezeGameTests`.
 
 ### Phase 2: Football
 
@@ -130,7 +115,7 @@ Two Banzai furni take no part in the scoring (`BattleBanzaiSceneryTests`):
   as to a floor switch, and a player who walks elsewhere on the way drops the click.
   It goes round as a football scoreboard does: 99 and one more shows 0. Inference: a board
   that is off counts nothing.
-- **Scoreboards:** 0 to 99, wrapping. The client's clicks (`FurnitureHockeyScoreLogic.as`): 2
+- **Scoreboards:** 0 to 99, wrapping. The client's clicks (`FurnitureHockeyScoreLogic.js`): 2
   adds, 1 takes away, 3 resets. Arcturus reads 1 and 2 the other way round; the client's own
   names (`inc`, `dec`) are followed.
 - **Gate:** keeps a male and a female kit (the existing `clothing_change` logic, which is the
@@ -241,9 +226,9 @@ is. What differs is in their custom params:
   fifth.
 - **All but the Banzai puck are played as a football** (phase 2 above), goals included.
 - **The Banzai puck** is told by its definition's extra data,
-  `{"pushable":{"PlaysBanzai":true,"StepMs":150}}`, which the migration and the
-  imports give it. As Habbo plays it in a game (official capture, on `FurniturePushableLogic`):
-  every walk onto it kicks it, nobody uses or dribbles it, it rolls over the field and each tile
+  `{"pushable":{"PlaysBanzai":true,"StepMs":150}}`, which `StockFurnitureLogics` holds and the
+  imports and the furni library's fix give it. As Habbo plays it in a game (official capture, on
+  `FurniturePushableLogic`): every walk onto it kicks it, nobody uses or dribbles it, it rolls over the field and each tile
   it lands on is a step of the kicker's team, a wall or an avatar sends it straight back, and
   its state stays 0. Its 150 ms a step is what was read from that capture. Its kick is the 6 its
   custom params start with; the three captured kicks went 5, 5 and 4 tiles.
@@ -287,8 +272,6 @@ One field logic (`tag_field`) and one pole logic (`tag_pole`), played by the roo
 - A pole picked up takes its tagger with it, unless another pole is free.
 - A tag publishes a room event of its own, `TagHandedEvent`. It does **not** fire wired trigger 11
   (`wf_trg_collision`), which stays "a furni wired moved caught a user".
-- Achievements, not built: `TagA` / `RbTagA` / `RbBunnyTag` for placing fields, `TagC` /
-  `RbTagC` for minutes skated.
 - Snowboarding is no tag game: its slope is an effect tile (effect 97).
 
 ### Phase 4: Freeze

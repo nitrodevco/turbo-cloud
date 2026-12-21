@@ -104,7 +104,8 @@ Rules for inventory sections, unseen items, badges and trading.
   held by `BadgeLeaderboardGrain` as a score histogram plus the top `LeaderboardHeldEntries`
   entries per board, refreshed on an interleaved timer; requests are answered from memory, and
   only a chunk deeper than the held entries queries. Players on the same score share a rank. The
-  achievement board is empty until achievements exist. Type, tier, chunk index and size all
+  achievement board counts each player's earned achievement levels (`AchievementProjections`).
+  Type, tier, chunk index and size all
   come from the client and are bounded in the leaderboard grain.
 - A player's badges rank (info stand, profile) is asked of the leaderboard grain with the number
   of badges, not the player: it keeps how many players hold each total (the histogram,

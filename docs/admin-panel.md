@@ -105,15 +105,16 @@ and show as tabs along its header:
 
 | Section | Place | Its tabs |
 | --- | --- | --- |
-|  | **Overview** | the dashboard, Performance |
-| Community | **Players**, **Moderation**, **Rooms** | Moderation: Reports, Word filter |
-| Shop | **Catalog** | Editor, Audit (furni not sold, furni sold twice), Import, Backups, Vouchers, Songs |
-| World | **Hotel view**, **Campaigns** (gift calendars: [campaign-calendar.md](campaign-calendar.md)), **Content** | their own |
-| Gamedata | **Sync & publish**, **Library**, **Media library**, **Texts & variables** | Sync & publish: From Habbo, Publish (with the sources), Gamedata, Checks (with the broken assets), History: see [asset-bundles.md](asset-bundles.md) |
+|  | **Overview** | the dashboard, Performance, Client health, Usage |
+| Community | **Players**, **Moderation**, **Rooms**, **Groups** | Moderation: Reports, Word filter; Rooms: Rooms, Room models, Room polls, Import; Groups: Groups, Badge parts |
+| Shop | **Catalog** | Editor, Images, Audit (furni not sold, furni sold twice), Import, Backups, Vouchers, Songs, Discounts |
+| World | **Hotel view**, **Notices**, **Reward tracks**, **Campaigns** (gift calendars: [campaign-calendar.md](campaign-calendar.md)), **Online rewards**, **Content** | their own |
 | Appearance | **Themes** (all of a theme in one place: [plugin-data.md](plugin-data.md), "In the panel"), **Chat bubbles** | Themes: Theme studio, Themes (with the template patches), Images, Texts; Texts: By window, By shown text |
-| Staff | **Access** | Groups, Players, Who has a node, Log, Nodes, Staff passkeys |
+| Gamedata | **Sync & publish**, **Library**, **Media library**, **Texts & variables** | Sync & publish: From Habbo, Publish (with the sources), Gamedata, Checks (with the broken assets), History: see [asset-bundles.md](asset-bundles.md) |
+| Staff | **Access** | Groups, Players, Who has a node, Nodes, Staff passkeys |
+| Staff | **Approvals** | |
 | Staff | **Logs** | Command log, Chat log, Messages, Currency, Room visits, Sanctions, Permission log |
-| Server | **Settings**, **Database**, **Console** | |
+| Server | **Settings**, **Packet ids**, **Database**, **Plugins**, **Console** | Plugins: Plugins, Schedule, AI |
 
 You only see the places and tabs you may open. The hotel's state (open, maintenance, shutting
 down) and who is online sit at the top of the sidebar; click it for the hotel controls.
@@ -128,8 +129,7 @@ its tabs. Taking something in from Habbo (or uploading a bundle or a picture) pu
 server only; players' clients load bundles and pictures from a publish target, so they get it once
 it is **published**. Each step says what waits, and with one target **Publish** starts from there.
 While a target lacks files, their number (the most any target lacks) shows by Sync & publish in the
-menu, in amber, on every page. The old Publish page's addresses (`/gamedata/publish/...`) go to
-its tabs.
+menu, in amber, on every page.
 
 On a phone or a tablet a bar along the bottom holds the most used places and **More**, a sheet
 with the search, the hotel's state (tap it for the hotel controls), every place as a tile, and
@@ -339,7 +339,8 @@ Open the link on the device you want to sign in with, and create your passkey.
 Open the panel and press **Sign in with passkey**. Your device lists the panel passkeys it holds;
 pick yours and confirm with your fingerprint, face or PIN. There is no name or password to enter.
 
-A session lasts 12 hours. Signing out, a server restart, or losing `admin.panel` ends it.
+A session lasts 12 hours. Signing out or losing `admin.panel` ends it; a server restart does not
+(sessions are kept in `admin_sessions`).
 
 ## Calling the admin API
 
@@ -347,7 +348,7 @@ Every route but sign-in takes the session a passkey sign-in gives: `POST /api/ad
 answers `{ sessionToken, expiresAtUtc, player }`, and each call sends
 `Authorization: Bearer <sessionToken>`. A call without it, or with an expired one, is a 401. The
 session is the staff member's, so a call may do what they hold and no more, and it ends as a
-panel session does (12 hours, signing out, a restart, losing `admin.panel`).
+panel session does (12 hours, signing out, losing `admin.panel`).
 
 A passkey needs a browser, so a script borrows the panel's session: sign in to the panel, then
 take the token from the browser's local storage (`turbo-admin-session`, its `state.session.token`)
@@ -585,8 +586,8 @@ Every action is written to Turbo's log as `Admin panel: <name> ...`, with who di
 **Giving a room to another player** goes through the room, loaded or not, as a plugin's does
 (`IRoomOwnershipService`): the room row, the new owner's rights row (an owner needs none) and a
 loaded room change together. Everyone inside sees the new owner's name at once, the new owner
-standing in it is told they own it and the former owner that they control nothing there (the
-Flash client only ever sets its owner flag, `RoomPermissionsHandler.onYouAreOwner`, so their owner
+standing in it is told they own it and the former owner that they control nothing there (Habbo's
+client only ever sets its owner flag, `RoomPermissionsHandler.onYouAreOwner`, so their owner
 menus stay until they enter again; the room refuses what those menus ask). The navigator's
 listings move with it. Other players' rights are kept. Two settings decide the rest:
 `Turbo:Rooms:TransferGivesFormerOwnerRights` (off: the former owner keeps nothing there) and
@@ -735,9 +736,9 @@ Use the console for them.
 ## Catalog
 
 Staff with `admin.catalog.view` get a **Catalog** page. Its header's tabs are **Editor**,
-**Audit** (switching between **Not sold**, the missing furni, and **Sold twice**, the duplicates),
-**Import** and **Backups**, then **Vouchers** and **Songs**, which are pages of their own. The
-editor is in three columns:
+**Images**, **Audit** (switching between **Not sold**, the missing furni, and **Sold twice**, the
+duplicates), **Import** and **Backups**, then **Vouchers**, **Songs** and **Discounts**, which are
+pages of their own. The editor is in three columns:
 
 - **The page tree** on the left, as the client's navigator shows it: tabs as section rows, a guide
   line per level, the front page, hidden pages and pages in the Builders Club catalog marked, and
@@ -1007,9 +1008,9 @@ they would go on; changes nothing), `POST /api/admin/catalog/pages/{id}/resort` 
 Reading needs `admin.catalog.view`; changing needs `catalog.manage` as well.
 
 **Hidden means hidden.** A hidden offer isn't on its page and can't be bought or raffled, even by
-a client that still knows its id. Before this, it was still sold. A hidden *page* only leaves the
-navigator: its offers stay on sale. That's on purpose, because the club window sells the
-memberships and a hotel often keeps them on a page of their own out of the navigator.
+a client that still knows its id. A hidden *page* only leaves the navigator: its offers stay on
+sale. That's on purpose, because the club window sells the memberships and a hotel often keeps
+them on a page of their own out of the navigator.
 
 **Habbo Club memberships.** An offer can give days of Habbo Club or Builders Club instead of an
 item. Players buy Habbo Club from the club window: the page with the link key `hc_membership`,
@@ -1065,21 +1066,21 @@ publish.
 that row's activity-point type. A new hotel starts with `credits`, `duckets` (activity point type 0)
 and `diamonds` (type 5), the three the client always draws in the purse (`SeedCurrencyTypes`, which
 adds a row only where the hotel has no currency of that kind); staff rename, disable or add others
-on the Content page. Duckets are row 4 but type 0, so earlier code that charged the row
-number charged the wrong currency. The editor only offers activity-point currencies that are
-enabled.
+on the Content page. Duckets are row 4 but type 0: a row's number is not its type. The editor
+only offers activity-point currencies that are enabled.
 
 Page icons and images, furniture icons, badges and promo images load from the addresses in the
-client's external variables (**Gamedata > Variables**, see `docs/gamedata.md`): `catalog.icons.url`,
-`asset.urls.catalog`, `asset.urls.icons.furni`, `badge.asset.url` and `image.library.url`,
-resolved as the client resolves them. An address that names no host is under the client's page,
-`ClientLoginUrl`; without that set, such an address shows no picture. A furniture icon address may
-name `%revision%` (Habbo's own furni host files icons under it, `hof_furni/%revision%/...`): it is
-each furniture's revision in the furnidata the hotel serves, its base class's for a colour the
-furnidata doesn't list, and no picture for a furni it doesn't know. A change to the variables
-reaches the editor at once. The layout picker describes every layout the Flash client has
-a template for (as nitro-next mirrors them); codes in `CatalogLayouts`, or used by a page, that it
-doesn't describe are listed under "Other", and any code can be typed.
+client's external variables (**Gamedata > Texts & variables**, its **Variables** tab, see
+`docs/gamedata.md`): `catalog.icons.url`, `asset.urls.catalog`, `asset.urls.icons.furni`,
+`badge.asset.url` and `image.library.url`, resolved as the client resolves them. An address that
+names no host is under the client's page, `ClientLoginUrl`; without that set, such an address
+shows no picture. A furniture icon address may name `%revision%` (Habbo's own furni host files
+icons under it, `hof_furni/%revision%/...`): it is each furniture's revision in the furnidata the
+hotel serves, its base class's for a colour the furnidata doesn't list, and no picture for a furni
+it doesn't know. A change to the variables reaches the editor at once. The layout picker describes
+every layout the Flash client has a template for (as nitro-next mirrors them); codes in
+`CatalogLayouts`, or used by a page, that it doesn't describe are listed under "Other", and any
+code can be typed.
 
 A `recolorable_furniture` page (Builders Club) has no buy button: builders place its furni from
 the Builders Club in the colour they pick from its palette, which the server applies on placing
@@ -1484,8 +1485,10 @@ console command (see [permissions.md](permissions.md)). Its tabs:
   everything it resolves to, their client level, their history, and a **Check a node** box that
   explains why they do or don't hold a node, as `perm check` does.
 - **Who has a node**: every group and player given a node, exactly or by wildcard (`perm search`).
-- **Log**: recent changes to anyone, searchable by node, key or group (`perm log`).
 - **Nodes**: every registered node and meta key, with what it does.
+
+Recent changes to anyone, searchable by node, key or group (`perm log`), are the **Permission log**
+under Logs.
 
 Viewing changes nothing. **Changing** permissions also needs `permissions.manage`, and follows the
 rule [permissions.md](permissions.md) sets for any editor outside the console: **you only hand out
@@ -1591,13 +1594,13 @@ passkey; they add more while signed in instead.
 | `admin.accounts.manage` | Unlinking a player's Discord and signing them out of the public site, for players whose every permission they hold. |
 | `admin.welcome.manage` | The Welcome message tab in Hotel controls: seeing and changing the message every player is shown when they log in. |
 | `catalog.manage` | Changing the catalog on that page, and publishing it to players. |
-| `admin.permissions.view` | The Permissions page: seeing groups, any player's permissions, who has a node, and the permission log. |
+| `admin.permissions.view` | The Permissions page under Access: seeing groups, any player's permissions and who has a node; and the Permission log under Logs. |
 | `permissions.manage` | Changing permissions on that page, within the rule in [Permission editor](#permission-editor). The in-game `:group` command needs it too, and follows the same rule. |
 | `permissions.superuser` | With `permissions.manage`: lifts the weight and held-node limits of the permission editor (see [Permission editor](#permission-editor)). No wildcard grants it. |
-| `admin.settings.view` | The Settings page: every server setting, where its value comes from and what waits on a restart. Secrets are never shown. Also the Packet ids page. |
+| `admin.settings.view` | The Settings page: every server setting, where its value comes from and what waits on a restart. Secrets are never shown. Also the Packet ids page, and the Bundle discounts and Online rewards pages, which edit settings. |
 | `admin.database.backup` | The Database page: building a backup of the tables chosen, downloading it as SQL and deleting it from the server. A backup holds everything in its tables, so no wildcard grants it. |
 | `settings.manage` | Changing settings on that page: overriding appsettings.json, replacing a secret, putting a setting back (see `docs/settings.md`). Also rotating the packet ids, calling the deploy address and bringing a client build into use (`docs/packet-ids.md`). |
-| `admin.content.view` | The Content page: achievements, badges, the navigator's categories, groups and bots; the Rooms page's Room models and Room polls tabs; and a pet type's palettes and lines in the Library's Pets tab. |
+| `admin.content.view` | The Content page: achievements, badges, the navigator's categories, currencies, daily tasks and quests; the Groups page; the Rooms page's Room models and Room polls tabs; Appearance > Chat bubbles; and a pet type's palettes and lines in the Library's Pets tab. |
 | `content.manage` | Changing the content on that page: publishing achievements, pinning badges' rarity, giving or taking them (with `command.givebadge` or `command.takebadge` as well, as `:givebadge` and `:takebadge` need, each in the command log), and the rest of its tabs. |
 | `navigator.public.manage` | With `content.manage`: changing the navigator's Public tab (its categories and the rooms in them) on the Content page. |
 | `admin.plugins.view` | The Plugins page: each plugin's manifest, whether it loaded and why not, and the capabilities, packet headers and migrations it added. |
@@ -1621,19 +1624,24 @@ group.MapPost("/test", TestAsync).ViewIsEnough("Trying a line changes nothing.")
 - `RequirePermission(node, refusal)` on a group or a route: every request needs the node (a
   route's own comes on top of its group's). `RequireAnyPermission(refusal, nodes...)` takes any of
   them.
-- `RequirePermissionToChange(node, refusal)` on a group: anything but a GET needs the node.
+- `RequirePermissionToChange(node, refusal)` on a group: anything but a GET (or HEAD) needs the
+  node.
 - A note, with its reason, for a route that needs no more: `PanelOnly` (the caller's own account,
   their session, a list cut to what they hold), `ViewIsEnough` (a request that is not a GET but
   changes nothing, or an area with one node for both), `ChecksInHandler` (the handler decides from
   the request: the target's rank, a room's owner, a command's own node, a refusal written to the
-  command log).
+  command log). `ViewIsEnough` and `ChecksInHandler` lift the group's `RequirePermissionToChange`
+  from the route; what the group needs to be seen, and the route's own nodes, still apply.
 
-`AdminAccessGuardTests` fails for a route that declares none of these, and for a change that does
-not say what changing needs. The session reads what the staff member holds once a request
-(`GetResolvedAsync`), and the declarations and `HoldsAsync` answer from that rather than asking
-the permission grain node by node; a node watched with verbose permission logging is still asked
-of the grain, so it still shows in that log. A handler still asks `grainFactory.HoldsAsync(http, node, ct)` for
-what it shows (a list that says whether it may be changed), never to decide who may call it.
+`AdminAccessGuardTests` fails for a route that needs no node to be seen and is not `PanelOnly`, for
+a change that has neither its group's `RequirePermissionToChange`, a node of its own nor a note, for
+a note without its reason, and for a `PanelOnly` route that asks for a node. The session reads
+what the staff member holds once a request (`GetResolvedAsync`), and the declarations and
+`HoldsAsync` answer from that rather than asking the permission grain node by node; a node watched
+with verbose permission logging is still asked of the grain, so it still shows in that log. A
+handler still asks `grainFactory.HoldsAsync(http, node, ct)` for what it shows (a list that says
+whether it may be changed) or what a `ChecksInHandler` route decides from the request, never to
+decide who may call the route.
 
 The dashboard needs only `admin.panel`, although it shows the figures `:status` reports in the
 hotel (uptime, players online, rooms loaded, silos, memory, a coming maintenance or shutdown) and
@@ -1712,7 +1720,8 @@ The **Content** page is the game's content, each change made at once and on reco
   as a save is; the ones refused are listed with why and the rest are saved. A file holds
   `RoomModelsImportMax` models at most. An import is in the command log as `room model import`
   with how many it added, changed, kept and refused.
-- **Groups**: found by name, owner, group or room id. Staff rename a group (as typed, not
+- **Groups** (`/api/admin/content/groups`; in the panel a place of its own under Community, not a
+  tab of Content): found by name, owner, group or room id. Staff rename a group (as typed, not
   word-filtered), put its badge back to the default, take any member, admin, request or block out,
   or delete it, whatever its size or `Turbo:Guilds:DeletionEnabled`. Each goes through the group's
   grain (`StaffRenameAsync`, ...) as the owner's own change would, the staff member named in the
@@ -1725,7 +1734,8 @@ The **Content** page is the game's content, each change made at once and on reco
   `moderation.tool` as it does in the game. A group without one says its owner opens one by buying
   a forum terminal. The deletion setting and the member cap are left out on purpose: in the client
   `group.deletion.enabled` hides the button from owners and staff alike, and the panel is where
-  staff remove an abusive group whatever a hotel has set for its players. Below, the badge parts and colours group badges are built from: added under the next id of
+  staff remove an abusive group whatever a hotel has set for its players. Its **Badge parts** tab
+  has the badge parts and colours group badges are built from: added under the next id of
   their kind (ids are written into badge codes, so they are never reused), their files or hex
   changed, and read again by the group directory at once.
 - **Pets** are not a tab here: they are edited in **Gamedata > Library > Pets**, where a pet type
@@ -1736,10 +1746,12 @@ The **Content** page is the game's content, each change made at once and on reco
   `/api/admin/content/pets`, so seeing them takes `admin.content.view` and changing them
   `content.manage`; staff with the library alone see the bundle only. A change reloads the pet
   providers, so pets in rooms use it at once.
-- **Bots**: found by name, owner, bot or room id. A bot standing in a room is set as its owner's
-  skills could (name, motto, look, lines, roaming, dance; held to `Turbo:Bots`' lengths, not
-  word-filtered) through its room grain (`StaffUpdateBotAsync`), so the room sees it, or taken back
-  to its owner's inventory. A bot in an inventory can only be deleted.
+- **Bots** are not a tab here: a room's page has **Bots** and **Pets** tabs for those standing in
+  it (`/api/admin/rooms/<id>/bots`, `/pets`), which need what the room's settings need. A bot is
+  set as its owner's skills could (name, motto, look, lines, roaming, dance; held to `Turbo:Bots`'
+  lengths, not word-filtered) through its room grain (`StaffUpdateBotAsync`), so the room sees it,
+  or taken back to its owner's inventory; a pet's name, level, energy, nutrition and riding and
+  breeding permissions the same way.
 - **Chat styles** are not a tab here: the chat bubbles are edited in **Appearance > Chat bubbles**
   (see [Chat styles](#chat-styles)).
 - **Daily tasks**: the tasks a player is given a few of each day at random (`Turbo:DailyTasks`),
@@ -1830,10 +1842,10 @@ opened to download or delete it. The catalog's pictures and icons are the Catalo
 
 The **Hotel view** page edits the reception players land in: its backgrounds and their timed sets,
 the five widget slots, the promos their schedules show and the words on them, with a preview at any
-time. Its tabs are **Preview**, **Layout** (slots, backgrounds, look and widgets), **Promos and
-news** (promos, articles), **Campaigns** (community goals, bonus rare, expiring pages) and
-**Advanced** (every variable). Each view says how it saves: the layout, promos and variables wait
-for **Save** and are one change set together; articles and campaigns save as you go. It needs
+time. Its tabs are **Reception** (the preview beside its slots, backgrounds, look and widgets),
+**Promos and news** (promos, articles), **Campaigns** (community goals, bonus rare, expiring pages)
+and **Advanced** (every variable). Each view says how it saves: the reception, promos and variables
+wait for **Save** and are one change set together; articles and campaigns save as you go. It needs
 `admin.gamedata.view` to look and `gamedata.manage` to save; a save is one change set in the
 gamedata history. `docs/gamedata.md` has the details.
 
@@ -1964,10 +1976,10 @@ version`, `plugin uninstall key delete-data`, `plugin export key`, ...) from the
 
 The **Settings** page lists every option of every config section: its value, where that comes
 from (its default, `appsettings.json`, the panel, or the environment) and whether a restart is
-waiting on it. Staff with `settings.manage` override a value there. It applies after a restart; the
-environment always wins over the panel; secrets can be replaced but are never shown; what the panel
-stands on (its own address, the database) is changed only in the files and the environment.
-`docs/settings.md` has the details.
+waiting on it. Staff with `settings.manage` override a value there. Most apply after a restart,
+those marked **applies now** at once; the environment always wins over the panel; secrets can be
+replaced but are never shown; what the panel stands on (its own address, the database) is changed
+only in the files and the environment. `docs/settings.md` has the details.
 
 ## Packet ids
 
@@ -2182,8 +2194,8 @@ need `catalog.manage` as well.
 
 - **Changing the panel's domain** invalidates every passkey, since each passkey belongs to one
   domain. After moving, send everyone a setup link.
-- **A server restart** signs everyone out and voids every open setup link. Passkeys themselves are
-  stored in the database and keep working.
+- **A server restart** voids every open setup link. Sessions and passkeys are stored in the
+  database and keep working.
 - **Passkey types.** Phones, laptops (Face ID, Touch ID, Windows Hello) and current security keys
   all work. Some very old security keys can't store the kind of passkey the panel uses
   (discoverable passkeys, so no name is needed); use another device for those staff.
@@ -2202,4 +2214,4 @@ need `catalog.manage` as well.
 | "That setup link has expired or was already used" | Links work once, for 24 hours, and a restart voids them. Make a new one. |
 | "Too many attempts" | The per-address sign-in limit. Wait a minute. Behind Cloudflare, check that nginx restores the real client address. |
 | "<name> has permissions you don't, so you can't set up their passkey" | The guard above. Ask someone with at least that player's permissions, or use the server console. |
-| Signed out unexpectedly | The session expired (12 hours), the server restarted, or `admin.panel` was removed. |
+| Signed out unexpectedly | The session expired (12 hours), it was ended on the Account page or by a sign-in past `MaxSessionsPerPlayer`, or `admin.panel` was removed. |

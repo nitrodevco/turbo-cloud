@@ -8,7 +8,6 @@
 - [Streams in This Repo](#streams-in-this-repo)
 - [Snapshots: When and Why](#snapshots-when-and-why)
 - [Grain contract compatibility](#grain-contract-compatibility)
-- [Messenger integration deployment](#messenger-integration-deployment)
 - [Request Flow Examples](#request-flow-examples)
     - [Example A: Catalog purchase](#example-a-catalog-purchase)
     - [Example B: Player enters/leaves room](#example-b-player-entersleaves-room)
@@ -62,17 +61,16 @@ Current configuration includes:
 These names are centralized in:
 - `Turbo.Primitives/Orleans/OrleansStorageNames.cs`
 - `Turbo.Primitives/Orleans/OrleansStreamProviders.cs`
-- `Turbo.Primitives/Orleans/OrleansStateNames.cs`
 - `Turbo.Primitives/Orleans/OrleansStreamNames.cs`
 
 ## Storage and State in This Repo
-Persistent grain state is defined with `[PersistentState(...)]` and named via shared constants.
+No grain uses Orleans persistent state (`[PersistentState(...)]`). A grain keeps its in-memory
+domain state in an `internal sealed class <GrainName>LiveState` and reads and writes the database
+itself (`docs/rules/grains.md`).
 
-Example from `Turbo.Players/Grains/PlayerPresenceGrain.cs`:
-- State name: `OrleansStateNames.PLAYER_PRESENCE`
-- Storage provider: `OrleansStorageNames.PLAYER_STORE`
-
-This grain stores session/player presence details such as active room, pending room state, and session key.
+Example from `Turbo.Players/Grains/PlayerPresenceGrain.cs`: `PlayerPresenceLiveState` holds the
+session key, the active room, the pending room and its entry state, and the room stream
+subscriptions. It is gone when the grain deactivates.
 
 ## Streams in This Repo
 Room outbound fan-out uses Orleans streams in `PlayerPresenceGrain`:
@@ -132,40 +130,18 @@ These manifests protect Orleans RPC contracts and grain identities. They do not 
 Habbo packets, serialized state schemas or behavioral compatibility; those still need
 their own tests and review. See the [upstream analyzer guide](https://github.com/dotnet/orleans/blob/v10.4.2/docs/site/src/content/docs/grains/grain-versioning/contract-compatibility-analyzer.md).
 
-## Messenger integration deployment
-
-The messenger integration changes the return type of `IPlayerMessengerGrain.SendMessageAsync`
-from `bool` to a nullable error code and replaces the parameters and return type of
-`ReceiveMessageAsync`. The reviewed baseline records the new signatures; the previous
-declarations it kept as comments were dropped when the manifest was regenerated under 10.3.1.
-These changes are not compatible with mixed old/new silos. Stop all Turbo silos and Orleans clients, deploy the same build everywhere, then
-restart together; do not roll this change through a running cluster. Apply the messenger
-database migrations before starting the updated server.
-
-## Orleans 10.4 contract cleanup deployment
-
-Orleans 10.4 reports an RPC method whose `CancellationToken` is not its last parameter
-(`ORLEANS0113`), and numbers that method's arguments differently from 10.3.1.
-`IRoomGrain.SendChatFromPlayerAsync`, `UseItemByIdAsync` and `ClickItemByIdAsync` now take `ct`
-last, so their wire identities changed. The same change accepts two older breaks the manifest
-had kept as `ORLEANS0027`: `IInventoryGrain.GrantLtdFurnitureAsync` returning the granted items,
-and `IWiredTradeGrain.StartChestDepositAsync` taking the chest's free capacity. Each retired
-signature is a `# Previous declaration` comment at the end of `Turbo.Primitives/OrleansContracts.txt`;
-a regeneration that drops them is restored by hand (above). These changes are not compatible with mixed
-old/new silos: stop every Turbo silo and Orleans client, deploy the same build everywhere, then
-restart together.
-
 ## Request Flow Examples
 ### Example A: Catalog purchase
 `Turbo.PacketHandlers/Catalog/PurchaseFromCatalogMessageHandler.cs`:
 1. Handler receives incoming packet.
-2. Calls `_grainFactory.GetCatalogPurchaseGrain(ctx.PlayerId)`.
+2. Calls `ctx.PurchaseOfferAsync` (`CatalogPurchaseExtensions`, shared by every handler that buys
+   an offer), which gets `grainFactory.GetCatalogPurchaseGrain(ctx.PlayerId)`.
 3. Invokes purchase grain method.
 4. Returns success/failure composer to session context.
 
 ### Example B: Player enters/leaves room
 `Turbo.Players/Grains/PlayerPresenceGrain.cs`:
-1. Grain updates persistent presence state.
+1. Grain updates its in-memory presence state.
 2. Coordinates with room/player directory grains.
 3. Subscribes/unsubscribes room outbound stream.
 4. Bridges stream outputs to session observer.
@@ -193,9 +169,8 @@ Orleans remains the core domain runtime for shared emulator state and cross-feat
 ### Add a new grain-backed feature
 1. Define grain interface and contracts in `Turbo.Primitives` (or the relevant shared abstraction project).
 2. Implement grain in the owning module (for example `Turbo.Players/Grains`, `Turbo.Rooms/Grains`, etc.).
-3. Choose state strategy:
-   - No persistent state (stateless/transient behavior), or
-   - `[PersistentState(...)]` with the correct named storage provider.
+3. Keep in-memory state in a `<GrainName>LiveState` and durable state in the database, written by
+   the grain (`docs/rules/grains.md`). The grain stores registered above are in memory only.
 4. If event fan-out is needed, choose stream provider/name constants and implement subscription lifecycle.
 5. Call the grain via `IGrainFactory` from packet handlers/services.
 

@@ -196,7 +196,7 @@ public async Task Finds_players_by_the_start_of_their_name()
 ## 4. The MCP server plugin
 
 The official MCP server plugin serves `IMcpTools` over MCP's Streamable HTTP transport at
-`/api/plugins/mcp/mcp` on the hotel's public web host (a plugin web route, `docs/plugin-web-routes.md`),
+`/api/plugins/mcp/mcp` on the hotel's web host (a plugin web route, `docs/plugin-web-routes.md`),
 with staff tokens made in the admin panel, an audit log and a rate limit per token. Its README says
 how to connect each assistant.
 

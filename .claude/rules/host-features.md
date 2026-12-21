@@ -6,7 +6,10 @@ paths:
   - "Turbo.WebApi/**"
   - "Turbo.Web/Api/**"
   - "Turbo.Admin/Api/AdminApiRoutes.cs"
+  - "Turbo.Runtime/Jobs/**"
+  - "Turbo.Runtime/Secrets/**"
+  - "Turbo.Runtime/GitHub/**"
 ---
-Before changing hand items, vending configuration, asset discovery or jobs, the web host's route
-sets or a public API route, themes or AI continuations, read `docs/rules/host-features.md` if you
-have not this session.
+Before changing hand items, vending configuration, asset discovery or jobs, a panel job, sealed
+secret or GitHub download, the web host's route sets or a public API route, themes or AI
+continuations, read `docs/rules/host-features.md` if you have not this session.

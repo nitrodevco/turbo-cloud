@@ -19,8 +19,7 @@ sh scripts/bootstrap.sh
 | Command | Scope | Use when |
 | --- | --- | --- |
 | `dotnet build Turbo.Main/Turbo.Main.csproj` | Core emulator only | Default contributor build |
-| `dotnet build Turbo.Cloud.sln` | Full integrated solution build (includes sample plugin project if present in solution) | One-window core+plugin workflow |
-| `dotnet build ../turbo-sample-plugin/TurboSamplePlugin/TurboSamplePlugin.csproj` | Sample plugin only | Plugin iteration |
+| `dotnet build Turbo.Cloud.sln` | Every project in the solution, `Turbo.Tests` included | One-window work across the host and its tests |
 
 The repo's default quality/build contract is project-scoped to `Turbo.Main/Turbo.Main.csproj`.
 
@@ -56,10 +55,10 @@ entry"). Check it with `node docs-site/scripts/changelog.mjs --check`.
 
 ## Integrated plugin workflow
 
-Canonical integrated workflow is documented in `../turbo-sample-plugin/README.md`.
-Run from `turbo-cloud` root:
-- PowerShell: `pwsh -File ../turbo-sample-plugin/scripts/dev-integrated.ps1`
-- bash/zsh: `sh ../turbo-sample-plugin/scripts/dev-integrated.sh`
+A plugin is a folder of sources the server compiles as it loads it. Start one from the template
+(`dotnet new turbo-plugin` from `docs/examples/turbo-plugin`, `docs/client-modules.md`, "Start
+from the template") and load it through `Turbo:Plugin:DevPluginPaths` (`README.md`, *Local Dev
+Plugins*).
 
 ## Toolchain pinning
 
@@ -117,9 +116,8 @@ Task-specific recipes are maintained in `docs/patterns/README.md`:
 - Refactor lookup/cache logic
 
 ### PR review requirements for AI-generated code
-1. Author must disclose AI usage in the PR template.
-2. Author must explain complex generated logic in their own words.
-3. Reviewer must verify at least one edge-case or failure-path test/update.
+1. Author must explain complex generated logic in their own words.
+2. Reviewer must verify at least one edge-case or failure-path test/update.
 
 ## AI contract maintenance
 - If architecture flow changes, update `CONTEXT.md` in the same PR.
@@ -128,7 +126,8 @@ Task-specific recipes are maintained in `docs/patterns/README.md`:
   row in `AGENTS.md`'s *Rules by area* table and a path-scoped reminder in `.claude/rules/`
   (a reminder with no `paths:` would load in every Claude Code session).
 - If a recurring task pattern emerges, add/update a task recipe in `docs/patterns/README.md`.
-- Keep plugin mirror rules concise and aligned with core source-of-truth docs.
+- Keep the plugin authors' AI guideline and skills (`ai/`, `docs/turbo-boost.md`) concise and
+  aligned with core source-of-truth docs.
 - A rule has one home. Remove conflicting or duplicated guidance when contract files diverge.
 
 ## Local development config
@@ -160,14 +159,6 @@ If you get `Unable to connect to any of the specified MySQL hosts`:
 1. Verify `Turbo:Database:ConnectionString` in `appsettings.Development.json`.
 2. Verify MySQL is listening on that host and port.
 3. Verify no `TURBO__...` environment variable overrides the connection string.
-
-## Troubleshooting integrated solution build
-
-If `dotnet build Turbo.Cloud.sln` fails due to plugin state but core work is unaffected, fall back to:
-
-```bash
-dotnet build Turbo.Main/Turbo.Main.csproj
-```
 
 ## Orleans design and lifecycle checks
 

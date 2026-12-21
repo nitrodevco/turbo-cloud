@@ -10,7 +10,7 @@ when the plugin unloads. Write against the plugin surface only; never against th
 | Path | What |
 | --- | --- |
 | `manifest.json` | `Name`, `Key` (lower case: the prefix of everything the plugin names), `Version`, `Dependencies`, `TablePrefix`, `ApiVersion: 1`, `Sources` (default `server/**/*.cs`) |
-| `server/*.cs` | the server half: `npm run make` puts each kind in its folder (`Commands/`, `Messages/`, `Logic/`, `Wired/`, `Policies/`, `Routes/`, `Tasks/`, `Listeners/`, `Database/`) |
+| `server/*.cs` | the server half: `npm run make` puts each kind in its folder (`Commands/`, `Messages/`, `Logic/`, `Wired/`, `Policies/`, `Routes/`, `Mcp/`, `Tasks/`, `Listeners/`, `Database/`) |
 | `client/src/index.tsx` | the client module (`defineModule` from `@nitrodevco/client-module-sdk`); imports only its own files, the SDK, `react`, `zustand` |
 | `wwwroot/src/` | every file clients load (icons, images, fonts, windows), at `/gamedata/plugins/<key>/<path>`; never JavaScript or an assembly |
 | `wwwroot/template-patches.json` | changes to core windows as data, at `/gamedata/plugins/<key>/patches/<hash>`; nothing else of `wwwroot/` is served |

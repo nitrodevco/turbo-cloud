@@ -49,7 +49,7 @@ constants, registry and resolver (`Turbo.Primitives/Players/Permissions/`, teste
 the tables and seeds (§13); the grains, audit, expiry and the `perm` console command (§9); the
 projection that tells the client (§8); the packet-boundary gate (§11); the gates in rooms, the
 navigator, chat, trading, groups and the catalog (§11, §16 and the "as built" sections before §14);
-limits through meta (§6); and the check that every node has a reader (§14, phase 8). What is left is in §17.4 and the Nitro opt-in of §8. Plugin authors: start at §18.
+limits through meta (§6); and the check that every node has a reader (§14, phase 8). What is left is in §17.4. Plugin authors: start at §18.
 
 The shape is borrowed from LuckPerms rather than from the Habbo retros, on purpose. The retro
 pattern — one rank per player, a `permissions` table with a column per permission, code comparing
@@ -63,16 +63,15 @@ first; both bear on the shape below.
 
 ## 1. What is there now
 
-Four channels already exist and three of them are inert.
+Four channels reach the client. The permission system drives three of them; the fourth is the
+room's own.
 
 | Channel | Where | State |
 | --- | --- | --- |
-| `SecurityLevelType` | `Turbo.Primitives/Players/Enums/` | Declared with nine members. **Nothing reads or writes it** except `PlayerSubscriptionGrain.SendStatusAsync`, which sends `None` flat in `UserRights`. |
-| `PlayerPerkFlags` | `Turbo.Primitives/Players/Enums/` | Thirteen flags with full legacy-string mapping, loaded into `PlayerLiveState.Perks` from `players.perk_flags` — and then **never read**. `SSOTicketMessageHandler` builds the `PerkAllowances` list out of hardcoded literals instead. |
-| `RoomControllerType` | `Turbo.Primitives/Rooms/Enums/` | Live and enforced. Room-scoped only: owner, rights, group. Not a hotel-wide permission, and stays that way. |
-| `NavigatorFlatCategoryEntity.MinRank` / `StaffOnly` | `Turbo.Database/Entities/Navigator/` | Columns exist; `NavigatorService` filters `!x.StaffOnly && x.MinRank <= 1`, with the 1 hardcoded because no player has a rank. |
-
-There is no group table, no permission table, and nothing on `players` for either.
+| `SecurityLevelType` | `Turbo.Primitives/Players/Enums/` | Nine members. Derived from the nodes a player holds by `PermissionProjection` and sent in `UserRights` by `PlayerPermissionGrain` (§8). |
+| `PlayerPerkFlags` | `Turbo.Primitives/Players/Enums/` | Fourteen flags with full legacy-string mapping. A perk node names one, and the projection sends it in `PerkAllowances` (§8); `players.perk_flags` is no longer read (§13). |
+| `RoomControllerType` | `Turbo.Primitives/Rooms/Enums/` | Live and enforced. Room-scoped only: owner, rights, group. Not a hotel-wide permission, and stays that way; `room.control.any` arrives as `Moderator` (§11). |
+| `NavigatorFlatCategoryEntity.MinRank` / `StaffOnly` | `Turbo.Database/Entities/Navigator/` | Read by `NavigatorCategoryAccess.CanSee` against the derived security level and `navigator.category.staff` (§16). |
 
 > **Read the two client surveys first.** `docs/permissions-client-gates.md` lists every place the
 > client asks about a security level or a room controller level;
@@ -89,8 +88,8 @@ Three separate things, and conflating them is the main trap.
 | Level | `SecurityLevelType` | What the client unlocks at it |
 | --- | --- | --- |
 | 2 | `Partner` | the `:furni` chooser |
-| 4 | `Employee` | `:kick` / `:mute` sent to the server, the wired menu, saving a floor plan without Builders Club, staff options in room create, picking up anyone's furni on the info stand |
-| 5 | `Moderator` | control of every room (`isAnyRoomController`), the moderation tool, the Builders Club catalog without a membership, deleting any guild, entering any room from the navigator |
+| 4 | `Employee` | `:kick` / `:mute` sent to the server, the wired menu, saving a floor plan without Builders Club, staff options in room create |
+| 5 | `Moderator` | control of every room (`isAnyRoomController`, which also picks up anyone's furni on the info stand), the moderation tool, the Builders Club catalog without a membership, deleting any guild, editing any room's settings from the navigator |
 | 7 | `Community` | staff-only navigator categories |
 
 **`isPerkAllowed(code)` is a capability list**, sent as `PerkAllowances`. It merges live and fails
@@ -155,7 +154,9 @@ public sealed record PermissionNodeDefinition(
 
 `ExplicitOnly` marks a node that lifts a rule and has to be given on purpose: no wildcard, `*`
 included, ever grants or denies it, so only an assignment naming it decides. Core uses it for
-`permissions.superuser` (§9, §17.4). The registry refuses it together with `GrantedByDefault`.
+`permissions.superuser` (§9, §17.4), `items.reverse`, `room.wired.web_api_keys_any`,
+`admin.database.backup`, `admin.plugins.install` and `admin.plugins.uninstall`. The registry
+refuses it together with `GrantedByDefault`.
 
 `GrantedByDefault` is how a plugin says "every player may do this unless denied", as a Bukkit
 plugin's `default: true` or a Sponge `PermissionDescription` for `ROLE_USER` does: its everyday
@@ -255,44 +256,41 @@ waits for a client that draws it. `PermissionNodeReaderTests` fails for a regist
 nothing reads, as it does for nodes.
 ## 7. The node catalogue
 
-The first members are not invented — they are the comments already sitting in the code and the
-client gates from §2. Each names the one place that reads it.
+The first members were not invented — they were the comments sitting in the code and the client
+gates from §2. Each names the one place that reads it. The full list is `PermissionNodes`, which
+`CorePermissionNodeSource` registers with a description of each; the command nodes are in
+`docs/commands.md` and the panel's `admin.*` nodes in `docs/admin-panel.md`.
 
-| Node | Gates | Client level | Today |
+| Node | Gates | Client level | Notes |
 | --- | --- | --- | --- |
-| `room.control.any` | `RoomSecurityModule.IsRoomOwner` and `GetControllerLevelAsync` (returns `Moderator = 5`) | 5 | `// if has perm any_room_owner true`, `// if has perm room_rights Rights`. **One node, not two**: the client's only channel is `securityLevel >= 5`. |
-| `room.furni.steal` | `GetFurniPickupTypeAsync` → `SendToRequester` | — | `// if can steal furni` |
+| `room.control.any` | `RoomSecurityModule.IsRoomOwner` and `GetControllerLevelAsync` (returns `Moderator = 5`) | 5 | **One node, not two**: the client's only channel is `securityLevel >= 5`. |
+| `room.furni.steal` | `GetFurniPickupTypeAsync` → `SendToCtx` | — | |
 | `room.furni.pickup_any` | `GetFurniPickupTypeAsync`: pickup of another player's furni | 5 | the client offers it with `isAnyRoomController` (`InfoStandFurniView.updatePickupMode`), so 5, not the 4 an older reading gave |
 | `room.enter.locked` | `RoomEntryModule.CheckAccessAsync` (`bypassDoor`) | — | server-only: no client gate asks. The level 5 it once carried came from `NavigatorData`, whose `hasSecurity(5)` is `canEditRoomSettings` |
-| `room.enter.full` | same | — | staff turned away by capacity |
-| `room.enter.hidden` | `RoomEntryAccessType.HiddenByBuildersClub` | — | staff refused with everyone else |
+| `room.enter.full` | same | — | |
+| `room.enter.hidden` | `RoomEntryAccessType.HiddenByBuildersClub` | — | |
 | `room.moderate.any` | `RoomModerationModule` kick/mute/ban, over `ModSettings`; `IRoomPlayer.IsModerator` | 4 | |
 | `room.floorplan.save_without_club` | `RoomGrain.SaveFloorPlanAsync` | 4 | see `docs/builders-club.md` §7 |
 | `room.floorplan.large` | `RoomMapModule` area limit | — (perk `BUILDER_AT_WORK`) | |
 | `catalog.builders_club.without_membership` | Builders Club catalog access | 5 | |
 | `club.habbo_club.unlimited` | `PlayerSubscriptionGrain`: a Habbo Club member for as long as it is held | — | shows the grant's own end (`GrantedUntil`, which counts an expiring group membership); a permanent grant shows 7 days left (`PermanentHabboClubDisplayDays`) that never come closer, display only. Nothing is written; taking it away leaves the membership they bought. Granting or revoking it refreshes the client (`UnlimitedClubPermissionsHandler`) |
 | `club.builders_club.unlimited` | the same for Builders Club, at `BuildersClubMaxFurniLimit`; the lapse sweep (`BuildersClubGrain`) asks it for borrowers with no running row | — | a permanent grant shows 24 hours left (`PermanentBuildersClubDisplayHours`) |
-| `navigator.category.staff` | `NavigatorService`, `EnforceCategoryCtrl` | 7 | the hardcoded `MinRank <= 1` |
+| `navigator.category.staff` | `NavigatorCategoryAccess.CanSee` (§16); the client's `EnforceCategoryCtrl` | 7 | |
 | `moderation.tool` | the moderation packets | 5 | |
 | `wired.menu` | `WiredMenuController` | 4 | |
-| `client.inspector` | the client's extension inspector (alt-click; `docs/extensions.md` step 5) | — | not Habbo's; sent to the client (`ClientVisible`) without raising the security level; a development client build turns it on for anyone with `NitroInspector()` in the browser console (off by default) |
+| `client.inspector` | the client's extension inspector (alt-click; `docs/extensions.md` §3) | — | not Habbo's; sent to the client (`ClientVisible`) without raising the security level; a development client build turns it on for anyone with `NitroInspector()` in the browser console (off by default) |
 | `chat.furni_chooser` | `:furni` | 2 | |
-| `role.ambassador` | `UserRights.IsAmbassador`, ambassador mutes, `ChatStyles.CanSpeakWith` `isAmbassador` | — | hardcoded `false` |
-| `chat.style.staff` | `ChatStyles.CanSpeakWith` `isStaff` (staff bubbles; also meets the ambassador flag) | — | |
+| `role.ambassador` | `UserRights.IsAmbassador`, ambassador mutes, `ChatStyles.CanSpeakWith` `isAmbassador` | — | |
+| `chat.style.staff` | `ChatStyles.CanSpeakWith` `isStaff` (staff bubbles; also meets the ambassador flag) | 4 | |
 | `chat.flood.bypass` | `RoomChatSystem.IsFloodingAsync`: the room's flood limit neither mutes the holder's chat nor drops their commands | — | server-only; no seeded group names it, so only `admin` holds it (through `*`) |
-| `trade` | trading, server-enforced | — (perk `TRADE`) | sent `true`, enforced nowhere |
-| `perk.camera`, `perk.mouse_zoom`, `perk.citizen`, `perk.navigator.thumbnail_camera`, `perk.navigator.phase_two`, `perk.navigator.phase_one`, `perk.guide_tool`, `perk.judge_chat_reviews`, `perk.call_on_helpers`, `perk.vote_in_competitions`, `perk.habbo_club_offer_beta` | `PerkAllowances` only | — | the hardcoded block in `SSOTicketMessageHandler` |
+| `trade` | trading, server-enforced | — (perk `TRADE`) | through `IPlayerTradePolicy` (§13) |
+| `perk.camera`, `perk.mouse_zoom`, `perk.citizen`, `perk.navigator.thumbnail_camera`, `perk.navigator.phase_two`, `perk.navigator.phase_one`, `perk.guide_tool`, `perk.judge_chat_reviews`, `perk.call_on_helpers`, `perk.vote_in_competitions`, `perk.habbo_club_offer_beta` | `PerkAllowances` only | — | |
 | `permissions.manage` | the admin panel's permission editor, `:group` | — | the console needs no node |
 | `items.reverse` | `IAssetReversalService`: moving a furni or a currency back for a plugin that undoes movements (`docs/movements.md`) | — | explicit only: no wildcard grants it |
 | `room.wired.web_api_keys_any` | `RoomGrain.MaySeeWiredWebApiKeysAsync`: seeing, generating and saving a Web API add-on's keys in a room one does not own | — | explicit only: `room.control.any` used to be enough, though the keys open the room from outside the hotel |
 
 `perk.*` nodes exist because the perk list has to come from somewhere; they gate nothing on the
 server. `trade` and `room.floorplan.large` are real server gates that also project to a perk.
-
-Three Builders Club gates (`room.floorplan.save_without_club`, `room.floorplan.large`,
-`room.enter.hidden`) are recorded in `docs/builders-club.md` as blocked on staff ranks, and the
-trial rule "nobody else in the room" counts staff as ordinary visitors. All four become one-line
-changes once this exists.
 
 ## 8. The projection to the client
 
@@ -303,7 +301,8 @@ with `PerkAllowances` at login (`SSOTicketMessageHandler`, whose hardcoded perk 
 again whenever the projection changes: a write, a group push, an expiry, a registry change. The
 subscription grain asks for a resend when the club changes, without awaiting it, since the
 permission grain reads the club back from it. The perk refusal texts moved onto the node
-definitions (`PerkRefusal`). `IsModerator` is projected but reaches the room avatar in phase 6.
+definitions (`PerkRefusal`). `IsModerator` reaches the room avatar through `IRoomPlayer.Permissions`
+(§11).
 
 ### What a level leaks, and the Nitro opt-in
 
@@ -322,8 +321,8 @@ Finer control is opt-in, and built: the `permission.nodes` extension of
 node when it has the list and on the level when it does not, so it still works against other
 emulators, and a client that never asks never sees the packet.
 
-One place, and only one — a `PermissionProjection` in `Turbo.Players` — turns a resolved set into
-what the client is told:
+One place, and only one — `PermissionProjection` in `Turbo.Primitives/Players/Permissions/` — turns
+a resolved set into what the client is told:
 
 - **`UserRights.SecurityLevel`** ← **derived**: the highest `ClientLevel` among the registered
   nodes the player holds, or the meta key `client.security_level` if that is higher (a floor, for
@@ -390,11 +389,12 @@ directory's snapshot and the registry. Answers from memory:
 Writes return a `PermissionChangeResultType` (`Changed`, `Unchanged`, `UnknownGroup`, `Invalid`,
 `Expired`, `ProtectedGroup`, `WouldCycle`, `AlreadyExists`, `NotFound`, `ReservedNode`) and take the actor for the
 audit — a player, or `null` for the console. Neither grain checks that the actor may make the
-change; whoever calls it does (`permissions.manage`, once something in game calls it).
+change; whoever calls it does (`permissions.manage`, through `IPermissionEditService` for the admin
+panel and `:group`, §17.4).
 
-After any change to its resolved set it will re-project and send `UserRights` and
-`PerkAllowances` itself (the client applies both live — no reconnect), and push the new snapshot
-to the room the player is in. That is phases 4 and 6.
+After any change to its resolved set it re-projects and sends `UserRights` and `PerkAllowances`
+itself (the client applies both live — no reconnect), and pushes the new snapshot to the room the
+player is in.
 
 It also raises **`PlayerPermissionsChangedEvent`** (`Turbo.Primitives/Players/Events/`) on the
 event system whenever a node or meta value the player holds changes, whatever caused it: a write
@@ -519,8 +519,8 @@ room.enter.locked = true
 ```
 
 `ExplainAsync` returns the deciding assignment, its source, the inheritance path, its expiry, and
-the lower-priority assignments it beat. The console prints it; a later in-game editor can show
-the same record.
+the lower-priority assignments it beat. The console and `:perm check` print it, and the admin
+panel's permission editor shows the same record.
 
 **Verbose** answers the question before that one — "which node does this feature want?" —
 by watching the checks as they happen, as LuckPerms' `verbose` does:
@@ -573,10 +573,10 @@ depths.
    several, no signed-in player, and no attribute. `PermissionNodeReaderTests` counts a declared
    node as read.
 
-   Gated so far: the 21 moderation packets (`moderation.tool`; still stubs, so the gate is in place
-   before the tool is), `ToggleStaffPick` (`navigator.staff_pick`, replacing
-   `NavigatorConfig.StaffPickPlayerIds`, which is gone), the ambassador alert (replacing its
-   "moderator-level controller" stand-in), and the user classification lists: `:uc hotel` on
+   Gated so far: the 21 moderation packets (`moderation.tool`), `ToggleStaffPick`
+   (`navigator.staff_pick`), the ambassador alert, the calendar's staff force open
+   (`campaign.calendar.force_open`), the starter room picture (`command.starterroom`,
+   `docs/onboarding.md`), and the user classification lists: `:uc hotel` on
    `room.moderate.any`, the room's list (`:uc`, `:anew`) on that or `role.ambassador` like the
    alert, where `UserClassificationService` gives an ambassador only the new users `:anew` asks for.
 
@@ -638,13 +638,11 @@ In all three, a gate names a node constant. No code outside the projection compa
 - **Contexts.** LuckPerms scopes a node to a server or world. The nearest Habbo equivalent is a
   room, and room-scoped power already exists as `RoomControllerType`. Nothing needs "moderator,
   but only in these rooms" today.
-- **Tracks** (promote/demote ladders). Useful once there is a staff UI; until then the console's
-  group add/remove is the same thing.
+- **Tracks** (promote/demote ladders). Group add and remove, from the console, the admin panel or
+  `:group`, do the same thing.
 - **An in-game editor.** The console and the admin panel's permission editor
   ([admin-panel.md](admin-panel.md)) are the surfaces; the panel's is gated by
   `permissions.manage` and the rule in §17.4.
-- **Chat commands.** There is no `:command` system in the server. When there is, each command
-  registers a `command.<name>` node and the same machinery gates it.
 
 ## 13. Schema
 
@@ -678,7 +676,7 @@ Seeded groups, all editable afterwards:
 
 | Group | Weight | Parents | Nodes | Client level |
 | --- | --- | --- | --- | --- |
-| `default` | 0 | — | the perks the SSO handler sent `true`, `trade`, `chat.speak` | 0 |
+| `default` | 0 | — | `perk.camera`, `perk.citizen`, `perk.mouse_zoom`, `perk.navigator.thumbnail_camera`, `perk.navigator.phase_two`, `perk.call_on_helpers`, `perk.habbo_club_offer_beta`, `trade`, `chat.speak` | 0 |
 | `vip` | 10 | `default` | `room.floorplan.large`; meta `limit.friends = 500`, `limit.rooms = 100`, `limit.favourite_rooms = 60` | 0 |
 | `ambassador` | 20 | `default` | `role.ambassador`, `chat.furni_chooser`, `perk.no_video_offers` | 2 |
 | `helper` | 30 | `ambassador` | `perk.guide_tool`, `perk.judge_chat_reviews`, `perk.vote_in_competitions` | 2 |
@@ -724,7 +722,7 @@ projects to.
 | `chat.style.staff`, `role.ambassador` | `RoomChatSystem.ResolveStyleIdAsync`, from the speaker's avatar | both hardcoded `false` |
 | `chat.speak` | `RoomChatSystem.IsHotelMutedAsync`: a player without it is muted everywhere, told the time left when the denial is temporary | — |
 | `command.commands`, `command.kick`, `command.mute` | `RoomCommandSystem`, from the speaker's avatar; registered `GrantedByDefault` because the room's own rules decide who may kick or mute (`docs/commands.md`) | — |
-| `trade` | `RoomTradeGrain`, for both sides of a trade | `RoomConfig.TradeRequiresPerk` over `players.perk_flags`; the option is gone |
+| `trade` | `IPlayerTradePolicy` (`PlayerTradePolicy`): `RoomTradeGrain` asks it for both sides of a trade, as wired chests and the marketplace do for their player | `RoomConfig.TradeRequiresPerk` over `players.perk_flags`; the option is gone |
 | `name.change` | `PlayerNameChangeService`: the paid name change of client build 116; registered `GrantedByDefault`, and without it the offer says the player is banned from changing their name (`docs/client-features.md`) | — |
 | `room.event.edit_any` | `RoomGrain.UpdateEventAsync` / `CancelEventAsync` | owner only |
 | `guild.delete_any` | `GuildGrain.DeactivateAsync` (the member cap still applies) | owner only |
@@ -738,22 +736,22 @@ projects to.
 for Vimeo, so no player without one of those nodes has a client path to it. The gate does not yet
 tell the three furni kinds apart; any of the nodes opens the packet for any furni.
 
-`catalog.gift.hide_sender` has nothing to gate: buying a gift is still a stub
-(`PurchaseFromCatalogAsGiftMessageHandler`), and `ShowPurchaserName` is parsed and unread. When
-gifts are built, a sender may hide their name only with the node.
+`catalog.gift.hide_sender` is not read yet. Gifts are built (`CatalogPurchaseGrain.Gifts`), but the
+gift takes `ShowPurchaserName` as the client sends it, so any sender may leave their name off; the
+node is meant to make that a holder's alone.
 ## 14. Build order
 
 The nodes the audit found (§17.2) are registered as of phase 4 — so the projection already
 raises the level they need — and `SeedPermissions` grants `chat.speak` to `default`
-and the group, gift and group-furni nodes to `moderator`. Their server gates are phase 6 work
-with the rest of §7.
+and the group, gift and group-furni nodes to `moderator`. Their server gates were built in phase 6
+with the rest of §7, all but `catalog.gift.hide_sender` (§13).
 
 Each phase is testable on its own and ends with the tree building.
 
 1. **Registry and resolver, no storage.** `PermissionNodes`, `PermissionNodeDefinition`, the
    registry with plugin sources, and the resolver as a pure function from (player assignments,
-   group snapshot, registry) to a resolved set and its explanation. The solution has no test
-   project yet (`docs/patterns/UnitTestPattern.cs`), so this phase adds `Turbo.Tests` — xunit and
+   group snapshot, registry) to a resolved set and its explanation. The solution had no test
+   project then (`docs/patterns/UnitTestPattern.cs`), so this phase added `Turbo.Tests` — xunit and
    FluentAssertions in `Directory.Packages.props`, run by the `Code Quality` workflow — in the
    shape that pattern describes. Its first tests carry every rule in §5: player beats group,
    weight order, inheritance and diamonds, specificity, `false` beats `true`, expiry, cycles,
@@ -826,6 +824,7 @@ A category is visible and usable when **all** of these hold:
 
 `MinRank` is the one place outside the projection that reads a security level, and it is allowed
 to because the column *is* a security level by definition. It is still read through the resolved
+set's derived level, never by comparing groups.
 
 Built in phase 6, in `NavigatorCategoryAccess.CanSee`, which `NavigatorService.GetFlatCategoriesForPlayerAsync`
 uses. That one method answers the category list the client is sent, the categories the hotel view
@@ -834,7 +833,6 @@ previews, the category search, and which category a player may create a room in 
 hidden. A regular player (security level 0) counts as rank 1, as in the retro emulators, so a
 category left at the retro default of `min_rank = 1` is everyone's. `required_node` is added by
 `AddPermissions`.
-set's derived level, never by comparing groups.
 
 ### Catalog pages: `min_rank` and `required_node`
 
@@ -852,71 +850,52 @@ both (`minRank`, `requiredNode`).
 ## 17. Audit against LuckPerms and the clients (2026-09-28)
 
 Read against the LuckPerms wiki source (`LuckPerms/wiki`, `pages/*.md`), the AS3 clients
-`WIN63-202603212315-320263584` and `WIN63-202609091217-117204808`, and nitro-next. AS3 is the
-behavioral source of truth. The two AIR
+`WIN63-202603212315-320263584` and `WIN63-202609091217-117204808`, and nitro-next. The two AIR
 revisions read the same nine perks and the same `hasSecurity` levels; September adds two level-4
 sites (`RewardTrackController`, `VariableFxVisualizationSettingsPreset`) the client-gates survey
 already has.
 
 ### 17.1 Wrong in what is built — fixed
 
-All four are fixed: `is_temporary` is part of each unique key, the
-resolver ranks temporary over permanent at equal specificity, writes take a
-`PermissionExpiryModeType`, meta keys register a `PermissionMetaSelectionType`, and
-`chat.style.staff` carries `Employee`. What follows is the finding as it was made.
-
-1. **A temporary node overwrites a permanent one.** The unique index is `(target, node)`, so
-   `perm user x set trade false 7d` on a player who holds `trade = true` of their own replaces the
-   grant, and when the sanction runs out the grant is gone too. LuckPerms stores both and lets
-   the temporary one win while it lasts ("temporary permissions will override non-temporary
-   permissions"). Fix: allow one permanent and one temporary row per `(target, node)` (and per
-   meta key and membership), and in the resolver let a live temporary assignment beat a
-   permanent one at equal specificity, before `false` beats `true`.
-2. **Re-adding a temporary assignment silently replaces its expiry.** LuckPerms makes this a
-   choice (`temporary-add-behaviour`: `accumulate`, `replace`, `deny`). Keep replace as the
-   default, and add an `extend` form to the console (`perm user x group add vip 30d --extend`)
-   for "add another month of VIP".
-3. **Meta has one selection rule.** First-by-weight is wrong for limits: a player in `vip`
-   (weight 10, `limit.rooms = 50`) and `builder` (weight 5, `limit.rooms = 200`) gets 50.
-   LuckPerms has `meta-value-selection` per key (`inheritance`, `highest-number`,
-   `lowest-number`). Register the rule with the meta key in `PermissionMetaDefinition`; limits
-   default to highest.
-4. **`chat.style.staff` has no client level.** The client offers staff bubbles only at
-   `hasSecurity(4)` (`RoomChatInputView`), so the node must carry `ClientLevel = Employee` or a
-   holder is allowed a bubble the client never shows.
+All four findings are fixed: `is_temporary` is part of each unique key, the resolver ranks
+temporary over permanent at equal specificity (§5), writes take a `PermissionExpiryModeType`
+(`--extend`, §9), meta keys register a `PermissionMetaSelectionType` (§5), and `chat.style.staff`
+carries `Employee`, the level at which the client offers staff bubbles.
 
 ### 17.2 Client gates the catalogue (§7) is missing
 
-| Node | Client level | Client site | Server today |
-| --- | --- | --- | --- |
-| `room.event.edit_any` | 5 | navigator `eventMod`, set in `IncomingMessages.onUserRights`; `RoomEventInfoCtrl` | `RoomGrain.UpdateEventAsync` checks owner only |
-| `navigator.staff_pick` | 7 | navigator `roomPicker`; `RoomInfoViewCtrl` | **`NavigatorConfig.StaffPickPlayerIds`**, a hardcoded id list — replace |
-| `guild.delete_any` | 5 | `GroupDetailsCtrl` | `GuildGrain.DeactivateAsync`: owner only |
-| `catalog.guild.any_group` | 4 | `GuildForumSelectorCatalogWidget`, nitro `CatalogGuildSelectorWidgetView` | not yet checked |
-| `catalog.gift.hide_sender` | 5 | `PurchaseConfirmationDialog.isModerator` (hide your face on a gift) | field not read |
-| `room.furni.rent_cancel_any` | 5 | `RentableSpaceDisplayWidget` | not yet checked (`CancelSpaceRentInteraction`) |
-| `room.furni.branding` | 4 | `InfoStandFurniView` "save_branding_configuration" → `SetObjectData` | **any furni editor may write any object data** — gate ad furni on this |
-| `room.furni.custom_variables` | 5 | `InfoStandFurniView` custom variable list | — |
-| `room.furni.youtube_any` | 4 | `FurnitureYoutubeDisplayWidgetHandler` (owner or staff) | — |
-| `room.furni.vimeo_edit` | 5 | `FurnitureVimeoDisplayWidgetHandler`, nitro `FurnitureVimeoWidget` | — |
-| `perk.no_video_offers` | 1 | `VideoOfferManager` turns video ads off at `securityLevel >= 1` | — |
-| `chat.speak` | — | server-only: hotel mute | `ModMute` is a stub |
+Every node the audit found is registered now, and every server gate among them is built (§13,
+*The other gates, as built*) but `catalog.gift.hide_sender`'s. The table keeps the client sites
+their levels were read from.
 
-Two more are the ambassador role rather than new nodes: nitro-next lets an ambassador into a
-`NoobLobby` room (`registerNavigatorHandlers`), which the server does not model, and
-`AmbassadorAlertMessageHandler` stands in with "moderator-level controller" until
-`role.ambassador` exists. Note also that the navigator's `eventMod` and `roomPicker` are set on
-`UserRights` and **never cleared**: lowering a player's level live does not take them away until
-relog, like `topSecurityLevel`.
+| Node | Client level | Client site |
+| --- | --- | --- |
+| `room.event.edit_any` | 5 | navigator `eventMod`, set in `IncomingMessages.onUserRights`; `RoomEventInfoCtrl` |
+| `navigator.staff_pick` | 7 | navigator `roomPicker`; `RoomInfoViewCtrl` |
+| `guild.delete_any` | 5 | `GroupDetailsCtrl` |
+| `catalog.guild.any_group` | 4 | `GuildForumSelectorCatalogWidget`, nitro `CatalogGuildSelectorWidgetView` |
+| `catalog.gift.hide_sender` | 5 | `PurchaseConfirmationDialog.isModerator` (hide your face on a gift) |
+| `room.furni.rent_cancel_any` | 5 | `RentableSpaceDisplayWidget` |
+| `room.furni.branding` | 4 | `InfoStandFurniView` "save_branding_configuration" → `SetObjectData` |
+| `room.furni.custom_variables` | 5 | `InfoStandFurniView` custom variable list |
+| `room.furni.youtube_any` | 4 | `FurnitureYoutubeDisplayWidgetHandler` (owner or staff) |
+| `room.furni.vimeo_edit` | 5 | `FurnitureVimeoDisplayWidgetHandler`, nitro `FurnitureVimeoWidget` |
+| `perk.no_video_offers` | 1 | `VideoOfferManager` turns video ads off at `securityLevel >= 1` |
+| `chat.speak` | — | server-only: hotel mute |
+
+One more is the ambassador role rather than a new node: nitro-next lets an ambassador into a
+`NoobLobby` room (`registerNavigatorHandlers`), where the server's new user lobbies (door mode 4,
+`docs/onboarding.md`) let in only new users, rights holders and `room.enter.locked`. Note also
+that the navigator's `eventMod` and `roomPicker` are set on `UserRights` and **never cleared**:
+lowering a player's level live does not take them away until relog, like `topSecurityLevel`.
 
 ### 17.3 Code already waiting for this system
 
-`NavigatorService` (`MinRank <= 1`), `NavigatorConfig.StaffPickPlayerIds`,
-`AmbassadorAlertMessageHandler`, `PlayerSubscriptionGrain.SendStatusAsync`,
-`RoomFurniModule.BuildersClub` (trial rule counts staff), `RoomChatSystem` (staff and ambassador
-bubbles), and the 21 moderation handlers, all stubs. `ModTradingLock` and `ModMute` are
-temporary player denials of `trade` and `chat.speak` once the mod tool is built, and
-`SanctionStatus` can report them; bans stay their own table.
+What the audit found waiting (the navigator's rank filter, staff picks, the ambassador alert,
+`UserRights`, the Builders Club trial rule, staff and ambassador bubbles, and the moderation
+handlers) reads permissions now (§8, §11, §13, §16). The moderation tool's mute and trade lock are
+temporary player denials of `chat.speak` and `trade` (`ModerationToolService`); bans stay their
+own table.
 
 ### 17.4 LuckPerms features, and whether to take them
 
@@ -924,8 +903,8 @@ temporary player denials of `trade` and `chat.speak` once the mod tool is built,
 | --- | --- | --- |
 | Groups, weights, inheritance, negation, wildcards, temporary nodes, meta, action log, `permission check` | built | — |
 | Default group not configurable (rename by display name, extend by parent) | same | keep |
-| Temporary beats permanent; `temporary-add-behaviour` | missing | **fix** (17.1) |
-| `meta-value-selection` per key | missing | **fix** (17.1) |
+| Temporary beats permanent; `temporary-add-behaviour` | built (§5; `--extend`, §9) | `deny` not taken |
+| `meta-value-selection` per key | built: `PermissionMetaSelectionType` (§5) | — |
 | `sync` — reload after the database was edited by something else | built: `perm reload` (§9) | — |
 | Argument-based command permissions (who may grant what) | built as a weight rule (`IPermissionEditService`, `PermissionEditor`), not per-argument nodes | a manager may only grant nodes they hold, and only change groups and players lighter than their heaviest group; the admin panel and `:group` both follow it, the console is exempt. `permissions.superuser` (explicit only, with `permissions.manage`) lifts those limits for a hosted hotel with no console, and a group that gives it is only a superuser's to change. Per-argument nodes such as LuckPerms' `luckperms.user.parent.add.<group>` are not built: add them when a plugin's ranks make weights awkward |
 | Stop the last superuser removing themselves | built: `PermissionEditor.CheckKeepsAccessAsync` | a superuser's own change (group delete, node set or unset, parent change, reweight, joining or leaving a group) is applied to their own groups and assignments and resolved again first; it is refused if they would no longer hold `permissions.superuser` and `permissions.manage`. Counting every holder is not needed: the editor is always one of them. Another superuser and the console are not bound |
@@ -933,11 +912,12 @@ temporary player denials of `trade` and `chat.speak` once the mod tool is built,
 | `group listmembers`, `log recent`/`search`, `search <node>` (who holds it) | built: `perm group <g> members`, `perm log [search]`, `perm search` (§9) | — |
 | `group.<name>` as a node (membership checkable like a permission) | built (§5) | — |
 | Events (`NodeAddEvent`, `UserDataRecalculateEvent`, `UserPromoteEvent`) | built: `PlayerPermissionsChangedEvent` (§9) | — |
-| Log notify (tell online staff of changes) | missing | later, with the mod tool |
+| Log notify (tell online staff of changes) | missing | later |
 | Plugin-declared defaults (Bukkit `default: true`, Sponge `ROLE_USER` descriptions) | built: `GrantedByDefault` (§4) | — |
 | Meta for the wired selection limit ("how many wired can I select") | missing | **next PR**: `WiredConfig.SelectedItemsLimit` is applied again whenever a box's shared snapshot is rebuilt (room load, furni removed, sending it), so a per-player limit needs the saver's limit at save, a separate ceiling for those rebuilds, and a per-viewer `FurniLimit` when the box is sent |
 | Transient permissions (held in memory, never saved or audited) | missing | **next PR, for plugins**: state that flips during play (on duty) costs a saved, audited write today (§18). Needs the state to outlive the player grain being collected while its player is online, and the grain tests that PR brings |
-| Tracks, clone/rename group key, clear, bulk update, export/import, web editor | missing | later; bulk renames of a node are a migration, backups are database dumps |
+| Web editor | built: the admin panel's permission editor (`docs/admin-panel.md`) | — |
+| Tracks, clone/rename group key, clear, bulk update, export/import | missing | later; bulk renames of a node are a migration, backups are database dumps |
 | Contexts (server/world), regex and shorthand nodes, prefix/suffix stacking, messaging service | — | skip: room rights are the context, wildcards cover shorthand, no client draws prefixes, Orleans is the messaging |
 ## 18. Using permissions from a plugin
 

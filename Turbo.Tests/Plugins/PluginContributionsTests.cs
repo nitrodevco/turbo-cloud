@@ -8,7 +8,7 @@ using Xunit;
 namespace Turbo.Tests.Plugins;
 
 /// <summary>
-/// The extension inspector (docs/extensions.md roadmap step 5): what a plugin contributes is
+/// The extension inspector (docs/extensions.md §3): what a plugin contributes is
 /// listed by kind from what its load registered, a failed load shows its error beside what it had
 /// registered, and what clients report of its client half (a refused module, a patch that matched
 /// nothing) shows on it, and is logged on the server naming the setting to change.

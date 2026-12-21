@@ -71,8 +71,9 @@ A watch ends when its lease runs out, on `UnwatchAsync`, when the player's sessi
 new login), when they walk into the room (from then on they get its packets as anyone in it does)
 or when your plugin unloads. Calling `WatchAsync` again renews it and takes the new envelope. A
 player watches at most 4 rooms, each for one plugin (`TooManyWatches`, `WatchedForAnotherPlugin`);
-`NotOnline` and `InThatRoom` (they are in the room, or watch it from its line as a spectator:
-[The room queue and spectators](room-queue.md)) say why else not.
+`NotOnline`, `InThatRoom` (they are in the room, or watch it from its line as a spectator:
+[The room queue and spectators](room-queue.md)) and `NotHeld` (the room took no hold for the
+watch) say why else not.
 
 ### Through a linked pair
 

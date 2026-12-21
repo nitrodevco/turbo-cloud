@@ -33,9 +33,8 @@ fills it and how to tell it worked. Most of the time goes to downloads from Habb
 ## What a New Hotel Has and Lacks
 
 After the first start the migrations have seeded what the code needs to run: permission groups,
-chat styles, pet breeds, guild badge parts and colours, the CFH topics, the quest campaigns, the
-Habbo Club memberships (on a hidden catalog page) and the furni behaviours table. They have not
-seeded anything a player sees:
+chat styles, pet breeds, guild badge parts and colours, the CFH topics, the quest campaigns and
+the three currencies the purse draws. They have not seeded anything a player sees:
 
 | Table | Fills | Without it |
 | --- | --- | --- |
@@ -43,7 +42,6 @@ seeded anything a player sees:
 | `room_models` | [Room models](#room-models) | Every room creation refused: `Rejected room creation by player 1: unknown model model_a` |
 | `navigator_top_level_contexts`, `navigator_flatcats` | [The navigator](#the-navigator) | A navigator with no tabs and no categories |
 | `catalog_pages`, `catalog_offers` | [The catalog](#the-catalog) | An empty shop, and nothing for a catalogue import to hang pages on |
-| `currency_types` | [Currencies and credits](#currencies-and-credits) | A purse at zero, prices that cannot be charged, `:give` that knows no currency |
 | `players`, `security_tickets` | [Getting in](#getting-in) | No one to log in as |
 
 ## Getting In
@@ -133,10 +131,13 @@ xxxx00000000
 ```
 
 with the door at `3, 5` facing east. The classic plans are the same in every emulator that
-plays Habbo's client, and a hotel takes them from wherever it already has them; a model that
-does not read is left out of the load with an error that names it, and the others load. Restart
-after inserting them, or create one room with the floor plan editor: the provider reads the
-table at startup ([RoomModelProvider](../Turbo.Rooms/Providers/RoomModelProvider.cs)).
+plays Habbo's client, and a hotel takes them from wherever it already has them. The panel's
+**Rooms** page has them on its **Room models** tab ([Content](admin-panel.md#content)): add them
+one by one, or **Import** a JSON file of them (`POST /api/admin/content/room-models/import`); a
+model is checked as a room reads it, one that does not read is refused with why, and a saved one
+is in the model cache at once. Rows inserted with SQL are read at the next start
+([RoomModelProvider](../Turbo.Rooms/Providers/RoomModelProvider.cs)), where a model that does not
+read is left out with an error that names it and the others load.
 
 ## The Navigator
 
@@ -185,11 +186,11 @@ page sells afterwards is under **Audit > Not sold**, to be put on pages by hand.
 
 ## Currencies and Credits
 
-Every wallet credit, every catalog price and `:give` name a row of `currency_types`, and a new
-hotel has none. Under **Content > Currencies** add the three the client draws in the purse:
-`credits` (type Credits), `duckets` (activity points, type 0) and `diamonds` (activity points,
-type 5); the change reaches the wallets at once. ([#502](https://github.com/nitrodevco/turbo-cloud/pull/502)
-proposes seeding these three.) Then give yourself something to spend, in the hotel:
+Every wallet credit, every catalog price and `:give` name a row of `currency_types`. The
+migrations seed the three the client draws in the purse, unless the hotel has a currency of that
+kind already: `credits` (type Credits), `duckets` (activity points, type 0) and `diamonds`
+(activity points, type 5). Under **Content > Currencies** staff rename, disable or add others;
+the change reaches the wallets at once. Then give yourself something to spend, in the hotel:
 
 ```
 :give YourName credits 10000
@@ -202,17 +203,20 @@ currency cannot be charged.
 ## Furniture That Does Something
 
 A definition's `logic` column says what a furni does when it is used, stepped on or placed.
-The import sets it from three things it can read: a logic registered under the classname (the
-wired boxes, the HC, group and costume gates, the totem and the hoppers), the client logic the furni's file names (`furniture_dice` is `dice`), and the
-furnidata's category (`vending_machine`, `gate`, `teleport`, `roller`, which the file calls
-`furniture_multistate` like any other). The behaviours table gives the known vending machines
-their hand items and the crackables their contents as the definition is made.
+The import sets it from four things it can read: a logic registered under the classname (the
+wired boxes, the HC, group and costume gates, the totem and the hoppers), the stock table
+(`StockFurnitureLogics`: the pet products, the wired chests, the effect, game and configuration
+furni, and the crackables and vending machines of Sulake's furni data), the client logic the
+furni's file names (`furniture_dice` is `dice`), and the furnidata's category (`vending_machine`,
+`gate`, `teleport`, `roller`, which the file calls `furniture_multistate` like any other). The
+behaviours table (`FurnitureBehaviours`) gives the
+known vending machines their hand items and the crackables their contents as the definition is
+made.
 
-Three groups it cannot place, because nothing in Habbo's data says what they are:
+Two groups it cannot place, because nothing in Habbo's data says what they are:
 
 - **Gates in the `other` category** (`classic1_gate`, `xmas_c17_gate`, 32 on 2026-10-29): by
   name and their two states, on the furniture list, choose the rows and set `gate`.
-- **Pet food, toys and accessories** (108): the `pet_*` logics, by name.
 - **Hand-item providers in the `food` category** (75 trays and plates): `vending_machine` with
   their items, on the Behaviour editor.
 
@@ -237,9 +241,9 @@ new logic as they load again.
 ## Scripting It
 
 Everything above is SQL and calls to the admin API, so a hotel of your own can hold it in one
-script and run it after `bootstrap`: insert the owner and the room models, take Habbo's files in,
-add the tabs and categories, insert the root, import a capture and publish, give the credits, restart
-where the server reads a table at startup (the room models). The panel's session token is the
+script and run it after `bootstrap`: insert the owner and restart, take Habbo's files in, import
+the room models, add the tabs and categories, insert the root, import a capture and publish, give
+the credits. The panel's session token is the
 one its sign-in stores (`turbo-admin-session` in the browser's local storage), or, on a machine of
 your own, a row of `admin_sessions` holding the SHA-256 of a token you made up, upper-case hex,
 read when the auth grain activates.

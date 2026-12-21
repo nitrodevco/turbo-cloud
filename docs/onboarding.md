@@ -38,8 +38,8 @@ behaviour as the default.
 | Every other word on screen | texts `onboarding.*`, `rename.error.*`, `help.tutorial.name.changed` | the hotel's texts |
 
 `Turbo:*` options are on the admin panel's Settings page (lists are edited as JSON) and apply after
-a restart. Client options are the hotel's client configuration (Nitro Studio's external variables);
-texts are its external texts.
+a restart. Client options are the hotel's external variables and texts its external texts, both
+under Gamedata > Texts & variables in the panel ([gamedata](gamedata.md#external-variables)).
 
 ### Starter rooms
 
@@ -88,10 +88,9 @@ Habbo's lobby (2026-10-12) was "Fresh Brew Coffee" by official_rooms, for 80, wi
 
 "**Start your Habbo Journey!**" is the client's new feature notification
 (`notifications.new_feature.active` `rewardtrack_intro`), shown while the `introduction` reward
-track is not complete. With no tracks of its own, Turbo offers Habbo's Introduction track as Habbo
-sent it to the new account (30 tasks, its points and premium) with the 16 of its 49 prizes Turbo can
-give: duckets, diamonds, badges and furni, found by sprite. Its 30 Habbicons, 2 pets and a bot are
-left out until Turbo can give those. Turbo counts 17 of the 30 task types so far.
+track is not complete. The hotel starts with Habbo's Introduction track as Habbo sent it (30
+tasks, its points and premium, and all 49 prizes), and every task type in it is counted
+([Reward tracks](reward-tracks.md)).
 
 ### New user gifts
 

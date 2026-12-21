@@ -111,8 +111,8 @@ public sealed class PrizesTests
 - **Settings**: pass `IOptionsMonitor<T>` with a small static implementation (`CurrentValue => value`).
 - **Policies**: call `DecideAsync(new RoomEntryRequest(player, room, Doorbell: false), ct)` and
   assert the decision.
-- **Commands**: test the service the command calls; `ICommandContext` needs a room, so a command is
-  checked by `npm run check` and on the dev hotel.
+- **Commands**: test the service the command calls, or load the plugin in a `TestHotel` and have a
+  player in a room say it (`await bob.SaysAsync(":skills", ct)`, guide `plugin-testing.md`).
 - **MCP tools**: `McpToolTester` (turbo-mcp-tools skill).
 - **Client**: plain `.ts` logic with `node --test` in `client/tests/*.test.ts`.
 

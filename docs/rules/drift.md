@@ -94,10 +94,10 @@ finishing a change, check it against this list; each line is a mistake that was 
 - **A diff is computed, not assumed.** When the client sends what it already holds (ids with
   hashes), compare before resending; the wired variable sync resent every variable on each
   request because the hash was read and never used.
-- **A claim about the client is checked in the client.** Behaviour attributed to the Flash client
-  (what it sends after `CloseConnection`, what a param means) is read from the AS3 source before
-  it is written into code or a comment. Where the source only has localisation keys, the
-  assumption is recorded on the enum.
+- **A claim about the client is checked in the client.** Behaviour attributed to the client
+  (what it sends after `CloseConnection`, what a param means) is read from the official
+  JavaScript client (`habbo-js`) before it is written into code or a comment. Where the source
+  only has localisation keys, the assumption is recorded on the enum.
   So is what the client needs of a file before it draws: a chat style was "drawable" only with
   `chat_bubble_pointer`, which the client asks for and does without, so a style Habbo ships
   with no pointer was taken in and then left out of the bundle.
@@ -134,9 +134,9 @@ finishing a change, check it against this list; each line is a mistake that was 
   was named `ReferenceRoomId` by guess and never read. It is the operation (set, create,
   delete), so deleting a variable from the wired menu set it to zero instead, and nothing
   failed. When a parser pops a field the handler ignores, find the composer's call sites in
-  the AS3 and see what the client puts there. Likewise a header constant with no parser
-  (`WiredDeleteAllVariableHoldersMessageEvent`) is a feature the client has and the server
-  does not; `scripts/packetgap.py` lists them.
+  `habbo-js` and see what the client puts there. Likewise a packet the client sends with no
+  handler is a feature the client has and the server does not; `scripts/packetgap.py` lists the
+  ones nitro-next uses.
 - **A placeholder on the wire is checked in the client.** `BadgesRank = 0` looked harmless and
   was sent for every avatar; the client draws any rank of zero or more, so everyone was "#0".
   Before leaving a `0` or `// TODO` in a snapshot a serializer writes, read what the client does
@@ -200,10 +200,10 @@ finishing a change, check it against this list; each line is a mistake that was 
   a few lines down to stop the walk. A blocked step is the ordinary end of a walk, so it is a
   guard clause and a `return`; and because the same `catch` swallowed everything else without
   logging, a real failure in the walk path looked exactly like a taken tile.
-- **A stub handler has one shape.** Two hundred and seventy-one handlers answer a packet the
-  server has no system for with `await ValueTask.CompletedTask.ConfigureAwait(false)` and a
-  summary saying what is missing. A handler that instead keeps its body commented out, and the
-  injections that body needed, is neither working code nor an honest stub:
+- **A stub handler has one shape.** A handler for a packet the server has no system for answers
+  it with `await ValueTask.CompletedTask.ConfigureAwait(false)` and a summary saying what is
+  missing. A handler that instead keeps its body commented out, and the injections that body
+  needed, is neither working code nor an honest stub:
   `GetMessengerHistoryMessageHandler` once carried the `IConfiguration` `AGENTS.md` says handlers
   no longer take, for a grain method that was never written.
 - **A buffer nothing reads is half a feature, and it does not announce itself.** The messenger
@@ -474,7 +474,7 @@ finishing a change, check it against this list; each line is a mistake that was 
   sweep found four more loops behind six parsers (the crafting mixer, poll answers, marketplace
   offers, call-for-help chat lines; `ClientCountParserTests` covers the first three). The one
   raw count left is `VariableLeaderboardReplaceSubscriptionMessageParser`'s, which needs it to
-  refuse a list longer than Flash sends.
+  refuse a list longer than the client sends.
 - **A row two packets carry is written by one serializer.** The inventory and the trade window
   both start an item with id, type and *ref*, and the client locks an inventory item while it is
   in a trade by matching that ref. Inventory wrote a floor item's ref negated, trade wrote it
@@ -514,10 +514,11 @@ finishing a change, check it against this list; each line is a mistake that was 
   seed and opening a pet package did nothing. A usage-Nobody logic that does not override
   `CanUseAsync` never has `OnUseAsync` called — do not give it one.
 
-- **A wired box moves a floor furni with `IWiredExecutionContext.TryMoveFloorItemAsync`.** It
-  asks `CanPlaceFloorItem` and then moves, in one call. Ten movers each wrote the check and the
-  move out by hand, "furni to furni" and "move furni to" were the same loop (now
-  `FurnitureWiredActionLogic.MoveOntoTargetFurniAsync`), and the copies had drifted: chase pinned
+- **A wired box moves a floor furni through its `WiredMovePlan` (`Move` / `TryMove`).** It
+  asks whether the furni may stand there and then makes the move
+  (`IWiredExecutionContext.TryMoveFloorItemAsync`), in one call. Ten movers each wrote the check
+  and the move out by hand, "furni to furni" and "move furni to" were the same loop (now
+  `FurnitureWiredMoveActionLogic.PlanOntoTargetFurni`), and the copies had drifted: chase pinned
   the furni's height where its mirror, flee, let the room's move physics decide, and the two
   twins offered different sources for their target slot. Height is the policy's (the
   `KeepAltitude` addon), not the box's; pass a `z` only when the box itself sets one (match to

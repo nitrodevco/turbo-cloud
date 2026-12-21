@@ -93,7 +93,7 @@
   - inactive grains are Orleans-managed and can deactivate automatically unless explicitly marked `[KeepAlive]`.
 
 ## Grain runtime patterns
-- Every grain that does cross-grain calls or DB work must inject `ILogger<T>` and log caught exceptions. No bare `catch { }`.
+- Every grain that does cross-grain calls or DB work must inject `ILogger<IGrainInterface>` (typed on its interface) and log caught exceptions. No bare `catch { }`.
 - Independent grain calls (e.g. checking online status for N friends) must use `Task.WhenAll`, not sequential `await` in a loop.
 - Identical grain calls must not repeat inside loops — hoist before the loop.
 - DB batch operations use single `WHERE ... IN (...)` queries, not per-entity `ExecuteDeleteAsync` loops.
@@ -104,7 +104,7 @@
 - Replace `.Ignore()` on grain tasks with a `LogAndForget` helper that logs faulted continuations.
 - In-memory collections that grow per-event (message history, queues) must have a configurable cap.
 - One grain per responsibility: isolate heavy I/O (DB writes, persistence) into secondary grains so the primary domain grain stays responsive (e.g. `RoomGrain` → `RoomPersistenceGrain`).
-- Use grain single-threading for concurrency safety: per-player `PurchaseGrain` for catalog buys, dedicated grains for limited-edition items. Do not add manual locks inside grains.
+- Use grain single-threading for concurrency safety: per-player `CatalogPurchaseGrain` for catalog buys, one `CatalogLtdRaffleGrain` per limited-edition series. Do not add manual locks inside grains.
 - Grains orchestrate their own outbound: when state changes, the grain sends the composer itself (through the wrappers above). Callers do not build or send composers after calling a grain method.
 - All mutations to grain-owned data must go through grain methods. Do not update the database directly — grains may hold cached state that will not reflect raw DB changes.
 

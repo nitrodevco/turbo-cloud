@@ -58,7 +58,7 @@ These scripts run Turbo on a Ploi-managed Ubuntu server:
 
    Ploi runs daemons under Supervisor with auto-restart. `deploy.sh` depends on that: it stops the process with `SIGTERM` and Supervisor starts the new release. The admin panel's **Restart** depends on it too: the server stops itself and exits with `Turbo:Operations:RestartExitCode` (75), and Supervisor starts it again. A shutdown (`:shutdown`) exits with 0, which `autorestart=true` restarts as well. The daemon's log in Ploi shows Turbo's console output.
 
-7. **WebSocket over TLS.** Issue a certificate in the site's SSL tab. Then, in Site > Manage > Edit NGINX configuration, replace the `location / { ... }` block with the one in `nginx-websocket.conf`. The client then connects to `wss://ws.example.com/`, so set the socket URL in the Nitro client's `renderer-config.json` to that address.
+7. **WebSocket over TLS.** Issue a certificate in the site's SSL tab. Then, in Site > Manage > Edit NGINX configuration, replace the `location / { ... }` block with the one in `nginx-websocket.conf`. The client then connects to `wss://ws.example.com/`, so set the socket URL (`socket.url`) in the Nitro client's `nitro-config.json` to that address.
 
    Without nginx, set `TURBO_WS_HOST=0.0.0.0`, open `TURBO_WS_PORT` in Ploi's firewall and connect with `ws://<server-ip>:<port>/`. That is plain text. Browsers block it on pages served over `https://`.
 
@@ -70,7 +70,7 @@ All of these are set in `.env`. Restart the daemon (or deploy) after changing th
 | --- | --- | --- |
 | `TURBO_WS_HOST` / `TURBO_WS_PORT` | `serverOptions:WebSocketServer:listeners:0` | `0.0.0.0:9001` from appsettings, `127.0.0.1:9001` in the example |
 | `TURBO_TCP_HOST` / `TURBO_TCP_PORT` | `serverOptions:TcpServer:listeners:0` | `127.0.0.1:30000` |
-| `TURBO_TCP_ENABLED` | `Turbo:Networking:TcpEnabled` | `true` from appsettings, `false` in the example (WebSocket only) |
+| `TURBO_TCP_ENABLED` | `Turbo:Networking:TcpEnabled` | `true` by default, `false` in the example (WebSocket only) |
 | `TURBO_SILO_ADDRESS`, `TURBO_SILO_PORT`, `TURBO_GATEWAY_PORT` | `Turbo:Orleans` | `127.0.0.1`, `11111`, `30001` |
 | `TURBO_DB_*` or `TURBO_DB_CONNECTION_STRING` | `Turbo:Database:ConnectionString` | from appsettings |
 
@@ -119,7 +119,7 @@ It is the same code the server runs when it starts (see [docs/database.md](../..
 
 Because the deploy has migrated already, the server finds nothing to do for its own tables when it starts. `TURBO_DB_MIGRATE=Check` would make the server refuse to start on a database that is behind instead of migrating it, but it also stops a plugin from loading while its own tables are behind, and `migrate` does only the emulator's tables. So leave it on `Auto` (the default) if you run plugins that have tables.
 
-Plugin migrations are unchanged. Each plugin still applies its own when it loads, with the same lock and the same refusals; a plugin that cannot be migrated is not loaded, the server carries on without it, and the log says why.
+Plugins are not part of `migrate`. Each plugin applies its own migrations when it loads, with the same lock and the same refusals; a plugin that cannot be migrated is not loaded, the server carries on without it, and the log says why.
 
 ## Rollback
 

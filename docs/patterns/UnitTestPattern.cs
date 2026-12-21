@@ -15,7 +15,7 @@ namespace Docs.Patterns;
 // Pure functions over client-facing tables (the *States and *Colors classes under
 // Turbo.Primitives/Furniture/) test directly. Grains, room modules and packet handlers are tested
 // through Turbo.Tests/Support: RoomHarness / LiveRoomHarness build a room grain without a silo,
-// GrainHarness any other grain, PacketHarness drives client bytes through the revision's parser,
+// GrainHarness any other grain, PacketHarness drives client bytes through the protocol's parser,
 // handler and serializer, and InMemoryDb / SqliteDb stand in for MySQL.
 //
 // Failure paths first: the rejections are what the client reacts badly to, and what a change

@@ -89,15 +89,13 @@ Hooks are repository-managed in `.githooks`:
 | Command | Scope | Default? | Use when |
 | --- | --- | --- | --- |
 | `dotnet build Turbo.Main/Turbo.Main.csproj` | Core emulator only | Yes | Normal core development and CI-compatible local checks |
-| `dotnet build Turbo.Cloud.sln` | All projects currently in solution (including sample plugin) | No | One-window integrated core + plugin work |
-| `dotnet build ../turbo-sample-plugin/TurboSamplePlugin/TurboSamplePlugin.csproj` | Sample plugin only | No | Plugin-only iteration |
+| `dotnet build Turbo.Cloud.sln` | Every project in the solution, `Turbo.Tests` included | No | One-window work across the host and its tests |
 
-`TurboSamplePlugin` intentionally stays in `Turbo.Cloud.sln` for IDE convenience, but the default repo build contract is project-scoped to `Turbo.Main`.
+The default repo build contract is project-scoped to `Turbo.Main`.
 
 ## Daily Commands
 - Core build (default): `dotnet build Turbo.Main/Turbo.Main.csproj`
 - Integrated solution build (optional): `dotnet build Turbo.Cloud.sln`
-- Plugin build only (optional): `dotnet build ../turbo-sample-plugin/TurboSamplePlugin/TurboSamplePlugin.csproj`
 - Fast checks: `dotnet build Turbo.Main/Turbo.Main.csproj -t:TurboCloudFastCheck`
 - Full quality gate: `dotnet build Turbo.Main/Turbo.Main.csproj -t:TurboCloudQualityGate`
 - Run in Development: `dotnet run --project Turbo.Main/Turbo.Main.csproj`
@@ -120,7 +118,7 @@ from `Turbo:Plugin:DevPluginPaths`:
 }
 ```
 
-If the same plugin key exists in both places, `DevPluginPaths` wins and a warning is logged. You can
+If the same plugin key exists in both places, `DevPluginPaths` wins. You can
 list several plugin folders when developing several plugins at once.
 
 A new plugin with a server half and a client module: `dotnet new turbo-plugin` from `docs/examples/turbo-plugin` gives both, tests and one `npm run dev` (`docs/client-modules.md`, "Start from the template").
@@ -132,14 +130,8 @@ A plugin made before the server compiled plugins (one that ships a `.dll`): `doc
 Every change that affects plugin authors, newest first: `docs/plugin-changelog.md`.
 
 ### Plugin hot-reload limitations
-- Grain types cannot be hot-reloaded because Orleans grain type registration happens at silo startup.
+- A plugin declares no grains of its own: Orleans registers grain types once, as the server starts (`docs/grains.md`).
 - Memory may grow over many reloads if assembly references are retained; restart periodically during long sessions.
-
-### Integrated plugin dev loop (single terminal flow)
-Canonical integrated workflow lives in the plugin repo:
-- Guide: `../turbo-sample-plugin/README.md`
-- PowerShell: `pwsh -File ../turbo-sample-plugin/scripts/dev-integrated.ps1`
-- bash/zsh: `sh ../turbo-sample-plugin/scripts/dev-integrated.sh`
 
 ## Orleans Notes
 Turbo Cloud uses Orleans as its core runtime model for stateful domain workflows.
@@ -167,13 +159,6 @@ If you see `Unable to connect to any of the specified MySQL hosts`, or `Cannot u
 3. Run `dotnet format style`.
 4. Run `dotnet format analyzers`.
 5. Re-run `dotnet build Turbo.Main/Turbo.Main.csproj -t:TurboCloudQualityGate`.
-
-### Solution build fails but core build passes
-If `dotnet build Turbo.Cloud.sln` fails because of plugin project state, use the default core build command:
-
-```bash
-dotnet build Turbo.Main/Turbo.Main.csproj
-```
 
 ## AI-Assisted Development
 Canonical AI context files:

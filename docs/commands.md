@@ -225,7 +225,7 @@ which counts who it reached.
 ## Names, Aliases and Categories
 
 ```csharp
-[Command("give", Description = "Give a player currency", Aliases = ["pay"], Category = "Economy")]
+[Command("hug", Description = "Hug someone in the room", Aliases = ["cuddle"], Category = "Fun")]
 ```
 
 The name is one lowercase word. `Aliases` are extra names declared in code; a hotel may add more in
@@ -252,10 +252,8 @@ of the line being said, and the same commands can run from the server console. C
 machinery and the few commands the Habbo clients already expect a server to answer. Everything
 else (a roleplay's `:hit`, a casino's `:roll`) belongs in a plugin.
 
-**Status: being built on top of the merged permission system (`docs/permissions.md`).** The first
-change ships the engine, `:commands`, `:kick`, `:mute` and the `command_logs` table; the console executor,
-the owner commands (`:pickall` and friends) and a client extension for autocomplete follow. Commands complement a hotel's UI rather than replace it, so core keeps its own
-commands to the minimum.
+Commands complement a hotel's UI rather than replace it, so core keeps its own commands to the
+minimum.
 
 ### 1. Evidence
 
@@ -264,7 +262,7 @@ commands need, and what went wrong, not how to build it.
 
 #### Turbo today
 
-Every room line goes through `RoomChatSystem.SendChatFromPlayerAsync`:
+Before commands, every room line went through `RoomChatSystem.SendChatFromPlayerAsync`:
 
 1. truncate;
 2. word filter;
@@ -274,15 +272,15 @@ Every room line goes through `RoomChatSystem.SendChatFromPlayerAsync`:
 6. raise `PlayerChatEvent`, which handlers may rewrite or cancel;
 7. broadcast, pet commands, chat log, and the room event wired's "says keyword" trigger reads.
 
-There is no command system. A plugin can cancel the event and treat the line as a command, but
-then every plugin parses `:` its own way, two plugins can claim the same word, nothing lists what a
-player may use, and each checks permissions by hand.
+There was no command system. A plugin could cancel the event and treat the line as a command, but
+then every plugin parsed `:` its own way, two plugins could claim the same word, nothing listed what
+a player might use, and each checked permissions by hand.
 
 #### The clients
 
-AS3 (`ChatInputWidgetHandler`) is the behavioral source of truth. The official JavaScript
-client provides implementation guidance; nitro-next handles input in `RoomChatInputView` and
-`wiredChatCommands.ts`:
+The official JavaScript client (`habbo-js`, `com/sulake/habbo/ui/handler/ChatInputWidgetHandler`)
+is the behavioural source of truth; the AIR / Flash column below was read from the AS3 class of the
+same name. nitro-next handles input in `RoomChatInputView` and `wiredChatCommands.ts`:
 
 | What the client does with a `:word` line | AIR / Flash | nitro-next |
 | --- | --- | --- |
@@ -402,11 +400,12 @@ public sealed class KickCommand : ICommand<KickCommand.Arguments>
 
 #### The executor
 
-`ICommandExecutor` is a permission subject with an optional player and room. There are two kinds:
-a player typing in a room, and the console, which holds every node (decision 12). A command that
+The executor is a permission subject with an optional player and room (`IOperatorExecutor` for an
+operator command, §4.1). There are two kinds: a player typing in a room, and the console, which
+holds every node (decision 12). A command that
 declares it needs a room, or a room player parameter, runs only for an executor in one; core
-refuses it elsewhere with a reply. `perm` stays as it is: the console's own commands are not chat
-commands.
+refuses it elsewhere with a reply. The console's `perm` stays its own command, not a chat command,
+except `perm check`, which runs the operator command (§10).
 
 #### Where it runs in the chat pipeline
 
@@ -433,8 +432,8 @@ or translate every reply without touching code.
   state: a roleplay puts `[UsableWhileDead]` on its commands and cancels the others for a dead
   player (decision 17). Core knows nothing about being dead.
 - `CommandExecutedEvent` is raised after, with the outcome.
-- A use by an executor holding `command.log` goes to a `command_log` table: executor, room,
-  command, argument text, outcome, time (decision 11).
+- A use by an executor holding `command.log` goes to the `command_logs` table: executor, room,
+  command, argument text, outcome, time (decision 11, §8).
 
 ### 4. What core ships
 
@@ -445,7 +444,7 @@ chat as it is now. Operator commands are in §4.1.
 | Command | Node | Needs | Behind it |
 | --- | --- | --- | --- |
 | `:commands` | `command.commands` (granted by default) | — | lists what the executor may use |
-| `:kick <who>`, `:mute <who> [minutes]` | `command.kick`, `command.mute` | a room | `RoomModerationModule`, which already refuses a target holding `room.moderate.any`. The client sends these as chat only from security level 4, so the nodes sit with `room.moderate.any`. |
+| `:kick <who>`, `:mute <who> [minutes]` | `command.kick`, `command.mute` (granted by default, §6) | a room | `RoomModerationModule`, which already refuses a target holding `room.moderate.any`. Built. |
 | `:pickall`, `:pickallbc` | `command.pickall`, `command.pickallbc` (granted by default) | — | `RoomActionModule.PickUpAllOwnedAsync`: every furni the executor owns in the room (`:pickallbc`: every Builders Club furni they borrowed) goes back to them, as picking each up would. Built. |
 | `:ejectall` | `command.ejectall` (granted by default) | the infostand's eject | `RoomActionModule.EjectAllAsync`, in a group room only (Habbo's habbopages/chat/commands: "Eject all furniture in a group room"): everybody else's furni goes back to its owners, the room owner's and the executor's own excepted, for whoever may eject one furni (owner, group admin, `room.furni.pickup_any`). Built. |
 | `:ejectpets` | `command.ejectpets` (granted by default) | the room owner (or `room.control.any`), as the client gates it | `RoomPetModule.EjectPetsAsync`: every pet that is not the executor's goes back to its owner, as picking each up would. Built. |
@@ -472,10 +471,10 @@ room checks the node against its own copy and the flood limit, then hands the li
 operator command by name (`ban Alice 7d spam`). Its player parameter is a `PlayerTarget`, resolved
 by name across the hotel, and a duration is a `CommandDuration` (`30m`, `12h`, `7d`, `2w`, `perm`;
 a bare number is refused). The few that need the room's live state (`:roomkickall`, `:roommute`,
-`:roomunmute`, `:unloadroom`) stay room commands.
+`:roomunmute`, `:unloadroom`, `:roomeffect`, `:wordquiz`) stay room commands.
 
-None is granted by default. A migration (`AddPlayerSanctions`) gives each rung of the staff ladder
-what suits it; `admin` holds `*`.
+None is granted by default. Migrations (`AddPlayerSanctions`, then `GrantGiftCommand` and
+`AddPlayerSafetyLock`) give each rung of the staff ladder what suits it; `admin` holds `*`.
 
 | Area | Command | Node | Behind it |
 | --- | --- | --- | --- |
@@ -489,6 +488,7 @@ what suits it; `admin` holds `*`.
 | | `:roomalert <msg>`, `:hotelalert <msg>` | `command.roomalert`, `command.hotelalert` | The room's players when the line was typed; everyone online. |
 | | `:roomeffect rotate\|shake\|flip\|disco` | `command.roomeffect` | Room command: `SpecialRoomEffect` to everyone in the room. A few seconds of spectacle the client plays and forgets, so later arrivals see nothing. Granted to nobody but `admin` (`*`). |
 | | `:eventalert [msg]` | `command.eventalert` | A hotel notice naming the room, with an `event:navigator/goto/<id>` link. Whether a client follows that link is not verified; the room name and number are in the text. |
+| | `:wordquiz <question>` | `command.wordquiz` | Room command: a thumbs up or down question in the client's word quiz to everyone in the room; one open question per room. |
 | Support | `:whois <who>` | `command.whois` | Online state and room, groups, ban, silence and trade lock, wallet. The player rows hold no address, so none is shown. |
 | | `:follow <who>`, `:summon <who>` | `command.follow`, `command.summon` | `ForwardPlayerToRoomAsync`: the room's door still applies. |
 | | `:give <who> <currency> <amount>` | `command.give` | Wallet grain; negative takes, never below nothing; currencies are the hotel's `currency_types` names; capped by `MaxCurrencyAmount`. |
@@ -504,6 +504,10 @@ what suits it; `admin` holds `*`.
 | | `:maintenance <minutes\|off> [reason]`, `:shutdown [minutes\|cancel] [reason]` | `command.maintenance`, `command.shutdown` | `IHotelAvailability`: reminders as the countdown runs, then maintenance closes login to players without `hotel.maintenance.bypass`, or a shutdown sends everyone home and stops the host. A maintenance is told with Habbo's opening hours alerts, naming when it opens again (`MaintenanceExpectedMinutes` after it closed, the next minute once that has passed): those sent home (`InfoHotelClosed`, disconnected), a login turned away (`LoginFailedHotelClosed`), and the staff who stay or sign in (`InfoHotelClosed`, closed). Nothing opens the hotel at that time; `:maintenance off` does. A bare `:shutdown` counts down `DefaultShutdownMinutes`. |
 | | `:reload <subject>` | `command.reload` | Subjects: `catalog`, `texts`, `furni`, `navigator`, `currencies`, `chatstyles`, `roommodels`, `petbreeds`, `petspeech`, `achievements`, `plugins`, `filter`. |
 | | `:unloadroom` | `command.unloadroom` | Room command: everyone out, the owner too, and the room unloads. |
+| | `:achievements <who> inspect\|advance\|reconcile\|retry ...` | `command.achievements` | The player's achievement grain: inspect progress and pending awards, or advance, reconcile and retry them with an operation id and an audit reason; never revokes an award. |
+| | `:starterroom add\|remove\|picture\|list` | `command.starterroom` | The new user flow's starter rooms ([Onboarding](onboarding.md)). |
+| | `:nooblobby add\|remove\|list` | `command.nooblobby` | New user lobbies, door mode 4 ([Onboarding](onboarding.md)). |
+| | `:adminsetup [who]` | `admin.panel` (`admin.passkeys.reset` for someone else) | A link to make an admin panel passkey ([Admin panel](admin-panel.md)). |
 
 **Targets.** `:give`, `:givebadge`, `:takebadge`, `:giveitem`, `:alert` and `:warn` accept `@room`
 or `@online` rather than having a mass variant each. A command declares which node lets an executor
@@ -597,7 +601,6 @@ bounds apply outside the room's turn; room hooks stay awaited in that turn.
 
 - **Wired.** A command stops before the room event, so the "says keyword" trigger never sees it.
   Decide when a wired box needs to.
-- **Tab completion.** Neither client asks for it.
 - **RCON.** It needs an executor kind of its own when Turbo has RCON.
 
 ### 6. Build notes
@@ -611,7 +614,8 @@ What the build found that the design did not say.
 - **`:kick` and `:mute` are granted by default.** nitro-next sends every `:kick` as chat whatever
   the security level, and the room's own rules (`WhoCanKick`, `WhoCanMute`, and the target
   protections in `RoomModerationModule`) already decide who may. A hotel takes the command away
-  with a denial. This replaces the "nodes sit with `room.moderate.any`" note in §4.
+  with a denial. The design had put the nodes with `room.moderate.any`, because Flash sends these
+  as chat only from security level 4.
 - **Hotel texts are the client's `ExternalTexts` today**, so every reply key has a default text in
   code and a hotel's text of the same key overrides it. Aliases are read from
   `command.<name>.aliases` and rebuilt when the texts reload.
@@ -643,15 +647,16 @@ Opt-in, like the room telemetry (`docs/telemetry.md`), and silent when nothing l
 
 ### 8. Command log
 
-A use by an executor holding command.log is written to command_logs: room, player, command
-name, the arguments as typed (cut at 255, redacted for sensitive commands), the outcome and the time it ran. A hotel
-logs staff and nobody else by giving the node to the groups it wants; the migration gives it to
-	rial_moderator, and so to everything that inherits it. A flooded line is not logged.
+A use by an executor holding `command.log` is written to `command_logs`: room, player, command
+name, the arguments as typed (cut at 255, redacted for sensitive commands), the outcome and the
+time it ran. A hotel logs staff and nobody else by giving the node to the groups it wants; the
+migration (`AddCommandLogs`) gives it to `trial_moderator`, and so to everything that inherits it.
+A flooded line is not logged.
 
 The row is not written in the room's turn. The room keeps the use in a buffer bounded by
-Turbo:Rooms:MaxPendingCommandLogs, hands it to IRoomPersistenceGrain.EnqueueCommandLogsAsync
+`Turbo:Rooms:MaxPendingCommandLogs`, hands it to `IRoomPersistenceGrain.EnqueueCommandLogsAsync`
 with its other write buffers, and the persistence grain writes batches of
-Turbo:Rooms:MaxCommandLogsPerFlush on the chatlog timer and when it deactivates. A write that
+`Turbo:Rooms:MaxCommandLogsPerFlush` on the chatlog timer and when it deactivates. A write that
 fails goes back on the queue in order, and when the queue is full the oldest uses are dropped with
 a warning. The ids are plain columns, not foreign keys: the log outlives the room.
 
@@ -699,8 +704,6 @@ Migration `AddCommandExecutionAudit` adds nullable execution, parent and confirm
 resolved-audience JSON and per-target batch accounting to `command_logs`. Existing rows and room
 logs remain valid. Operator audit writes remain best effort after execution: a database failure
 is logged, cannot roll back already completed cross-grain operations, and must not trigger retry.
-Apply the migration before running this version of the server. No live database migration is
-performed by code-generation or test checks.
 
 Client grammar and contextual suggestions use the negotiated `chat.commands.v2` extension;
 see `client-capabilities.md` for its exact wire layout. Older clients still use chat commands.
@@ -729,13 +732,13 @@ Positive `give` commands use the same corner-bubble system as badge receipts, vi
 change and `player_currencies.pending_reward_amount` together. Online grants submit a bubble
 immediately; offline or failed submissions remain pending across server restarts. Login submits
 one accumulated amount per currency, using `player.reward.currency` (default: "You received
-%0% %1%."). Command success no longer reports these offline reward notices as skipped. Negative
+%0% %1%."). Command success does not report these offline reward notices as skipped. Negative
 adjustments retain their immediate moderator-message notice.
 
 Submission clears the pending amount without changing the balance. It is not a client receipt
 acknowledgement: a disconnect can hide an already submitted bubble, and a crash between submission
-and clearing can repeat a bubble. Neither case grants money twice. Apply `AddPendingCurrencyRewards`
-before running this version. Grants made before that migration have no pending receipt.
+and clearing can repeat a bubble. Neither case grants money twice. Grants made before the
+`AddPendingCurrencyRewards` migration have no pending receipt.
 
 Login/reconnect reports current hotel chat/trading restrictions. During an active permission
 grain lifetime, expiry reports restoration only when the effective permission becomes available;

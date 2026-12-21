@@ -64,8 +64,7 @@ with every save as it was sent and every answer:
 same saves and clicks at the same times, and compares every window (from one click to the next)
 with Habbo's: the whispers, the variables read with their holder, whether each save was
 taken, and, for every furni a window moved or changed, where it stands, how high, which way it
-faces and its state. All match but two windows where a lamp is turned (see
-[Where ours differed](#where-ours-differed)). A probe Habbo answers by drawing lots is
+faces and its state. All match. A probe Habbo answers by drawing lots is
 recorded and not compared; it has a test of its own, and after it the replay puts its furni
 where Habbo's ended, so the next window starts alike.
 

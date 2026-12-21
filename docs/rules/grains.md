@@ -209,8 +209,8 @@ Each major domain component should operate in its own grain. When a grain needs 
 
 ### Use grain boundaries for thread safety
 Orleans grains are single-threaded by design. Use this for concurrency-sensitive operations by giving each user their own grain for the operation.
-- Example: each player gets a `PurchaseGrain` so catalog purchases are serialized per-player with no locks needed.
-- Example: limited-edition items should use a dedicated grain (e.g. `LimitedItemGrain`) so concurrent buyers are safely serialized.
+- Example: each player gets a `CatalogPurchaseGrain` so catalog purchases are serialized per-player with no locks needed.
+- Example: each limited-edition series has its own grain (`CatalogLtdRaffleGrain`, keyed by the series id) so concurrent buyers are safely serialized.
 - Do not add manual locking (`lock`, `SemaphoreSlim`) inside grains — that fights the actor model.
 
 ### Grains orchestrate their own outbound communication
@@ -240,7 +240,6 @@ that responsibility.
 
 ### Do not mutate the database directly for grain-owned state
 Grains may hold cached or in-memory state that will not reflect direct DB changes. All mutations to grain-owned data must go through the grain's methods, even when the player is offline.
-- If a grain uses `[PersistentState]`, state is hydrated from the configured store (not DB) on activation. Direct DB edits will be overwritten by stale store data.
 - Admin tools and external systems must call grain methods, not issue raw SQL/DB updates, for data that grains own.
 
 ## Grains are not reentrant: side effects on other grains that call back go in the service
@@ -261,7 +260,7 @@ Grains may hold cached or in-memory state that will not reflect direct DB change
   anything. A deadlock sweep found cycles through it with the room, the player grain, the
   messenger, the inventory, the group grain, Builders Club and the wallet, all live.
   - **Tells** — sends, `On*` notifications, reads of a field (`GetActiveRoomAsync`),
-    `SetPendingRoomEntryAsync`. `[AlwaysInterleave]` on the interface, and they **never await a
+    `ForwardToRoomAsync`. `[AlwaysInterleave]` on the interface, and they **never await a
     grain**: anything they pass on to a room or the messenger goes out with `LogAndForget`
     (`OnPlayerUpdatedAsync` used to await the room, which made player → presence → room → player
     a three-grain cycle through respect and mannequins). Any grain may await a tell, even while

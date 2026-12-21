@@ -33,9 +33,8 @@ Both read the same field, set once from `UserRights.securityLevel`. So "controls
 hotel" is not something the client can be told separately — it *is* security level 5, and it
 appears in seventeen places as `isAnyRoomController`, usually beside `roomControllerLevel >= 1`.
 A server that wants a staff member to control every room has to send them `securityLevel >= 5`;
-there is no other channel. That collapses the `AnyRoomOwner` and `AnyRoomRights` permissions in
-`docs/permissions.md` §6 into one thing the projection must get right, rather than two
-independent permissions.
+there is no other channel. That is why `docs/permissions.md` §7 has one node for it,
+`room.control.any`, which the projection must get right, rather than two independent permissions.
 
 **2. `UserRights` is re-readable, and `topSecurityLevel` is a high-water mark.**
 
@@ -103,9 +102,9 @@ already stands (`Partner = 2`, `Employee = 4`, `Moderator = 5`, `Community = 7`)
 | --- | --- | --- |
 | Staff-only navigator flat categories, in room create and in enforce-category | `RoomCreateViewCtrl:188`, `EnforceCategoryCtrl:52` | a category that is not `staffOnly`, **or** security 7 |
 
-This is the one the server already half-has: `NavigatorFlatCategoryEntity.StaffOnly` and `MinRank`
-exist, and `NavigatorService` filters `!x.StaffOnly && x.MinRank <= 1` with a comment saying the
-1 is hardcoded for want of a rank.
+The server checks the same flag: `NavigatorCategoryAccess.CanSee` lets a player see a `staffOnly`
+category only with `navigator.category.staff`, which projects to 7, and compares `MinRank` with
+the derived level (`docs/permissions.md` §16).
 
 ### What `isAmbassador` gates
 
@@ -144,34 +143,37 @@ admins (and members, when the group lets them decorate) and staff place either w
 
 ## What this tells us about the design
 
-1. **`AnyRoomOwner` and `AnyRoomRights` are not two permissions.** They are one — "controls every
-   room" — and its only client channel is `securityLevel >= 5`. So a rank that grants it must
-   carry security level 5 or the client and server will disagree about the same player.
+1. **Owning and having rights in every room are not two permissions.** They are one — "controls
+   every room", `room.control.any` — and its only client channel is `securityLevel >= 5`. So a
+   group that grants it must carry security level 5 or the client and server will disagree about
+   the same player.
 2. **The level is a threshold, so a rank's permissions and its level can contradict each other.**
-   A rank with `ModerateAnyRoom` but security level 4 would let the server accept a kick the
-   client never offers a button for. The projection needs a rule — the safest is that a
-   permission which the client gates on a level *implies* that level, and the rank's configured
-   level is a floor, not a ceiling. Worth deciding explicitly.
+   A rank with `room.control.any` but security level 4 would let the server accept, in any room,
+   actions the client never offers a button for. The rule `docs/permissions.md` §8 settled on: a
+   node the client gates on a level *implies* that level, and the meta `client.security_level` is
+   a floor, not a ceiling.
 3. **`roomControllerLevel` is a single number with exact-match readers**, so it cannot carry a
    permission set. Room-scoped staff power has to arrive as `Moderator = 5`, which is what
-   `RoomSecurityModule.GetControllerLevelAsync` should return for a player holding the
-   control-every-room permission. It already has `RoomControllerType.Moderator` defined and
-   unused.
+   `RoomSecurityModule.GetControllerLevelAsync` returns for a player holding `room.control.any`.
 4. **Rights can change live.** Re-sending `UserRights` is enough, so a rank edit does not need
    the player to reconnect — which the plan's "directory → presence → player" reload path already
    assumed.
-5. **Four permissions in the plan are client-invisible**: `StealFurni`, `EnterFullRoom`,
-   `EnterHiddenRoom`, `LargeFloorPlans`. The client offers no button and asks no question, so
-   these are server-only and their gate is the only thing that enforces them.
+5. **Some permissions are invisible to the client's levels**: `room.furni.steal`,
+   `room.enter.locked`, `room.enter.full`, `room.enter.hidden`, and `room.floorplan.large`, which
+   the client sees only as the `BUILDER_AT_WORK` perk. No level gate asks about them, so their
+   server gate is the only thing that enforces them.
 6. **Nothing the client asks needs a per-player permission list.** It needs one number, one
    boolean (`isAmbassador`) and one perk list. Per-player grants and revokes are therefore
    entirely a server-side concept whose only visible effect is the level and perks they resolve
-   to — which is an argument for keeping the resolved set off the wire entirely.
+   to — which is why the node list goes only to a client that asks for it (`permission.nodes`,
+   `docs/permissions.md` §8).
 
 ## Caveats
 
-- This is the **Flash** client, which is what `AGENTS.md` names as the authority. nitro-next may
-  gate differently or not at all; where the two disagree, the server should satisfy Flash.
+- This is the **Flash** client, read before the official JavaScript client (`habbo-js`,
+  `habbo-js/com/sulake/habbo/...`) replaced it as the reference for client behaviour: check a
+  site there before relying on it. nitro-next may gate differently or not at all; where they
+  disagree, the server satisfies the official client.
 - Obfuscated file names (`handler/§_-E1f§.as`, `handler/§_-J2H§.as`, `handler/§_-N2v§.as`) are
   quoted as-is; the surrounding code says what they do, the class names do not.
 - A handful of level-4 sites are debug or campaign tooling (`:csmm`, snow war, variable-fx icons)

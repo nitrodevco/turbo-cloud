@@ -71,7 +71,7 @@ one or the effect for good; the last copy of a timed effect ending deletes it.
   activating to mean wearing and sends select straight after, so either order converges. An effect
   already running, or permanent, is only worn: the client activates again on every room it enters.
 - **Select** wears an effect that is running or permanent; one that only has waiting copies is
-  refused. `0` or less (the official client sends `-1`, Nitro `0`) takes the worn effect off.
+  refused. `0` or less (the client sends `-1`) takes the worn effect off.
 - Two effects may run at once (the client allows it); one is worn.
 - A stack of N: one runs, N-1 wait. When it ends the others stay waiting.
 
@@ -82,7 +82,7 @@ needed here. Saving the look sends **activate then select** for an effect that i
 uses up one waiting copy), or **select -1** when none is chosen (which takes the worn effect off,
 as it does in Habbo). The tab refreshes from `Added`, `Activated`, `Expired` and `Selected` and from
 the room broadcast for the player's own avatar, all of which are sent. It appears only where the
-client config `effects.in.avatar.editor` is true. Nitro's tab is not built yet (see below).
+client config `effects.in.avatar.editor` is true.
 
 ## Setting it up
 
@@ -93,7 +93,7 @@ Hotel settings, section `Turbo:Effects` (`EffectConfig`):
 | `DefaultDurationSeconds` | `3600` | how long one use lasts |
 | `DurationOverrides` | none | seconds by effect id, for effects that differ |
 | `CostumeEffectIds` | `115` `119`-`128` `132`-`135`, which Habbo's texts call costumes | effects of sub type 1, costumes: only a player wearing one of theirs gets through the Costume Gate and into the Costume Hopper, and the client opens the avatar editor's effects tab instead of the costumes catalog page for a player who owns one. Entries you list are **added** to these, and count for effects players already own |
-| `ReservedEffectIds` | the ids the client special-cases | ids that cannot be given: water `28 29 30 184 185` (the splash and the swim menu), game teams `33`-`36`, the Freeze teams and their shields `40`-`43` `49`-`52`, the tag games' skaters and taggers `38` `39` `45` `46` `55`-`58` `68`, a rider `77`, snow war `95 96 98`, a snowboard `97` and a freeze `218`. Entries you list are **added** to these, never instead of them. Add your freeze ids (`Turbo:Wired:FreezeEffectIds`) and any changed team ids (`Turbo:Rooms:GameTeamEffectIds`) |
+| `ReservedEffectIds` | the ids the client special-cases | ids that cannot be given: water `28 29 30 184 185` (the splash and the swim menu), game teams `33`-`36`, the Freeze teams and their shields `40`-`43` `49`-`52`, the tag games' skaters and taggers `38` `39` `45` `46` `55`-`58` `68`, a rider `77`, snow war `95 96 98`, a snowboard `97`, a freeze `218` and the wired teams `223`-`226`. Entries you list are **added** to these, never instead of them. Add your freeze ids (`Turbo:Wired:FreezeEffectIds`) and any changed team ids (`Turbo:Rooms:GameTeamEffectIds`) |
 | `MaxEffectId` | `10000` | highest id a player can be given or ask for |
 | `MaxCopiesPerType` | `99` | copies of one effect waiting |
 | `MaxDistinctEffects` | `500` | different effects a player owns |
@@ -122,7 +122,7 @@ Other things the hotel supplies, which are not this server's:
   and the `inventory.effects.*` keys),
 - the client config `effects.reactivate.on.room.entry`, `effects.in.avatar.editor` and
   `avatareditor.effects.buy.button.catalog.page.name`, and `memenu.effects.widget.disabled` set to
-  `false` (Nitro's shipped config sets it to `true`, which hides the Me menu's effects entry).
+  `false` (`true` hides the Me menu's effects entry).
 
 ## Messages
 
@@ -147,16 +147,7 @@ effect 0 takes the effect off the avatar; the client has no room handler for `Ex
 
 Found while reading the client for every use of effects, and left for their own changes:
 
-- **Water and pool effects (28, 29, 30, 184, 185).** The client animates the splash and its swim
-  menu from them, but nothing here applies them on entering or leaving water.
-- **Wired:** the "give effect" action (code 52). The Freeze box's five effects are
-  `WiredConfig.FreezeEffectIds`, shipped as the ones its editor names (218, 12, 11, 53, 163).
-- **Furniture that gives effects:** the effect box, effect tiles and givers, and the snowboard (97).
-  An effect box should end in `IPlayerEffectGrain.GiveEffectAsync`.
 - **The room broadcast's delay** (always 0 here; the client supports one).
-- **Nitro:** the avatar editor's effects tab has no data, nothing re-sends the worn effect on room
-  entry (`effects.reactivate.on.room.entry`) and nothing takes it off on leaving, and the catalog
-  preview of an effect product is not drawn.
 - **No unseen ("new") marker** for effects; the client has none for them.
 - **A refused wear is silent.** While the avatar wears something the hotel put on it (a rider, a
   game team, a freeze) the room will not put an inventory effect over it. The client cannot be
