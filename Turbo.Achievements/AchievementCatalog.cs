@@ -231,8 +231,9 @@ public sealed class AchievementCatalog : IAchievementCatalog
     /// the pack has for them (the Habbo pack's recorded duckets). As with
     /// <see cref="HookInstalledAsync"/>, only a row the hotel never touched changes: its latest
     /// revision pays nothing at any level and is otherwise the pack's definition. A row on the
-    /// placeholder source is left for the hook, which moves it with the pack's rewards. Its own
-    /// import, so a refusal is logged without holding back the rest of the pack.
+    /// placeholder source is left for the hook, which moves it with the pack's rewards. Each
+    /// achievement is its own import (<see cref="ImportEachAsync"/>), so a refusal is logged and
+    /// holds back only the achievement it names.
     /// </summary>
     private async Task RewardInstalledAsync(
         IAchievementPack pack,
@@ -256,34 +257,28 @@ public sealed class AchievementCatalog : IAchievementCatalog
             .Select(x => x with { Revision = latest[x.Id].Revision + 1 })
             .ToImmutableArray();
 
-        if (rewarded.IsEmpty)
-            return;
-
-        try
-        {
-            await ImportAsync(
-                    rewarded,
-                    apply: true,
-                    actor: "turbo",
-                    reason: $"Give achievements of the {pack.Key} achievement pack their level rewards",
-                    operationId: $"pack-rewards:{pack.Key}:{pack.Version}:{Fingerprint(rewarded)}",
-                    ct
-                )
-                .ConfigureAwait(false);
+        var (given, refused) = await ImportEachAsync(
+                pack,
+                rewarded,
+                "pack-rewards",
+                key =>
+                    $"Give achievement {key} of the {pack.Key} achievement pack its level rewards",
+                ct
+            )
+            .ConfigureAwait(false);
+        foreach (var (key, error) in refused)
+            _logger?.LogWarning(
+                error,
+                "Achievement {Key} of the {Pack} pack was not given its level rewards; it pays nothing. Fix what the error names, then run: achievement reload",
+                key,
+                pack.Key
+            );
+        if (given > 0)
             _logger?.LogInformation(
                 "Gave {Count} achievements of the {Pack} pack their level rewards.",
-                rewarded.Length,
+                given,
                 pack.Key
             );
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger?.LogWarning(
-                ex,
-                "Achievements of the {Pack} pack were not given their level rewards; they pay nothing. Fix what the error names, then run: achievement reload",
-                pack.Key
-            );
-        }
     }
 
     private static AchievementDefinition WithoutRewards(AchievementDefinition definition) =>
@@ -302,8 +297,9 @@ public sealed class AchievementCatalog : IAchievementCatalog
     /// version of the pack records them on (the crackables records, once crackable furni record
     /// their hits). Only a row the hotel never touched moves: the pack's own first revision, still
     /// on <see cref="AchievementSources.UNHOOKED"/>, where no progress can exist. A row the hotel
-    /// edited is the hotel's and stays as it is. Its own import, so a refusal (a badge asset the
-    /// hotel lacks) is logged without holding back the rest of the pack.
+    /// edited is the hotel's and stays as it is. Each achievement is its own import
+    /// (<see cref="ImportEachAsync"/>), so a refusal (a badge image the hotel lacks) is logged
+    /// and leaves only the achievement it names on the placeholder.
     /// </summary>
     private async Task HookInstalledAsync(
         IAchievementPack pack,
@@ -327,34 +323,67 @@ public sealed class AchievementCatalog : IAchievementCatalog
             .Select(x => x with { Revision = 2 })
             .ToImmutableArray();
 
-        if (hooked.IsEmpty)
-            return;
-
-        try
-        {
-            await ImportAsync(
-                    hooked,
-                    apply: true,
-                    actor: "turbo",
-                    reason: $"Hook achievements of the {pack.Key} achievement pack",
-                    operationId: $"pack-hook:{pack.Key}:{pack.Version}:{Fingerprint(hooked)}",
-                    ct
-                )
-                .ConfigureAwait(false);
+        var (moved, refused) = await ImportEachAsync(
+                pack,
+                hooked,
+                "pack-hook",
+                key => $"Hook achievement {key} of the {pack.Key} achievement pack",
+                ct
+            )
+            .ConfigureAwait(false);
+        foreach (var (key, error) in refused)
+            _logger?.LogWarning(
+                error,
+                "Achievement {Key} of the {Pack} pack was not hooked to its source; it stays on the placeholder. Fix what the error names, then run: achievement reload",
+                key,
+                pack.Key
+            );
+        if (moved > 0)
             _logger?.LogInformation(
                 "Hooked {Count} achievements of the {Pack} pack to their sources.",
-                hooked.Length,
+                moved,
                 pack.Key
             );
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+    }
+
+    /// <summary>
+    /// Imports a pack's changes to rows it installed one achievement at a time, each its own
+    /// audited import, so one the hotel cannot take yet (a badge image or name it lacks) stays as
+    /// it is without holding back the rest. Returns how many went in and what refused each other
+    /// one, for the caller to log; the next start or <c>achievement reload</c> tries those again.
+    /// </summary>
+    private async Task<(int Imported, List<(string Key, Exception Error)> Refused)> ImportEachAsync(
+        IAchievementPack pack,
+        ImmutableArray<AchievementDefinition> definitions,
+        string operation,
+        Func<string, string> reason,
+        CancellationToken ct
+    )
+    {
+        var imported = 0;
+        var refused = new List<(string Key, Exception Error)>();
+        foreach (var definition in definitions)
         {
-            _logger?.LogWarning(
-                ex,
-                "Achievements of the {Pack} pack were not hooked to their sources; they stay on the placeholder. Fix what the error names, then run: achievement reload",
-                pack.Key
-            );
+            try
+            {
+                await ImportAsync(
+                        [definition],
+                        apply: true,
+                        actor: "turbo",
+                        reason: reason(definition.Key),
+                        operationId: $"{operation}:{pack.Key}:{pack.Version}:{Fingerprint([definition])}",
+                        ct
+                    )
+                    .ConfigureAwait(false);
+                imported++;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                refused.Add((definition.Key, ex));
+            }
         }
+
+        return (imported, refused);
     }
 
     private static string Fingerprint(ImmutableArray<AchievementDefinition> definitions) =>
@@ -452,7 +481,7 @@ public sealed class AchievementCatalog : IAchievementCatalog
                 )
                 .ConfigureAwait(false);
             var badgeTexts = await _texts
-                .GetTextsAsync(BadgeTextKeys(combined), ct)
+                .GetTextsAsync(BadgeNameKeys(combined), ct)
                 .ConfigureAwait(false);
             Validate(combined, allowRetainedSources: false, badgeTexts);
             foreach (var definition in definitions)
@@ -640,12 +669,12 @@ public sealed class AchievementCatalog : IAchievementCatalog
                             throw new InvalidOperationException(
                                 $"Enabled achievement {d.Key} requires the badge image {_badgeAssets.Describe(level.BadgeCode)}."
                             );
-                        if (
-                            !HasBadgeText(texts, BADGE_NAME, level.BadgeCode)
-                            || !HasBadgeText(texts, BADGE_DESC, level.BadgeCode)
-                        )
+                        // Only the name: Habbo gives every badge one, but not every badge a
+                        // description (bazaar17's ten levels have none), and the client shows a
+                        // missing description as a blank line (HabboLocalizationManager.getBadgeDesc).
+                        if (!HasBadgeName(texts, level.BadgeCode))
                             throw new InvalidOperationException(
-                                $"Enabled achievement {d.Key} requires a localized badge name and description for {level.BadgeCode}."
+                                $"Enabled achievement {d.Key} requires a localized badge name for {level.BadgeCode}."
                             );
                     }
                     foreach (var reward in level.Rewards)
@@ -675,21 +704,21 @@ public sealed class AchievementCatalog : IAchievementCatalog
     }
 
     private const string BADGE_NAME = "badge_name_";
-    private const string BADGE_DESC = "badge_desc_";
 
-    /// <summary>The texts an enabled achievement's badges are checked against, to read at once.</summary>
-    private static IEnumerable<string> BadgeTextKeys(
+    /// <summary>The name texts an enabled achievement's badges are checked against, to read at once.</summary>
+    private static IEnumerable<string> BadgeNameKeys(
         IEnumerable<AchievementDefinition> definitions
     ) =>
         definitions
             .Where(x => x.State == AchievementState.Enabled)
             .SelectMany(x => x.Levels)
             .SelectMany(x => new[] { x.BadgeCode, BadgeBase(x.BadgeCode) })
-            .SelectMany(x => new[] { BADGE_NAME + x, BADGE_DESC + x });
+            .Select(x => BADGE_NAME + x);
 
-    private static bool HasBadgeText(HotelTexts texts, string prefix, string code) =>
+    private static bool HasBadgeName(HotelTexts texts, string code) =>
         // The client resolves a badge's exact text first, then its base text with level tokens.
-        texts.TryGetText(prefix + code, out _) || texts.TryGetText(prefix + BadgeBase(code), out _);
+        texts.TryGetText(BADGE_NAME + code, out _)
+        || texts.TryGetText(BADGE_NAME + BadgeBase(code), out _);
 
     private static string BadgeBase(string code) => Regex.Replace(code, "[0-9]+$", "");
 

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Turbo.Achievements;
 using Turbo.Achievements.Configuration;
@@ -706,10 +707,133 @@ public sealed class AchievementCatalogContractTests : IDisposable
         var kept = onCurrent.Current.Single(x => x.Key == "farmer");
         kept.Source.Should().Be(AchievementSources.UNHOOKED);
         kept.Revision.Should().Be(2);
+        // One audited import per achievement hooked, and none for the second start.
         await using var db = await _db.CreateDbContextAsync(Ct);
         (await db.AchievementAudit.CountAsync(x => x.OperationId.StartsWith("pack-hook:"), Ct))
             .Should()
-            .Be(1);
+            .Be(
+                onCurrent.Current.Count(x =>
+                    x.Source
+                        is AchievementSources.CRACKABLE_HIT
+                            or AchievementSources.CRACKABLE_CRACKED
+                )
+            );
+        Directory.Delete(assetDirectory, recursive: true);
+    }
+
+    [Fact]
+    public async Task AHotelOnThePackBeforeCraftingHasBazaar17HookedEnabledThoughHabboGivesItNoDescription()
+    {
+        var assetDirectory = Path.Combine(
+            Path.GetTempPath(),
+            $"achievement-pack-{Guid.NewGuid():N}"
+        );
+        Directory.CreateDirectory(assetDirectory);
+        var current = new HabboAchievementPack();
+        // Habbo's own texts: badge_name_ACH_bazaar171 .. 1710 ("Live and let dye I" ..), and no
+        // badge_desc_ text for any of them, exact or base (served external_flash_texts).
+        var texts = new Dictionary<string, string>();
+        foreach (var code in current.Definitions.SelectMany(x => x.Levels).Select(x => x.BadgeCode))
+        {
+            await File.WriteAllBytesAsync(Path.Combine(assetDirectory, code + ".png"), [], Ct);
+            texts["badge_name_" + code] = code;
+            if (!code.StartsWith("ACH_bazaar17", StringComparison.Ordinal))
+                texts["badge_desc_" + code] = code;
+        }
+        // Version 5 shipped the crafting records disabled on the placeholder source.
+        var older = new TestAchievementPack(
+            HabboAchievementPack.KEY,
+            5,
+            [.. current.IdRanges],
+            [
+                .. current.Definitions.Select(x =>
+                    x.Source == AchievementSources.CRAFTING_CRAFTED
+                        ? x with
+                        {
+                            Source = AchievementSources.UNHOOKED,
+                            Match = null,
+                            State = AchievementState.Disabled,
+                        }
+                        : x
+                ),
+            ]
+        );
+        var config = new AchievementConfig { BadgeAssetDirectory = assetDirectory };
+        await NewCatalog(config, texts, new AchievementPackRegistry([older])).ReloadAsync(Ct);
+
+        var onCurrent = NewCatalog(config, texts, new AchievementPackRegistry([current]));
+        await onCurrent.ReloadAsync(Ct);
+
+        var bazaar17 = onCurrent.Current.Single(x => x.Key == "bazaar17");
+        bazaar17.Source.Should().Be(AchievementSources.CRAFTING_CRAFTED);
+        bazaar17.State.Should().Be(AchievementState.Enabled);
+        bazaar17.Revision.Should().Be(2);
+        onCurrent
+            .Current.Single(x => x.Key == "tokyo")
+            .Source.Should()
+            .Be(AchievementSources.CRAFTING_CRAFTED);
+        Directory.Delete(assetDirectory, recursive: true);
+    }
+
+    [Fact]
+    public async Task AHookTheHotelCannotTakeYetHoldsBackOnlyTheAchievementItNames()
+    {
+        var assetDirectory = Path.Combine(
+            Path.GetTempPath(),
+            $"achievement-pack-{Guid.NewGuid():N}"
+        );
+        Directory.CreateDirectory(assetDirectory);
+        var current = new HabboAchievementPack();
+        var whacker = current.Definitions.Single(x => x.Key == "pinata-whacker");
+        var texts = new Dictionary<string, string>();
+        // Every badge image but pinata-whacker's first level's.
+        foreach (var code in current.Definitions.SelectMany(x => x.Levels).Select(x => x.BadgeCode))
+        {
+            if (code != whacker.Levels[0].BadgeCode)
+                await File.WriteAllBytesAsync(Path.Combine(assetDirectory, code + ".png"), [], Ct);
+            texts["badge_name_" + code] = code;
+            texts["badge_desc_" + code] = code;
+        }
+        var older = new TestAchievementPack(
+            HabboAchievementPack.KEY,
+            2,
+            [.. current.IdRanges],
+            [
+                .. current.Definitions.Select(x =>
+                    x.Source
+                        is AchievementSources.CRACKABLE_HIT
+                            or AchievementSources.CRACKABLE_CRACKED
+                        ? x with
+                        {
+                            Source = AchievementSources.UNHOOKED,
+                            Match = null,
+                            State = AchievementState.Disabled,
+                        }
+                        : x
+                ),
+            ]
+        );
+        var config = new AchievementConfig { BadgeAssetDirectory = assetDirectory };
+        await NewCatalog(config, texts, new AchievementPackRegistry([older])).ReloadAsync(Ct);
+        var logger = new CapturingLogger<AchievementCatalog>();
+
+        var onCurrent = NewCatalog(config, texts, new AchievementPackRegistry([current]), logger);
+        await onCurrent.ReloadAsync(Ct);
+
+        var heldBack = onCurrent.Current.Single(x => x.Key == "pinata-whacker");
+        heldBack.Source.Should().Be(AchievementSources.UNHOOKED);
+        heldBack.Revision.Should().Be(1);
+        onCurrent
+            .Current.Single(x => x.Key == "pinata-breaker")
+            .Source.Should()
+            .Be(AchievementSources.CRACKABLE_CRACKED);
+        logger
+            .AtLeast(LogLevel.Warning)
+            .Where(x => x.Message.Contains("not hooked", StringComparison.Ordinal))
+            .Should()
+            .ContainSingle()
+            .Which.Message.Should()
+            .Contain("pinata-whacker");
         Directory.Delete(assetDirectory, recursive: true);
     }
 
@@ -782,10 +906,11 @@ public sealed class AchievementCatalogContractTests : IDisposable
         var kept = onCurrent.Current.Single(x => x.Key == "rooms-visited");
         kept.Revision.Should().Be(visits.Revision + 1);
         kept.Levels.Should().OnlyContain(x => x.Rewards.IsEmpty);
+        // One audited import per achievement paid, and none for the second start.
         await using var db = await _db.CreateDbContextAsync(Ct);
         (await db.AchievementAudit.CountAsync(x => x.OperationId.StartsWith("pack-rewards:"), Ct))
             .Should()
-            .Be(1);
+            .Be(onCurrent.Current.Count(x => x.Levels.Any(level => !level.Rewards.IsEmpty)));
         Directory.Delete(assetDirectory, recursive: true);
     }
 
@@ -1121,7 +1246,8 @@ public sealed class AchievementCatalogContractTests : IDisposable
     private AchievementCatalog NewCatalog(
         AchievementConfig? config = null,
         IReadOnlyDictionary<string, string>? texts = null,
-        IAchievementPackRegistry? packs = null
+        IAchievementPackRegistry? packs = null,
+        ILogger<AchievementCatalog>? logger = null
     )
     {
         var dictionary = texts ?? new Dictionary<string, string>();
@@ -1137,7 +1263,7 @@ public sealed class AchievementCatalogContractTests : IDisposable
             _fakes.Create<ICurrencyTypeProvider>(),
             Options.Create(config ?? new AchievementConfig()),
             _fakes.Create<IHotelTextProvider>(),
-            logger: null,
+            logger: logger,
             packs: packs
         );
     }

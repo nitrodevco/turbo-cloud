@@ -106,8 +106,9 @@ The ten campaign records are named by the stock recipes of the table their badge
 (`Chef` the Combi Stove, `victailor` the Tailor's Sewing Machine, `ffusion` the Fusion Jar,
 `Tokyo` the Toolbot, `wintercity` the Nutcracker, `Festival` the Artisan Sewing Box, `Suncity`
 Trashbot Jr., `WitchesCoven` the Witch's Crafting Table, `Xmascrystal` the Snowman). `bazaar17`
-has no badge text; it is given to the Dye Bucket, whose custom params are `bazaar17`, which is an
-inference from the name.
+("Live and let dye") has badge names but no descriptions, on Habbo too; it is given to the Dye
+Bucket, whose custom params are `bazaar17`. That is an inference from the name, which Habbo's older
+`ACH_Bazaar` texts bear out ("For dyeing %limit% Summer Bazaar furni using a crafting table.").
 
 If the progress cannot be recorded, the craft still stands and the failure is logged.
 

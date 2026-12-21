@@ -118,7 +118,7 @@ public sealed class AchievementBadgeAssetsTests : IDisposable
     }
 
     [Fact]
-    public async Task AnImageFoundWithoutItsTextsIsRefusedForTheTexts()
+    public async Task AnImageFoundWithoutItsNameIsRefusedForTheName()
     {
         _host.Serve("ACH_Online1");
         var (catalog, _) = New(new Dictionary<string, string>());
@@ -129,7 +129,31 @@ public sealed class AchievementBadgeAssetsTests : IDisposable
         await import
             .Should()
             .ThrowAsync<InvalidOperationException>()
-            .WithMessage("*localized badge name and description for ACH_Online1*");
+            .WithMessage("*localized badge name for ACH_Online1*");
+    }
+
+    [Fact]
+    public async Task ABadgeWithANameButNoDescriptionIsImportedAsHabboServesBazaar17()
+    {
+        _host.Serve("ACH_Online1");
+        var (catalog, sync) = New(
+            new Dictionary<string, string> { ["badge_name_ACH_Online1"] = "Badge" }
+        );
+
+        var report = await sync.SyncAsync(
+            [Enabled(100500, "online")],
+            true,
+            "tests",
+            "sync",
+            "sync-op",
+            Ct
+        );
+
+        report.Problems.Should().BeEmpty();
+        report.Applied.Should().BeTrue();
+        catalog.Current.Should().ContainSingle(x => x.Key == "online");
+        // The report still suggests the description, ready to paste.
+        report.MissingTexts.Should().Contain(x => x.StartsWith("badge_desc_ACH_Online="));
     }
 
     [Fact]

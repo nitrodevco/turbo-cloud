@@ -152,8 +152,8 @@ public sealed class AchievementSync(
 
     /// <summary>
     /// The texts the client will look for and the badge images it will draw, for every achievement
-    /// players can be shown. An enabled one is also refused by the import until they exist; the
-    /// lists say exactly what to add.
+    /// players can be shown. An enabled one is also refused by the import until its images and
+    /// badge names exist (a missing description only shows blank); the lists say exactly what to add.
     /// </summary>
     private (ImmutableArray<string> Texts, ImmutableArray<string> Images) Needs(
         IEnumerable<AchievementDefinition> shown,
