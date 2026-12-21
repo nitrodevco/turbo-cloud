@@ -51,7 +51,7 @@ public sealed class WiredVariableWithoutValueTests
     {
         var value = await RunAsync(change: false);
 
-        value.Should().Be(WiredVariableValue.HeldFlag);
+        value.Should().Be(WiredVariableValue.NoNumber);
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public sealed class WiredVariableWithoutValueTests
     {
         var value = await RunAsync(change: true);
 
-        value.Should().Be(WiredVariableValue.HeldFlag);
+        value.Should().Be(WiredVariableValue.NoNumber);
     }
 
     /// <summary>Builds the stack, clicks, and reads what the clicking user holds.</summary>

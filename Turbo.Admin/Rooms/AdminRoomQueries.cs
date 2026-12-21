@@ -12,9 +12,12 @@ using Turbo.Admin.Configuration;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Room;
 using Turbo.Database.Extensions;
+using Turbo.Primitives.Navigator;
+using Turbo.Primitives.Navigator.Enums;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms;
+using Turbo.Primitives.Texts;
 
 namespace Turbo.Admin.Rooms;
 
@@ -28,7 +31,8 @@ public sealed class AdminRoomQueries(
     IDbContextFactory<TurboDbContext> database,
     IGrainFactory grainFactory,
     IOptions<AdminConfig> config,
-    TimeProvider timeProvider
+    TimeProvider timeProvider,
+    IHotelTextProvider texts
 )
 {
     private const string ESCAPE = "\\";
@@ -214,6 +218,9 @@ public sealed class AdminRoomQueries(
         var can = await AdminRoomAbilities
             .ForAsync(grainFactory, viewer, room.OwnerId.Value, ct)
             .ConfigureAwait(false);
+        var listed = await PublicCategoriesOf(db, roomId)
+            .FirstOrDefaultAsync(ct)
+            .ConfigureAwait(false);
 
         return new RoomDetailResponse(
             entity.Id,
@@ -224,6 +231,8 @@ public sealed class AdminRoomQueries(
             room.WorldType,
             entity.NavigatorCategoryEntityId,
             entity.NavigatorFlatCategoryEntity?.Name,
+            listed?.Id,
+            listed?.Name,
             [.. room.Tags],
             room.DoorMode.ToString(),
             room.Password.Length > 0,
@@ -295,7 +304,7 @@ public sealed class AdminRoomQueries(
                 .ConfigureAwait(false)
         ).Contains(new RoomId(roomId));
 
-    /// <summary>Every navigator category a room may be put in, in the navigator's order.</summary>
+    /// <summary>Every room category a room may be put in, in the navigator's order.</summary>
     public async Task<IReadOnlyList<RoomCategoryItem>> GetCategoriesAsync(CancellationToken ct)
     {
         var db = await database.CreateDbContextAsync(ct).ConfigureAwait(false);
@@ -309,6 +318,104 @@ public sealed class AdminRoomQueries(
             .ToListAsync(ct)
             .ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Every Public tab category staff put rooms in, in the tab's order. The staff picks block is
+    /// not one: it lists the rooms with the staff pick switch on.
+    /// </summary>
+    public async Task<IReadOnlyList<RoomCategoryItem>> GetPublicCategoriesAsync(
+        CancellationToken ct
+    )
+    {
+        var db = await database.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbScope = db.ConfigureAwait(false);
+
+        return await db
+            .NavigatorPublicCategories.AsNoTracking()
+            .Where(x => x.Kind == NavigatorPublicCategoryKind.Manual)
+            .OrderBy(x => x.OrderNum)
+            .ThenBy(x => x.Id)
+            .Select(x => new RoomCategoryItem(x.Id, x.Name, x.Visible, false))
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The categories a room may be put in, by navigator tab, each tab named as the hotel's texts
+    /// name it: the room categories, then the Public tab's when <paramref name="withPublic"/> (the
+    /// viewer may change the Public tab), even when it has none.
+    /// </summary>
+    public async Task<IReadOnlyList<RoomCategoryGroup>> GetCategoryGroupsAsync(
+        bool withPublic,
+        CancellationToken ct
+    )
+    {
+        var names = await texts
+            .GetTextsAsync(
+                [
+                    TabKey(NavigatorSearchCodes.HOTEL_VIEW),
+                    TabKey(NavigatorSearchCodes.OFFICIAL_VIEW),
+                ],
+                ct
+            )
+            .ConfigureAwait(false);
+        var groups = new List<RoomCategoryGroup>
+        {
+            new(
+                TabName(names, NavigatorSearchCodes.HOTEL_VIEW),
+                false,
+                await GetCategoriesAsync(ct).ConfigureAwait(false)
+            ),
+        };
+
+        if (withPublic)
+            groups.Add(
+                new(
+                    TabName(names, NavigatorSearchCodes.OFFICIAL_VIEW),
+                    true,
+                    await GetPublicCategoriesAsync(ct).ConfigureAwait(false)
+                )
+            );
+
+        return groups;
+    }
+
+    /// <summary>
+    /// The Public tab categories staff put the room in, in the tab's order: the first is the one
+    /// its page shows it in.
+    /// </summary>
+    public async Task<IReadOnlyList<RoomCategoryItem>> GetPublicCategoriesOfAsync(
+        int roomId,
+        CancellationToken ct
+    )
+    {
+        var db = await database.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbScope = db.ConfigureAwait(false);
+
+        return await PublicCategoriesOf(db, roomId).ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    private static IQueryable<RoomCategoryItem> PublicCategoriesOf(TurboDbContext db, int roomId) =>
+        db
+            .NavigatorPublicRooms.AsNoTracking()
+            .Where(x =>
+                x.RoomEntityId == roomId
+                && x.CategoryEntity.Kind == NavigatorPublicCategoryKind.Manual
+            )
+            .OrderBy(x => x.CategoryEntity.OrderNum)
+            .ThenBy(x => x.CategoryEntityId)
+            .Select(x => new RoomCategoryItem(
+                x.CategoryEntityId,
+                x.CategoryEntity.Name,
+                x.CategoryEntity.Visible,
+                false
+            ));
+
+    /// <summary>A navigator tab's name in the hotel's texts, as the client titles the tab.</summary>
+    private static string TabKey(string searchCode) => $"navigator.toplevelview.{searchCode}";
+
+    private static string TabName(HotelTexts names, string searchCode) =>
+        names.TryGetText(TabKey(searchCode), out var name) ? name : searchCode;
 
     /// <summary>The population of every loaded room, by room id.</summary>
     private async Task<Dictionary<int, int>> LivePopulationsAsync(CancellationToken ct)

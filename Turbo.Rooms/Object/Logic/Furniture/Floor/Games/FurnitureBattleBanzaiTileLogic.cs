@@ -76,6 +76,17 @@ public class FurnitureBattleBanzaiTileLogic(
 
     public override FurnitureUsageType GetUsagePolicy() => FurnitureUsageType.Nobody;
 
+    /// <summary>
+    /// A game's tile lies on the bare floor: Habbo refused one placed from Builders Club onto a
+    /// box and sent one moved there by hand back, and its wired never moved one onto another
+    /// furni. Every other furni tried landed on a box under Move And Rotate: the games' gates,
+    /// exits, blocks, scoreboards, pyramids, geysers and ice stars, wired colour, team, number
+    /// and ring tiles, arrow plates, blobs and fire gates, a ski jump, a cone and a lamp
+    /// (official client capture 2026-12-21, WIRED TEST; qlab-ctx13 d6, qlab-ctx15 b2 and t1,
+    /// qlab-ctx16 k and t, qlab-ctx17).
+    /// </summary>
+    public override bool StandsOnFloorOnly() => true;
+
     public async Task<bool> OnGameChangedAsync(RoomGameChange change, CancellationToken ct)
     {
         switch (change)

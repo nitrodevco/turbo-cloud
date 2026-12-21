@@ -12,4 +12,6 @@ public class FurnitureInvisibleClickTileLogic(
 ) : FurnitureFloorLogic(stuffDataFactory, ctx)
 {
     public override FurnitureUsageType GetUsagePolicy() => FurnitureUsageType.Nobody;
+
+    public override bool ListensForTileClicks() => true;
 }

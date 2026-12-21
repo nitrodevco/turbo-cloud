@@ -20,7 +20,7 @@ public sealed class UserTransactionInTradeVariable(RoomGrain roomGrain)
         out WiredVariableValue value
     )
     {
-        value = WiredVariableValue.HeldFlag;
+        value = WiredVariableValue.NoNumber;
 
         return true;
     }

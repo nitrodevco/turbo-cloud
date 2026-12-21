@@ -42,6 +42,11 @@ plugin authors.
   rows a hotel has when it runs (on a new hotel none: a chest imported after `AddWiredChests` was
   plain furni), and never a classname list the room reads. The logic migrations the emulator had
   are retired (`CoreRetiredMigrations`); a hotel that ran them keeps what they did.
+- **A furni Habbo's server turns other than its asset file says is a line in
+  `StockFurnitureDirections`**, beside the logic table and for the same reasons: never a data
+  migration and never a hand edit each hotel must make. The import and Use Habbo's values give
+  a definition those directions in place of its file's. The letter E draws 0, 2 and 3 and Habbo
+  lets it face 0 and 2; a mismatch shows only on Habbo, never in a file.
 - A logic that does nothing without its definition's custom params says so
   (`[RoomObjectLogic(..., NeedsCustomParams = true)]`), and the furni library tags a definition on
   it with none (`CustomParamsMissing`). It refuses no save: a hotel's own furni may be mid-edit.
@@ -381,6 +386,17 @@ plugin authors.
   has more steps than its asset draws keeps the step (`FurnitureTransportLogic.Phase`) apart
   from the state shown (`DrawnState`), and decides by the step, never the state shown: the
   costume hopper is lit while it hops, yet nobody may walk onto it then.
+- **The room's own code asks a furni what it does, never which class it is.** The map, placement,
+  posture and pickup code holds no `is Furniture<Kind>Logic`: a furni answers a member every floor
+  furni has, overriding the default where it differs (`CanStackItem`, `StandsOnFloorOnly`,
+  `SetsTileHeight`, `ListensForTileClicks`, `KeepsLying`, beside `CanStack`/`CanWalk`/`CanSit`/
+  `CanLay` on `IFurnitureFloorLogic`), or implements an interface for something only some furni
+  do (`IRoomPassageLogic`, `IRoomBuildArea`, `IRoomGameFurni`). A system that owns a kind of
+  furni (rollers, freeze, the game) still knows its own classes. The tiles knew the invisible
+  click tile and the stacking helper by class, placement the roller, posture the breeding nest
+  and pickup the variable box, so no other furni, a plugin's included, could do what they did.
+  Wired's moves knew the game tiles by class, so a player's own move stacked one on a box that
+  Habbo refused.
 - **A furni that decides avatar by avatar who may step onto it implements `IRoomPassageLogic`**
   (the HC, costume and group gates). Its tile is open to every walk's plan; the avatar tick asks it at
   the step onto it, and a walk it refuses stops in front of it while the furni says why, when the
@@ -492,13 +508,20 @@ plugin authors.
   would inherit them.
 - A new item has no logic until it is attached, and a check that type-tests `Logic` before
   then silently answers "not mine": the wired and variable-fx placement caps tested it and so
-  refused nothing for as long as they existed. Placement calls `RoomObjectModule.EnsureLogic`
-  before asking the limits; anything that runs earlier still falls back to the definition
-  (`tItem.Logic?.CanWalk() ?? tItem.Definition.CanWalk`).
+  refused nothing for as long as they existed. `PlaceFloorItemAsync` calls
+  `RoomObjectModule.EnsureLogic` before it checks the spot, not only before the limits: asked
+  before, the roller did not know a roller from the inventory and let it onto itself. A check that
+  can still see an item without one (its definition names no logic) falls back to the definition
+  (`item.Logic is { } logic ? logic.CanWalk() : item.Definition.CanWalk`).
 - **Placement is checked in the entry point, never at its callers.**
   `RoomFurniModule.PlaceFloorItemAsync` / `PlaceWallItemAsync` own the spot (`CanPlaceFloorItem`,
   one occupancy rule for new and moved items) and the limits. The limits used to be asked by two
-  of four placement paths, so a Builders Club wired box skipped the cap.
+  of four placement paths, so a Builders Club wired box skipped the cap. The one exception is the
+  way a player asks the furni to face: `RoomActionModule` (inventory placement, move) and the
+  Builders Club placement apply `FurnitureDefinitionSnapshot.FacingWhenPlaced` /
+  `FacingAfterMove` themselves, because crackable rewards, present contents and temporary furni
+  place through the same entry point at ways of their own, and Habbo's rule is for a player's
+  request.
 - **A bounds question returns false; it does not throw.** `RoomMapModule.GetTileIdForSize` /
   `TryGetTileIds` answer by coordinate. It used to throw while its callers checked for `false`,
   and the wired movers guarded it three ways (a pre-check, a `try`, nothing).

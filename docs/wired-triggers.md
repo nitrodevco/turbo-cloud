@@ -260,6 +260,11 @@ writable context variable. The editor writes all of it at once:
 A key is 1 to 40 word characters and appears once. Its editor is sent the room's variables as its
 context.
 
+It fires on every dataframe through its Links, one with no rows too, and each row fills its
+destination: a placeholder the value as sent, and `null` for a key the dataframe does not carry;
+a context variable a whole number of 64 bits, and -1 for anything else or a key not carried
+([Wired Stacks at Runtime](wired-stacks.md#the-link)).
+
 ### Room Initialized (28)
 
 No options. Habbo's text: it fires once when the room initializes, and first; a room initializes

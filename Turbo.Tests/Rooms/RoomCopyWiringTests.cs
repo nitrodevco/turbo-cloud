@@ -1,4 +1,6 @@
 using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Turbo.Primitives.Action;
@@ -135,6 +137,61 @@ public sealed class RoomCopyWiringTests : IDisposable
         box.StringParam.Should().Be($"{idOf(LAMP)},0,4,3,2,N;{idOf(CHAIR)},1,0,2,1,N");
         box.DefinitionSpecifics.Should().Equal(6);
         plan.Notes.Should().ContainSingle(x => x.Text.StartsWith("Match boxes remember"));
+    }
+
+    [Fact]
+    public async Task A_match_box_remembers_wall_furni_in_the_wall_scale_they_are_hung_in_here()
+    {
+        const long TOLD = 7101;
+        const long STANDING = 7102;
+
+        var copy = Copy(
+            Item(
+                MATCH,
+                "wf_act_match_to_sshot",
+                0,
+                3,
+                new()
+                {
+                    Kind = WiredType.Action,
+                    Ints = [1, 1, 1, 0, 0],
+                    // Told elsewhere than it hangs: state, rotation, x, y, height, offset.
+                    Text = $"{-TOLD},0,4,1,0,31,13",
+                    Furni = [-TOLD, -STANDING],
+                    FurniSources = [100],
+                    Delay = 0,
+                }
+            )
+        ) with
+        {
+            WallItems =
+            [
+                new()
+                {
+                    Id = TOLD,
+                    Name = "poster",
+                    Position = ":w=0,1 l=4,20 l",
+                },
+                new()
+                {
+                    Id = STANDING,
+                    Name = "poster",
+                    Position = ":w=3,0 l=13,32 r",
+                },
+            ],
+        };
+        var small = copy with { Model = copy.Model! with { WallScale = RoomScaleType.Small } };
+
+        var (_, idOf, _) = await LoadAsync(small);
+        var box = _copies.World.Rows().Single(x => x.Id == idOf(MATCH));
+        var snapshot = JsonNode
+            .Parse(box.ExtraData!)![WiredWallSnapshotEntry.SECTION]
+            .Deserialize<Dictionary<int, WiredWallSnapshotEntry>>(JsonSerializerOptions.Web)!;
+
+        (snapshot[idOf(-TOLD)].WallOffset, snapshot[idOf(-TOLD)].Height).Should().Be((26, 62));
+        (snapshot[idOf(-STANDING)].WallOffset, snapshot[idOf(-STANDING)].Height)
+            .Should()
+            .Be((26, 64));
     }
 
     [Fact]

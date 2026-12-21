@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json.Nodes;
 using Turbo.Database.Entities.Furniture;
 
@@ -174,6 +175,30 @@ internal sealed class FurnitureField
             v => FurnitureValues.ToText(v, key) is { } text ? JsonValue.Create(text) : null,
             serverOnly,
             check
+        );
+
+    /// <summary>
+    /// The directions a floor item can face, from its asset file (<see cref="FromFile"/>): room
+    /// directions, 0 to 7.
+    /// </summary>
+    public static FurnitureField Directions(
+        string key,
+        Func<FurnitureDefinitionEntity, List<int>?> get,
+        Action<FurnitureDefinitionEntity, List<int>?> set
+    ) =>
+        new(
+            key,
+            true,
+            false,
+            null,
+            true,
+            e => FurnitureValues.FromDirections(get(e)),
+            (e, v) => set(e, FurnitureValues.ToDirections(v, key)),
+            v => FurnitureValues.FromDirections(FurnitureValues.ToDirections(v, key)),
+            check: v =>
+                v is JsonArray list && list.Any(x => x!.GetValue<int>() is < 0 or > 7)
+                    ? $"{key} are room directions, 0 to 7."
+                    : null
         );
 
     public static FurnitureField Colors(

@@ -29,6 +29,16 @@ public static class WiredPlaceholderText
     /// <summary><c>$(trigger_text)</c>, as a text writes it.</summary>
     public static readonly string TriggerTextToken = Token('$', TRIGGER_TEXT_NAME);
 
+    /// <summary>
+    /// What Habbo writes where a text has no value: "null". Send Link Message "from the trigger"
+    /// sends it after a trigger that carried no text (recorded: a walk-on trigger); a Variable
+    /// placeholder prints it for a holder without a value; a Send Link Dataframe row sends it as
+    /// the text of a variable nobody holds; a received dataframe fills a placeholder with it for a
+    /// key the dataframe does not carry (official client capture 2026-12-21, stack lab ctx25 and
+    /// ctx26).
+    /// </summary>
+    public const string NO_VALUE_TEXT = "null";
+
     private const string DEFAULT_DELIMITER = ", ";
 
     /// <summary>

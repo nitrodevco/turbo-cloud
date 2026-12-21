@@ -2,10 +2,14 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Turbo.Primitives.Action;
+using Turbo.Primitives.Furniture;
+using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events;
 using Turbo.Primitives.Rooms.Events.Wired;
 using Turbo.Primitives.Rooms.Object;
+using Turbo.Primitives.Rooms.Object.Furniture;
 using Turbo.Primitives.Rooms.Snapshots.Wired.Variables;
 using Turbo.Primitives.Rooms.Wired.Variable;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables;
@@ -15,7 +19,7 @@ using Turbo.Rooms.Wired.Variables;
 
 namespace Turbo.Rooms.Grains.Systems;
 
-public sealed partial class RoomWiredSystem
+public sealed partial class RoomWiredSystem : IRoomPickupLimit
 {
     private readonly HashSet<int> _dirtyVariableBoxIds = [];
     private readonly Dictionary<int, WiredVariableId> _variableIdBoxId = [];
@@ -32,6 +36,20 @@ public sealed partial class RoomWiredSystem
     /// variable box saved since the list was last sent.
     /// </summary>
     public WiredVariableHash AllVariablesHash => CurrentVariablesSnapshot().AllVariablesHash;
+
+    /// <summary>
+    /// A variable box takes every value it stored with it, so only the room's owner and the box's
+    /// own may pick it up, whatever else they may pick up: a room admin who could pick up borrowed
+    /// furni was refused 8 variables with <c>furni_placement_error</c>
+    /// <c>room.error.variable_permissions</c>. The room clearing itself always may.
+    /// </summary>
+    public async Task<string?> GetPickUpRefusalAsync(ActionContext ctx, IRoomItem item) =>
+        item.Logic is FurnitureWiredVariableLogic
+        && ctx.Origin != ActionOrigin.System
+        && item.OwnerId != ctx.PlayerId
+        && !await SecurityModule.GetIsRoomOwnerAsync(ctx)
+            ? FurniturePlacementNotifications.VARIABLE_PERMISSIONS_MESSAGE
+            : null;
 
     public IWiredVariable? GetVariableById(WiredVariableId id) =>
         _variableById.GetValueOrDefault(id);

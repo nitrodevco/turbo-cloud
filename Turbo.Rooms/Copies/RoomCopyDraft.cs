@@ -14,6 +14,9 @@ internal sealed record RoomCopyDraft
     public required string Description { get; init; }
     public required RoomCopyFloorPlan FloorPlan { get; init; }
     public required IReadOnlyList<RoomCopyDraftFurni> Furni { get; init; }
+
+    /// <summary>How the copy's wall places are recounted here; <see cref="Furni"/> already are.</summary>
+    public required RoomCopyWallScale WallScale { get; init; }
     public required IReadOnlyList<RoomCopyBot> Bots { get; init; }
     public required IReadOnlyList<RoomCopyPet> Pets { get; init; }
     public required IReadOnlyList<RoomCopyVariable> Variables { get; init; }

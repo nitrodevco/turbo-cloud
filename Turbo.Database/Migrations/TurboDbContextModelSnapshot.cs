@@ -2416,6 +2416,10 @@ namespace Turbo.Database.Migrations
                         .HasColumnType("varchar(512)")
                         .HasColumnName("description");
 
+                    b.PrimitiveCollection<string>("Directions")
+                        .HasColumnType("longtext")
+                        .HasColumnName("directions");
+
                     b.Property<string>("Environment")
                         .HasMaxLength(64)
                         .HasColumnType("varchar(64)")
@@ -3506,6 +3510,10 @@ namespace Turbo.Database.Migrations
                         .HasColumnName("created_at");
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<DateTime>("CreatedAt"));
+
+                    b.PrimitiveCollection<string>("Directions")
+                        .HasColumnType("longtext")
+                        .HasColumnName("directions");
 
                     b.Property<string>("Error")
                         .HasMaxLength(512)

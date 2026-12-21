@@ -20,7 +20,7 @@ public sealed class UserTransactionCanAcceptVariable(RoomGrain roomGrain)
         out WiredVariableValue value
     )
     {
-        value = WiredVariableValue.HeldFlag;
+        value = WiredVariableValue.NoNumber;
 
         return progress.CanAccept;
     }

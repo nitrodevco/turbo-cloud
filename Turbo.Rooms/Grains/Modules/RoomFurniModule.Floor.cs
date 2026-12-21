@@ -14,8 +14,8 @@ using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
+using Turbo.Primitives.Rooms.Object.Logic.Furniture;
 using Turbo.Primitives.Rooms.Snapshots.Furniture;
-using Turbo.Rooms.Object.Logic.Furniture.Floor;
 
 namespace Turbo.Rooms.Grains.Modules;
 
@@ -39,11 +39,14 @@ public sealed partial class RoomFurniModule
         PlayerId? toldFirst = null
     )
     {
+        // The spot and the limits tell what kind of furni a new item is by its logic (no roller
+        // goes on a roller, one controller to a room), which it does not have yet. Asked before
+        // it had one, the spot took a roller from the inventory onto a roller.
+        ObjectModule.EnsureLogic(item);
+
         if (!CanPlaceFloorItem(item, x, y, rot))
             return false;
 
-        // A limit tells its own kind of furni by the logic, which a new item does not have yet.
-        ObjectModule.EnsureLogic(item);
         EnsureWithinPlacementLimits(item);
 
         // The item stands where it goes before it is attached, so its logic and the map see
@@ -152,7 +155,8 @@ public sealed partial class RoomFurniModule
     /// one occupancy check: moving, placing and every wired mover ask here. Bounds-safe: a
     /// footprint that leaves the map is simply a no, so callers do not check bounds first.
     /// <paramref name="canStackOnAnyway"/> names furni the item may land on top of even though
-    /// nothing may be stacked on them (wired movement physics, "move through furni").
+    /// nothing may be stacked on them (wired movement physics, "move through furni"); a furni
+    /// that stands on the floor only lands on none (<see cref="IFurnitureFloorLogic.StandsOnFloorOnly"/>).
     /// <paramref name="tiles"/> reads the tiles from moves not made yet; the room as it stands
     /// without one.
     /// </summary>
@@ -221,12 +225,8 @@ public sealed partial class RoomFurniModule
 
             if (
                 !isSelf
-                && top?.Logic is FurnitureRollerLogic
-                && (
-                    item.Definition.Width > 1
-                    || item.Definition.Length > 1
-                    || item.Logic is FurnitureRollerLogic
-                )
+                && top is not null
+                && (item.Logic.StandsOnFloorOnly() || !top.Logic.CanStackItem(item))
             )
                 return false;
         }
@@ -235,8 +235,8 @@ public sealed partial class RoomFurniModule
     }
 
     /// <summary>
-    /// Whether an avatar can stay on top of this item. A new item may not have its logic yet;
-    /// its definition says as much then.
+    /// Whether an avatar can stay on top of this item. One whose definition names no logic has
+    /// none; its definition says as much then.
     /// </summary>
     private static bool CanHoldAvatar(IRoomFloorItem item) =>
         item.Logic is { } logic

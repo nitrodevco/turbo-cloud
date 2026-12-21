@@ -16,7 +16,6 @@ using Turbo.Primitives.Rooms.Object.Furniture;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Furniture.Wall;
 using Turbo.Primitives.Rooms.Snapshots.Mapping;
-using Turbo.Rooms.Object.Logic.Furniture.Floor;
 
 namespace Turbo.Rooms.Grains.Modules;
 
@@ -255,7 +254,7 @@ public sealed partial class RoomMapModule(RoomGrain roomGrain)
 
         foreach (var item in FurniModule.GetFloorItemsOnTile(ToIdx(x, y)))
         {
-            if (item.Logic is not FurnitureInvisibleClickTileLogic)
+            if (!item.Logic.ListensForTileClicks())
                 continue;
 
             await _roomGrain.PublishRoomEventAsync(
@@ -366,12 +365,11 @@ public sealed partial class RoomMapModule(RoomGrain roomGrain)
             var z = zOf(item);
             Altitude height = z + item.GetStackHeight();
 
-            if (item.Logic is FurnitureInvisibleClickTileLogic)
+            if (item.Logic.ListensForTileClicks())
                 nextFlags = nextFlags.Add(RoomTileFlags.TileClickListener);
 
             if (
-                item.Logic is FurnitureStackTileLogic
-                && (stackHelper is null || z.Value > stackHelperZ.Value)
+                item.Logic.SetsTileHeight() && (stackHelper is null || z.Value > stackHelperZ.Value)
             )
             {
                 stackHelper = item;
@@ -385,9 +383,8 @@ public sealed partial class RoomMapModule(RoomGrain roomGrain)
             nextHighestItem = item;
         }
 
-        // A stacking or walking helper decides its tiles' height whatever else stands there:
-        // "Adjust the height of stacking helper as you want, then move the other furni on top of
-        // it", "All users on this tile will stand on this height" (widget.custom.stack|walk.height.text).
+        // A furni that sets its tiles' height (a stacking helper) decides it whatever else
+        // stands there.
         if (stackHelper is not null)
         {
             nextHeight = stackHelperZ + stackHelper.GetStackHeight();

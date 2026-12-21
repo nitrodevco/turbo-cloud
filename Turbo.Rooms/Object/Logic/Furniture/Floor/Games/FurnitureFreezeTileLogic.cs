@@ -33,6 +33,9 @@ public class FurnitureFreezeTileLogic(IStuffDataFactory stuffDataFactory, IRoomF
 
     public override FurnitureUsageType GetUsagePolicy() => FurnitureUsageType.Everybody;
 
+    /// <inheritdoc cref="FurnitureBattleBanzaiTileLogic.StandsOnFloorOnly"/>
+    public override bool StandsOnFloorOnly() => true;
+
     public override async Task OnUseAsync(ActionContext ctx, int param, CancellationToken ct)
     {
         if (AvatarModule.TryGetPlayer(ctx.PlayerId, out var player))

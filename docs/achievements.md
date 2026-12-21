@@ -27,7 +27,7 @@ The official [Habbo achievements API](https://www.habbo.com/api/public/achieveme
 
 Apply migrations `AddRespectAndPetOperationJournals` and `AddAchievements` through the normal EF migration workflow. They add tables and one column (`player_subscriptions.purchased_days_subscribed`); nothing else existing is altered. See [Storage](#storage) for what each table is for. A new hotel has no achievements, and nothing is installed as the server starts: Habbo's are [the Habbo pack](#the-habbo-pack), installed from the panel's Plugins page like any [content pack](packs.md).
 
-Configure `Turbo:Achievements:BadgeAssetDirectory` to the directory containing the hotel's badge PNGs, or `Turbo:Achievements:BadgeAssetUrl` to the URL the client loads badges from (`%badgename%` where the code goes), which is then checked instead. The hotel's configured external texts must contain each enabled badge's name and description, either its exact code or its numeric-level base, matching AS3 localization lookup. Serve the same assets and texts to Nitro.
+Configure `Turbo:Achievements:BadgeAssetDirectory` to the directory containing the hotel's badge PNGs, or `Turbo:Achievements:BadgeAssetUrl` to the URL the client loads badges from (`%badgename%` where the code goes), which is then checked instead. The hotel's configured external texts must contain each enabled badge's name, either its exact code or its numeric-level base, matching the client's localization lookup. A description is not required: Habbo itself serves some badges without one (bazaar17's ten levels), and the client shows a missing description as a blank line. Serve the same assets and texts to Nitro.
 
 Nitro's `badge.asset.url` must resolve every enabled badge, including levels 11–20. Standard Habbo badges are available at `https://images.habbo.com/c_images/album1584/%badgename%.gif`; configure your hotel's asset endpoint for custom badges. Server-side PNG validation does not establish that the client's configured image endpoint serves those assets. A development URL query override can set `badge.asset.url` without changing the shared client configuration.
 
@@ -170,7 +170,7 @@ An achievement **waits** while it names something the hotel lacks, and the plan 
 | `currency activity_points:0` | That currency, on the Content page or from a pack ([the starter pack](packs.md#the-starter-pack) has duckets) |
 | `source myplugin.heist-completed (version 1)` | The plugin that registers the source, loaded |
 | `badge image ACH_ChristmasRooms1.png`, or its URL when `BadgeAssetUrl` is set | The image, where the hotel's badges are; only an enabled achievement needs it |
-| `text badge_name_ACH_ChristmasRooms`, `text badge_desc_ACH_ChristmasRooms` | The texts; only an enabled achievement needs them |
+| `text badge_name_ACH_ChristmasRooms` | The badge's name text; only an enabled achievement needs it. A description is not waited for: one the hotel lacks shows blank |
 
 Then choose **Install its content again** on the plugin's Content tab. Nothing is checked on its own: an achievement stays waiting until the content is installed again.
 

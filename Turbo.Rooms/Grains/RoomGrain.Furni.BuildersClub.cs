@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Immutable;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -50,14 +49,9 @@ public sealed partial class RoomGrain
             // capture, 2026-10-18: a second Roller Speed Controller borrowed, 1/1).
             await _grainFactory.SendComposerToPlayerAsync(
                 ctx.PlayerId,
-                new NotificationDialogMessageComposer
-                {
-                    NotificationType = FurniturePlacementNotifications.PLACEMENT_ERROR,
-                    Parameters = ImmutableDictionary<string, string>.Empty.Add(
-                        "message",
-                        FurniturePlacementNotifications.TYPE_LIMIT_MESSAGE
-                    ),
-                },
+                FurniturePlacementNotifications.Error(
+                    FurniturePlacementNotifications.TYPE_LIMIT_MESSAGE
+                ),
                 ct
             );
 

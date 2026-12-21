@@ -82,9 +82,11 @@ internal static partial class FurnitureAssetNames
     ];
 
     /// <summary>
-    /// The two wall items the client loads under another name than their file's
-    /// (<c>RoomContentLoader.processFurnitureData</c>): their bundles are named as it asks, as
-    /// nitro-studio names them, and their files downloaded under Habbo's.
+    /// The two old wall items the client loads under another item's name
+    /// (<c>RoomContentLoader.populateFurniData</c>): it reads <c>post.it</c> as <c>post_it</c>
+    /// before it takes any revision, so both load <c>post_it.swf</c> at the highest revision either
+    /// has. Habbo has no <c>post.it.swf</c>: furnidata gives <c>post.it</c> revision 0, and its
+    /// bundle, file and icon are <c>post_it</c>'s.
     /// </summary>
     private static readonly IReadOnlyDictionary<string, string> RENAMED = new Dictionary<
         string,
@@ -104,9 +106,9 @@ internal static partial class FurnitureAssetNames
         return RENAMED.GetValueOrDefault(asset, asset);
     }
 
-    /// <summary>The asset a bundle's file is under at Habbo, and its furniture's classname: the bundle's name, or the one the client renamed.</summary>
-    public static string AssetNameOf(string bundleName) =>
-        RENAMED.FirstOrDefault(x => x.Value == bundleName).Key ?? bundleName;
+    /// <summary>The classnames (without their <c>*N</c> colour) that draw from a bundle: its own name, and any the client renames to it.</summary>
+    public static IEnumerable<string> ClassNamesOf(string bundleName) =>
+        RENAMED.Where(x => x.Value == bundleName).Select(x => x.Key).Prepend(bundleName);
 
     private static readonly Dictionary<string, string> SourceByAlias = ALIASES.ToDictionary(
         x => x.Alias,

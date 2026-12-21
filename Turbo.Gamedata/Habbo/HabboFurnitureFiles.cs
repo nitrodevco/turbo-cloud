@@ -13,6 +13,7 @@ using Turbo.Assets;
 using Turbo.Assets.Furniture;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Gamedata;
+using Turbo.Database.Furniture;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Furniture;
 
@@ -22,7 +23,8 @@ namespace Turbo.Gamedata.Habbo;
 /// Habbo's furniture asset files, read for what furnidata does not say (<see cref="FurnitureAssetInfo"/>):
 /// downloaded once per asset and revision and kept in <c>habbo_furniture_assets</c>. A furniture's
 /// colours share one file. What the file says reaches an import as extra fields of Habbo's item
-/// (<see cref="Enrich"/>): <c>states</c> sets a definition's <c>total_states</c>.
+/// (<see cref="Enrich"/>): <c>states</c> sets a definition's <c>total_states</c>, and
+/// <c>directions</c> the ways it can face.
 /// </summary>
 internal sealed class HabboFurnitureFiles(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
@@ -33,6 +35,9 @@ internal sealed class HabboFurnitureFiles(
 {
     /// <summary>The field an asset file gives an item: its states (<c>total_states</c>).</summary>
     public const string STATES_KEY = "states";
+
+    /// <summary>The field an asset file gives an item: the room directions it can face.</summary>
+    public const string DIRECTIONS_KEY = "directions";
 
     // Rows are written in batches: a first import reads every file Habbo has.
     private const int SAVE_BATCH = 200;
@@ -68,7 +73,10 @@ internal sealed class HabboFurnitureFiles(
             .ToDictionary(g => g.Key, g => g.First());
     }
 
-    /// <summary>The files of these items not read yet, or whose download failed before.</summary>
+    /// <summary>
+    /// The files of these items not read yet, whose download failed before, or read before their
+    /// directions were kept as they are now.
+    /// </summary>
     public static List<(string Asset, int Revision)> Missing(
         IEnumerable<JsonObject> items,
         IReadOnlyDictionary<(string Asset, int Revision), HabboFurnitureAssetEntity> known
@@ -84,7 +92,9 @@ internal sealed class HabboFurnitureFiles(
                 .Where(x => x.Item1.Length > 0)
                 .Distinct()
                 .Where(x =>
-                    !known.TryGetValue(x, out var row) || (row.Error is not null && row.Retry)
+                    !known.TryGetValue(x, out var row)
+                    || (row.Error is not null && row.Retry)
+                    || (row.Error is null && row.Directions is null)
                 ),
         ];
 
@@ -159,7 +169,8 @@ internal sealed class HabboFurnitureFiles(
     public static JsonObject Enrich(
         JsonObject item,
         IReadOnlyDictionary<(string Asset, int Revision), HabboFurnitureAssetEntity> files
-    ) => FileOf(item, files) is { } file ? WithStates((JsonObject)item.DeepClone(), file) : item;
+    ) =>
+        FileOf(item, files) is { } file ? WithFileFields((JsonObject)item.DeepClone(), file) : item;
 
     /// <summary>
     /// As <see cref="Enrich"/>, the item itself given the extra fields: for an item nothing else
@@ -168,7 +179,7 @@ internal sealed class HabboFurnitureFiles(
     public static JsonObject EnrichInPlace(
         JsonObject item,
         IReadOnlyDictionary<(string Asset, int Revision), HabboFurnitureAssetEntity> files
-    ) => FileOf(item, files) is { } file ? WithStates(item, file) : item;
+    ) => FileOf(item, files) is { } file ? WithFileFields(item, file) : item;
 
     /// <summary>The client logic the item's file names (<c>furniture_*</c>); null when the file was not read.</summary>
     public static string? ClientLogicOf(
@@ -186,9 +197,17 @@ internal sealed class HabboFurnitureFiles(
             ? file
             : null;
 
-    private static JsonObject WithStates(JsonObject item, HabboFurnitureAssetEntity file)
+    // A file that names no direction says nothing of them: the item leaves the field out. Where
+    // Habbo's server turns the furni other than its file says, its directions are the server's.
+    private static JsonObject WithFileFields(JsonObject item, HabboFurnitureAssetEntity file)
     {
         item[STATES_KEY] = file.States;
+
+        if (
+            (StockFurnitureDirections.Of(file.AssetName) ?? file.Directions) is
+            { Count: > 0 } directions
+        )
+            item[DIRECTIONS_KEY] = FurnitureValues.FromDirections([.. directions]);
 
         return item;
     }
@@ -227,6 +246,7 @@ internal sealed class HabboFurnitureFiles(
             var info = FurnitureAssetReader.Read(data, asset);
 
             row.States = info.States;
+            row.Directions = [.. info.Directions];
             row.LogicType = GamedataStrings.Truncate(info.Logic, 64);
             row.VisualizationType = GamedataStrings.Truncate(info.Visualization, 64);
             row.Info = JsonSerializer.Serialize(info, JSON);
@@ -293,6 +313,7 @@ internal sealed class HabboFurnitureFiles(
             if (byKey.TryGetValue((row.AssetName, row.Revision), out var known))
             {
                 known.States = row.States;
+                known.Directions = row.Directions;
                 known.LogicType = row.LogicType;
                 known.VisualizationType = row.VisualizationType;
                 known.Info = row.Info;

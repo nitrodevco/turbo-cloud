@@ -5,6 +5,7 @@ using Orleans;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Configuration;
 using Turbo.Admin.Rooms;
+using Turbo.Database.Entities.Navigator;
 using Turbo.Database.Entities.Players;
 using Turbo.Database.Entities.Room;
 using Turbo.Database.Extensions;
@@ -17,6 +18,7 @@ using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Grains;
 using Turbo.Primitives.Rooms.Snapshots;
+using Turbo.Primitives.Texts;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -309,12 +311,122 @@ public sealed class AdminRoomQueriesTests : IDisposable
         owner.KickAll.Should().BeFalse("clearing a room is a staff command");
     }
 
+    [Fact]
+    public async Task TheCategoriesComeByTab_NamedAsTheHotelNamesIt_ThePublicTabsOnlyToWhoMayChangeIt()
+    {
+        _db.Insert(
+            new NavigatorFlatCategoryEntity
+            {
+                Id = 5,
+                Name = "Chat",
+                Visible = true,
+                Automatic = false,
+                StaffOnly = false,
+                MinRank = 1,
+                OrderNum = 0,
+            }
+        );
+        _db.Insert(
+            new NavigatorPublicCategoryEntity
+            {
+                Id = 8,
+                Name = "Hangouts",
+                OrderNum = 2,
+                Visible = false,
+            }
+        );
+        _db.Insert(
+            new NavigatorPublicCategoryEntity
+            {
+                Id = 7,
+                Name = "Games",
+                OrderNum = 1,
+            }
+        );
+        _db.Insert(
+            new NavigatorPublicCategoryEntity
+            {
+                Id = 9,
+                Name = "",
+                OrderNum = 0,
+                Kind = NavigatorPublicCategoryKind.StaffPicks,
+            }
+        );
+        _fakes.Handlers["GetTextsAsync"] = _ =>
+            Task.FromResult(
+                new HotelTexts(
+                    new Dictionary<string, string>
+                    {
+                        ["navigator.toplevelview.hotel_view"] = "All Rooms",
+                        ["navigator.toplevelview.official_view"] = "Public",
+                    }
+                )
+            );
+
+        var players = await Queries().GetCategoryGroupsAsync(withPublic: false, Ct);
+        var staff = await Queries().GetCategoryGroupsAsync(withPublic: true, Ct);
+
+        players.Should().ContainSingle().Which.Tab.Should().Be("All Rooms");
+        staff.Select(x => (x.Tab, x.Public)).Should().Equal(("All Rooms", false), ("Public", true));
+        staff[0].Categories.Should().ContainSingle().Which.Name.Should().Be("Chat");
+        staff[1]
+            .Categories.Should()
+            .Equal(
+                [new RoomCategoryItem(7, "Games", true, false), new(8, "Hangouts", false, false)],
+                "in the tab's order, and the staff picks block is a switch, not a category"
+            );
+    }
+
+    [Fact]
+    public async Task ARoomPage_NamesTheFirstPublicCategoryTheRoomIsIn()
+    {
+        _db.Insert(
+            new NavigatorPublicCategoryEntity
+            {
+                Id = 7,
+                Name = "Games",
+                OrderNum = 1,
+            }
+        );
+        _db.Insert(
+            new NavigatorPublicCategoryEntity
+            {
+                Id = 8,
+                Name = "New",
+                OrderNum = 0,
+            }
+        );
+        _db.Insert(
+            new NavigatorPublicRoomEntity
+            {
+                Id = 1,
+                CategoryEntityId = 7,
+                RoomEntityId = 10,
+            }
+        );
+        _db.Insert(
+            new NavigatorPublicRoomEntity
+            {
+                Id = 2,
+                CategoryEntityId = 8,
+                RoomEntityId = 10,
+            }
+        );
+
+        var listed = await Queries().GetAsync(10, new PlayerId(STAFF), Ct);
+        var unlisted = await Queries().GetAsync(11, new PlayerId(STAFF), Ct);
+
+        (listed!.PublicCategoryId, listed.PublicCategoryName).Should().Be((8, "New"));
+        (unlisted!.PublicCategoryId, unlisted.PublicCategoryName).Should().Be((null, null));
+    }
+
     private AdminRoomQueries Queries(AdminConfig? config = null) =>
         new(
             _db,
             _fakes.Create<IGrainFactory>(),
             Options.Create(config ?? new AdminConfig()),
-            _time
+            _time,
+            _fakes.Create<IHotelTextProvider>()
         );
 
     private RoomActiveSnapshot Active(int roomId, int population) =>

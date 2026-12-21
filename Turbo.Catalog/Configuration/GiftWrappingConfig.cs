@@ -12,10 +12,15 @@ public sealed class GiftWrappingConfig
     /// <summary>Credits a paid wrapping costs on top of the offer; the free box costs nothing.</summary>
     public int Price { get; init; } = 1;
 
-    /// <summary>The coloured presents a paid wrapping is made of (the client's colour grid).</summary>
+    /// <summary>
+    /// The coloured presents a paid wrapping is made of. The client lays its colour grid out in
+    /// this order and picks the first one, so the default is Habbo's, which sends them by sprite
+    /// id and so puts <c>present_wrap*10</c> second.
+    /// </summary>
     public string[] WrapperNames { get; init; } =
     [
         "present_wrap*1",
+        "present_wrap*10",
         "present_wrap*2",
         "present_wrap*3",
         "present_wrap*4",

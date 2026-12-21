@@ -1,9 +1,11 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Snapshots.Wired.Variables;
 using Turbo.Primitives.Rooms.Wired;
 using Turbo.Primitives.Rooms.Wired.Variable;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 using Turbo.Rooms.Wired;
 
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired;
@@ -97,8 +99,8 @@ public abstract partial class FurnitureWiredLogic
     /// <summary>
     /// Resolves the operand of a comparison or arithmetic box: a literal, or, when the editor's
     /// value-or-variable switch at <paramref name="modeIndex"/> is on, the operand variable read
-    /// on the first matching target of the selection. Boxes declare that switch as a
-    /// <see cref="Turbo.Rooms.Wired.Rules.WiredBoolParamRule"/>.
+    /// on one holder of the selection (<see cref="TryReadVariableOperand"/>). Boxes declare that
+    /// switch as a <see cref="Turbo.Rooms.Wired.Rules.WiredBoolParamRule"/>.
     /// </summary>
     protected bool TryResolveOperand(
         int modeIndex,
@@ -127,8 +129,8 @@ public abstract partial class FurnitureWiredLogic
     }
 
     /// <summary>
-    /// The variable half of a value-or-variable input: the picked variable, read on the first
-    /// target of the selection that holds it. The box declares a
+    /// The variable half of a value-or-variable input: the picked variable, read on one of the
+    /// selection's holders (<see cref="ReadOnOneHolder"/>). The box declares a
     /// <see cref="Turbo.Rooms.Wired.Rules.WiredRules.VariableTarget"/> rule at
     /// <paramref name="operandTargetIndex"/>.
     /// </summary>
@@ -146,19 +148,51 @@ public abstract partial class FurnitureWiredLogic
         if (operand is null)
             return false;
 
-        var targetType = GetTargetType(operand, operandTargetIndex);
+        if (
+            ReadOnOneHolder(operand, GetTargetType(operand, operandTargetIndex), selection)
+            is not { } found
+        )
+            return false;
 
+        value = found;
+
+        return true;
+    }
+
+    /// <summary>
+    /// A variable read where a box wants one value of a selection that may hold several: on one
+    /// of its holders, drawn anew each time; null when none holds it. Change Variable Value
+    /// setting a furni to the variable of five others holding 10 to 50 read all five over 24
+    /// runs, two runs of one save reading different holders, whatever the values, the order of
+    /// the picks or the order the furni were given the variable; of two holders it read either
+    /// (official client capture 2026-12-21, WIRED TEST, stack lab ctx24). The Variable
+    /// placeholder draws its one value so too (<see cref="WiredAddonVariablePlaceholder"/>).
+    /// That every other box draws alike, and that a target without the variable is never drawn,
+    /// is inferred.
+    /// </summary>
+    protected static WiredVariableValue? ReadOnOneHolder(
+        IWiredVariable variable,
+        WiredVariableTargetType targetType,
+        IWiredSelectionSet selection
+    )
+    {
+        WiredVariableValue? drawn = null;
+        var holders = 0;
+
+        // One pass, each holder kept with a chance of one in how many have been seen: every
+        // holder ends up the one read equally often.
         foreach (var targetId in GetTargetIds(targetType, selection))
         {
-            if (ReadVariable(operand, targetType, targetId) is { } found)
-            {
-                value = found;
+            if (ReadVariable(variable, targetType, targetId) is not { } found)
+                continue;
 
-                return true;
-            }
+            holders++;
+
+            if (Random.Shared.Next(holders) == 0)
+                drawn = found;
         }
 
-        return false;
+        return drawn;
     }
 
     /// <summary>

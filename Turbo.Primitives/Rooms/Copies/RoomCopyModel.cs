@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Turbo.Primitives.Rooms.Enums;
 
 namespace Turbo.Primitives.Rooms.Copies;
 
@@ -19,4 +20,12 @@ public sealed record RoomCopyModel
     public bool HideWalls { get; init; }
     public int WallThickness { get; init; }
     public int FloorThickness { get; init; }
+
+    /// <summary>
+    /// What the wall furni's places count their <c>l=</c> offsets in: the scale the room's floor plan
+    /// was sent with (FloorHeightMap's first boolean, 32 when it is set), which Habbo sets for some
+    /// rooms and not others. The same offset lies twice as far along at 32 as at 64. Null for a copy
+    /// that does not say, which counts in 64.
+    /// </summary>
+    public RoomScaleType? WallScale { get; init; }
 }

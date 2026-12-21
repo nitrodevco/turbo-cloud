@@ -7,6 +7,8 @@ namespace Turbo.Admin.Api.Contracts;
 /// One room as staff inspect it: its settings as saved, whether it is loaded and who is in it,
 /// who holds rights or a ban, and what the viewer may do to it. A password is never sent, only
 /// whether there is one; <c>IsMuted</c> is null for a room that is not loaded.
+/// <c>PublicCategoryId</c> is the first Public tab category staff put the room in, in the tab's
+/// order, or null for none.
 /// </summary>
 public sealed record RoomDetailResponse(
     int Id,
@@ -17,6 +19,8 @@ public sealed record RoomDetailResponse(
     string Model,
     int? CategoryId,
     string? CategoryName,
+    int? PublicCategoryId,
+    string? PublicCategoryName,
     IReadOnlyList<string> Tags,
     string DoorMode,
     bool HasPassword,

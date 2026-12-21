@@ -42,7 +42,7 @@ public sealed record FurnitureDefinitionDetail
     [Id(7)]
     public required int States { get; init; }
 
-    /// <summary>The bundle it is drawn from: its classname without the <c>*N</c> colour.</summary>
+    /// <summary>As <see cref="FurnitureListItem.AssetName"/>.</summary>
     [Id(8)]
     public required string AssetName { get; init; }
 
@@ -61,4 +61,15 @@ public sealed record FurnitureDefinitionDetail
     /// <summary>As <see cref="FurnitureListItem.MatchingLogic"/>.</summary>
     [Id(11)]
     public string? MatchingLogic { get; init; }
+
+    /// <summary>
+    /// The room directions it can face (0 to 7), which the file does not carry: furnidata has no
+    /// directions. Empty when they are not known.
+    /// </summary>
+    [Id(12)]
+    public ImmutableArray<int> Directions { get; init; } = [];
+
+    /// <summary>As <see cref="FurnitureListItem.Posters"/>.</summary>
+    [Id(13)]
+    public int? Posters { get; init; }
 }

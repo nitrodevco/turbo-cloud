@@ -1,16 +1,11 @@
-using System.Collections.Immutable;
-using System.Runtime.CompilerServices;
 using FluentAssertions;
 using Turbo.Primitives.Action;
-using Turbo.Primitives.Catalog.Snapshots;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Interactions;
 using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Furniture.StuffData;
 using Turbo.Primitives.Messages.Outgoing.Room.Engine;
-using Turbo.Primitives.Players.Grains.Subscriptions;
-using Turbo.Primitives.Players.Snapshots;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object;
@@ -19,7 +14,6 @@ using Turbo.Primitives.Rooms.Wired;
 using Turbo.Primitives.Rooms.Wired.Variable;
 using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Grains.Modules;
-using Turbo.Rooms.Object.Furniture.Floor;
 using Turbo.Rooms.Object.Logic.Furniture.Floor;
 using Turbo.Rooms.Wired.Variables;
 using Turbo.Rooms.Wired.Variables.Furniture.Smart;
@@ -167,7 +161,7 @@ public sealed class RecolorableFurniTests
     public async Task A_builders_club_placement_keeps_the_catalogue_colour()
     {
         var definition = Definition(BLOCK, BLOCK_DEFINITION);
-        StubBorrow(definition);
+        _room.StubBuildersClubBorrow(definition, OFFER, OWNER);
 
         (
             await _room
@@ -431,55 +425,6 @@ public sealed class RecolorableFurniTests
         {
             Name = name,
         };
-    }
-
-    private void StubBorrow(FurnitureDefinitionSnapshot definition)
-    {
-        var fakes = _room.Harness.Fakes;
-        var product = (CatalogProductSnapshot)
-            RuntimeHelpers.GetUninitializedObject(typeof(CatalogProductSnapshot)) with
-        {
-            ProductType = ProductType.Floor,
-            FurniDefinitionId = definition.Id,
-        };
-        var offer = (CatalogOfferSnapshot)
-            RuntimeHelpers.GetUninitializedObject(typeof(CatalogOfferSnapshot)) with
-        {
-            Visible = true,
-            Products = ImmutableArray.Create(product),
-        };
-        var catalog = (CatalogSnapshot)
-            RuntimeHelpers.GetUninitializedObject(typeof(CatalogSnapshot)) with
-        {
-            OffersById = ImmutableDictionary<int, CatalogOfferSnapshot>.Empty.Add(OFFER, offer),
-        };
-        var subscription = (PlayerSubscriptionSnapshot)
-            RuntimeHelpers.GetUninitializedObject(typeof(PlayerSubscriptionSnapshot)) with
-        {
-            SecondsLeft = 3600,
-            FurniLimit = 100,
-        };
-
-        fakes.Handlers["GetCatalogSnapshot"] = _ => catalog;
-        fakes.Handlers["TryGetDefinition"] = _ => definition;
-        fakes.Handlers["GetAsync"] = call =>
-            call.Interface == typeof(IPlayerSubscriptionGrain)
-                ? Task.FromResult(subscription)
-                : Fakes.NotHandled;
-        fakes.Handlers["CreateFromDefinition"] = call =>
-        {
-            var item = new RoomFloorItem
-            {
-                ObjectId = (RoomObjectId)call.Args[0]!,
-                OwnerId = OWNER,
-                OwnerName = string.Empty,
-                Definition = definition,
-            };
-            item.SetExtraData(null);
-
-            return item;
-        };
-        fakes.Handlers["InsertBuildersClubItemAsync"] = _ => Task.FromResult(true);
     }
 
     private Task<bool> RecolorAsync(int playerId, int objectId, RecolorScopeType scope, int rgb) =>

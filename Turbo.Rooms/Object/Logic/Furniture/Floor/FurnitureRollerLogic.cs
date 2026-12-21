@@ -17,6 +17,15 @@ public class FurnitureRollerLogic(IStuffDataFactory stuffDataFactory, IRoomFloor
 
     public override bool CanRoll() => false;
 
+    /// <summary>
+    /// A roller carries furni one tile across, and no roller goes on a roller, from the
+    /// inventory or moved there.
+    /// </summary>
+    public override bool CanStackItem(IRoomFloorItem item) =>
+        item.Definition.Width <= 1
+        && item.Definition.Length <= 1
+        && item.Logic is not FurnitureRollerLogic;
+
     public override async Task OnAttachAsync(CancellationToken ct)
     {
         await base.OnAttachAsync(ct);

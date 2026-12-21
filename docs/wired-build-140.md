@@ -25,6 +25,10 @@ User clicks context menu and Context Menu Item opened fresh on Habbo on 2026-12-
 WIN63-202612181410, read through QX), and their replies joined them; the ten above opened as before.
 The other boxes were not for sale then: what Habbo's server does with them is taken from the
 texts, and where they say nothing the choice is ours and is listed under [Not known](#not-known).
+On 2026-12-21 they still were not: Builders Club had none of Move Furni Towards, Set Speech
+Visibility, Give User Effect, Play Trax Sound, the camera and group boxes or User Walks to Furni,
+nor did the catalogue pages that loaded (four wired pages did not answer) or the test account's
+inventory, so none of those questions could be put to Habbo.
 
 ## The boxes
 

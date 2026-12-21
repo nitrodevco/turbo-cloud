@@ -110,6 +110,55 @@ public sealed class WiredFurniToFurniTargetTests
         firstTook.Should().BeEquivalentTo([3, 5]);
     }
 
+    // Seen on Habbo (official client capture 2026-12-21, WIRED TEST): three boxes, which take
+    // furni on top, sent onto two others all moved, one target taking two, 10 firings of 10;
+    // four onto two put two on each, 8 of 8; three onto three put one on each, 24 of 24.
+    [Fact]
+    public async Task Movers_past_the_number_of_targets_take_them_again_in_turn()
+    {
+        int[] movers = [MOVER, OTHER_MOVER, 22];
+
+        for (var i = 0; i < movers.Length; i++)
+            _room.AddFloorItem(movers[i], 1, 1 + 2 * i);
+
+        _room.AddFloorItem(30, 3, 7);
+        _room.AddFloorItem(31, 5, 7);
+
+        var box = _room.AddBox<WiredActionFurniToFurni>(1, 0, 0, "wf_act_furni_to_furni");
+
+        (
+            await _room.SaveAsync<UpdateActionMessage>(
+                1,
+                stuffIds: movers,
+                stuffIds2: [30, 31],
+                furniSources:
+                [
+                    [WiredFurniSourceType.SelectedItems],
+                    [WiredFurniSourceType.SecondaryItems],
+                ],
+                definitionSpecifics: [0]
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        for (var firing = 0; firing < 10; firing++)
+        {
+            for (var i = 0; i < movers.Length; i++)
+                _room.Map.MoveFloorItem(_room.FloorItem(movers[i]), _room.Map.ToIdx(1, 1 + 2 * i));
+
+            await box.ExecuteAsync(
+                new WiredExecutionContext(_room.Harness.Room) { CancellationToken = Ct },
+                Ct
+            );
+
+            var landed = movers.Select(id => _room.FloorItem(id).X).GroupBy(x => x).ToList();
+
+            landed.Select(x => x.Key).Should().BeEquivalentTo([3, 5]);
+            landed.Select(x => x.Count()).Should().BeEquivalentTo([1, 2]);
+        }
+    }
+
     /// <summary>Two lamps nothing may be put on, and Furni To Furni sending both onto walkable tiles.</summary>
     private async Task<WiredActionFurniToFurni> BuildAsync(int[] targets)
     {

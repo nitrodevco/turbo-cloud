@@ -1,15 +1,22 @@
 """Turns turbo-lab outputs (out-<name>.json) into recordings of the lab replay fixture format.
 
-Usage: python convert.py <fixture.json> <name> [<name> ...]
-Writes (or replaces) the recordings named qlab-<name> in the fixture; the others stay.
+Usage: python convert.py <fixture.json> [<name> ...]
+Writes (or replaces) the recordings named qlab-<name> in the fixture; the others stay. Every type
+in the fixture is given the directions its furni can face, read from the asset files a furniture
+import kept in the development database (habbo_furniture_assets); a type no file was read for has
+none, and faces any way. Set MYSQL to the client when it is not MariaDB 11.8's in Program Files.
 """
 import json
 import os
+import re
 import struct
+import subprocess
 import sys
 
 DIR = os.path.dirname(os.path.abspath(__file__))
 BUILD = "WIN63 2026-12-13"
+# The recordings made on another day (client WIN63-202612181410 for ctx21).
+BUILDS = {"ctx21": "WIN63 2026-12-20"}
 # How far into a half-second room pulse each recording began, read off its Execution Limit bursts.
 PULSE_OFFSET = {"ctx3": 250}
 # Probes whose answer Habbo draws at random, or orders in a way a replay cannot know (by its own
@@ -31,6 +38,33 @@ UNORDERED = {
     "ctx18": ("lk",),
     "ctx9": ("r1 ", "r2 ", "r4 ", "r5 ", "r6 ", "f1 ", "f2 ", "x1 "),
 }
+
+
+def directions_of(classes):
+    """The room directions (0 to 7) each class's asset file gives, from its latest revision."""
+    settings = json.load(open(os.path.join(DIR, "..", "..", "appsettings.Development.json"), encoding="utf-8-sig"))
+    found = re.search(r"server=[^\"]+", json.dumps(settings), re.IGNORECASE)
+    parts = dict(p.split("=", 1) for p in found.group(0).split(";") if "=" in p)
+    parts = {k.strip().lower(): v for k, v in parts.items()}
+    assets = sorted({c.split("*")[0] for c in classes})
+    query = (
+        "SELECT a.asset_name, JSON_EXTRACT(a.info, '$.directions') FROM habbo_furniture_assets a "
+        "WHERE a.error IS NULL AND JSON_VALID(a.info) AND a.revision = (SELECT MAX(b.revision) "
+        "FROM habbo_furniture_assets b WHERE b.asset_name = a.asset_name AND b.error IS NULL) "
+        "AND a.asset_name IN (" + ",".join("'" + a.replace("'", "''") + "'" for a in assets) + ")"
+    )
+    client = os.environ.get("MYSQL", r"C:\Program Files\MariaDB 11.8\bin\mysql.exe")
+    rows = subprocess.run(
+        [client, "-h", parts["server"], "-P", parts.get("port", "3306"), "-u", parts.get("user") or parts.get("user id") or parts["uid"],
+         "-p" + (parts.get("password") or parts["pwd"]), parts["database"], "-N", "-B", "-e", query],
+        capture_output=True, text=True, check=True,
+    ).stdout.splitlines()
+    by_asset = {}
+    for row in rows:
+        asset, degrees = row.split("\t")
+        if degrees != "NULL":
+            by_asset[asset] = sorted({d // 45 for d in json.loads(degrees) if 0 <= d < 360 and d % 45 == 0})
+    return {c: by_asset[c.split("*")[0]] for c in classes if by_asset.get(c.split("*")[0])}
 
 
 def model_of(plan):
@@ -72,6 +106,8 @@ def convert(name):
 
     events = []
     said = set()
+    # The avatars the recording knows: its users and bots, and the pets it places.
+    known = {u[0] for u in out["users"]} | {b[0] for b in out.get("bots", [])}
     pending_unordered = False
     for row in out["rows"]:
         t, op = row[0], row[1]
@@ -88,6 +124,7 @@ def convert(name):
         elif op == "clickuser":
             events.append([t, "clickuser", row[2]])
         elif op == "pet":
+            known.add(row[2])
             events.append([t, "pet", row[2], row[3], row[4], row[5], row[6]])
         elif op == "leave":
             events.append([t, "leave", row[2]])
@@ -100,8 +137,9 @@ def convert(name):
                 events.append([t, "other", "Unordered"])
         elif op == "chat":
             index, kind, text = row[2], row[3], row[4]
-            # What the script did not say is a box's whisper; a pet's own lines are in asterisks.
-            if text not in said and not (text.startswith("*") and text.endswith("*")):
+            # What the script did not say is a box's whisper; a pet's own lines are in asterisks,
+            # and an avatar the recording does not know talks for itself.
+            if index in known and text not in said and not (text.startswith("*") and text.endswith("*")):
                 events.append([t, "whisper", index, anon(text)])
         elif op == "state":
             if cls_of.get(str(row[2]), "").startswith("wf_") and not cls_of[str(row[2])].startswith(("wf_upcounter", "wf_antenna", "wf_game")):
@@ -115,7 +153,9 @@ def convert(name):
         elif op == "remove":
             events.append([t, "remove", fid(row[2])])
         elif op == "at":
-            events.append([t, "at", row[2], row[3], row[4]])
+            # An avatar it does not know is not the scenario's (ctx21: a pet loose in the room).
+            if row[2] in known:
+                events.append([t, "at", row[2], row[3], row[4]])
         elif op == "read":
             target, label = row[2], row[3]
             events.append([t, "read", target, fid(label) if target == 0 else int(label)])
@@ -149,7 +189,7 @@ def convert(name):
         "recording": name,
         "session": "qlab-" + name,
         "segment": 0,
-        "build": BUILD,
+        "build": BUILDS.get(name, BUILD),
         "self": out["self"],
         "model": model_of(out["floorPlan"]),
         "door": [entry.get("X", 0), entry.get("Y", 0), entry.get("Direction", entry.get("Dir", 0))],
@@ -171,6 +211,12 @@ def main():
         recording, types = convert(name)
         fixture["types"].update(types)
         fixture["recordings"] = [r for r in fixture["recordings"] if r["session"] != recording["session"]] + [recording]
+    # A type's ninth field: the directions it can face.
+    faces = directions_of([t[0] for t in fixture["types"].values()])
+    for t in fixture["types"].values():
+        del t[8:]
+        if t[0] in faces:
+            t.append(faces[t[0]])
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(fixture, f, separators=(",", ":"), ensure_ascii=True)
         f.write("\n")

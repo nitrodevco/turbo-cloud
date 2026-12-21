@@ -108,7 +108,7 @@ public sealed class LegacyNitroBundleTests
         info.DimensionX.Should().Be(2);
         info.DimensionY.Should().Be(1);
         info.DimensionZ.Should().Be(0.5);
-        info.Directions.Should().Equal(90, 180);
+        info.Directions.Should().Equal(2, 4);
         info.Colors.Should().Equal(0, 1, 2);
     }
 

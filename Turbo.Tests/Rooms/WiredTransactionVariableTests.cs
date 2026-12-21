@@ -49,11 +49,11 @@ public sealed class WiredTransactionVariableTests
             .BeEquivalentTo(
                 new Dictionary<string, long>
                 {
-                    ["@transaction.in_trade"] = WiredVariableValue.HeldFlag,
+                    ["@transaction.in_trade"] = WiredVariableValue.NoNumber,
                     ["@transaction.start_time"] = 1_760_000_000_000,
                     ["@transaction.contract_id"] = CONTRACT,
                     ["@transaction.state"] = 2,
-                    ["@transaction.can_accept"] = WiredVariableValue.HeldFlag,
+                    ["@transaction.can_accept"] = WiredVariableValue.NoNumber,
                     ["@transaction.current_multiplier"] = 3,
                 }
             );

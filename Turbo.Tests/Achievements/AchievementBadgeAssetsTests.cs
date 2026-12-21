@@ -118,7 +118,7 @@ public sealed class AchievementBadgeAssetsTests : IDisposable
     }
 
     [Fact]
-    public async Task AnImageFoundWithoutItsTextsIsRefusedForTheTexts()
+    public async Task AnImageFoundWithoutItsNameIsRefusedForTheName()
     {
         _host.Serve("ACH_Online1");
         var catalog = New(new Dictionary<string, string>());
@@ -129,7 +129,21 @@ public sealed class AchievementBadgeAssetsTests : IDisposable
         await import
             .Should()
             .ThrowAsync<InvalidOperationException>()
-            .WithMessage("*localized badge name and description for ACH_Online1*");
+            .WithMessage("*localized badge name for ACH_Online1*");
+    }
+
+    [Fact]
+    public async Task ABadgeWithANameButNoDescriptionIsImportedAsHabboServesBazaar17()
+    {
+        _host.Serve("ACH_Online1");
+        var catalog = New(new Dictionary<string, string> { ["badge_name_ACH_Online1"] = "Badge" });
+
+        // A pack's achievement does not wait for the description: the client shows it blank.
+        (await catalog.LackingAsync([Enabled(100500, "online")], Ct)).Should().BeEmpty();
+
+        await catalog.ImportAsync([Enabled(100500, "online")], true, "tests", "import", "op", Ct);
+
+        catalog.Current.Should().ContainSingle(x => x.Key == "online");
     }
 
     [Fact]

@@ -44,6 +44,13 @@ internal sealed class RoomCopyDrafter(
                 "This room file has no room in it: the script was stopped before it read one."
             );
 
+        var wallScale = RoomCopyWallScale.Of(model, roomConfig.DefaultRoomScale);
+
+        if (!wallScale.IsKnown)
+            return RoomCopyOutcome<RoomCopyDraft>.Refused(
+                $"This room file counts its wall furni's places at a scale of {(int)wallScale.From}; a room's is 32 or 64."
+            );
+
         var notes = new RoomCopyNotes();
 
         if (ReadFloorPlan(model, notes, out var problem) is not { } floorPlan)
@@ -68,7 +75,7 @@ internal sealed class RoomCopyDrafter(
 
         foreach (var item in copy.WallItems)
         {
-            if (DraftWall(item, missing, notes) is { } draft)
+            if (DraftWall(item, wallScale, missing, notes) is { } draft)
                 furni.Add(draft);
         }
 
@@ -85,6 +92,7 @@ internal sealed class RoomCopyDrafter(
                 ),
                 FloorPlan = floorPlan,
                 Furni = furni,
+                WallScale = wallScale,
                 Bots = RoomCopyUnits.Bots(copy.Bots, floorPlan, notes),
                 Pets = RoomCopyUnits.Pets(copy.Pets, floorPlan, notes),
                 Variables = copy.Variables,
@@ -207,6 +215,7 @@ internal sealed class RoomCopyDrafter(
 
     private RoomCopyDraftFurni? DraftWall(
         RoomCopyWallItem item,
+        RoomCopyWallScale wallScale,
         Dictionary<string, int> missing,
         RoomCopyNotes notes
     )
@@ -229,11 +238,22 @@ internal sealed class RoomCopyDrafter(
         if (!MayBeMade(definition, logic, notes))
             return null;
 
+        if (wallScale.Changes)
+            notes.Add(
+                $"Wall furni counted at a wall scale of {(int)wallScale.From} are recounted at this hotel's {(int)wallScale.To}, so they hang where they did"
+            );
+
         return new()
         {
             CopyId = -item.Id,
             Definition = definition,
-            Position = new(at.X, at.Y, at.Z, at.Rotation, at.WallOffset),
+            Position = new(
+                at.X,
+                at.Y,
+                wallScale.Height(at.Z),
+                at.Rotation,
+                wallScale.Offset(at.WallOffset)
+            ),
             State = RoomCopyFurniState.StateOf(item.State),
             Sections = RoomCopyFurniState.OfWall(item, logic, notes),
         };

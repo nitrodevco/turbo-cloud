@@ -213,7 +213,10 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   checked ones (each re-checked against the room when made, for delays). Effects run in a random
   order unless "Execute In Order" sets `IWiredPolicy.ExecuteInOrder`. Placement rules live once,
   in `RoomMapModule.EvaluateTile` and `CanPlaceFloorItem`; a ghost reads them through
-  `IRoomTileView`, never through a copy. Text an action shows goes through `FormatTextAsync` so the
+  `IRoomTileView`, never through a copy. A quarter turn is `FurnitureDefinitionSnapshot.Turned`,
+  which steps through the directions the furni's asset file gives; any other turn a mover asks
+  for, the plan leaves out when the furni cannot make it (`CanFace`), keeping the move. Turbo
+  turned lamps Habbo leaves facing one way, because no definition knew a furni's directions. Text an action shows goes through `FormatTextAsync` so the
   placeholder addons apply, also when the text is another furni's: Open UI sent a window's texts
   as the furni held them, so `$(id)` reached the user as written. Selections carry player ids and
   furni object ids; bots are not in them, bot actions resolve the named bot from their string
@@ -226,6 +229,13 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   and renumbering one loses every reference to it. The furni and user lists are numbered to a
   layout given in full, and the slots of the variables below are reserved and deliberately
   empty.
+- **A furni's rotation, as a variable, is its place among its directions.** `@rotation` and the
+  turn `@occupation` carries count where the furni faces among the directions its definition
+  lists (`FurnitureDefinitionSnapshot.DirectionIndex`), and a written number turns it to the
+  direction at that place (`DirectionAt`). They counted quarter turns, the direction halved,
+  which is right only for a furni of the four even directions: a floor switch (2 and 6) facing
+  6 read 3 where Habbo reads 1, and a football facing 5 read 2 where Habbo reads 5. A wall item
+  reads 0; the wall it hangs on is not its rotation.
 - **A variable with nothing behind it is not declared.** Its slot in the layout is reserved
   rather than written, as user `@level` was until the account level existed
   (`UserLevelVariable`).
@@ -500,9 +510,19 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   move of the stack as the jump power of a user and the curve strength of a furni. An action
   never sets either.
 - A value-or-variable input is read one way: the switch as a bool, then the literal, or the
-  variable through `TryReadVariableOperand` (the first selected target that holds it).
-  `TryResolveOperand` is that plus a literal stored as a long; a box whose editor stores one
-  int reads the literal itself (`WiredAddonJumpStrength`).
+  variable through `TryReadVariableOperand`. `TryResolveOperand` is that plus a literal stored
+  as a long; a box whose editor stores one int reads the literal itself
+  (`WiredAddonJumpStrength`).
+- A box that wants one value of a variable its selection holds several times reads it through
+  `ReadOnOneHolder`, which draws a holder each run, as Habbo does. The operand read the first
+  holder and the Send Dataframe box had its own copy of that loop, so the box Habbo was asked
+  about and the one it was not both read the same furni every time.
+- Where Habbo has no value it still answers: -1 for a number (`WiredVariableValue.NoNumber`)
+  and "null" for a text (`WiredPlaceholderText.NO_VALUE_TEXT`). A box that sends, prints or
+  stores "nothing" writes one of those; it does not leave the key out or the placeholder as
+  written. The dataframe boxes left a row nobody held out of the frame and a key the frame did
+  not carry unfilled, where Habbo sent and filled -1 and "null"; and "null" was spelt out in
+  two boxes before it had a name.
 - What a box does only in the client is sent to the selected players and nothing is kept:
   `wf_act_click_conf` sends `WiredClickSettings`, the client applies it and forgets it on
   leaving the room. It goes out with `LogAndForget`, like everything a box sends from the tick.
@@ -555,7 +575,8 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   that only listens on its picks, as Receive Signal does, must not add them to
   `ctx.Selected`); Users By Type read a mask (one kind, the number held within 1 to 4);
   Execution Limit's window began at the first firing (the windows lie on the room's clock);
-  and a placeholder's single name or value was the first (one is drawn each run). A new
+  and a placeholder's single name or value, or an operand on several holders, was the first
+  (one is drawn each run). A new
   runtime rule comes with a scenario in `scripts/wired-stack-lab/`, recorded into
   `official-wired-stack-replay.json` and replayed by
   `WiredOfficialLabReplayTests.Stacks_do_what_Habbo_does`; a scenario saves every box it
@@ -583,8 +604,12 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   (`GetFloorPicksInRandomOrder`), as Habbo's does: Match To Snapshot and Furni To Furni went
   through their picks in pick order, so of two furni wanting one tile the same one always won.
 - **Where a furni may be moved to is asked of `WiredGhostLayout.CanMove`, for every effect.**
-  It holds the rules a kind of furni has of its own (a Battle Banzai or Freeze tile moves only
-  onto bare floor); a rule added in one move effect is missing from the others.
+  It adds the movement physics to `RoomFurniModule.CanPlaceFloorItem`, the check a placement and
+  a player's move make too, which holds the rules a kind of furni has of its own (a Battle Banzai
+  or Freeze tile lies on the bare floor only, `IFurnitureFloorLogic.StandsOnFloorOnly`). A rule
+  added in one move effect is missing from the others, and one added in wired alone is missing
+  for players: the game tiles' rule lived in the ghost layout, and a player stacked a Battle
+  Banzai tile on a box that Habbo refused.
 - **A stack another stack starts gets the context it is handed, not the caller's own.** A
   signal's receiver shares the sender's context variables; a stack run by Execute Stacks gets
   what its caller was started with (`ContextValues.Parent`) and never what the caller gave
@@ -674,6 +699,10 @@ out of pulling it apart; they hold for any system that grows the same way.
   `RoomGrain`'s constructor, the one place that knows every system:
   - refusing a placement: `IRoomPlacementLimit`, asked through
     `RoomFurniModule.EnsureWithinPlacementLimits` (the wired box cap);
+  - refusing a pickup: `IRoomPickupLimit`, asked through
+    `RoomFurniModule.GetPickUpRefusalAsync` by one furni's pickup and by `:ejectall` (another
+    player's variable box, `room.error.variable_permissions`). The action module tested for the
+    variable box and the security module held its rule;
   - reacting to a change: a room event. `RoomSecurityModule` publishes
     `PlayerControllerLevelChangedEvent`; the wired system answers it with the wired permissions.
     The security module and the presence grain used to compute and carry `canModifyWired` /

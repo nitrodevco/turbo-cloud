@@ -1,12 +1,10 @@
 using System;
-using System.Collections.Immutable;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
-using Turbo.Primitives.Messages.Outgoing.Notifications;
 using Turbo.Primitives.Messages.Outgoing.Room.Engine;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
@@ -137,21 +135,16 @@ internal sealed partial class RoomService
             ? Task.CompletedTask
             : _grainFactory.SendComposerToPlayerAsync(
                 playerId,
-                new NotificationDialogMessageComposer
-                {
-                    NotificationType = FurniturePlacementNotifications.PLACEMENT_ERROR,
-                    Parameters = ImmutableDictionary<string, string>.Empty.Add(
-                        "message",
-                        result switch
-                        {
-                            FurniturePlacementResultType.NotAllowed =>
-                                FurniturePlacementNotifications.CANT_SET_NOT_OWNER_MESSAGE,
-                            FurniturePlacementResultType.TypeLimit =>
-                                FurniturePlacementNotifications.TYPE_LIMIT_MESSAGE,
-                            _ => FurniturePlacementNotifications.CANT_SET_ITEM_MESSAGE,
-                        }
-                    ),
-                },
+                FurniturePlacementNotifications.Error(
+                    result switch
+                    {
+                        FurniturePlacementResultType.NotAllowed =>
+                            FurniturePlacementNotifications.CANT_SET_NOT_OWNER_MESSAGE,
+                        FurniturePlacementResultType.TypeLimit =>
+                            FurniturePlacementNotifications.TYPE_LIMIT_MESSAGE,
+                        _ => FurniturePlacementNotifications.CANT_SET_ITEM_MESSAGE,
+                    }
+                ),
                 ct
             );
 }

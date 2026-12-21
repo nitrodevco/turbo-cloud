@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Turbo.Primitives.Furniture.Providers;
+using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -60,7 +61,7 @@ public class WiredActionMoveRotateFurni(
         {
             var at = plan.Where(floorItem);
             var moveDirection = GetMoveDirection(movementType);
-            var moveRotation = GetMoveRotation(at.Rotation, rotationType);
+            var moveRotation = GetMoveRotation(floorItem.Definition, at.Rotation, rotationType);
 
             // Off the edge of the room is a move that cannot be made.
             if (
@@ -119,12 +120,22 @@ public class WiredActionMoveRotateFurni(
             _ => Rotation.None,
         };
 
-    private static Rotation GetMoveRotation(Rotation currentRotation, int rotationType) =>
+    /// <summary>
+    /// Clockwise (1), counter-clockwise (2) or either at random (3), each to the next of the
+    /// furni's own directions (<see cref="FurnitureDefinitionSnapshot.Turned"/>): random turned a
+    /// chair one step either way, never two, and a furni with two directions flipped every time
+    /// (official client capture 2026-12-21, 30 firings).
+    /// </summary>
+    private static Rotation GetMoveRotation(
+        FurnitureDefinitionSnapshot definition,
+        Rotation currentRotation,
+        int rotationType
+    ) =>
         rotationType switch
         {
-            1 => currentRotation.Rotate(+2),
-            2 => currentRotation.Rotate(-2),
-            3 => GetMoveRotation(currentRotation, Random.Shared.Next(2) == 0 ? 1 : 2),
+            1 => definition.Turned(currentRotation, clockwise: true),
+            2 => definition.Turned(currentRotation, clockwise: false),
+            3 => definition.Turned(currentRotation, clockwise: Random.Shared.Next(2) == 0),
             _ => currentRotation,
         };
 }

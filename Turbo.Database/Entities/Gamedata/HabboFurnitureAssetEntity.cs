@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using Microsoft.EntityFrameworkCore;
@@ -34,6 +35,14 @@ public class HabboFurnitureAssetEntity : TurboEntity
     [Column("visualization_type")]
     [MaxLength(64)]
     public string? VisualizationType { get; set; }
+
+    /// <summary>
+    /// The room directions it can face (0 to 7), as the file gives them
+    /// (<c>FurnitureAssetInfo.Directions</c>); null for a file read before they were kept this way,
+    /// which the next import reads again.
+    /// </summary>
+    [Column("directions")]
+    public List<int>? Directions { get; set; }
 
     /// <summary>Everything read from the file (<c>FurnitureAssetInfo</c>), as JSON.</summary>
     [Column("info", TypeName = "longtext")]

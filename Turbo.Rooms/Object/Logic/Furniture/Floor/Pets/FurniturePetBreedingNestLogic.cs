@@ -65,6 +65,9 @@ public class FurniturePetBreedingNestLogic(
     public bool Holds(IRoomAvatar avatar) =>
         avatar is IRoomPet pet && _occupantPetIds.Contains(pet.PetId);
 
+    /// <summary>A pet lies in its nest until it leaves.</summary>
+    public override bool KeepsLying(IRoomAvatar avatar) => Holds(avatar);
+
     public override async Task OnPickupAsync(ActionContext ctx, CancellationToken ct)
     {
         await PetModule.OnNestRemovedAsync(_ctx.ObjectId, ct);

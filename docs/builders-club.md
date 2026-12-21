@@ -84,6 +84,10 @@ only there to grey out the drag handle.
 of that player's rooms — `builder.header.status.limit` reads
 `Borrowed items: %COUNT%/%LIMIT%`.
 
+A borrow facing a way the furni does not have is refused with the
+`${room.error.cant_set_item}` bubble, as a placement from the inventory is; asked to face 0, it
+is placed at the furni's `defaultdir` (official client capture 2026-12-21, `docs/gamedata.md`).
+
 ### The trial bargain
 
 A trial or grace member *may* place, but the server answers with `BuildersClubPlacementWarning`

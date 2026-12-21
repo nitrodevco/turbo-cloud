@@ -89,7 +89,6 @@ public sealed class AchievementContentSectionTests : IDisposable
                     "currency activity_points:0",
                     "badge image ACH_Walker1.png",
                     "text badge_name_ACH_Walker",
-                    "text badge_desc_ACH_Walker",
                     "badge image ACH_Walker2.png"
                 );
         }

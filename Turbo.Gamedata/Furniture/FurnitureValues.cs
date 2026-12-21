@@ -116,6 +116,44 @@ internal static class FurnitureValues
         return new JsonObject { ["color"] = list };
     }
 
+    /// <summary>
+    /// <c>directions</c>: the room directions a furniture can face, each once and in order. None
+    /// is null: a furniture whose directions are not known faces any.
+    /// </summary>
+    public static List<int>? ToDirections(JsonNode? value, string key)
+    {
+        var list = value switch
+        {
+            null => null,
+            JsonArray array => array,
+            JsonValue v when v.GetValueKind() == JsonValueKind.Null => null,
+            _ => throw Wrong(key, value, "a list of directions"),
+        };
+
+        if (list is null || list.Count == 0)
+            return null;
+
+        var directions = new SortedSet<int>();
+
+        foreach (var direction in list)
+            directions.Add(ToInt(direction, key));
+
+        return [.. directions];
+    }
+
+    public static JsonNode? FromDirections(List<int>? directions)
+    {
+        if (directions is null || directions.Count == 0)
+            return null;
+
+        var list = new JsonArray();
+
+        foreach (var direction in directions)
+            list.Add(direction);
+
+        return list;
+    }
+
     // A number parsed from a file and one made in code (JsonValue<int>) convert differently;
     // as JSON text they read alike.
     private static double Number(JsonNode value) =>

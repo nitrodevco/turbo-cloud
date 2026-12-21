@@ -34,9 +34,6 @@ public class WiredActionSendMessage(IStuffDataFactory stuffDataFactory, IRoomFlo
     public const int SOURCE_TRIGGER = 0;
     public const int SOURCE_CUSTOM = 1;
 
-    /// <summary>What "From WIRED trigger" sends when the trigger carried no text (recorded: a walk-on trigger sent "null").</summary>
-    public const string NO_TRIGGER_TEXT = "null";
-
     public override int WiredCode => (int)WiredActionType.SEND_LINK_MESSAGE;
 
     public override List<IWiredParamRule> GetIntParamRules() =>
@@ -117,5 +114,5 @@ public class WiredActionSendMessage(IStuffDataFactory stuffDataFactory, IRoomFlo
             out var text
         )
             ? text
-            : NO_TRIGGER_TEXT;
+            : WiredPlaceholderText.NO_VALUE_TEXT;
 }

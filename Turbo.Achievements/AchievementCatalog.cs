@@ -136,7 +136,8 @@ public sealed class AchievementCatalog : IAchievementCatalog
     /// <summary>
     /// What each of these names that the hotel lacks, by its key: the source it counts (one a
     /// plugin registers, when that plugin is not loaded), the currency a wallet reward pays in,
-    /// and for an enabled one the badge image and the name and description texts of each level.
+    /// and for an enabled one the badge image and the name text of each level (a missing
+    /// description only shows blank).
     /// <see cref="ImportAsync"/> refuses a definition for any of them. One that lacks nothing is
     /// left out.
     /// </summary>
@@ -151,7 +152,7 @@ public sealed class AchievementCatalog : IAchievementCatalog
             .CheckAsync(enabled.SelectMany(x => x.Levels).Select(x => x.BadgeCode), ct)
             .ConfigureAwait(false);
 
-        var texts = await _texts.GetTextsAsync(BadgeTextKeys(enabled), ct).ConfigureAwait(false);
+        var texts = await _texts.GetTextsAsync(BadgeNameKeys(enabled), ct).ConfigureAwait(false);
         var lacking = ImmutableDictionary.CreateBuilder<string, ImmutableArray<string>>(
             StringComparer.Ordinal
         );
@@ -186,11 +187,10 @@ public sealed class AchievementCatalog : IAchievementCatalog
                     if (!_badgeAssets.Exists(level.BadgeCode))
                         names.Add($"badge image {_badgeAssets.Describe(level.BadgeCode)}");
 
-                    foreach (var prefix in new[] { BADGE_NAME, BADGE_DESC })
-                        if (!HasBadgeText(texts, prefix, level.BadgeCode))
-                            names.Add(
-                                $"text {prefix}{AchievementBadgeCodes.BaseOf(level.BadgeCode)}"
-                            );
+                    if (!HasBadgeName(texts, level.BadgeCode))
+                        names.Add(
+                            $"text {BADGE_NAME}{AchievementBadgeCodes.BaseOf(level.BadgeCode)}"
+                        );
                 }
 
             if (names.Count > 0)
@@ -260,7 +260,7 @@ public sealed class AchievementCatalog : IAchievementCatalog
                 )
                 .ConfigureAwait(false);
             var badgeTexts = await _texts
-                .GetTextsAsync(BadgeTextKeys(combined), ct)
+                .GetTextsAsync(BadgeNameKeys(combined), ct)
                 .ConfigureAwait(false);
             Validate(combined, allowRetainedSources: false, badgeTexts);
             foreach (var definition in definitions)
@@ -447,12 +447,12 @@ public sealed class AchievementCatalog : IAchievementCatalog
                             throw new InvalidOperationException(
                                 $"Enabled achievement {d.Key} requires the badge image {_badgeAssets.Describe(level.BadgeCode)}."
                             );
-                        if (
-                            !HasBadgeText(texts, BADGE_NAME, level.BadgeCode)
-                            || !HasBadgeText(texts, BADGE_DESC, level.BadgeCode)
-                        )
+                        // Only the name: Habbo gives every badge one, but not every badge a
+                        // description (bazaar17's ten levels have none), and the client shows a
+                        // missing description as a blank line (HabboLocalizationManager.getBadgeDesc).
+                        if (!HasBadgeName(texts, level.BadgeCode))
                             throw new InvalidOperationException(
-                                $"Enabled achievement {d.Key} requires a localized badge name and description for {level.BadgeCode}."
+                                $"Enabled achievement {d.Key} requires a localized badge name for {level.BadgeCode}."
                             );
                     }
                     foreach (var reward in level.Rewards)
@@ -482,22 +482,21 @@ public sealed class AchievementCatalog : IAchievementCatalog
     }
 
     private const string BADGE_NAME = "badge_name_";
-    private const string BADGE_DESC = "badge_desc_";
 
-    /// <summary>The texts an enabled achievement's badges are checked against, to read at once.</summary>
-    private static IEnumerable<string> BadgeTextKeys(
+    /// <summary>The name texts an enabled achievement's badges are checked against, to read at once.</summary>
+    private static IEnumerable<string> BadgeNameKeys(
         IEnumerable<AchievementDefinition> definitions
     ) =>
         definitions
             .Where(x => x.State == AchievementState.Enabled)
             .SelectMany(x => x.Levels)
             .SelectMany(x => new[] { x.BadgeCode, AchievementBadgeCodes.BaseOf(x.BadgeCode) })
-            .SelectMany(x => new[] { BADGE_NAME + x, BADGE_DESC + x });
+            .Select(x => BADGE_NAME + x);
 
-    private static bool HasBadgeText(HotelTexts texts, string prefix, string code) =>
+    private static bool HasBadgeName(HotelTexts texts, string code) =>
         // The client resolves a badge's exact text first, then its base text with level tokens.
-        texts.TryGetText(prefix + code, out _)
-        || texts.TryGetText(prefix + AchievementBadgeCodes.BaseOf(code), out _);
+        texts.TryGetText(BADGE_NAME + code, out _)
+        || texts.TryGetText(BADGE_NAME + AchievementBadgeCodes.BaseOf(code), out _);
 
     /// <summary>The longest value a fact may carry (<c>AchievementFactRecorder</c>), so a longer match could never fire.</summary>
     private const int MAX_FACT_VALUE_LENGTH = 512;
