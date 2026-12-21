@@ -4,19 +4,20 @@ using Turbo.Rooms.Grains;
 
 namespace Turbo.Rooms.Wired.Variables.Furniture;
 
-/// <summary><c>@rotation</c>: which way the furni faces, in quarter turns.</summary>
+/// <summary>
+/// <c>@rotation</c>: which way the furni faces, as its place among the directions it can face.
+/// </summary>
 public sealed class FurnitureRotationVariable(RoomGrain roomGrain)
     : FurniturePlacementVariable(roomGrain)
 {
     protected override string VariableName => "@rotation";
     protected override ushort Order => 20;
 
-    protected override WiredVariableValue GetValueForItem(IRoomItem item) =>
-        QuarterTurns(item.Rotation);
+    protected override WiredVariableValue GetValueForItem(IRoomItem item) => RotationIndex(item);
 
-    /// <summary>A number that is not 0 to 3 leaves the furni as it stands.</summary>
+    /// <summary>A number the furni has no direction at leaves it as it stands.</summary>
     protected override Placement Apply(IRoomItem item, Placement current, int value) =>
-        FromQuarterTurns(item, value) is { } rotation
+        FromRotationIndex(item, value) is { } rotation
             ? current with
             {
                 Rotation = rotation,

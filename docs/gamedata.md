@@ -182,15 +182,26 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   - States count the animations Habbo numbers 0-99 that are not transitions: one past the highest,
     so a lamp (off, then animation 1) has 2. Transitions (from 100, or marked `transitionTo` /
     `transitionFrom`) and special animations (below 0, a dice rolling) are not states.
-  - Directions are the ways the file's logic lets a floor furniture face, in degrees (90 is room
-    direction 2); a definition holds them as room directions, 0 to 7. In a room it faces only
-    those: Move And Rotate steps through them, another wired turn to another way leaves it
-    facing as it was, `@rotation` and `@occupation` refuse one, a Habbo's move to another way
+  - Directions are the ways a floor furniture can face, as room directions 0 to 7: the ones its
+    largest visualization draws, which Habbo's server goes by, or, when it draws none, the ones
+    its logic gives in degrees (90 is 2). The two agree for all but a few dozen files, and where
+    they differ Habbo went by the visualization: a football's logic gives 0 to 7 and 45, 90 and
+    135, its visualization 0 to 7, and Habbo turned one all eight ways; a bell's logic gives 0,
+    its visualization 0 and 2, and Habbo placed one facing 2 (official client capture
+    2026-12-21). Where Habbo's server turns a furni other than its file says, which no file
+    shows, `StockFurnitureDirections` (Turbo.Database, beside `StockFurnitureLogics`) holds the
+    server's directions, and an import, **Use Habbo's values** and a draft from a bundle give
+    those instead: the letter E (`bc_alpha1_e`, and its recolourable) draws 0, 2 and 3, the
+    client turns it to 3, and Habbo's server put it back at 0, as for every other letter, so it
+    has 0 and 2. A mismatch is found only by trying the furni on Habbo. In a room a furni faces only its directions: Move And Rotate
+    steps through them, another wired turn to another way leaves it facing as it was,
+    `@rotation` and `@occupation` count its place among them, a Habbo's move to another way
     turns it to its `defaultdir`, and a placement at another way is refused unless it asks for 0,
     which places it at its `defaultdir` (`docs/wired-stacks.md`). A definition without them (no
-    file read yet, or furniture of the hotel's own) faces any way. Files read before definitions held
-    directions keep theirs from what was read then; the next import gives them to the
-    definitions, or **Use Habbo's values** with **Directions** chosen gives them at once.
+    file read yet, or furniture of the hotel's own) faces any way. A file read before Turbo
+    kept directions this way (before 2026-12-21) is read again by the next import, so that import
+    reads every file once more; it gives the directions to the definitions, and after it **Use
+    Habbo's values** with **Directions** chosen does too.
   - `states` and `directions` merge like any other field. A hotel's own `total_states` stays when
     Habbo's file changes, and **Use Habbo's values** puts the file's back.
   - A first import reads every file Habbo has, about 18,000. The panel shows its progress.

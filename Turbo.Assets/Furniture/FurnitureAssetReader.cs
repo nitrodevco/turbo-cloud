@@ -89,8 +89,13 @@ public static class FurnitureAssetReader
             Number(Attr(dimensions, "x")),
             Number(Attr(dimensions, "y")),
             Number(Attr(dimensions, "z")),
-            model?.Element("directions")?.Elements("direction").Select(x => Int(Attr(x, "id")))
-                ?? [],
+            Directions(
+                largest
+                    ?.Element("directions")
+                    ?.Elements("direction")
+                    .Select(x => Int(Attr(x, "id"))),
+                model?.Element("directions")?.Elements("direction").Select(x => Int(Attr(x, "id")))
+            ),
             visualizations.SelectMany(x =>
                 x.Element("colors")?.Elements("color").Select(c => Int(Attr(c, "id"))) ?? []
             ),
@@ -129,7 +134,10 @@ public static class FurnitureAssetReader
             Number(Text(dimensions?["x"])),
             Number(Text(dimensions?["y"])),
             Number(Text(dimensions?["z"])),
-            (model?["directions"] as JsonArray)?.Select(x => Int(Text(x))) ?? [],
+            Directions(
+                Items(largest?["directions"]).Select(x => Int(Text(x.Value["id"]) ?? x.Key)),
+                (model?["directions"] as JsonArray)?.Select(x => Int(Text(x)))
+            ),
             visualizations.SelectMany(x =>
                 Items(x["colors"]).Select(c => Int(Text(c.Value["id"]) ?? c.Key))
             ),
@@ -146,7 +154,7 @@ public static class FurnitureAssetReader
         double? x,
         double? y,
         double? z,
-        IEnumerable<int?> directions,
+        List<int> directions,
         IEnumerable<int?> colors,
         int? layerCount,
         IEnumerable<int?> sizes
@@ -170,7 +178,7 @@ public static class FurnitureAssetReader
             DimensionX = x,
             DimensionY = y,
             DimensionZ = z,
-            Directions = Distinct(directions),
+            Directions = directions,
             Colors = Distinct(colors),
             LayerCount = layerCount,
             Sizes = Distinct(sizes),
@@ -184,6 +192,25 @@ public static class FurnitureAssetReader
     /// </summary>
     private static bool IsState(int id, bool transition) =>
         !transition && id is >= 0 and < FIRST_SPECIAL_ANIMATION;
+
+    /// <summary>
+    /// The room directions it can face (0 to 7): its largest visualization's, which are room
+    /// directions and which Habbo's server goes by, or, when that draws none, its logic's, which
+    /// are degrees (90 is 2). A football's logic gives 0 to 7 and 45, 90 and 135, its
+    /// visualization 0 to 7, and Habbo turned it all eight ways; a bell's logic gives 0, its
+    /// visualization 0 and 2, and Habbo placed it facing 2 (official client capture 2026-12-21).
+    /// A number that is no direction (an id of 64 beside 0 and 2) is left out.
+    /// </summary>
+    private static List<int> Directions(IEnumerable<int?>? visualization, IEnumerable<int?>? logic)
+    {
+        var drawn = Distinct((visualization ?? []).Where(x => x is >= 0 and <= 7));
+
+        return drawn.Count > 0
+            ? drawn
+            : Distinct(
+                (logic ?? []).Where(x => x is >= 0 and < 360 && x % 45 == 0).Select(x => x / 45)
+            );
+    }
 
     private static List<int> Distinct(IEnumerable<int?> values) =>
         [.. values.OfType<int>().Distinct().Order()];

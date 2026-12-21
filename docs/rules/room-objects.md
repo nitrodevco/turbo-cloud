@@ -42,6 +42,11 @@ plugin authors.
   rows a hotel has when it runs (on a new hotel none: a chest imported after `AddWiredChests` was
   plain furni), and never a classname list the room reads. The logic migrations the emulator had
   are retired (`CoreRetiredMigrations`); a hotel that ran them keeps what they did.
+- **A furni Habbo's server turns other than its asset file says is a line in
+  `StockFurnitureDirections`**, beside the logic table and for the same reasons: never a data
+  migration and never a hand edit each hotel must make. The import and Use Habbo's values give
+  a definition those directions in place of its file's. The letter E draws 0, 2 and 3 and Habbo
+  lets it face 0 and 2; a mismatch shows only on Habbo, never in a file.
 - A logic that does nothing without its definition's custom params says so
   (`[RoomObjectLogic(..., NeedsCustomParams = true)]`), and the furni library tags a definition on
   it with none (`CustomParamsMissing`). It refuses no save: a hotel's own furni may be mid-edit.

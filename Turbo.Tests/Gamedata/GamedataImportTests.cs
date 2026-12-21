@@ -942,14 +942,30 @@ public sealed partial class GamedataImportTests : IDisposable
     [Fact]
     public async Task the_directions_its_file_gives_reach_a_definition_the_hotel_already_had()
     {
-        // The hotel's chair, from before definitions held directions; its file faces it 0, 90,
-        // 180 and 270 degrees, which are room directions 0, 2, 4 and 6.
+        // The hotel's chair, from before definitions held directions; its file faces it 0, 2, 4
+        // and 6.
         _db.Insert(Definition(30, "chair_norja"));
-        _db.Insert(AssetFile(1, "chair_norja", 61856, states: 2, directions: [0, 90, 180, 270]));
+        _db.Insert(AssetFile(1, "chair_norja", 61856, states: 2, directions: [0, 2, 4, 6]));
 
         await _furniture.ImportAsync(Release(1, Chair(xdim: 1)), STAFF, Ct);
 
         (await DefinitionsAsync()).Single().Directions.Should().Equal(0, 2, 4, 6);
+    }
+
+    [Fact]
+    public async Task the_letter_e_faces_the_ways_habbos_server_lets_it_not_its_files_third()
+    {
+        // The letter E's file draws 0, 2 and 3; Habbo's server lets it face 0 and 2, as every
+        // other letter (official client capture 2026-12-21).
+        _db.Insert(AssetFile(1, "bc_alpha1_e", 61856, states: 1, directions: [0, 2, 3]));
+
+        await _furniture.ImportAsync(
+            Release(1, Item(Chair(xdim: 1), 3001, "bc_alpha1_e")),
+            STAFF,
+            Ct
+        );
+
+        (await DefinitionsAsync()).Single().Directions.Should().Equal(0, 2);
     }
 
     [Fact]
@@ -958,7 +974,7 @@ public sealed partial class GamedataImportTests : IDisposable
         // The hotel's chair, from before definitions held directions, and its file, read before
         // and holding them; Habbo's release is checked, not taken in.
         _db.Insert(Definition(30, "chair_norja"));
-        _db.Insert(AssetFile(1, "chair_norja", 61856, states: 2, directions: [0, 90, 180, 270]));
+        _db.Insert(AssetFile(1, "chair_norja", 61856, states: 2, directions: [0, 2, 4, 6]));
         Release(1, Chair(xdim: 1));
 
         var preview = await _furniture.PreviewHabboValuesAsync(["directions"], Ct);

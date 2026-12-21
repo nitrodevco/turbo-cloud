@@ -36,7 +36,11 @@ public class HabboFurnitureAssetEntity : TurboEntity
     [MaxLength(64)]
     public string? VisualizationType { get; set; }
 
-    /// <summary>The ways it can face, in degrees, as the file gives them (0, 90, ...).</summary>
+    /// <summary>
+    /// The room directions it can face (0 to 7), as the file gives them
+    /// (<c>FurnitureAssetInfo.Directions</c>); null for a file read before they were kept this way,
+    /// which the next import reads again.
+    /// </summary>
     [Column("directions")]
     public List<int>? Directions { get; set; }
 

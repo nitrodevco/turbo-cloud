@@ -13,6 +13,7 @@ using Turbo.Assets;
 using Turbo.Assets.Furniture;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Gamedata;
+using Turbo.Database.Furniture;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Furniture;
 
@@ -72,7 +73,10 @@ internal sealed class HabboFurnitureFiles(
             .ToDictionary(g => g.Key, g => g.First());
     }
 
-    /// <summary>The files of these items not read yet, or whose download failed before.</summary>
+    /// <summary>
+    /// The files of these items not read yet, whose download failed before, or read before their
+    /// directions were kept as they are now.
+    /// </summary>
     public static List<(string Asset, int Revision)> Missing(
         IEnumerable<JsonObject> items,
         IReadOnlyDictionary<(string Asset, int Revision), HabboFurnitureAssetEntity> known
@@ -88,7 +92,9 @@ internal sealed class HabboFurnitureFiles(
                 .Where(x => x.Item1.Length > 0)
                 .Distinct()
                 .Where(x =>
-                    !known.TryGetValue(x, out var row) || (row.Error is not null && row.Retry)
+                    !known.TryGetValue(x, out var row)
+                    || (row.Error is not null && row.Retry)
+                    || (row.Error is null && row.Directions is null)
                 ),
         ];
 
@@ -191,13 +197,17 @@ internal sealed class HabboFurnitureFiles(
             ? file
             : null;
 
-    // A file that names no direction says nothing of them: the item leaves the field out.
+    // A file that names no direction says nothing of them: the item leaves the field out. Where
+    // Habbo's server turns the furni other than its file says, its directions are the server's.
     private static JsonObject WithFileFields(JsonObject item, HabboFurnitureAssetEntity file)
     {
         item[STATES_KEY] = file.States;
 
-        if (FurnitureValues.DirectionsFromDegrees(file.Directions) is { } directions)
-            item[DIRECTIONS_KEY] = FurnitureValues.FromDirections(directions);
+        if (
+            (StockFurnitureDirections.Of(file.AssetName) ?? file.Directions) is
+            { Count: > 0 } directions
+        )
+            item[DIRECTIONS_KEY] = FurnitureValues.FromDirections([.. directions]);
 
         return item;
     }
@@ -303,6 +313,7 @@ internal sealed class HabboFurnitureFiles(
             if (byKey.TryGetValue((row.AssetName, row.Revision), out var known))
             {
                 known.States = row.States;
+                known.Directions = row.Directions;
                 known.LogicType = row.LogicType;
                 known.VisualizationType = row.VisualizationType;
                 known.Info = row.Info;

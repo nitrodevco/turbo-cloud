@@ -39,7 +39,10 @@ public sealed record FurnitureAssetInfo
 
     public double? DimensionZ { get; init; }
 
-    /// <summary>The ways it can face, in degrees (90, 180, ...), from its logic.</summary>
+    /// <summary>
+    /// The room directions it can face (0 to 7), in order: its visualization's, or its logic's when
+    /// that draws none.
+    /// </summary>
     public required IReadOnlyList<int> Directions { get; init; }
 
     /// <summary>The colour ids its visualization tints (a furniture's <c>*N</c> variants).</summary>

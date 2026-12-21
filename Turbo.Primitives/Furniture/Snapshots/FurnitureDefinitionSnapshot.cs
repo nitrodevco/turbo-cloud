@@ -114,6 +114,37 @@ public sealed record FurnitureDefinitionSnapshot
     public bool CanFace(Rotation rotation) =>
         Directions.IsDefaultOrEmpty || Directions.Contains(rotation);
 
+    /// <summary>
+    /// Where it faces among its <see cref="Directions"/>, counted from 0, as wired's
+    /// <c>@rotation</c> reads it: a floor switch (2 and 6) facing 6 read 1, a greenhouse
+    /// corner (1, 3, 5 and 7) facing 5 read 2 and a ball (all eight) facing 5 read 5 (official
+    /// client capture 2026-12-21, WIRED TEST). Without known directions it counts quarter turns,
+    /// as a chair (0, 2, 4 and 6) does; facing a way it does not have, as one turned before its
+    /// directions were known may, it reads 0.
+    /// </summary>
+    public int DirectionIndex(Rotation facing)
+    {
+        if (Directions.IsDefaultOrEmpty)
+            return (int)facing / 2;
+
+        var index = Directions.IndexOf(facing);
+
+        return index < 0 ? 0 : index;
+    }
+
+    /// <summary>
+    /// The direction <see cref="DirectionIndex"/> counts as this number, or null for a number it
+    /// has none at: <c>@rotation</c> set to 1 turned a floor switch from 2 to 6, and set to 2 left
+    /// it as it stood (official client capture 2026-12-21).
+    /// </summary>
+    public Rotation? DirectionAt(int index)
+    {
+        if (Directions.IsDefaultOrEmpty)
+            return index is >= 0 and <= 3 ? (Rotation)(index * 2) : null;
+
+        return index >= 0 && index < Directions.Length ? Directions[index] : null;
+    }
+
     /// <summary>The furnidata's <c>defaultdir</c>: the way it faces when nothing says otherwise.</summary>
     [Id(23)]
     public Rotation DefaultDirection { get; init; }

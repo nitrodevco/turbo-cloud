@@ -115,6 +115,68 @@ public sealed class FurnitureAssetReaderTests
         JsonSerializer.Serialize(info).Should().NotBeEmpty();
     }
 
+    [Fact]
+    public void a_furni_faces_the_ways_its_largest_visualization_draws_before_its_logics()
+    {
+        // A bell: its logic gives 0 and its visualization draws 0 and 2, and Habbo placed one
+        // facing 2 (official client capture 2026-12-21). The largest visualization's are read; an
+        // id of 64 is no direction.
+        var info = FurnitureAssetReader.FromLibrary(
+            new FakeLibrary(
+                ("index", INDEX),
+                (
+                    $"{LAMP}_logic",
+                    """<objectData><model><directions><direction id="0"/></directions></model></objectData>"""
+                ),
+                (
+                    $"{LAMP}_visualization",
+                    """
+                    <visualizationData>
+                      <graphics>
+                        <visualization size="32" layerCount="1"><directions><direction id="4"/></directions></visualization>
+                        <visualization size="64" layerCount="1"><directions><direction id="2"/><direction id="0"/><direction id="64"/></directions></visualization>
+                      </graphics>
+                    </visualizationData>
+                    """
+                )
+            )
+        );
+
+        info.Directions.Should().Equal(0, 2);
+    }
+
+    [Fact]
+    public void a_bundle_faces_the_ways_its_visualization_draws_too()
+    {
+        // A football's: its logic mixes room directions and degrees (0 to 7, 45, 90 and 135), its
+        // visualization draws 0 to 7, and Habbo turned one all eight ways (official client capture
+        // 2026-12-21).
+        var info = FurnitureAssetReader.FromAssetData(
+            new JsonObject
+            {
+                ["type"] = "fball_ball",
+                ["logic"] = new JsonObject
+                {
+                    ["model"] = new JsonObject
+                    {
+                        ["directions"] = new JsonArray(0, 1, 2, 3, 4, 5, 6, 7, 90, 45, 135),
+                    },
+                },
+                ["visualizations"] = new JsonArray(
+                    new JsonObject
+                    {
+                        ["size"] = 64,
+                        ["directions"] = new JsonArray([
+                            .. Enumerable.Range(0, 8).Select(x => new JsonObject { ["id"] = x }),
+                        ]),
+                    }
+                ),
+            }
+        );
+
+        info.Directions.Should().Equal(0, 1, 2, 3, 4, 5, 6, 7);
+    }
+
     private sealed class FakeLibrary(params (string Name, string Xml)[] documents) : IAssetLibrary
     {
         public string DocumentClass => LAMP;
@@ -155,7 +217,8 @@ public sealed class FurnitureAssetReaderTests
         info.DimensionX.Should().Be(1);
         info.DimensionY.Should().Be(2);
         info.DimensionZ.Should().Be(1.5);
-        info.Directions.Should().Equal(90, 180);
+        // Its visualization draws no direction, so its logic's degrees give them.
+        info.Directions.Should().Equal(2, 4);
         info.Colors.Should().Equal(1, 3);
         info.LayerCount.Should().Be(3);
         info.Sizes.Should().Equal(32, 64);

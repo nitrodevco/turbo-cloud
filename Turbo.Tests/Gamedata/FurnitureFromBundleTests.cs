@@ -164,7 +164,7 @@ public sealed class FurnitureFromBundleTests : IDisposable
             .EnumerateArray()
             .Select(x => x.GetInt32())
             .Should()
-            .Equal(90, 180);
+            .Equal(2, 4);
 
         (await _furniture.DraftFromBundleAsync("no_such_bundle", Ct)).Should().BeNull();
         (await _furniture.DraftFromBundleAsync("../escape", Ct)).Should().BeNull();

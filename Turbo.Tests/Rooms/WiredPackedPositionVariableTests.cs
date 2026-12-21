@@ -13,8 +13,9 @@ namespace Turbo.Tests.Rooms;
 /// <c>@position</c> and <c>@occupation</c> (official, October 2026), with the numbers of the Wired
 /// Faculty tutorial "Info on @position and @occupation": x 13, y 16 is 3344; x 1, y 5, rotation 3
 /// is 66819; writing 1285 moves a chair from 1,1 to 5,5 in one move. <c>@rotation</c>, which
-/// <c>@occupation</c> carries, counts quarter turns: a chair facing 2, 4 and 6 read 1, 2 and 3
-/// (lab recording qlab-ctx21, 2026-12-20).
+/// <c>@occupation</c> carries, counts the furni's place among the directions it can face: a chair
+/// (0, 2, 4 and 6) facing 2, 4 and 6 read 1, 2 and 3 (lab recording qlab-ctx21, 2026-12-20), and
+/// a floor switch (2 and 6) facing 6 read 1 (official client capture 2026-12-21).
 /// </summary>
 public sealed class WiredPackedPositionVariableTests
 {
@@ -55,6 +56,83 @@ public sealed class WiredPackedPositionVariableTests
         var variable = Register(new FurnitureRotationVariable(_room.Harness.Room));
 
         Read(variable).Should().Be(read);
+    }
+
+    /// <summary>
+    /// Habbo counted each furni's place among its own directions, and <c>@occupation</c>'s last
+    /// byte the same (official client capture 2026-12-21, WIRED TEST): a floor switch, a
+    /// greenhouse corner, a stage screen and a football.
+    /// </summary>
+    [Theory]
+    [InlineData(new[] { 2, 6 }, 6, 1)]
+    [InlineData(new[] { 1, 3, 5, 7 }, 5, 2)]
+    [InlineData(new[] { 2, 4, 7 }, 7, 2)]
+    [InlineData(new[] { 0, 1, 2, 3, 4, 5, 6, 7 }, 5, 5)]
+    public void Rotation_counts_the_furnis_place_among_its_directions(
+        int[] directions,
+        int facing,
+        int read
+    )
+    {
+        var furni = _room.AddFloorItem(
+            CHAIR,
+            1,
+            5,
+            directions: [.. directions.Select(x => (Rotation)x)]
+        );
+        furni.SetRotation((Rotation)facing);
+        var rotation = Register(new FurnitureRotationVariable(_room.Harness.Room));
+        var occupation = Register(new FurnitureOccupationVariable(_room.Harness.Room));
+
+        Read(rotation).Should().Be(read);
+        Read(occupation).Should().Be((1 << 16) | (5 << 8) | read);
+    }
+
+    /// <summary>
+    /// A number written to <c>@rotation</c> turns the furni to its direction at that place, and one
+    /// past its last leaves it as it stands: a floor switch written 1 turned from 2 to 6 and
+    /// written 2 stayed, a greenhouse corner written 2 turned from 1 to 5, a stage screen from 2 to
+    /// 7, and a football written 5 from 0 to 5 (official client capture 2026-12-21).
+    /// </summary>
+    [Theory]
+    [InlineData(new[] { 2, 6 }, 2, 1, 6)]
+    [InlineData(new[] { 2, 6 }, 2, 2, 2)]
+    [InlineData(new[] { 1, 3, 5, 7 }, 1, 2, 5)]
+    [InlineData(new[] { 2, 4, 7 }, 2, 2, 7)]
+    [InlineData(new[] { 0, 1, 2, 3, 4, 5, 6, 7 }, 0, 5, 5)]
+    public async Task Writing_rotation_turns_the_furni_to_its_direction_at_that_place(
+        int[] directions,
+        int from,
+        int written,
+        int facing
+    )
+    {
+        var furni = _room.AddFloorItem(
+            CHAIR,
+            1,
+            1,
+            directions: [.. directions.Select(x => (Rotation)x)]
+        );
+        furni.SetRotation((Rotation)from);
+        var variable = Register(new FurnitureRotationVariable(_room.Harness.Room));
+
+        await Write(variable, written);
+
+        furni.Rotation.Should().Be((Rotation)facing);
+    }
+
+    [Theory]
+    [InlineData(Rotation.South)]
+    [InlineData(Rotation.West)]
+    public void A_wall_item_reads_rotation_0_on_either_wall(Rotation wall)
+    {
+        // Posters on Habbo's left wall and on its right read 0 alike: the wall a wall item hangs on
+        // is not its rotation (official client capture 2026-12-21).
+        var poster = _room.AddWallItem(CHAIR);
+        poster.SetRotation(wall);
+        var variable = Register(new FurnitureRotationVariable(_room.Harness.Room));
+
+        Read(variable).Should().Be(0);
     }
 
     [Fact]
@@ -123,8 +201,8 @@ public sealed class WiredPackedPositionVariableTests
     }
 
     /// <summary>
-    /// Habbo refused a negative value, one past 24 bits and a rotation that is not a quarter turn,
-    /// moving nothing (QX notes of 2026-10-14); none is masked into a tile.
+    /// Habbo refused a negative value, one past 24 bits and a rotation the furni has no direction
+    /// at, moving nothing (QX notes of 2026-10-14); none is masked into a tile.
     /// </summary>
     [Theory]
     [InlineData((4 << 16) | (6 << 8) | 4)]

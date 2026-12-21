@@ -169,10 +169,13 @@ internal static class FurnitureDrafts
             fields["ydim"] = Tiles(info.DimensionY);
             fields["height"] = Math.Round(Math.Max(0, info.DimensionZ ?? 0), 4);
 
-            if (FurnitureValues.DirectionsFromDegrees(info.Directions) is { } directions)
-                fields[HabboFurnitureFiles.DIRECTIONS_KEY] = FurnitureValues.FromDirections(
-                    directions
-                );
+            if (
+                (StockFurnitureDirections.Of(className) ?? info.Directions) is
+                { Count: > 0 } directions
+            )
+                fields[HabboFurnitureFiles.DIRECTIONS_KEY] = FurnitureValues.FromDirections([
+                    .. directions,
+                ]);
         }
 
         return fields;

@@ -31,15 +31,16 @@ public sealed class FurnitureOccupationVariable(RoomGrain roomGrain)
     protected override WiredVariableFlags Flags => base.Flags | WiredVariableFlags.HasTextConnector;
 
     protected override WiredVariableValue GetValueForItem(IRoomItem item) =>
-        (item.X << 16) | (item.Y << 8) | QuarterTurns(item.Rotation);
+        (item.X << 16) | (item.Y << 8) | RotationIndex(item);
 
     /// <summary>
-    /// The rotation is in quarter turns, as <c>@rotation</c>'s. A value Habbo refused leaves the
-    /// furni where and as it stands: a negative one, one past 24 bits, or one whose rotation is not
-    /// 0 to 3 (QX notes of 2026-10-14: "not masked into apparently valid positions").
+    /// The rotation counts as <c>@rotation</c>'s does (the low byte read the same, official client
+    /// capture 2026-12-21). A value Habbo refused leaves the furni where and as it stands: a
+    /// negative one, one past 24 bits, or one whose rotation the furni has no direction at (QX
+    /// notes of 2026-10-14: "not masked into apparently valid positions").
     /// </summary>
     protected override Placement Apply(IRoomItem item, Placement current, int value) =>
-        value is >= 0 and <= 0xFFFFFF && FromQuarterTurns(item, value & 0xFF) is { } rotation
+        value is >= 0 and <= 0xFFFFFF && FromRotationIndex(item, value & 0xFF) is { } rotation
             ? current with
             {
                 X = (value >> 16) & 0xFF,

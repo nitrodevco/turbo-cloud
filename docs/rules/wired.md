@@ -229,6 +229,13 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   and renumbering one loses every reference to it. The furni and user lists are numbered to a
   layout given in full, and the slots of the variables below are reserved and deliberately
   empty.
+- **A furni's rotation, as a variable, is its place among its directions.** `@rotation` and the
+  turn `@occupation` carries count where the furni faces among the directions its definition
+  lists (`FurnitureDefinitionSnapshot.DirectionIndex`), and a written number turns it to the
+  direction at that place (`DirectionAt`). They counted quarter turns, the direction halved,
+  which is right only for a furni of the four even directions: a floor switch (2 and 6) facing
+  6 read 3 where Habbo reads 1, and a football facing 5 read 2 where Habbo reads 5. A wall item
+  reads 0; the wall it hangs on is not its rotation.
 - **A variable with nothing behind it is not declared.** Its slot in the layout is reserved
   rather than written, as user `@level` was until the account level existed
   (`UserLevelVariable`).

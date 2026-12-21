@@ -422,11 +422,26 @@ A Send Link Message and a Receive Link Message in one room, on a network the roo
   taken; the first two do nothing and the condition is true.
 - **A bot on a team held no team variables.**
 - **Bot Reaches Furni had no triggering user.** It is the bot.
-- **A furni's `@rotation` read its direction.** Habbo counts quarter turns: the chair facing 2,
-  4 and 6 read 1, 2 and 3 (`qlab-ctx21`, pair M). Ours reads and writes quarter turns now, and
-  so does the rotation `@occupation` carries. A number that is not 0 to 3 written to `@rotation`
-  leaves the furni as it stands, as Habbo ignored a 4 (QX notes of 2026-10-15), and an
-  `@occupation` that is negative, past 24 bits or turned by more than 3 moves nothing.
+- **A furni's `@rotation` read its direction.** Habbo counts the furni's place among its own
+  directions, from 0: the chair (0, 2, 4 and 6) facing 2, 4 and 6 read 1, 2 and 3 (`qlab-ctx21`,
+  pair M), a floor switch (2 and 6) facing 6 read 1, a greenhouse corner (1, 3, 5 and 7) facing
+  5 read 2, a stage screen (2, 4 and 7) facing 7 read 2, and a football facing 5 read 5
+  (official client capture 2026-12-21, twelve furni turned through all their directions). Ours
+  counts the same, and so does the rotation `@occupation` carries. A number written to
+  `@rotation` turns the furni to its direction at that place (a floor switch written 1 turned
+  to 6), and one past its last leaves it as it stands (written 2 it stayed, and a chair ignored
+  4, QX notes of 2026-10-15); an `@occupation` that is negative, past 24 bits or turned past
+  the furni's last direction moves nothing. A furni whose directions are not known counts
+  quarter turns. A wall item reads 0 on either wall, and 0 or 1 written leaves it on its wall.
+  Habbo read 1 from a poster written 1, though it hung where it was; ours keeps no such number
+  and reads 0.
+- **Ours read a furni's directions from its file's logic.** Habbo's server goes by what the
+  file's visualization draws. A football's logic gives 0 to 7 and 45, 90 and 135, which ours
+  read as 0 to 3; Habbo turned one through all eight ways under Move And Rotate, moved one to
+  4, 5 and 6, placed one facing 4 and 6, and read its `@rotation` as its direction. A bell's logic gives
+  0 and its visualization 0 and 2; Habbo placed one facing 2, moved one to 2, turned one between
+  0 and 2, and refused 4 (official client capture 2026-12-21). Ours reads the visualization's,
+  and the logic's only for a file whose visualization draws none (`docs/gamedata.md`).
 - **Ours turned a furni that has one direction.** The server did not know which directions a
   furni has. A definition holds them now, read from its asset file at import
   (`docs/gamedata.md`). Move And Rotate turns a furni to the next of its own directions,
@@ -466,8 +481,6 @@ A Send Link Message and a Receive Link Message in one room, on a network the roo
 - What a pet on a team holds, and who the triggering user of Bot Reaches Habbo is; ours has the
   Habbo reached.
 - What the Link hands a room other than the sender's: one room was used.
-- What `@rotation` reads on a furni facing a diagonal, and on a wall item. Ours reads half the
-  direction, rounded down: 2 for the left wall, 3 for the right.
 - Where Move And Rotate turns a furni that faces a direction it does not have, which Habbo's
   own moves and placements never leave it facing. Ours steps from where that direction sorts
   in, as the client's turn does.

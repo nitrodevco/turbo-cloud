@@ -1,4 +1,5 @@
 using System.Threading.Tasks;
+using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object;
@@ -32,31 +33,27 @@ public abstract class FurniturePlacementVariable(RoomGrain roomGrain)
     protected abstract Placement Apply(IRoomItem item, Placement current, int value);
 
     /// <summary>
-    /// A furni's rotation as <c>@rotation</c> and <c>@occupation</c> count it: quarter turns, 0 to
-    /// 3 where the room's directions are 0, 2, 4 and 6 (a chair facing 2, 4 and 6 read 1, 2 and 3,
-    /// lab recording qlab-ctx21; QX notes of 2026-10-14). A wall item faces 4 or 6 and reads 2 or 3.
+    /// A furni's rotation as <c>@rotation</c> and <c>@occupation</c> count it: its place among the
+    /// directions it can face (<see cref="FurnitureDefinitionSnapshot.DirectionIndex"/>). A wall
+    /// item reads 0 on either wall: the wall it hangs on is not its rotation (official client
+    /// capture 2026-12-21, posters on the left wall and the right).
     /// </summary>
-    protected static int QuarterTurns(Rotation rotation) => (int)rotation / 2;
+    protected static int RotationIndex(IRoomItem item) =>
+        item is IRoomWallItem ? 0 : item.Definition.DirectionIndex(item.Rotation);
 
     /// <summary>
-    /// The direction a number of quarter turns gives the item, or null for a number that is not 0
-    /// to 3 (Habbo ignored a room direction, 4, written to <c>@rotation</c>) or a direction the
-    /// furni cannot face (a desk took 0 to 3, a table 0 and 1, a colour tile only 0, and any
-    /// other was refused: QX notes of 2026-10-14). A wall item faces one of two ways: 2 is the
-    /// left wall and any other turn the right.
+    /// The direction a number turns the item to, or null for a number Habbo ignored: one the furni
+    /// has no direction at (<see cref="FurnitureDefinitionSnapshot.DirectionAt"/>). A wall item
+    /// has two (every wall item's file gives 2 and 4), and either leaves it on its wall: a poster
+    /// written 1 hung where it was, and 2 and 3 were ignored (official client capture
+    /// 2026-12-21). Habbo read 1 from that poster afterwards; Turbo keeps no such number.
     /// </summary>
-    protected static Rotation? FromQuarterTurns(IRoomItem item, int turns)
-    {
-        if (turns is < 0 or > 3)
-            return null;
-
-        if (item is IRoomWallItem)
-            return turns == 2 ? Rotation.South : Rotation.West;
-
-        var rotation = (Rotation)(turns * 2);
-
-        return item.Definition.CanFace(rotation) ? rotation : null;
-    }
+    protected static Rotation? FromRotationIndex(IRoomItem item, int index) =>
+        item is IRoomWallItem
+            ? index is 0 or 1
+                ? item.Rotation
+                : null
+            : item.Definition.DirectionAt(index);
 
     public override async Task<bool> SetValueAsync(
         IWiredExecutionContext ctx,

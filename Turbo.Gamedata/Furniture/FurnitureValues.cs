@@ -154,22 +154,6 @@ internal static class FurnitureValues
         return list;
     }
 
-    /// <summary>
-    /// The room directions an asset file's degrees are (90 is 2), each once and in order: the
-    /// client turns a furniture by an eighth of a turn, so a degree that is no eighth is no
-    /// direction. Null when none is one.
-    /// </summary>
-    public static List<int>? DirectionsFromDegrees(IEnumerable<int>? degrees)
-    {
-        var directions = new SortedSet<int>();
-
-        foreach (var degree in degrees ?? [])
-            if (degree is >= 0 and < 360 && degree % 45 == 0)
-                directions.Add(degree / 45);
-
-        return directions.Count == 0 ? null : [.. directions];
-    }
-
     // A number parsed from a file and one made in code (JsonValue<int>) convert differently;
     // as JSON text they read alike.
     private static double Number(JsonNode value) =>
