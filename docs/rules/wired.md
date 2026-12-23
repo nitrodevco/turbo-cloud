@@ -605,6 +605,11 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
 - Two placeholder addons that differ in whose names they print share
   `FurnitureWiredNamePlaceholderLogic`. A furni's name on the server is its definition name;
   the localised name is the client's.
+- **"In a group" is any group the user is in** (`IRoomPlayer.GuildMemberships`), not the one they
+  wear. The Group Member condition and Users In Group compared the favourite, so a member wearing
+  another badge failed both.
+- **A box that uses one of several picks draws it anew each run.** Play Trax Sound took the first
+  pack, which a few plays on Habbo do not tell from a draw; count about a hundred.
 - **An effect that moves several furni takes them in a drawn order**
   (`GetFloorPicksInRandomOrder`), as Habbo's does: Match To Snapshot and Furni To Furni went
   through their picks in pick order, so of two furni wanting one tile the same one always won.

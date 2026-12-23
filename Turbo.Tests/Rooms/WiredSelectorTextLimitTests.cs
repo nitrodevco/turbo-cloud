@@ -46,11 +46,9 @@ public sealed class WiredSelectorTextLimitTests
     }
 
     /// <summary>
-    /// A group's id from the list, and the sign or dance the action is narrowed to: "dance 4" is
-    /// the longest the editor writes.
+    /// The sign or dance the action is narrowed to: "dance 4" is the longest the editor writes.
     /// </summary>
     [Theory]
-    [InlineData(typeof(WiredSelectorEntitiesInGroup), "wf_slc_users_group", 10)]
     [InlineData(typeof(WiredSelectorEntitiesByAction), "wf_slc_users_byaction", 7)]
     public async Task A_selector_with_a_text_cuts_it_to_the_longest_its_editor_writes(
         Type logic,

@@ -114,7 +114,8 @@ another selector's selection as a source.
 - **Users With Handitem (14):** `[hand item]`: 0, 2, 5, 7, 8, 9, 10 or 27 from the list, or the
   item the player is holding.
 - **Users In Group (15):** no ints. The text is empty for the room's group, or the id of a group
-  from the list.
+  from the list, stored as the Group Member condition's. It picks every user who is in the group,
+  worn or not (official client capture 2026-12-23).
 
 ### Remote selection
 

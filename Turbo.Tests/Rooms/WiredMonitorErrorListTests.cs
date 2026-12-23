@@ -13,8 +13,8 @@ namespace Turbo.Tests.Rooms;
 /// <summary>
 /// The wired monitor's error list is always the same errors, in Habbo's order and with its
 /// ids and categories; an unused one has a count of 0 and -1 for its latest occurrence (official
-/// client capture of WiredErrorLogs, WIN63-202610121624; 9 to 12 are build 140's, their names
-/// inferred). The info popup reads
+/// client capture of WiredErrorLogs, WIN63-202610121624; 9 to 12
+/// WIN63-202612211259). The info popup reads
 /// <c>wiredmenu.error_info.&lt;id&gt;</c> (AS3 WiredErrorInfoView), so the ids must be Habbo's. A
 /// "write to logs" line belongs to the room's log, not to this list.
 /// </summary>
@@ -46,9 +46,9 @@ public sealed class WiredMonitorErrorListTests
                 (7, "TRANSACTION_FAILURE", "ERROR"),
                 (8, "PLACEMENT_FAILURE", "ERROR"),
                 (8, "VARIABLE_FX_LIMIT", "ERROR"),
-                (9, "GROUP_INVITATION_LIMIT", "ERROR"),
-                (10, "CAMERA_NOT_CONTROLLED", "ERROR"),
-                (11, "CINEMATIC_SPEECH_LIMIT", "ERROR"),
+                (9, "GROUP_INVITATION_LIMIT", "WARNING"),
+                (10, "CAMERA_NOT_CONTROLLED", "WARNING"),
+                (11, "CINEMATIC_SPEECH_LIMIT", "WARNING"),
                 (12, "TRAX_PACK_NOT_IN_ROOM", "ERROR")
             );
         errors.Should().OnlyContain(x => x.ThrowCount == 0 && x.MsSinceLastOccurrence == -1);

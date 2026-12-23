@@ -153,7 +153,10 @@ sources.
 | 38 | 2 | "Choose type:" | 0 lower than, 1 equals, 2 higher than |
 
 - **Group Member (10, 21):** the text is empty for "Current group", the room's own, or the id of
-  a group picked from the list of the groups you are in.
+  a group picked from the list of the groups you are in. A user passes for any group they are in,
+  worn or not (official client capture 2026-12-23: a member of one group wearing another's badge
+  passed for both, and not for a group they are not in). The text is stored as a 64-bit number, or
+  as nothing when it is none.
 - **Triggerer Matches (26, 27):** the text is the name typed under "Specific user", 32
   characters, and empty for "Any user". The second user slot is who to compare with: the user
   named in the box by default.

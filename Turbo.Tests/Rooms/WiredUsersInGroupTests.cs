@@ -18,7 +18,8 @@ namespace Turbo.Tests.Rooms;
 
 /// <summary>
 /// "Users in group" saved with no group is the editor's "Current group" (<c>grouptype.0</c>): the
-/// room's own group. One user wears group 77's badge, another group 88's; the room's group is 77.
+/// room's own group. One user is in group 77 and wears group 88's badge, another is in 88 only; the room's
+/// group is 77. Being in the group is what counts (official client capture 2026-12-23).
 /// </summary>
 public sealed class WiredUsersInGroupTests
 {
@@ -27,8 +28,10 @@ public sealed class WiredUsersInGroupTests
     [Fact]
     public async Task Current_group_picks_only_the_rooms_group()
     {
-        _room.Enter(5, 1, 1).SetFavouriteGuild(77, WornGuildStatus.Member, "Ours");
-        _room.Enter(6, 2, 2).SetFavouriteGuild(88, WornGuildStatus.Member, "Theirs");
+        var ours = _room.Enter(5, 1, 1);
+        ours.SetGuildMemberships([new GuildId(77), new GuildId(88)]);
+        ours.SetFavouriteGuild(88, WornGuildStatus.Member, "Theirs");
+        _room.Enter(6, 2, 2).SetGuildMemberships([new GuildId(88)]);
 
         var guild = (GuildSummarySnapshot)
             RuntimeHelpers.GetUninitializedObject(typeof(GuildSummarySnapshot)) with

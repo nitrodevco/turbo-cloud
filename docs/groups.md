@@ -544,8 +544,8 @@ grain call returns. Everything below keeps to that.
 - `RoomSettingsSerializer` sets `RoomBitmaskFlags.GroupData` when the room has a guild and writes
   the real id, name and badge code.
 - `RoomPlayerAvatar` carries the favourite group's id, status and name, loaded on entry beside
-  the badges. This alone makes `WiredConditionGroupMember` and `WiredSelectorEntitiesInGroup`
-  work; they need no change.
+  the badges, and every group the player is in (`GuildMemberships`), which the group gate,
+  `WiredConditionGroupMember` and `WiredSelectorEntitiesInGroup` read.
 - `SelectFavouriteHabboGroup` / `DeselectFavouriteHabboGroup` update `PlayerGuildGrain` and the
   room avatar, and the room grain sends `FavoriteMembershipUpdate` to the room.
 - `GetHabboGroupBadges` answers with the badge of every group represented in the room — the

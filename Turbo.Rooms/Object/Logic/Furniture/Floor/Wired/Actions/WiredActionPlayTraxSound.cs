@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -52,7 +53,8 @@ public class WiredActionPlayTraxSound(IStuffDataFactory stuffDataFactory, IRoomF
         [
             new WiredRangeParamRule(1, int.MaxValue, WiredTraxPacks.DEFAULT),
             new WiredBoolParamRule(false),
-            new WiredRangeParamRule(1, WiredTraxPacks.SAMPLES, 1),
+            // 0 is stored as 1 and 10 as 9 (official client capture 2026-12-23).
+            new WiredClampParamRule(1, WiredTraxPacks.SAMPLES, 1),
             // A fresh box's (official client capture 2026-12-21).
             WiredRules.VariableTarget(WiredVariableTargetType.Context),
             new WiredBoolParamRule(false),
@@ -110,7 +112,8 @@ public class WiredActionPlayTraxSound(IStuffDataFactory stuffDataFactory, IRoomF
         )
             return false;
 
-        // A variable can hold any number; one that is no sample plays nothing (inference).
+        // A variable can hold any number; one that is no sample plays nothing: 10 did not, 3 and 9
+        // did (official client capture 2026-12-23).
         if (sample is < 1 or > WiredTraxPacks.SAMPLES)
             return false;
 
@@ -141,13 +144,21 @@ public class WiredActionPlayTraxSound(IStuffDataFactory stuffDataFactory, IRoomF
         return true;
     }
 
-    /// <summary>The first picked pack (inference), or the configured one when it is here.</summary>
+    /// <summary>
+    /// One of the picked packs, drawn anew each run, or the configured one when it is here. Picks
+    /// that are no pack are not drawn (official client capture 2026-12-23).
+    /// </summary>
     private int? GetPack(IWiredContext ctx)
     {
         if (GetIntParamOrDefault(PARAM_PACK_IS_FURNI, false))
-            return GetFloorItems(WiredSlotSelection.ForSlot(this, ctx, SLOT_PACK))
+        {
+            var packs = GetFloorItems(WiredSlotSelection.ForSlot(this, ctx, SLOT_PACK))
                 .Select(x => WiredTraxPacks.PackOf(x.Definition))
-                .FirstOrDefault(x => x is not null);
+                .Where(x => x is not null)
+                .ToList();
+
+            return packs.Count == 0 ? null : packs[Random.Shared.Next(packs.Count)];
+        }
 
         var pack = GetIntParamOrDefault(PARAM_PACK, WiredTraxPacks.DEFAULT);
 

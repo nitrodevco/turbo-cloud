@@ -88,6 +88,46 @@ public sealed class WiredBuild140BoxTests
         _stacks.ErrorCount("TRAX_PACK_NOT_IN_ROOM").Should().Be(1);
     }
 
+    // Official client capture 2026-12-23: 100 plays of three picked packs gave sample 2 39 times,
+    // 38 30 times and 182 31 times; a picked furni that is no pack never silenced a play.
+    [Fact]
+    public async Task Trax_plays_from_one_of_the_picked_packs_drawn_each_time()
+    {
+        Room.AddFloorItem(40, 8, 8, className: "sound_set_1");
+        Room.AddFloorItem(41, 8, 6, className: "sound_set_21");
+        Room.AddFloorItem(42, 8, 4, className: "sound_set_5");
+        Room.AddFloorItem(43, 8, 2);
+        await _stacks.AddTriggerAsync(0, 0);
+        await _stacks.AddActionAsync<WiredActionPlayTraxSound>(
+            0,
+            0,
+            "wf_act_play_trax_sound",
+            [80, 0, 2, 0, 1, 0],
+            stuffIds: [43, 40, 41, 42]
+        );
+
+        for (var i = 0; i < 60; i++)
+            await _stacks.FireAsync(USER);
+
+        var played = Room.Harness.Fakes.SentToRoom<WiredPlaySampleMessageComposer>();
+        played.Should().HaveCount(60);
+        played.Select(x => x.SampleId).Distinct().Should().BeEquivalentTo([2, 38, 182]);
+    }
+
+    // Official client capture 2026-12-23: 0 was stored as 1, 10 as 9.
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(10, 9)]
+    public async Task Trax_pulls_its_sample_into_the_packs(int sent, int stored)
+    {
+        Room.AddFloorItem(40, 8, 8, className: "sound_set_5");
+        var box = Room.AddBox<WiredActionPlayTraxSound>(BOX, 0, 0, "wf_act_play_trax_sound");
+
+        (await SaveErrorAsync([5, 0, sent, 1, 0, 0])).Should().BeNull();
+
+        box.GetSnapshot().IntParams[2].Should().Be(stored);
+    }
+
     [Fact]
     public async Task A_furni_goes_around_what_is_in_its_way_and_stops_beside_the_user()
     {

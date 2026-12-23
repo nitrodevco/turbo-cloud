@@ -29,8 +29,9 @@ Later on 2026-12-21 Builders Club sold the camera boxes (the ten effects, both c
 Skips Camera Control), User Walks to Furni, Play Trax Sound, the Cutscene Choices window and the
 Camera Disabler (client WIN63-202612181410-370497333, read through QX). Their fresh editors joined
 `WiredOfficialEditorContractTests`, and each was run; what that showed is marked (2026-12-21)
-below. Move Furni Towards, Set Speech Visibility, Give User Effect and the group boxes were still
-not for sale.
+below. On 2026-12-23 it sold the three group boxes too (client WIN63-202612211259); what they and
+Play Trax Sound showed then is marked (2026-12-23). Move Furni Towards, Set Speech Visibility, Give
+User Effect and User Has Effect were still not for sale.
 
 ## The boxes
 
@@ -161,8 +162,22 @@ Invite to Group and Remove from Group take a group their saver owns, and call
 `IGroupInvitationWiredGateway`, which the guilds register (`GuildInvitationWiredGateway`); with
 none registered they do nothing. One user is invited
 at most 10 times a minute ("Maximum 10 group invitations per user per minute"), counted per room.
+A member of the group is passed over: thirteen invitations to one within 26 seconds sent nothing
+and did not count (2026-12-23).
 
-"Group Membership Changes" fires for a user in the room, however they joined or left.
+What a save keeps (2026-12-23):
+
+- A group the saver does not own, one there is not, 0 and none at all are refused with
+  `wiredfurni.error.group_not_owned`, for both effects.
+- "Cancel group invitation if it exists" is on for any number but 0, and off when it is left out.
+- The trigger takes any group, also one the saver is not in or there is not. Its text is read as a
+  64-bit number and kept plainly (`007` as `7`); a text that is none becomes empty, the room's own
+  group. Its join/leave number is pulled into 0 and 1. The Group Member conditions and Users In
+  Group keep their text the same way.
+
+"Group Membership Changes" fires for a user in the room, however they joined or left. An invitation
+sent, answered or taken back, a member removed and the trigger firing have not been seen on Habbo:
+that takes a second user (see [Not known](#not-known)).
 
 ## Movement, effects, speech and sound
 
@@ -180,13 +195,17 @@ at most 10 times a minute ("Maximum 10 group invitations per user per minute"), 
   it runs: a save without it is refused with `trax_sound.pack_not_in_room`, a pack the client does
   not have with `trax_sound.invalid_configuration`, and a run without it tells the owner
   `trax_pack_not_in_room` (2026-12-21). A sample's number is the client's (`WiredTraxPacks`):
-  samples 3, 9 and 5 of pack 1 went out as 3, 9 and 5.
+  samples 3, 9 and 5 of pack 1 went out as 3, 9 and 5. A sample outside 1 to 9 is pulled into it by
+  the save, and plays nothing when a variable gives it (2026-12-23). With several
+  packs picked, each run draws one at random: three came out 39, 30 and 31 times in 100. A pick that
+  is no pack is never drawn, and with no pack among the picks nothing plays (2026-12-23).
 
 ## Errors
 
 The monitor's list ends with four more, ids 9 to 12: `GROUP_INVITATION_LIMIT`,
 `CAMERA_NOT_CONTROLLED`, `CINEMATIC_SPEECH_LIMIT` (20 cards per user) and
-`TRAX_PACK_NOT_IN_ROOM`. The ids and texts are the client's; the names are inferred.
+`TRAX_PACK_NOT_IN_ROOM`. Habbo's monitor lists them so, the first three as warnings and the last as
+an error (2026-12-23).
 
 ## Not known
 
@@ -204,4 +223,7 @@ The monitor's list ends with four more, ids 9 to 12: `GROUP_INVITATION_LIMIT`,
 - Which effects Give User Effect offers on Habbo, and which its sandbox blocks.
 - What several Set Speech Visibility boxes do to one line; here their audiences add up and the
   first colour wins.
-- What a sample number outside 1 to 9 from a variable plays; here nothing.
+- Whether an invitation to someone who already has one, or who cannot join, counts towards the ten
+  a minute; here it does.
+- What a trigger, a condition or a selector whose text is 0, negative or past any group's id does
+  in a room with a group; here it names no group.

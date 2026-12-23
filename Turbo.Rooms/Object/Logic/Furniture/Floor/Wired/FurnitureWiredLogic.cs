@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
+using Turbo.Primitives.Guilds;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Messages.Outgoing.Userdefinedroomevents;
 using Turbo.Primitives.Orleans;
@@ -720,14 +721,29 @@ public abstract partial class FurnitureWiredLogic(
         GetStringParam().Contains(WiredPlaceholderText.TriggerTextToken, StringComparison.Ordinal);
 
     /// <summary>
-    /// The text as a positive id (a room, a group), read the invariant way; null when it is
-    /// empty or is not one.
+    /// A group's id as the group boxes store it: the number, written plainly ("007" as "7"), or
+    /// nothing when it is no 64-bit number ("abc", " 5 "), which is the room's own group
+    /// (official client capture 2026-12-23).
     /// </summary>
-    protected int? GetPositiveIdParam() =>
-        int.TryParse(GetStringParam(), NumberStyles.None, CultureInfo.InvariantCulture, out var id)
-        && id > 0
-            ? id
-            : null;
+    protected static string StoredGroupIdText(string text) =>
+        TryReadGroupIdText(text, out var id)
+            ? id.ToString(CultureInfo.InvariantCulture)
+            : string.Empty;
+
+    /// <summary>
+    /// The group the text names, or the room's own when it names none; null when there is no such
+    /// group. That a number no group can have is not the room's own is an inference.
+    /// </summary>
+    protected GuildId? GetGroupIdParam()
+    {
+        if (!TryReadGroupIdText(GetStringParam(), out var id))
+            return State.RoomSnapshot?.Guild?.GuildId;
+
+        return id is > 0 and <= int.MaxValue ? GuildId.Parse((int)id) : null;
+    }
+
+    private static bool TryReadGroupIdText(string text, out long id) =>
+        long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out id);
 
     /// <summary>
     /// How every box compares a name it was given with an avatar's or a bot's: ordinal, case
