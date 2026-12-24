@@ -367,6 +367,10 @@ public sealed class CorePermissionNodeSource : IPermissionNodeSource
             PermissionNodes.Chat.FLOOD_BYPASS,
             "Chat and run commands without the room's flood limit."
         ),
+        new(
+            PermissionNodes.Chat.WHISPER_VIEW_ANY,
+            "See everyone's whispers in the room one is in, and lines wired shows to only some."
+        ),
         new(PermissionNodes.Role.AMBASSADOR, "Be an ambassador."),
         new(PermissionNodes.Permissions.MANAGE, "Edit groups and other players' permissions."),
         new(

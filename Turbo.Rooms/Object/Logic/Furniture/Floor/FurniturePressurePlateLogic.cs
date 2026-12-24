@@ -19,7 +19,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// furni files). It goes down (<see cref="PressurePlateStates"/>) as one steps on and up again once
 /// none is left on it, which is what wired's Furni State Is Changed hears. Nobody may use it: every
 /// plate in Habbo's own rooms arrives with usage 0 (<c>AlignWiredGameFurniUsage</c>'s capture).
-/// Wired may still set its state, which then holds until the next step on or off it.
+/// Wired may still set its state, which then holds until the next step on or off it. An effect tile
+/// and an effect area are plates too, that put an effect on whoever presses them.
 /// </summary>
 [RoomObjectLogic(LOGIC_NAME)]
 public class FurniturePressurePlateLogic(
@@ -35,15 +36,23 @@ public class FurniturePressurePlateLogic(
 
     public override FurnitureUsageType GetUsagePolicy() => FurnitureUsageType.Nobody;
 
+    /// <summary>Whether its state shows that it is stood on; water's is its shore.</summary>
+    protected virtual bool ShowsPressed => true;
+
+    /// <summary>Whether this avatar presses it by standing on it.</summary>
+    protected virtual bool IsPressedBy(IRoomAvatar avatar) => true;
+
     // Whether somebody was on it when it last looked. Not its state: wired may have set that since.
     private bool _wasHeldDown;
 
     private bool LookWhetherHeldDown() =>
-        _wasHeldDown = AvatarModule.GetAvatarsOnItem(_ctx.RoomObject, standingOnIt: true).Any();
+        _wasHeldDown =
+            ShowsPressed
+            && AvatarModule.GetAvatarsOnItem(_ctx.RoomObject, standingOnIt: true).Any(IsPressedBy);
 
     public override async Task OnAttachAsync(CancellationToken ct)
     {
-        if (GetState() != PressurePlateStates.RELEASED)
+        if (ShowsPressed && GetState() != PressurePlateStates.RELEASED)
             await SetStateAsync(PressurePlateStates.RELEASED, refresh: false);
 
         await base.OnAttachAsync(ct);
@@ -90,7 +99,7 @@ public class FurniturePressurePlateLogic(
 
         // The tile left is told before the step is taken: who still stands on it is known once
         // the step is settled, on the next timer run.
-        TimerSystem.Schedule(_ctx.ObjectId, 0, ReleaseAsync);
+        TimerSystem.Schedule(_ctx.ObjectId, 0, LookAgainAsync);
     }
 
     private Task SettleAsync()
@@ -107,7 +116,7 @@ public class FurniturePressurePlateLogic(
     /// Goes up once nobody holds it down, and looks again while somebody does: one who leaves the
     /// room from it, or has furni put under them, never steps off.
     /// </summary>
-    private Task ReleaseAsync(CancellationToken ct)
+    protected virtual Task LookAgainAsync(CancellationToken ct)
     {
         if (!LookWhetherHeldDown())
             return ShowAsync(PressurePlateStates.RELEASED);
@@ -118,8 +127,8 @@ public class FurniturePressurePlateLogic(
     }
 
     private void ReleaseLater() =>
-        TimerSystem.Schedule(_ctx.ObjectId, RoomConfig.AvatarTickMs, ReleaseAsync);
+        TimerSystem.Schedule(_ctx.ObjectId, RoomConfig.AvatarTickMs, LookAgainAsync);
 
     private Task ShowAsync(int state) =>
-        GetState() != state ? SetStateAsync(state) : Task.CompletedTask;
+        ShowsPressed && GetState() != state ? SetStateAsync(state) : Task.CompletedTask;
 }

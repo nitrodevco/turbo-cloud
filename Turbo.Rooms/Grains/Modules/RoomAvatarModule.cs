@@ -778,7 +778,7 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
 
     /// <summary>
     /// Sends an avatar walking to a tile. False, with the avatar stopped, when it cannot go: it
-    /// is frozen, already there, or no way leads there. Those are ordinary answers, asked for by
+    /// is frozen or trapped, already there, or no way leads there. Those are ordinary answers, asked for by
     /// every pet and bot that looks for a tile, so they are guard clauses; they used to be thrown
     /// and caught here, which also hid any real failure of the walk behind the same false.
     /// <paramref name="keepWalkWhenRefused"/> keeps a walk the avatar is already on when the new
@@ -828,9 +828,12 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
         }
     }
 
+    /// <summary>Whether it may set out on a walk: neither frozen nor caught in a trap.</summary>
+    private bool CanWalk(IRoomAvatar avatar) => !avatar.IsFrozen && NowMs() >= avatar.HeldUntilMs;
+
     private bool TryStartWalk(IRoomAvatar avatar, int targetX, int targetY)
     {
-        if (avatar.IsFrozen)
+        if (!CanWalk(avatar))
             return false;
 
         var map = MapModule;
@@ -863,7 +866,7 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
     /// </summary>
     internal bool TryRerouteWalk(IRoomAvatar avatar)
     {
-        if (avatar.IsFrozen || !avatar.TryRerouteGoal())
+        if (!CanWalk(avatar) || !avatar.TryRerouteGoal())
             return false;
 
         var currentTileId = MapModule.TileOf(avatar);
@@ -919,6 +922,16 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
                 _roomGrain.RoomId
             );
         }
+    }
+
+    /// <summary>
+    /// Ends the avatar's walk with the step it is taking: it lands where it was going and stands
+    /// there, as at the end of any walk.
+    /// </summary>
+    internal static void EndWalkAfterStep(IRoomAvatar avatar)
+    {
+        avatar.TilePath.Clear();
+        avatar.SetGoalTileId(-1);
     }
 
     public async Task ProcessNextAvatarStepAsync(IRoomAvatar avatar, CancellationToken ct)
@@ -1239,14 +1252,35 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
     }
 
     /// <summary>
-    /// Puts the effect on the avatar, or takes it off with 0, and tells the room. The hotel's
-    /// avatar effect policies (<see cref="IAvatarEffectPolicy"/>) decide what it wears when one is
-    /// put on, and what each player is shown.
+    /// Puts the effect on the avatar to keep, or takes it off with 0, and tells the room. The
+    /// hotel's avatar effect policies (<see cref="IAvatarEffectPolicy"/>) decide what it wears when
+    /// one is put on, and what each player is shown.
     /// </summary>
     public Task<bool> SetAvatarEffectAsync(
         RoomObjectId objectId,
         int effectId,
         CancellationToken ct
+    ) => SetAvatarEffectAsync(objectId, effectId, AvatarEffectSource.Kept, ct);
+
+    /// <summary>
+    /// Puts back the effect the avatar kept under the one it wears
+    /// (<see cref="IRoomAvatar.KeptEffectId"/>), none when it kept none.
+    /// </summary>
+    internal Task<bool> PutKeptEffectBackAsync(IRoomAvatar avatar, CancellationToken ct) =>
+        SetAvatarEffectAsync(avatar.ObjectId, avatar.KeptEffectId, ct);
+
+    /// <summary>
+    /// Puts the effect on the avatar for <paramref name="source"/>, until
+    /// <paramref name="endsAtMs"/> when it ends by itself. The clients show it
+    /// <paramref name="showAfterMs"/> later; the avatar wears it at once.
+    /// </summary>
+    internal Task<bool> SetAvatarEffectAsync(
+        RoomObjectId objectId,
+        int effectId,
+        AvatarEffectSource source,
+        CancellationToken ct,
+        int showAfterMs = 0,
+        long endsAtMs = 0
     )
     {
         if (objectId <= 0 || !TryGetAvatar(objectId, out var avatar))
@@ -1255,17 +1289,20 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
         if (effectId > 0)
             effectId = DecideEffect(avatar, effectId);
 
-        if (!avatar.SetEffect(effectId))
+        var shown = avatar.ShownEffectId;
+
+        if (!avatar.SetEffect(effectId, source, endsAtMs))
             return Task.FromResult(false);
 
-        SendEffectToRoom(avatar);
+        SendEffectIfChanged(avatar, shown, showAfterMs);
 
         return Task.FromResult(true);
     }
 
     /// <summary>
     /// Puts a wired effect over the avatar (<c>@wired_effect</c>), or takes it off with 0, and
-    /// tells the room. It covers what the avatar wears and is kept nowhere but on the avatar, so
+    /// tells the room. It covers what the avatar wears, but for an effect that covers it
+    /// (<see cref="IRoomAvatar.EffectCoversWired"/>), and is kept nowhere but on the avatar, so
     /// taking it off shows the worn effect again. The avatar effect policies have their say as
     /// they do for a worn one.
     /// </summary>
@@ -1281,12 +1318,25 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
         if (effectId > 0)
             effectId = DecideEffect(avatar, effectId);
 
+        var shown = avatar.ShownEffectId;
+
         if (!avatar.SetWiredEffect(effectId))
             return Task.FromResult(false);
 
-        SendEffectToRoom(avatar);
+        SendEffectIfChanged(avatar, shown);
 
         return Task.FromResult(true);
+    }
+
+    /// <summary>
+    /// An effect that goes on or off under the one shown is not told to the room (official client
+    /// capture 2026-12-23: a trampoline, a cross trainer and a team put theirs on and took them
+    /// off under a wired effect with no AvatarEffect at all).
+    /// </summary>
+    private void SendEffectIfChanged(IRoomAvatar avatar, int shownBefore, int showAfterMs = 0)
+    {
+        if (avatar.ShownEffectId != shownBefore)
+            SendEffectToRoom(avatar, showAfterMs);
     }
 
     private int DecideEffect(IRoomAvatar avatar, int effectId) =>
@@ -1302,15 +1352,16 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
 
     /// <summary>
     /// The effect the avatar shows (<see cref="IRoomAvatar.ShownEffectId"/>), to everyone in the room: one packet for all, unless an avatar
-    /// effect policy shows some players another, who are sent their own.
+    /// effect policy shows some players another, who are sent their own. The clients put it on
+    /// <paramref name="showAfterMs"/> after they hear of it.
     /// </summary>
-    internal void SendEffectToRoom(IRoomAvatar avatar)
+    internal void SendEffectToRoom(IRoomAvatar avatar, int showAfterMs = 0)
     {
         var composer = new AvatarEffectMessageComposer
         {
             ObjectId = avatar.ObjectId,
             EffectId = avatar.ShownEffectId,
-            DelayMilliseconds = 0,
+            DelayMilliseconds = showAfterMs,
         };
 
         if (!_roomGrain._policies.ShowsAvatarEffects)

@@ -35,15 +35,26 @@ public abstract class RoomAvatar : RoomObject, IRoomAvatar
     public int HandItemId { get; private set; } = 0;
     public AvatarDanceType DanceType { get; private set; } = AvatarDanceType.None;
     public int EffectId { get; private set; } = 0;
+    public AvatarEffectSource EffectSource { get; private set; } = AvatarEffectSource.Kept;
+
+    public bool EffectCoversWired =>
+        EffectSource
+            is AvatarEffectSource.Water
+                or AvatarEffectSource.Trap
+                or AvatarEffectSource.Freeze
+                or AvatarEffectSource.Teleport;
+
+    public int KeptEffectId { get; private set; } = 0;
+    public long EffectEndsAtMs { get; private set; } = 0;
     public int WiredEffectId { get; private set; } = 0;
-    public int ShownEffectId => WiredEffectId != 0 ? WiredEffectId : EffectId;
+    public int ShownEffectId => WiredEffectId != 0 && !EffectCoversWired ? WiredEffectId : EffectId;
     public long LastActiveAtMs { get; private set; } = 0;
     public bool IsIdle { get; private set; } = false;
     public AvatarExpressionType Expression { get; private set; } = AvatarExpressionType.None;
     public long ExpressionAtMs { get; private set; } = 0;
     public bool IsFrozen { get; private set; } = false;
     public bool ThawsOnTeleport { get; private set; } = false;
-    public int EffectBeforeFreeze { get; private set; } = 0;
+    public long HeldUntilMs { get; set; } = 0;
     public long WiredMoveEndsAtMs { get; private set; } = 0;
 
     private int _goalTries = 0;
@@ -194,12 +205,28 @@ public abstract class RoomAvatar : RoomObject, IRoomAvatar
         return true;
     }
 
-    public bool SetEffect(int effectId = 0)
+    public bool SetEffect(
+        int effectId = 0,
+        AvatarEffectSource source = AvatarEffectSource.Kept,
+        long endsAtMs = 0
+    )
     {
-        if (effectId < 0 || EffectId == effectId)
+        if (effectId < 0)
+            return false;
+
+        if (effectId == 0)
+            source = AvatarEffectSource.Kept;
+
+        if (source == AvatarEffectSource.Kept)
+            KeptEffectId = effectId;
+
+        EffectEndsAtMs = endsAtMs;
+
+        if (EffectId == effectId && EffectSource == source)
             return false;
 
         EffectId = effectId;
+        EffectSource = source;
 
         return true;
     }
@@ -248,9 +275,6 @@ public abstract class RoomAvatar : RoomObject, IRoomAvatar
 
     public void SetFrozen(bool isFrozen, bool thawsOnTeleport = false)
     {
-        if (isFrozen && !IsFrozen)
-            EffectBeforeFreeze = EffectId;
-
         IsFrozen = isFrozen;
         ThawsOnTeleport = isFrozen && thawsOnTeleport;
     }

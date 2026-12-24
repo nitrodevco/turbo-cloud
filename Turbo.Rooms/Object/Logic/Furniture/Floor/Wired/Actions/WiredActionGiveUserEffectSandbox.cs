@@ -43,20 +43,19 @@ public class WiredActionGiveUserEffectSandbox(
         return base.ApplyWiredUpdateAsync(ctx, update, ct);
     }
 
-    public override async Task<bool> ExecuteAsync(IWiredExecutionContext ctx, CancellationToken ct)
+    public override Task<bool> ExecuteAsync(IWiredExecutionContext ctx, CancellationToken ct)
     {
         var effectId = GetIntParamOrDefault(0, 0);
 
+        var avatars = GetAvatars(ctx.GetSelection(this));
+
         // The hotel may have blocked it since the box was saved.
-        if (!IsAllowed(effectId))
-            return false;
+        if (!IsAllowed(effectId) || avatars.Count == 0)
+            return Task.FromResult(false);
 
-        var changed = false;
+        GiveWiredEffect(avatars, () => effectId);
 
-        foreach (var avatar in GetAvatars(ctx.GetSelection(this)))
-            changed |= await AvatarModule.SetAvatarWiredEffectAsync(avatar.ObjectId, effectId, ct);
-
-        return changed;
+        return Task.FromResult(true);
     }
 
     private bool IsAllowed(int effectId) =>

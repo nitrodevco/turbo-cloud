@@ -189,6 +189,13 @@ public static class PermissionNodes
         /// the holder's chat nor drops their commands.
         /// </summary>
         public const string FLOOD_BYPASS = "chat.flood.bypass";
+
+        /// <summary>
+        /// See every line in one's room that only some are sent: whispers between others, with who
+        /// each was to, lines a "hide" Says Keyword box hides, and lines a Set Speech Visibility box
+        /// lets only some see. Whoever speaks is not told.
+        /// </summary>
+        public const string WHISPER_VIEW_ANY = "chat.whisper.view_any";
     }
 
     /// <summary>

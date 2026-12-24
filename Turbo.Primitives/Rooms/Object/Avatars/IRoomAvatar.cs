@@ -65,13 +65,39 @@ public interface IRoomAvatar : IRoomObject
     public int EffectId { get; }
 
     /// <summary>
-    /// The effect wired put over the avatar through <c>@wired_effect</c>, 0 for none. It is kept
-    /// on the avatar only, so it is gone when the avatar leaves, and it covers
+    /// What put <see cref="EffectId"/> on: <see cref="AvatarEffectSource.Kept"/> while there is none.
+    /// </summary>
+    public AvatarEffectSource EffectSource { get; }
+
+    /// <summary>
+    /// Whether the worn effect is shown over a wired one, as what water, a trap, a freeze and a
+    /// teleport put on is.
+    /// </summary>
+    public bool EffectCoversWired { get; }
+
+    /// <summary>
+    /// The effect the avatar goes back to when a trap, a freeze or a teleport takes its own off: the
+    /// last <see cref="AvatarEffectSource.Kept"/> one, 0 for none.
+    /// </summary>
+    public int KeptEffectId { get; }
+
+    /// <summary>
+    /// When the worn effect ends by itself (room clock) and the kept one comes back, 0 for never.
+    /// Whatever is put on meanwhile stays on.
+    /// </summary>
+    public long EffectEndsAtMs { get; }
+
+    /// <summary>
+    /// The effect wired put over the avatar (<c>@wired_effect</c>, "Give User Effect"), 0 for
+    /// none. It is kept on the avatar only, so it is gone when the avatar leaves, and it covers
     /// <see cref="EffectId"/> without replacing it: taking it off shows the worn effect again.
     /// </summary>
     public int WiredEffectId { get; }
 
-    /// <summary>The effect the room is shown: the wired one while there is one, else the worn one.</summary>
+    /// <summary>
+    /// The effect the room is shown: the wired one while there is one, unless the worn one covers
+    /// it (<see cref="EffectCoversWired"/>), else the worn one.
+    /// </summary>
     public int ShownEffectId { get; }
 
     /// <summary>Milliseconds (room clock) of the avatar's last deliberate action.</summary>
@@ -91,8 +117,12 @@ public interface IRoomAvatar : IRoomObject
     /// <summary>Whether being teleported thaws a frozen avatar. Set with the freeze and gone with it.</summary>
     public bool ThawsOnTeleport { get; }
 
-    /// <summary>The effect the avatar wore when it was frozen, which thawing puts back.</summary>
-    public int EffectBeforeFreeze { get; }
+    /// <summary>
+    /// Until when (room clock) a trap keeps the avatar from walking. It is apart from
+    /// <see cref="IsFrozen"/>: thawing frees nobody from a trap, a trap thaws nobody, and
+    /// <c>@is_frozen</c> does not count it (official client capture 2026-12-24).
+    /// </summary>
+    public long HeldUntilMs { get; set; }
 
     /// <summary>
     /// When the slide a wired move gave the avatar ends (room clock), 0 for none. Until then its
@@ -119,8 +149,15 @@ public interface IRoomAvatar : IRoomObject
     /// </summary>
     public bool SetDance(AvatarDanceType danceType = AvatarDanceType.None);
 
-    /// <summary>Puts an effect on the avatar, 0 to take it off. False when it changes nothing.</summary>
-    public bool SetEffect(int effectId = 0);
+    /// <summary>
+    /// Puts an effect on the avatar, 0 to take it off. False when it changes nothing. One that
+    /// ends by itself does at <paramref name="endsAtMs"/> (<see cref="EffectEndsAtMs"/>).
+    /// </summary>
+    public bool SetEffect(
+        int effectId = 0,
+        AvatarEffectSource source = AvatarEffectSource.Kept,
+        long endsAtMs = 0
+    );
 
     /// <summary>Puts a wired effect over the avatar, 0 to take it off. False when it changes nothing.</summary>
     public bool SetWiredEffect(int effectId = 0);

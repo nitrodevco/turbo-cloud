@@ -339,6 +339,24 @@ public class MorningstarImportFurnitureTests
     /// furni (a badge) are left out.
     /// </summary>
     [Fact]
+    public async Task A_trap_is_created_with_its_effect_and_how_long_it_holds()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var ms = Hotel();
+        using var target = Target();
+
+        Base(ms, 20, "my_trap", "s", "trap");
+        ms.Execute("UPDATE items_base SET effect_id_male = 163 WHERE id = 20");
+
+        await ImportAsync(ms, target);
+
+        await using var db = await target.CreateDbContextAsync(ct);
+        var trap = await db.FurnitureDefinitions.SingleAsync(x => x.Name == "my_trap", ct);
+
+        Assert.Equal(("effect_trap", "163,3000"), (trap.Logic, trap.CustomParams));
+    }
+
+    [Fact]
     public async Task A_crafting_table_is_created_with_its_recipes()
     {
         var ct = TestContext.Current.CancellationToken;

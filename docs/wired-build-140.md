@@ -30,8 +30,9 @@ Skips Camera Control), User Walks to Furni, Play Trax Sound, the Cutscene Choice
 Camera Disabler (client WIN63-202612181410-370497333, read through QX). Their fresh editors joined
 `WiredOfficialEditorContractTests`, and each was run; what that showed is marked (2026-12-21)
 below. On 2026-12-23 it sold the three group boxes too (client WIN63-202612211259); what they and
-Play Trax Sound showed then is marked (2026-12-23). Move Furni Towards, Set Speech Visibility, Give
-User Effect and User Has Effect were still not for sale.
+Play Trax Sound showed then is marked (2026-12-23). Later that day it sold the last five: Move Furni
+Towards, Set Speech Visibility, Give User Effect and both User Has Effect. What is said of them below
+is what they did (same client), unless it says otherwise. Only the sandbox box has not been for sale.
 
 ## The boxes
 
@@ -181,16 +182,38 @@ that takes a second user (see [Not known](#not-known)).
 
 ## Movement, effects, speech and sound
 
-- **Move Furni Towards** takes the shortest way past whatever a wired move could not put the furni
-  on, so many tiles along, in one slide.
+- **Move Furni Towards** takes the shortest way (`WiredFurniPath`), so many tiles along, in one slide.
+  Users and whatever a wired move could not put the furni on are in its way and gone round; what it
+  can stand on it crosses. It goes onto a target it can be put on and stops beside one it cannot, a
+  user or a floor switch among them, and it collides with nobody. Of a big target it goes to the
+  first tile. With several targets each furni goes to one drawn every firing. Any number of tiles is
+  saved: under 1 moves one, over 100 a hundred.
+  - "Can Perform Movements" fails only when the target cannot be reached; beside the target already,
+    or with no target, it passes.
+  - A diagonal step needs one of the two tiles beside it free, but the last one, onto the target,
+    neither. Of ways as short it takes one that ends in a straight step, then at every step the tile
+    nearest the target as the crow flies, and of two as near the one further west, then north. That
+    was worked out from recordings and gives where the furni went in 168 of 170.
 - **User Walks to Furni** works only while wired has the user's camera, and walks the user there
   whether or not the box leaves walking to them (2026-12-21).
-- **Give User Effect** writes `@wired_effect`. What it offers is `WiredConfig.UserEffectIds`, or the
-  hotel's effect boxes (`fxbox_*`) when that is empty. The sandbox box takes any effect up to
-  `MaxEffectId` that `BlockedSandboxEffectIds` does not list.
+- **Give User Effect** writes `@wired_effect` at the next avatar cycle, to users and bots; a pet shows
+  none. It offers "None" and the 27 effects of `WiredConfig.UserEffectIds`, in that order, and a save
+  with any other is refused with `user_effect.invalid_effect`. With "Use selected effect furniture"
+  each user gets the effect of one of the furni, drawn every firing. The picks must then all be effect
+  furni (`user_effect.require_fx_furni`), but are not asked for when the furni come from the
+  triggerer, a selector or a signal.
+  - What is shown over a wired effect is the effect of swimming (29, 30), of a trap, of a freeze and of
+    a teleport; the wired one is back after it. A trampoline's, a star shower's, a game team's and any
+    other worn effect stay under it, and nothing is sent when they go on or off. `@effect` is the one
+    shown.
+  - The sandbox box takes any effect up to `MaxEffectId` that `BlockedSandboxEffectIds` does not list.
+- **User Has Effect** compares the effect shown, and passes for the effect of any of its furni.
 - **Set Speech Visibility** is asked before the line goes out: the "User Says Keyword" stacks the
-  line sets off are tried without running their effects, and only their audience and the speaker
-  get the line. Bots' lines and whispers are left alone.
+  line sets off are tried without running their effects, and only their audience gets the line, the
+  speaker too only when they are in it. Staff who hold `chat.whisper.view_any` get it as well
+  ([permissions](permissions.md)), which is not Habbo's. Bots' lines and whispers are left alone.
+  It takes no delay (`wiredfurni.error.invalid_delay`). Two in one stack: the audiences add up, and
+  each line has the colour of one of them, drawn at random.
 - **Play Trax Sound** needs the pack's furni (`sound_set_N`) in the room, when it is saved and when
   it runs: a save without it is refused with `trax_sound.pack_not_in_room`, a pack the client does
   not have with `trax_sound.invalid_configuration`, and a run without it tells the owner
@@ -219,10 +242,11 @@ an error (2026-12-23).
   the client is sent no chat bar then. Shouting and whispering are refused alike.
 - Which of several targets a camera goes to; here the first. Whether the camera may follow a wall
   furni; here it may.
-- Whether Move Furni Towards goes diagonally; here it does, and users are in its way.
-- Which effects Give User Effect offers on Habbo, and which its sandbox blocks.
-- What several Set Speech Visibility boxes do to one line; here their audiences add up and the
-  first colour wins.
+- What decides between two ways as short for Move Furni Towards in 2 of 170 recordings, both among
+  eight solid furni: Habbo's furni went round the other side of them than ours does.
+- Which effects the sandbox of Give User Effect blocks on Habbo.
+- What another user is sent of a line with Set Speech Visibility: one account recorded it.
+- What the Set Speech Visibility of two stacks do to one line; here it is as two in one stack.
 - Whether an invitation to someone who already has one, or who cannot join, counts towards the ten
   a minute; here it does.
 - What a trigger, a condition or a selector whose text is 0, negative or past any group's id does

@@ -438,10 +438,39 @@ public class WiredConfig
     public int UiInputRefillMs { get; init; } = 100;
 
     /// <summary>
-    /// The avatar effects "Give User Effect" and "User Has Effect" offer. Empty, the effects of
-    /// the hotel's effect boxes (<c>fxbox_*</c>); Habbo's list is not known.
+    /// The avatar effects "Give User Effect" and "User Has Effect" offer after "None", in this
+    /// order: Habbo's list (official client capture 2026-12-23).
     /// </summary>
-    public int[] UserEffectIds { get; init; } = [];
+    public int[] UserEffectIds { get; init; } =
+    [
+        1,
+        2,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        53,
+        64,
+        65,
+        89,
+        92,
+        162,
+        186,
+        196,
+        235,
+        3,
+        17,
+        18,
+    ];
 
     /// <summary>The avatar effects "Give User Effect (sandbox)" may not be saved with.</summary>
     public int[] BlockedSandboxEffectIds { get; init; } = [];

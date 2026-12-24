@@ -105,13 +105,43 @@ public static class StockFurnitureLogics
             []
         ),
         (
+            "effect_area_directional",
+            ["olympics\\_c16\\_crosstrainer", "olympics\\_c16\\_treadmill"],
+            []
+        ),
+        // The clown car is an effect tile in Habbo's furni data but gives a time to hold in its
+        // custom params, as only the traps do, and works as one (official client capture
+        // 2026-12-23).
+        (
+            "effect_trap",
+            [
+                "attic15\\_mousetrap",
+                "circus\\_c24\\_clowncar",
+                "cland\\_c15\\_goofloor",
+                "hween13\\_gutsfloor",
+                "hween14\\_rare2",
+                "hween\\_c17\\_handstrap",
+                "hween\\_c17\\_spiketrap",
+                "hween\\_c20\\_floortrap",
+                "hween\\_c21\\_stonetrap",
+                "hween\\_c22\\_pitofsouls",
+                "hween\\_c23\\_floorspiketrap",
+                "hween\\_c23\\_groundspiketrap",
+                "jungle\\_c16\\_watertrap",
+                "lt\\_c26\\_junglehole",
+                "pirate\\_sandtrap",
+                "xmas\\_c24\\_brokenbaubles",
+                "xmas\\_c24\\_snowtrap",
+            ],
+            []
+        ),
+        (
             "effect_tile",
             [
                 "ads\\_clearasil\\_tile1",
                 "ads\\_nick\\_faketile",
                 "bazaar\\_c17\\_flycarpet",
                 "celestial\\_c19\\_starshower",
-                "circus\\_c24\\_clowncar",
                 "circus\\_r24\\_clownmirror",
                 "coralking\\_r18\\_turtleride",
                 "easter14\\_effectgiver",

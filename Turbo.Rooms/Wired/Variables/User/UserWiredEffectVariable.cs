@@ -10,8 +10,9 @@ namespace Turbo.Rooms.Wired.Variables.User;
 
 /// <summary>
 /// <c>@wired_effect</c>: the effect wired put over the avatar, by id. Every avatar holds it, at
-/// 0 until something writes it. Writing it shows that effect over whatever the avatar wears and
-/// 0 takes it off again; it is kept on the avatar only (<see cref="IRoomAvatar.WiredEffectId"/>),
+/// 0 until something writes it. Writing it shows that effect over whatever the avatar wears but an
+/// effect that covers it (<see cref="IRoomAvatar.EffectCoversWired"/>), and 0 takes it off again; it
+/// is kept on the avatar only (<see cref="IRoomAvatar.WiredEffectId"/>),
 /// so it is saved nowhere and gone when the avatar leaves.
 /// </summary>
 public sealed class UserWiredEffectVariable(RoomGrain roomGrain) : UserEffectIdVariable(roomGrain)

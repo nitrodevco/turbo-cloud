@@ -538,6 +538,30 @@ plugin authors.
   against the caps are made in a wide type, since a client names a purchase's quantity.
 - The client reads `secondsLeftIfActive` of exactly `-1` as "not running" and zero is never sent
   for a running copy; `duration` is a divisor and is never zero.
+- **A furni that puts an effect on is one of six logics, by its class in Habbo's furni data**, and
+  the effect is the first of its definition's custom params (`AvatarEffectFurni`): `effect_area`
+  (on while stood on), `effect_area_directional` (the same, and it turns who steps onto it the way
+  it faces, `TurnsAvatarTo`), `effect_tile` (kept after), `effect_trap`, `effect_provider` (used from
+  beside it) and `effect_box`. What the custom params say wins over the class: the clown car is a
+  tile in the data, but it gives a time to hold as the traps do, and a capture showed it works as
+  one. A new one is a line in `StockFurnitureLogics`.
+- **An avatar keeps one effect under the one it wears.** What put the worn one on is
+  `IRoomAvatar.EffectSource`. Only a `Kept` one (the player's own, an effect tile's, a game team's)
+  is remembered in `KeptEffectId`; a trap, a freeze and a teleport put that one back when they end
+  (`PutKeptEffectBackAsync`), never what they found on the avatar. Each used to remember what it
+  found, so a teleport out of a trap or a freeze in a pool could bring back an effect that was over.
+  An area does not put it back: who steps off a cross trainer wears nothing (2026-12-24).
+- **A trap holds with `HeldUntilMs`, not with the freeze.** `SetFrozen` is wired's and the Freeze
+  game's: a thaw frees nobody from a trap, a trap thaws nobody, and `@is_frozen` does not count it.
+  Hold and effect end on the avatar's own clock (`EffectEndsAtMs`), since picking the trap up frees
+  nobody early. A wired teleport's landing ends the hold and leaves the effect.
+- **An effect tile and an effect area are pressure plates** (`FurniturePressurePlateLogic`): at 1
+  while stood on whatever states their data lists, usage 0. An area answers as the step begins, to
+  users and bots; a tile gives its effect one cycle after a walk ends on it, so not to who walks
+  across, and a pet presses it without getting the effect. A trap catches users only. Water keeps
+  its state, which is its shore (`ShowsPressed`).
+- **A step from one tile of a furni to another of its tiles is `OnStepAcrossAsync`**, neither a walk
+  off nor a walk on: a trap catches again on it, wired's Walks On stays quiet.
 - A catalog effect product keeps its effect id in the product's extra parameter
   (`EffectProducts`); the snapshot puts it where the client reads a sprite id. A purchase is
   validated before the buyer is charged.

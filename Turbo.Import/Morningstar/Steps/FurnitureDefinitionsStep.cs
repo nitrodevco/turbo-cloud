@@ -207,6 +207,11 @@ internal sealed class FurnitureDefinitionsStep : IImportStep
 
             if (effect > 0)
                 customParams = effect.ToString(CultureInfo.InvariantCulture);
+
+            // A trap's say how long it holds too; Morningstar keeps that in a setting by the
+            // furni's name (hotel.item.trap.<name>), 3000 until a hotel changes it.
+            if (effect > 0 && logic == "effect_trap")
+                customParams += ",3000";
         }
         else if (logic == "purchasable_clothing" && clothing.TryGetValue(item.Name, out var sets))
             customParams = sets;

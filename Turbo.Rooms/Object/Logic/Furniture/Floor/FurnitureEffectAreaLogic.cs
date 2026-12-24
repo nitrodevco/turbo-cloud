@@ -6,6 +6,7 @@ using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Quests;
 using Turbo.Primitives.Rooms;
+using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -19,6 +20,13 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// trampolines and bouncy castles, 193; the Builders Club water block). The effect is its
 /// definition's <c>customparams</c> and is the hotel's, not one the player owns.
 /// <para>
+/// Official client capture 2026-12-23 and 2026-12-24 (a trampoline, a treadmill, a cross trainer
+/// and a pool): as the step onto it begins it goes to state 1 and the effect goes on, and as the
+/// step off it begins both go again, also for one who only walks across. That holds for a pool
+/// whose furni data lists no states. The effect kept before it does not come back after it. Bots
+/// count as users do; a pet neither presses it nor wears its effect. Nobody can use it (usage 0).
+/// </para>
+/// <para>
 /// Stepping from one tile of it onto another, or onto other furni with the same effect, keeps the
 /// effect on: a step tells the tile left before the tile landed on, so the effect is only taken
 /// off once the step is settled and the avatar stands on nothing that gives it. An avatar that
@@ -27,110 +35,101 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// </summary>
 [RoomObjectLogic("effect_area", NeedsCustomParams = true)]
 public class FurnitureEffectAreaLogic(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
-    : FurnitureFloorLogic(stuffDataFactory, ctx)
+    : FurniturePressurePlateLogic(stuffDataFactory, ctx)
 {
     private readonly int? _effectId = AvatarEffectFurni.EffectIdOf(ctx.Definition);
 
     /// <summary>
     /// The effects the client takes for swimming (<c>AvatarInfoWidget.isSwimming</c>): getting one
-    /// from water counts for a reward track's <c>swim</c> task.
+    /// from water counts for a reward track's <c>swim</c> task, and it is shown over a wired
+    /// effect, where a trampoline's or a cross trainer's is not (official client capture
+    /// 2026-12-23).
     /// </summary>
     private static readonly HashSet<int> SWIM_EFFECT_IDS = [29, 30, 185];
 
     /// <summary>Avatars that stepped off it, settled on the next timer run.</summary>
     private readonly HashSet<RoomObjectId> _leaving = [];
 
-    /// <summary>Whether the effect stays on when the avatar steps off.</summary>
-    protected virtual bool KeepsEffectOnLeave => false;
-
-    /// <summary>Whether anyone stands on it, or is stepping onto it.</summary>
-    protected bool IsOccupied => AvatarsOnIt().Any();
+    protected override bool IsPressedBy(IRoomAvatar avatar) => avatar is not IRoomPet;
 
     public override async Task OnWalkOnAsync(IRoomAvatar avatar, CancellationToken ct)
     {
         await base.OnWalkOnAsync(avatar, ct);
 
-        if (_effectId is not { } effectId)
-            return;
-
         _leaving.Remove(avatar.ObjectId);
 
-        if (avatar.EffectId != effectId)
-        {
-            await AvatarModule.SetAvatarEffectAsync(avatar.ObjectId, effectId, ct);
-
-            if (SWIM_EFFECT_IDS.Contains(effectId))
-                CountRewardTrackAction(avatar, RewardTrackActionTypes.SWIM);
-        }
-
-        await OnOccupancyChangedAsync(occupied: true, ct);
+        // A teleport's effect stays until it ends, and this one comes on then.
+        if (HasEffectFor(avatar) && avatar.EffectSource != AvatarEffectSource.Teleport)
+            await PutEffectOnAsync(avatar, ct);
     }
 
     public override async Task OnWalkOffAsync(IRoomAvatar avatar, CancellationToken ct)
     {
+        _leaving.Add(avatar.ObjectId);
+
         await base.OnWalkOffAsync(avatar, ct);
-
-        if (_effectId is null)
-            return;
-
-        if (!KeepsEffectOnLeave)
-            _leaving.Add(avatar.ObjectId);
-
-        TimerSystem.Schedule(_ctx.ObjectId, 0, SettleAsync);
     }
 
     public override async Task OnPickupAsync(ActionContext ctx, CancellationToken ct)
     {
-        TimerSystem.Cancel(_ctx.ObjectId);
         _leaving.Clear();
 
-        IRoomAvatar[] standing = KeepsEffectOnLeave ? [] : [.. AvatarsOnIt()];
+        IRoomAvatar[] standing =
+        [
+            .. FloorFootprint
+                .Of(_ctx.RoomObject)
+                .Tiles()
+                .SelectMany(tile => AvatarModule.GetAvatarsOnTile(MapModule.ToIdx(tile.X, tile.Y))),
+        ];
 
         await base.OnPickupAsync(ctx, ct);
 
         foreach (var avatar in standing)
-            if (_effectId > 0 && avatar.EffectId == _effectId)
-                await AvatarModule.SetAvatarEffectAsync(avatar.ObjectId, 0, ct);
+            await TakeEffectOffAsync(avatar, ct);
     }
 
-    /// <summary>
-    /// Called when an avatar steps onto it (<paramref name="occupied"/> true; the step is not
-    /// over, so the avatar is not yet counted on it) and when a step off it is settled.
-    /// </summary>
-    protected virtual Task OnOccupancyChangedAsync(bool occupied, CancellationToken ct) =>
-        Task.CompletedTask;
+    /// <summary>Whether it has an effect for this avatar: a pet shows none.</summary>
+    internal bool HasEffectFor(IRoomAvatar avatar) => _effectId > 0 && avatar is not IRoomPet;
 
-    private IEnumerable<IRoomAvatar> AvatarsOnIt()
+    /// <summary>Puts its effect on an avatar that stands on it, unless it wears it already.</summary>
+    internal async Task PutEffectOnAsync(IRoomAvatar avatar, CancellationToken ct)
     {
-        var footprint = FloorFootprint.Of(_ctx.RoomObject);
+        if (_effectId is not { } effectId || avatar.EffectId == effectId)
+            return;
 
-        return AvatarModule.Avatars.Where(avatar =>
-        {
-            var (x, y) = MapModule.GetTileXY(MapModule.TileOf(avatar));
+        var swims = SWIM_EFFECT_IDS.Contains(effectId);
 
-            return footprint.DistanceTo(x, y) == 0;
-        });
+        await AvatarModule.SetAvatarEffectAsync(
+            avatar.ObjectId,
+            effectId,
+            swims ? AvatarEffectSource.Water : AvatarEffectSource.Area,
+            ct
+        );
+
+        if (swims)
+            CountRewardTrackAction(avatar, RewardTrackActionTypes.SWIM);
     }
 
-    private async Task SettleAsync(CancellationToken ct)
+    protected override async Task LookAgainAsync(CancellationToken ct)
     {
         foreach (var objectId in _leaving.ToArray())
         {
             _leaving.Remove(objectId);
 
             if (
-                _effectId is not > 0
-                || !AvatarModule.TryGetAvatar(objectId, out var avatar)
-                || avatar.EffectId != _effectId
-                || GivesSameEffect(MapModule.TileOf(avatar))
+                AvatarModule.TryGetAvatar(objectId, out var avatar)
+                && !GivesSameEffect(MapModule.TileOf(avatar))
             )
-                continue;
-
-            await AvatarModule.SetAvatarEffectAsync(objectId, 0, ct);
+                await TakeEffectOffAsync(avatar, ct);
         }
 
-        await OnOccupancyChangedAsync(IsOccupied, ct);
+        await base.LookAgainAsync(ct);
     }
+
+    private Task TakeEffectOffAsync(IRoomAvatar avatar, CancellationToken ct) =>
+        HasEffectFor(avatar) && avatar.EffectId == _effectId
+            ? AvatarModule.SetAvatarEffectAsync(avatar.ObjectId, 0, ct)
+            : Task.CompletedTask;
 
     private bool GivesSameEffect(int tileIdx) =>
         MapModule.TryGetHighestFloorItem(tileIdx, out var item)

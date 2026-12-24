@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Furniture.Providers;
+using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
@@ -49,7 +50,12 @@ public class WiredActionBotTeleport(IStuffDataFactory stuffDataFactory, IRoomFlo
         {
             var itemId = items[Random.Shared.Next(items.Count)].ObjectId;
 
-            await AvatarModule.SetAvatarEffectAsync(bot.ObjectId, effectId, ct);
+            await AvatarModule.SetAvatarEffectAsync(
+                bot.ObjectId,
+                effectId,
+                AvatarEffectSource.Teleport,
+                ct
+            );
 
             WiredSystem.RunAfter(ARRIVE_AFTER_MS, token =>
                 IsInRoom(bot)
@@ -60,7 +66,7 @@ public class WiredActionBotTeleport(IStuffDataFactory stuffDataFactory, IRoomFlo
             );
             WiredSystem.RunAfter(EFFECT_OFF_AFTER_MS, token =>
                 IsInRoom(bot) && bot.EffectId == effectId
-                    ? AvatarModule.SetAvatarEffectAsync(bot.ObjectId, 0, token)
+                    ? EndTeleportEffectAsync(bot, token)
                     : Task.CompletedTask
             );
         }

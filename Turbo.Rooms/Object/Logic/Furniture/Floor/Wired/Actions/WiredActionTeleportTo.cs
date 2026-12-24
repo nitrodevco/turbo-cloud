@@ -111,10 +111,15 @@ public class WiredActionTeleportTo(IStuffDataFactory stuffDataFactory, IRoomFloo
 
         var config = WiredConfig;
         var effectId = fast ? config.TeleportFastEffectId : config.TeleportEffectId;
-        var worn = avatar.EffectId;
+        var freezeEffectId = avatar.IsFrozen ? avatar.EffectId : 0;
 
         if (effectId > 0)
-            await AvatarModule.SetAvatarEffectAsync(avatar.ObjectId, effectId, ct);
+            await AvatarModule.SetAvatarEffectAsync(
+                avatar.ObjectId,
+                effectId,
+                AvatarEffectSource.Teleport,
+                ct
+            );
 
         var effectMs = fast ? config.TeleportFastEffectMs : config.TeleportEffectMs;
 
@@ -154,23 +159,31 @@ public class WiredActionTeleportTo(IStuffDataFactory stuffDataFactory, IRoomFloo
             effectMs = (int)(landsAt + config.TeleportEffectMs - config.TeleportDelayMs - now);
         }
 
-        // A user still frozen when the teleport's effect ends gets their freeze effect back; anyone
-        // else none (official client capture 2026-10-24, Freeze with "cancel on teleport" off then
-        // Teleport To: AvatarEffect 4 at the fire, 218 again 3.4 s later, still frozen; with it on,
-        // thawed on landing and AvatarEffect 0 at the same point, 1/1 each).
         if (effectId > 0)
             WiredSystem.RunAfter(effectMs, token =>
                 IsInRoom(avatar) && avatar.EffectId == effectId
-                    ? AvatarModule.SetAvatarEffectAsync(
-                        avatar.ObjectId,
-                        avatar.IsFrozen ? worn : 0,
-                        token
-                    )
-                    : Task.FromResult(false)
+                    ? EndEffectAsync(avatar, freezeEffectId, token)
+                    : Task.CompletedTask
             );
 
         return true;
     }
+
+    /// <summary>
+    /// A user still frozen when the teleport's effect ends gets their freeze effect back (official
+    /// client capture 2026-10-24, Freeze with "cancel on teleport" off then Teleport To: AvatarEffect
+    /// 4 at the fire, 218 again 3.4 s later, still frozen; with it on, thawed on landing and
+    /// AvatarEffect 0 at the same point, 1/1 each).
+    /// </summary>
+    private Task EndEffectAsync(IRoomAvatar avatar, int freezeEffectId, CancellationToken ct) =>
+        avatar.IsFrozen && freezeEffectId > 0
+            ? AvatarModule.SetAvatarEffectAsync(
+                avatar.ObjectId,
+                freezeEffectId,
+                AvatarEffectSource.Freeze,
+                ct
+            )
+            : EndTeleportEffectAsync(avatar, ct);
 
     /// <summary>
     /// The user lands on the tile chosen when the box fired: a teleport goes past users on the
@@ -189,5 +202,10 @@ public class WiredActionTeleportTo(IStuffDataFactory stuffDataFactory, IRoomFloo
             avatar.SetFrozen(false);
 
         await AvatarModule.RelocateAvatarAsync(avatar, tileIdx, ct);
+
+        // Landing ends a trap's hold, the one left as the one landed in, and neither trap's effect
+        // (official client capture 2026-12-24: teleported out of a snow trap 0.1 s after it caught
+        // them, the user walked 2.5 s after that; teleported onto one, 1.5 s after; 1/1 each).
+        avatar.HeldUntilMs = 0;
     }
 }

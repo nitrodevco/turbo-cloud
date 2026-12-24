@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 using Turbo.Primitives.Furniture.Snapshots;
 
@@ -14,12 +15,25 @@ internal static class AvatarEffectFurni
     /// The effect id, or null when the definition names none. Zero is an effect too: no effect,
     /// which the new-user room's <c>room_noob_fxremove</c> tile puts on to take one off.
     /// </summary>
-    public static int? EffectIdOf(FurnitureDefinitionSnapshot definition)
-    {
-        var first = (definition.CustomParams ?? string.Empty).Split(',')[0].Trim();
+    public static int? EffectIdOf(FurnitureDefinitionSnapshot definition) => ParamOf(definition, 0);
 
-        return int.TryParse(first, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
-            ? id
+    /// <summary>How long a trap holds whoever it catches: its second param, in milliseconds.</summary>
+    public static TimeSpan HoldTimeOf(FurnitureDefinitionSnapshot definition) =>
+        TimeSpan.FromMilliseconds(ParamOf(definition, 1) ?? 0);
+
+    private static int? ParamOf(FurnitureDefinitionSnapshot definition, int index)
+    {
+        var customParams = (definition.CustomParams ?? string.Empty).Split(',');
+
+        return
+            index < customParams.Length
+            && int.TryParse(
+                customParams[index].Trim(),
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var value
+            )
+            ? value
             : null;
     }
 }

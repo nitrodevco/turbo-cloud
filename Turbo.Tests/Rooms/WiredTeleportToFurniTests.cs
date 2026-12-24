@@ -1,10 +1,12 @@
 using FluentAssertions;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
+using Turbo.Primitives.Messages.Outgoing.Room.Action;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Rooms.Grains.Modules;
 using Turbo.Rooms.Grains.Systems;
+using Turbo.Rooms.Object.Logic.Furniture.Floor;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 using Turbo.Rooms.Wired;
 using Turbo.Tests.Support;
@@ -237,6 +239,70 @@ public sealed class WiredTeleportToFurniTests
         effectOff.Should().Be(effectOffAt);
     }
 
+    // Official client capture 2026-12-23: AvatarEffect 4 over a wired 5, and 5 again after it.
+    [Fact]
+    public async Task ATeleport_ShowsItsEffectOverAWiredOne()
+    {
+        var box = await PlaceBoxAsync(WiredPlayerSourceType.SignalUsers);
+        _room.Avatars[5].SetWiredEffect(5);
+        await TickRoomAsync(FIRED_AT);
+
+        await RunAsync(box, signalUsers: [5]);
+        _room.Avatars[5].ShownEffectId.Should().Be(4);
+
+        for (var t = FIRED_AT + ROOM_TICK_MS; t <= FIRED_AT + 4_000; t += ROOM_TICK_MS)
+            await TickRoomAsync(t);
+
+        _room.Avatars[5].ShownEffectId.Should().Be(5);
+    }
+
+    // Official client capture 2026-12-24 (Teleport To): one who had kept a tile's 233 was sent 4 and
+    // then 233; one put on a trampoline 4 and then 193, not on landing; one held in a snow trap 163,
+    // 4 and then 0, and they walked off half a second after landing.
+    [Theory]
+    [InlineData(233, false, false, 4, 233)]
+    [InlineData(0, true, false, 4, 193)]
+    [InlineData(0, false, true, 4, 0)]
+    public async Task What_comes_on_after_a_teleport_is_the_kept_effect_or_that_of_the_area_landed_on(
+        int kept,
+        bool ontoATrampoline,
+        bool outOfATrap,
+        params int[] sent
+    )
+    {
+        var box = await PlaceBoxAsync(
+            WiredPlayerSourceType.SignalUsers,
+            trampoline: ontoATrampoline
+        );
+        var avatar = _room.Avatars[5];
+        avatar.SetEffect(kept);
+        await TickRoomAsync(FIRED_AT);
+
+        if (outOfATrap)
+        {
+            avatar.SetEffect(163, AvatarEffectSource.Trap, FIRED_AT + 2_500);
+            avatar.HeldUntilMs = _room.Harness.NowMs() + 60_000;
+            (await WalkAwayAsync()).Should().BeFalse();
+        }
+
+        await RunAsync(box, signalUsers: [5]);
+
+        for (var t = FIRED_AT + ROOM_TICK_MS; t <= FIRED_AT + 4_000; t += ROOM_TICK_MS)
+            await TickRoomAsync(t);
+
+        _room.Positions()[0].Should().Be("5@5,5");
+        _room
+            .Harness.Fakes.SentToRoom<AvatarEffectMessageComposer>()
+            .Where(x => x.ObjectId == 5)
+            .Select(x => x.EffectId)
+            .Should()
+            .Equal(sent);
+        (await WalkAwayAsync()).Should().BeTrue();
+
+        Task<bool> WalkAwayAsync() =>
+            _room.Harness.Module<RoomAvatarModule>().WalkAvatarToAsync(avatar, 6, 6, Ct);
+    }
+
     /// <summary>A room tick as the room runs it: the avatars on their cycle, then wired.</summary>
     private async Task TickRoomAsync(long t)
     {
@@ -311,10 +377,21 @@ public sealed class WiredTeleportToFurniTests
     private async Task<WiredActionTeleportTo> PlaceBoxAsync(
         WiredPlayerSourceType playerSource,
         bool targetCanWalk = true,
-        bool fast = false
+        bool fast = false,
+        bool trampoline = false
     )
     {
-        _room.AddFloorItem(TARGET, 5, 5, canWalk: targetCanWalk);
+        if (trampoline)
+            _room.AddFloorItem(
+                TARGET,
+                5,
+                5,
+                canWalk: true,
+                customParams: "193",
+                createLogic: (stuff, ctx) => new FurnitureEffectAreaLogic(stuff, ctx)
+            );
+        else
+            _room.AddFloorItem(TARGET, 5, 5, canWalk: targetCanWalk);
 
         var box = _room.AddBox<WiredActionTeleportTo>(BOX, 2, 2, "wf_act_teleport_to");
 

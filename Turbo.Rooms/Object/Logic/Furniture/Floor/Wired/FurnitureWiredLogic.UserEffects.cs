@@ -4,6 +4,7 @@ using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Wired;
 using Turbo.Rooms.Wired;
+using Turbo.Rooms.Wired.Rules;
 
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired;
 
@@ -16,19 +17,28 @@ public abstract partial class FurnitureWiredLogic
     private const int PARAM_USER_EFFECT = 0;
     private const int PARAM_USER_EFFECT_FROM_FURNI = 1;
 
-    /// <summary>Refuses an effect the editor did not offer, and picks that are no effect furni.</summary>
+    /// <summary>
+    /// Any number but 0 reads the furni, and a param left out is 0: a save of the effect alone, or
+    /// of nothing, was taken (official client capture 2026-12-23).
+    /// </summary>
+    protected static List<IWiredParamRule> UserEffectRules =>
+        [
+            WiredRules.NonNegative(WiredUserEffects.NONE),
+            new WiredBoolParamRule(false) { NonZeroIsTrue = true },
+        ];
+
+    /// <summary>
+    /// Refuses an effect the editor did not offer, and picks that are no effect furni. An effect
+    /// the furni are to give is not looked at, nor are picks the box does not read (official client
+    /// capture 2026-12-23).
+    /// </summary>
     protected void RefuseUserEffect(UpdateWiredMessage update)
     {
-        if (update.IntParams is not [var effectId, var fromFurni])
-            throw new WiredSaveRefusedException(WiredSaveErrors.USER_EFFECT_INVALID_EFFECT);
-
-        if (fromFurni == 0)
+        if (update.IntParams.ElementAtOrDefault(PARAM_USER_EFFECT_FROM_FURNI) == 0)
         {
-            if (
-                !WiredUserEffects
-                    .Offered(WiredConfig, _roomGrain._definitionProvider)
-                    .Contains(effectId)
-            )
+            var effectId = update.IntParams.ElementAtOrDefault(PARAM_USER_EFFECT);
+
+            if (!WiredUserEffects.Offered(WiredConfig).Contains(effectId))
                 throw new WiredSaveRefusedException(WiredSaveErrors.USER_EFFECT_INVALID_EFFECT);
 
             return;

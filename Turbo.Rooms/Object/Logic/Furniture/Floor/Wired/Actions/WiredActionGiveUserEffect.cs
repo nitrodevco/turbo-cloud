@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -16,8 +17,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 
 /// <summary>
 /// "Give User Effect" (habbo-js 140 <c>UnknownDefaultActionType_84d688</c>): the wired effect of
-/// the users (<c>@wired_effect</c>), one of the offered ones or the one of a picked effect furni;
-/// 0 takes it off.
+/// the users (<c>@wired_effect</c>), one of the offered ones or the one of an effect furni; 0
+/// takes it off.
 /// </summary>
 [RoomObjectLogic("wf_act_give_user_effect")]
 public class WiredActionGiveUserEffect(
@@ -27,15 +28,16 @@ public class WiredActionGiveUserEffect(
 {
     public override int WiredCode => (int)WiredActionType.GIVE_USER_EFFECT;
 
-    public override List<IWiredParamRule> GetIntParamRules() =>
-        [WiredRules.NonNegative(), new WiredBoolParamRule(false)];
+    public override List<IWiredParamRule> GetIntParamRules() => UserEffectRules;
+
+    protected override int GetRequiredIntParamCount() => 0;
 
     public override List<WiredFurniSourceType[]> GetAllowedFurniSources() => [WiredSources.Furni];
 
     public override List<WiredPlayerSourceType[]> GetAllowedPlayerSources() => [WiredSources.Users];
 
     public override List<WiredVariableContextSnapshot> GetWiredContextSnapshots() =>
-        [WiredUserEffects.Context(WiredConfig, _roomGrain._definitionProvider)];
+        [WiredUserEffects.Context(WiredConfig)];
 
     public override Task<bool> ApplyWiredUpdateAsync(
         ActionContext ctx,
@@ -48,17 +50,18 @@ public class WiredActionGiveUserEffect(
         return base.ApplyWiredUpdateAsync(ctx, update, ct);
     }
 
-    public override async Task<bool> ExecuteAsync(IWiredExecutionContext ctx, CancellationToken ct)
+    public override Task<bool> ExecuteAsync(IWiredExecutionContext ctx, CancellationToken ct)
     {
-        // Several effect furni: the first that names one (inference).
-        if (GetUserEffects(ctx) is not [var effectId, ..])
-            return false;
+        var effects = GetUserEffects(ctx);
+        var avatars = GetAvatars(ctx.GetSelection(this));
 
-        var changed = false;
+        if (effects.Count == 0 || avatars.Count == 0)
+            return Task.FromResult(false);
 
-        foreach (var avatar in GetAvatars(ctx.GetSelection(this)))
-            changed |= await AvatarModule.SetAvatarWiredEffectAsync(avatar.ObjectId, effectId, ct);
+        // Of several effect furni each user gets one drawn anew every firing (official client
+        // capture 2026-12-23).
+        GiveWiredEffect(avatars, () => effects[Random.Shared.Next(effects.Count)]);
 
-        return changed;
+        return Task.FromResult(true);
     }
 }

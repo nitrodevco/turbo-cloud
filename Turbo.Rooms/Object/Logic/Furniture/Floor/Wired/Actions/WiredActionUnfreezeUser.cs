@@ -32,17 +32,14 @@ public class WiredActionUnfreezeUser(IStuffDataFactory stuffDataFactory, IRoomFl
 
             avatar.SetFrozen(false);
 
-            // At the next avatar cycle a freeze effect still worn makes way for the effect worn
-            // before the freeze: the 223 the user wore comes back (official client capture
-            // 2026-10-25, LAB-W3 wlab9 action.32.R1b, 1/1), nothing worn sends 0 (action.32.R3,
-            // action.32.B3). Any other effect put on since is left alone.
+            // At the next avatar cycle a freeze effect still worn makes way for the effect the user
+            // kept under it: the 223 they wore comes back (official client capture 2026-10-25,
+            // LAB-W3 wlab9 action.32.R1b, 1/1), nothing worn sends 0 (action.32.R3, action.32.B3).
+            // A pool they stand in does not put its own on again: frozen in it wearing 233 under its
+            // 29, Unfreeze sent 233 (2026-12-24, 1/1). Any other effect put on since is left alone.
             RunAtNextAvatarCycle(token =>
                 IsInRoom(avatar) && !avatar.IsFrozen && freezeEffects.Contains(avatar.EffectId)
-                    ? AvatarModule.SetAvatarEffectAsync(
-                        avatar.ObjectId,
-                        avatar.EffectBeforeFreeze,
-                        token
-                    )
+                    ? AvatarModule.PutKeptEffectBackAsync(avatar, token)
                     : Task.FromResult(false)
             );
 

@@ -141,13 +141,14 @@ What the client depends on in the list: `secondsLeft` of **exactly `-1`** means 
 is never sent for a running copy (it is at least one, because Nitro's test is "more than zero");
 `duration` is a divisor and is never zero; a permanent effect is listed as running with a full bar.
 The client never asks an effect to expire, so the server sends `Expired`. The room broadcast with
-effect 0 takes the effect off the avatar; the client has no room handler for `Expired`.
+effect 0 takes the effect off the avatar; the client has no room handler for `Expired`. Its delay is
+the milliseconds the client waits before it shows the effect: 500 for a trap's, so it starts as the
+step into it lands, and 0 for every other.
 
 ## Not in this change
 
 Found while reading the client for every use of effects, and left for their own changes:
 
-- **The room broadcast's delay** (always 0 here; the client supports one).
 - **No unseen ("new") marker** for effects; the client has none for them.
 - **A refused wear is silent.** While the avatar wears something the hotel put on it (a rider, a
   game team, a freeze) the room will not put an inventory effect over it. The client cannot be

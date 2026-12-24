@@ -260,6 +260,9 @@ public static class WiredSaveErrors
     /// <summary>"Select an active group that you own"</summary>
     public const string GROUP_NOT_OWNED = "wiredfurni.error.group_not_owned";
 
+    /// <summary>"The selected delay is invalid.", for a delay on an effect that can have none.</summary>
+    public const string INVALID_DELAY = "wiredfurni.error.invalid_delay";
+
     /// <summary>"Select a valid speech indicator colour."</summary>
     public const string SPEECH_VISIBILITY_INVALID_COLOR =
         "wiredfurni.error.speech_visibility.invalid_color";

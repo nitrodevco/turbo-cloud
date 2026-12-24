@@ -4,6 +4,7 @@ using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Messages.Outgoing.Room.Action;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms;
+using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Wired;
 using Turbo.Rooms.Grains.Systems;
@@ -60,10 +61,22 @@ public sealed class WiredFreezeEffectTests
     // explore/wlab9-full-20261025-025051.jsonl): Hutch. wore the game effect 223, Freeze sent
     // AvatarEffect 218 and Unfreeze AvatarEffect 223, which stayed (1/1); with nothing worn,
     // Unfreeze sends 0 (action.31.R7, action.32.R3, action.32.B3, 2026-10-24).
+    //
+    // A wired effect is under the freeze's and is shown again after it (official client capture
+    // 2026-12-23). A pool's is not put on again: in one that showed 29 over the 233 the user kept,
+    // Freeze sent 218 and Unfreeze 233 (2026-12-24).
     [Theory]
-    [InlineData(223)]
-    [InlineData(0)]
-    public async Task Unfreeze_puts_back_the_effect_worn_before_the_freeze(int worn)
+    [InlineData(223, 0, 0, 218, 223)]
+    [InlineData(0, 0, 0, 218, 0)]
+    [InlineData(0, 0, 5, 218, 5)]
+    [InlineData(223, 0, 5, 218, 5)]
+    [InlineData(233, 29, 0, 218, 233)]
+    public async Task Unfreeze_puts_back_the_effect_kept_under_the_freeze(
+        int worn,
+        int pool,
+        int wired,
+        params int[] shown
+    )
     {
         await BuildAsync(0);
         _room.AddBox<WiredTriggerClickFurni>(3, 1, 0, "wf_trg_click_furni");
@@ -94,6 +107,9 @@ public sealed class WiredFreezeEffectTests
             .BeTrue();
         await RebuildAsync(1, 0);
         _room.Avatars[5].SetEffect(worn);
+        if (pool > 0)
+            _room.Avatars[5].SetEffect(pool, AvatarEffectSource.Water);
+        _room.Avatars[5].SetWiredEffect(wired);
 
         await ClickAsync(CLICK_ME);
         await TickAsync(4);
@@ -106,7 +122,7 @@ public sealed class WiredFreezeEffectTests
             .Harness.Fakes.SentToRoom<AvatarEffectMessageComposer>()
             .Select(x => x.EffectId)
             .Should()
-            .Equal(218, worn);
+            .Equal(shown);
     }
 
     private async Task BuildAsync(int option)

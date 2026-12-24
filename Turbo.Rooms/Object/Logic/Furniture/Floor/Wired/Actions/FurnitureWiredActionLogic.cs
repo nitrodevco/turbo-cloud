@@ -96,9 +96,41 @@ public abstract class FurnitureWiredActionLogic(
         WiredSystem.RunAfter((int)(AvatarCycleAfter(now) - now), work);
     }
 
+    /// <summary>
+    /// What comes on when a teleport's effect goes: that of the area the avatar landed on, which
+    /// waited for it, else the one it kept (official client capture 2026-12-24, Teleport To: 193
+    /// from the trampoline landed on 3.3 s after the 4 went on, not on landing; 233 again for one
+    /// who wore it before; 1/1 each).
+    /// </summary>
+    protected Task EndTeleportEffectAsync(IRoomAvatar avatar, CancellationToken ct) =>
+        MapModule.TryGetHighestFloorItem(MapModule.TileOf(avatar), out var item)
+        && item.Logic is FurnitureEffectAreaLogic area
+        && area.HasEffectFor(avatar)
+            ? area.PutEffectOnAsync(avatar, ct)
+            : AvatarModule.PutKeptEffectBackAsync(avatar, ct);
+
     /// <summary>Whether <paramref name="avatar"/> is still the one in the room under its id.</summary>
     protected bool IsInRoom(IRoomAvatar avatar) =>
         AvatarModule.TryGetAvatar(avatar.ObjectId, out var current) && current == avatar;
+
+    /// <summary>
+    /// Shows a wired effect on the avatars, <paramref name="getEffectId"/> asked for each. It goes
+    /// on at the next avatar cycle, not as the box runs, and a pet shows none (official client
+    /// capture 2026-12-23: a bot took it, a pet did not).
+    /// </summary>
+    protected void GiveWiredEffect(List<IRoomAvatar> avatars, Func<int> getEffectId) =>
+        RunAtNextAvatarCycle(async token =>
+        {
+            foreach (var avatar in avatars)
+            {
+                if (avatar is not IRoomPet && IsInRoom(avatar))
+                    await AvatarModule.SetAvatarWiredEffectAsync(
+                        avatar.ObjectId,
+                        getEffectId(),
+                        token
+                    );
+            }
+        });
 
     protected override async Task FillInternalDataAsync(CancellationToken ct)
     {

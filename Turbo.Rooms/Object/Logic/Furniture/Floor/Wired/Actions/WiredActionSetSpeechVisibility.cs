@@ -22,7 +22,7 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// line that set off the "User Says Keyword" of its stack, and the colour of the mark their
 /// client puts on it. The line goes out before the stack's effects run, so the chat asks the
 /// stack first (<see cref="Grains.Systems.RoomWiredSystem.GetSpeechVisibilityAsync"/>) and the
-/// effect does nothing of its own when it runs.
+/// effect does nothing of its own when it runs. That is why it takes no delay.
 /// </summary>
 [RoomObjectLogic("wf_act_set_speech_visibility")]
 public class WiredActionSetSpeechVisibility(
@@ -41,6 +41,9 @@ public class WiredActionSetSpeechVisibility(
 
     public override List<IWiredParamRule> GetIntParamRules() =>
         [new WiredRangeParamRule(0, MAX_COLOR, 0)];
+
+    // A save without the colour was taken (official client capture 2026-12-23).
+    protected override int GetRequiredIntParamCount() => 0;
 
     public override List<WiredPlayerSourceType[]> GetAllowedPlayerSources() => [WiredSources.Users];
 
@@ -65,8 +68,12 @@ public class WiredActionSetSpeechVisibility(
         CancellationToken ct
     )
     {
-        if (update.IntParams is not [>= 0 and <= MAX_COLOR])
+        if (update.IntParams is [< 0 or > MAX_COLOR, ..])
             throw new WiredSaveRefusedException(WiredSaveErrors.SPEECH_VISIBILITY_INVALID_COLOR);
+
+        // A delay of 4 was refused (official client capture 2026-12-23).
+        if (update.DefinitionSpecifics is [int and not 0, ..])
+            throw new WiredSaveRefusedException(WiredSaveErrors.INVALID_DELAY);
 
         return base.ApplyWiredUpdateAsync(ctx, update, ct);
     }

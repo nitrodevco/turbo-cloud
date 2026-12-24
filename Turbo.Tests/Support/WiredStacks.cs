@@ -20,12 +20,12 @@ namespace Turbo.Tests.Support;
 /// fired for a user by their trigger. <see cref="FireAsync"/> fires the "User Skips Camera
 /// Control" boxes, which need nothing in the room but the user.
 /// </summary>
-public sealed class WiredStacks
+public sealed class WiredStacks(int width = 10, int height = 10)
 {
     private long _now = 10_000;
     private int _nextId = 1_000;
 
-    public WiredRoom Room { get; } = new(10, 10);
+    public WiredRoom Room { get; } = new(width, height);
 
     public RoomWiredSystem Wired => Room.Harness.Module<RoomWiredSystem>();
 
@@ -121,7 +121,13 @@ public sealed class WiredStacks
     /// <summary>Fires every <see cref="AddTriggerAsync"/> stack with this user as the triggerer.</summary>
     public async Task FireAsync(int objectId)
     {
-        await Room.Harness.Room.PublishRoomEventAsync(
+        await PublishAsync(objectId);
+        await TickAsync();
+    }
+
+    /// <summary>What fires them, and the wired clock left to the test.</summary>
+    public Task PublishAsync(int objectId) =>
+        Room.Harness.Room.PublishRoomEventAsync(
             new PlayerWiredCameraSkippedEvent
             {
                 RoomId = 1,
@@ -130,8 +136,6 @@ public sealed class WiredStacks
             },
             Ct
         );
-        await TickAsync();
-    }
 
     public async Task TickAsync()
     {

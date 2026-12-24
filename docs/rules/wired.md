@@ -180,8 +180,12 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   `IRoomAvatar.WiredEffectId` through `RoomAvatarModule.SetAvatarWiredEffectAsync`; the room
   is shown `ShownEffectId` (the wired one while there is one, else `EffectId`), and 0 uncovers
   what was worn. It lives on the avatar only, so nothing saves it and a leaver takes it along.
-  Everything that asks what an avatar *wears* (a game team, a freeze, the costume hopper,
-  `@effect`) keeps reading `EffectId`. The ids of `@wired_effect` and `@is_camera_controlled`
+  Swimming, a trap, a freeze and a teleport are shown over it: what put the effect on decides
+  (`IRoomAvatar.EffectSource`), not which one it is (a teleport's 4 covers, a star shower's 4 does
+  not). An
+  effect that goes on or off unseen is not sent. Everything that asks what an avatar *wears* (a
+  game team, a freeze, the costume hopper) reads `EffectId`; `@effect` and "User Has Effect" read
+  `ShownEffectId`, as Habbo's do (2026-12-23). The ids of `@wired_effect` and `@is_camera_controlled`
   in `HabboVariableIds` are the next free ones, not recorded from Habbo.
 - **A permanent variable's store is written once per execution.** The store is one extra data
   section, serialized whole; `RoomWiredSystem.StorageChanged` holds the write until the

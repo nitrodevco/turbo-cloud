@@ -115,7 +115,9 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
         }
 
         // A chat limit of zero means none, which ClientText would read as "nothing fits".
-        text = ClientText.Truncate(text, maxLength > 0 ? maxLength : int.MaxValue);
+        var fits = maxLength > 0 ? maxLength : int.MaxValue;
+
+        text = ClientText.Truncate(text, fits);
 
         if (text.Length == 0)
             return false;
@@ -184,15 +186,38 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
         await _roomGrain.RunRaisedWiredInCallAsync(ct);
 
         if (visibility is not null)
-            await SendToAudienceAsync(evt, speaker, visibility, hidden, ct);
+            await SendToSomeAsync(
+                evt,
+                speaker,
+                [.. AvatarModule.Players.Where(x => visibility.Audience.Contains(x.PlayerId))],
+                addressee: null,
+                text =>
+                    (hidden ? CreateHiddenComposer(evt, text) : CreateComposer(evt, text)) with
+                    {
+                        SpeechVisibilityColor = visibility.Color,
+                    },
+                ct
+            );
         else if (hidden)
-            await GrainFactory.SendComposerToPlayerAsync(
-                speaker.PlayerId,
-                CreateHiddenComposer(evt, evt.Text),
+            await SendToSomeAsync(
+                evt,
+                speaker,
+                [speaker],
+                speaker.Name,
+                text => CreateHiddenComposer(evt, text),
+                ct
+            );
+        else if (chatType == RoomChatType.Whisper)
+            await SendToSomeAsync(
+                evt,
+                speaker,
+                recipient is null || recipient == speaker ? [speaker] : [speaker, recipient],
+                recipient?.Name ?? ClientText.Truncate(recipientName ?? string.Empty, fits),
+                text => CreateComposer(evt, text),
                 ct
             );
         else
-            await BroadcastAsync(evt, speaker, recipient, ct);
+            await BroadcastAsync(evt, speaker, ct);
 
         TurnHeadsTowards(speaker, chatType, recipient);
 
@@ -415,90 +440,88 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
     }
 
     /// <summary>
-    /// A line only some may see: them and whoever said it (inference: they typed it), each with
-    /// their own word filter. With "Hide message" on the trigger as well "the speech keeps its
-    /// whisper appearance".
+    /// A line only some are sent, each with their own word filter: a whisper, a line a Says
+    /// Keyword box hides, a line a Set Speech Visibility box narrows. Whoever said a narrowed one
+    /// is not sent it either when they are not among its audience (official client capture
+    /// 2026-12-23, plain and hidden); with "Hide message" on the trigger as well "the speech
+    /// keeps its whisper appearance".
+    /// <para>
+    /// Everyone else here who holds <c>chat.whisper.view_any</c> is sent it too. Not Habbo's: a
+    /// hotel gives the node to its staff. A client draws every whisper it is sent as one to its
+    /// own player, so theirs opens with its <paramref name="addressee"/>; a narrowed line has
+    /// none, and its colour marks it.
+    /// </para>
     /// </summary>
-    private async Task SendToAudienceAsync(
+    private async Task SendToSomeAsync(
         PlayerChatEvent evt,
         IRoomPlayer speaker,
-        WiredSpeechVisibility visibility,
-        bool hidden,
+        IReadOnlyList<IRoomPlayer> listeners,
+        string? addressee,
+        Func<string, ChatMessageComposer> compose,
         CancellationToken ct
     )
     {
-        var listeners = AvatarModule
+        await SendAsync(listeners, compose);
+
+        var watchers = AvatarModule
             .Players.Where(x =>
-                x.PlayerId == speaker.PlayerId || visibility.Audience.Contains(x.PlayerId)
+                SecurityModule.HasPermission(x, PermissionNodes.Chat.WHISPER_VIEW_ANY)
             )
+            .Except(listeners)
             .ToList();
-        var masked = MaskForListeners(evt, speaker, listeners);
 
-        await GrainFactory.SendComposerToPlayersAsync(
-            [.. listeners.Select(x => x.PlayerId).Except(masked.Select(x => x.PlayerId))],
-            Compose(evt.Text),
-            ct
-        );
+        if (watchers.Count == 0)
+            return;
 
-        foreach (var (playerId, text) in masked)
-            await GrainFactory.SendComposerToPlayerAsync(playerId, Compose(text), ct);
+        if (addressee is null)
+        {
+            await SendAsync(watchers, compose);
 
-        ChatMessageComposer Compose(string text) =>
-            (hidden ? CreateHiddenComposer(evt, text) : CreateComposer(evt, text)) with
-            {
-                SpeechVisibilityColor = visibility.Color,
-            };
+            return;
+        }
+
+        var format = await SeenWhispers.GetFormatAsync(_roomGrain._hotelTextProvider, ct);
+
+        await SendAsync(watchers, text => compose(SeenWhispers.Format(format, addressee, text)));
+
+        async Task SendAsync(
+            IReadOnlyList<IRoomPlayer> players,
+            Func<string, ChatMessageComposer> composeFor
+        )
+        {
+            var masked = MaskForListeners(evt, speaker, players);
+
+            await GrainFactory.SendComposerToPlayersAsync(
+                [.. players.Select(x => x.PlayerId).Except(masked.Select(x => x.PlayerId))],
+                composeFor(evt.Text),
+                ct
+            );
+
+            foreach (var (playerId, text) in masked)
+                await GrainFactory.SendComposerToPlayerAsync(playerId, composeFor(text), ct);
+        }
     }
 
     private async Task BroadcastAsync(
         PlayerChatEvent evt,
         IRoomPlayer speaker,
-        IRoomPlayer? recipient,
         CancellationToken ct
     )
     {
         var composer = CreateComposer(evt, evt.Text);
+        var masked = MaskForListeners(evt, speaker, AvatarModule.Players);
 
-        if (evt.ChatType != RoomChatType.Whisper)
-        {
-            var masked = MaskForListeners(evt, speaker, AvatarModule.Players);
+        if (masked.Count == 0)
+            await _roomGrain.SendComposerToRoomAsync(composer, ct);
+        else
+            await _roomGrain.SendComposerToRoomExceptAsync(
+                composer,
+                [.. masked.Select(x => x.PlayerId)],
+                ct
+            );
 
-            if (masked.Count == 0)
-                await _roomGrain.SendComposerToRoomAsync(composer, ct);
-            else
-                await _roomGrain.SendComposerToRoomExceptAsync(
-                    composer,
-                    [.. masked.Select(x => x.PlayerId)],
-                    ct
-                );
-
-            foreach (var (playerId, text) in masked)
-                await GrainFactory.SendComposerToPlayerAsync(
-                    playerId,
-                    CreateComposer(evt, text),
-                    ct
-                );
-
-            return;
-        }
-
-        var targets = new HashSet<PlayerId> { speaker.PlayerId };
-
-        if (recipient is not null)
-        {
-            var masked = MaskForListeners(evt, speaker, [recipient]);
-
-            if (masked.Count == 0)
-                targets.Add(recipient.PlayerId);
-            else
-                await GrainFactory.SendComposerToPlayerAsync(
-                    recipient.PlayerId,
-                    CreateComposer(evt, masked[0].Text),
-                    ct
-                );
-        }
-
-        await GrainFactory.SendComposerToPlayersAsync(targets, composer, ct);
+        foreach (var (playerId, text) in masked)
+            await GrainFactory.SendComposerToPlayerAsync(playerId, CreateComposer(evt, text), ct);
     }
 
     /// <summary>
