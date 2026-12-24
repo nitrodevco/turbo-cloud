@@ -1,6 +1,7 @@
 # Upgrading a Plugin
 
 - [Introduction](#introduction)
+- [Avatar effects (2026-12-24)](#avatar-effects-2026-12-24)
 - [Plugin files served from src (2026-11-29)](#plugin-files-served-from-src-2026-11-29)
 - [To .NET 11 (2026-11-22)](#to-net-11-2026-11-22)
 - [Furniture-service replacements (2026-10-29)](#furniture-service-replacements-2026-10-29)
@@ -26,6 +27,18 @@ What a plugin author does when Turbo changes what plugins are. Each change, with
 whether it breaks a plugin, is in `docs/plugin-changelog.md` (one file per change in
 `docs/changelog/`); this page is the work, in order. A pull request with a breaking change adds its
 changelog entry and its steps here together.
+
+## Avatar effects (2026-12-24)
+
+Only a plugin that names `IRoomAvatar` or `IFurnitureFloorLogic` itself has anything to do.
+
+1. Read `IRoomAvatar.KeptEffectId` where `EffectBeforeFreeze` was. It is the last effect the avatar
+   put on to keep, whether or not it is frozen, and not a trap's, a pool's or a teleport's.
+2. A class of your own that implements `IRoomAvatar` adds `EffectSource`, `EffectCoversWired`,
+   `KeptEffectId`, `EffectEndsAtMs` and `HeldUntilMs`, and `SetEffect` takes
+   `(int effectId = 0, AvatarEffectSource source = AvatarEffectSource.Kept, long endsAtMs = 0)`.
+3. One that implements `IFurnitureFloorLogic` adds `TurnsAvatarTo`, which answers null for a furni
+   that turns nobody, and `OnStepAcrossAsync`.
 
 ## Plugin files served from src (2026-11-29)
 
