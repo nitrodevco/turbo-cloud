@@ -498,6 +498,11 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   trigger's third mode is "Match all text": the client disables the keyword box, so the trigger
   fires on anything said. Reading it as "every word of the keyword must appear" meant it never
   fired, because the keyword is empty.
+- **A wired timezone is looked up through `WiredTimeZones`** (`Find`, `IsKnown`), never through
+  `TimeZoneInfo` itself. Which names a host knows differs: Ubuntu moved the tz database's old ones
+  (`US/Central`, `America/Argentina/ComodRivadavia`) to `tzdata-legacy` and Windows has no `EET`,
+  so a box saved with one lost it there and followed the room's zone. `LegacyLinks` holds all of
+  them, not only those Habbo's list offers.
 - **A sentinel is a value the rule has to allow.** The condition-evaluation addon writes -1 in
   its mode param when the player picks one of the counted modes, and puts which one in the next
   param and the number after that. A rule of `0..6` refused the save outright, and the modes

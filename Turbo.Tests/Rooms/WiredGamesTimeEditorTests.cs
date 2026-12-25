@@ -606,24 +606,66 @@ public sealed class WiredGamesTimeEditorTests
         );
 
     /// <summary>
-    /// The legacy names in Habbo's list resolve to the zone they link to, also on hosts whose
-    /// tzdata has no legacy links (CI's Ubuntu image). condition.28.E18 / condition.29.E17.
+    /// Every old name of the tz database reads as the zone it links to, winter and summer, whether
+    /// the host has the old name or not (CI's Ubuntu image and a hotel on Ubuntu 24.04 have not).
+    /// condition.28.E18 / condition.29.E17.
+    /// </summary>
+    [Fact]
+    public void An_old_timezone_name_reads_as_the_zone_it_links_to_condition_28_E18()
+    {
+        var unknown = new List<string>();
+
+        foreach (var (old, target) in WiredTimeZones.LegacyLinks)
+        {
+            if (!TimeZoneInfo.TryFindSystemTimeZoneById(target, out var zone))
+            {
+                unknown.Add(target);
+                continue;
+            }
+
+            foreach (var month in new[] { 1, 7 })
+            {
+                var at = new DateTimeOffset(2026, month, 15, 12, 0, 0, TimeSpan.Zero);
+
+                WiredTimeZones
+                    .Find(old)
+                    .GetUtcOffset(at)
+                    .Should()
+                    .Be(zone.GetUtcOffset(at), $"{old} is {target}");
+            }
+        }
+
+        // The one zone Windows has not.
+        unknown.Should().BeSubsetOf(["Asia/Urumqi"]);
+    }
+
+    /// <summary>
+    /// What a host without the old names is asked: the name, then the zone it links to. Only the
+    /// twenty in Habbo's list were known, so a box lost any other on such a host.
     /// </summary>
     [Theory]
     [InlineData("US/Central", "America/Chicago")]
     [InlineData("Canada/Newfoundland", "America/St_Johns")]
     [InlineData("US/Samoa", "Pacific/Pago_Pago")]
-    public void A_legacy_timezone_name_reads_as_the_zone_it_links_to_condition_28_E18(
-        string legacy,
-        string target
-    )
+    [InlineData("Asia/Calcutta", "Asia/Kolkata")]
+    [InlineData("America/Argentina/ComodRivadavia", "America/Argentina/Catamarca")]
+    [InlineData("EST5EDT", "America/New_York")]
+    public void A_host_without_the_old_timezone_names_finds_their_zones(string old, string target)
     {
-        var now = DateTimeOffset.UtcNow;
+        var asked = new List<string>();
 
-        TimeZoneInfo
-            .ConvertTime(now, WiredTimeZones.Find(legacy))
-            .Offset.Should()
-            .Be(TimeZoneInfo.ConvertTime(now, TimeZoneInfo.FindSystemTimeZoneById(target)).Offset);
+        WiredTimeZones
+            .Resolve(old, id =>
+            {
+                asked.Add(id);
+
+                return id == target ? TimeZoneInfo.Utc : null;
+            })
+            .Should()
+            .BeSameAs(TimeZoneInfo.Utc);
+        asked.Should().Equal(old, target);
+
+        WiredTimeZones.Resolve("Mars/Olympus", _ => null).Should().BeNull();
     }
 
     [Theory]
@@ -649,12 +691,15 @@ public sealed class WiredGamesTimeEditorTests
     /// <summary>
     /// qlab-ctx29 c10 to c12 (official client capture 2026-12-21): Time Matches saved with
     /// "Mars/Olympus" opened with no timezone, with "Europe/Helsinki", which Habbo's list does not
-    /// offer, kept it, and Date Matches with "Mars/Olympus" opened with none.
+    /// offer, kept it, and Date Matches with "Mars/Olympus" opened with none. "EET" is an old name
+    /// Windows and Ubuntu 26.04 have not, so it is known through the zone it links to.
     /// </summary>
     [Theory]
     [InlineData("wf_cnd_match_time", "Mars/Olympus", "")]
     [InlineData("wf_cnd_match_time", "Europe/Helsinki", "Europe/Helsinki")]
+    [InlineData("wf_cnd_match_time", "EET", "EET")]
     [InlineData("wf_cnd_match_date", "Mars/Olympus", "")]
+    [InlineData("wf_cnd_match_date", "EET", "EET")]
     public async Task A_timezone_the_server_does_not_know_is_stored_as_none(
         string name,
         string sent,

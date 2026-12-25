@@ -180,7 +180,8 @@ sources.
 
 - **Time Matches (28), Date Matches (29):** the text is the timezone picked under "Select
   timezone", one of the hotel's `wired.timezones`; the dropdown shows only when the hotel
-  offers more than one. A range whose low end is past its high end wraps round (hours 22 to 2,
+  offers more than one. An old name (`US/Central`, `EET`) works on every host, also where the
+  system no longer has it (Ubuntu's `tzdata-legacy`). A range whose low end is past its high end wraps round (hours 22 to 2,
   days 30 to 26), a year range like that never holds.
 - **Date and Time (24):** "Start date:" and "End date:", typed as `YYYY/MM/DD HH:MM` and written
   as unix seconds. The editor writes no int for a date it cannot read and never an end without

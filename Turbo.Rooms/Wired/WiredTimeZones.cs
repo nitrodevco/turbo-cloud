@@ -1,48 +1,13 @@
 using System;
 using System.Collections.Concurrent;
-using System.Collections.Frozen;
-using System.Collections.Generic;
 using Microsoft.Extensions.Logging;
 using Turbo.Rooms.Grains;
 
 namespace Turbo.Rooms.Wired;
 
 /// <summary>Resolves the "now" that date and time conditions compare, in a named timezone.</summary>
-public static class WiredTimeZones
+public static partial class WiredTimeZones
 {
-    /// <summary>
-    /// Habbo's <c>wired.timezones</c> list names several zones by their legacy IANA links
-    /// (<c>US/Central</c>, <c>Canada/Eastern</c>, ...). Linux hosts whose tzdata ships without the
-    /// legacy links (Ubuntu 24.04 moved them to <c>tzdata-legacy</c>) cannot find those names, so
-    /// each one is also tried as the zone it links to.
-    /// </summary>
-    private static readonly FrozenDictionary<string, string> LegacyLinks = new Dictionary<
-        string,
-        string
-    >(StringComparer.OrdinalIgnoreCase)
-    {
-        ["Canada/Atlantic"] = "America/Halifax",
-        ["Canada/Central"] = "America/Winnipeg",
-        ["Canada/Eastern"] = "America/Toronto",
-        ["Canada/Mountain"] = "America/Edmonton",
-        ["Canada/Newfoundland"] = "America/St_Johns",
-        ["Canada/Pacific"] = "America/Vancouver",
-        ["Canada/Saskatchewan"] = "America/Regina",
-        ["Canada/Yukon"] = "America/Whitehorse",
-        ["US/Alaska"] = "America/Anchorage",
-        ["US/Aleutian"] = "America/Adak",
-        ["US/Arizona"] = "America/Phoenix",
-        ["US/Central"] = "America/Chicago",
-        ["US/East-Indiana"] = "America/Indiana/Indianapolis",
-        ["US/Eastern"] = "America/New_York",
-        ["US/Hawaii"] = "Pacific/Honolulu",
-        ["US/Indiana-Starke"] = "America/Indiana/Knox",
-        ["US/Michigan"] = "America/Detroit",
-        ["US/Mountain"] = "America/Denver",
-        ["US/Pacific"] = "America/Los_Angeles",
-        ["US/Samoa"] = "Pacific/Pago_Pago",
-    }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
-
     /// <summary>
     /// The zone each legacy name means on this host, found the first time it is asked for. A host
     /// without the links threw and caught a <see cref="TimeZoneNotFoundException"/>, after a probe
@@ -62,8 +27,14 @@ public static class WiredTimeZones
     {
         var id = timezoneId.Trim();
 
+        // A lookup that throws is not kept: the next one asks the host again.
         return LegacyLinks.ContainsKey(id)
-            ? LegacyZones.GetOrAdd(id, FindLegacy)
+            ? LegacyZones.GetOrAdd(id, static name =>
+                Resolve(name, OnThisHost)
+                ?? throw new TimeZoneNotFoundException(
+                    $"This host has neither the time zone '{name}' nor '{LegacyLinks[name]}', which it links to."
+                )
+            )
             : TimeZoneInfo.FindSystemTimeZoneById(id);
     }
 
@@ -71,32 +42,15 @@ public static class WiredTimeZones
     /// Whether a box's timezone names a zone of this host, or a legacy link to one; an empty one
     /// is the room's own.
     /// </summary>
-    public static bool IsKnown(string? timezoneId)
-    {
-        if (string.IsNullOrWhiteSpace(timezoneId))
-            return true;
+    public static bool IsKnown(string? timezoneId) =>
+        string.IsNullOrWhiteSpace(timezoneId) || Resolve(timezoneId.Trim(), OnThisHost) is not null;
 
-        var id = timezoneId.Trim();
+    /// <summary>The zone a name means where <paramref name="host"/> finds the zones; null when unknown.</summary>
+    internal static TimeZoneInfo? Resolve(string id, Func<string, TimeZoneInfo?> host) =>
+        host(id) ?? (LegacyLinks.TryGetValue(id, out var link) ? host(link) : null);
 
-        return TimeZoneInfo.TryFindSystemTimeZoneById(id, out _)
-            || (
-                LegacyLinks.TryGetValue(id, out var link)
-                && TimeZoneInfo.TryFindSystemTimeZoneById(link, out _)
-            );
-    }
-
-    // A lookup that throws is not kept: the next one asks the host again.
-    private static TimeZoneInfo FindLegacy(string id)
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById(id);
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById(LegacyLinks[id]);
-        }
-    }
+    private static TimeZoneInfo? OnThisHost(string id) =>
+        TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone) ? zone : null;
 
     /// <summary>
     /// Local time in the timezone named by a box, falling back to the room wired timezone when
