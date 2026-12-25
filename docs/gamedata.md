@@ -69,7 +69,7 @@ floats and the water as plain multistate. An import gives a new definition that 
 registered, where it has a matching one is tagged `logic-mismatch`: definitions made before
 matching by classname existed (a group forum terminal sold as plain furniture opens no forum),
 or whose logic a plugin later registered. A registered logic staff chose over the matching
-one is left alone. The panel's Overview counts them, and `POST /api/admin/gamedata/furniture/logic`
+one is left alone. The library's **Wrong logic** filter lists them, and `POST /api/admin/gamedata/furniture/logic`
 fixes them: `{}` gives every tagged definition its matching logic, `{ "ids": [...] }` those
 definitions theirs, and `{ "ids": [...], "logic": "..." }` those definitions one registered logic
 (the panel's **Set logic**, on the furniture selected). A definition also gets what its new logic reads from Sulake's data (a
