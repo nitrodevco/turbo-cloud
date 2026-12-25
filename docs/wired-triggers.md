@@ -244,7 +244,9 @@ The clicked user is offered as a user source to the other boxes on the stack.
 No options: the editor shows only Habbo's note that the box triggers when a user completes (or
 fails to complete) a transaction, "select the contract". The furni source is the contract,
 picked or a selector's. Transaction Failed adds a "View in Wired Menu" button, which opens the
-variable overview at `@event.transaction_failed.reason`, the failure's reason.
+variable overview at `@event.transaction_failed.reason`, the failure's reason. The reasons, and
+what fires neither (a give from a chest, a deposit), are in
+[Wired Stacks](wired-stacks.md#gives-and-transactions).
 
 ### Receive Link Message (29)
 

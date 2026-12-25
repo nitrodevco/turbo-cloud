@@ -112,7 +112,11 @@ The Hourglass Counter has no digits, and it is a counter all the same
 - A name is 30 characters and a description 200. The appearance is a state of 0 to 3, a
   preview of 0 to 7 and 1 to 4 items.
 - The chest's owner locks and unlocks it and sets auto-lock and the capacity; the room's owner
-  may lock it; nobody else does either.
+  may lock it; nobody else does either. A chest that is no wired chest stays locked, whoever asks.
+- It shows the items of its preview while it stands open, and none while it is closed.
+- Making a chest a wired chest is free and cannot be undone. It changes nothing else.
+- What it gives, and what an open trade sets aside in it, is in
+  [Wired Stacks](wired-stacks.md#gives-and-transactions).
 
 ## Contracts
 
@@ -142,6 +146,9 @@ A furni here does what Habbo's does and nothing more
   sand ran for the first second and stood still, and a click while it ran held it. It has its
   own logic now (`hourglass_counter`).
 
+- The owner could unlock a chest that is no wired chest, and a closed chest carried its preview
+  ([Wired Stacks at Runtime](wired-stacks.md#chests)).
+
 Not known, because the client never sends it or the answer is the server's alone:
 
 - Whether Habbo takes a label's text past 1000 characters, or its "always open" with wired
@@ -149,11 +156,11 @@ Not known, because the client never sends it or the answer is the server's alone
 - How many networks one player may have; here 500 (`WiredConfig.LinkNetworkLimit`), and Habbo's
   is above 264.
 - What a withdrawal of 0, or of more than a chest holds, is answered with. Here 0 gets no
-  answer and too much fails.
+  answer and too much fails. (One from an empty chest fails with 10, here as on Habbo.)
 - Whether a contract may ask for credit furni; here it is refused, as a chest refuses to hold
   it.
-- Whether a chest that is not a wired chest takes options, and whether the wired menu's "lock
-  mine" needs the right to modify wired. Here both are taken from the chest's owner.
+- Whether a chest that is not a wired chest takes auto-lock and a capacity, and whether the wired
+  menu's "lock mine" needs the right to modify wired. Here all are taken from the chest's owner.
 - How many furni one chest trade may offer; the client stops at 1500 and here it is 500.
 - Whether a link dataframe with fewer ints or ids than the editor always sends, or with a key
   not yet in its stored form, is taken; here it is.

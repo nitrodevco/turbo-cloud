@@ -5,7 +5,11 @@ using Turbo.Rooms.Object.Logic.Furniture.Floor.WiredTrading;
 
 namespace Turbo.Rooms.Wired.Variables.Furniture.Smart;
 
-/// <summary><c>~chest.is_open</c> (Wired Faculty, 18/03/2026): held while the chest's owner lets everyone open it. Read only.</summary>
+/// <summary>
+/// <c>~chest.is_open</c>: held while the chest stands open. No value, read only. Its owner's
+/// "everyone can open the chest" does not count: a closed chest with that on did not hold it
+/// (official client capture 2026-12-25, qlab-ctx53).
+/// </summary>
 public sealed class FurnitureChestIsOpenVariable(RoomGrain roomGrain)
     : FurnitureSmartVariable<FurnitureWiredChestLogic>(roomGrain)
 {
@@ -15,7 +19,7 @@ public sealed class FurnitureChestIsOpenVariable(RoomGrain roomGrain)
 
     protected override WiredVariableFlags Flags => WiredVariableFlags.None;
 
-    protected override bool Holds(FurnitureWiredChestLogic logic) => logic.EveryoneCanOpen;
+    protected override bool Holds(FurnitureWiredChestLogic logic) => logic.IsOpen;
 
     protected override WiredVariableValue GetValueForLogic(FurnitureWiredChestLogic logic) =>
         WiredVariableValue.Default;

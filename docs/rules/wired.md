@@ -31,12 +31,25 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   reads the count again, so `Summary` never keeps what the chest held before.
 - The calls go one way: the room awaits the chest grain; the chest grain awaits inventories
   and wallets, never a room. The player's trade window is `IWiredTradeGrain` (keyed by player);
-  the room only tells it, and it awaits the room, which carries the deposit out
-  (`DepositIntoWiredChestAsync`).
+  the room and the chest grain only tell it, and it awaits the chests, where it sets the
+  reward aside, and the room, which carries the deposit out (`DepositIntoWiredChestAsync`).
+- **What an open contract trade gives is set aside in the chest** (`IWiredChestGrain.HoldAsync`,
+  one hold per player, memory only, released however the trade ends). Whatever wired hands out
+  passes over it: count with `RoomWiredTransactionSystem.FreeContentsAsync`, never with
+  `Summary`, which is what the chest holds and what the variables and conditions read. The
+  trade's own withdrawal says `FromHold`. Whoever takes held furni all the same (the owner)
+  cancels the trade. Without the hold a give emptied the chest under a trade the player had
+  already accepted.
 - **Only the chest's owner and the room's owner lock a chest, and only its owner unlocks it**
   (`wiredchests.lock_info.rule_6`, and the window enables the checkbox for those two). The
   right to modify wired lets a player use an unlocked wired chest, not lock it: the lock had
   been open to them because it reused the check for using the chest.
+- **What a chest shows goes with its state.** `SetStateAsync` writes `visuals` with the state it
+  sets, so the window, a wired toggle and the appearance setting all send the one update Habbo
+  sends. Read what it shows through `ShownItems`, never `Summary.Preview`: the preview is there
+  while the chest is closed, and a scan of "previewed items only" had counted it. The state is
+  all a chest announces as changed (`OnStateChangedAsync`): its contents, lock and settings are
+  stuff data too, and "Furni State Is Changed" had fired on every deposit.
 - The settings (lock, capacity, name, appearance, notifications) are the chest furni's map
   stuff data under the client's keys (`WiredChestData`), and the logic
   (`FurnitureWiredChestLogic`) decides who may do what. It mirrors the grain's counts into
@@ -49,8 +62,8 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   is bounded (`WiredChestConfig.MaxPendingNotices`), and an unloading room finishes it. The room
   tick had waited for every one of these writes. `LogAndForget` alone is for a call whose order
   does not matter, or that goes to an active grain.
-- Credits given by the give-currency box go to the wallet. The client files them under an
-  earnings category to claim later; this server has no earnings to claim.
+- Credits given by the give-currency box or a reward contract wait under its earnings category
+  until the player claims them (`IIncomeRewardService`); a trade's go to the wallet.
 - A contract (`wired_contract_payment` / `_trade` / `_reward`) is its furni's extra data
   (`WiredContractData`), checked against the editor's limits when saved. Initiate Transaction
   pays a reward out at once (`RoomWiredTransactionSystem.RewardAsync`); a payment or trade
@@ -67,8 +80,12 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   `WiredTransactionCompletedEvent` / `WiredTransactionFailedEvent` for the triggers.
 - Cancel Transaction only marks the trade; it ends after `WiredChestConfig.CancelGraceMs`, so
   an Initiate Transaction on the same stack replaces it without the window closing, which is
-  what the box's usage text promises. A second Initiate while a trade is open is refused as
-  "already trading".
+  what the box's usage text promises. The grace is as long as a stack takes, and a marked trade
+  takes no confirm. A second Initiate or a deposit while a trade is open is refused as "already
+  trading", so a trade must end when its player leaves the room (`RoomWiredChestSystem`).
+- A transaction that failed goes through `RoomWiredTransactionSystem.FailAsync`, which tells the
+  player, fires Transaction Failed and counts the room's error for the reasons its chests are to
+  blame for. A give is no transaction: it calls `TellFailure` and `ReportMisconfigured`.
 - A custom contract addon puts itself on the policy (`IWiredPolicy.CustomContract`); the
   Initiate box builds the contract from it at run time, and the transaction is then the box's,
   which is what the triggers select.

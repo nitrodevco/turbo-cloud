@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using Turbo.Primitives.Inventory.Snapshots;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Object;
@@ -36,6 +37,23 @@ internal sealed class WiredTradeSession
 
     /// <summary>The offered items as the inventory held them when offered, in offer order.</summary>
     public List<FurnitureItemSnapshot> Offer { get; } = [];
+
+    /// <summary>The furni the chests set aside for the player, as the window shows them.</summary>
+    public ImmutableArray<FurnitureItemSnapshot> HeldItems { get; set; } = [];
+
+    public int HeldCoins { get; set; }
+
+    /// <summary>How many times the contract's reward is set aside.</summary>
+    public int HeldTimes { get; set; }
+
+    /// <summary>The chests asked to set something aside, which are told when the trade is over.</summary>
+    public HashSet<RoomObjectId> HeldInChests { get; } = [];
+
+    /// <summary>
+    /// The offer meets the requirements more often than the chests can reward: it stays in the
+    /// window, and cannot be accepted.
+    /// </summary>
+    public bool IsOutOfFunds { get; set; }
 
     /// <summary>The first press; the trade goes through on the second, and any change undoes it.</summary>
     public bool IsAccepted { get; set; }

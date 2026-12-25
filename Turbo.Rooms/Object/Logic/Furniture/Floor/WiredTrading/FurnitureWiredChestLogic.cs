@@ -44,6 +44,7 @@ public abstract class FurnitureWiredChestLogic(
 ) : FurnitureFloorLogic(stuffDataFactory, ctx)
 {
     private int _viewerCount;
+    private int _announcedState;
 
     protected override StuffDataType _stuffDataType => StuffDataType.MapKey;
 
@@ -57,7 +58,20 @@ public abstract class FurnitureWiredChestLogic(
 
     public bool IsWiredEnabled => Flag(WiredChestData.IS_WIRED_ENABLED);
 
-    /// <summary>The owner's "everyone can open the chest" (<c>~chest.is_open</c>).</summary>
+    /// <summary>
+    /// Whether the chest stands open (<c>~chest.is_open</c>), be it for a player looking inside,
+    /// by its appearance setting or toggled by wired.
+    /// </summary>
+    public bool IsOpen => GetState() == WiredChestData.OPEN_STATE;
+
+    /// <summary>
+    /// The items the chest shows above itself, which "previewed items only" scans: its preview
+    /// while it stands open, and none while it is closed (official client capture 2026-12-25,
+    /// qlab-ctx53: opened by its window, a double-click and Toggle Furni State alike).
+    /// </summary>
+    public ImmutableArray<ChestItemTypeSnapshot> ShownItems => IsOpen ? Summary.Preview : [];
+
+    /// <summary>The owner's "everyone can open the chest".</summary>
     public bool EveryoneCanOpen => Flag(WiredChestData.EVERYONE_CAN_OPEN);
 
     /// <summary>The owner's "everyone can donate to the chest" (<c>~chest.is_donatable</c>).</summary>
@@ -96,6 +110,8 @@ public abstract class FurnitureWiredChestLogic(
 
     public override async Task OnAttachAsync(CancellationToken ct)
     {
+        _announcedState = GetState();
+
         await base.OnAttachAsync(ct);
 
         try
@@ -122,6 +138,35 @@ public abstract class FurnitureWiredChestLogic(
         );
 
         await base.OnPlaceAsync(ctx, ct);
+    }
+
+    /// <summary>
+    /// The chest's state is whether it stands open: "Furni State Is Changed" fires as it opens and
+    /// closes, and not when what it holds or a setting changes, though all are its stuff data
+    /// (official client capture 2026-12-25, qlab-ctx54).
+    /// </summary>
+    public override Task OnStateChangedAsync(CancellationToken ct)
+    {
+        var state = GetState();
+
+        if (state == _announcedState)
+            return Task.CompletedTask;
+
+        _announcedState = state;
+
+        return base.OnStateChangedAsync(ct);
+    }
+
+    /// <summary>What the chest shows goes with its state, in the one update Habbo sends.</summary>
+    public override Task SetStateAsync(int state, bool refresh = true)
+    {
+        if (StuffData is IMapStuffData map)
+            map.Data[WiredChestData.VISUALS] =
+                state == WiredChestData.OPEN_STATE
+                    ? WiredChestData.FormatVisuals(Summary.Preview)
+                    : string.Empty;
+
+        return base.SetStateAsync(state, refresh);
     }
 
     /// <summary>A double-click opens the window, for whoever may look inside.</summary>
@@ -172,6 +217,8 @@ public abstract class FurnitureWiredChestLogic(
 
                     return false;
                 }
+
+                WiredChestSystem.DepositStarted(ctx.PlayerId);
 
                 // A tell: the trade grain awaits this room when the deposit is confirmed.
                 GrainFactory
@@ -246,6 +293,7 @@ public abstract class FurnitureWiredChestLogic(
         WiredTransactionType type,
         string definitionInfo,
         WiredEarningsCategory? earningsCategory,
+        bool fromHold,
         CancellationToken ct
     )
     {
@@ -264,6 +312,7 @@ public abstract class FurnitureWiredChestLogic(
                         Type = type,
                         DefinitionInfo = definitionInfo,
                         EarningsCategory = earningsCategory,
+                        FromHold = fromHold,
                     },
                     ct
                 ),
@@ -504,6 +553,7 @@ public abstract class FurnitureWiredChestLogic(
             WiredTransactionType.Manual,
             string.Empty,
             earningsCategory: null,
+            fromHold: false,
             ct
         );
         await GrainFactory.SendComposerToPlayerAsync(
@@ -543,10 +593,13 @@ public abstract class FurnitureWiredChestLogic(
             return true;
         }
 
+        // A chest that is no wired chest stays locked: its window has no lock to untick, and
+        // Habbo answered the owner's unlock with the chest unchanged (official client capture
+        // 2026-12-25, qlab-ctx52 and ctx53, 3 of 3).
         await SetMapDataAsync(
             new Dictionary<string, string>
             {
-                [WiredChestData.LOCKED] = WiredChestData.Flag(options.Locked),
+                [WiredChestData.LOCKED] = WiredChestData.Flag(options.Locked || !IsWiredEnabled),
                 [WiredChestData.AUTO_LOCK] = WiredChestData.Flag(options.AutoLock),
                 [WiredChestData.CAPACITY] = Format(
                     Math.Clamp(options.Capacity, 0, Summary.MaxCapacity)
@@ -794,7 +847,7 @@ public abstract class FurnitureWiredChestLogic(
         {
             [WiredChestData.CONTENTS_COUNT] = Format(AvailableAmount),
             [WiredChestData.CAPACITY_LEVEL] = Format(summary.CapacityLevel),
-            [WiredChestData.VISUALS] = WiredChestData.FormatVisuals(summary.Preview),
+            [WiredChestData.VISUALS] = WiredChestData.FormatVisuals(ShownItems),
         };
 
         if (StuffData is IMapStuffData map && map.ValueOf(WiredChestData.CAPACITY).Length == 0)

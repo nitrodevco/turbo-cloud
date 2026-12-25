@@ -76,6 +76,12 @@ public sealed class WiredGiveFromChestAmountTests
 
         _withdrawn.Should().BeEmpty();
         _room.Harness.Fakes.Sent<WiredTransactionSuccessMessageComposer>().Should().BeEmpty();
+        // Official client capture 2026-12-25 (qlab-ctx55 a6): an amount nobody holds is 10.
+        _room
+            .Harness.Fakes.Sent<WiredTransactionFailMessageComposer>()
+            .Select(x => x.FailureType)
+            .Should()
+            .Equal(WiredTransactionFailureType.Empty);
     }
 
     // The chest here holds nothing after one give, so the second user is told that it is empty.

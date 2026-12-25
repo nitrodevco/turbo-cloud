@@ -2,7 +2,16 @@
 var DIR = @"C:\path\to\a\working\folder\"; // holds which.txt, the scenario it names and offers.json; out-<name>.json is written here
 var J = new System.Text.Json.JsonSerializerOptions { IncludeFields = true, MaxDepth = 64 };
 var sc = System
-    .Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(DIR + (System.IO.File.Exists(DIR + "which.txt") ? System.IO.File.ReadAllText(DIR + "which.txt").Trim() : "scenario.json")))
+    .Text.Json.JsonDocument.Parse(
+        System.IO.File.ReadAllText(
+            DIR
+                + (
+                    System.IO.File.Exists(DIR + "which.txt")
+                        ? System.IO.File.ReadAllText(DIR + "which.txt").Trim()
+                        : "scenario.json"
+                )
+        )
+    )
     .RootElement;
 var offers = System
     .Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(DIR + "offers.json"))
@@ -26,10 +35,26 @@ void Row(params object[] r)
         );
 }
 
+// The keys file holds what the lab placed and never the room's own furni: pickup.csx picks up all
+// it names.
 var keys = new Dictionary<string, Id>();
+var existing = new HashSet<string>();
+
+void KeepKeys() =>
+    System.IO.File.WriteAllText(
+        DIR + "keys-" + name + ".json",
+        System.Text.Json.JsonSerializer.Serialize(
+            keys.Where(k => !existing.Contains(k.Key))
+                .ToDictionary(k => k.Key, k => k.Value.ToString())
+        )
+    );
+
 if (sc.TryGetProperty("existing", out var ex))
     foreach (var p in ex.EnumerateObject())
+    {
+        existing.Add(p.Name);
         keys[p.Name] = FloorItems.First(f => f.Id.ToString() == p.Value.GetString()).Id;
+    }
 if (System.IO.File.Exists(DIR + "keys-" + name + ".json"))
     foreach (
         var p in System
@@ -79,23 +104,13 @@ if (sc.TryGetProperty("place", out var place))
         if (got == null)
         {
             Log("PLACE FAILED " + key + " " + cls);
-            System.IO.File.WriteAllText(
-                DIR + "keys-" + name + ".json",
-                System.Text.Json.JsonSerializer.Serialize(
-                    keys.ToDictionary(k => k.Key, k => k.Value.ToString())
-                )
-            );
+            KeepKeys();
             return;
         }
         keys[key] = got.Id;
         await Delay(350);
     }
-System.IO.File.WriteAllText(
-    DIR + "keys-" + name + ".json",
-    System.Text.Json.JsonSerializer.Serialize(
-        keys.ToDictionary(k => k.Key, k => k.Value.ToString())
-    )
-);
+KeepKeys();
 Log("placed " + keys.Count);
 await Delay(800);
 
@@ -184,9 +199,128 @@ subs.Add(
 subs.Add(OnFloorItemRemoved(f => Row("remove", f.Id.ToString())));
 subs.Add(OnChat(c => Row("chat", c.Index, (int)c.Type, c.Message, c.BubbleStyle)));
 subs.Add(OnAvatarEffectChanged((a, before, now) => Row("effect", a.Index, before, now)));
-foreach (var told in new[] { "GamePlayerValue", "YouArePlayingGame", "Expression" })
-    subs.Add(OnIn(told, i => Row("packet", told, Convert.ToHexString(i.Packet.Buffer.Span.Slice(0, i.Packet.Length)))));
+foreach (
+    var told in new[] { "GamePlayerValue", "YouArePlayingGame", "Expression", "NotificationDialog" }
+)
+    subs.Add(
+        OnIn(told, i =>
+            Row("packet", told, Convert.ToHexString(i.Packet.Buffer.Span.Slice(0, i.Packet.Length)))
+        )
+    );
 subs.Add(OnAvatarUpdated(a => Row("at", a.Index, a.X, a.Y, a.Direction)));
+
+var ducks = new List<Id>();
+var offered = new HashSet<string>();
+
+int Duck(Id id) => ducks.FindIndex(d => d.ToString() == id.ToString());
+
+// What a chest says of itself, and what the hotel tells its user of a deposit, a give or a trade.
+var chestSays = new Dictionary<string, string>();
+
+Dictionary<string, string> Says(FloorItem f)
+{
+    var d = System.Text.Json.JsonSerializer.SerializeToElement((object)f.Data, f.Data.GetType());
+    return d.TryGetProperty("Entries", out var e)
+        ? e.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.ToString())
+        : new();
+}
+
+foreach (var f in FloorItems.Where(f => f.Identifier.StartsWith("wf_storage")))
+foreach (var e in Says(f))
+    chestSays[f.Id + "/" + e.Key] = e.Value;
+subs.Add(
+    OnFloorItemUpdated(f =>
+    {
+        if (!f.Identifier.StartsWith("wf_storage"))
+            return;
+        var now = Says(f)
+            .Where(e => !chestSays.TryGetValue(f.Id + "/" + e.Key, out var was) || was != e.Value)
+            .ToDictionary(e => e.Key, e => e.Value);
+        foreach (var e in now)
+            chestSays[f.Id + "/" + e.Key] = e.Value;
+        Row("chest", f.Id.ToString(), now);
+    })
+);
+subs.Add(
+    OnChestItemsUpdated(u =>
+        Row("chestitems", u.ChestId.ToString(), u.RemovedIds.Count, u.AddedStorage.Count)
+    )
+);
+subs.Add(
+    OnTransactionSuccess(t =>
+        Row("tx", "success", System.Text.Json.JsonSerializer.Serialize((object)t))
+    )
+);
+subs.Add(
+    OnWiredTransactionFailed(t =>
+        Row("tx", "failed", System.Text.Json.JsonSerializer.Serialize((object)t))
+    )
+);
+subs.Add(
+    OnWiredTradeCompleted(t =>
+        Row("tx", "completed", System.Text.Json.JsonSerializer.Serialize((object)t))
+    )
+);
+subs.Add(
+    OnWiredTradeCancelled(t =>
+        Row("tx", "cancelled", System.Text.Json.JsonSerializer.Serialize((object)t))
+    )
+);
+subs.Add(
+    OnWiredTradeInitiate(t =>
+        Row("tx", "initiate", System.Text.Json.JsonSerializer.Serialize((object)t))
+    )
+);
+subs.Add(
+    OnWiredTradeItems(t =>
+        Row(
+            "tx",
+            "items",
+            t.FirstUserNumItems
+                + " "
+                + t.SecondUserNumItems
+                + " accept "
+                + t.CanAccept
+                + " met "
+                + t.RequirementsMetCount
+        )
+    )
+);
+subs.Add(
+    OnWiredTradeItems(t =>
+    {
+        if (t.SecondUserNumItems > 0)
+            Row("tx", "shown", string.Join(",", t.SecondUserItems.Select(i => Duck(i.ItemId))));
+    })
+);
+subs.Add(OnInventoryItemAdded(i => Row("inventory", "+", FurniOf(i)?.Identifier, Duck(i.ItemId))));
+subs.Add(
+    OnWiredTradeNotification(t =>
+        Row("tx", "notification", System.Text.Json.JsonSerializer.Serialize((object)t))
+    )
+);
+subs.Add(
+    OnInventoryItemRemoved(i => Row("inventory", "-", FurniOf(i)?.Identifier, Duck(i.ItemId)))
+);
+
+// The ducks are the owner's: five of them, by id, and no other.
+if (
+    sc.ToString().Contains("duck")
+    || sc.ToString().Contains("offerfree")
+    || sc.ToString().Contains("\"put\"")
+)
+{
+    ducks = (await EnsureInventoryLoaded())
+        .Where(i => FurniOf(i)?.Identifier == "duck")
+        .OrderBy(i => i.Id.ToString())
+        .Take(5)
+        .Select(i => i.ItemId)
+        .ToList();
+    System.IO.File.WriteAllText(
+        DIR + "ducks.txt",
+        string.Join(",", ducks.Select(d => d.ToString()))
+    );
+}
 TaskCompletionSource<string> saving = null;
 subs.Add(OnWiredSaveSuccess(x => saving?.TrySetResult("save")));
 subs.Add(OnWiredValidationError(x => saving?.TrySetResult("refused:" + x.LocalizationKey)));
@@ -283,6 +417,11 @@ foreach (var s in sc.GetProperty("steps").EnumerateArray())
     if (stepNo < from)
         continue;
     var op = s[0].GetString();
+    if (ducks.Count > 0 && Users.Any(u => u.Index != SelfAvatar.Index))
+    {
+        Log("STOPPED at step " + stepNo + ": someone else is in the room");
+        break;
+    }
     try
     {
         if (op == "save")
@@ -519,7 +658,13 @@ foreach (var s in sc.GetProperty("steps").EnumerateArray())
                     .GetProperties()
                     .First(p => p.PropertyType == typeof(string) && p.Name.Contains("Id"))
                     .GetValue(net);
-            var saved = await SaveWiredLinkConfiguration(lid, linkNet, s[3].GetBoolean(), true, 8000);
+            var saved = await SaveWiredLinkConfiguration(
+                lid,
+                linkNet,
+                s[3].GetBoolean(),
+                true,
+                8000
+            );
             Row("linkto", lid.ToString(), s[2].GetString(), saved.ToString());
             await Delay(500);
         }
@@ -569,6 +714,188 @@ foreach (var s in sc.GetProperty("steps").EnumerateArray())
                 c.IsInvert
             );
             await Delay(300);
+        }
+        else if (op == "placeduck")
+        {
+            var duck = (await EnsureInventoryLoaded()).First(i =>
+                i.ItemId.ToString() == ducks[4].ToString()
+            );
+            PlaceFloorItem(duck, new Point(s[2].GetInt32(), s[3].GetInt32()), 0);
+            for (int i = 0; i < 40 && !keys.ContainsKey(s[1].GetString()); i++)
+            {
+                await Delay(100);
+                var there = FloorItems.FirstOrDefault(f => f.Identifier == "duck");
+                if (there != null)
+                    keys[s[1].GetString()] = there.Id;
+            }
+            await Delay(400);
+        }
+        else if (op == "pickduck")
+        {
+            PickupFurni(
+                FloorItems.First(f => f.Id.ToString() == keys[s[1].GetString()].ToString()),
+                true
+            );
+            await Delay(1200);
+        }
+        // ["contract", key, 0 payment / 1 trade / 2 reward, ducks given, ducks got, payment mode]
+        else if (op == "contract")
+        {
+            TradeRequirementRule Ducks(int n) =>
+                new(
+                    n > 0
+                        ? new[]
+                        {
+                            new TradeRequirementNode(1, n, new ChestItemType(false, 179, "")),
+                        }
+                        : new TradeRequirementNode[0]
+                );
+            var gives = s[3].GetInt32();
+            var saidOfIt = await UpdateContract(
+                new WiredContractContents(
+                    (int)keys[s[1].GetString()],
+                    (short)s[2].GetInt32(),
+                    // The client leaves out the side a payment or a reward has not.
+                    new TradeRequirementRulesDefinition(
+                        gives > 0 ? new[] { Ducks(gives) }
+                            : s[2].GetInt32() == 0 ? new TradeRequirementRule[0]
+                            : null,
+                        s[4].GetInt32() > 0 ? Ducks(s[4].GetInt32()) : null
+                    ),
+                    (short)s[5].GetInt32(),
+                    "",
+                    "generic",
+                    11,
+                    false,
+                    ""
+                )
+            );
+            Row(
+                "contract",
+                keys[s[1].GetString()].ToString(),
+                saidOfIt.IsSuccess,
+                saidOfIt.FailCode
+            );
+            if (!saidOfIt.IsSuccess)
+                throw new Exception(
+                    "contract " + s[1].GetString() + " refused " + saidOfIt.FailCode
+                );
+            await Delay(300);
+        }
+        // ["put", key, duck, duck...]: a deposit of these ducks
+        else if (op == "put")
+        {
+            Row("put", string.Join(",", s.EnumerateArray().Skip(2).Select(d => d.GetInt32())));
+            StartAddingToChest(keys[s[1].GetString()]);
+            await Delay(500);
+            WiredTradeAddItems(
+                s.EnumerateArray().Skip(2).Select(d => ducks[d.GetInt32()]).ToList()
+            );
+            await Delay(500);
+            WiredTradeConfirm(false);
+            await Delay(3300);
+            WiredTradeConfirm(true);
+            await Delay(1000);
+        }
+        else if (op == "offer" || op == "unoffer")
+        {
+            Row(op, string.Join(",", s.EnumerateArray().Skip(1).Select(d => d.GetInt32())));
+            var these = s.EnumerateArray().Skip(1).Select(d => ducks[d.GetInt32()]).ToList();
+            if (op == "offer")
+                WiredTradeAddItems(these);
+            else
+                WiredTradeRemoveItems(these);
+            await Delay(500);
+        }
+        // ["offerfree", n]: n of the five that are in the inventory and not offered yet
+        else if (op == "offerfree")
+        {
+            var held = (await EnsureInventoryLoaded()).Select(i => i.ItemId.ToString()).ToHashSet();
+            var these = ducks
+                .Where(d => held.Contains(d.ToString()) && !offered.Contains(d.ToString()))
+                .Take(s[1].GetInt32())
+                .ToList();
+            foreach (var d in these)
+                offered.Add(d.ToString());
+            Row("offer", string.Join(",", these.Select(Duck)));
+            WiredTradeAddItems(these);
+            await Delay(500);
+        }
+        else if (op == "accept" || op == "confirm")
+        {
+            if (op == "confirm")
+                offered.Clear();
+            Row(op);
+            WiredTradeConfirm(op == "confirm");
+            await Delay(s[1].GetInt32());
+        }
+        else if (op == "startput")
+        {
+            Row("put", "asked");
+            StartAddingToChest(keys[s[1].GetString()]);
+            await Delay(1000);
+        }
+        else if (op == "canceltrade")
+        {
+            Row(op);
+            offered.Clear();
+            WiredTradeCancel();
+            await Delay(800);
+        }
+        else if (op == "deposit")
+        {
+            Row("deposit", keys[s[1].GetString()].ToString(), s[2].GetInt32());
+            // As the window does it: offer, accept, and confirm once its countdown has run.
+            StartAddingToChest(keys[s[1].GetString()]);
+            await Delay(1200);
+            Row("offer", s[2].GetInt32());
+            WiredTradeAddItems(ducks.Take(s[2].GetInt32()).ToList());
+            await Delay(1000);
+            Row("accept");
+            WiredTradeConfirm(false);
+            await Delay(4000);
+            Row("confirm");
+            WiredTradeConfirm(true);
+            await Delay(2500);
+        }
+        else if (op == "withdraw")
+        {
+            Row("withdraw", keys[s[1].GetString()].ToString(), s[2].GetInt32());
+            WithdrawItemsFromChest(keys[s[1].GetString()], false, 179, s[2].GetInt32());
+            await Delay(1800);
+        }
+        else if (op == "withdrawall")
+        {
+            Row("withdrawall", keys[s[1].GetString()].ToString());
+            WithdrawAllFromChest(keys[s[1].GetString()]);
+            await Delay(1800);
+        }
+        else if (op == "lock")
+        {
+            Row("lock", keys[s[1].GetString()].ToString(), s[2].GetBoolean());
+            // Its other options as they are.
+            var says = Says(
+                FloorItems.First(f => f.Id.ToString() == keys[s[1].GetString()].ToString())
+            );
+            SetChestOptions(
+                keys[s[1].GetString()],
+                s[2].GetBoolean(),
+                says["auto_lock"] == "1",
+                int.Parse(says["capacity"])
+            );
+            await Delay(1500);
+        }
+        else if (op == "open")
+        {
+            Row("open", keys[s[1].GetString()].ToString());
+            OpenChest(keys[s[1].GetString()]);
+            await Delay(s[2].GetInt32());
+        }
+        else if (op == "close")
+        {
+            Row("close", keys[s[1].GetString()].ToString());
+            CloseChest(keys[s[1].GetString()]);
+            await Delay(s[2].GetInt32());
         }
         else if (op == "pickup")
         {

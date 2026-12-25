@@ -127,9 +127,10 @@ public class WiredChestConfig
 
     /// <summary>
     /// How long a trade wired cancelled stays open in case the same stack opens a new one, which
-    /// then replaces it without the window closing.
+    /// then replaces it without the window closing. Habbo closed the window as the stack ran, so
+    /// this is only as long as the stack needs to open the new one.
     /// </summary>
-    public int CancelGraceMs { get; init; } = 500;
+    public int CancelGraceMs { get; init; } = 100;
 
     /// <summary>
     /// How long an open trade with wired keeps the player's trade grain loaded past its last

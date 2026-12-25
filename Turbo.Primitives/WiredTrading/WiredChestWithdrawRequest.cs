@@ -43,4 +43,11 @@ public sealed record WiredChestWithdrawRequest
     /// </summary>
     [Id(8)]
     public WiredEarningsCategory? EarningsCategory { get; init; }
+
+    /// <summary>
+    /// The receiver's own contract trade going through: it takes what was set aside for it
+    /// first (<see cref="Grains.IWiredChestGrain.HoldAsync"/>).
+    /// </summary>
+    [Id(9)]
+    public bool FromHold { get; init; }
 }

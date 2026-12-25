@@ -7,6 +7,7 @@ using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Interactions;
 using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Furniture.Snapshots.StuffData;
+using Turbo.Primitives.Furniture.StuffData;
 using Turbo.Primitives.Inventory.Snapshots;
 using Turbo.Primitives.Messages.Outgoing.Userdefinedroomevents;
 using Turbo.Primitives.Messages.Outgoing.Vault;
@@ -17,13 +18,16 @@ using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Snapshots;
+using Turbo.Primitives.Rooms.Wired.Variable;
 using Turbo.Primitives.Trading.Enums;
+using Turbo.Primitives.WiredTrading;
 using Turbo.Primitives.WiredTrading.Enums;
 using Turbo.Primitives.WiredTrading.Grains;
 using Turbo.Primitives.WiredTrading.Snapshots;
 using Turbo.Rooms.Grains.WiredTrading;
 using Turbo.Rooms.Object.Furniture.Floor;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.WiredTrading;
+using Turbo.Rooms.Wired.Variables.Furniture.Smart;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -249,6 +253,92 @@ public class WiredChestRoomTests
             .Equal(WiredTransactionFailureType.UserCantTrade);
         room.Fakes.Log.Of(nameof(IWiredTradeGrain.StartChestDepositAsync)).Should().BeEmpty();
     }
+
+    // The visuals come and go with the state: "false,179;..." in the update that opens the chest,
+    // "" in the one that closes it, and ~chest.is_open with them, whatever "everyone can open the
+    // chest" says (official client capture 2026-12-25, qlab-ctx53 b0 to b6).
+    [Fact]
+    public async Task A_chest_shows_its_preview_and_holds_is_open_only_while_it_stands_open()
+    {
+        var (room, chest) = CreateRoomWithChest();
+        var map = (IMapStuffData)chest.StuffData;
+        var isOpen = new FurnitureChestIsOpenVariable(room.Room);
+        var key = new WiredVariableKey(
+            isOpen.GetVarSnapshot().VariableId,
+            WiredVariableTargetType.Furni,
+            CHEST
+        );
+        ChestItemTypeSnapshot duck = new()
+        {
+            IsWallItem = false,
+            TypeId = 179,
+            LegacyPosterId = "",
+        };
+        AddPlayer(room, OWNER);
+        map.Data[WiredChestData.EVERYONE_CAN_OPEN] = WiredChestData.TRUE;
+        room.Fakes.Handlers[nameof(IWiredChestGrain.GetSummaryAsync)] = _ =>
+            Task.FromResult(
+                WiredChestSummarySnapshot.Empty with
+                {
+                    ItemCount = 2,
+                    Preview = [duck, duck],
+                }
+            );
+        room.Fakes.Handlers[nameof(IWiredChestGrain.OpenAsync)] = _ => Task.FromResult(1);
+        room.Fakes.Handlers[nameof(IWiredChestGrain.CloseAsync)] = _ => Task.FromResult(0);
+
+        await chest.OnAttachAsync(Ct);
+
+        map.Data[WiredChestData.VISUALS].Should().BeEmpty();
+        isOpen.TryGetValue(key, out _).Should().BeFalse();
+
+        await InteractAsync(room, new OpenChestInteraction());
+
+        chest.GetState().Should().Be(WiredChestData.OPEN_STATE);
+        map.Data[WiredChestData.VISUALS].Should().Be("false,179;false,179");
+        isOpen.TryGetValue(key, out _).Should().BeTrue();
+
+        await InteractAsync(room, new CloseChestInteraction());
+
+        chest.GetState().Should().Be(WiredChestData.CLOSED_STATE);
+        map.Data[WiredChestData.VISUALS].Should().BeEmpty();
+        isOpen.TryGetValue(key, out _).Should().BeFalse();
+    }
+
+    // Habbo answered the owner's unlock of a chest that is no wired chest with the chest as it was
+    // (official client capture 2026-12-25, qlab-ctx52 f0 and ctx53 c0, 3 of 3); the window shows
+    // the lock on a wired chest alone.
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task The_owner_unlocks_a_wired_chest_and_no_other(bool wired, bool stillLocked)
+    {
+        var (room, chest) = CreateRoomWithChest();
+        var map = (IMapStuffData)chest.StuffData;
+        AddPlayer(room, OWNER);
+        map.Data[WiredChestData.LOCKED] = WiredChestData.TRUE;
+        map.Data[WiredChestData.IS_WIRED_ENABLED] = WiredChestData.Flag(wired);
+
+        await InteractAsync(
+            room,
+            new SetChestOptionsInteraction
+            {
+                Locked = false,
+                AutoLock = false,
+                Capacity = 1000,
+            }
+        );
+
+        chest.IsLocked.Should().Be(stillLocked);
+    }
+
+    private static Task<bool> InteractAsync(RoomHarness room, FurnitureInteraction interaction) =>
+        room.Room.InteractWithItemAsync(
+            ActionContext.CreateForPlayer(OWNER, 1),
+            CHEST,
+            interaction,
+            Ct
+        );
 
     [Fact]
     public async Task Opening_a_chest_closes_the_one_the_player_had_open()

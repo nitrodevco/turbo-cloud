@@ -853,8 +853,11 @@ interface [GrainInterfaceType("Turbo.Primitives.Sound.Grains.ISongDirectoryGrain
 interface [GrainInterfaceType("Turbo.Primitives.WiredTrading.Grains.IWiredChestGrain")] Turbo.Primitives.WiredTrading.Grains.IWiredChestGrain [Version(0)]
   CC8D41D1: CloseAsync(Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task<int>
   F0ED5E5B: DepositAsync(Turbo.Primitives.WiredTrading.WiredChestDepositRequest, System.Threading.CancellationToken) -> Task<Turbo.Primitives.WiredTrading.Snapshots.WiredChestMoveResultSnapshot>
+  02EB73D7: GetFreeContentsAsync(Turbo.Primitives.WiredTrading.Snapshots.WiredChestSettingsSnapshot, Turbo.Primitives.Players.PlayerId?, System.Threading.CancellationToken) -> Task<Turbo.Primitives.WiredTrading.Snapshots.WiredChestSummarySnapshot>
   4CBA1B6F: GetSummaryAsync(Turbo.Primitives.WiredTrading.Snapshots.WiredChestSettingsSnapshot, System.Threading.CancellationToken) -> Task<Turbo.Primitives.WiredTrading.Snapshots.WiredChestSummarySnapshot>
+  82ED4583: HoldAsync(Turbo.Primitives.Players.PlayerId, Turbo.Primitives.WiredTrading.Snapshots.TradeRequirementRuleSnapshot, System.Threading.CancellationToken) -> Task<Turbo.Primitives.WiredTrading.Snapshots.WiredChestHoldSnapshot>
   BF7DA72F: OpenAsync(Turbo.Primitives.WiredTrading.Snapshots.WiredChestSettingsSnapshot, Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task<int>
+  C0408971: ReleaseHoldAsync(Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task
   76611491: UpgradeAsync(Turbo.Primitives.WiredTrading.Snapshots.WiredChestSettingsSnapshot, Turbo.Primitives.Players.PlayerId, int, System.Threading.CancellationToken) -> Task<(Turbo.Primitives.WiredTrading.Enums.UpgradeChestResultType, Turbo.Primitives.WiredTrading.Snapshots.WiredChestSummarySnapshot)>
   0BE2A06B: WithdrawAsync(Turbo.Primitives.WiredTrading.WiredChestWithdrawRequest, System.Threading.CancellationToken) -> Task<Turbo.Primitives.WiredTrading.Snapshots.WiredChestMoveResultSnapshot>
 

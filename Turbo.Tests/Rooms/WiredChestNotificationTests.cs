@@ -144,6 +144,7 @@ public class WiredChestNotificationTests
             WiredTransactionType.Wired,
             string.Empty,
             earningsCategory: null,
+            fromHold: false,
             Ct
         );
 
@@ -178,6 +179,7 @@ public class WiredChestNotificationTests
             WiredTransactionType.Wired,
             string.Empty,
             earningsCategory: null,
+            fromHold: false,
             Ct
         );
 
@@ -219,6 +221,7 @@ public class WiredChestNotificationTests
             WiredTransactionType.Wired,
             string.Empty,
             earningsCategory: null,
+            fromHold: false,
             Ct
         );
 
@@ -350,6 +353,7 @@ public class WiredChestNotificationTests
                 WiredTransactionType.Wired,
                 string.Empty,
                 earningsCategory: null,
+                fromHold: false,
                 Ct
             )
             .WaitAsync(TimeSpan.FromSeconds(5), Ct);

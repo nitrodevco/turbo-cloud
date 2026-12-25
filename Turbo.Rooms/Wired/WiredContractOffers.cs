@@ -35,17 +35,76 @@ public static class WiredContractOffers
             return false;
 
         if (request.IsDonation)
-            return true;
+            return request.DonationType switch
+            {
+                TradeRequirementType.AnyCoins => IsCredits(item),
+                TradeRequirementType.AnyFurni => !IsCredits(item),
+                _ => true,
+            };
 
         var nodes = GiveRules(request.Contract).SelectMany(x => x.Nodes).ToList();
 
-        if (CreditFurniValue.TryParse(item.Definition.Name, out _))
+        if (IsCredits(item))
             return nodes.Any(x => x.Type == TradeRequirementNodeType.Coin);
 
         var type = ChestItemTypes.Of(item.Definition, item.StuffData);
 
         return nodes.Any(x => x.Type == TradeRequirementNodeType.Furni && x.ItemType == type);
     }
+
+    /// <summary>
+    /// Whether some option still needs more of what this item is, for as many times as the
+    /// contract may go through. Habbo leaves out what goes past that and says the requirements
+    /// are already met (official client capture 2026-12-25: three furni offered where two were
+    /// asked for, two where one was). That each option of several is counted by itself is
+    /// inferred.
+    /// </summary>
+    public static bool StillNeeds(
+        WiredContractTradeRequest request,
+        IReadOnlyList<FurnitureItemSnapshot> offer,
+        FurnitureItemSnapshot item
+    )
+    {
+        if (request.IsDonation)
+            return true;
+
+        var isCredits = IsCredits(item);
+        var type = ChestItemTypes.Of(item.Definition, item.StuffData);
+        var offered = isCredits
+            ? Credits(offer)
+            : offer.Count(x =>
+                !IsCredits(x) && ChestItemTypes.Of(x.Definition, x.StuffData) == type
+            );
+
+        return GiveRules(request.Contract)
+            .Any(rule =>
+                rule.Nodes.Where(x =>
+                        isCredits
+                            ? x.Type == TradeRequirementNodeType.Coin
+                            : x.Type == TradeRequirementNodeType.Furni && x.ItemType == type
+                    )
+                    .Sum(x => (long)x.Amount) * request.Multiplier
+                > offered
+            );
+    }
+
+    /// <summary>
+    /// How often the offer meets the requirements, as the trade window and
+    /// <c>@transaction.current_multiplier</c> count it: never for a donation, which has none.
+    /// </summary>
+    public static int TimesMet(
+        WiredContractTradeRequest request,
+        IReadOnlyList<FurnitureItemSnapshot> offer
+    ) => request.IsDonation ? 0 : Math.Min(Evaluate(request, offer).Times, request.Multiplier);
+
+    /// <summary>
+    /// How often the window shows a trade's reward, which is what the chests set aside for it:
+    /// all the times it must go through, or for an auto-multiplier as often as it is met now.
+    /// </summary>
+    public static int TimesShown(
+        WiredContractTradeRequest request,
+        IReadOnlyList<FurnitureItemSnapshot> offer
+    ) => TimesToCarryOut(request, TimesMet(request, offer));
 
     /// <summary>
     /// The option the offer meets most often, and how many whole times; -1 and 0 when it meets
@@ -186,6 +245,9 @@ public static class WiredContractOffers
                 ],
             }
             : null;
+
+    private static bool IsCredits(FurnitureItemSnapshot item) =>
+        CreditFurniValue.TryParse(item.Definition.Name, out _);
 
     private static IReadOnlyList<TradeRequirementRuleSnapshot> GiveRules(
         WiredContractSnapshot contract

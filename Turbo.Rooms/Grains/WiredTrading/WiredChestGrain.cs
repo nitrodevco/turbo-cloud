@@ -173,6 +173,93 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
         return Task.FromResult(_state.ViewerIds.Count);
     }
 
+    public Task<WiredChestHoldSnapshot> HoldAsync(
+        PlayerId playerId,
+        TradeRequirementRuleSnapshot wanted,
+        CancellationToken ct
+    )
+    {
+        _state.Holds.Remove(playerId);
+
+        var taken = HeldItemIds(tradeOf: null);
+        var freeCoins = _state.Coins - HeldCoins(tradeOf: null);
+        var items = new List<WiredChestStoredItem>();
+        var missing = ImmutableArray.CreateBuilder<TradeRequirementNodeSnapshot>();
+        var coins = 0;
+
+        foreach (var node in wanted.Nodes)
+        {
+            int found;
+
+            if (node.Type == TradeRequirementNodeType.Coin)
+            {
+                found = Math.Clamp(node.Amount, 0, Math.Max(0, freeCoins - coins));
+                coins += found;
+            }
+            else
+            {
+                var picked = _state
+                    .Items.Where(x => x.Type == node.ItemType && !taken.Contains(x.Item.ItemId))
+                    .Take(node.Amount)
+                    .ToList();
+
+                items.AddRange(picked);
+                taken.UnionWith(picked.Select(x => x.Item.ItemId));
+                found = picked.Count;
+            }
+
+            if (found < node.Amount)
+                missing.Add(node with { Amount = node.Amount - found });
+        }
+
+        if (items.Count > 0 || coins > 0)
+        {
+            _state.Holds[playerId] = new()
+            {
+                ItemIds = [.. items.Select(x => x.Item.ItemId)],
+                Coins = coins,
+            };
+
+            // The holds are memory only; an idle chest would forget them with the trade open.
+            DelayDeactivation(TimeSpan.FromMinutes(_config.TradeKeepAliveMinutes));
+        }
+
+        return Task.FromResult(
+            new WiredChestHoldSnapshot
+            {
+                Items = [.. items.Select(x => x.Item.GetSnapshot())],
+                Coins = coins,
+                Missing = new() { Nodes = missing.ToImmutable() },
+            }
+        );
+    }
+
+    public Task ReleaseHoldAsync(PlayerId playerId, CancellationToken ct)
+    {
+        _state.Holds.Remove(playerId);
+
+        return Task.CompletedTask;
+    }
+
+    public Task<WiredChestSummarySnapshot> GetFreeContentsAsync(
+        WiredChestSettingsSnapshot chest,
+        PlayerId? tradeOf,
+        CancellationToken ct
+    )
+    {
+        var held = HeldItemIds(tradeOf);
+        var free = _state.Items.Where(x => !held.Contains(x.Item.ItemId)).ToList();
+
+        return Task.FromResult(
+            BuildSummary(chest) with
+            {
+                ItemCount = free.Count,
+                Coins = Math.Max(0, _state.Coins - HeldCoins(tradeOf)),
+                CountsByType = CountByType(free.Select(x => x.Type)).ToImmutableDictionary(),
+            }
+        );
+    }
+
     public Task<WiredChestMoveResultSnapshot> DepositAsync(
         WiredChestDepositRequest request,
         CancellationToken ct
@@ -302,7 +389,7 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
             .Furnitures.AsNoTracking()
             .Where(x => x.ChestItemEntityId == chestId)
             .OrderBy(x => x.ChestTransactionId)
-            .ThenBy(x => x.Id)
+            .ThenByDescending(x => x.Id)
             .Select(x => new
             {
                 x.Id,
@@ -434,7 +521,10 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
 
         var added = new List<WiredChestStoredItem>(items.Length);
 
-        foreach (var item in items)
+        // Of what went in together the newest furni counts as first in, whatever order it was
+        // offered in (official client capture 2026-12-25: pairs offered both ways round and four
+        // at once, first in first out and last in first out).
+        foreach (var item in items.OrderByDescending(x => x.ItemId.Value))
         {
             var stored = new WiredChestStoredItem(
                 _furnitureLoader.CreateFromFurnitureItemSnapshot(
@@ -592,15 +682,19 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
         CancellationToken ct
     )
     {
-        var amount = request.Amount ?? _state.Coins;
+        // The owner may take what is set aside for a trade; nothing else may.
+        var free = MayTakeHeld(request)
+            ? _state.Coins
+            : _state.Coins - HeldCoins(request.FromHold ? request.ReceiverId : null);
+        var amount = request.Amount ?? free;
 
-        if (_state.Coins <= 0)
+        if (free <= 0)
             return WiredChestMoveResultSnapshot.Failed(
                 WiredTransactionFailureType.Empty,
                 BuildSummary(request.Chest)
             );
 
-        if (amount <= 0 || amount > _state.Coins)
+        if (amount <= 0 || amount > free)
             return WiredChestMoveResultSnapshot.Failed(
                 WiredTransactionFailureType.InsufficientFunds,
                 BuildSummary(request.Chest)
@@ -654,6 +748,11 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
             _state.Coins = row.Coins;
         }
 
+        if (request.FromHold && _state.Holds.TryGetValue(request.ReceiverId, out var own))
+            own.Coins = Math.Max(0, own.Coins - amount);
+
+        CancelTradesWithoutFunds();
+
         // Referenced by the transaction, so a retried credit can never pay twice. One operation
         // with the chest's side: out of the chest (seq 0), into the wallet. Credits wired gives
         // wait in the receiver's earnings window instead, under the box's category: the official
@@ -693,9 +792,19 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
         CancellationToken ct
     )
     {
-        var candidates = Ordered(request.Order)
-            .Where(x => request.ItemType is null || x.Type == request.ItemType)
-            .ToList();
+        var held = HeldItemIds(request.FromHold ? request.ReceiverId : null);
+        var ordered = Ordered(request.Order)
+            .Where(x => request.ItemType is null || x.Type == request.ItemType);
+
+        // The owner may take what is set aside for a trade, after everything else (that it comes
+        // last is inferred); a trade going through takes its own first; nothing else touches it.
+        var candidates = (
+            MayTakeHeld(request)
+                ? ordered.OrderBy(x => held.Contains(x.Item.ItemId))
+                : ordered
+                    .Where(x => !held.Contains(x.Item.ItemId))
+                    .OrderByDescending(x => request.FromHold && IsHeldFor(request.ReceiverId, x))
+        ).ToList();
 
         if (candidates.Count == 0)
             return WiredChestMoveResultSnapshot.Failed(
@@ -764,6 +873,11 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
         _state.Items.RemoveAll(x => takenIds.Contains(x.Item.ItemId));
         _state.RandomOrder.RemoveAll(takenIds.Contains);
 
+        if (request.FromHold && _state.Holds.TryGetValue(request.ReceiverId, out var own))
+            own.ItemIds.ExceptWith(takenIds);
+
+        CancelTradesWithoutFunds();
+
         await TellAfterCommitAsync(
             async () =>
             {
@@ -798,6 +912,60 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
         );
 
         return Moved(request.Chest, transactionId, coins: 0, counts);
+    }
+
+    /// <summary>
+    /// Only what wired hands out leaves alone what a trade has set aside. The owner withdrawing,
+    /// an overflow and a payment given back take anything.
+    /// </summary>
+    private static bool MayTakeHeld(WiredChestWithdrawRequest request) =>
+        !request.FromHold
+        && request.Type is not (WiredTransactionType.Wired or WiredTransactionType.ContractReward);
+
+    /// <summary>The furni set aside, other than for the trade of <paramref name="tradeOf"/>.</summary>
+    private HashSet<RoomObjectId> HeldItemIds(PlayerId? tradeOf) =>
+        [.. _state.Holds.Where(x => x.Key != tradeOf).SelectMany(x => x.Value.ItemIds)];
+
+    private int HeldCoins(PlayerId? tradeOf) =>
+        _state.Holds.Where(x => x.Key != tradeOf).Sum(x => x.Value.Coins);
+
+    private bool IsHeldFor(PlayerId playerId, WiredChestStoredItem stored) =>
+        _state.Holds.TryGetValue(playerId, out var hold)
+        && hold.ItemIds.Contains(stored.Item.ItemId);
+
+    /// <summary>
+    /// Ends every open trade whose furni or credits have left the chest: Habbo cancelled one with
+    /// 7 the moment the chest's owner withdrew them (official client capture 2026-12-25, 2/2).
+    /// Told, not awaited: the trade grain awaits this one.
+    /// </summary>
+    private void CancelTradesWithoutFunds()
+    {
+        if (_state.Holds.Count == 0)
+            return;
+
+        var stored = _state.Items.Select(x => x.Item.ItemId).ToHashSet();
+        var coins = _state.Coins;
+
+        foreach (var (playerId, hold) in _state.Holds.ToList())
+        {
+            if (coins >= hold.Coins && hold.ItemIds.IsSubsetOf(stored))
+            {
+                coins -= hold.Coins;
+
+                continue;
+            }
+
+            _state.Holds.Remove(playerId);
+            _grainFactory
+                .GetWiredTradeGrain(playerId)
+                .CancelAsync(WiredTransactionFailureType.FundsGone, CancellationToken.None)
+                .LogAndForget(
+                    _logger,
+                    "cancel the trade of player {PlayerId} whose funds left wired chest {ChestId}",
+                    playerId,
+                    _state.ChestId
+                );
+        }
     }
 
     /// <summary>
@@ -977,6 +1145,8 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
         _state.RandomOrder.Clear();
 
         await HydrateAsync(ct);
+
+        CancelTradesWithoutFunds();
     }
 
     /// <summary>

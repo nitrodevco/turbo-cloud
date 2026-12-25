@@ -155,10 +155,12 @@ public class WiredActionInitiateTransaction(
 
         var chests = WiredTransactionSystem.UsableChests(chestIds);
 
-        // Only locked chests: told as the give boxes tell it (action.45.B1); inferred for this box.
+        // Only locked chests: each user is told 15 and Transaction Failed fires with it, where a
+        // give box only tells the user (official client capture 2026-12-25).
         // A contract only credits pay needs a credit chest to take them: with only a furni chest
         // picked each user is told 15 as well, and a credit chest beside it opens the view
-        // (official client capture 2026-10-25T05-08-34 / 05-08-53, wired matrix action.47.B7).
+        // (official client capture 2026-10-25T05-08-34 / 05-08-53, wired matrix action.47.B7);
+        // that it fires the trigger too is inferred.
         if (
             chests.Count == 0
             || (
@@ -167,7 +169,14 @@ public class WiredActionInitiateTransaction(
             )
         )
         {
-            WiredTransactionSystem.RefuseLockedChests(players.Select(x => x.PlayerId));
+            foreach (var player in players)
+                await WiredTransactionSystem.FailAsync(
+                    player.PlayerId,
+                    sourceId,
+                    WiredTransactionFailureType.NoOrLockedChests,
+                    notify: true,
+                    ct
+                );
 
             return false;
         }
@@ -226,6 +235,10 @@ public class WiredActionInitiateTransaction(
             RulesType = mode,
             Multiplier = multiplier,
             ChestIds = chestIds,
+            DonationType =
+                chests.All(x => x.Kind == WiredChestKind.Furni) ? TradeRequirementType.AnyFurni
+                : chests.All(x => x.Kind == WiredChestKind.Coins) ? TradeRequirementType.AnyCoins
+                : TradeRequirementType.Anything,
             TimeoutSeconds = GetIntParamOrDefault(PARAM_TIMEOUT_ENABLED, false)
                 ? GetIntParamOrDefault(PARAM_TIMEOUT_SECONDS, TIMEOUT_DEFAULT_SECONDS)
                 : 0,

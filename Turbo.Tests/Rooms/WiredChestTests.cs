@@ -42,6 +42,7 @@ public sealed class WiredChestTests : IDisposable
 
     private const int OWNER = 1;
     private const int ALICE = 2;
+    private const int BOB = 3;
     private const int CHEST = 100;
 
     private const int CHAIR_DEFINITION = 1;
@@ -401,6 +402,237 @@ public sealed class WiredChestTests : IDisposable
         result.Summary.ItemCount.Should().Be(0);
         Rows(10).Single().ChestItemEntityId.Should().BeNull();
     }
+
+    // Official client capture 2026-12-25 (qlab-ctx55): of furni put in with one deposit, the one
+    // with the newest id counts as the first in, whatever order they were offered in (two at
+    // once offered both ways round, and four at once). Ours went by the oldest id.
+    [Theory]
+    [InlineData(WiredChestIterationMode.FirstInFirstOut, false, new[] { 9, 12, 11, 10 })]
+    [InlineData(WiredChestIterationMode.FirstInFirstOut, true, new[] { 9, 12, 11, 10 })]
+    [InlineData(WiredChestIterationMode.LastInFirstOut, false, new[] { 10, 11, 12, 9 })]
+    [InlineData(WiredChestIterationMode.LastInFirstOut, true, new[] { 10, 11, 12, 9 })]
+    public async Task Of_one_deposit_the_newest_furni_counts_as_the_first_in(
+        WiredChestIterationMode order,
+        bool reloaded,
+        int[] leaving
+    )
+    {
+        var chest = await HoldingAsync([9], [11, 10, 12]);
+
+        if (reloaded)
+            chest = await ChestAsync();
+
+        var left = new List<int>();
+
+        while (left.Count < leaving.Length)
+        {
+            (await chest.WithdrawAsync(Withdraw(WiredChestKind.Furni, 1, order), Ct))
+                .Failure.Should()
+                .BeNull();
+            left.Add(
+                Rows(leaving).Single(x => x.ChestItemEntityId is null && !left.Contains(x.Id)).Id
+            );
+        }
+
+        left.Should().Equal(leaving);
+    }
+
+    // Official client capture 2026-12-25 (qlab-ctx58): with a trade open that gives two of three
+    // furni, a give took the third and the next one found nothing. Ours gave the trade's away.
+    [Fact]
+    public async Task What_a_trade_has_set_aside_is_not_given_by_anything_else_wired()
+    {
+        var chest = await HoldingAsync([10], [11], [12]);
+
+        var hold = await chest.HoldAsync(BOB, Chairs(2), Ct);
+        var give = Withdraw(WiredChestKind.Furni, 1, WiredChestIterationMode.FirstInFirstOut) with
+        {
+            Type = WiredTransactionType.Wired,
+        };
+
+        hold.Items.Select(x => x.ItemId.Value).Should().Equal(10, 11);
+        hold.Missing.Nodes.Should().BeEmpty();
+        (await FreeAsync(chest, tradeOf: null)).Should().Be(1);
+        (await FreeAsync(chest, tradeOf: BOB)).Should().Be(3);
+
+        (await chest.WithdrawAsync(give, Ct)).Failure.Should().BeNull();
+        (await chest.WithdrawAsync(give, Ct)).Failure.Should().NotBeNull();
+
+        InChest().Should().Equal(10, 11);
+
+        // The trade over, they are the chest's to give again.
+        await chest.ReleaseHoldAsync(BOB, Ct);
+        (await chest.WithdrawAsync(give, Ct)).Failure.Should().BeNull();
+        InChest().Should().Equal(11);
+        CancelledTrades().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_trade_going_through_takes_the_furni_it_showed()
+    {
+        var chest = await HoldingAsync([10], [11], [12]);
+
+        await chest.HoldAsync(ALICE, Chairs(1), Ct);
+
+        var result = await chest.WithdrawAsync(
+            Withdraw(WiredChestKind.Furni, 1, WiredChestIterationMode.LastInFirstOut) with
+            {
+                Type = WiredTransactionType.ContractTrade,
+                FromHold = true,
+            },
+            Ct
+        );
+
+        result.Failure.Should().BeNull();
+        InChest().Should().Equal(11, 12);
+        CancelledTrades().Should().BeEmpty();
+    }
+
+    // A second trade is offered only what the first left, and an offer that shrinks gives back.
+    [Fact]
+    public async Task A_new_hold_takes_the_place_of_the_players_own_and_leaves_the_others()
+    {
+        var chest = await HoldingAsync([10], [11], [12]);
+
+        await chest.HoldAsync(ALICE, Chairs(2), Ct);
+        var short_ = await chest.HoldAsync(BOB, Chairs(2), Ct);
+
+        short_.Items.Select(x => x.ItemId.Value).Should().Equal(12);
+        short_.Missing.Nodes.Single().Amount.Should().Be(1);
+
+        await chest.HoldAsync(ALICE, Chairs(1), Ct);
+        (await chest.HoldAsync(BOB, Chairs(2), Ct)).Missing.Nodes.Should().BeEmpty();
+    }
+
+    // Official client capture 2026-12-25 (qlab-ctx58): the owner's "withdraw all" took the furni
+    // of the open trade, which was cancelled with 7 at once.
+    [Theory]
+    [InlineData(1, new[] { 10, 11 }, 0)]
+    [InlineData(3, new int[0], 1)]
+    public async Task The_owner_withdrawing_a_trades_furni_cancels_the_trade(
+        int amount,
+        int[] staying,
+        int cancelled
+    )
+    {
+        var chest = await HoldingAsync([10], [11], [12]);
+
+        await chest.HoldAsync(BOB, Chairs(2), Ct);
+        await chest.WithdrawAsync(
+            Withdraw(WiredChestKind.Furni, amount, WiredChestIterationMode.FirstInFirstOut),
+            Ct
+        );
+
+        // What no trade waits for goes first (inferred).
+        InChest().Should().Equal(staying);
+        CancelledTrades()
+            .Should()
+            .Equal(Enumerable.Repeat(WiredTransactionFailureType.FundsGone, cancelled));
+    }
+
+    [Fact]
+    [Trait("evidence", "inferred")]
+    public async Task Credits_set_aside_for_a_trade_are_not_given_and_the_owner_may_take_them()
+    {
+        _db.Insert(Furni(10, GOLD_DEFINITION, ALICE));
+        var chest = await ChestAsync();
+        await chest.DepositAsync(Deposit(WiredChestKind.Coins, 10), Ct);
+        var give = Withdraw(WiredChestKind.Coins, 5, WiredChestIterationMode.FirstInFirstOut) with
+        {
+            Type = WiredTransactionType.Wired,
+        };
+
+        var hold = await chest.HoldAsync(
+            BOB,
+            new()
+            {
+                Nodes =
+                [
+                    new()
+                    {
+                        Type = TradeRequirementNodeType.Coin,
+                        Amount = 6,
+                        ItemType = null,
+                    },
+                ],
+            },
+            Ct
+        );
+
+        hold.Coins.Should().Be(6);
+        (await chest.WithdrawAsync(give, Ct))
+            .Failure.Should()
+            .Be(WiredTransactionFailureType.InsufficientFunds);
+        (await chest.WithdrawAsync(give with { Amount = 4 }, Ct)).Failure.Should().BeNull();
+        CancelledTrades().Should().BeEmpty();
+
+        (
+            await chest.WithdrawAsync(
+                Withdraw(WiredChestKind.Coins, 1, WiredChestIterationMode.FirstInFirstOut),
+                Ct
+            )
+        )
+            .Failure.Should()
+            .BeNull();
+        CancelledTrades().Should().Equal(WiredTransactionFailureType.FundsGone);
+    }
+
+    /// <summary>A chest holding chairs of these ids, one deposit after the other.</summary>
+    private async Task<IWiredChestGrain> HoldingAsync(params int[][] deposits)
+    {
+        foreach (var id in deposits.SelectMany(x => x))
+            _db.Insert(Furni(id, CHAIR_DEFINITION, ALICE));
+
+        var chest = await ChestAsync();
+
+        foreach (var ids in deposits)
+            (await chest.DepositAsync(Deposit(WiredChestKind.Furni, ids), Ct))
+                .Failure.Should()
+                .BeNull();
+
+        return chest;
+    }
+
+    private static async Task<int> FreeAsync(IWiredChestGrain chest, PlayerId? tradeOf) =>
+        (await chest.GetFreeContentsAsync(Settings(WiredChestKind.Furni), tradeOf, Ct)).ItemCount;
+
+    private List<int> InChest()
+    {
+        using var ctx = _db.CreateDbContext();
+
+        return
+        [
+            .. ctx
+                .Furnitures.AsNoTracking()
+                .Where(x => x.ChestItemEntityId == CHEST)
+                .OrderBy(x => x.Id)
+                .Select(x => x.Id),
+        ];
+    }
+
+    private IEnumerable<WiredTransactionFailureType> CancelledTrades() =>
+        _fakes
+            .Log.Of(nameof(IWiredTradeGrain.CancelAsync))
+            .Select(x => (WiredTransactionFailureType)x.Args[0]!);
+
+    private static TradeRequirementRuleSnapshot Chairs(int amount) =>
+        new()
+        {
+            Nodes =
+            [
+                new()
+                {
+                    Type = TradeRequirementNodeType.Furni,
+                    Amount = amount,
+                    ItemType = new()
+                    {
+                        IsWallItem = false,
+                        TypeId = 1000 + CHAIR_DEFINITION,
+                        LegacyPosterId = "",
+                    },
+                },
+            ],
+        };
 
     private async Task<IWiredChestGrain> ChestAsync(WiredChestConfig? config = null)
     {

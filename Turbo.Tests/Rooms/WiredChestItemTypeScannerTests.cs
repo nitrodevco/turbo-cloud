@@ -7,6 +7,7 @@ using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Wired;
 using Turbo.Primitives.Rooms.Wired.Variable;
+using Turbo.Primitives.WiredTrading;
 using Turbo.Primitives.WiredTrading.Snapshots;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
@@ -60,40 +61,69 @@ public sealed class WiredChestItemTypeScannerTests
         Global().Should().Be(3);
     }
 
-    [Fact]
-    public async Task Scanning_previewed_items_counts_only_the_items_the_chest_shows()
+    // A closed chest shows nothing: four ducks scanned as previewed gave 0 with the chest closed
+    // and 4 while it stood open, by its window, a double-click or Toggle Furni State (official
+    // client capture 2026-12-25, qlab-ctx53 a1 to e1). Ours counted the preview either way.
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(false, 0)]
+    public async Task Scanning_previewed_items_counts_only_the_items_the_chest_shows(
+        bool open,
+        int expected
+    )
     {
         await BuildAsync(previewedOnly: true);
+        await _room
+            .FloorItem(CHEST)
+            .Logic.SetStateAsync(open ? WiredChestData.OPEN_STATE : WiredChestData.CLOSED_STATE);
 
         await ClickAsync();
         await TickAsync(4);
 
-        Global().Should().Be(2);
+        Global().Should().Be(expected);
     }
 
-    // addon.18.R1: on an empty chest the context variable gets no value at all, as with no
-    // scanner on the stack: a Variable Placeholder printed "SC=null" in both scan modes (official
-    // client capture 2026-10-24, W7 lab 4/4 all items, 1/1 previewed). Ours stored 0, which the
-    // copy below writes over the global's 7.
+    // An empty chest and no chest at all are 0 (official client capture 2026-12-25, qlab-ctx52 a1,
+    // i3 and d8). Ours left the context variable without a value, so the copy below kept the 7.
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task An_empty_chest_leaves_the_context_variable_without_a_value(bool previewedOnly)
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task An_empty_chest_or_none_is_scanned_as_0(bool previewedOnly, bool pickChest)
     {
-        await BuildAsync(previewedOnly, empty: true);
+        await BuildAsync(previewedOnly, empty: true, pickChest: pickChest);
+        await SetGlobalAsync(7);
 
+        await ClickAsync();
+        await TickAsync(4);
+
+        Global().Should().Be(0);
+    }
+
+    // addon.18.R1: a Variable Placeholder printed "SC=null" for a context variable saved without a
+    // value (official client capture 2026-10-24, W7 lab 5/5): the scan has nowhere to store.
+    [Fact]
+    public async Task A_context_variable_without_a_value_is_given_none()
+    {
+        await BuildAsync(previewedOnly: false, contextHasValue: false);
+        await SetGlobalAsync(7);
+
+        await ClickAsync();
+        await TickAsync(4);
+
+        Global().Should().Be(7);
+    }
+
+    private async Task SetGlobalAsync(int value)
+    {
         var snapshot = _global.GetVarSnapshot();
 
         await _global.SetValueAsync(
             new WiredExecutionContext(_room.Harness.Room),
             new WiredVariableKey(snapshot.VariableId, WiredVariableTargetType.Global, 0),
-            7
+            value
         );
-        Global().Should().Be(7);
-        await ClickAsync();
-        await TickAsync(4);
-
-        Global().Should().Be(7);
+        Global().Should().Be(value);
     }
 
     private int Global()
@@ -111,7 +141,12 @@ public sealed class WiredChestItemTypeScannerTests
         return (int)value;
     }
 
-    private async Task BuildAsync(bool previewedOnly, bool empty = false)
+    private async Task BuildAsync(
+        bool previewedOnly,
+        bool empty = false,
+        bool pickChest = true,
+        bool contextHasValue = true
+    )
     {
         var chest = (FurnitureWiredChestLogic)
             _room
@@ -135,7 +170,7 @@ public sealed class WiredChestItemTypeScannerTests
         (
             await _room.SaveAsync<UpdateVariableMessage>(
                 CONTEXT,
-                intParams: [1],
+                intParams: [contextHasValue ? 1 : 0],
                 stringParam: "scanned"
             )
         )
@@ -170,7 +205,7 @@ public sealed class WiredChestItemTypeScannerTests
                 2,
                 intParams: [previewedOnly ? 1 : 0],
                 stuffIds: [TYPE_500],
-                stuffIds2: [CHEST],
+                stuffIds2: pickChest ? [CHEST] : [],
                 furniSources:
                 [
                     [WiredFurniSourceType.SelectedItems],

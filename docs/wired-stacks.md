@@ -16,6 +16,8 @@
 - [Teams and games](#teams-and-games)
 - [Bots and pets](#bots-and-pets)
 - [The Link](#the-link)
+- [Chests](#chests)
+- [Gives and transactions](#gives-and-transactions)
 - [Where ours differed](#where-ours-differed)
 - [Not known](#not-known)
 - [Not run yet](#not-run-yet)
@@ -38,8 +40,8 @@ back what it could have reached: the variables of the furni and users involved, 
 whispers of a Show Message. The room held one Habbo and one bot (and, on 2026-12-20, a pet
 the replay leaves out).
 
-The game stacks (`qlab-ctx30` to `ctx51`) and the Link between two rooms were built the same way on
-2026-12-24 and 25.
+The game stacks (`qlab-ctx30` to `ctx51`), the Link between two rooms and the chest stacks
+(`qlab-ctx52` to `ctx59`) were built the same way on 2026-12-24 and 25.
 
 Thirty-six scenarios are kept in `Turbo.Tests/Rooms/Fixtures/official-wired-stack-replay.json`,
 with every save as it was sent and every answer:
@@ -89,7 +91,10 @@ Type, User Count In Room, Join Team and Bot Reaches User (`ctx27`, with a bot th
 pet that wanders), the order of "show all" (`ctx28`), and saves the editors never write, each
 read back from the box (`ctx29`). So are the Freeze games whose blocks drew power-ups (`ctx34`,
 `ctx37`, `ctx39`, `ctx40`), the Link's two rooms (`scenario_linkA.py`, `scenario_linkB.py`) and the
-empty room (`scenario_idle.py`).
+empty room (`scenario_idle.py`), and the chests (`ctx52` to `ctx59`): the replay's furni hold nothing, so
+what they answered is in `WiredChestItemTypeScannerTests`, `WiredChestRoomTests`,
+`WiredStateChangeTriggerTests`, `WiredSmartVariableTests`, `WiredChestTests`,
+`WiredChestLabAnswersTests` and `WiredContractTests`.
 
 ## Recording a new scenario
 
@@ -98,11 +103,15 @@ empty room (`scenario_idle.py`).
 - `recorder.csx`, a QX script. It reads the scenario `which.txt` names, or `scenario.json` (furni to
   place by Builders Club offer, then steps: `save`, `click`, `use`, `say`, `wait`, `walk`, `readf`,
   `readu`, `readg`, `clickuser`, `placepet`, `removepet`, `link`, `linkto`, `linklocal`, `unlink`,
-  `pickup`, `move`, `config`, `note`), places what is not placed yet, runs the steps and writes
+  `pickup`, `move`, `config`, `placeduck`, `pickduck`, `deposit`, `withdraw`, `withdrawall`, `lock`,
+  `open`, `close`, `put`, `startput`, `contract`, `offer`, `unoffer`, `offerfree`, `accept`,
+  `confirm`, `canceltrade`, `note`), places what is not placed yet, runs the steps and writes
   `out-<name>.json`: the room, and every save result, chat line, furni update, avatar step, variable
   read and box configuration (`config`, the box as its editor would open it) with its time. A user
   is named by index or as `"self"`, `"bot"` or `"pet"`, the pet placed by `placepet` or else the
-  room's first. A scenario's `"existing"` map names furni already in the room by id, and its
+  room's first. The chest steps move up to five Rubber Ducks of the account's own, and a scenario with
+  them stops when anyone else is in the room. A scenario's `"existing"` map names furni already in
+  the room by id, which the keys file leaves out and `pickup.csx` leaves standing, and its
   `"internal"` list the variables of Habbo's own (`@team.color`) to read with the room's. Set `DIR`
   at its top, or keep a copy that sets it and run that with `#load`.
 - `offers.json`, the Builders Club page and offer of each furni a scenario places. The ids
@@ -110,6 +119,9 @@ empty room (`scenario_idle.py`).
 - `scenario_*.py`, which write the scenario, those from `ctx30` on with the helpers of `lab.py`.
   Each saves every box it relies on first, so a recording replays from an empty room; a scenario
   that leans on an earlier run's saves replays wrong.
+  `ctx55` to `ctx59` need a wired furni chest; those with contracts share `lab_tx.py`. QX's
+  `UpgradeChest` buys capacity for credits and diamonds: the wired chest is a setting
+  (`SetChestPreferences`).
 - `convert.py <fixture> <name>...`, which writes the recordings into the fixture: furni ids
   renumbered, the account named `a1`. `show.py <name>` prints one run's answers by probe.
 
@@ -498,6 +510,81 @@ sending a dataframe and a message on every five-second beat (2026-12-25):
   raised read 10 as the user left and 34 when they came back 24 seconds later. Ours stopped them
   in an empty room.
 
+## Chests
+
+A furni chest with four Rubber Ducks in it, and an empty credit chest, neither of them a wired
+chest (`qlab-ctx52` to `ctx54`). Nothing below asks for the chest to be unlocked or to be a wired
+one; Give Furni and Initiate Transaction do, and refuse the save with
+`wiredfurni.error.require_furni_chests` and `wiredfurni.error.require_chests`.
+
+- **Chest Has X Items** compares each chest alone. With the ducks in one chest and none in the
+  other, "> 3" passed under "any" and not under "all", and "= 0" passed under "any".
+- **Chest Contains Furni Type** counts each picked type alone: ducks and lamps "> 0" passed under
+  "any" and not under "all", and lamps "= 0" passed. A credit chest among its chests is refused
+  (`wiredfurni.error.require_furni_chests`).
+- **Chest Furni of Type** adds its types up: ducks and lamps gave 4, lamps 0, no type 0, no chest 0
+  and an empty chest 0. "Previewed items only" gave 4 while the chest stood open and 0 while it
+  was closed.
+- **A chest stands open** (state 1) while a player has its window open, and after Toggle Furni State
+  opened it. `~chest.is_open` was held then and not while it was closed, though "everyone can open
+  the chest" was on throughout. The update that opens it carries the items it shows (`visuals`), and
+  the one that closes it an empty list. The toggle closes it under a player who is looking inside,
+  too.
+- **Furni State Is Changed** fires as the chest opens and closes, by its window or the toggle, "for
+  the current state" (saved closed) as it closes; not on a deposit, a withdrawal or an unlock.
+  **Furni Is Used** fires on a double-click alone.
+- An unlock of a chest that is no wired chest is answered with the chest as it was, `~chest.locked`
+  still held. Its owner puts furni in and takes them out all the same.
+
+## Gives and transactions
+
+The furni chest as a wired chest, with up to five Rubber Ducks and no credits (`qlab-ctx55` to
+`ctx59`, 2026-12-25). Whatever this section says of credit chests is inferred from it.
+
+What a failure says is a number: 0 the user cancelled, 2 timed out, 3 wired cancelled it, 4 the
+user is trading already, 6 not enough in the chest, 7 the funds are gone, 8 the user may not
+trade, 10 the chest is empty, 15 no chest or a locked one, 16 everything asked for several users.
+The room counts a "transaction failure" and shows its error for 6, 7, 10 and 15 (here for 16 too),
+and not for the others.
+
+**Give Furni From Chest**
+
+- A locked chest answers 15. More than the chest holds (ten of two, one of none) answers 6 and
+  gives nothing. Everything of an empty chest answers 10, and so does an amount in a variable
+  nobody holds. The stack's other effects run all the same.
+- Two gives in one stack both give, and so do two clicks 60 ms apart.
+- First in first out and last in first out go by deposit. **Of one deposit, the furni with the
+  newest id counts as the first in**, whichever way round they were offered.
+- A give is no transaction: Transaction Completed and Failed do not fire for it.
+
+**Initiate Transaction**
+
+- With only locked chests the user is told 15, and Transaction Failed fires with it. A reward the
+  chest cannot cover fails with 6.
+- A trade the chest cannot cover opens its window and closes it at once with 6.
+- **An open trade sets aside what it gives.** The window lists the very furni from the start. A
+  give passes over them, and answers 6 or 10 when nothing else is left; `~chest.available_amount`
+  still counts them. The chest's owner may withdraw them, which cancels the trade with 7. An
+  auto-multiplier sets aside as much as the offer has earned so far, so nothing at first.
+- The offer takes only what the contract still needs: a third furni where two are asked for stays
+  in the inventory ("requirements are already met").
+- An auto-multiplier offered more than the chest can pay back keeps the offer, says the chest is
+  out of funds, and cannot be accepted until something is taken back.
+- A chest locked while the window is open changes nothing until the last confirm, which then fails
+  with 15.
+- A second transaction, or a deposit into a chest, asked for while a trade or a deposit is open is
+  refused with 4, and the open one stays. Transaction Failed fires for the transaction alone.
+- A donation asks a furni chest's user for "any furni" and completes as x1. A deposit and a
+  donation never count as met, so `@transaction.current_multiplier` stays 0.
+- `@transaction.can_accept` has no value until the offer can be accepted.
+- The user hears of the success before the window closes.
+
+**Cancel Transaction** closes the window about 30 ms after the click, with 3. With an Initiate
+Transaction in the same stack the window stays and shows the new contract, and Transaction Failed
+fires with 3 for the old one.
+
+A timeout of 30 seconds closed the window after 31.7, with 2.
+
 ## Where ours differed
 
 - **A receiver's triggering furni was the antenna.** It is the sender's triggering furni now
@@ -569,6 +656,28 @@ sending a dataframe and a message on every five-second beat (2026-12-25):
   Club, is refused with `${room.error.cant_set_item}`, except at 0, which places it at its
   default (a carpet facing 2 and 4, default 4, asked for 0 went in at 4).
 
+- **An empty chest was scanned as nothing.** Chest Furni of Type left its variable without a value;
+  it is 0. The recording behind it had saved the variable without a value.
+- **A closed chest showed its items.** "Previewed items only" counted them, and the furni carried
+  them, whether the chest stood open or not.
+- **`~chest.is_open` was the owner's "everyone can open the chest".** It is whether it stands open.
+- **A deposit, a withdrawal and a changed setting fired Furni State Is Changed** for a chest.
+- **A give of more than the chest held gave what there was.** It gives nothing and answers 6. An
+  empty chest asked for everything, and an amount without a value, answer 10.
+- **Everything went to the first of several users.** Each is told 16 and nobody gets anything.
+- **Furni of one deposit left by the oldest id.** The newest id counts as the first in.
+- **A trade took its furni from the chest at the last confirm.** Any give could empty the chest
+  under it, the window showed no furni, and a trade the chest could not cover opened and failed at
+  the end with 7. What it gives is set aside now.
+- **An offer took more than the contract asked for**, and the rest went back at the end.
+- **A deposit closed the trade that was open**, a contract's too. It is refused with 4.
+- **Transaction Failed did not fire for a locked chest**, a reward the chest could not cover said 7,
+  and the room's error was missing for a transaction that failed on its chests.
+- **A cancelled trade could be confirmed** for the half second its window still stood. It takes no
+  confirm, and closes after 100 ms.
+- **A deposit and a donation counted as met once**, a donation asked for "anything", a trade carried
+  a payment's layout, and the window closed before the success was told.
+
 ## Not known
 
 - **The order of "show all".** A Variable placeholder over the same six furni printed
@@ -587,6 +696,8 @@ sending a dataframe and a message on every five-second beat (2026-12-25):
 
 ## Not run yet
 
-Stacks of these have not been run on Habbo for this page: chests and transactions (the lab
-recordings cover single boxes), a game with more than one player, and the room's own boxes, which
+Stacks of these have not been run on Habbo for this page: gives and transactions with credits
+(they need a wired credit chest, and making a chest one cannot be undone), a give to several
+users, a contract with alternatives, a deposit left open by a user who leaves (here it is
+cancelled like a contract's), a game with more than one player, and the room's own boxes, which
 are left as they are.

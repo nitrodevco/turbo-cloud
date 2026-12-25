@@ -46,6 +46,30 @@ public interface IWiredChestGrain : IGrainWithIntegerKey
     );
 
     /// <summary>
+    /// Sets aside what a contract trade gives a player, in place of what was set aside for them
+    /// here before: whatever else wired gives leaves it alone. The chest's owner may still
+    /// withdraw it, which cancels the trade. Returns what there was, and what is missing.
+    /// </summary>
+    public Task<WiredChestHoldSnapshot> HoldAsync(
+        PlayerId playerId,
+        TradeRequirementRuleSnapshot wanted,
+        CancellationToken ct
+    );
+
+    /// <summary>The player's trade is over; what was set aside for it is free again.</summary>
+    public Task ReleaseHoldAsync(PlayerId playerId, CancellationToken ct);
+
+    /// <summary>
+    /// The chest's summary counting only what wired may give now: without what open trades have
+    /// set aside, other than the trade of <paramref name="tradeOf"/>.
+    /// </summary>
+    public Task<WiredChestSummarySnapshot> GetFreeContentsAsync(
+        WiredChestSettingsSnapshot chest,
+        PlayerId? tradeOf,
+        CancellationToken ct
+    );
+
+    /// <summary>
     /// Buys capacity: the payer is charged per upgrade, then the level goes up. A starter chest
     /// and one already at its maximum are refused before anything is charged.
     /// </summary>

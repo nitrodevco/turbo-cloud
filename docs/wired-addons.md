@@ -152,7 +152,8 @@ Context Menu Item (2004) came later and is in
   editor lists context variables only. A tab in the name is refused with
   `wiredfurni.error.placeholder.name_syntax`.
 - **Chest Furni of Type (18):** `[0]` or `[1]`, how it scans, and one variable id, a context
-  variable.
+  variable. `[1]` counts what the chests show, which is nothing while they are closed
+  ([Wired Stacks at Runtime](wired-stacks.md#chests)).
 - **Custom Contract (20):** five ints for the payment and five for the reward: enabled (0/1),
   type (0/1), then the amount as a number or a variable (option, 1 to 100000, target). Two
   variable ids by position: the payment's, then the reward's.

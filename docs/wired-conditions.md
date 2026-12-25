@@ -210,7 +210,8 @@ Chest Has X Items (45) and Chest Contains Furni Type (46) write the number, 0 to
 number-or-variable switch, the variable's holder (context by default) and the comparison (the
 six of Variable Value, `>` by default). Code 45 compares what each picked chest holds, furni or
 credits; code 46 counts each furni type of its first slot over the picked chests together, and
-takes furni chests only.
+takes furni chests only. Neither asks for the chest to be unlocked or a wired chest
+([Wired Stacks at Runtime](wired-stacks.md#chests)).
 
 ## Not in the checked room
 

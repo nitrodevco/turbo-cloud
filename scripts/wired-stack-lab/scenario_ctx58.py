@@ -1,0 +1,16 @@
+"""The last of Initiate Transaction: which refusals the room counts, one of the shown furni given away with enough left and without, a donation, and an offer nobody answers."""
+from lab_tx import *
+place.extend([["D", "lamp_armas", 20, 11], ["TD", "wf_trg_click_furni", 22, 13], ["ED", "wf_act_give_furni", 22, 13], ["CD", "wf_contract_payment", 24, 11]])
+CONTRACTS.append("CD")
+contract("CP", PAYMENT, 1, 0); contract("CT", TRADE, 1, 2); steps.append(["contract", "CD", PAYMENT, 0, 0, 0])
+common(); trg("TD", "D")
+save("UpdateAction", "ED", [0, 1, 0, -20, 0, 1], "", ["CH"], [0], [100, 200], [0, 200], ["0"])
+def free(n): steps.append(["offerfree", n])
+steps.append(["put", "CH", 0, 1, 2]); steps.append(["lock", "CH", False])
+init("CP"); note("e1 offered while one is open"); click("A", 700); click("A", 900); steps.append(["canceltrade"])
+init("CT"); note("e2 one of the furni shown given away, two left"); click("A", 700); free(1); click("D", 1000); me(); steps.append(["canceltrade"])
+note("e3 one more given away, one left"); click("A", 700); click("D", 1000); me()
+init("CD"); note("e4 a donation of two"); click("A", 700); free(2); me(); steps.append(["accept", 3300]); steps.append(["confirm", 1000])
+init("CP", timeout=30); note("e5 nobody answers for thirty seconds"); click("A", 31200)
+note("z0 emptied and locked"); steps.append(["withdrawall", "CH"]); steps.append(["lock", "CH", True])
+write("ctx58", INTERNAL, existing=CHEST)

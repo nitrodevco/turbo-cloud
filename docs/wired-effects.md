@@ -234,7 +234,8 @@ one nobody holds sends -1 as a value and `null` as text
   "Give all" (1); int 1 the amount, 1 and up; ints 2 and 3 the amount's number or variable and
   its holder; int 4 "Show pop-up by default"; int 5 the earnings category (11 games, 13
   agencies) or the order furni are taken in (0 random, 1 first in first out, 2 last in first
-  out). The text is "Reward text:", a text area of 200 characters on 3 lines.
+  out). The text is "Reward text:", a text area of 200 characters on 3 lines. What they answer
+  when the chest cannot give is in [Wired Stacks](wired-stacks.md#gives-and-transactions).
 - **Initiate Transaction (47):** int 0 mode (0 normal, 1 multiplier, 2 auto-multiplier), int 1
   the multiplier, 1 to 500, ints 2 and 3 its number or variable, int 4 "Automatically cancel
   trade after timeout", int 5 the timeout, 30 to 3600 seconds.
@@ -327,7 +328,8 @@ Not known, because the editor never sends it and no box was saved on Habbo:
 - What Mute User does for 0 minutes, which its editor offers; here it mutes nobody.
 - Whether Habbo fills placeholders in Kick User's, Mute User's and Write to logs' text, which
   their editors do not offer; here they are filled.
-- Whether "Give all" from a chest goes to several users; here it gives to one user only.
+- Who is told that "Give all" from a chest cannot go to several users. The client has the text
+  (failure 16); here each of them is told and nobody gets anything.
 - The default variable holder of Progress Achievement and Progress Reward Track, user here;
   every value box in the checked room opened with context.
 - A few limits are hotel settings that ship with Habbo's value: the delay (120 pulses), the
