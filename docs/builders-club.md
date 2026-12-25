@@ -15,6 +15,7 @@
 - [3. Subscriptions, shared by both clubs](#3-subscriptions-shared-by-both-clubs)
     - [IPlayerSubscriptionGrain](#iplayersubscriptiongrain)
     - [Purchasing](#purchasing)
+    - [Gifting](#gifting)
     - [Config](#config)
     - [Expiry while offline](#expiry-while-offline)
 - [4. The Builders Club catalog](#4-the-builders-club-catalog)
@@ -199,6 +200,10 @@ In `Turbo.Players/Grains/`, keyed by player id, **write-through**, shaped like
 - `ExtendAsync(SubscriptionType, days, ct)` — adds days from `max(now, expires_at)`, bumps
   `periods_purchased` and `total_days_subscribed`, and raises `furni_limit` by the configured
   step, clamped to the configured maximum.
+- `RaiseFurniLimitAsync(furni, ct)` — a furni limit upgrade: adds to `furni_limit` and gives no
+  days. False, with nothing changed, when it would pass the maximum. Opened as a gift by a player
+  who never joined, it waits on their row and is added to the base when they do; until then they
+  have the trial limit. (Whether Habbo keeps it for them is not known.)
 - `HasActiveAsync(SubscriptionType, ct)` — the cheap predicate, which
   `IGrainFactory.HasActiveClubAsync` wraps for Habbo Club checks.
 
@@ -219,6 +224,39 @@ sent and says nothing about which club); everything else stays on the existing i
 `InventoryGrain.GrantCatalogOfferAsync`. A subscription is not inventory and must not be routed
 through `InventoryGrain`.
 
+**Furni limit upgrades.** A Builders Club product with a `furni_limit_increase` and no days is an
+upgrade, which goes to `RaiseFurniLimitAsync`. It is refused before the buyer is charged when they
+are no member (the client's `BuilderAddonsCatalogWidget` greys out its buttons for them) or when it
+would pass the maximum.
+
+**Name keys.** Habbo sends its Builders Club offers with no products, and so does
+`CatalogOfferSerializer`; the client drops any other offer that has none and knows these by their
+name keys (`HabboCatalogUtils.buildersClub`: `builders_club...` or `loyalty_bc...`), so the editor
+refuses one named otherwise. `BuildersClubProductCodes` reads what a key gives. What Habbo sold on
+2026-12-25:
+
+| Name key | Gives | Page layout | Giftable |
+| --- | --- | --- | --- |
+| `builders_club_14_days`, `builders_club_31_days` | days | `builders_club_frontpage` | no |
+| `loyalty_bc_31_days` | 31 days, for credits and diamonds | `builders_club_loyalty` | yes |
+| `builders_club_addon_45furnis`, `_250furnis`, `_600furnis` | furni on top of the limit | `builders_club_addons` | yes |
+
+The client lists the offers of the last two pages. The front page lists none: its button opens the
+web shop (`BuilderSubscriptionCatalogWidget`).
+
+### Gifting
+
+An offer with `can_gift` and one membership or upgrade can be bought as a gift, of either club. A
+membership is no furniture, so the present holds no row: what it gives is in the present's own
+section (`PresentStorage.Membership`), and its tag's product code is the offer's name key.
+`FurniturePresentLogic` uses the wrapping up first, written before anything is given, and then
+gives whoever opened it the days (`ExtendAsync`: given, not purchased) or the upgrade. If that is
+refused or fails, the present goes back to its owner's inventory, whole.
+
+The client has a card for a Habbo Club gift (item type `h`) and closes with a plain button for a
+Builders Club product code. Which item type Habbo sends for the latter is not known; it is sent as
+`s`, since `h` would say Habbo Club.
+
 `PurchaseBasicMembershipExtension` and `PurchaseVipMembershipExtension` are the same call with the
 offer id the client was handed. `GetClubOffers` and `GetHabboClubExtendOffer` project the club
 offers out of the normal catalog snapshot, with `months = days / DaysPerPeriod` and
@@ -228,7 +266,9 @@ offers out of the normal catalog snapshot, with `months = days / DaysPerPeriod` 
 
 A nested `SubscriptionConfig` on `PlayerConfig`, mirroring how `CatalogConfig` holds
 `LtdRaffleWeightConfig`: `GraceDays`, `DaysPerPeriod` (31), `BuildersClubBaseFurniLimit`,
-`BuildersClubFurniLimitPerExtension`, `BuildersClubMaxFurniLimit`.
+`BuildersClubFurniLimitPerExtension`, `BuildersClubMaxFurniLimit` (2,000,000, Habbo's as its client
+was told on 2026-12-25), `PermanentBuildersClubFurniLimit` (1000: what a player holding
+`club.builders_club.unlimited` may borrow at least).
 
 It belongs to the player module and not to the catalog for two reasons: `Turbo.Catalog` already
 references `Turbo.Players` and not the other way round, and [the grain rules](rules/grains.md#do-not-hardcode-limits-in-grains) forbid passing a
@@ -465,9 +505,8 @@ sibling to `RoomFurniModule.Temporary.cs`, in this order:
    the same players past `RoomConfig.FloorPlanMaxArea` on a save, counted the way the editor
    counts it (`(width - 1) * (height - 1)`).
 
-Gifting a membership is not possible: a gift carries one piece of furni
-(`CatalogPurchaseGrain.Gifts`), so a club offer is refused. A new hotel's club offers carry
-`can_gift = 0` so the client does not draw a button that goes nowhere.
+A new hotel's club offers carry `can_gift = 0`; staff switch it on for each in the catalog editor
+(*Gifting*, above).
 
 ## Validation
 

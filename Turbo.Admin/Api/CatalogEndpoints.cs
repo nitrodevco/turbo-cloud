@@ -906,7 +906,8 @@ internal sealed class CatalogEndpoints(
             given.ExtraParam,
             given.Quantity,
             subscription,
-            given.SubscriptionDays
+            given.SubscriptionDays,
+            given.FurniLimitIncrease
         );
     }
 

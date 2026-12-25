@@ -1031,9 +1031,21 @@ key is never opened by those buttons. So, to sell memberships:
    - **Price:** credits and an activity-point currency.
 3. Publish.
 
-A membership can't ask for club (non-members couldn't buy it), is bought one at a time, can't be
-gifted yet (there is no gift path for memberships), and only lives in the normal catalog. Builders
-Club days work the same way, from a Builders Club page.
+A membership can't ask for club (non-members couldn't buy it), is bought one at a time, and only
+lives in the normal catalog. **Can be gifted** puts the client's gift button on it: whoever opens
+the present gets the membership. It starts off, as on the hotel's own.
+
+**Builders Club memberships and upgrades.** These are sold from pages of their own, not from the
+club window:
+
+- On a `builders_club_loyalty` page, **New offer** starts as 31 days of Builders Club.
+- On a `builders_club_addons` page it starts as a **Furni limit** upgrade: how many more furni a
+  member may borrow, for good. Only members can buy one; anyone can be given one.
+- A `builders_club_frontpage` page lists no offers in the client: its button opens the web shop.
+
+The client shows these offers by their name keys alone, so a key starts with `builders_club` or
+`loyalty_bc`. Left empty, it is named by what it gives (`builders_club_1_month`,
+`builders_club_addon_250furnis`); typing such a key sets what it gives to match.
 
 **Club gifts.** Any furni offer in the normal catalog can be a club gift: members claim it for free.
 Each member earns one gift per month of club used up, and each gift can ask for a number of club
@@ -1118,6 +1130,10 @@ A page the capture has **replaces** the one here:
   own offer ids, of the offers shown, when the catalog is published.
 - **What an import never deletes.** A limited series, a club gift and a membership are set up here
   by hand, and stay on their page.
+- **Builders Club memberships and upgrades** are taken in with Habbo's prices and whether each can be
+  gifted. Habbo lists nothing under them, so what one gives is read from its name key. Habbo Club
+  memberships are never in a capture (the client asks for them apart from the pages): add those by
+  hand.
 - **A page the capture never opened.** The capture's index names it but the capture has no page
   for it, so what Habbo shows and sells there is not known: the page here keeps its layout, images,
   texts and offers, and the plan names it in a warning.

@@ -1763,6 +1763,11 @@ namespace Turbo.Database.Migrations
                         .HasColumnType("varchar(512)")
                         .HasColumnName("extra_param");
 
+                    b.Property<int>("FurniLimitIncrease")
+                        .HasColumnType("int")
+                        .HasDefaultValue(0)
+                        .HasColumnName("furni_limit_increase");
+
                     b.Property<int?>("FurnitureDefinitionEntityId")
                         .HasColumnType("int")
                         .HasColumnName("definition_id");

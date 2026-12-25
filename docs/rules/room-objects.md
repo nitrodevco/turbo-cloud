@@ -186,7 +186,9 @@ plugin authors.
   credit is paid under a reference of the item's own (`FurnitureExchangeLogic.CreditReference`),
   so a repeat pays nothing, and a grant that is refused gives the item back
   (`GiveBackUsedItemAsync`). Paid first, a delete that failed or a crash in between left the
-  item to be used again.
+  item to be used again. A present that holds an item is the exception: the item is taken out
+  first, as deleting the present would drop it back to whoever it was given to. One that gives a
+  membership holds no item and follows the rule.
 - A recycler prize comes in a box (`EcotronBox`, Habbo's `ecotron_box`), which holds it as a
   present holds what it wraps: the prize is the row the box holds, and the box's legacy stuff
   data is the date it was wrapped, which the client's card prints. `FurnitureEcotronBoxLogic`

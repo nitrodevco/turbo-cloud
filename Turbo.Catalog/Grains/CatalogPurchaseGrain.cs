@@ -233,7 +233,7 @@ internal sealed partial class CatalogPurchaseGrain : Grain, ICatalogPurchaseGrai
 
         ValidatePetProducts(offer, extraParam);
         extraParam = PrepareTrophyInscription(offer, extraParam);
-        ValidateSubscriptionProducts(offer);
+        await ValidateSubscriptionProductsAsync(offer, units, ct);
         await ValidateEffectProductsAsync(offer, units, ct);
         await ValidateBadgeProductsAsync(offer, ct);
 
@@ -264,6 +264,7 @@ internal sealed partial class CatalogPurchaseGrain : Grain, ICatalogPurchaseGrai
                     ct
                 );
             await GrantBadgesAsync(offer, ct);
+            await RaiseFurniLimitAsync(offer, units, ct);
         }
         catch
         {
@@ -464,16 +465,22 @@ internal sealed partial class CatalogPurchaseGrain : Grain, ICatalogPurchaseGrai
 
     /// <summary>
     /// A product that sells membership has to say how much of it. Refuse the offer before any
-    /// money moves, rather than charging for days that were never configured.
+    /// money moves, rather than charging for days that were never configured. A furni limit upgrade
+    /// is for a Builders Club member, whom alone the client lets buy it
+    /// (<c>BuilderAddonsCatalogWidget</c>), and has to fit under the hotel's ceiling.
     /// </summary>
-    private void ValidateSubscriptionProducts(CatalogOfferSnapshot offer)
+    private async Task ValidateSubscriptionProductsAsync(
+        CatalogOfferSnapshot offer,
+        int quantity,
+        CancellationToken ct
+    )
     {
         foreach (var product in offer.Products)
         {
             if (product.SubscriptionType is not { } subscriptionType)
                 continue;
 
-            if (product.SubscriptionDays > 0)
+            if (GivesMembership(product))
                 continue;
 
             _logger.LogError(
@@ -485,13 +492,74 @@ internal sealed partial class CatalogPurchaseGrain : Grain, ICatalogPurchaseGrai
 
             throw new CatalogPurchaseException(CatalogPurchaseErrorType.PurchaseFailed);
         }
+
+        var furni = FurniLimitIncreaseOf(offer, quantity);
+
+        if (furni == 0)
+            return;
+
+        var builders = await _grainFactory
+            .GetPlayerSubscriptionGrain(this.GetPlayerId())
+            .GetAsync(SubscriptionType.BuildersClub, ct);
+
+        if (builders.IsActive && builders.FurniLimit + furni <= builders.MaxFurniLimit)
+            return;
+
+        _logger.LogWarning(
+            "Player {PlayerId} may not buy furni limit upgrade offer {OfferId} ({Furni} furni): member {IsMember}, limit {FurniLimit} of {MaxFurniLimit}",
+            this.GetPlayerId(),
+            offer.Id,
+            furni,
+            builders.IsActive,
+            builders.FurniLimit,
+            builders.MaxFurniLimit
+        );
+
+        throw new CatalogPurchaseException(CatalogPurchaseErrorType.PurchaseFailed);
+    }
+
+    /// <summary>
+    /// Whether a membership product gives anything: days, or furni on top of the Builders Club limit.
+    /// </summary>
+    private static bool GivesMembership(CatalogProductSnapshot product) =>
+        product.SubscriptionDays > 0
+        || product is { SubscriptionType: SubscriptionType.BuildersClub, FurniLimitIncrease: > 0 };
+
+    /// <summary>What the offer adds to the buyer's Builders Club furni limit; zero for most.</summary>
+    private static long FurniLimitIncreaseOf(CatalogOfferSnapshot offer, int quantity) =>
+        offer
+            .Products.Where(x => x.SubscriptionType == SubscriptionType.BuildersClub)
+            .Sum(x => (long)x.FurniLimitIncrease) * quantity;
+
+    /// <summary>
+    /// Raises the buyer's Builders Club furni limit by what the offer adds. Refused here only when
+    /// their limit rose since it was checked, which the caller refunds.
+    /// </summary>
+    private async Task RaiseFurniLimitAsync(
+        CatalogOfferSnapshot offer,
+        int quantity,
+        CancellationToken ct
+    )
+    {
+        var furni = FurniLimitIncreaseOf(offer, quantity);
+
+        if (furni == 0)
+            return;
+
+        if (
+            !await _grainFactory
+                .GetPlayerSubscriptionGrain(this.GetPlayerId())
+                .RaiseFurniLimitAsync((int)furni, ct)
+        )
+            throw new CatalogPurchaseException(CatalogPurchaseErrorType.PurchaseFailed);
     }
 
     /// <summary>
     /// Hands the subscription days in an offer to the player's subscriptions. A membership is
     /// not inventory, so it does not go through <c>InventoryGrain</c>, which ignores the
     /// products it does not know. Every product here was checked by
-    /// <see cref="ValidateSubscriptionProducts"/> before the buyer was charged.
+    /// <see cref="ValidateSubscriptionProductsAsync"/> before the buyer was charged. A furni limit
+    /// upgrade gives no days and is <see cref="RaiseFurniLimitAsync"/>'s.
     /// </summary>
     private async Task GrantSubscriptionsAsync(
         CatalogOfferSnapshot offer,
@@ -503,7 +571,7 @@ internal sealed partial class CatalogPurchaseGrain : Grain, ICatalogPurchaseGrai
 
         foreach (var product in offer.Products)
         {
-            if (product.SubscriptionType is not { } subscriptionType)
+            if (product is not { SubscriptionType: { } subscriptionType, SubscriptionDays: > 0 })
                 continue;
 
             days[subscriptionType] =

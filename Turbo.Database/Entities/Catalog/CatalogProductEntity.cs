@@ -34,10 +34,21 @@ public class CatalogProductEntity : TurboEntity
     [Column("subscription_type")]
     public SubscriptionType? SubscriptionType { get; set; }
 
-    /// <summary>Days of membership the product grants. Zero unless it grants a subscription.</summary>
+    /// <summary>
+    /// Days of membership the product grants. Zero unless it grants a subscription, and for a
+    /// furni limit upgrade.
+    /// </summary>
     [Column("subscription_days")]
     [DefaultValue(0)]
     public int SubscriptionDays { get; set; }
+
+    /// <summary>
+    /// A Builders Club furni limit upgrade: how many furni it adds to what a member may borrow.
+    /// Zero for everything else.
+    /// </summary>
+    [Column("furni_limit_increase")]
+    [DefaultValue(0)]
+    public int FurniLimitIncrease { get; set; }
 
     [ForeignKey(nameof(CatalogOfferEntityId))]
     public required CatalogOfferEntity Offer { get; set; }

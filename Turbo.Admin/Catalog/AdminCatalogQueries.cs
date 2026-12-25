@@ -285,7 +285,8 @@ public sealed class AdminCatalogQueries(
                                             limited.IsRaffleFinished
                                         ),
                                     product.SubscriptionType?.ToString(),
-                                    product.SubscriptionDays
+                                    product.SubscriptionDays,
+                                    product.FurniLimitIncrease
                                 );
                             }),
                     ]

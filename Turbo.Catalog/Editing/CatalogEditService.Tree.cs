@@ -154,6 +154,14 @@ public sealed partial class CatalogEditService
                 .ConfigureAwait(false)
         ).ToHashSet();
 
+        foreach (var (target, offer) in draft.Offers)
+        {
+            if (IsMembership(offer, null) && !displays[target].IsIn(CatalogType.Normal))
+                return CatalogTreeResult.Refused(
+                    $"{offer.LocalizationId}: memberships are sold from the normal catalog."
+                );
+        }
+
         foreach (var move in draft.OfferMoves)
         {
             var offer = byId[move.OfferId];
@@ -353,7 +361,7 @@ public sealed partial class CatalogEditService
 
     /// <summary>
     /// The new offers checked as one by hand is, but for what needs the database: what each gives,
-    /// its name key, prices and club level. Memberships and club gifts are made one at a time.
+    /// its name key, prices and club level. Club gifts are made one at a time.
     /// </summary>
     private string? CheckTreeOffers(CatalogTreeDraft draft)
     {
@@ -373,14 +381,14 @@ public sealed partial class CatalogEditService
         if (Gives(offer) is not { } gives)
             return "Say what each offer gives.";
 
-        if (
-            offer.ClubGiftDaysRequired is not null
-            || gives.Any(x => x.Type == ProductType.HabboClub)
-        )
-            return "Memberships and club gifts are made one at a time.";
+        if (offer.ClubGiftDaysRequired is not null)
+            return "Club gifts are made one at a time.";
 
         if (CheckProducts(gives) is { } refused)
             return $"{offer.LocalizationId}: {refused.Error}";
+
+        if (CheckMembership(offer, null) is { } refusedMembership)
+            return $"{offer.LocalizationId}: {refusedMembership}";
 
         if (offer.LocalizationId.Trim().Length > LOCALIZATION_ID_MAX_LENGTH)
             return $"The name key is up to {LOCALIZATION_ID_MAX_LENGTH} characters.";

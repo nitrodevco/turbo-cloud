@@ -38,8 +38,17 @@ public class SubscriptionConfig
     /// <summary>What each further Builders Club purchase adds to that limit.</summary>
     public int BuildersClubFurniLimitPerExtension { get; init; } = 100;
 
-    /// <summary>The ceiling those extensions raise the limit to.</summary>
-    public int BuildersClubMaxFurniLimit { get; init; } = 1000;
+    /// <summary>
+    /// The ceiling those extensions and the furni limit upgrades raise the limit to. Habbo's is
+    /// 2,000,000 (its <c>BuildersClubSubscriptionStatus</c>, read on 2026-12-25).
+    /// </summary>
+    public int BuildersClubMaxFurniLimit { get; init; } = 2_000_000;
+
+    /// <summary>
+    /// The least a player holding Builders Club by permission
+    /// (<c>club.builders_club.unlimited</c>) may borrow, who has bought no extensions to raise it.
+    /// </summary>
+    public int PermanentBuildersClubFurniLimit { get; init; } = 1000;
 
     /// <summary>
     /// Items someone with no Builders Club membership may borrow. The client lets a trial member

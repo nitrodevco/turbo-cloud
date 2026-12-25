@@ -140,6 +140,8 @@ internal sealed partial class PlayerSubscriptionGrain : Grain, IPlayerSubscripti
             dbCtx.PlayerSubscriptions.Add(entity);
         }
 
+        var joining = entity.FirstSubscribedAt is null;
+
         entity.FirstSubscribedAt ??= now;
 
         // A membership that is still running is extended from its end, a lapsed one from now.
@@ -157,7 +159,7 @@ internal sealed partial class PlayerSubscriptionGrain : Grain, IPlayerSubscripti
         entity.PeriodsPurchased++;
 
         if (subscriptionType == SubscriptionType.BuildersClub)
-            entity.FurniLimit = NextFurniLimit(entity.FurniLimit);
+            entity.FurniLimit = NextFurniLimit(entity.FurniLimit, joining);
 
         if (subscriptionType == SubscriptionType.HabboClub)
         {
@@ -186,7 +188,87 @@ internal sealed partial class PlayerSubscriptionGrain : Grain, IPlayerSubscripti
             days
         );
 
-        await NotifyChangedAsync(subscriptionType, ct);
+        await AnnounceSavedAsync(subscriptionType, ct);
+    }
+
+    public async Task<bool> RaiseFurniLimitAsync(int furni, CancellationToken ct)
+    {
+        var builders = await SnapshotAsync(SubscriptionType.BuildersClub, ct);
+        var held = _state.SubscriptionsByType.GetValueOrDefault(SubscriptionType.BuildersClub);
+
+        // What somebody who never joined may borrow is the hotel's trial, not a limit of theirs.
+        var current = builders.HasEverBeenMember ? builders.FurniLimit : held?.FurniLimit ?? 0;
+        var raised = (long)current + furni;
+
+        if (furni <= 0 || raised > _subscriptionConfig.BuildersClubMaxFurniLimit)
+        {
+            _logger.LogWarning(
+                "Refused to raise the Builders Club furni limit of player {PlayerId} from {FurniLimit} by {Furni}",
+                PlayerId,
+                current,
+                furni
+            );
+
+            return false;
+        }
+
+        await using var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct);
+
+        var entity = await dbCtx.PlayerSubscriptions.FirstOrDefaultAsync(
+            x =>
+                x.PlayerEntityId == PlayerId.Value
+                && x.SubscriptionType == SubscriptionType.BuildersClub,
+            ct
+        );
+
+        if (entity is null)
+        {
+            entity = new PlayerSubscriptionEntity
+            {
+                PlayerEntityId = PlayerId.Value,
+                SubscriptionType = SubscriptionType.BuildersClub,
+            };
+
+            dbCtx.PlayerSubscriptions.Add(entity);
+        }
+
+        entity.FurniLimit = (int)raised;
+
+        await dbCtx.SaveChangesAsync(ct);
+
+        _state.SubscriptionsByType[SubscriptionType.BuildersClub] = entity;
+
+        _logger.LogInformation(
+            "Player {PlayerId} may borrow {FurniLimit} Builders Club furni after {Furni} were added",
+            PlayerId,
+            entity.FurniLimit,
+            furni
+        );
+
+        await AnnounceSavedAsync(SubscriptionType.BuildersClub, ct);
+
+        return true;
+    }
+
+    /// <summary>
+    /// Tells of a change that is saved. A failure here is logged and not thrown: the caller would
+    /// take it for days that were never given, and refund them or give the present back.
+    /// </summary>
+    private async Task AnnounceSavedAsync(SubscriptionType subscriptionType, CancellationToken ct)
+    {
+        try
+        {
+            await NotifyChangedAsync(subscriptionType, ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Failed to tell of the changed {SubscriptionType} of player {PlayerId}",
+                subscriptionType,
+                PlayerId
+            );
+        }
     }
 
     /// <summary>
@@ -314,14 +396,14 @@ internal sealed partial class PlayerSubscriptionGrain : Grain, IPlayerSubscripti
     }
 
     /// <summary>
-    /// What a purchase raises the borrow limit to: the base on the first one, a step on each one
-    /// after, never past the hotel's ceiling.
+    /// What a purchase raises the borrow limit to: the base on the first one, over any upgrade
+    /// opened before joining, and a step on each one after, never past the hotel's ceiling.
     /// </summary>
-    private int NextFurniLimit(int current) =>
+    private int NextFurniLimit(int current, bool joining) =>
         Math.Min(
             _subscriptionConfig.BuildersClubMaxFurniLimit,
-            current <= 0
-                ? _subscriptionConfig.BuildersClubBaseFurniLimit
+            joining || current <= 0
+                ? current + _subscriptionConfig.BuildersClubBaseFurniLimit
                 : current + _subscriptionConfig.BuildersClubFurniLimitPerExtension
         );
 
@@ -359,8 +441,8 @@ internal sealed partial class PlayerSubscriptionGrain : Grain, IPlayerSubscripti
     /// <summary>
     /// The subscription as it stands this instant. A type the player has never bought is mapped
     /// from a row that was never written, so it reads as a lapsed one everywhere. One held by
-    /// permission (<paramref name="grant"/>) runs until the node does, at the highest furni
-    /// limit, or longer if bought for longer; a permanent node shows a short time left that never
+    /// permission (<paramref name="grant"/>) runs until the node does, with a furni limit of its
+    /// own, or longer if bought for longer; a permanent node shows a short time left that never
     /// comes closer (<see cref="SubscriptionConfig.PermanentHabboClubDisplayDays"/>). Nothing is
     /// written.
     /// </summary>
@@ -400,7 +482,10 @@ internal sealed partial class PlayerSubscriptionGrain : Grain, IPlayerSubscripti
                 PeriodsPurchased = row.PeriodsPurchased,
                 FurniLimit = Math.Max(
                     row.FurniLimit,
-                    _subscriptionConfig.BuildersClubMaxFurniLimit
+                    Math.Min(
+                        _subscriptionConfig.PermanentBuildersClubFurniLimit,
+                        _subscriptionConfig.BuildersClubMaxFurniLimit
+                    )
                 ),
                 UpdatedAt = row.UpdatedAt,
             };
@@ -413,8 +498,13 @@ internal sealed partial class PlayerSubscriptionGrain : Grain, IPlayerSubscripti
         );
 
         // Someone who has never subscribed still gets to try the Builders Club, up to the
-        // handful of items the hotel lends a trial member.
-        if (!unlimited && entity is null && subscriptionType == SubscriptionType.BuildersClub)
+        // handful of items the hotel lends a trial member; an upgrade opened before joining waits
+        // on their row until they do.
+        if (
+            !unlimited
+            && entity?.FirstSubscribedAt is null
+            && subscriptionType == SubscriptionType.BuildersClub
+        )
             return snapshot with { FurniLimit = _subscriptionConfig.BuildersClubTrialFurniLimit };
 
         return snapshot;

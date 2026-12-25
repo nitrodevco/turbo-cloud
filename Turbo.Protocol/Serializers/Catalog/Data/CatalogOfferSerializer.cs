@@ -1,5 +1,7 @@
+using System.Linq;
 using Turbo.Primitives.Catalog.Snapshots;
 using Turbo.Primitives.Packets;
+using Turbo.Primitives.Players.Enums;
 
 namespace Turbo.Protocol.Serializers.Catalog.Data;
 
@@ -15,11 +17,9 @@ internal class CatalogOfferSerializer
             .WriteInteger(offer.CostCurrency)
             .WriteInteger(offer.ActivityPointType ?? 0)
             .WriteInteger(offer.CostSilver)
-            .WriteBoolean(offer.CanGift)
-            .WriteInteger(offer.Products.Length);
+            .WriteBoolean(offer.CanGift);
 
-        foreach (var product in offer.Products)
-            CatalogProductSerializer.Serialize(packet, product);
+        SerializeProducts(packet, offer);
 
         packet
             .WriteInteger(offer.ClubLevel)
@@ -37,12 +37,27 @@ internal class CatalogOfferSerializer
             .WriteInteger(offer.CostCredits)
             .WriteInteger(offer.CostCurrency)
             .WriteInteger(offer.ActivityPointType ?? 0)
-            .WriteBoolean(offer.CanGift)
-            .WriteInteger(offer.Products.Length);
+            .WriteBoolean(offer.CanGift);
 
-        foreach (var product in offer.Products)
-            CatalogProductSerializer.Serialize(packet, product);
+        SerializeProducts(packet, offer);
 
         packet.WriteInteger(offer.ClubLevel).WriteBoolean(offer.CanBundle);
+    }
+
+    /// <summary>
+    /// What the offer gives. Habbo lists no products on a Builders Club membership or furni limit
+    /// upgrade (read on its catalogue, 2026-12-25): the client knows them by their name keys, and
+    /// the only club product it has is Habbo Club's.
+    /// </summary>
+    private static void SerializeProducts(IServerPacket packet, CatalogOfferSnapshot offer)
+    {
+        var products = offer
+            .Products.Where(x => x.SubscriptionType != SubscriptionType.BuildersClub)
+            .ToList();
+
+        packet.WriteInteger(products.Count);
+
+        foreach (var product in products)
+            CatalogProductSerializer.Serialize(packet, product);
     }
 }

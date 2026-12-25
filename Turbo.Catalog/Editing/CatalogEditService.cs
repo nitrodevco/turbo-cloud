@@ -57,6 +57,9 @@ public sealed partial class CatalogEditService(
     public const int QUANTITY_MAX = 100;
     public const int CLUB_LEVEL_MAX = 2;
     public const int SUBSCRIPTION_DAYS_MAX = 3650;
+
+    /// <summary>The most furni one Builders Club upgrade adds to the limit.</summary>
+    public const int FURNI_LIMIT_INCREASE_MAX = 100_000;
     public const int GIFT_DAYS_MAX = 36500;
     public const int LIMITED_TOTAL_MAX = 1_000_000;
     public const int RAFFLE_WINDOW_MAX = 3600;
@@ -1038,6 +1041,34 @@ public sealed partial class CatalogEditService(
             ? gives.Any(x => x.Type == ProductType.HabboClub)
             : existing?.Products?.Any(x => x.SubscriptionType is not null) == true;
 
+    /// <summary>Whether that membership is Builders Club's, days or furni limit.</summary>
+    private static bool IsBuildersClub(CatalogOfferDraft draft, CatalogOfferEntity? existing) =>
+        Gives(draft) is { } gives
+            ? gives.Any(x => x.Subscription == SubscriptionType.BuildersClub)
+            : existing?.Products?.Any(x => x.SubscriptionType == SubscriptionType.BuildersClub)
+                == true;
+
+    /// <summary>
+    /// What a membership offer has to be to reach the players it is for: free of a club level, and
+    /// a Builders Club one named as the client knows them. Null for any other offer.
+    /// </summary>
+    private string? CheckMembership(CatalogOfferDraft draft, CatalogOfferEntity? existing)
+    {
+        // A member can't buy what asks for membership first.
+        if (IsMembership(draft, existing) && draft.ClubLevel != 0)
+            return "A membership is for anyone; asking for club first would keep non-members out.";
+
+        // Its products are not sent, as Habbo's are not, and the client drops an offer with none
+        // unless its name key says it is one of these.
+        if (
+            IsBuildersClub(draft, existing)
+            && !BuildersClubProductCodes.IsShownWithoutProducts(NameOf(draft, existing))
+        )
+            return $"A Builders Club offer's name key starts with {BuildersClubProductCodes.PREFIX} or {BuildersClubProductCodes.LOYALTY_PREFIX}; the client shows no other. Leave it empty to have it named by what it gives.";
+
+        return null;
+    }
+
     /// <summary>
     /// An edit saved that is not undone with the rest - a limited series, which the raffle
     /// sells from at once: one more change to publish, and a line in the log saying who.
@@ -1191,12 +1222,6 @@ public sealed partial class CatalogEditService(
                 return refusedGift;
         }
 
-        // A member can't buy what asks for membership first.
-        if (membership && draft.ClubLevel != 0)
-            return CatalogEditResult.Refused(
-                "A membership is for anyone; asking for club first would keep non-members out."
-            );
-
         if (draft.LocalizationId.Trim().Length > LOCALIZATION_ID_MAX_LENGTH)
             return CatalogEditResult.Refused(
                 $"The name key is up to {LOCALIZATION_ID_MAX_LENGTH} characters."
@@ -1228,7 +1253,13 @@ public sealed partial class CatalogEditService(
                 );
         }
 
-        return Gives(draft) is { } gives ? CheckProducts(gives) : null;
+        if (Gives(draft) is { } gives && CheckProducts(gives) is { } refusedProducts)
+            return refusedProducts;
+
+        // After what it gives: a product that names nothing would be refused for its name.
+        return CheckMembership(draft, existing) is { } refusedMembership
+            ? CatalogEditResult.Refused(refusedMembership)
+            : null;
     }
 
     /// <summary>Which catalogs show a page; null when there is no such page.</summary>
@@ -1372,10 +1403,32 @@ public sealed partial class CatalogEditService(
                     );
 
                 return OneAtATime(product, "A pet");
-            // Days of a membership, granted when it is bought; no item comes with it.
+            // Days of a membership, or furni on top of the Builders Club limit, granted when it is
+            // bought; no item comes with it.
             case ProductType.HabboClub:
                 if (product.Subscription is null)
                     return CatalogEditResult.Refused("Say which membership it gives.");
+
+                if (product.FurniLimitIncrease != 0)
+                {
+                    if (product.Subscription != SubscriptionType.BuildersClub)
+                        return CatalogEditResult.Refused(
+                            "Only Builders Club has a furni limit to raise."
+                        );
+
+                    // Days raise the limit by a step of their own.
+                    if (product.SubscriptionDays != 0)
+                        return CatalogEditResult.Refused(
+                            "A furni limit upgrade gives no days; sell the membership as an offer of its own."
+                        );
+
+                    if (product.FurniLimitIncrease is < 1 or > FURNI_LIMIT_INCREASE_MAX)
+                        return CatalogEditResult.Refused(
+                            $"An upgrade adds 1 to {FURNI_LIMIT_INCREASE_MAX} furni."
+                        );
+
+                    return OneAtATime(product, "An upgrade");
+                }
 
                 if (product.SubscriptionDays is < 1 or > SUBSCRIPTION_DAYS_MAX)
                     return CatalogEditResult.Refused(
@@ -1479,8 +1532,8 @@ public sealed partial class CatalogEditService(
 
     /// <summary>
     /// The name key an offer is saved with: the one given, else what its first product gives
-    /// (the item's class name, a membership's length, a pet by its type, a bot), else the one it
-    /// has.
+    /// (the item's class name, a membership's length, an upgrade's size, a pet by its type, a
+    /// bot), else the one it has.
     /// </summary>
     private string NameOf(CatalogOfferDraft draft, CatalogOfferEntity? existing)
     {
@@ -1495,6 +1548,8 @@ public sealed partial class CatalogEditService(
             name = definitions.TryGetDefinition(definitionId)?.Name ?? string.Empty;
         else if (first is { Type: ProductType.HabboClub, SubscriptionDays: > 0 } club)
             name = MembershipName(club.Subscription, club.SubscriptionDays);
+        else if (first is { Type: ProductType.HabboClub, FurniLimitIncrease: > 0 } upgrade)
+            name = BuildersClubProductCodes.ForUpgrade(upgrade.FurniLimitIncrease);
         // The pet page reads the pet's type from the digits that end the offer's name.
         else if (first is { Type: ProductType.Pet } && PetTypeOf(first) is { } petType)
             name = $"{PET_NAME_PREFIX}{PetProductCodes.ForTypeId(petType)}";
@@ -1510,7 +1565,8 @@ public sealed partial class CatalogEditService(
     /// </summary>
     public static string MembershipName(SubscriptionType? type, int days)
     {
-        var prefix = type == SubscriptionType.BuildersClub ? "builders_club" : "habbo_club";
+        var prefix =
+            type == SubscriptionType.BuildersClub ? BuildersClubProductCodes.PREFIX : "habbo_club";
 
         return days % DAYS_PER_MONTH == 0
             ? $"{prefix}_{days / DAYS_PER_MONTH}_{(days == DAYS_PER_MONTH ? "month" : "months")}"
@@ -1559,8 +1615,7 @@ public sealed partial class CatalogEditService(
         offer.CostCredits = draft.CostCredits;
         offer.CostCurrency = draft.CostCurrency;
         offer.CurrencyTypeId = draft.CostCurrency > 0 ? draft.CurrencyTypeId : null;
-        // A membership has no gift path yet, and buying several at once is one period.
-        offer.CanGift = draft.CanGift && !membership;
+        offer.CanGift = draft.CanGift;
         offer.CanBundle = draft.CanBundle && !oncePerPurchase;
         offer.ClubLevel = draft.ClubLevel;
         offer.Visible = draft.Visible;
@@ -1602,6 +1657,8 @@ public sealed partial class CatalogEditService(
         product.Quantity = draft.Quantity;
         product.SubscriptionType = draft.Type == ProductType.HabboClub ? draft.Subscription : null;
         product.SubscriptionDays = draft.Type == ProductType.HabboClub ? draft.SubscriptionDays : 0;
+        product.FurniLimitIncrease =
+            draft.Type == ProductType.HabboClub ? draft.FurniLimitIncrease : 0;
     }
 
     /// <summary>A key the client looks a page or layout up by.</summary>

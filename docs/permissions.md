@@ -274,7 +274,7 @@ gates from §2. Each names the one place that reads it. The full list is `Permis
 | `room.floorplan.large` | `RoomMapModule` area limit | — (perk `BUILDER_AT_WORK`) | |
 | `catalog.builders_club.without_membership` | Builders Club catalog access | 5 | |
 | `club.habbo_club.unlimited` | `PlayerSubscriptionGrain`: a Habbo Club member for as long as it is held | — | shows the grant's own end (`GrantedUntil`, which counts an expiring group membership); a permanent grant shows 7 days left (`PermanentHabboClubDisplayDays`) that never come closer, display only. Nothing is written; taking it away leaves the membership they bought. Granting or revoking it refreshes the client (`UnlimitedClubPermissionsHandler`) |
-| `club.builders_club.unlimited` | the same for Builders Club, at `BuildersClubMaxFurniLimit`; the lapse sweep (`BuildersClubGrain`) asks it for borrowers with no running row | — | a permanent grant shows 24 hours left (`PermanentBuildersClubDisplayHours`) |
+| `club.builders_club.unlimited` | the same for Builders Club, at a furni limit of `PermanentBuildersClubFurniLimit` or their own if higher; the lapse sweep (`BuildersClubGrain`) asks it for borrowers with no running row | — | a permanent grant shows 24 hours left (`PermanentBuildersClubDisplayHours`) |
 | `navigator.category.staff` | `NavigatorCategoryAccess.CanSee` (§16); the client's `EnforceCategoryCtrl` | 7 | |
 | `moderation.tool` | the moderation packets | 5 | |
 | `wired.menu` | `WiredMenuController` | 4 | |

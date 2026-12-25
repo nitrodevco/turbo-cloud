@@ -8,7 +8,6 @@ using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Catalog.Snapshots;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
-using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Guilds;
 using Turbo.Primitives.Inventory;
 using Turbo.Primitives.Movements;
@@ -26,7 +25,7 @@ internal sealed partial class CatalogPurchaseGrain
     /// Buys an offer for someone else. Everything that can refuse it (the offer, the wrapping,
     /// the note, the receiver) is checked before any money moves; the receiver's inventory then
     /// wraps it, and a failure there refunds the buyer. A gift holds one piece of furni, because
-    /// a present opens into one item.
+    /// a present opens into one item, or one membership, which whoever opens it is given.
     /// </summary>
     public async Task<CatalogOfferSnapshot> PurchaseOfferAsGiftAsync(
         CatalogGiftRequest request,
@@ -62,7 +61,7 @@ internal sealed partial class CatalogPurchaseGrain
         )
             throw new CatalogPurchaseException(CatalogPurchaseErrorType.OfferNotFound);
 
-        var (product, content) = GetGiftableProduct(offer, buyerId);
+        var (product, productCode) = GetGiftableProduct(offer, buyerId);
         var paidWrapping = IsPaidWrapping(request, wrapping, buyerId);
         var presentDefinitionId = GetPresentDefinitionId(request.SpriteId, buyerId);
         var message = PrepareGiftMessage(request.Message);
@@ -115,6 +114,7 @@ internal sealed partial class CatalogPurchaseGrain
                         PurchaserName = showPurchaser ? buyer.Name : null,
                         PurchaserFigure = showPurchaser ? buyer.Figure : null,
                         BuyerName = buyer.Name,
+                        ProductCode = productCode,
                     },
                     cause.StartingAt(debitRequests.Count),
                     ct
@@ -137,7 +137,7 @@ internal sealed partial class CatalogPurchaseGrain
             "Player {PlayerId} gave offer {OfferId} ({ProductCode}) to player {ReceiverId}",
             buyerId,
             offer.Id,
-            content.Name,
+            productCode,
             receiverId
         );
 
@@ -165,16 +165,17 @@ internal sealed partial class CatalogPurchaseGrain
         );
 
     /// <summary>
-    /// The one piece of furni a giftable offer holds. An offer whose <c>can_gift</c> is off is
-    /// refused outright; otherwise anything that cannot sit in a present on
+    /// The one piece of furni, or the one membership or furni limit upgrade, a giftable offer
+    /// holds, and what the client is told the present holds. An offer whose <c>can_gift</c> is off
+    /// is refused outright; otherwise anything that cannot sit in a present on
     /// its own is refused: several items, a teleporter (a pair), a limited edition (raffled),
     /// and furni that belongs to its buyer (guild furni for their group, a badge display of
     /// their badge).
     /// </summary>
-    private (
-        CatalogProductSnapshot Product,
-        FurnitureDefinitionSnapshot Definition
-    ) GetGiftableProduct(CatalogOfferSnapshot offer, PlayerId buyerId)
+    private (CatalogProductSnapshot Product, string ProductCode) GetGiftableProduct(
+        CatalogOfferSnapshot offer,
+        PlayerId buyerId
+    )
     {
         // The offer's own can_gift comes first: the client hides the gift button on such an
         // offer, so a gift of one is a client that sent the purchase anyway.
@@ -190,6 +191,10 @@ internal sealed partial class CatalogPurchaseGrain
         }
 
         var product = offer.Products.Length == 1 ? offer.Products[0] : null;
+
+        if (product is { SubscriptionType: not null, Quantity: 1 } && GivesMembership(product))
+            return (product, offer.LocalizationId);
+
         var definition = product is not null
             ? _definitionProvider.TryGetDefinition(product.FurniDefinitionId)
             : null;
@@ -206,7 +211,7 @@ internal sealed partial class CatalogPurchaseGrain
         )
         {
             _logger.LogWarning(
-                "Player {PlayerId} tried to gift offer {OfferId}, which does not hold one piece of furni a present can carry",
+                "Player {PlayerId} tried to gift offer {OfferId}, which does not hold one piece of furni or one membership a present can carry",
                 buyerId,
                 offer.Id
             );
@@ -214,7 +219,7 @@ internal sealed partial class CatalogPurchaseGrain
             throw new CatalogPurchaseException(CatalogPurchaseErrorType.PurchaseFailed);
         }
 
-        return (product, definition);
+        return (product, definition.Name);
     }
 
     /// <summary>

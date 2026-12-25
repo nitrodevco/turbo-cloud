@@ -98,6 +98,7 @@ public static class CatalogEntityExtensions
             ClassName = definition?.Name,
             SubscriptionType = entity.SubscriptionType,
             SubscriptionDays = entity.SubscriptionDays,
+            FurniLimitIncrease = entity.FurniLimitIncrease,
         };
 
     /// <summary>

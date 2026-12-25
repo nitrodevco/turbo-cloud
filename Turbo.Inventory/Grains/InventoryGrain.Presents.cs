@@ -21,20 +21,11 @@ internal sealed partial class InventoryGrain
         CancellationToken ct
     )
     {
-        var content = FurniModule.GetDefinitionOrThrow(request.Product.FurniDefinitionId);
         var present = FurniModule.GetDefinitionOrThrow(request.PresentDefinitionId);
-        var contentExtraData = await BuildCatalogExtraDataAsync(
-            content,
-            request.Product,
-            request.ExtraParam,
-            request.BuyerName,
-            ct
-        );
-
         var tag = new Dictionary<string, string>
         {
             [PresentData.MESSAGE] = request.Message,
-            [PresentData.PRODUCT_CODE] = content.Name,
+            [PresentData.PRODUCT_CODE] = request.ProductCode,
             [PresentData.EXTRA_PARAM] = string.Empty,
         };
 
@@ -44,12 +35,45 @@ internal sealed partial class InventoryGrain
         if (request.PurchaserFigure is { } figure)
             tag[PresentData.PURCHASER_FIGURE] = figure;
 
+        var storage = new PresentStorage
+        {
+            BoxType = request.BoxType,
+            RibbonType = request.RibbonType,
+        };
+
+        // A membership is no furniture: the present itself says what it gives and holds no row.
+        if (request.Product.SubscriptionType is { } subscription)
+        {
+            var membership = new PresentMembership
+            {
+                Subscription = subscription,
+                Days = request.Product.SubscriptionDays,
+                FurniLimitIncrease = request.Product.FurniLimitIncrease,
+                ProductCode = request.ProductCode,
+            };
+
+            await FurniModule.GrantAsync(
+                present.Id,
+                BuildPresentExtraData(tag, storage with { Membership = membership }),
+                cause,
+                ct
+            );
+
+            return;
+        }
+
+        var content = FurniModule.GetDefinitionOrThrow(request.Product.FurniDefinitionId);
+        var contentExtraData = await BuildCatalogExtraDataAsync(
+            content,
+            request.Product,
+            request.ExtraParam,
+            request.BuyerName,
+            ct
+        );
+
         await FurniModule.GrantPresentAsync(
             present,
-            BuildPresentExtraData(
-                tag,
-                new PresentStorage { BoxType = request.BoxType, RibbonType = request.RibbonType }
-            ),
+            BuildPresentExtraData(tag, storage),
             content,
             contentExtraData,
             cause,

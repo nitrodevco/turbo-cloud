@@ -4,9 +4,9 @@ using Turbo.Primitives.Catalog.Snapshots;
 namespace Turbo.Primitives.Inventory;
 
 /// <summary>
-/// A gift for the receiving inventory to wrap: the furni product bought (with the extra param
-/// it was bought with), the present it goes in and how that present is tied, and what the tag
-/// says. The purchase grain has checked all of it and taken the money.
+/// A gift for the receiving inventory to wrap: the furni or membership product bought (with the
+/// extra param it was bought with), the present it goes in and how that present is tied, and what
+/// the tag says. The purchase grain has checked all of it and taken the money.
 /// </summary>
 [GenerateSerializer, Immutable]
 public sealed record PresentGrantRequest
@@ -43,4 +43,11 @@ public sealed record PresentGrantRequest
     /// </summary>
     [Id(8)]
     public required string BuyerName { get; init; }
+
+    /// <summary>
+    /// What the client is told the present holds: the furni's class name, or the offer's name key
+    /// for a membership.
+    /// </summary>
+    [Id(9)]
+    public required string ProductCode { get; init; }
 }

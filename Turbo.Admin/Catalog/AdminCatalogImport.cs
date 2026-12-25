@@ -13,6 +13,7 @@ using Turbo.Primitives.Catalog.Editing;
 using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Players.Enums;
 
 namespace Turbo.Admin.Catalog;
 
@@ -38,10 +39,13 @@ namespace Turbo.Admin.Catalog;
 /// capture has on a page that has none like it here is moved there from a page of this import
 /// that no longer has it (or one it removes), so it keeps its id, else made.</item>
 /// <item>An offer the capture does not list on its page, shown or hidden, is deleted once none of
-/// its other pages wants it; one the capture lists as hidden is hidden here. What an import never
-/// brings stays: a limited series, a club gift and a membership are set up here by hand. So does
+/// its other pages wants it; one the capture lists as hidden is hidden here. What is set up here
+/// by hand stays: a limited series, a club gift and a membership. So does
 /// all of a page whose index entry the capture has but which it never opened, as what Habbo has on
 /// it is not known.</item>
+/// <item>Habbo sends its Builders Club memberships and furni limit upgrades with no products, so
+/// they are read from their name keys (<see cref="BuildersClubProductCodes"/>). Habbo Club's are on
+/// no page of its catalogue - the client asks for them apart - so a capture never has them.</item>
 /// <item>A page set safe from imports is left as it is: what it shows and sells, where it is, its
 /// place among the pages beside it, and which catalogues show it. It stands for the capture's page
 /// of its name in the catalogues that show it, whose pages under it go under it; the other
@@ -50,7 +54,7 @@ namespace Turbo.Admin.Catalog;
 /// <item>A page hidden in Habbo's normal catalogue is hidden here, so a link still opens it; one
 /// hidden in its Builders Club is left out, a page here being shown there or not in it. Left out
 /// too: what this hotel has no item for, limited editions (a series is set up here by
-/// hand), memberships (sold from the club pages), and in the Builders Club anything but one floor
+/// hand), Habbo Club memberships (sold from the club pages), and in the Builders Club anything but one floor
 /// or wall item, and credit furni, which Habbo never lends.</item>
 /// <item>A page both logs show is one page here, shown in both catalogues: the normal
 /// catalogue's import makes it so (but for a tab, which the Builders Club never shows) and says
@@ -661,10 +665,14 @@ public sealed class AdminCatalogImport(
                             p.ProductType,
                             p.FurnitureDefinitionEntityId,
                             p.ExtraParam,
-                            p.Quantity
+                            p.Quantity,
+                            p.SubscriptionType,
+                            p.SubscriptionDays,
+                            p.FurniLimitIncrease
                         ))
                         .ToList(),
-                    // A club gift and a membership are sold from the club pages, never moved.
+                    // A club gift and a membership are never moved or taken away: a capture has
+                    // neither kind but Habbo's own Builders Club offers.
                     x.ClubGiftDaysRequired == null
                         && !x.Products!.Any(p => p.SubscriptionType != null)
                 ))
@@ -1275,10 +1283,8 @@ public sealed class AdminCatalogImport(
             if (builders && offer.Products is not [_])
                 return Skip("it gives more or less than one item");
 
-            if (offer.Products is not { Length: > 0 } products)
-                return Skip("it gives nothing");
-
-            var gives = new List<CatalogProductDraft>(products.Length);
+            var products = offer.Products ?? [];
+            var gives = new List<CatalogProductDraft>(Math.Max(1, products.Length));
 
             foreach (var product in products)
             {
@@ -1286,6 +1292,32 @@ public sealed class AdminCatalogImport(
                     return null;
 
                 gives.Add(productDraft);
+            }
+
+            if (gives.Count == 0)
+            {
+                // Habbo sends its Builders Club offers with no products: the name key says what
+                // each gives.
+                if (
+                    !BuildersClubProductCodes.TryRead(
+                        offer.LocalizationId,
+                        out var days,
+                        out var furniLimitIncrease
+                    )
+                )
+                    return Skip("it gives nothing");
+
+                gives.Add(
+                    new CatalogProductDraft(
+                        ProductType.HabboClub,
+                        null,
+                        null,
+                        1,
+                        SubscriptionType.BuildersClub,
+                        days,
+                        furniLimitIncrease
+                    )
+                );
             }
 
             var costCurrency = Math.Max(0, offer.CostCurrency);
@@ -1303,17 +1335,21 @@ public sealed class AdminCatalogImport(
                 }
             }
 
-            // A badge, a bot or a pet is given once per purchase, so the editor never lets one be
-            // bought in bulk; asking for it would differ from what is saved every time.
+            // A badge, a bot, a pet or a membership is given once per purchase, so the editor never
+            // lets one be bought in bulk; asking for it would differ from what is saved every time.
             var oncePerPurchase = gives.Any(x =>
-                x.Type is ProductType.Badge or ProductType.Robot or ProductType.Pet
+                x.Type
+                    is ProductType.Badge
+                        or ProductType.Robot
+                        or ProductType.Pet
+                        or ProductType.HabboClub
             );
             var draft = new CatalogOfferDraft(
                 0,
                 (
                     offer.LocalizationId is { Length: > 0 } localization
                         ? localization
-                        : products[0].ClassName ?? string.Empty
+                        : products.FirstOrDefault()?.ClassName ?? string.Empty
                 ).Trim(),
                 Math.Max(0, offer.CostCredits),
                 costCurrency,
@@ -1419,7 +1455,9 @@ public sealed class AdminCatalogImport(
                         ? Skip("it names no pet type")
                         : new CatalogProductDraft(type, null, petType, 1);
                 case ProductType.HabboClub:
-                    return Skip("it is a membership, which this hotel sells from its club pages");
+                    return Skip(
+                        "it is a Habbo Club membership, which this hotel sells from its club pages"
+                    );
                 default:
                     return Skip(
                         $"it gives a kind of product this hotel has none of ({product.ProductType})"
@@ -1750,6 +1788,9 @@ public sealed class AdminCatalogImport(
                     x.First.Type == x.Second.Type
                     && x.First.DefinitionId == x.Second.DefinitionId
                     && (x.First.ExtraParam ?? string.Empty) == (x.Second.ExtraParam ?? string.Empty)
+                    && x.First.Subscription == x.Second.Subscription
+                    && x.First.SubscriptionDays == x.Second.SubscriptionDays
+                    && x.First.FurniLimitIncrease == x.Second.FurniLimitIncrease
                 );
     }
 
@@ -1847,7 +1888,10 @@ public sealed class AdminCatalogImport(
         ProductType Type,
         int? DefinitionId,
         string? ExtraParam,
-        int Quantity
+        int Quantity,
+        SubscriptionType? Subscription,
+        int SubscriptionDays,
+        int FurniLimitIncrease
     );
 
     private delegate Task<CatalogEditResult> Edit(PlayerId editor, CancellationToken ct);

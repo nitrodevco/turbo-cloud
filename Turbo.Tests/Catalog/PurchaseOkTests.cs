@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using Orleans;
 using Orleans.Runtime;
 using Turbo.Catalog;
+using Turbo.Catalog.Exceptions;
 using Turbo.Database.Entities.Catalog;
 using Turbo.Players.Configuration;
 using Turbo.Primitives.Catalog;
@@ -17,6 +18,8 @@ using Turbo.Primitives.Furniture.Snapshots.StuffData;
 using Turbo.Primitives.Inventory.Snapshots;
 using Turbo.Primitives.Messages.Outgoing.Catalog;
 using Turbo.Primitives.Players.Enums;
+using Turbo.Primitives.Players.Grains.Subscriptions;
+using Turbo.Primitives.Players.Snapshots;
 using Turbo.Primitives.Players.Wallet;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Tests.Support;
@@ -33,6 +36,7 @@ namespace Turbo.Tests.Catalog;
 public sealed class PurchaseOkTests : IDisposable
 {
     private const int CLUB_OFFER = 200;
+    private const int UPGRADE_OFFER = 201;
 
     private readonly CatalogFixture _catalog = new();
 
@@ -208,6 +212,132 @@ public sealed class PurchaseOkTests : IDisposable
             .PriceActivityPointType.Should()
             .Be(0);
     }
+
+    /// <summary>
+    /// Habbo's client buys an upgrade only for a member (<c>BuilderAddonsCatalogWidget</c>), and the
+    /// limit has a ceiling: what can't be given is refused before the buyer is charged.
+    /// </summary>
+    [Theory]
+    [InlineData(true, 1000, true)]
+    [InlineData(false, 10, false)]
+    [InlineData(true, 1_999_900, false)]
+    public async Task AFurniLimitUpgrade_IsForAMemberItFits_AndRaisesTheirLimit(
+        bool member,
+        int furniLimit,
+        bool sold
+    )
+    {
+        AddUpgrade();
+
+        var provider = _catalog.NormalProvider();
+
+        await provider.ReloadAsync(Ct);
+
+        var fakes = _catalog.Fakes;
+
+        fakes.Handlers["GetCatalogSnapshot"] = _ => provider.Current;
+        fakes.Handlers["TryDebitAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
+        fakes.Handlers["GrantCatalogOfferAsync"] = _ =>
+            Task.FromResult(ImmutableArray<FurnitureItemSnapshot>.Empty);
+        fakes.Handlers["RaiseFurniLimitAsync"] = _ => Task.FromResult(true);
+        fakes.Handlers["GetAsync"] = call =>
+            call.Interface == typeof(IPlayerSubscriptionGrain)
+                ? Task.FromResult(BuildersClub(member, furniLimit))
+                : Fakes.NotHandled;
+
+        var buy = () =>
+            PurchaseGrain()
+                .PurchaseOfferFromCatalogAsync(
+                    CatalogType.Normal,
+                    UPGRADE_OFFER,
+                    string.Empty,
+                    1,
+                    Ct
+                );
+
+        if (!sold)
+        {
+            (await buy.Should().ThrowAsync<CatalogPurchaseException>())
+                .Which.ErrorType.Should()
+                .Be(CatalogPurchaseErrorType.PurchaseFailed);
+            fakes.Log.Of("TryDebitAsync").Should().BeEmpty("nothing is charged");
+            fakes.Log.Of("RaiseFurniLimitAsync").Should().BeEmpty();
+
+            return;
+        }
+
+        await buy();
+
+        fakes.Log.Of("TryDebitAsync").Should().ContainSingle();
+        var raised = fakes.Log.Of("RaiseFurniLimitAsync").Should().ContainSingle().Subject;
+        raised.Key.Should().Be(7L);
+        raised.Args[0].Should().Be(250);
+        fakes.Log.Of("ExtendPurchasedAsync").Should().BeEmpty("an upgrade gives no days");
+    }
+
+    /// <summary>Read on Habbo's catalogue, 2026-12-25: its Builders Club offers list no products.</summary>
+    [Fact]
+    public async Task ABuildersClubOffer_IsSentWithNoProducts()
+    {
+        AddUpgrade();
+
+        var provider = _catalog.NormalProvider();
+
+        await provider.ReloadAsync(Ct);
+
+        var page = await CatalogPagePackets.RequestAsync(provider.Current, FURNITURE);
+
+        var offer = page.Offers.Single(x => x.Id == UPGRADE_OFFER);
+        offer.LocalizationId.Should().Be("builders_club_addon_250furnis");
+        offer.Products.Should().BeEmpty();
+        page.Offers.Single(x => x.Id == SOLD).Products.Should().ContainSingle();
+    }
+
+    private void AddUpgrade()
+    {
+        _catalog.Db.Insert(
+            new CatalogOfferEntity
+            {
+                Id = UPGRADE_OFFER,
+                CatalogPageEntityId = FURNITURE,
+                LocalizationId = "builders_club_addon_250furnis",
+                CostCredits = 50,
+                CostCurrency = 0,
+                CanGift = true,
+                CanBundle = false,
+                ClubLevel = 0,
+                Visible = true,
+                Page = null!,
+            }
+        );
+        _catalog.Db.Insert(
+            new CatalogProductEntity
+            {
+                Id = UPGRADE_OFFER,
+                CatalogOfferEntityId = UPGRADE_OFFER,
+                ProductType = ProductType.HabboClub,
+                SubscriptionType = SubscriptionType.BuildersClub,
+                FurniLimitIncrease = 250,
+                Quantity = 1,
+                Offer = null!,
+            }
+        );
+    }
+
+    private static PlayerSubscriptionSnapshot BuildersClub(bool member, int furniLimit) =>
+        new()
+        {
+            SubscriptionType = SubscriptionType.BuildersClub,
+            SecondsLeft = member ? 86_400 : 0,
+            SecondsLeftWithGrace = member ? 86_400 : 0,
+            HasEverBeenMember = member,
+            TotalDaysSubscribed = 0,
+            DaysRemaining = member ? 1 : 0,
+            FurniLimit = furniLimit,
+            MaxFurniLimit = 2_000_000,
+            MinutesSinceLastModified = -1,
+            ExpiresAt = null,
+        };
 
     private ICatalogPurchaseGrain PurchaseGrain()
     {

@@ -346,7 +346,9 @@ present's id, held for the receiver). Opening it (`use.present`, cause ref:
 the present) takes the content `Holder` (that present) -> `Inventory` (the opener, who may hold the
 present by a trade) and the present `Room` -> `None`. So sender, receiver and contents are one
 chain from the purchase to the opening, keyed by the present's id. A staff gift (`staff.gift`) is
-the same without the price.
+the same without the price. A gifted membership or Builders Club upgrade is no furniture: its
+present holds no content, so making it is `None` -> `Inventory` and opening it `Room` -> `None`
+alone, and a present that could not give it comes back as `room.give_back_used`.
 
 ## The marketplace
 

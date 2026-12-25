@@ -1,5 +1,6 @@
 using System.Reflection;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Orleans;
 using Orleans.Runtime;
 using Turbo.Catalog;
@@ -14,6 +15,7 @@ using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Inventory;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Players.Snapshots;
 using Turbo.Primitives.Players.Wallet;
@@ -40,6 +42,8 @@ public sealed class GiftPurchaseTests : IDisposable
     private const int TELEPORT = 32;
     private const int TELEPORT_OFFER = 300;
     private const int UNGIFTABLE_OFFER = 301;
+    private const int MEMBERSHIP_OFFER = 302;
+    private const int UPGRADE_OFFER = 303;
 
     private const int WRAPPING_PRICE = 2;
 
@@ -56,6 +60,13 @@ public sealed class GiftPurchaseTests : IDisposable
         );
         AddOffer(TELEPORT_OFFER, TELEPORT, canGift: true);
         AddOffer(UNGIFTABLE_OFFER, CHAIR, canGift: false);
+        AddMembershipOffer(MEMBERSHIP_OFFER, "habbo_club_1_month", SubscriptionType.HabboClub, 31);
+        AddMembershipOffer(
+            UPGRADE_OFFER,
+            "builders_club_addon_250furnis",
+            SubscriptionType.BuildersClub,
+            furniLimitIncrease: 250
+        );
 
         var fakes = _catalog.Fakes;
 
@@ -194,6 +205,52 @@ public sealed class GiftPurchaseTests : IDisposable
             CatalogPurchaseErrorType.PurchaseFailed
         );
 
+    [Theory]
+    [InlineData(MEMBERSHIP_OFFER, "habbo_club_1_month", SubscriptionType.HabboClub, 31, 0)]
+    [InlineData(
+        UPGRADE_OFFER,
+        "builders_club_addon_250furnis",
+        SubscriptionType.BuildersClub,
+        0,
+        250
+    )]
+    public async Task AMembership_IsWrappedForTheReceiver_AndGivesTheBuyerNothing(
+        int offerId,
+        string productCode,
+        SubscriptionType subscription,
+        int days,
+        int furniLimitIncrease
+    )
+    {
+        await GiveAsync(Request(sprite: FREE_BOX, offerId: offerId));
+
+        var call = Grants().Should().ContainSingle().Subject;
+        var grant = (PresentGrantRequest)call.Args[0]!;
+
+        call.Key.Should().Be((long)RECEIVER);
+        grant.ProductCode.Should().Be(productCode);
+        grant.Product.SubscriptionType.Should().Be(subscription);
+        grant.Product.SubscriptionDays.Should().Be(days);
+        grant.Product.FurniLimitIncrease.Should().Be(furniLimitIncrease);
+        Debited().Should().ContainSingle().Which.Amount.Should().Be(5);
+        _catalog.Fakes.Log.Of("ExtendPurchasedAsync").Should().BeEmpty();
+        _catalog.Fakes.Log.Of("RaiseFurniLimitAsync").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AMembershipThatIsNotGiftable_IsRefused()
+    {
+        await using (var db = await _catalog.Db.CreateDbContextAsync(Ct))
+            await db
+                .CatalogOffers.Where(x => x.Id == MEMBERSHIP_OFFER)
+                .ExecuteUpdateAsync(x => x.SetProperty(o => o.CanGift, false), Ct);
+
+        await RefusedAsync(
+            Request(sprite: FREE_BOX, offerId: MEMBERSHIP_OFFER),
+            CatalogPurchaseErrorType.PurchaseFailed
+        );
+    }
+
     [Fact]
     public async Task AFailedWrapping_RefundsTheBuyer()
     {
@@ -280,6 +337,44 @@ public sealed class GiftPurchaseTests : IDisposable
                 CatalogOfferEntityId = id,
                 ProductType = ProductType.Floor,
                 FurnitureDefinitionEntityId = definitionId,
+                Quantity = 1,
+                Offer = null!,
+            }
+        );
+    }
+
+    private void AddMembershipOffer(
+        int id,
+        string name,
+        SubscriptionType subscription,
+        int days = 0,
+        int furniLimitIncrease = 0
+    )
+    {
+        _catalog.Db.Insert(
+            new CatalogOfferEntity
+            {
+                Id = id,
+                CatalogPageEntityId = FURNITURE,
+                LocalizationId = name,
+                CostCredits = 5,
+                CostCurrency = 0,
+                CanGift = true,
+                CanBundle = false,
+                ClubLevel = 0,
+                Visible = true,
+                Page = null!,
+            }
+        );
+        _catalog.Db.Insert(
+            new CatalogProductEntity
+            {
+                Id = id,
+                CatalogOfferEntityId = id,
+                ProductType = ProductType.HabboClub,
+                SubscriptionType = subscription,
+                SubscriptionDays = days,
+                FurniLimitIncrease = furniLimitIncrease,
                 Quantity = 1,
                 Offer = null!,
             }

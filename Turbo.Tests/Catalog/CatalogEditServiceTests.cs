@@ -520,12 +520,19 @@ public sealed class CatalogEditServiceTests : IDisposable
         int quantity = 1
     ) => new(ProductType.HabboClub, null, null, quantity, type, days);
 
-    [Fact]
-    public async Task AMembership_IsDaysOfClub_NamedByItsLength_ForAnyone_AndNotGifted()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AMembership_IsDaysOfClub_NamedByItsLength_ForAnyone_GiftedWhenAskedFor(
+        bool canGift
+    )
     {
         var result = await _service.CreateOfferAsync(
             Editor,
-            Offer(pageId: HIDDEN_PAGE, product: Membership(93), credits: 60),
+            Offer(pageId: HIDDEN_PAGE, product: Membership(93), credits: 60) with
+            {
+                CanGift = canGift,
+            },
             Ct
         );
 
@@ -537,12 +544,84 @@ public sealed class CatalogEditServiceTests : IDisposable
         var product = offer.Products.Should().ContainSingle().Subject;
 
         offer.LocalizationId.Should().Be("habbo_club_3_months");
-        offer.CanGift.Should().BeFalse("a membership has no gift path");
+        offer.CanGift.Should().Be(canGift);
         offer.CanBundle.Should().BeFalse();
         product.ProductType.Should().Be(ProductType.HabboClub);
         product.SubscriptionType.Should().Be(SubscriptionType.HabboClub);
         product.SubscriptionDays.Should().Be(93);
         product.FurnitureDefinitionEntityId.Should().BeNull();
+    }
+
+    private static CatalogProductDraft Upgrade(
+        int furni,
+        SubscriptionType type = SubscriptionType.BuildersClub,
+        int days = 0
+    ) => new(ProductType.HabboClub, null, null, 1, type, days, furni);
+
+    [Fact]
+    public async Task ABuildersClubUpgrade_IsFurniOnTopOfTheLimit_NamedAsHabboNamesIt()
+    {
+        var result = await _service.CreateOfferAsync(Editor, Offer(product: Upgrade(250)), Ct);
+
+        result.Saved.Should().BeTrue(result.Error);
+
+        var offer = await ReadAsync(db =>
+            db.CatalogOffers.Include(x => x.Products).SingleAsync(x => x.Id == result.Id, Ct)
+        );
+        var product = offer.Products.Should().ContainSingle().Subject;
+
+        offer.LocalizationId.Should().Be("builders_club_addon_250furnis");
+        offer.CanGift.Should().BeTrue();
+        offer.CanBundle.Should().BeFalse();
+        product.SubscriptionType.Should().Be(SubscriptionType.BuildersClub);
+        product.SubscriptionDays.Should().Be(0);
+        product.FurniLimitIncrease.Should().Be(250);
+    }
+
+    [Theory]
+    [InlineData(-1, SubscriptionType.BuildersClub, 0, "1 to")]
+    [InlineData(100_001, SubscriptionType.BuildersClub, 0, "1 to")]
+    [InlineData(250, SubscriptionType.HabboClub, 0, "Only Builders Club")]
+    [InlineData(250, SubscriptionType.BuildersClub, 31, "no days")]
+    public async Task AnUpgradeThatCannotBeGiven_IsRefused(
+        int furni,
+        SubscriptionType type,
+        int days,
+        string why
+    ) =>
+        (await _service.CreateOfferAsync(Editor, Offer(product: Upgrade(furni, type, days)), Ct))
+            .Error.Should()
+            .Contain(why);
+
+    [Fact]
+    public async Task ABuildersClubOffer_NeedsANameTheClientShowsItBy()
+    {
+        var bc = Membership(31, SubscriptionType.BuildersClub);
+
+        (
+            await _service.CreateOfferAsync(
+                Editor,
+                Offer(product: bc) with
+                {
+                    LocalizationId = "cheap_building",
+                },
+                Ct
+            )
+        )
+            .Error.Should()
+            .Contain("name key starts with");
+        (
+            await _service.CreateOfferAsync(
+                Editor,
+                Offer(product: bc) with
+                {
+                    LocalizationId = "loyalty_bc_31_days",
+                },
+                Ct
+            )
+        )
+            .Saved.Should()
+            .BeTrue();
     }
 
     [Fact]

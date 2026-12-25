@@ -472,6 +472,82 @@ public sealed class AdminCatalogImportTests : IDisposable
         (await Importer.PlanAsync(capture, Ct)).Value!.Changes.Should().BeFalse();
     }
 
+    private static CatalogCaptureOffer WithoutProducts(int id, string name, int price, bool gift) =>
+        new(id, name, price, price, 5, gift, false, 0, [], true);
+
+    [Fact]
+    public async Task HabbosBuildersClubOffers_WhichComeWithNoProducts_AreReadFromTheirNameKeys()
+    {
+        var capture = NormalCapture(
+            new()
+            {
+                [$"{FURNITURE}"] = Page(FURNITURE),
+                ["6000"] = Page(
+                    6000,
+                    WithoutProducts(9001, "loyalty_bc_31_days", 105, gift: true),
+                    WithoutProducts(9002, "builders_club_addon_250furnis", 50, gift: true),
+                    WithoutProducts(9003, "builders_club_14_days", 10_000, gift: false),
+                    WithoutProducts(9004, "something_else", 1, gift: true)
+                ),
+            },
+            false,
+            Node(FURNITURE, "furniture", "Furniture", true, Node(6000, "loyalty_bc", "Diamonds"))
+        );
+
+        var plan = (await Importer.PlanAsync(capture, Ct)).Value!.Normal!;
+
+        plan.OffersAdded.Should().Be(3);
+        plan.Skipped.Select(x => x.Reason).Should().Equal("it gives nothing");
+
+        (await Importer.ApplyAsync(Editor, capture, Ct)).Error.Should().BeNull();
+
+        await using (var db = await _catalog.Db.CreateDbContextAsync(Ct))
+        {
+            var offers = await db
+                .CatalogOffers.Include(x => x.Products)
+                .Where(x => x.Page.Name == "loyalty_bc")
+                .OrderBy(x => x.SortOrder)
+                .ToListAsync(Ct);
+
+            offers
+                .Select(x =>
+                    (
+                        x.LocalizationId,
+                        x.CostCredits,
+                        x.CostCurrency,
+                        x.CanGift,
+                        x.Products!.Single().SubscriptionType,
+                        x.Products!.Single().SubscriptionDays,
+                        x.Products!.Single().FurniLimitIncrease
+                    )
+                )
+                .Should()
+                .Equal(
+                    ("loyalty_bc_31_days", 105, 105, true, SubscriptionType.BuildersClub, 31, 0),
+                    (
+                        "builders_club_addon_250furnis",
+                        50,
+                        50,
+                        true,
+                        SubscriptionType.BuildersClub,
+                        0,
+                        250
+                    ),
+                    (
+                        "builders_club_14_days",
+                        10_000,
+                        10_000,
+                        false,
+                        SubscriptionType.BuildersClub,
+                        14,
+                        0
+                    )
+                );
+        }
+
+        (await Importer.PlanAsync(capture, Ct)).Value!.Changes.Should().BeFalse();
+    }
+
     private void LimitedSeriesOn(int offerId) =>
         _catalog.Db.Insert(
             new LtdSeriesEntity

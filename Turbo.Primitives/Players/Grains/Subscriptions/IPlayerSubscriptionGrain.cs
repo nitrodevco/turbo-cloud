@@ -34,6 +34,13 @@ public interface IPlayerSubscriptionGrain : IGrainWithIntegerKey
     );
 
     /// <summary>
+    /// Adds furni to how many the player may borrow from the Builders Club, on top of what they may
+    /// now, and tells them. Kept for a player who has never joined, whose limit it adds to once they
+    /// do. False when it would pass the hotel's ceiling: nothing is added then.
+    /// </summary>
+    public Task<bool> RaiseFurniLimitAsync(int furni, CancellationToken ct);
+
+    /// <summary>
     /// Sends the Builders Club countdown. Called on login and again whenever it changes. The club
     /// level travels in <c>UserRights</c>, which the permission grain sends; this grain asks it to
     /// when the club changes.
