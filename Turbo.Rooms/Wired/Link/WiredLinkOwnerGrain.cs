@@ -340,17 +340,18 @@ internal sealed class WiredLinkOwnerGrain : Grain, IWiredLinkOwnerGrain
         if (targets.Count == 0)
             return 0;
 
-        HashSet<RoomId>? loaded = null;
-
-        if (!_config.LinkDeliversToUnloadedRooms)
-            loaded = [.. await _grainFactory.GetRoomDirectoryGrain().GetActiveRoomIdsAsync(ct)];
-
+        // A room that is not loaded gets nothing, then or later: what was sent 31 and 36 seconds
+        // after a room's last user had left was not in it when they came back (official client
+        // captures 2026-10-21 and 2026-12-25). An empty one still loaded does receive.
+        var byRoom = targets.ToLookup(x => x.RoomId);
+        var loaded = await _grainFactory
+            .GetRoomDirectoryGrain()
+            .GetActiveAmongAsync([.. byRoom.Select(x => x.Key)], ct);
         var delivered = 0;
 
-        foreach (var room in targets.GroupBy(x => x.RoomId))
+        foreach (var roomKey in loaded)
         {
-            if (loaded is not null && !loaded.Contains(room.Key))
-                continue;
+            var room = byRoom[roomKey];
 
             ImmutableArray<int> receivers = [.. room.Select(x => x.FurniId)];
 
@@ -358,9 +359,9 @@ internal sealed class WiredLinkOwnerGrain : Grain, IWiredLinkOwnerGrain
 
             // Not awaited: a receiving room may itself be sending through a Link right now.
             _grainFactory
-                .GetRoomGrain(room.Key)
+                .GetRoomGrain(roomKey)
                 .ReceiveWiredLinkPayloadAsync(receivers, payload, CancellationToken.None)
-                .LogAndForget(_logger, "deliver a WIRED Link payload to room " + room.Key);
+                .LogAndForget(_logger, "deliver a WIRED Link payload to room " + roomKey);
         }
 
         return delivered;

@@ -202,7 +202,7 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   500 again.
 - Anything that happens over time is an event the system consumes: signals
   (`WiredSignalEvent`, antennas are picked furni), stack calls (`WiredStackCalledEvent`), clocks (`WiredClockTickEvent` from
-  `FurnitureCounterClockLogic`), games and scores (`RoomGameSystem` events), variable writes
+  `FurnitureClockLogic`), games and scores (`RoomGameSystem` events), variable writes
   (`WiredVariableChangedEvent`), avatar actions (`AvatarPerformsActionEvent`) and item use
   (`RoomItemUsedEvent`). Periodic and "at given time" triggers are paced by
   `RoomWiredSystem.Timers` from the tick, not by an event.
@@ -587,9 +587,20 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   through and `CanTriggerAsync` asks `ctx.GetSelection(this)`, the selectors having run by
   then. Counter Reaches Time, the transaction triggers and Bot Reaches Furni asked
   `GetStuffIds()` whatever the source, so a selector's counter or contract never fired them.
-  Counter Reaches Time picks only the counters that count up (`FurnitureCounterClockLogic`): a
-  game timer counts down and never reaches an elapsed time. Control Counter and Adjust Counter
-  take every `IWiredClock`.
+  Counter Reaches Time, Control Counter and Adjust Counter all take every `IWiredClock`, one
+  that counts down too: "picks only the counters that count up" stood here and was a guess.
+- **A furni a system owns the state of answers no to `CanChangeState`**, and Toggle Furni State
+  and a write to `@state` then leave it alone: counters, and the tiles, blocks, gates,
+  scoreboards, exits and sphere of the room's game. Toggle Furni State starts a counter that does
+  not run, through `IWiredClock.ControlAsync`. A written state the furni does not have becomes 0
+  (`FurnitureStateVariable`), and an antenna takes neither ([Room Games](../room-games.md)).
+- **Whether a furni is an antenna is asked of `WiredAntennas`** (`TakesAsAntenna` for a signal
+  box's picks, `IsListedAntenna` for the furni itself), not of its logic or its class name.
+- **What wired shows a player over their head counts against a limit**
+  (`RoomWiredSystem.Messages`, `WiredConfig.MessagesPerBurst` and `MessagesPerWindow`): 10 in 5
+  seconds and 40 in 30. A recording that asks something through whispers has to stay under it.
+- **A Link reaches loaded rooms only**, with no setting to change that: a room that is not
+  loaded gets nothing, then or when somebody enters.
 - **What a stack does beside other boxes is asked of Habbo with a stack built for the
   question, and kept as a recording** ([Wired Stacks at Runtime](../wired-stacks.md)). Opening
   every editor said nothing of what a saved box does when it runs, and four rules here were

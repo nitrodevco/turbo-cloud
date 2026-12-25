@@ -933,25 +933,6 @@ public abstract partial class FurnitureWiredLogic(
     /// </summary>
     protected virtual string? RefusePickInSlot(int slot, IRoomItem? item) => null;
 
-    /// <summary>
-    /// Whether the furni is one of the antennas signals go to (<see cref="Configuration.WiredConfig.AntennaLogicNames"/>):
-    /// by its class name, which Habbo's antennas keep whatever logic a hotel gave them, or by its logic.
-    /// </summary>
-    protected bool IsAntenna(IRoomItem? item) =>
-        WiredConfig.AntennaLogicNames is not { Length: > 0 } antennas
-        || item is not null
-            && (
-                antennas.Contains(item.Definition.Name, StringComparer.OrdinalIgnoreCase)
-                || antennas.Contains(item.Definition.LogicName, StringComparer.OrdinalIgnoreCase)
-            );
-
-    /// <summary>
-    /// Whether the furni is one of the configured antennas; unlike <see cref="IsAntenna"/>, an
-    /// empty list names none.
-    /// </summary>
-    protected bool IsListedAntenna(IRoomItem item) =>
-        WiredConfig.AntennaLogicNames is { Length: > 0 } && IsAntenna(item);
-
     private void RefuseUnpickableFurni(
         List<int> proposed,
         bool secondary,

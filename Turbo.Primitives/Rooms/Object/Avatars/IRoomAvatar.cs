@@ -159,6 +159,12 @@ public interface IRoomAvatar : IRoomObject
         long endsAtMs = 0
     );
 
+    /// <summary>
+    /// Takes the kept effect off from under the one the avatar wears for something else
+    /// (<see cref="KeptEffectId"/>): it is not what they go back to any more.
+    /// </summary>
+    public void ForgetKeptEffect();
+
     /// <summary>Puts a wired effect over the avatar, 0 to take it off. False when it changes nothing.</summary>
     public bool SetWiredEffect(int effectId = 0);
     public void Touch(long nowMs);

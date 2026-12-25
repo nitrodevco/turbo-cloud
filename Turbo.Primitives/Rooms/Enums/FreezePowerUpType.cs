@@ -3,8 +3,7 @@ namespace Turbo.Primitives.Rooms.Enums;
 /// <summary>
 /// What a broken Freeze ice block (<c>es_box</c>) leaves. The value is the thousands of the
 /// block's state, which is how the client draws it: 1000 a broken block with nothing, 2000 to
-/// 7000 a power-up lying on it, and ten more thousands once it is taken (12000 to 17000). As in
-/// Arcturus Morningstar (<c>FreezeGame.explodeBox</c>, <c>givePowerUp</c>).
+/// 7000 a power-up lying on it, and ten more thousands once it is taken (12000 to 17000).
 /// </summary>
 public enum FreezePowerUpType
 {
@@ -20,7 +19,7 @@ public enum FreezePowerUpType
     /// <summary>One more snowball to have lying at once.</summary>
     Snowball = 3,
 
-    /// <summary>The next snowball blasts diagonally too.</summary>
+    /// <summary>The next snowball blasts diagonally, and only so.</summary>
     Diagonal = 4,
 
     /// <summary>The next snowball blasts every way at full range.</summary>

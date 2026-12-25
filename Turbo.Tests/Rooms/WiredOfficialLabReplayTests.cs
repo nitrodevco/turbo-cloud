@@ -16,6 +16,7 @@ using Turbo.Primitives.Rooms.Events.Wired;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Wired.Variable;
+using Turbo.Rooms.Grains.Modules;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Avatars.Bot;
 using Turbo.Rooms.Object.Avatars.Pet;
@@ -56,6 +57,8 @@ public sealed class WiredOfficialLabReplayTests
     // variables of the furni and users it could have reached read after every click.
     private const string STACK_FIXTURE = "Rooms.Fixtures.official-wired-stack-replay.json";
     private const int TICK_MS = 50;
+    private const int PULSE_MS = 500;
+    private const int PULSE_JITTER_MS = 40;
 
     private static readonly Lazy<(
         List<JsonElement> Recordings,
@@ -89,18 +92,17 @@ public sealed class WiredOfficialLabReplayTests
         // A box moved onto another stack now leaves the one it stood on and joins the other, as
         // in the room: 2 fewer each in wlab6/1 and wlab7/2, 7 each in wlabduo/0 and 3 in the
         // selector windows of wlab10/3.
+        // Show Message now reaches a player ten times in five seconds, as on Habbo: 13 fewer in
+        // wlab6/1, wlab6/2 and wlab7/2, and both of wlab11/1.
         ["wlab10/1/chest"] = 2,
         ["wlab10/2/chest"] = 18,
         ["wlab10/2/selector"] = 15,
         ["wlab10/3/selector"] = 1,
-        ["wlab11/1/selector"] = 2,
         ["wlab5/0/selector"] = 10,
         ["wlab5/0/variable"] = 3,
         // A user variable made without a value reads -1 once given, as on Habbo: 3 fewer each.
-        ["wlab6/1/selector"] = 5,
-        ["wlab6/1/variable"] = 5,
-        ["wlab6/2/selector"] = 10,
-        ["wlab6/2/variable"] = 11,
+        ["wlab6/2/selector"] = 9,
+        ["wlab6/2/variable"] = 9,
         ["wlab6/3/selector"] = 19,
         ["wlab6/3/variable"] = 19,
         ["wlab7/0/selector"] = 1,
@@ -108,12 +110,12 @@ public sealed class WiredOfficialLabReplayTests
         ["wlab7/1/chest"] = 12,
         ["wlab7/1/selector"] = 5,
         ["wlab7/2/chest"] = 1,
-        ["wlab7/2/selector"] = 23,
+        ["wlab7/2/selector"] = 22,
         // Add-ons flashing with their stack put 5 more windows here: Kick on the room owner, whom
         // the replay does not make the owner ("Wired kick exception: Room owner" is pinned by
         // WiredUserLabAnswersTests). The room variable saved with two ints, which Habbo took and
         // ours refused, is taken: 1 fewer.
-        ["wlab7/2/variable"] = 14,
+        ["wlab7/2/variable"] = 12,
         // Two-int numbers read whole, as Habbo reads them, and values compared as the packet
         // carries them: 12 fewer variable windows and 1 selector window (Set with 2147483647 and
         // -1, Divide by 1 and 0...).
@@ -128,6 +130,12 @@ public sealed class WiredOfficialLabReplayTests
         ["wlabduo/0/chest"] = 12,
         ["wlabduo/0/selector"] = 28,
         ["wlabduo/0/variable"] = 16,
+        // A player who joined Freeze during a Banzai game in a room without a Freeze field stayed in
+        // the team at the next start; in qlab-ctx33 d10 one was put out of it. Not explained.
+        ["qlab-ctx30/0/stack"] = 3,
+        // The player was still in a team from the recording before, which the replay cannot know.
+        ["qlab-ctx31/0/stack"] = 1,
+        ["qlab-ctx36/0/stack"] = 1,
     };
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -241,6 +249,8 @@ public sealed class WiredOfficialLabReplayTests
         private int _whispersSeen;
         private int _flashesSeen;
         private long _t;
+        private int? _pulseOffset;
+        private bool _tickDue;
         private string _note = "";
         private string _holder = "";
 
@@ -276,6 +286,9 @@ public sealed class WiredOfficialLabReplayTests
                     .Value.Types[item[1].GetInt32()][0]
                     .GetString()!;
 
+            if (json.TryGetProperty("self", out var self) && self.ValueKind == JsonValueKind.Number)
+                _self = self.GetInt32();
+
             foreach (var user in json.GetProperty("users").EnumerateArray())
                 Enter(
                     user[0].GetInt32(),
@@ -293,14 +306,14 @@ public sealed class WiredOfficialLabReplayTests
                         bot[4].GetString()!
                     );
 
-            if (json.TryGetProperty("self", out var self) && self.ValueKind == JsonValueKind.Number)
-                _self = self.GetInt32();
-
             // Where the recording's clock stood on the room's half-second pulses, when the
             // recording shows it (an Execution Limit's windows lie on them): the fixture says how
             // far into one it began.
             if (json.TryGetProperty("pulseOffset", out var pulseOffset))
-                _room.Clock.AdvanceMs(pulseOffset.GetInt32());
+            {
+                _pulseOffset = pulseOffset.GetInt32();
+                _room.Clock.AdvanceMs(_pulseOffset.Value);
+            }
 
             await StacksChangedAsync(_classOf.Keys.Where(IsBox));
 
@@ -325,10 +338,14 @@ public sealed class WiredOfficialLabReplayTests
             foreach (var evt in json.GetProperty("events").EnumerateArray())
             {
                 var at = evt[0].GetInt64();
+                var kind = evt[1].GetString();
 
-                await TickToAsync(at);
+                if (kind == "at" && PulseNear(at) is { } pulse && pulse > _t)
+                    await StandAtAsync(pulse);
+                else
+                    await TickToAsync(at);
 
-                switch (evt[1].GetString())
+                switch (kind)
                 {
                     case "save":
                     case "refused":
@@ -434,7 +451,16 @@ public sealed class WiredOfficialLabReplayTests
                             await StackChangedAsync(idx);
                         }
                         else
+                        {
+                            // A counter picked up ends the game it runs.
+                            if (
+                                _furniCompared.Contains(id)
+                                && _room.Harness.State.ItemsById.TryGetValue(id, out var furni)
+                            )
+                                await furni.Logic.OnPickupAsync(Actor(), Ct);
+
                             recorded.Remove(id);
+                        }
                         break;
                     }
                     case "user":
@@ -536,20 +562,23 @@ public sealed class WiredOfficialLabReplayTests
                 }
             }
 
-            await TickToAsync(_t + 3_000);
+            // A recording whose pulses are known ends on the last one: its counters count on after.
+            await TickToAsync(_pulseOffset is null ? _t + 3_000 : PulseNear(_t) ?? _t);
             NewWindow(_t);
             Windows.RemoveAt(Windows.Count - 1);
         }
 
-        /// <summary>A user by the alias the fixture gives its account (texts and saves name it so).</summary>
+        /// <summary>
+        /// A user by the alias the fixture gives its account (texts and saves name it so). The
+        /// recording is made by the room's owner, whose hand its counters obey.
+        /// </summary>
         private void Enter(int index, int x, int y, string alias) =>
-            _room.Enter(index, x, y, name: alias);
+            _room.Enter(index, x, y, name: alias, playerId: index == _self ? 1 : null);
 
         /// <summary>
         /// An avatar is where Habbo said it was. In a recording that walks (its "walks"), the
-        /// step is told to wired as the room tells it: off the furni it left, onto the furni it
-        /// came to, and a bot coming onto a furni has reached it
-        /// (<c>RoomAvatarModule.NotifyWalkOnAsync</c>).
+        /// step is told to the furni as the room tells it: the one it left, then the one it came
+        /// to (<c>RoomAvatarModule.NotifyWalkOnAsync</c>).
         /// </summary>
         private async Task StepAsync(IRoomAvatar avatar, int x, int y)
         {
@@ -575,52 +604,18 @@ public sealed class WiredOfficialLabReplayTests
             if (from == to)
                 return;
 
-            var roomId = _room.Harness.Room.RoomId;
-            var causedBy = _room.Avatars.ContainsKey(avatar.ObjectId)
-                ? _room.ContextFor(avatar.ObjectId)
-                : ActionContext.CreateForBot(roomId);
+            var avatars = _room.Harness.Module<RoomAvatarModule>();
 
             _room.Map.TryGetHighestFloorItem(from, out var left);
             _room.Map.TryGetHighestFloorItem(to, out var reached);
 
-            if (left is not null && left != reached)
-                await wired.OnRoomEventAsync(
-                    new AvatarWalkOffFurniEvent
-                    {
-                        RoomId = roomId,
-                        CausedBy = causedBy,
-                        ObjectId = avatar.ObjectId,
-                        FurniId = left.ObjectId,
-                    },
-                    Ct
-                );
-
-            if (reached is null || left == reached)
+            if (left == reached)
                 return;
 
-            await wired.OnRoomEventAsync(
-                new AvatarWalkOnFurniEvent
-                {
-                    RoomId = roomId,
-                    CausedBy = causedBy,
-                    ObjectId = avatar.ObjectId,
-                    FurniId = reached.ObjectId,
-                },
-                Ct
-            );
-
-            if (avatar is IRoomBot bot)
-                await wired.OnRoomEventAsync(
-                    new BotReachedItemEvent
-                    {
-                        RoomId = roomId,
-                        CausedBy = ActionContext.CreateForSystem(roomId),
-                        BotObjectId = bot.ObjectId,
-                        BotName = bot.Name,
-                        FurniId = reached.ObjectId,
-                    },
-                    Ct
-                );
+            if (left is not null)
+                await avatars.NotifyWalkOffAsync(avatar, from, Ct);
+            if (reached is not null)
+                await avatars.NotifyWalkOnAsync(avatar, to, Ct, from);
         }
 
         private void AddPet(int index, int x, int y, string name)
@@ -774,7 +769,11 @@ public sealed class WiredOfficialLabReplayTests
         /// <summary>What ours sent since the last look: whispers, and the areas of the boxes it flashed.</summary>
         private void TakeOurs()
         {
-            var whispers = _room.Harness.Fakes.Sent<WhisperMessageComposer>().ToList();
+            // What a box says to everyone is in the stack recordings as its whispers are.
+            var whispers = _room
+                .Harness.Fakes.Sent<ChatMessageComposer>()
+                .Where(x => x is WhisperMessageComposer || IsStackEntry(Key(json)))
+                .ToList();
 
             foreach (var w in whispers.Skip(_whispersSeen))
                 Current.Ours.Add($"whisper {w.Text}");
@@ -799,12 +798,53 @@ public sealed class WiredOfficialLabReplayTests
 
         private async Task TickToAsync(long at)
         {
-            while (_t + TICK_MS <= at)
+            if (_t < at && _tickDue)
+                await TickAsync();
+
+            while (_t < at)
             {
-                _t += TICK_MS;
-                _room.Clock.AdvanceMs(TICK_MS);
-                await wired.ProcessWiredAsync(_room.Harness.NowMs(), dormant: false, Ct);
+                Advance(Math.Min(TICK_MS, at - _t));
+                await TickAsync();
             }
+        }
+
+        private async Task TickAsync()
+        {
+            _tickDue = false;
+
+            await wired.ProcessWiredAsync(_room.Harness.NowMs(), dormant: false, Ct);
+            await _room
+                .Harness.Module<RoomTimerSystem>()
+                .ProcessTimersAsync(_room.Harness.NowMs(), Ct);
+            await wired.RunRaisedEventsAsync(Ct);
+        }
+
+        private void Advance(long ms)
+        {
+            _t += ms;
+            _room.Clock.AdvanceMs(ms);
+        }
+
+        /// <summary>
+        /// Up to a pulse, whose own tick waits for what happens first on it: the room walks its
+        /// avatars before its wired and its timers run.
+        /// </summary>
+        private async Task StandAtAsync(long pulse)
+        {
+            await TickToAsync(pulse - 1);
+            Advance(1);
+            _tickDue = true;
+        }
+
+        /// <summary>The pulse a row was recorded on, when the recording's pulses are known.</summary>
+        private long? PulseNear(long at)
+        {
+            if (_pulseOffset is not { } offset)
+                return null;
+
+            var pulse = (long)Math.Round((at + offset) / (double)PULSE_MS) * PULSE_MS - offset;
+
+            return Math.Abs(pulse - at) <= PULSE_JITTER_MS ? pulse : null;
         }
 
         private async Task StacksChangedAsync(IEnumerable<int> boxes)

@@ -66,7 +66,7 @@ public class WiredActionBotTeleport(IStuffDataFactory stuffDataFactory, IRoomFlo
             );
             WiredSystem.RunAfter(EFFECT_OFF_AFTER_MS, token =>
                 IsInRoom(bot) && bot.EffectId == effectId
-                    ? EndTeleportEffectAsync(bot, token)
+                    ? AvatarModule.EndTeleportEffectAsync(bot, token)
                     : Task.CompletedTask
             );
         }

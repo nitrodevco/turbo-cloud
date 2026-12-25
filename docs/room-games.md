@@ -16,10 +16,11 @@ centre's plugin games are a different system ([Games](plugin-games.md)).
 - **The tag games are on their own.** No teams, no score, no counter. Only a game with a pole in
   the room has anyone who is "it".
 
-Checked on Habbo by hand (2026-12-11): the shared game, the counter rules below and football's
-independence. How a football moves was captured from the official client (2026-12-13, *How a
-football moves* below). Everything else about Freeze, Football and tag comes from Arcturus
-Morningstar's source, and is marked as inference where it is written.
+Checked on Habbo by hand (2026-12-11): the shared game and football's independence. Captured
+from the official client: how a football moves (2026-12-13, *How a football moves* below), and
+the counters, Banzai and Freeze, played through wired (2026-12-24 and 25, `qlab-ctx30` to
+`ctx51`, [Wired Stacks at Runtime](wired-stacks.md)). Everything else about Football and tag comes
+from Arcturus Morningstar's source, and is marked as inference where it is written.
 
 ## Counters and the game they own
 
@@ -51,23 +52,51 @@ Every counter that runs the game works the same:
 
 - **The counter that started the game last owns it.**
 - **Using the owner while it runs pauses the game**, without scoring it; using it again resumes.
-  A paused game takes no play: no tile is coloured, no point is given.
+  A paused game takes no play: no tile is coloured, no snowball thrown, and a point wired gives
+  is lost.
 - **Only the owner ends the game**, and the game is scored then: when the owner runs out, is
-  reset or is picked up. The other counters never do. The game also ends by itself once there is
-  nothing left to play for (below).
+  stopped by wired, is reset or is picked up. The other counters never do. The game also ends by
+  itself once there is nothing left to play for (below).
 - **Starting another counter takes the game over.** Scores and the field go back to the start,
   the game goes on, and the new counter owns it. The old one keeps counting and no longer means
   anything to the game.
+
+What Control Clock does to a counter, the same for one that counts up and one that counts down
+(`FurnitureClockLogic`):
+
+| Control Clock | At rest | Running | Held | Stopped |
+|---|---|---|---|---|
+| Start | starts | ends its game and starts a new one | the same | starts a new one |
+| Stop | nothing | ends the game, keeps the time | the same | nothing |
+| Pause | nothing | holds the time and the game | nothing | nothing |
+| Resume | nothing | nothing | goes on with both | counts on from there, for no game |
+| Reset | nothing | ends the game, back to rest | the same | back to rest |
+
+A counter counts on the room's 500 ms beat, and the first beat after a start is half a second
+already. By hand a reset does nothing while the counter runs. Toggle Furni State starts a counter
+that does not run, as Start does, and leaves one that runs alone; a write to `@state` does
+nothing.
+
+### When the room sees it
+
+Habbo's game keeps to the same beat (`RoomGameSystem.SendGameFurniOnBeat`). A state is set and a
+trigger fires at once, and the tiles, gates and scoreboards that changed go to the room together
+on the next beat. An avatar's step falls on the beat, so what a step changes goes out with it, and
+on one beat avatars step before counters count: a step that locks the last tile ends the game
+before its counter counts again. The sphere alone is sent at once.
 
 ### A game that ends before its time
 
 - **Banzai:** the lock of the last free tile scores and ends the game, as in Arcturus Morningstar
   (`BattleBanzaiGame.run`). A locked tile never changes, so there is nothing left to do.
+  The winner's tiles then flash for five seconds, as after any other end, but for one case: in a
+  game that began while the last one's finish still ran, the lock of the last tile leaves the
+  field dark at once (`qlab-ctx45`, `ctx50`; 3 of 3).
 - **Freeze:** one team is left of several, or nobody.
 - **Both in one room:** the game goes on until both are decided.
-- The counter that owned it holds at the time that was left. Its next start is a new game with
-  the time that was chosen, not with the rest (Arcturus: `InteractionGameTimer.onClick`); a
-  reset shows the chosen time too.
+- The counter that owned it stops at the time that was left, as Control Clock's Stop leaves it:
+  a start is a new game with the time that was chosen, a resume or a use counts the rest for no
+  game, and a reset shows the chosen time.
 
 ## Banzai's pyramid and sphere
 
@@ -87,9 +116,22 @@ Two Banzai furni take no part in the scoring (`BattleBanzaiSceneryTests`):
   - Closed, it takes no walker: a click on it from the next tile moved nobody.
   - **Ours, not seen:** what it shows when a room loads (closed, then its closed time), and one
     that someone leaves by the door or a teleport closes within half a second.
-- **The sphere** (`bb_apparatus` and its rare ones) shows the game: 0 with none running, 1
-  from a game's start, 3 while the owning counter holds it and 2 once a held game goes on (1
-  would play its start again; as Habbo shows them, told by hand 2026-12-11 and 12). A game furni hears of a hold and of going on as `RoomGameChange.Held`.
+- **The sphere** (`bb_apparatus` and its rare ones) shows the game (`qlab-ctx45` to `ctx47`):
+
+  | State | When |
+  |---|---|
+  | 1 | from a game's start, while no team leads |
+  | 3 | while the owning counter holds the game |
+  | 2 | once a held game with no leader goes on |
+  | 10, 11, 12, 13 | red, green, blue or yellow leads; of two with one score, who reached it first |
+  | 20, 21, 22, 23 | that team led when the game ended, until the next start; one placed in between shows it too |
+  | 0 | no game was played, or nobody scored in the last one |
+
+  A game furni hears of a hold and of going on as `RoomGameChange.Held`.
+
+**Wired cannot change a game's furni.** Toggle Furni State and a write to `@state` do nothing to
+the tiles, the ice blocks, the gates, the scoreboards, the exits and the sphere, whether a game
+runs or not (`CanChangeState`; `qlab-ctx30`, `ctx31`, `ctx35`, `ctx37`).
 
 ## Build plan
 
@@ -276,45 +318,49 @@ One field logic (`tag_field`) and one pole logic (`tag_pole`), played by the roo
 
 ### Phase 4: Freeze
 
-On the game it shares with Banzai.
+On the game it shares with Banzai, as Habbo plays it (`qlab-ctx31` to `ctx42`; the summaries of
+`RoomFreezeSystem` and of the field's furni name the recording behind each rule).
 
-- **Start:** every player has the starting lives and one snowball; the blocks are whole again;
-  anyone on the field who is in no team goes to an exit tile.
-- **Throw:** a click on the tile the player stands on or one beside it. After the fuse the blast
-  runs one tile each way in four directions, further with boosts, 100 ms a tile.
-- **Hit:** a life lost, frozen for a time, snowballs and range lost. The thrower gains points for
-  an enemy and loses them for a teammate or themselves.
-- **Blocks:** broken for points, and sometimes leave a power-up: range, snowball, diagonal, mega,
-  life, shield. Walking on it takes it.
-- **Out of lives:** to an exit tile and out of the team.
+- **Start:** who stands on the field with a Freeze team plays, with the starting lives and one
+  snowball. One with a Freeze team anywhere else is out of the team, one on the field in no team
+  goes to an exit tile, and one in a wired or a Banzai team stays and does not play. The blocks
+  are whole again, but for one an avatar stands on.
+- **Lives need an exit tile** in the room as the game starts. A team then begins with 40 points
+  for each of its players on the field, and a life is worth 10. Without an exit tile a hit
+  freezes and shields, and nobody has lives, loses points or is ever out.
+- **Throw:** a click on a tile, or the block on it, that the player stands on or beside. The
+  snowball lies from the next beat and blasts two seconds after it.
+- **Blast:** two tiles each way in four directions, one more for each range power-up, a tile every
+  100 ms. It runs along the field only and stops at a whole block, which it breaks. A snowball
+  it reaches blasts at once.
+- **Hit:** a life and its 10 points lost, five seconds frozen, then five seconds shielded.
+  Snowballs and range are kept. Out of lives, the player thaws, goes to an exit and leaves the
+  team; who leaves the game takes 10 points for each life left and 10 for themselves.
+- **Blocks:** breaking one and taking a power-up bring no points. Any avatar takes the power-up,
+  and only a player gets it.
+
+  | Power-up | What it does | Drawn, of 137 |
+  |---|---|---|
+  | none | | 55 |
+  | range | a tile further, with no most | 29 |
+  | snowball | one more at a time, with no most | 15 |
+  | diagonal | the next snowball blasts diagonally, and only so | 3 |
+  | mega | the next snowball blasts six tiles in all eight directions | 4 |
+  | life | one more life and its points, for nothing at three | 11 |
+  | shield | 9.5 s, counted from the last one taken | 20 |
+
+- **Held:** a held game takes no throw, and nothing else waits for it: snowballs blast, players
+  thaw and shields end as if it ran.
 - **Effects:** team 40 to 43, shielded 49 to 52, frozen 12.
-- **Unlike Arcturus:** a whole block and the field's edge stop the blast, the frozen and shield
-  effects show (there an effect is dropped for anyone in a game), and the game ends when one
-  Freeze team is left of several, unless someone still plays Banzai on the same game and has a
-  tile left to lock. A game one Freeze team started alone runs until its counter ends it.
-- **Held:** a game its counter holds takes no throw, and the snowballs that lie, the thaws and
-  the shields wait with it.
 - **Lives** go to the room with `GamePlayerValueMessage` (the avatar's room index, the lives).
+- **Not seen, with one player:** the thrower's team gains 10 points for an enemy, and the game
+  ends when one Freeze team is left of several, unless someone still plays Banzai on the same
+  game and has a tile left to lock. A game one Freeze team started alone runs until its counter
+  ends it.
 
 `RoomFreezeSystem` plays it; the furni are `freeze_tile` (`es_tile`), `freeze_block` (`es_box`)
 and `freeze_exit` (`es_exit`). Every number is a `Freeze...` option on `RoomConfig`
-(`Turbo:Rooms`). The defaults are remembered from Arcturus's settings, not read from one of its
-databases; `es_tile`'s furni data ("...:10,-5:100:3") suggests 5 points lost for a teammate,
-where the default here is 10.
-
-| Option | Default |
-|---|---|
-| Starting lives / most lives | 3 / 3 |
-| Starting snowballs / most snowballs | 1 / 5 |
-| Most extra blast range | 5 tiles |
-| Fuse | 2 s |
-| Time frozen | 5 s |
-| Snowballs and range lost on a hit | all |
-| Shield | 10 s, does not stack |
-| Chance a block leaves a power-up | 33% |
-| Points for freezing an enemy (lost for a teammate or yourself) | 10 |
-| Points for breaking a block | 1 |
-| Points for taking a power-up | 3 |
+(`Turbo:Rooms`), whose defaults are the numbers above.
 
 ### Achievements
 
@@ -340,8 +386,8 @@ No new boxes: the client has none the server lacks. Each rule gets a test for bo
 
 | Rule | Banzai | Freeze |
 |---|---|---|
-| A score in the game fires Score Achieved | locking a tile | freezing an enemy, breaking a block |
-| It moves `@team.score` and the team conditions | yes | yes, the points lost for a teammate too |
+| A score in the game fires Score Achieved | locking a tile | freezing an enemy |
+| It moves `@team.score` and the team conditions | yes | yes, the points a hit takes too |
 | Game Starts and Game Ends follow the owning counter | yes | yes |
 | A paused game scores nothing and fires nothing | stepping on a tile | throwing a snowball |
 | A point from either game shows on both games' scoreboards | one test, both games in one room | |

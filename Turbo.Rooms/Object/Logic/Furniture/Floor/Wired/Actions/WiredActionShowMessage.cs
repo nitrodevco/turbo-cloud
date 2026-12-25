@@ -104,6 +104,10 @@ public class WiredActionShowMessage(IStuffDataFactory stuffDataFactory, IRoomFlo
         // The bubble appears over each chosen player: for the whole room to see, or as a whisper
         // only that player sees.
         foreach (var player in players)
+        {
+            if (!WiredSystem.TakeMessage(player.PlayerId))
+                continue;
+
             await ChatSystem.SayAsAvatarAsync(
                 player,
                 text,
@@ -115,6 +119,7 @@ public class WiredActionShowMessage(IStuffDataFactory stuffDataFactory, IRoomFlo
                 },
                 ct
             );
+        }
 
         return players.Count > 0;
     }

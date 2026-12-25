@@ -62,7 +62,8 @@ opened.
 `wf_antenna1`, `wf_antenna2`. The client has nothing of its own for an antenna: it is a furni
 Send Signal and Receive Signal pick, and a click turns either from 0 to 1 and back (official
 client capture 2026-12-13). Here a pick that is not one is refused with the hotel's
-"Can only select antenna furni." (`WiredConfig.AntennaLogicNames`).
+"Can only select antenna furni." (`WiredConfig.AntennaLogicNames`). Toggle Furni State and a write
+to `@state` do nothing to one (`qlab-ctx48`).
 
 ## Counters
 
@@ -73,8 +74,9 @@ client capture 2026-12-13). Here a pick that is not one is refused with the hote
 | `wf_upcounter2` Hourglass Counter | `furniture_multistate`, animated | 0 at rest, 1 running, 2 held | 0 |
 
 The clock counters draw the state as minutes and seconds and wrap the picture at 100 minutes;
-here they are `FurnitureCounterClockLogic` and send whole seconds
-([Room Games](room-games.md)).
+here they are `FurnitureCounterClockLogic` and send whole seconds. What starting, stopping,
+holding, resetting and toggling a counter does is the same for every kind, one that counts down
+too, and is in [Room Games](room-games.md#counters-and-the-game-they-own).
 
 The Hourglass Counter has no digits, and it is a counter all the same
 (`FurnitureHourglassCounterLogic`; official client capture 2026-12-13):

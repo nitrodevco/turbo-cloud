@@ -24,6 +24,14 @@ public sealed partial class RoomWiredSystem
     private bool _timedTriggersStarted;
 
     /// <summary>
+    /// Whether periodic and "at given time" triggers are counting, which keeps the room awake after
+    /// its last user left, until it unloads: a Trigger Periodically of a second counted 24 in the
+    /// 24 seconds nobody was in its room (official client capture 2026-12-25), and one of five
+    /// sent its Link message up to 33 seconds after. They begin with the first user to enter.
+    /// </summary>
+    internal bool RunsTimers => _timedTriggersStarted && _timedTriggers.Count > 0;
+
+    /// <summary>
     /// Restarts the timer that "time elapsed" and "at given time" wired read, and the periodic
     /// triggers too.
     /// </summary>

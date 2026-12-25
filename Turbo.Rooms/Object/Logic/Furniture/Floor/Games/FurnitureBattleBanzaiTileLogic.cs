@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums;
+using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -42,13 +43,14 @@ public class FurnitureBattleBanzaiTileLogic(
     private const int LOCKED_SHADE = SHADES - 1;
     private const int POINTS_PER_TILE = 1;
 
-    // The ended game's beats, 500 ms apart: the grey tiles went dark on the 2nd, the winners'
-    // locked tiles went dark on the 3rd and lit and dark again on every beat after, ten updates
+    // The ended game's beats, 500 ms apart: the grey tiles went dark on the 1st, the winners'
+    // locked tiles went dark on the 2nd and lit and dark again on every beat after, ten updates
     // ending lit, while every other tile kept its state (official client capture 2026-10-26,
-    // session 012541 t 1744.1-1750.1 and 1892.5-1898.5; t 1226.0-1232.1 the same ten under load;
-    // 3/3).
-    private const int DARKEN_BEAT = 2;
-    private const int FLASH_BEAT = 3;
+    // session 012541 t 1744.1-1750.1 and 1892.5-1898.5, t 1226.0-1232.1 the same ten under load,
+    // 3/3; a game wired stopped, reset or let run out the same, 2026-12-24, qlab-ctx30 b20,
+    // qlab-ctx32 s1 and s3).
+    private const int DARKEN_BEAT = 1;
+    private const int FLASH_BEAT = 2;
 
     private static readonly (int X, int Y)[] Sides = [(1, 0), (-1, 0), (0, 1), (0, -1)];
 
@@ -87,6 +89,13 @@ public class FurnitureBattleBanzaiTileLogic(
     /// </summary>
     public override bool StandsOnFloorOnly() => true;
 
+    /// <summary>
+    /// The game's alone to change: Toggle Furni State and a write to <c>@state</c> did nothing to
+    /// one, with a game on or none (official client capture 2026-12-24, qlab-ctx30 b1, b2, b10,
+    /// b11).
+    /// </summary>
+    public override bool CanChangeState() => false;
+
     public async Task<bool> OnGameChangedAsync(RoomGameChange change, CancellationToken ct)
     {
         switch (change)
@@ -96,9 +105,9 @@ public class FurnitureBattleBanzaiTileLogic(
 
                 return await ShowAsync(LIT_STATE);
             case RoomGameChange.Ended:
-                _endState = GetState();
+                _endState = GameSystem.EndsDark ? OFF_STATE : GetState();
 
-                return false;
+                return await ShowAsync(_endState);
             case RoomGameChange.EndBeat:
                 return await ShowEndBeatAsync();
         }
@@ -149,11 +158,17 @@ public class FurnitureBattleBanzaiTileLogic(
 
     /// <summary>
     /// A step of <paramref name="avatarId"/>'s team on the tile, by their foot or by the puck they
-    /// kicked; the change waits for the game's next update.
+    /// kicked; the change waits for the game's next update. Only who joined a Banzai team plays:
+    /// a member of a wired or a Freeze team coloured nothing, one who joined a Banzai team in the
+    /// same game did (official client capture 2026-12-24, qlab-ctx30 b17 and b18, qlab-ctx32 s5).
     /// </summary>
     public async Task StepAsync(RoomObjectId avatarId, CancellationToken ct)
     {
-        if (!GameSystem.IsGameInPlay || IsLocked)
+        if (
+            !GameSystem.IsGameInPlay
+            || IsLocked
+            || GameSystem.GetTeamType(avatarId) != WiredTeamType.BattleBanzai
+        )
             return;
 
         var team = GameSystem.GetTeam(avatarId);

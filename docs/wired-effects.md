@@ -150,6 +150,10 @@ Match to Snapshot (3) and Move and Rotate (4) open with a hidden last int of 1 t
 neither show nor write; a save stores it as 0, as Habbo's does. Set Furni Altitude clamps an
 altitude past 8000, as Habbo's does.
 
+Toggle Furni State starts a counter that does not run and leaves one that runs alone. It does
+nothing to an antenna or to the furni of the room's game
+([Room Games](room-games.md#banzais-pyramid-and-sphere)).
+
 ### Users
 
 | Code | Int | Control | Values |
@@ -173,7 +177,9 @@ altitude past 8000, as Habbo's does.
 | 54 | 1 | "When clicking a furni:" | 0 default, 1 click passes through |
 
 Show Message's text is "Message:", a text area of 400 characters on 8 lines with the
-placeholders of the stack. Kick User's and Mute User's is "Message:", a line of 100 characters.
+placeholders of the stack. No more than 10 of its bubbles come over one player in 5 seconds, nor
+40 in 30; what is past that is dropped, and the box flashes all the same (`qlab-ctx43`,
+`WiredConfig.MessagesPerBurst`). Kick User's and Mute User's is "Message:", a line of 100 characters.
 
 ### Bots
 

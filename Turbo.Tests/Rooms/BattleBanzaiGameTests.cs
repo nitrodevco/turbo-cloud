@@ -122,8 +122,10 @@ public sealed class BattleBanzaiGameTests
         await Game.GiveScoreAsync(GameTeamType.Green, 5, default, default, 0, Ct);
 
         StateOf(20).Should().Be("3");
+        await BeatAsync();
 
         await Game.StartGameAsync(Ct);
+        await BeatAsync();
 
         StateOf(20).Should().Be("0");
         Updates().Select(x => x.Single()).Should().Equal((20, "3"), (20, "0"));
@@ -175,6 +177,7 @@ public sealed class BattleBanzaiGameTests
             Ct
         );
         await Game.StartGameAsync(Ct);
+        await BeatAsync();
 
         StateOf(30).Should().Be("1");
 
@@ -219,6 +222,7 @@ public sealed class BattleBanzaiGameTests
             Ct
         );
         await Game.StartGameAsync(Ct);
+        await BeatAsync();
 
         foreach (var tile in Tiles().Where(t => t.Item is not ((2, 2) or (3, 2))))
             await tile.Logic.SetStateAsync(
@@ -300,7 +304,7 @@ public sealed class BattleBanzaiGameTests
 
     // The counter held at what was left, and the next game had only that long.
     [Fact]
-    public async Task A_counter_whose_game_the_last_tile_ended_starts_the_next_with_its_chosen_time()
+    public async Task A_counter_whose_game_the_last_tile_ended_counts_on_for_no_game_until_it_is_reset()
     {
         var avatar = _room.Enter(PLAYER, 1, 1);
         AddTile(30, 2, 1);
@@ -317,6 +321,7 @@ public sealed class BattleBanzaiGameTests
                 )
                 .Logic;
         await counter.SetStateAsync(60);
+        await counter.OnAttachAsync(Ct);
         await Game.JoinTeamAsync(
             (RoomObjectId)PLAYER,
             GameTeamType.Blue,
@@ -335,6 +340,14 @@ public sealed class BattleBanzaiGameTests
             .Should()
             .Be((false, WiredClockState.Paused, "59"));
 
+        await counter.OnUseAsync(Owner, 0, Ct);
+
+        (Game.IsGameRunning, counter.ClockState, StateOf(50))
+            .Should()
+            .Be((false, WiredClockState.Running, "59"));
+
+        await counter.OnUseAsync(Owner, 0, Ct);
+        await counter.OnUseAsync(Owner, 2, Ct);
         await counter.OnUseAsync(Owner, 0, Ct);
 
         (Game.IsGameRunning, StateOf(50), StateOf(30)).Should().Be((true, "60", "1"));
@@ -415,6 +428,7 @@ public sealed class BattleBanzaiGameTests
             Ct
         );
         await Game.StartGameAsync(Ct);
+        await BeatAsync();
 
         for (var step = 0; step < 3; step++)
         {
@@ -500,6 +514,7 @@ public sealed class BattleBanzaiGameTests
             Ct
         );
         await Game.StartGameAsync(Ct);
+        await BeatAsync();
         var before = Updates().Count;
 
         await WalkToAsync(red, 0, 2);
@@ -540,7 +555,7 @@ public sealed class BattleBanzaiGameTests
             createLogic: (s, c) => new FurnitureGameTimerLogic(s, c)
         );
         var counter = (FurnitureGameTimerLogic)item.Logic;
-        await counter.SetStateAsync(30);
+        await counter.AdjustAsync(WiredOperatorType.Set, 60, Ct);
 
         List<string> shown = [];
 
@@ -579,6 +594,60 @@ public sealed class BattleBanzaiGameTests
         ];
 
     private static ActionContext Owner => ActionContext.CreateForSystem(1);
+
+    // Locked whole, the field of a game begun 2 and 4 s after the last one's end went to 0 with
+    // the point and stayed so; one begun 8.5 s after an end showed 5 and flashed from the second
+    // beat on (official client capture 2026-12-25, qlab-ctx50 y2 and y3, qlab-ctx49).
+    [Theory]
+    [InlineData(3, "30=1,30=6,30=7,30=0")]
+    [InlineData(17, "30=1,30=6,30=7,30=8,30=0,30=8,30=0,30=8,30=0,30=8,30=0,30=8,30=0,30=8")]
+    public async Task A_field_locked_whole_stays_dark_in_a_game_begun_in_the_last_ones_finish(
+        int beatsBetween,
+        string shown
+    )
+    {
+        var green = _room.Enter(PLAYER, 1, 1);
+        AddTile(30, 2, 1);
+        await Game.JoinTeamAsync(
+            (RoomObjectId)PLAYER,
+            GameTeamType.Green,
+            WiredTeamType.BattleBanzai,
+            Ct
+        );
+        await Game.StartGameAsync(Ct);
+        await BeatAsync();
+        await Game.EndGameAsync(Ct);
+
+        for (var beat = 0; beat < beatsBetween; beat++)
+            await BeatAsync();
+
+        var before = Updates().Count;
+
+        await Game.StartGameAsync(Ct);
+        await BeatAsync();
+
+        for (var step = 0; step < 3; step++)
+        {
+            await WalkToAsync(green, 2, 1);
+            await WalkToAsync(green, 1, 1);
+        }
+
+        Game.IsGameRunning.Should().BeFalse("its last tile is locked");
+        await RunFinishAsync();
+
+        string.Join(",", UpdateLines().Skip(before)).Should().Be(shown);
+        Game.WinningTeam.Should().Be(GameTeamType.Green);
+    }
+
+    /// <summary>The room's next 500 ms beat, on which it sends what the game changed.</summary>
+    private Task BeatAsync()
+    {
+        _room.Clock.AdvanceMs(500);
+
+        return _room
+            .Harness.Module<RoomTimerSystem>()
+            .ProcessTimersAsync(_room.Harness.Room.NowMs(), Ct);
+    }
 
     /// <summary>Runs the ended game's beats, one timer pass each.</summary>
     private async Task RunFinishAsync()

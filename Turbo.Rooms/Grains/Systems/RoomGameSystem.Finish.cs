@@ -15,16 +15,16 @@ using Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
 namespace Turbo.Rooms.Grains.Systems;
 
 /// <summary>
-/// How a room game finishes. A Battle Banzai game whose clock reached 0 went on in beats 500 ms
-/// apart (official client capture 2026-10-26, session 012541, three games, 3/3): on the first the
-/// winning team's players waved (Expression 1, 488-586 ms after the 0) and the achievements of
-/// the game came, then the field showed who won (<see cref="RoomGameChange.EndBeat"/>). Teams,
+/// How a room game finishes. A Battle Banzai game that ended went on in the room's 500 ms beats
+/// (official client capture 2026-10-26, session 012541, three games, 3/3; the first the next beat
+/// after Game Ends, 2026-12-24, qlab-ctx32 s1, s3 and s6): on the first the winning team's players
+/// waved (Expression 1) and the achievements of the game came, and the field showed who won (<see cref="RoomGameChange.EndBeat"/>). Teams,
 /// their effects and the scoreboards stayed as they were until the next start.
 /// </summary>
 public sealed partial class RoomGameSystem
 {
-    /// <summary>The beats of a finish: the tiles' last flash came on the 12th (3/3).</summary>
-    public const int END_BEATS = 12;
+    /// <summary>The beats of a finish: the tiles' last flash came on the 11th (3/3).</summary>
+    public const int END_BEATS = 11;
 
     private const int BEAT_MS = 500;
 
@@ -66,6 +66,18 @@ public sealed partial class RoomGameSystem
     /// <summary>The team that won the last game; none when no team scored.</summary>
     public GameTeamType WinningTeam { get; private set; }
 
+    /// <summary>
+    /// Whether the game that ended leaves its field dark instead of showing who won: one that
+    /// began while the last one's finish still ran and ended with its last tile locked. That tile
+    /// went to 0 with the point it gave, and nothing flashed after it (official client capture
+    /// 2026-12-24 and 25, 3/3: qlab-ctx45, qlab-ctx50 y2 and y3, started 1.5 to 4 s after an end).
+    /// Begun as early and stopped instead it flashed (1/1, qlab-ctx51 z2), and so did a field
+    /// locked whole in a game begun 8 s after an end or later (5/5, qlab-ctx33, ctx36 and ctx49).
+    /// </summary>
+    public bool EndsDark { get; private set; }
+
+    private bool _finishing;
+    private bool _startedInFinish;
     private int _playedSeconds;
 
     /// <summary>
@@ -93,8 +105,12 @@ public sealed partial class RoomGameSystem
     /// </summary>
     public async Task EndIfBanzaiFieldLockedAsync(CancellationToken ct)
     {
-        if (IsGameRunning && !FreezeSystem.IsUndecided && IsBanzaiFieldLocked())
-            await EndGameAsync(ct);
+        if (!IsGameRunning || FreezeSystem.IsUndecided || !IsBanzaiFieldLocked())
+            return;
+
+        EndsDark = _startedInFinish;
+
+        await EndGameAsync(ct);
     }
 
     /// <summary>
@@ -158,6 +174,9 @@ public sealed partial class RoomGameSystem
     private void ResetFinish()
     {
         TimerSystem.Cancel(FINISH_TIMER_KEY);
+        _startedInFinish = _finishing;
+        _finishing = false;
+        EndsDark = false;
         _tilesLockedByAvatarId.Clear();
         _retired.Clear();
         EndBeat = 0;
@@ -167,10 +186,11 @@ public sealed partial class RoomGameSystem
     private void BeginFinish()
     {
         EndBeat = 0;
+        _finishing = true;
         WinningTeam = FindWinner();
         _playedSeconds = (int)Math.Max(0, Math.Round(PlayedTime().TotalSeconds));
 
-        TimerSystem.Schedule(FINISH_TIMER_KEY, BEAT_MS, OnEndBeatAsync);
+        TimerSystem.ScheduleAt(FINISH_TIMER_KEY, NextBeatMs(), OnEndBeatAsync);
     }
 
     private async Task OnEndBeatAsync(CancellationToken ct)
@@ -187,9 +207,12 @@ public sealed partial class RoomGameSystem
         }
 
         await UpdateGameFurniAsync(RoomGameChange.EndBeat, ct);
+        await SendGameFurniAsync(ct);
 
         if (EndBeat < END_BEATS)
-            TimerSystem.Schedule(FINISH_TIMER_KEY, BEAT_MS, OnEndBeatAsync);
+            TimerSystem.ScheduleAt(FINISH_TIMER_KEY, NextBeatMs(), OnEndBeatAsync);
+        else
+            _finishing = false;
     }
 
     /// <summary>

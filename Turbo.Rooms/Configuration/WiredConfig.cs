@@ -189,6 +189,20 @@ public class WiredConfig
     public int[] FurniHighlightDarkenLevels { get; init; } = [0];
 
     /// <summary>
+    /// The most Show Message bubbles wired puts over one player in
+    /// <see cref="MessageBurstWindowMs"/>, shown to them or to everyone; what comes past it is
+    /// dropped, and its box flashes all the same. Habbo's is 10 in 5 seconds and
+    /// <see cref="MessagesPerWindow"/>, 40, in 30 (official client capture 2026-12-25, qlab-ctx43:
+    /// of 41 runs of ten boxes six got through, each as the oldest ten were 5 and the oldest forty
+    /// 30 seconds back; qlab-ctx37 and ctx38 stopped at the fortieth too). 0 is no limit.
+    /// Inference: counted for each player, since one was in the room.
+    /// </summary>
+    public int MessagesPerBurst { get; init; } = 10;
+    public int MessageBurstWindowMs { get; init; } = 5000;
+    public int MessagesPerWindow { get; init; } = 40;
+    public int MessageWindowMs { get; init; } = 30_000;
+
+    /// <summary>
     /// How long a player told that Place Temporary Furni could not place a copy is not told again;
     /// Habbo's is about 5 s (recorded: none 4.4 s after the last, one 6.6 s after). 0 tells them
     /// on every run that fails.
@@ -410,14 +424,6 @@ public class WiredConfig
     /// 1,000-byte text limit").
     /// </summary>
     public int LinkMessageMaxBytes { get; init; } = 1000;
-
-    /// <summary>
-    /// Whether a message or dataframe sent through a network also reaches its Links in rooms that
-    /// are not loaded, loading those rooms for it. Off: only loaded rooms receive, as a room with
-    /// nobody in it runs no wired, as Habbo's (official client capture 2026-10-21: a send to an
-    /// empty room is dropped, not delivered when someone enters later).
-    /// </summary>
-    public bool LinkDeliversToUnloadedRooms { get; init; }
 
     /// <summary>
     /// Wired windows one user may have open at once; an "Open UI" past it opens nothing. Habbo

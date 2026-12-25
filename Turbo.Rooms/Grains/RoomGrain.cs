@@ -554,11 +554,11 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
         );
 
     /// <summary>
-    /// A room nobody is in, where no pet or bot is still on its way anywhere, has nothing to
-    /// show: it stays loaded until the directory unloads it, and for that while it skips the
-    /// pets, bots, avatars, rollers, variable fx and wired's periodic triggers and ticks at the
-    /// avatar pace. Wired events, scheduled wired actions, item timers and persistence still
-    /// run, because they change what is saved. A player walking in wakes it
+    /// A room nobody is in, where no pet or bot is still on its way anywhere and no wired timer
+    /// counts (<see cref="RoomWiredSystem.RunsTimers"/>), has nothing to show: it stays loaded
+    /// until it unloads itself, and for that while it skips the pets, bots, avatars, rollers and
+    /// variable fx and ticks at the avatar pace. Wired events, scheduled wired actions, item
+    /// timers and persistence still run, because they change what is saved. A player walking in wakes it
     /// (<see cref="WakeTick"/>), and a held room (a plugin drawing it elsewhere, a player
     /// watching it) is never dormant.
     /// </summary>
@@ -566,6 +566,7 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
         _state.AvatarsByPlayerId.Count == 0
         && !PetModule.AnyWalking()
         && !BotModule.AnyWalking()
+        && !WiredSystem.RunsTimers
         && !IsHeld(NowMs());
 
     private void RearmTickTimer()

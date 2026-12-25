@@ -79,39 +79,16 @@ public abstract class FurnitureWiredActionLogic(
             )
             .LogAndForget(Logger, "publish an event in room {RoomId}", _roomGrain.RoomId);
 
-    /// <summary>The first avatar cycle after <paramref name="atMs"/>, on the room's cycle grid.</summary>
-    protected long AvatarCycleAfter(long atMs)
-    {
-        var tickMs = RoomConfig.AvatarTickMs;
-        var intoCycle = ((atMs - AvatarTickSystem.NextCycleAtMs) % tickMs + tickMs) % tickMs;
-
-        return atMs - intoCycle + tickMs;
-    }
-
     /// <summary>Runs <paramref name="work"/> on the wired clock at the room's next avatar cycle.</summary>
     protected void RunAtNextAvatarCycle(Func<CancellationToken, Task> work)
     {
         var now = WiredSystem.DeferredNowMs;
 
-        WiredSystem.RunAfter((int)(AvatarCycleAfter(now) - now), work);
+        WiredSystem.RunAfter((int)(AvatarTickSystem.CycleAfter(now) - now), work);
     }
 
-    /// <summary>
-    /// What comes on when a teleport's effect goes: that of the area the avatar landed on, which
-    /// waited for it, else the one it kept (official client capture 2026-12-24, Teleport To: 193
-    /// from the trampoline landed on 3.3 s after the 4 went on, not on landing; 233 again for one
-    /// who wore it before; 1/1 each).
-    /// </summary>
-    protected Task EndTeleportEffectAsync(IRoomAvatar avatar, CancellationToken ct) =>
-        MapModule.TryGetHighestFloorItem(MapModule.TileOf(avatar), out var item)
-        && item.Logic is FurnitureEffectAreaLogic area
-        && area.HasEffectFor(avatar)
-            ? area.PutEffectOnAsync(avatar, ct)
-            : AvatarModule.PutKeptEffectBackAsync(avatar, ct);
-
     /// <summary>Whether <paramref name="avatar"/> is still the one in the room under its id.</summary>
-    protected bool IsInRoom(IRoomAvatar avatar) =>
-        AvatarModule.TryGetAvatar(avatar.ObjectId, out var current) && current == avatar;
+    protected bool IsInRoom(IRoomAvatar avatar) => AvatarModule.IsInRoom(avatar);
 
     /// <summary>
     /// Shows a wired effect on the avatars, <paramref name="getEffectId"/> asked for each. It goes

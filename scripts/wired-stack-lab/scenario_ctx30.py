@@ -1,0 +1,71 @@
+"""A Battle Banzai game played through wired: what boxes do to its tiles, teams, clock and score."""
+from lab import *
+W = "UpdateAction"
+T = [f"P{n+1}" for n in range(9)]
+place += [[t, "bb_patch1", 16 + n % 3, 4 + n // 3] for n, t in enumerate(T)]
+place += [["GR", "bb_gate_r", 13, 5], ["GB", "bb_gate_b", 13, 7], ["BC", "bb_counter", 21, 4], ["SR", "bb_score_r", 25, 4], ["SB", "bb_score_b", 25, 6]]
+place += [[k, "lamp_armas", 12 + n, 11] for n, k in enumerate("ABCDEFGHI")]
+def stack(x, *boxes):
+    for k, c in boxes: place.append([k, c, x, 13])
+stack(12, ["TA", "wf_trg_click_furni"], ["EA", "wf_act_join_team"])
+stack(13, ["TB", "wf_trg_click_furni"], ["EB", "wf_act_leave_team"])
+stack(14, ["TC", "wf_trg_click_furni"], ["EC", "wf_act_teleport_to"])
+stack(15, ["TD", "wf_trg_click_furni"], ["ED", "wf_act_toggle_state"])
+stack(16, ["TE", "wf_trg_click_furni"], ["EE", "wf_act_give_score_tm"])
+stack(17, ["TF", "wf_trg_click_furni"], ["EF", "wf_act_change_var_val"])
+stack(18, ["TG", "wf_trg_click_furni"], ["EG", "wf_act_control_clock"])
+stack(19, ["TH", "wf_trg_click_furni"], ["EH", "wf_act_move_rotate_user"])
+stack(20, ["TI", "wf_trg_click_furni"], ["EI", "wf_act_adjust_clock"])
+stack(22, ["X1", "wf_trg_score_achieved"], ["M1", "wf_act_show_message"])
+stack(23, ["X3", "wf_trg_score_achieved"], ["M3", "wf_act_show_message"])
+stack(24, ["XS", "wf_trg_game_starts"], ["MS", "wf_act_show_message"])
+stack(25, ["XE", "wf_trg_game_ends"], ["ME", "wf_act_show_message"])
+stack(26, ["XW", "wf_trg_walks_on_furni"], ["MW", "wf_act_show_message"])
+stack(27, ["XT", "wf_trg_stuff_state"], ["MT", "wf_act_show_message"])
+stack(28, ["XC", "wf_trg_clock_counter"], ["MC", "wf_act_show_message"])
+
+def join(team, kind): save(W, "EA", [team, kind], d=[0], us=[0])
+def clock(n): save(W, "EG", [n], stuff=["BC"], d=[0], fs=[100])
+def tele(t): save(W, "EC", [0], stuff=[t], d=[0], fs=[100], us=[0])
+def toggle(t): save(W, "ED", [0], stuff=[t], d=[0], fs=[100])
+def state(t, n): save(W, "EF", [0, 0, 0, 0, n, -10, 0], stuff=[t], d=[0], fs=[100, 200], us=[0, 200], v=["=@state", "0"])
+
+for k in "ABCDEFGHI": trg("T" + k, k)
+join(1, 1); save(W, "EB", d=[0], us=[0]); tele("P5"); toggle("P9"); save(W, "EE", [5, 0, 1], d=[0]); state("P7", 5); clock(0)
+save(W, "EH", [2, -1], d=[0], us=[0]); save(W, "EI", [5, 0, 0, 0], stuff=["BC"], d=[0], fs=[100])
+save("UpdateTrigger", "X1", [1, 0]); msg("M1", "score1"); save("UpdateTrigger", "X3", [3, 1]); msg("M3", "red3")
+save("UpdateTrigger", "XS"); msg("MS", "starts"); save("UpdateTrigger", "XE"); msg("ME", "ends")
+save("UpdateTrigger", "XW", [0], stuff=T, fs=[100]); msg("MW", "on")
+save("UpdateTrigger", "XT", [0], stuff=T, fs=[100]); msg("MT", "state")
+save("UpdateTrigger", "XC", [5, 0, 0], stuff=["BC"], fs=[100]); msg("MC", "at 0:05")
+for k in ["XT", "XC", "EF", "EI"]: steps.append(["config", k])
+walk(15, 4, 9000)
+
+note("0 at rest"); reads()
+note("b1 no game: toggle P9 twice"); click("D"); click("D")
+note("b2 no game: P7's @state set to 5"); click("F")
+note("b3 no game: join red as a Banzai team"); click("A"); reads()
+note("b4 no game: onto P1 and back"); walk(16, 4, 1200); walk(15, 4, 1200)
+note("b5 the counter's time button five times"); [use("BC", 2, 700) for _ in range(5)]
+note("b6 wired starts the counter"); click("G", 2500); reads()
+note("b7 onto P1 and back, three times")
+for _ in range(3): walk(16, 4, 1200); walk(15, 4, 1200)
+reads()
+note("b8 teleported onto P5"); click("C", 3000)
+note("b9 moved by wired from P5 to P6"); click("H", 2000)
+note("b10 toggle P9 four times"); [click("D") for _ in range(4)]
+note("b11 P7's @state set to 5: a tile locked by wired"); click("F"); reads()
+note("b12 onto P9 from P6 and off it, then P7 through P8"); walk(18, 6, 1200); walk(16, 6, 1800); walk(15, 6, 1200); reads()
+note("b13 five points to red"); click("E"); reads()
+clock(3); note("b14 the counter is paused, then P2 stepped on, points given, P9 toggled"); click("G"); walk(16, 5, 1500); walk(15, 5, 1200); click("E"); click("D"); reads()
+clock(4); note("b15 the counter goes on"); click("G")
+note("b16 red leaves, then steps on P4"); click("B"); reads(); walk(16, 5, 1200); walk(15, 5, 1200)
+join(3, 0); note("b17 joins blue as a wired team in the game, then P4 twice"); click("A"); reads(); walk(16, 5, 1200); walk(15, 5, 1200); walk(16, 5, 1200); walk(15, 5, 1200)
+join(1, 2); note("b18 joins red as a Freeze team, then P4"); click("A"); reads(); walk(16, 5, 1200); walk(15, 5, 1200)
+note("b19 the gate in a game"); walk(13, 5, 2500); walk(15, 5, 2500)
+save(W, "EI", [7, 0, 0, 2], stuff=["BC"], d=[0], fs=[100])
+note("b20 the time is set to 7 seconds and runs out"); click("I", 15000); reads()
+note("b21 after the game: P4, points and P9 toggled"); walk(16, 5, 1200); walk(15, 5, 1200); click("E"); click("D"); reads()
+clock(0); note("b22 started again, with P7 and the rest as they were"); click("G", 2500); reads()
+clock(2); note("b23 the counter is reset in the game"); click("G", 7000); reads()
+write("ctx30", ["@team.color", "@team.score", "@team.type", "@teams.red.score", "@teams.blue.score", "@teams.red.size", "@teams.blue.size", "@state"])

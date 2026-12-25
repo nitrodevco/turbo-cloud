@@ -587,10 +587,11 @@ finishing a change, check it against this list; each line is a mistake that was 
   - the room hands things over once per `DirtyItemsTickMs` (`RoomGrain.Persistence`), not per
     tick — pets and bots are *marked* dirty and snapshotted at hand-over, so one changed ten
     times is written once and one that left the room is skipped; chat lines are buffered.
-- **A room with no players and no NPC still walking is dormant.** It skips NPC, avatar, roller,
-  variable-fx and periodic-wired work and slows its tick to `AvatarTickMs`, but keeps
+- **A room with no players, no NPC still walking and no wired timer counting is dormant.** It
+  skips NPC, avatar, roller and variable-fx work and slows its tick to `AvatarTickMs`, but keeps
   persistence, scheduled actions and item timers; a player entering wakes it
-  (`WakeTick`). Anything that must happen in an empty room goes in the kept list — or, like pet
+  (`WakeTick`). Periodic wired waited here too once a room was empty, and Habbo's goes on until
+  the room unloads. Anything that must happen in an empty room goes in the kept list — or, like pet
   decay, runs on wall-clock time and catches up: a pet's next energy and nutrition decay are
   persisted as UTC due times (`EnergyDecayDueUtc` / `NutritionDecayDueUtc`), and its first tick
   after the room loads or wakes takes every period that fell due meanwhile. Game time that

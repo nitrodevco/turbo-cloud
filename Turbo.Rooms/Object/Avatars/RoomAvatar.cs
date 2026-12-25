@@ -231,6 +231,8 @@ public abstract class RoomAvatar : RoomObject, IRoomAvatar
         return true;
     }
 
+    public void ForgetKeptEffect() => KeptEffectId = 0;
+
     public bool SetWiredEffect(int effectId = 0)
     {
         if (effectId < 0 || WiredEffectId == effectId)

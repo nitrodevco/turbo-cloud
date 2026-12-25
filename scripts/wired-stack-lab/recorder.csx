@@ -1,8 +1,8 @@
 // Runs a scenario file against the room and writes what was sent and what Habbo answered.
-var DIR = @"C:\path\to\a\working\folder\"; // holds scenario.json and offers.json; out-<name>.json is written here
+var DIR = @"C:\path\to\a\working\folder\"; // holds which.txt, the scenario it names and offers.json; out-<name>.json is written here
 var J = new System.Text.Json.JsonSerializerOptions { IncludeFields = true, MaxDepth = 64 };
 var sc = System
-    .Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(DIR + "scenario.json"))
+    .Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(DIR + (System.IO.File.Exists(DIR + "which.txt") ? System.IO.File.ReadAllText(DIR + "which.txt").Trim() : "scenario.json")))
     .RootElement;
 var offers = System
     .Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(DIR + "offers.json"))
@@ -183,6 +183,9 @@ subs.Add(
 );
 subs.Add(OnFloorItemRemoved(f => Row("remove", f.Id.ToString())));
 subs.Add(OnChat(c => Row("chat", c.Index, (int)c.Type, c.Message, c.BubbleStyle)));
+subs.Add(OnAvatarEffectChanged((a, before, now) => Row("effect", a.Index, before, now)));
+foreach (var told in new[] { "GamePlayerValue", "YouArePlayingGame", "Expression" })
+    subs.Add(OnIn(told, i => Row("packet", told, Convert.ToHexString(i.Packet.Buffer.Span.Slice(0, i.Packet.Length)))));
 subs.Add(OnAvatarUpdated(a => Row("at", a.Index, a.X, a.Y, a.Direction)));
 TaskCompletionSource<string> saving = null;
 subs.Add(OnWiredSaveSuccess(x => saving?.TrySetResult("save")));
@@ -505,6 +508,21 @@ foreach (var s in sc.GetProperty("steps").EnumerateArray())
             Row("link", lid.ToString(), s[2].GetString(), made.ToString(), saved.ToString());
             await Delay(500);
         }
+        else if (op == "linkto")
+        {
+            // A Link joins a network another room's Link made.
+            var lid = keys[s[1].GetString()];
+            var cfg = await GetWiredLinkConfiguration(lid, true, 8000);
+            var net = cfg.Networks.First(n => n.ToString().Contains(s[2].GetString()));
+            linkNet = (string)
+                net.GetType()
+                    .GetProperties()
+                    .First(p => p.PropertyType == typeof(string) && p.Name.Contains("Id"))
+                    .GetValue(net);
+            var saved = await SaveWiredLinkConfiguration(lid, linkNet, s[3].GetBoolean(), true, 8000);
+            Row("linkto", lid.ToString(), s[2].GetString(), saved.ToString());
+            await Delay(500);
+        }
         else if (op == "linklocal")
         {
             var saved = await SaveWiredLinkConfiguration(
@@ -554,7 +572,8 @@ foreach (var s in sc.GetProperty("steps").EnumerateArray())
         }
         else if (op == "pickup")
         {
-            PickupFloorItem(keys[s[1].GetString()]);
+            // Confirmed: a variable furni asks first, and the popup would wait for the user.
+            PickupFurni(FloorItems.First(f => f.Id == keys[s[1].GetString()]), true);
             await Delay(600);
         }
         else if (op == "move")

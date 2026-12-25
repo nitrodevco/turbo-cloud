@@ -100,8 +100,8 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
     private Func<long> _wallClockMs = roomGrain.NowMs;
 
     /// <param name="dormant">
-    /// Nobody is in the room: periodic and "at given time" triggers wait until someone is, and
-    /// fire once then rather than for every period missed. Events and scheduled actions still run.
+    /// Nobody is in the room and no timed trigger counts (<see cref="RunsTimers"/>): periodic and
+    /// "at given time" triggers wait for the first user. Events and scheduled actions still run.
     /// </param>
     public async Task ProcessWiredAsync(long now, bool dormant, CancellationToken ct)
     {
@@ -470,6 +470,7 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
                 return SendPermissionsAsync(levelEvt.PlayerId, levelEvt.ControllerLevel, ct);
             case PlayerLeftEvent playerLeftEvt:
                 _menuPresses.Remove(playerLeftEvt.PlayerId);
+                _messagesAtByPlayerId.Remove(playerLeftEvt.PlayerId);
                 OnAvatarLeft(evt, playerLeftEvt.ObjectId);
                 break;
             case RoomItemPickupEvent pickupEvt:

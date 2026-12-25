@@ -23,6 +23,15 @@ public sealed class RoomAvatarTickSystem(RoomGrain roomGrain) : RoomGrainCompone
     /// <summary>When the avatars next step, on the room's clock.</summary>
     public long NextCycleAtMs => State.NextAvatarBoundaryMs;
 
+    /// <summary>The first avatar cycle after <paramref name="atMs"/>, on the room's cycle grid.</summary>
+    public long CycleAfter(long atMs)
+    {
+        var tickMs = RoomConfig.AvatarTickMs;
+        var intoCycle = ((atMs - NextCycleAtMs) % tickMs + tickMs) % tickMs;
+
+        return atMs - intoCycle + tickMs;
+    }
+
     public async Task ProcessAvatarsAsync(long now, CancellationToken ct)
     {
         if (now < State.NextAvatarBoundaryMs)

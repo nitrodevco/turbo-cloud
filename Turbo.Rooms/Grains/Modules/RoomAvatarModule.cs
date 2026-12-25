@@ -828,8 +828,14 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
         }
     }
 
-    /// <summary>Whether it may set out on a walk: neither frozen nor caught in a trap.</summary>
-    private bool CanWalk(IRoomAvatar avatar) => !avatar.IsFrozen && NowMs() >= avatar.HeldUntilMs;
+    /// <summary>
+    /// Whether it may set out on a walk: frozen neither by wired nor by a snowball, and not caught
+    /// in a trap.
+    /// </summary>
+    private bool CanWalk(IRoomAvatar avatar) =>
+        !avatar.IsFrozen
+        && !FreezeSystem.IsFrozen(avatar.ObjectId)
+        && NowMs() >= avatar.HeldUntilMs;
 
     private bool TryStartWalk(IRoomAvatar avatar, int targetX, int targetY)
     {

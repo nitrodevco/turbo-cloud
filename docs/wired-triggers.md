@@ -158,8 +158,8 @@ writes the seconds slider as two ints:
 
 Defaults `[0, 0, 0]`. A value out of range is pulled into it, not refused: seconds 60 was stored as
 59, minutes 100 as 99, a half second of 2 as 1 and -1 as 0 (official client capture 2026-12-24); Adjust
-Counter Time and Counter Time Matches hold their times the same way. Here it picks counters only, and
-only those that count up.
+Counter Time and Counter Time Matches hold their times the same way. Here it picks counters only,
+one that counts down too: it fires as the counter counts to that time.
 
 ### User Performs Action (16)
 
@@ -274,7 +274,9 @@ a context variable a whole number of 64 bits, and -1 for anything else or a key 
 No options. Habbo's text: it fires once when the room initializes, and first; a room initializes
 when someone enters after it has been empty for more than 30 seconds, or when it is reloaded.
 Here a room unloads 35 seconds after its last user left (`RoomGrain`, measured on Habbo), and the
-first wired tick of a loaded room fires the trigger.
+first wired tick of a loaded room fires the trigger. Until then its wired runs on: a Trigger
+Periodically of an empty room sent its Link message on every one of its five-second beats until
+that time (official client capture 2026-12-25, [the Link](wired-stacks.md#the-link)).
 
 ## Not in the checked room
 

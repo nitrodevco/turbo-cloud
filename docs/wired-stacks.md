@@ -38,7 +38,10 @@ back what it could have reached: the variables of the furni and users involved, 
 whispers of a Show Message. The room held one Habbo and one bot (and, on 2026-12-20, a pet
 the replay leaves out).
 
-Eighteen scenarios are kept in `Turbo.Tests/Rooms/Fixtures/official-wired-stack-replay.json`,
+The game stacks (`qlab-ctx30` to `ctx51`) and the Link between two rooms were built the same way on
+2026-12-24 and 25.
+
+Thirty-six scenarios are kept in `Turbo.Tests/Rooms/Fixtures/official-wired-stack-replay.json`,
 with every save as it was sent and every answer:
 
 | Recording | What it asks | Probes |
@@ -59,12 +62,20 @@ with every save as it was sent and every answer:
 | `qlab-ctx21` | Which of two effects of different kinds runs first, with and without Execute In Order | 157 |
 | `qlab-ctx11` | Join and Leave Team, the team conditions and selector, scores with and without a game | 53 |
 | `qlab-ctx12` | A bot and a pet as the triggerer of Walks On/Off, Bot Reaches Furni and Click User | 11 |
+| `qlab-ctx30`, `ctx32`, `ctx33`, `ctx36` | Banzai under wired: the counters, the triggers, the teams, scores, when each change is sent | 24, 11, 29, 51 |
+| `qlab-ctx31`, `ctx41`, `ctx42` | Freeze under wired: its start, throws, hits, a held game | 26, 13, 9 |
+| `qlab-ctx35`, `ctx44`, `ctx48` | What Toggle Furni State and a write to `@state` change: gates, scoreboards, counters, antennas, states a furni does not have | 26, 12, 21 |
+| `qlab-ctx38` | Freeze without an exit tile | 14 |
+| `qlab-ctx43` | How many Show Message bubbles come through | 4 |
+| `qlab-ctx45` to `ctx47` | The Banzai sphere: who leads, a tie, a held game, who won | 10, 13, 15 |
+| `qlab-ctx49` to `ctx51` | How a Banzai game finishes, and one started while the last still does | 3, 3, 3 |
 
 `WiredOfficialLabReplayTests.Stacks_do_what_Habbo_does` builds the recorded room, sends the
 same saves and clicks at the same times, and compares every window (from one click to the next)
 with Habbo's: the whispers, the variables read with their holder, whether each save was
 taken, and, for every furni a window moved or changed, where it stands, how high, which way it
-faces and its state. All match. A probe Habbo answers by drawing lots is
+faces and its state. All match, but for the windows
+`KnownDifferences` lists with their reasons. A probe Habbo answers by drawing lots is
 recorded and not compared; it has a test of its own, and after it the replay puts its furni
 where Habbo's ended, so the next window starts alike.
 
@@ -76,33 +87,38 @@ what a dataframe carries through the Link and what its receiver makes of it (`ct
 Three more of that day are kept as scripts only: a Habbo, a bot and a pet before Users By
 Type, User Count In Room, Join Team and Bot Reaches User (`ctx27`, with a bot that walks and a
 pet that wanders), the order of "show all" (`ctx28`), and saves the editors never write, each
-read back from the box (`ctx29`).
+read back from the box (`ctx29`). So are the Freeze games whose blocks drew power-ups (`ctx34`,
+`ctx37`, `ctx39`, `ctx40`), the Link's two rooms (`scenario_linkA.py`, `scenario_linkB.py`) and the
+empty room (`scenario_idle.py`).
 
 ## Recording a new scenario
 
 `scripts/wired-stack-lab/` holds what made the fixture:
 
-- `recorder.csx`, a QX script. It reads `scenario.json` (furni to place by Builders Club offer,
-  then steps: `save`, `click`, `use`, `say`, `wait`, `walk`, `readf`, `readu`, `readg`,
-  `clickuser`, `placepet`, `removepet`, `link`, `linklocal`, `unlink`, `pickup`, `move`,
-  `config`, `note`), places what is not placed yet, runs the steps and writes `out-<name>.json`:
-  the room, and every save result, chat line, furni update, avatar step, variable read and box
-  configuration (`config`, the box as its editor would open it) with its time. A user is named
-  by index or as `"self"`, `"bot"` or `"pet"`, the pet placed by `placepet` or else the room's
-  first. A scenario's `"existing"` map names furni already in the room by id, and its
-  `"internal"` list the variables of Habbo's own (`@team.color`) to read with the room's. Set
-  `DIR` at its top, or keep a copy that sets it and run that with `#load`.
+- `recorder.csx`, a QX script. It reads the scenario `which.txt` names, or `scenario.json` (furni to
+  place by Builders Club offer, then steps: `save`, `click`, `use`, `say`, `wait`, `walk`, `readf`,
+  `readu`, `readg`, `clickuser`, `placepet`, `removepet`, `link`, `linkto`, `linklocal`, `unlink`,
+  `pickup`, `move`, `config`, `note`), places what is not placed yet, runs the steps and writes
+  `out-<name>.json`: the room, and every save result, chat line, furni update, avatar step, variable
+  read and box configuration (`config`, the box as its editor would open it) with its time. A user
+  is named by index or as `"self"`, `"bot"` or `"pet"`, the pet placed by `placepet` or else the
+  room's first. A scenario's `"existing"` map names furni already in the room by id, and its
+  `"internal"` list the variables of Habbo's own (`@team.color`) to read with the room's. Set `DIR`
+  at its top, or keep a copy that sets it and run that with `#load`.
 - `offers.json`, the Builders Club page and offer of each furni a scenario places. The ids
   change when Habbo rebuilds its catalogue; look them up again then.
-- `scenario_ctx*.py`, which write `scenario.json`. Each saves every box it relies on first, so
-  a recording replays from an empty room; a scenario that leans on an earlier run's saves
-  replays wrong.
+- `scenario_*.py`, which write the scenario, those from `ctx30` on with the helpers of `lab.py`.
+  Each saves every box it relies on first, so a recording replays from an empty room; a scenario
+  that leans on an earlier run's saves replays wrong.
 - `convert.py <fixture> <name>...`, which writes the recordings into the fixture: furni ids
   renumbered, the account named `a1`. `show.py <name>` prints one run's answers by probe.
 
-A variable is named in a save as `=name`. Reading a variable right after saving a variable box
-can time out; the recorder waits and retries. Pick the furni up afterwards. The recorder keeps
-the furni it placed in `keys-<name>.json` and places only what is missing on a second run.
+A variable is named in a save as `=name`. Reading a variable right after saving a variable box can
+time out; the recorder waits and retries. Pick the furni up afterwards with `pickup.csx`, in the
+room they were placed in: Builders Club furni are numbered per room, so one room's keys file can
+name the owner's own furni in another. Habbo asks before a variable furni goes, in a popup in the
+client; the script sends the pickup confirmed. The recorder keeps the furni it placed in
+`keys-<name>.json` and places only what is missing on a second run.
 
 A save Habbo's server cannot handle gets no answer, and Habbo then answers no save for half a
 minute to a minute: Show Message with an emoji, and the Level-up manual table "1=10", a new line
@@ -468,6 +484,20 @@ placeholders and c to a context variable:
   three, the receiver's order differed from the speaker's every time. Ours receives them in the
   order it sent them.
 
+Between two rooms, one Link in each on one network with "receive local" off, the first room
+sending a dataframe and a message on every five-second beat (2026-12-25):
+
+- What was sent arrived in the same moment the other room's boxes fired: the Link Speaker's two
+  bubbles, then the dataframe's receiver, then the message's (8 of 8). `$(src)`, the network's
+  source room, read the sending room's id, and Username stayed as written.
+- Both rooms went on with nobody in them, until they unloaded. The sending room's last send came
+  33 seconds after its last user left. The receiving room, entered again after 38 seconds, had
+  received what was sent up to 26 seconds after it was left, and not what was sent after 31 and 36
+  seconds: that was lost, not kept for the next visitor.
+- A room's timers go on with nobody in it: a counter that a Trigger Periodically of a second
+  raised read 10 as the user left and 34 when they came back 24 seconds later. Ours stopped them
+  in an empty room.
+
 ## Where ours differed
 
 - **A receiver's triggering furni was the antenna.** It is the sender's triggering furni now
@@ -551,7 +581,6 @@ placeholders and c to a context variable:
   the source lists them. (Furni Name printed its picks in pick order in the lab of 2026-10.)
 - Whether the windows of an Execution Limit of several pulses start on a multiple of their
   length on the room's clock, as here. The bursts recorded fit it and do not prove it.
-- What the Link hands a room other than the sender's: one room was used.
 - Where Move And Rotate turns a furni that faces a direction it does not have, which Habbo's
   own moves and placements never leave it facing. Ours steps from where that direction sorts
   in, as the client's turn does.
@@ -559,5 +588,5 @@ placeholders and c to a context variable:
 ## Not run yet
 
 Stacks of these have not been run on Habbo for this page: chests and transactions (the lab
-recordings cover single boxes), a Battle Banzai or Freeze game played in a wired stack, the
-Link between two rooms, and the room's own boxes, which are left as they are.
+recordings cover single boxes), a game with more than one player, and the room's own boxes, which
+are left as they are.

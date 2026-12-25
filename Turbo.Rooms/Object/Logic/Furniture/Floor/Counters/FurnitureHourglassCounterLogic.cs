@@ -2,7 +2,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Providers;
-using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
 
@@ -54,9 +53,6 @@ public sealed class FurnitureHourglassCounterLogic(
         if (!await HasRightsAsync(ctx))
             return;
 
-        await ControlAsync(
-            IsRunning ? WiredClockControlType.Reset : WiredClockControlType.Resume,
-            ct
-        );
+        await (IsRunning ? ResetAsync(ct) : GoOnOrStartAsync(ct));
     }
 }

@@ -23,7 +23,7 @@ public enum AvatarEffectSource
     /// <summary>A trap, for the time it holds.</summary>
     Trap,
 
-    /// <summary>Wired's Freeze.</summary>
+    /// <summary>Wired's Freeze, or the game Freeze: a player a snowball froze, or a shield.</summary>
     Freeze,
 
     /// <summary>A wired teleport, or a wired kick on its way out.</summary>

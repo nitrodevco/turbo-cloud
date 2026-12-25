@@ -54,7 +54,7 @@ public class WiredActionTeleportTo(IStuffDataFactory stuffDataFactory, IRoomFloo
             if (!TryGetLandingTile(player, target, out var tileIdx))
                 continue;
 
-            moved |= await BeginTeleportAsync(player, tileIdx, fast, ct);
+            moved |= await AvatarModule.TeleportAvatarAsync(player, tileIdx, fast, ct);
         }
 
         return moved;
@@ -97,115 +97,5 @@ public class WiredActionTeleportTo(IStuffDataFactory stuffDataFactory, IRoomFloo
         }
 
         return false;
-    }
-
-    private async Task<bool> BeginTeleportAsync(
-        IRoomAvatar avatar,
-        int tileIdx,
-        bool fast,
-        CancellationToken ct
-    )
-    {
-        if (MapModule.ToIdx(avatar.X, avatar.Y) == tileIdx)
-            return false;
-
-        var config = WiredConfig;
-        var effectId = fast ? config.TeleportFastEffectId : config.TeleportEffectId;
-        var freezeEffectId = avatar.IsFrozen ? avatar.EffectId : 0;
-
-        if (effectId > 0)
-            await AvatarModule.SetAvatarEffectAsync(
-                avatar.ObjectId,
-                effectId,
-                AvatarEffectSource.Teleport,
-                ct
-            );
-
-        var effectMs = fast ? config.TeleportFastEffectMs : config.TeleportEffectMs;
-
-        // The step under way ends where it goes; the room sees the user stand at the next cycle.
-        if (fast)
-        {
-            await AvatarModule.StopWalkingAsync(avatar, ct);
-
-            WiredSystem.RunAfter(config.TeleportFastDelayMs, token =>
-                ArriveAsync(avatar, tileIdx, token)
-            );
-        }
-        else
-        {
-            // The room is told of the user where they stand one avatar cycle before they land
-            // (a sitter still sitting), and they land on the first cycle more than
-            // TeleportDelayMs less a cycle after the fire: 1.5 to 2.0 s, two seconds for a fire on
-            // a cycle (walk-on); the effect ends as long after landing as it does then (official
-            // client capture 2026-10-16 to 2026-10-24, every Teleport To recorded: the extra
-            // UserUpdate +1.0 to +1.5 s, landing 0.5 s and AvatarEffect 0 2.0 s after it; wired
-            // matrix action.8.B3/B4). Work done between two cycles goes out on the second.
-            var tickMs = RoomConfig.AvatarTickMs;
-            var now = WiredSystem.DeferredNowMs;
-            var landsAt = AvatarCycleAfter(now + config.TeleportDelayMs - tickMs);
-
-            WiredSystem.RunAfter((int)(landsAt - 2 * tickMs - now), token =>
-            {
-                if (IsInRoom(avatar))
-                    avatar.MarkDirty();
-
-                return Task.CompletedTask;
-            });
-            WiredSystem.RunAfter((int)(landsAt - tickMs - now), token =>
-                ArriveAsync(avatar, tileIdx, token)
-            );
-
-            effectMs = (int)(landsAt + config.TeleportEffectMs - config.TeleportDelayMs - now);
-        }
-
-        if (effectId > 0)
-            WiredSystem.RunAfter(effectMs, token =>
-                IsInRoom(avatar) && avatar.EffectId == effectId
-                    ? EndEffectAsync(avatar, freezeEffectId, token)
-                    : Task.CompletedTask
-            );
-
-        return true;
-    }
-
-    /// <summary>
-    /// A user still frozen when the teleport's effect ends gets their freeze effect back (official
-    /// client capture 2026-10-24, Freeze with "cancel on teleport" off then Teleport To: AvatarEffect
-    /// 4 at the fire, 218 again 3.4 s later, still frozen; with it on, thawed on landing and
-    /// AvatarEffect 0 at the same point, 1/1 each).
-    /// </summary>
-    private Task EndEffectAsync(IRoomAvatar avatar, int freezeEffectId, CancellationToken ct) =>
-        avatar.IsFrozen && freezeEffectId > 0
-            ? AvatarModule.SetAvatarEffectAsync(
-                avatar.ObjectId,
-                freezeEffectId,
-                AvatarEffectSource.Freeze,
-                ct
-            )
-            : EndTeleportEffectAsync(avatar, ct);
-
-    /// <summary>
-    /// The user lands on the tile chosen when the box fired: a teleport goes past users on the
-    /// tile, but not onto a tile closed or covered by a furni that cannot be stood on by then.
-    /// The room hears of it as a status update.
-    /// </summary>
-    private async Task ArriveAsync(IRoomAvatar avatar, int tileIdx, CancellationToken ct)
-    {
-        if (
-            !IsInRoom(avatar)
-            || !MapModule.CanAvatarWalk(avatar, tileIdx, true, ignoreAvatars: true)
-        )
-            return;
-
-        if (avatar.IsFrozen && avatar.ThawsOnTeleport)
-            avatar.SetFrozen(false);
-
-        await AvatarModule.RelocateAvatarAsync(avatar, tileIdx, ct);
-
-        // Landing ends a trap's hold, the one left as the one landed in, and neither trap's effect
-        // (official client capture 2026-12-24: teleported out of a snow trap 0.1 s after it caught
-        // them, the user walked 2.5 s after that; teleported onto one, 1.5 s after; 1/1 each).
-        avatar.HeldUntilMs = 0;
     }
 }

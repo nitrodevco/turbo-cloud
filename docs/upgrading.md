@@ -49,6 +49,8 @@ Only a plugin that names `IRoomAvatar` or `IFurnitureFloorLogic` itself has anyt
 2. A class of your own that implements `IRoomAvatar` adds `EffectSource`, `EffectCoversWired`,
    `KeptEffectId`, `EffectEndsAtMs` and `HeldUntilMs`, and `SetEffect` takes
    `(int effectId = 0, AvatarEffectSource source = AvatarEffectSource.Kept, long endsAtMs = 0)`.
+   Since 2026-12-25 it adds `ForgetKeptEffect()` too, which sets `KeptEffectId` to 0 and leaves
+   the worn effect.
 3. One that implements `IFurnitureFloorLogic` adds `TurnsAvatarTo`, which answers null for a furni
    that turns nobody, and `OnStepAcrossAsync`.
 
