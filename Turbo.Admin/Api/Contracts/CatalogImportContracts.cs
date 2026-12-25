@@ -98,7 +98,8 @@ public sealed record CatalogCaptureOffer(
 /// <summary>
 /// A product as the page lists it, its class named as Habbo's furnidata has it.
 /// <see cref="LimitedSize"/> is the series a limited edition is
-/// one of, 0 for anything else.
+/// one of, 0 for anything else. <see cref="SubscriptionDays"/> is how long a Habbo Club
+/// membership (product type <c>h</c>) lasts, 0 for anything else.
 /// </summary>
 public sealed record CatalogCaptureProduct(
     string? ProductType,
@@ -106,7 +107,8 @@ public sealed record CatalogCaptureProduct(
     string? ExtraParam,
     int Quantity,
     [property: JsonPropertyName("classname")] string? ClassName,
-    int LimitedSize = 0
+    int LimitedSize = 0,
+    int SubscriptionDays = 0
 );
 
 /// <summary>

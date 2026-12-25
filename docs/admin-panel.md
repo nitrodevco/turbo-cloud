@@ -1128,12 +1128,20 @@ A page the capture has **replaces** the one here:
   in hidden, and an offer hidden here that it matches stays hidden. Offers are read from the pages
   alone, never from the ids the index lists (`offerIds`): this hotel's index and furnidata get their
   own offer ids, of the offers shown, when the catalog is published.
-- **What an import never deletes.** A limited series, a club gift and a membership are set up here
-  by hand, and stay on their page.
-- **Builders Club memberships and upgrades** are taken in with Habbo's prices and whether each can be
-  gifted. Habbo lists nothing under them, so what one gives is read from its name key. Habbo Club
-  memberships are never in a capture (the client asks for them apart from the pages): add those by
-  hand.
+- **What an import never deletes.** A limited series, a club gift and a membership the capture does
+  not list are the hotel's own, and stay on their page.
+- **Memberships** are taken in with Habbo's prices, name keys and whether each can be gifted. A
+  membership of the same length already on the page becomes Habbo's.
+  - **Habbo Club**: Habbo's page `hc_membership` lists no offers, as its window asks for them apart.
+    *Catalog Capture* asks for them too and writes them on that page, each with its days
+    (`"productType": "h"`, `"subscriptionDays": 31`). It takes only those the window shows. Habbo
+    sends others that are not for sale, at 10,000 credits. A capture made before the script did this
+    has none, so make a new one.
+  - The club window here lists every membership in the normal catalog, whatever page it is on. When
+    one of the same length is already on another page, the plan says so: hide or delete the one you
+    don't want.
+  - **Builders Club** memberships and furni limit upgrades: Habbo lists nothing under them, so what
+    one gives is read from its name key.
 - **A page the capture never opened.** The capture's index names it but the capture has no page
   for it, so what Habbo shows and sells there is not known: the page here keeps its layout, images,
   texts and offers, and the plan names it in a warning.

@@ -548,6 +548,174 @@ public sealed class AdminCatalogImportTests : IDisposable
         (await Importer.PlanAsync(capture, Ct)).Value!.Changes.Should().BeFalse();
     }
 
+    /// <summary>
+    /// The club page as QX's Catalog Capture writes it: Habbo's page lists no offers, so the ones
+    /// its window asks for are put on it, each with its days.
+    /// </summary>
+    private static CatalogImportRequest ClubPage(string page = "hc_membership")
+    {
+        const int CLUB_PAGE = 6100;
+        var offers = JsonSerializer.Deserialize<CatalogCaptureOffer[]>(
+            """
+            [
+              { "id": 4898, "localizationId": "HABBO_CLUB_VIP_1_MONTH", "costCredits": 50, "costCurrency": 50,
+                "costCurrencyType": 5, "costSilver": 0, "isRent": false, "canGift": true, "canBundle": false,
+                "clubLevel": 0, "isPet": false, "previewImage": "",
+                "products": [
+                  { "productType": "h", "spriteId": 0, "extraParam": "", "quantity": 1, "classname": null,
+                    "name": "Habbo Club, 31 days", "limitedSize": 0, "limitedLeft": 0, "subscriptionDays": 31 }
+                ] },
+              { "id": 4899, "localizationId": "HABBO_CLUB_VIP_3_MONTHS", "costCredits": 120, "costCurrency": 120,
+                "costCurrencyType": 5, "costSilver": 0, "isRent": false, "canGift": true, "canBundle": false,
+                "clubLevel": 0, "isPet": false, "previewImage": "",
+                "products": [
+                  { "productType": "h", "spriteId": 0, "extraParam": "", "quantity": 1, "classname": null,
+                    "name": "Habbo Club, 93 days", "limitedSize": 0, "limitedLeft": 0, "subscriptionDays": 93 }
+                ] },
+              { "id": 4900, "localizationId": "HABBO_CLUB_UNSAID", "costCredits": 1, "costCurrency": 0,
+                "costCurrencyType": 0, "canGift": true, "canBundle": false, "clubLevel": 0,
+                "products": [ { "productType": "h", "spriteId": 0, "extraParam": "", "quantity": 1, "classname": null } ] }
+            ]
+            """,
+            JsonSerializerOptions.Web
+        )!;
+
+        return NormalCapture(
+            new()
+            {
+                [$"{FURNITURE}"] = Page(FURNITURE),
+                [$"{CLUB_PAGE}"] = new(
+                    new CatalogCapturePage(CLUB_PAGE, "vip_buy", new([], []), offers)
+                ),
+            },
+            false,
+            Node(FURNITURE, "furniture", "Furniture", true, Node(CLUB_PAGE, page, "Habbo Club"))
+        );
+    }
+
+    private async Task<List<string>> ClubMembershipsAsync()
+    {
+        await using var db = await _catalog.Db.CreateDbContextAsync(Ct);
+
+        return
+        [
+            .. (
+                await db
+                    .CatalogProducts.Where(x => x.SubscriptionType == SubscriptionType.HabboClub)
+                    .Select(x => new
+                    {
+                        x.Offer.Page.Name,
+                        x.Offer.LocalizationId,
+                        x.Offer.CostCredits,
+                        x.Offer.CostCurrency,
+                        x.Offer.CurrencyTypeId,
+                        x.Offer.CanGift,
+                        x.ProductType,
+                        x.SubscriptionDays,
+                    })
+                    .OrderBy(x => x.SubscriptionDays)
+                    .ThenBy(x => x.Name)
+                    .ToListAsync(Ct)
+            ).Select(x =>
+                $"{x.Name}: {x.LocalizationId} {x.CostCredits} + {x.CostCurrency} of {x.CurrencyTypeId}, gift {x.CanGift}, {x.ProductType} {x.SubscriptionDays} days"
+            ),
+        ];
+    }
+
+    /// <summary>Makes a saved offer a Habbo Club membership, as staff set one up by hand.</summary>
+    private async Task SellClubByHandAsync(int offerId, int days)
+    {
+        await using var db = await _catalog.Db.CreateDbContextAsync(Ct);
+
+        var product = await db.CatalogProducts.SingleAsync(
+            x => x.CatalogOfferEntityId == offerId,
+            Ct
+        );
+        product.ProductType = ProductType.HabboClub;
+        product.SubscriptionType = SubscriptionType.HabboClub;
+        product.SubscriptionDays = days;
+        product.FurnitureDefinitionEntityId = null;
+        product.ExtraParam = null;
+        await db.SaveChangesAsync(Ct);
+    }
+
+    [Fact]
+    public async Task HabboClubMemberships_AreSoldOnTheClubPage_ForTheDaysTheCaptureSays()
+    {
+        var plan = (await Importer.PlanAsync(ClubPage(), Ct)).Value!.Normal!;
+
+        plan.OffersAdded.Should().Be(2);
+        plan.Warnings.Should().BeEmpty();
+        plan.Skipped.Should()
+            .ContainSingle()
+            .Which.Reason.Should()
+            .Be("it is a Habbo Club membership, and the capture does not say of how many days");
+
+        (await Importer.ApplyAsync(Editor, ClubPage(), Ct)).Error.Should().BeNull();
+
+        (await ClubMembershipsAsync())
+            .Should()
+            .Equal(
+                $"hc_membership: HABBO_CLUB_VIP_1_MONTH 50 + 50 of {DIAMONDS_ROW}, gift True, HabboClub 31 days",
+                $"hc_membership: HABBO_CLUB_VIP_3_MONTHS 120 + 120 of {DIAMONDS_ROW}, gift True, HabboClub 93 days"
+            );
+        (await Importer.PlanAsync(ClubPage(), Ct)).Value!.Changes.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task AMembershipByHandOnTheClubPage_BecomesHabbosOfItsLength_AndOneOfAnotherLengthStays()
+    {
+        await SellClubByHandAsync(IN_DUCKETS, 31);
+        await SellClubByHandAsync(IN_DIAMONDS, 7);
+
+        // The page the two are on is the capture's club page.
+        await using (var db = await _catalog.Db.CreateDbContextAsync(Ct))
+        {
+            (await db.CatalogPages.SingleAsync(x => x.Id == CHILD, Ct)).Name = "hc_membership";
+
+            foreach (var id in new[] { IN_DUCKETS, IN_DIAMONDS })
+                (await db.CatalogOffers.SingleAsync(x => x.Id == id, Ct)).CatalogPageEntityId =
+                    CHILD;
+
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var plan = (await Importer.PlanAsync(ClubPage(), Ct)).Value!.Normal!;
+        plan.Warnings.Should().BeEmpty();
+        plan.OffersKept.Should().Be(1);
+
+        (await Importer.ApplyAsync(Editor, ClubPage(), Ct)).Error.Should().BeNull();
+
+        var sold = await ClubMembershipsAsync();
+        sold.Should().HaveCount(3);
+        sold[0].Should().EndWith(" 7 days");
+        sold[1]
+            .Should()
+            .Be(
+                $"hc_membership: HABBO_CLUB_VIP_1_MONTH 50 + 50 of {DIAMONDS_ROW}, gift True, HabboClub 31 days"
+            );
+        sold[2].Should().Contain("HABBO_CLUB_VIP_3_MONTHS");
+        (await OffersAsync())[IN_DUCKETS].Should().Be((CHILD, 50, true), "it keeps its id");
+    }
+
+    [Fact]
+    public async Task AMembershipByHandOnAnotherPage_AsLongAsHabbos_IsNamedInThePlan_AsTheClubWindowListsBoth()
+    {
+        await SellClubByHandAsync(IN_DUCKETS, 31);
+
+        string name;
+
+        await using (var db = await _catalog.Db.CreateDbContextAsync(Ct))
+            name = (await db.CatalogOffers.SingleAsync(x => x.Id == IN_DUCKETS, Ct)).LocalizationId;
+
+        (await Importer.PlanAsync(ClubPage(), Ct))
+            .Value!.Normal!.Warnings.Should()
+            .ContainSingle()
+            .Which.Should()
+            .Contain("The club window lists both")
+            .And.Contain($"{name} on Furniture");
+    }
+
     private void LimitedSeriesOn(int offerId) =>
         _catalog.Db.Insert(
             new LtdSeriesEntity

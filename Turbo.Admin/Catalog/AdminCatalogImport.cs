@@ -45,7 +45,10 @@ namespace Turbo.Admin.Catalog;
 /// it is not known.</item>
 /// <item>Habbo sends its Builders Club memberships and furni limit upgrades with no products, so
 /// they are read from their name keys (<see cref="BuildersClubProductCodes"/>). Habbo Club's are on
-/// no page of its catalogue - the client asks for them apart - so a capture never has them.</item>
+/// no page of its catalogue - the club page's window asks for them apart - so the capture script
+/// writes those that window shows onto that page, each with its days. The window here lists every
+/// membership the normal catalogue sells, so one of the same length set up by hand on another page
+/// is named in a warning.</item>
 /// <item>A page set safe from imports is left as it is: what it shows and sells, where it is, its
 /// place among the pages beside it, and which catalogues show it. It stands for the capture's page
 /// of its name in the catalogues that show it, whose pages under it go under it; the other
@@ -54,8 +57,8 @@ namespace Turbo.Admin.Catalog;
 /// <item>A page hidden in Habbo's normal catalogue is hidden here, so a link still opens it; one
 /// hidden in its Builders Club is left out, a page here being shown there or not in it. Left out
 /// too: what this hotel has no item for, limited editions (a series is set up here by
-/// hand), Habbo Club memberships (sold from the club pages), and in the Builders Club anything but one floor
-/// or wall item, and credit furni, which Habbo never lends.</item>
+/// hand), a Habbo Club membership that does not say its days, and in the Builders Club anything but
+/// one floor or wall item, and credit furni, which Habbo never lends.</item>
 /// <item>A page both logs show is one page here, shown in both catalogues: the normal
 /// catalogue's import makes it so (but for a tab, which the Builders Club never shows) and says
 /// what it is and sells, the Builders Club having no prices; the Builders Club's import leaves
@@ -671,8 +674,8 @@ public sealed class AdminCatalogImport(
                             p.FurniLimitIncrease
                         ))
                         .ToList(),
-                    // A club gift and a membership are never moved or taken away: a capture has
-                    // neither kind but Habbo's own Builders Club offers.
+                    // A club gift and a membership are never moved or taken away: one the capture
+                    // does not list is the hotel's own.
                     x.ClubGiftDaysRequired == null
                         && !x.Products!.Any(p => p.SubscriptionType != null)
                 ))
@@ -779,6 +782,7 @@ public sealed class AdminCatalogImport(
         var pool = leaving.Select(x => x.Offer).Concat(hiding).Where(x => !ByHand(x)).ToList();
         var homes = new SavedOffer?[homeless.Count];
         var moved = new HashSet<int>();
+        var soldTwice = new List<string>();
 
         foreach (var exact in new[] { true, false })
             for (var i = 0; i < homeless.Count; i++)
@@ -810,6 +814,11 @@ public sealed class AdminCatalogImport(
             {
                 work.AddOffer(page, target, draft);
                 adding.Add(habboId);
+
+                if (ClubMembershipLike(draft, target) is { } alike)
+                    soldTwice.Add(
+                        $"{alike.LocalizationId} on {pagesById[alike.PageId].Localization}"
+                    );
             }
         }
 
@@ -830,6 +839,11 @@ public sealed class AdminCatalogImport(
         if (staying.Count > 0)
             work.Warnings.Add(
                 $"{staying.Count} pages the capture does not have stay, with the pages above them: they sell limited series, club gifts or memberships, which an import never takes away ({string.Join(", ", staying.Take(LISTED_MAX))}{(staying.Count > LISTED_MAX ? $" and {staying.Count - LISTED_MAX} more" : string.Empty)})."
+            );
+
+        if (soldTwice.Count > 0)
+            work.Warnings.Add(
+                $"{soldTwice.Count} Habbo Club memberships here last as long as one of Habbo's and are on another page. The club window lists both, so hide or delete the one not wanted: {string.Join(", ", soldTwice.Take(LISTED_MAX))}{(soldTwice.Count > LISTED_MAX ? $" and {soldTwice.Count - LISTED_MAX} more" : string.Empty)}."
             );
 
         foreach (var (type, count) in unpriced)
@@ -862,6 +876,20 @@ public sealed class AdminCatalogImport(
         bool ByHand(SavedOffer offer) => !offer.Movable || limited.Contains(offer.Id);
 
         bool SellsByHand(SavedPage page) => offers[page.Id].Any(ByHand);
+
+        // A Habbo Club membership on another page as long as the one the draft gives: the club
+        // window lists every one shown in the normal catalogue, hidden pages' too.
+        SavedOffer? ClubMembershipLike(CatalogOfferDraft draft, CatalogPageRef target) =>
+            draft is { Visible: true, Product.Subscription: SubscriptionType.HabboClub }
+                ? offers
+                    .Where(x =>
+                        x.Key != target.Id
+                        && pagesById.TryGetValue(x.Key, out var on)
+                        && on.Display != CatalogPageDisplay.BuildersClubOnly
+                    )
+                    .SelectMany(x => x)
+                    .FirstOrDefault(x => x.Visible && SameItems(x, draft))
+                : null;
 
         // Whether a page is one the capture lacks that can be deleted: this catalogue's alone (or
         // the normal one's, when its capture was given too and lacks it), selling nothing set up
@@ -1454,10 +1482,20 @@ public sealed class AdminCatalogImport(
                     return petType is null
                         ? Skip("it names no pet type")
                         : new CatalogProductDraft(type, null, petType, 1);
+                // Builders Club's come with no product at all, and are read from their name keys.
                 case ProductType.HabboClub:
-                    return Skip(
-                        "it is a Habbo Club membership, which this hotel sells from its club pages"
-                    );
+                    return product.SubscriptionDays > 0
+                        ? new CatalogProductDraft(
+                            type,
+                            null,
+                            null,
+                            1,
+                            SubscriptionType.HabboClub,
+                            product.SubscriptionDays
+                        )
+                        : Skip(
+                            "it is a Habbo Club membership, and the capture does not say of how many days"
+                        );
                 default:
                     return Skip(
                         $"it gives a kind of product this hotel has none of ({product.ProductType})"
