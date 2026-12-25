@@ -7,6 +7,11 @@ with_bar() {
   local said ended
 
   said="$(mktemp)"
+  # Bash puts the terminal's width in COLUMNS after a command, though not in a pipe's shell. Not stty:
+  # until setup asks its first question sudo has it in the terminal's background, where Ubuntu 26.04
+  # stops stty, and then never wakes it.
+  shopt -s checkwinsize
+  (:)
   # Not `if ! ...`: that would switch `set -e` off inside it.
   set +e
   {
@@ -55,7 +60,7 @@ show_bar() {
     return
   fi
 
-  wide="$({ stty size </dev/tty; } 2>/dev/null | cut -d' ' -f2)"
+  wide="${COLUMNS:-}"
   [[ "$wide" =~ ^[1-9][0-9]+$ ]] || wide=80
 
   while :; do

@@ -71,6 +71,9 @@ It was set up once:
   one has a placeholder, which also shows whether Cloudflare checks: Full (strict) refuses it with error 526.
 - What takes long runs behind the bar of `setup/bar.sh`: `with_bar` runs a function, which says each step with
   `now`. It is a shell of its own, so what it sets is gone after it, and what it prints is only in the log.
+- Until the first question, `sudo` may have setup in the terminal's background, where a program that reads or
+  changes the terminal is stopped, and on Ubuntu 26.04 never woken. Nothing that runs before one may touch it:
+  a restart, which finds everything here already, asks nothing before the bar.
 - A question is one `ask`, `agree` or `choose` in `setup/`, whose variable is in `ASKED` when it is no secret
   and in `answers.example`. Its check says what is wrong, so the question can be asked again.
 - `setup/caddy.sh` says the same as the nginx examples in `scripts/ploi` and in the panel's and the site's
