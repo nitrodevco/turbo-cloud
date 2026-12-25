@@ -72,7 +72,7 @@ public sealed class FurnitureEffectTrapLogic(
         RoomAvatarModule.EndWalkAfterStep(avatar);
 
         var stepMs = RoomConfig.AvatarTickMs;
-        var landsAtMs = State.NextAvatarBoundaryMs;
+        var landsAtMs = AvatarTickSystem.NextCycleAtMs;
         var holdMs = (long)_holdTime.TotalMilliseconds;
 
         avatar.HeldUntilMs = landsAtMs - stepMs + holdMs;

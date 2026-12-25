@@ -174,9 +174,7 @@ public sealed class WiredPlaceFurniTests
         await ClickAsync(105);
         Dialogs().Should().Equal([105], "the same user is not told again within 5 s");
 
-        // The room's clock is the real one: the dialog is made to have been 6 s ago.
-        var notified = _room.Harness.State.WiredPlacementFailureNotifiedMs;
-        notified[(PlayerId)105] -= 6_000;
+        _room.Clock.AdvanceMs(6_000);
 
         await ClickAsync(105);
         Dialogs().Should().Equal(105, 105);
@@ -194,6 +192,16 @@ public sealed class WiredPlaceFurniTests
         await ClickAsync(106);
 
         Dialogs().Should().Equal(105, 106);
+    }
+
+    [Fact]
+    public async Task The_room_does_not_wait_for_the_dialog_to_arrive()
+    {
+        await SetUpFailingPlacementAsync();
+
+        await _room.Harness.Fakes.WithoutAnswersToSendsAsync(() => ClickAsync(105));
+
+        Dialogs().Should().Equal(105);
     }
 
     // Official client capture (WIN63-202610131318): the run that placed its copy got no dialog.

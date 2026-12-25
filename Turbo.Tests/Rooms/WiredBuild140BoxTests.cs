@@ -114,6 +114,27 @@ public sealed class WiredBuild140BoxTests
         played.Select(x => x.SampleId).Distinct().Should().BeEquivalentTo([2, 38, 182]);
     }
 
+    [Fact]
+    public async Task The_room_does_not_wait_for_a_sample_to_reach_the_users_it_plays_for()
+    {
+        Room.AddFloorItem(40, 8, 8, className: "sound_set_3");
+        await _stacks.AddTriggerAsync(0, 0);
+        await _stacks.AddActionAsync<WiredActionPlayTraxSound>(
+            0,
+            0,
+            "wf_act_play_trax_sound",
+            [3, 0, 2, 1, 0, 1]
+        );
+
+        await Room.Harness.Fakes.WithoutAnswersToSendsAsync(() => _stacks.FireAsync(USER));
+
+        Room.Harness.Fakes.SentToPlayer<WiredPlaySampleMessageComposer>(100 + USER)
+            .Should()
+            .ContainSingle()
+            .Which.SampleId.Should()
+            .Be(20);
+    }
+
     // Official client capture 2026-12-23: 0 was stored as 1, 10 as 9.
     [Theory]
     [InlineData(0, 1)]

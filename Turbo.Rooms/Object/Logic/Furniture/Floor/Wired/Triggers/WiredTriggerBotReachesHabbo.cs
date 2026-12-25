@@ -27,13 +27,10 @@ public class WiredTriggerBotReachesHabbo(
     public override int WiredCode => (int)WiredTriggerType.BOT_AVATAR_REACHED;
     public override List<Type> SupportedEventTypes { get; } = [typeof(BotReachedAvatarEvent)];
 
-    // Which bot: the one named in the box, or a selector's (official client capture of the
-    // box's sources). The bot is the triggering user, and the user it reached is "The reached
-    // user" (qlab-ctx27 r1-r2).
+    // The bot is the triggering user, and the user it reached is "The reached user"
+    // (qlab-ctx27 r1-r2).
     public override List<WiredPlayerSourceType[]> GetAllowedPlayerSources() =>
-        [
-            [WiredPlayerSourceType.BotByName, WiredPlayerSourceType.SelectorUsers],
-        ];
+        [WiredSources.TriggeringBots];
 
     // Every bot box stacked with it offers "The reached user" (wiredfurni.params.sources.users.10):
     // all seven did on a stack with this trigger and Bot Reached Furni (official client capture

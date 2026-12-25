@@ -128,7 +128,7 @@ public class WiredActionGiveReward(IStuffDataFactory stuffDataFactory, IRoomFloo
 
             if (prizeLimit > 0 && totalClaims >= prizeLimit)
             {
-                await NotifyAsync(player, WiredRewardResultType.LimitReached, ct);
+                Notify(player, WiredRewardResultType.LimitReached);
 
                 continue;
             }
@@ -138,7 +138,7 @@ public class WiredActionGiveReward(IStuffDataFactory stuffDataFactory, IRoomFloo
 
             if (!IsIntervalOpen(claim, interval, intervalCount, now))
             {
-                await NotifyAsync(player, WiredRewardResultType.RewardAlreadyReceived, ct);
+                Notify(player, WiredRewardResultType.RewardAlreadyReceived);
 
                 continue;
             }
@@ -147,12 +147,11 @@ public class WiredActionGiveReward(IStuffDataFactory stuffDataFactory, IRoomFloo
 
             if (reward is null)
             {
-                await NotifyAsync(
+                Notify(
                     player,
                     unique
                         ? WiredRewardResultType.RewardAlreadyReceived
-                        : WiredRewardResultType.ProbabilityMissed,
-                    ct
+                        : WiredRewardResultType.ProbabilityMissed
                 );
 
                 continue;
@@ -172,7 +171,7 @@ public class WiredActionGiveReward(IStuffDataFactory stuffDataFactory, IRoomFloo
 
             var result = await GrantAsync(player, reward, ct);
 
-            await NotifyAsync(player, result, ct);
+            Notify(player, result);
 
             if (
                 result
@@ -310,16 +309,23 @@ public class WiredActionGiveReward(IStuffDataFactory stuffDataFactory, IRoomFloo
         }
     }
 
-    private Task NotifyAsync(
-        IRoomPlayer player,
-        WiredRewardResultType result,
-        CancellationToken ct
-    ) =>
-        GrainFactory.SendComposerToPlayerAsync(
-            player.PlayerId,
-            new WiredRewardResultMessageComposer { Reason = result },
-            ct
-        );
+    /// <summary>
+    /// Told, not awaited: this runs in the room tick, and a message that fails must not keep the
+    /// claim of a prize that was not given, nor the next users from theirs.
+    /// </summary>
+    private void Notify(IRoomPlayer player, WiredRewardResultType result) =>
+        GrainFactory
+            .SendComposerToPlayerAsync(
+                player.PlayerId,
+                new WiredRewardResultMessageComposer { Reason = result },
+                CancellationToken.None
+            )
+            .LogAndForget(
+                Logger,
+                "tell player {PlayerId} the result of a wired reward in room {RoomId}",
+                player.PlayerId,
+                _roomGrain.RoomId
+            );
 
     private List<WiredReward> ParseRewards(string? stringParam)
     {

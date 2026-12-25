@@ -21,6 +21,8 @@ public class WiredConditionCounterTimeMatch(
     IRoomFloorItemContext ctx
 ) : FurnitureWiredConditionLogic(stuffDataFactory, ctx)
 {
+    private const int PARAM_COMPARISON = 3;
+
     public override int WiredCode => (int)WiredConditionType.CLOCK_TIME_MATCHES;
 
     // Only the slot that reads the picks refuses one that is not a counter: saved with the source on
@@ -31,12 +33,9 @@ public class WiredConditionCounterTimeMatch(
 
     public override List<IWiredParamRule> GetIntParamRules() =>
         [
-            new WiredRangeParamRule(0, 59, 0),
-            // Minutes 100 saved were Opened as 99 (official client capture 2026-10-25T05-16-36,
-            // wired matrix condition.35.B2).
-            new WiredClampParamRule(0, 99, 0),
-            new WiredRangeParamRule(0, 1, 0),
-            WiredRules.ThreeWayComparison(),
+            .. CounterTimeRules,
+            // Comparison 9 and -1 were both stored as 0 (official client capture 2026-12-24).
+            WiredRules.ThreeWayComparison(defaultsOutOfRange: true),
         ];
 
     public override List<WiredFurniSourceType[]> GetAllowedFurniSources() => [WiredSources.Furni];
@@ -47,10 +46,8 @@ public class WiredConditionCounterTimeMatch(
 
     protected override bool EvaluateCore(IWiredProcessingContext ctx)
     {
-        var target =
-            (GetIntParamOrDefault(1, 0) * 60 + GetIntParamOrDefault(0, 0)) * 2
-            + GetIntParamOrDefault(2, 0);
-        var comparison = GetIntParamOrDefault(3, WiredComparisonType.LessThan);
+        var target = GetCounterTime();
+        var comparison = GetIntParamOrDefault(PARAM_COMPARISON, WiredComparisonType.LessThan);
         var clocks = GetFloorItems(ctx.GetSelection(this))
             .Select(x => x.Logic)
             .OfType<IWiredClock>();

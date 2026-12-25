@@ -61,6 +61,22 @@ public static class SentComposers
     public static List<RoomAvatarSnapshot[]> AvatarUpdates(this Fakes fakes) =>
         [.. fakes.SentToRoom<UserUpdateMessageComposer>().Select(x => x.Avatars.ToArray())];
 
+    /// <summary>
+    /// From now on a send to a player's presence is recorded and never answered, as when the
+    /// presence is busy. <paramref name="work"/>, started after that, has to finish all the same:
+    /// what runs in the room tick tells a player and does not wait. It is given five seconds, so
+    /// that code which does wait fails instead of hanging the run.
+    /// </summary>
+    public static async Task WithoutAnswersToSendsAsync(this Fakes fakes, Func<Task> work)
+    {
+        fakes.Handlers[nameof(IPlayerPresenceGrain.SendComposerAsync)] = call =>
+            call.Interface == typeof(IPlayerPresenceGrain)
+                ? new TaskCompletionSource().Task
+                : Fakes.NotHandled;
+
+        await work().WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
     private static IEnumerable<IComposer> Composers(FakeCall call, SendRoute routes)
     {
         if (call.Method == nameof(IPlayerPresenceGrain.SendComposerAsync))

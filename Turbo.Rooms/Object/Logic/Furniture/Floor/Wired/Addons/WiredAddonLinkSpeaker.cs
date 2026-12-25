@@ -71,25 +71,31 @@ public class WiredAddonLinkSpeaker(IStuffDataFactory stuffDataFactory, IRoomFloo
 
         var location = new ChatBubbleLocation(_ctx.RoomObject.X, _ctx.RoomObject.Y);
 
-        foreach (var viewer in AvatarModule.Players.ToList())
-        {
-            await GrainFactory.SendComposerToPlayerAsync(
-                viewer.PlayerId,
-                new ChatMessageComposer
-                {
-                    ObjectId = -1,
-                    Text = text,
-                    Gesture = AvatarGestureType.None,
-                    StyleId = SPEAKER_CHAT_STYLE,
-                    Links = [],
-                    TrackingId = -1,
-                    ReceiverRoomIndex = viewer.ObjectId.Value,
-                    HideUsername = true,
-                    Location = location,
-                },
-                ct
-            );
-        }
+        // Told, not awaited: this runs in the room tick.
+        foreach (var viewer in AvatarModule.Players)
+            GrainFactory
+                .SendComposerToPlayerAsync(
+                    viewer.PlayerId,
+                    new ChatMessageComposer
+                    {
+                        ObjectId = -1,
+                        Text = text,
+                        Gesture = AvatarGestureType.None,
+                        StyleId = SPEAKER_CHAT_STYLE,
+                        Links = [],
+                        TrackingId = -1,
+                        ReceiverRoomIndex = viewer.ObjectId.Value,
+                        HideUsername = true,
+                        Location = location,
+                    },
+                    CancellationToken.None
+                )
+                .LogAndForget(
+                    Logger,
+                    "say what a WIRED Link brought to player {PlayerId} in room {RoomId}",
+                    viewer.PlayerId,
+                    _roomGrain.RoomId
+                );
 
         await FlashActivationStateAsync(ct);
 

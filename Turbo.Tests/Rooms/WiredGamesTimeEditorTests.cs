@@ -496,6 +496,72 @@ public sealed class WiredGamesTimeEditorTests
         box.GetTargetHalfSeconds().Should().Be(((99 * 60) + 59) * 2 + 1);
     }
 
+    /// <summary>Each save of a counter box (the trigger takes the first three ints) and what was held.</summary>
+    public static TheoryData<Type, string, int[], int[]> CounterTimesOutOfRange
+    {
+        get
+        {
+            var data = new TheoryData<Type, string, int[], int[]>();
+            (int[] Saved, int[] Held)[] times =
+            [
+                ([0, 100, 0, 1], [0, 99, 0, 1]),
+                ([0, 500, 0, 1], [0, 99, 0, 1]),
+                ([0, -1, 0, 1], [0, 0, 0, 1]),
+                ([60, 10, 0, 1], [59, 10, 0, 1]),
+                ([-1, 11, 0, 1], [0, 11, 0, 1]),
+                ([7, 11, 2, 1], [7, 11, 1, 1]),
+                ([7, 11, -1, 1], [7, 11, 0, 1]),
+            ];
+            (int[] Saved, int[] Held)[] kinds =
+            [
+                ([7, 11, 0, 9], [7, 11, 0, 0]),
+                ([7, 11, 0, -1], [7, 11, 0, 0]),
+            ];
+
+            foreach (var (saved, held) in times)
+                data.Add(
+                    typeof(WiredTriggerCounterReachesTime),
+                    "wf_trg_clock_counter",
+                    saved[..3],
+                    held[..3]
+                );
+
+            foreach (var (saved, held) in times.Concat(kinds))
+            {
+                data.Add(typeof(WiredActionAdjustClock), "wf_act_adjust_clock", saved, held);
+                data.Add(
+                    typeof(WiredConditionCounterTimeMatch),
+                    "wf_cnd_counter_time_matches",
+                    saved,
+                    held
+                );
+            }
+
+            return data;
+        }
+    }
+
+    /// <summary>
+    /// The three counter boxes pull a time out of range in, each part on its own, and store a type
+    /// or comparison they do not know as the first; none refuses the save (official client capture
+    /// 2026-12-24, read back with Open after every save). The trigger and the effect refused all
+    /// of these.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(CounterTimesOutOfRange))]
+    public async Task A_counter_box_pulls_in_what_is_out_of_range(
+        Type logic,
+        string name,
+        int[] saved,
+        int[] held
+    )
+    {
+        var box = Add(logic, name);
+
+        (await SaveAsync(box, saved)).Should().BeTrue(name);
+        box.GetSnapshot().IntParams.Should().Equal(held, name);
+    }
+
     /// <summary>
     /// The time zones Habbo offers the time and date conditions (<c>wired.timezones</c> in the
     /// official external variables, 2026-10-12): each one is read in that zone, not in the room's

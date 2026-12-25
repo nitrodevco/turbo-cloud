@@ -186,7 +186,7 @@ public abstract class FurnitureWalkToUseLogic : FurnitureFloorLogic
             return;
         }
 
-        var boundary = State.NextAvatarBoundaryMs;
+        var boundary = AvatarTickSystem.NextCycleAtMs;
         var dueAtMs = Math.Min(boundary > now ? boundary : now + tickMs, workAtMs);
 
         foreach (var approach in _approaching.Values)

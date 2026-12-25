@@ -116,6 +116,7 @@ MaxLogPageSize = limit
 MaxLogsPerChest = limit
 MaxLogDetailItemTypes = limit
 NotificationsEnabled = policy
+MaxPendingNotices = engine
 NotificationLink = data
 UnnamedFurniChestName = data
 UnnamedCreditChestName = data

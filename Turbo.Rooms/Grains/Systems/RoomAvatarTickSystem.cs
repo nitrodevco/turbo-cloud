@@ -20,6 +20,9 @@ public sealed class RoomAvatarTickSystem(RoomGrain roomGrain) : RoomGrainCompone
 {
     private readonly List<IRoomAvatar> _avatars = [];
 
+    /// <summary>When the avatars next step, on the room's clock.</summary>
+    public long NextCycleAtMs => State.NextAvatarBoundaryMs;
+
     public async Task ProcessAvatarsAsync(long now, CancellationToken ct)
     {
         if (now < State.NextAvatarBoundaryMs)

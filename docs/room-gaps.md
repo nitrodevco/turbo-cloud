@@ -142,23 +142,6 @@ Chests, contracts and the transaction wired are done ([Wired Rules](rules/wired.
 None is open: a read-through of the whole wired tree on 2026-11-26 found ten, each fixed and
 held by a test. Add a line here when one is found and not fixed, naming where it is.
 
-Against the rules rather than against players:
-
-- Sends awaited from the tick where a box's sends go out with `LogAndForget`: `WiredActionPlaceFurni`
-  (the failure notice, once per avatar), `WiredActionGiveReward`, `FurnitureWiredGiveFromChestLogic`,
-  `WiredAddonLinkSpeaker` (one awaited send per viewer).
-- `_state` read from outside its module: `WiredActionPlaceFurni` (`WiredPlacementFailureNotifiedMs`,
-  `Model`), `FurnitureWiredActionLogic` (`NextAvatarBoundaryMs`), `UserIsGroupAdminVariable`
-  (`GroupRankByPlayerId`).
-- Limits written as literals: `RoomVariableLeaderboardSystem.MAX_OVERLAYS`,
-  `WiredAddonVariableLeaderboard.MAX_CHOICES`.
-- `WiredActionSendDataframe` reads a variable target by hand instead of through `GetTargetType`.
-- Copies: Set Highlight and Set Furni Transparency are one box around two snapshots; the three
-  `@team.*` variables carry one gate; the counter time formula and its rules are in a condition and
-  a trigger (and have drifted: one clamps minutes, the other refuses them); "a literal, or the variable read on furni slot A and user slot B" is
-  written out in four effects; the user-type mask and the group lookup are each in a condition and
-  a selector; Bot Reaches Habbo and Bot Reaches Item share their sources and their bot check.
-
 ### Wired work left undone on purpose
 
 Looked at in the same pass and left, with why, so it is not measured again for nothing:
@@ -170,11 +153,10 @@ Looked at in the same pass and left, with why, so it is not measured again for n
   the order is the point; the reward track and achievement effects, which do not, ask side by side.
 - **Send Signal** resolves its placeholders once per batch. Each batch is delivered inside the
   execution before the next is sent, so what a receiver changes must show in the next one.
-- Not measured: `KeyValueStore` builds its key string two or three times per call,
-  `WiredData.GetIntParam<T>` boxes each read, Says Keyword builds its marker pattern per chat line,
-  Give Reward parses its prize list per run and writes its claims per player, Send Dataframe
-  decodes its rows per run, and the smart variables' presence is worked out on each read of the
-  variable list. Each is real and small; none was changed without a number to show for it.
+- Not measured: `WiredData.GetIntParam<T>` boxes each read, Says Keyword builds its marker pattern
+  per chat line, Give Reward parses its prize list per run and writes its claims per player, Send
+  Dataframe decodes its rows per run, and the smart variables' presence is worked out on each read
+  of the variable list. Each is real and small; none was changed without a number to show for it.
 
 ## What is *not* missing
 

@@ -547,6 +547,25 @@ public sealed class WiredLinkBoxesTests
     }
 
     [Fact]
+    public async Task A_speaker_does_not_wait_for_one_viewer_before_it_speaks_to_the_next()
+    {
+        _room.Enter(VIEWER, 1, 1);
+        _room.Enter(VIEWER + 1, 2, 1);
+        _room.AddBox<WiredAddonLinkSpeaker>(1, 3, 2, "wf_xtra_link_speaker");
+        (await _room.SaveAsync<UpdateAddonMessage>(1, intParams: [1, 1], stuffIds: [LINK]))
+            .Should()
+            .BeTrue();
+        await StartAsync(3, 2);
+
+        await _room.Harness.Fakes.WithoutAnswersToSendsAsync(() =>
+            ReceiveAsync(new WiredLinkPayload { SourceRoomId = 2, Message = "lab hello" })
+        );
+
+        BubblesTo(100 + VIEWER).Should().ContainSingle();
+        BubblesTo(100 + VIEWER + 1).Should().ContainSingle();
+    }
+
+    [Fact]
     public async Task A_speaker_says_a_dataframe_row_by_row_with_bold_keys_unless_it_speaks_for_messages_only()
     {
         _room.Enter(VIEWER, 1, 1);

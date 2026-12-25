@@ -87,20 +87,28 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
             return refused;
         }
 
-        await GrainFactory.SendComposerToPlayerAsync(
-            player.PlayerId,
-            new WiredTransactionSuccessMessageComposer
-            {
-                Contents = new()
+        // Told, not awaited: this runs in the room tick.
+        GrainFactory
+            .SendComposerToPlayerAsync(
+                player.PlayerId,
+                new WiredTransactionSuccessMessageComposer
                 {
-                    Type = WiredTransactionSuccessType.Rewarded,
-                    RewardContents = reward,
-                    RewardText = contract.RewardText,
-                    OpenByDefault = contract.ShowDialog,
+                    Contents = new()
+                    {
+                        Type = WiredTransactionSuccessType.Rewarded,
+                        RewardContents = reward,
+                        RewardText = contract.RewardText,
+                        OpenByDefault = contract.ShowDialog,
+                    },
                 },
-            },
-            ct
-        );
+                CancellationToken.None
+            )
+            .LogAndForget(
+                Logger,
+                "tell player {PlayerId} of a contract's reward in room {RoomId}",
+                player.PlayerId,
+                _roomGrain.RoomId
+            );
 
         await CompleteAsync(player.PlayerId, sourceId, Figures(times, [], reward), ct);
 
@@ -161,27 +169,23 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
         WiredTransactionFailureType reason,
         bool notify,
         CancellationToken ct
-    ) =>
-        Task.WhenAll(
-            notify
-                ? GrainFactory.SendComposerToPlayerAsync(
-                    playerId,
-                    new WiredTransactionFailMessageComposer { FailureType = reason },
-                    ct
-                )
-                : Task.CompletedTask,
-            _roomGrain.PublishRoomEventAsync(
-                new WiredTransactionFailedEvent
-                {
-                    RoomId = _roomGrain.RoomId,
-                    CausedBy = ActionContext.CreateForWired(_roomGrain.RoomId),
-                    PlayerId = playerId,
-                    SourceId = sourceId,
-                    Reason = reason,
-                },
-                ct
-            )
+    )
+    {
+        if (notify)
+            TellFailure(playerId, reason);
+
+        return _roomGrain.PublishRoomEventAsync(
+            new WiredTransactionFailedEvent
+            {
+                RoomId = _roomGrain.RoomId,
+                CausedBy = ActionContext.CreateForWired(_roomGrain.RoomId),
+                PlayerId = playerId,
+                SourceId = sourceId,
+                Reason = reason,
+            },
+            ct
         );
+    }
 
     /// <summary>
     /// Whether wired may move chest contents to or from the player. Habbo refuses a player who
@@ -195,17 +199,23 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
         CancellationToken ct
     ) => await _roomGrain._tradePolicy.MayTradeAsync(playerId, givingAway, ct);
 
-    /// <summary>Tells the player why wired could not give to or take from them, and nothing else.</summary>
-    public Task TellFailureAsync(
-        PlayerId playerId,
-        WiredTransactionFailureType reason,
-        CancellationToken ct
-    ) =>
-        GrainFactory.SendComposerToPlayerAsync(
-            playerId,
-            new WiredTransactionFailMessageComposer { FailureType = reason },
-            ct
-        );
+    /// <summary>
+    /// Tells the player why wired could not give to or take from them, and nothing else. Told,
+    /// not awaited: the boxes call it in the room tick.
+    /// </summary>
+    public void TellFailure(PlayerId playerId, WiredTransactionFailureType reason) =>
+        GrainFactory
+            .SendComposerToPlayerAsync(
+                playerId,
+                new WiredTransactionFailMessageComposer { FailureType = reason },
+                CancellationToken.None
+            )
+            .LogAndForget(
+                Logger,
+                "tell player {PlayerId} that a wired transaction failed in room {RoomId}",
+                playerId,
+                _roomGrain.RoomId
+            );
 
     /// <summary>
     /// A chest box that could not start: nothing to give from or to, no contract, or a contract
@@ -223,10 +233,10 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
     /// From Chest from a locked chest: WiredTransactionFail 15 on every fire, the bubble on the
     /// first). No Transaction Failed fires: no transaction started.
     /// </summary>
-    public async Task RefuseLockedChestsAsync(IEnumerable<PlayerId> playerIds, CancellationToken ct)
+    public void RefuseLockedChests(IEnumerable<PlayerId> playerIds)
     {
         foreach (var playerId in playerIds)
-            await TellFailureAsync(playerId, WiredTransactionFailureType.NoOrLockedChests, ct);
+            TellFailure(playerId, WiredTransactionFailureType.NoOrLockedChests);
 
         ReportMisconfigured();
     }

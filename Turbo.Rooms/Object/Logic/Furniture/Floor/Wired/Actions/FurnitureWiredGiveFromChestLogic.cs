@@ -134,10 +134,7 @@ public abstract class FurnitureWiredGiveFromChestLogic(
         // Locked chests come first, before whether the users may trade (action.45.B1).
         if (chests.Count == 0)
         {
-            await WiredTransactionSystem.RefuseLockedChestsAsync(
-                receivers.Select(x => x.PlayerId),
-                ct
-            );
+            WiredTransactionSystem.RefuseLockedChests(receivers.Select(x => x.PlayerId));
 
             return false;
         }
@@ -164,10 +161,9 @@ public abstract class FurnitureWiredGiveFromChestLogic(
             // (action.45.B1b, action.46.B1: 6 of 6).
             if (!await WiredTransactionSystem.MayTradeAsync(receiver.PlayerId, false, ct))
             {
-                await WiredTransactionSystem.TellFailureAsync(
+                WiredTransactionSystem.TellFailure(
                     receiver.PlayerId,
-                    WiredTransactionFailureType.UserCantTrade,
-                    ct
+                    WiredTransactionFailureType.UserCantTrade
                 );
 
                 continue;
@@ -231,52 +227,59 @@ public abstract class FurnitureWiredGiveFromChestLogic(
         // who may trade, W7 lab action.46.B1d, 2/2; inferred for credits).
         if (coins == 0 && furni.Count == 0)
         {
-            await WiredTransactionSystem.TellFailureAsync(
+            WiredTransactionSystem.TellFailure(
                 receiver.PlayerId,
-                WiredTransactionFailureType.InsufficientFunds,
-                ct
+                WiredTransactionFailureType.InsufficientFunds
             );
             WiredTransactionSystem.ReportMisconfigured();
 
             return false;
         }
 
-        await GrainFactory.SendComposerToPlayerAsync(
-            receiver.PlayerId,
-            new WiredTransactionSuccessMessageComposer
-            {
-                Contents = new()
+        // Told, not awaited: this runs in the room tick.
+        GrainFactory
+            .SendComposerToPlayerAsync(
+                receiver.PlayerId,
+                new WiredTransactionSuccessMessageComposer
                 {
-                    Type = WiredTransactionSuccessType.Rewarded,
-                    RewardContents = new()
+                    Contents = new()
                     {
-                        Nodes =
-                        [
-                            .. coins > 0
-                                ?
-                                [
-                                    new TradeRequirementNodeSnapshot
-                                    {
-                                        Type = TradeRequirementNodeType.Coin,
-                                        Amount = coins,
-                                        ItemType = null,
-                                    },
-                                ]
-                                : Array.Empty<TradeRequirementNodeSnapshot>(),
-                            .. furni.Select(x => new TradeRequirementNodeSnapshot
-                            {
-                                Type = TradeRequirementNodeType.Furni,
-                                Amount = x.Value,
-                                ItemType = x.Key,
-                            }),
-                        ],
+                        Type = WiredTransactionSuccessType.Rewarded,
+                        RewardContents = new()
+                        {
+                            Nodes =
+                            [
+                                .. coins > 0
+                                    ?
+                                    [
+                                        new TradeRequirementNodeSnapshot
+                                        {
+                                            Type = TradeRequirementNodeType.Coin,
+                                            Amount = coins,
+                                            ItemType = null,
+                                        },
+                                    ]
+                                    : Array.Empty<TradeRequirementNodeSnapshot>(),
+                                .. furni.Select(x => new TradeRequirementNodeSnapshot
+                                {
+                                    Type = TradeRequirementNodeType.Furni,
+                                    Amount = x.Value,
+                                    ItemType = x.Key,
+                                }),
+                            ],
+                        },
+                        RewardText = WordFilter.Filter(GetStringParam()),
+                        OpenByDefault = GetIntParamOrDefault(PARAM_SHOW_POPUP, true),
                     },
-                    RewardText = WordFilter.Filter(GetStringParam()),
-                    OpenByDefault = GetIntParamOrDefault(PARAM_SHOW_POPUP, true),
                 },
-            },
-            ct
-        );
+                CancellationToken.None
+            )
+            .LogAndForget(
+                Logger,
+                "tell player {PlayerId} what a wired chest gave them in room {RoomId}",
+                receiver.PlayerId,
+                _roomGrain.RoomId
+            );
 
         return true;
     }

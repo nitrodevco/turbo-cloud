@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
 using System.Threading.Tasks;
@@ -15,13 +17,21 @@ namespace Turbo.Rooms.Grains.Systems;
 
 /// <summary>
 /// What concerns every wired chest in the room at once: a chest set to lock when its owner
-/// leaves does so, and the wired menu locks or unlocks many in one go
-/// (<c>wiredchests.lock_info.*</c>).
+/// leaves does so, the wired menu locks or unlocks many in one go
+/// (<c>wiredchests.lock_info.*</c>), and what the chests tell their owners goes out in order.
 /// </summary>
 public sealed class RoomWiredChestSystem(RoomGrain roomGrain)
     : RoomGrainComponent(roomGrain),
         IRoomEventListener
 {
+    private readonly Queue<(
+        PlayerId OwnerId,
+        string Kind,
+        ImmutableDictionary<string, string> Parameters
+    )> _pendingNotices = new();
+
+    private Task _sendingNotices = Task.CompletedTask;
+
     public async Task OnRoomEventAsync(RoomEvent evt, CancellationToken ct)
     {
         if (evt is not PlayerLeftEvent left)
@@ -93,6 +103,72 @@ public sealed class RoomWiredChestSystem(RoomGrain roomGrain)
         {
             if (everyChest || chest.Context.RoomObject.OwnerId == ctx.PlayerId)
                 await chest.SetLockedAsync(locked);
+        }
+    }
+
+    /// <summary>
+    /// Tells a chest's owner what happened to it (<see cref="WiredChestNotices"/>), after
+    /// everything the room's chests told before. The caller does not wait: a chest is moved from
+    /// the room tick, and for an owner who is offline a notice is a database write. They go one at
+    /// a time because two such writes at once could be kept in either order, and would each delete
+    /// the same older notices.
+    /// </summary>
+    public void TellOwner(
+        PlayerId ownerId,
+        string kind,
+        ImmutableDictionary<string, string> parameters
+    )
+    {
+        var max = Math.Max(WiredChestConfig.MaxPendingNotices, 1);
+
+        if (_pendingNotices.Count >= max)
+        {
+            var dropped = _pendingNotices.Dequeue();
+
+            Logger.LogWarning(
+                "Room {RoomId} has {Max} wired chest notices waiting; dropping {NoticeKey} to player {PlayerId}",
+                _roomGrain.RoomId,
+                max,
+                dropped.Kind,
+                dropped.OwnerId
+            );
+        }
+
+        _pendingNotices.Enqueue((ownerId, kind, parameters));
+
+        if (_sendingNotices.IsCompleted)
+            _sendingNotices = SendNoticesAsync();
+    }
+
+    /// <summary>
+    /// The room is unloading: what the chests told and has not gone out yet does, unless
+    /// <paramref name="ct"/> ends first.
+    /// </summary>
+    public Task FinishNoticesAsync(CancellationToken ct) => _sendingNotices.WaitAsync(ct);
+
+    private async Task SendNoticesAsync()
+    {
+        while (_pendingNotices.TryDequeue(out var notice))
+        {
+            try
+            {
+                await _roomGrain._playerNoticeService.SendPersistentAsync(
+                    notice.OwnerId,
+                    notice.Kind,
+                    notice.Parameters,
+                    CancellationToken.None
+                );
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(
+                    ex,
+                    "Failed to send wired chest notice {NoticeKey} of room {RoomId} to player {PlayerId}",
+                    notice.Kind,
+                    _roomGrain.RoomId,
+                    notice.OwnerId
+                );
+            }
         }
     }
 

@@ -410,13 +410,18 @@ public class WiredContractTests
         var heard = new HeardEvents();
         room.Module<RoomEventModule>().Register(heard);
 
-        var failure = await room.Room.WiredTransactionSystem.RewardAsync(
-            player,
-            [chest],
-            reward,
-            CONTRACT,
-            times: 2,
-            Ct
+        WiredTransactionFailureType? failure = WiredTransactionFailureType.InternalError;
+
+        // The room does not wait for the player to be shown it: Transaction Completed fires.
+        await room.Fakes.WithoutAnswersToSendsAsync(async () =>
+            failure = await room.Room.WiredTransactionSystem.RewardAsync(
+                player,
+                [chest],
+                reward,
+                CONTRACT,
+                times: 2,
+                Ct
+            )
         );
 
         failure.Should().BeNull();

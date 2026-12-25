@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using FluentAssertions;
+using Orleans;
 using Orleans.Streams;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Interactions;
@@ -11,6 +12,7 @@ using Turbo.Primitives.Rooms.Snapshots;
 using Turbo.Primitives.WiredTrading.Enums;
 using Turbo.Primitives.WiredTrading.Grains;
 using Turbo.Primitives.WiredTrading.Snapshots;
+using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.WiredTrading;
 using Turbo.Tests.Support;
 using Xunit;
@@ -222,6 +224,163 @@ public class WiredChestNotificationTests
 
         Notices(room).Should().BeEmpty();
     }
+
+    // For an owner who is offline a notice is a database write, and the room waited for it inside
+    // its tick. Two such writes at once could also be kept in either order, so the second starts
+    // only once the first is done.
+    [Fact]
+    public async Task The_room_does_not_wait_for_the_notices_and_sends_them_one_after_the_other()
+    {
+        var (room, chest) = await CreateChestAsync(
+            wired: true,
+            donation: false,
+            empty: true,
+            wiredTransaction: true,
+            items: 1
+        );
+        StubMove(room, nameof(IWiredChestGrain.WithdrawAsync), items: 0);
+        var answer = HoldNotices(room);
+
+        await GiveAsync(chest);
+
+        Kinds(room).Should().Equal("wired_chests.chest_empty");
+
+        answer.SetResult(PlayerNoticeDelivery.Offline);
+        await UnloadAsync(room, Ct);
+
+        Kinds(room)
+            .Should()
+            .Equal("wired_chests.chest_empty", "wired_chests.chest_wired_transaction");
+    }
+
+    [Fact]
+    public async Task What_a_full_chest_passes_on_is_told_after_the_payment_and_waited_for_by_nobody()
+    {
+        var (room, chest) = await CreateChestAsync(
+            wired: true,
+            donation: false,
+            wiredTransaction: true,
+            items: 1000
+        );
+        StubMove(room, nameof(IWiredChestGrain.DepositAsync), items: 1001);
+        StubMove(room, nameof(IWiredChestGrain.WithdrawAsync), items: 1000);
+        var answer = HoldNotices(room);
+
+        await PayAsync(chest, GUEST, WiredTransactionType.ContractPayment);
+        var passedOn = await chest
+            .OverflowToOwnerAsync(WiredTransactionType.ContractPayment, string.Empty, Ct)
+            .WaitAsync(TimeSpan.FromSeconds(5), Ct);
+
+        passedOn.Should().BeTrue();
+        answer.SetResult(PlayerNoticeDelivery.Offline);
+        await UnloadAsync(room, Ct);
+
+        Kinds(room).Should().Equal("wired_chests.chest_wired_transaction", "wired_chests.earnings");
+    }
+
+    [Fact]
+    public async Task A_notice_that_fails_does_not_hold_back_the_next()
+    {
+        var (room, chest) = await CreateChestAsync(
+            wired: true,
+            donation: false,
+            empty: true,
+            wiredTransaction: true,
+            items: 1
+        );
+        StubMove(room, nameof(IWiredChestGrain.WithdrawAsync), items: 0);
+        room.Fakes.Handlers[nameof(IPlayerNoticeService.SendPersistentAsync)] = _ =>
+            Task.FromException<PlayerNoticeDelivery>(new InvalidOperationException("no answer"));
+
+        await GiveAsync(chest);
+
+        Kinds(room)
+            .Should()
+            .Equal("wired_chests.chest_empty", "wired_chests.chest_wired_transaction");
+    }
+
+    [Fact]
+    public async Task Past_the_limit_the_oldest_notice_waiting_is_dropped()
+    {
+        var (room, chest) = await CreateChestAsync(wired: false, donation: true);
+        room.Room.UseWiredChestConfig(new WiredChestConfig { MaxPendingNotices = 2 });
+        StubMove(room, nameof(IWiredChestGrain.DepositAsync), items: 1);
+        var answer = HoldNotices(room);
+
+        for (var guest = 11; guest <= 14; guest++)
+            await PayAsync(chest, guest, WiredTransactionType.Manual);
+
+        answer.SetResult(PlayerNoticeDelivery.Offline);
+        await UnloadAsync(room, Ct);
+
+        // The first was already on its way; 13 and 14 are the newest two that waited.
+        Notices(room)
+            .Select(x => ((ImmutableDictionary<string, string>)x.Args[2]!)["user_name"])
+            .Should()
+            .Equal("player11", "player13", "player14");
+    }
+
+    [Fact]
+    public async Task A_room_that_must_go_does_not_wait_forever_for_a_notice()
+    {
+        var (room, chest) = await CreateChestAsync(wired: false, donation: true);
+        StubMove(room, nameof(IWiredChestGrain.DepositAsync), items: 1);
+        HoldNotices(room);
+        await PayAsync(chest, GUEST, WiredTransactionType.Manual);
+
+        using var outOfTime = new CancellationTokenSource();
+        var unloading = UnloadAsync(room, outOfTime.Token);
+
+        unloading.IsCompleted.Should().BeFalse("the notice is still on its way");
+
+        await outOfTime.CancelAsync();
+        await unloading.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+    }
+
+    // Both have five seconds, so that a chest which does wait for a notice fails the test instead
+    // of hanging the run.
+    private static Task GiveAsync(FurnitureWiredChestLogic chest) =>
+        chest
+            .GiveAsync(
+                GUEST,
+                $"player{GUEST}",
+                amount: 1,
+                itemType: null,
+                WiredChestIterationMode.FirstInFirstOut,
+                WiredTransactionType.Wired,
+                string.Empty,
+                earningsCategory: null,
+                Ct
+            )
+            .WaitAsync(TimeSpan.FromSeconds(5), Ct);
+
+    private static Task PayAsync(
+        FurnitureWiredChestLogic chest,
+        int playerId,
+        WiredTransactionType type
+    ) =>
+        chest
+            .TakePaymentAsync(playerId, $"player{playerId}", [99], type, string.Empty, Ct)
+            .WaitAsync(TimeSpan.FromSeconds(5), Ct);
+
+    /// <summary>From now on no notice is done until the returned answer is given.</summary>
+    private static TaskCompletionSource<PlayerNoticeDelivery> HoldNotices(RoomHarness room)
+    {
+        var answer = new TaskCompletionSource<PlayerNoticeDelivery>();
+
+#pragma warning disable VSTHRD003 // The notice is deliberately not done until the test answers it.
+        room.Fakes.Handlers[nameof(IPlayerNoticeService.SendPersistentAsync)] = _ => answer.Task;
+#pragma warning restore VSTHRD003
+
+        return answer;
+    }
+
+    /// <summary>Unloads the room, which first sends the notices still waiting.</summary>
+    private static Task UnloadAsync(RoomHarness room, CancellationToken ct) =>
+        ((Grain)room.Room).OnDeactivateAsync(new(DeactivationReasonCode.None, ""), ct);
+
+    private static IEnumerable<string> Kinds(RoomHarness room) =>
+        Notices(room).Select(x => (string)x.Args[1]!);
 
     private static ActionContext Guest() => ActionContext.CreateForPlayer(GUEST, 1);
 

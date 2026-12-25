@@ -94,7 +94,10 @@ public class WiredActionPlayTraxSound(IStuffDataFactory stuffDataFactory, IRoomF
         return base.ApplyWiredUpdateAsync(ctx, update, ct);
     }
 
-    public override async Task<bool> ExecuteAsync(IWiredExecutionContext ctx, CancellationToken ct)
+    public override Task<bool> ExecuteAsync(IWiredExecutionContext ctx, CancellationToken ct) =>
+        Task.FromResult(Play(ctx));
+
+    private bool Play(IWiredExecutionContext ctx)
     {
         if (GetPack(ctx) is not { } pack)
             return false;
@@ -125,7 +128,7 @@ public class WiredActionPlayTraxSound(IStuffDataFactory stuffDataFactory, IRoomF
 
         if (!GetIntParamOrDefault(PARAM_AUDIENCE_IS_CUSTOM, false))
         {
-            await _roomGrain.SendComposerToRoomAsync(composer, ct);
+            _roomGrain.SendComposerToRoomAndForget(composer);
 
             return true;
         }
@@ -135,11 +138,14 @@ public class WiredActionPlayTraxSound(IStuffDataFactory stuffDataFactory, IRoomF
         if (audience.Count == 0)
             return false;
 
-        await GrainFactory.SendComposerToPlayersAsync(
-            [.. audience.Select(x => x.PlayerId)],
-            composer,
-            ct
-        );
+        // Told, not awaited: this runs in the room tick.
+        GrainFactory
+            .SendComposerToPlayersAsync(
+                audience.Select(x => x.PlayerId),
+                composer,
+                CancellationToken.None
+            )
+            .LogAndForget(Logger, "play a Trax sample in room {RoomId}", _roomGrain.RoomId);
 
         return true;
     }

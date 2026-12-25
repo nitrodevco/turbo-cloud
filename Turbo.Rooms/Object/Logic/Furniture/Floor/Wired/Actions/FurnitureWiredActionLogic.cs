@@ -83,7 +83,7 @@ public abstract class FurnitureWiredActionLogic(
     protected long AvatarCycleAfter(long atMs)
     {
         var tickMs = RoomConfig.AvatarTickMs;
-        var intoCycle = ((atMs - State.NextAvatarBoundaryMs) % tickMs + tickMs) % tickMs;
+        var intoCycle = ((atMs - AvatarTickSystem.NextCycleAtMs) % tickMs + tickMs) % tickMs;
 
         return atMs - intoCycle + tickMs;
     }

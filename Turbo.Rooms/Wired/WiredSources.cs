@@ -22,6 +22,13 @@ internal static class WiredSources
     /// <summary>The bot a bot box names in its text; bots are not in selections.</summary>
     public static WiredPlayerSourceType[] BotByName => [WiredPlayerSourceType.BotByName];
 
+    /// <summary>
+    /// The bots a bot trigger listens to: the one it names, or a selector's (official client
+    /// capture 2026-10-20T17-31-49: a fresh box offers users [[100,200]], default [100]).
+    /// </summary>
+    public static WiredPlayerSourceType[] TriggeringBots =>
+        [WiredPlayerSourceType.BotByName, WiredPlayerSourceType.SelectorUsers];
+
     /// <summary>The furni a stack can act on, defaulting to the furni picked in the box.</summary>
     public static WiredFurniSourceType[] Furni =>
         [

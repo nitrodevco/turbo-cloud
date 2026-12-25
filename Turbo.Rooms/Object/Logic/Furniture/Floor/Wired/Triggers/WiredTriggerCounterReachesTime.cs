@@ -12,7 +12,6 @@ using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Primitives.Rooms.Wired;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Counters;
 using Turbo.Rooms.Wired;
-using Turbo.Rooms.Wired.Rules;
 
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 
@@ -39,19 +38,12 @@ public class WiredTriggerCounterReachesTime(
 
     public override List<Type> SupportedEventTypes { get; } = [typeof(WiredClockTickEvent)];
 
-    public override List<IWiredParamRule> GetIntParamRules() =>
-        [
-            new WiredRangeParamRule(0, 59, 0), // seconds
-            new WiredRangeParamRule(0, 99, 0), // minutes
-            new WiredRangeParamRule(0, 1, 0), // half second
-        ];
+    public override List<IWiredParamRule> GetIntParamRules() => CounterTimeRules;
 
     public override List<WiredFurniSourceType[]> GetAllowedFurniSources() =>
         [WiredSources.PickedFurni];
 
-    public int GetTargetHalfSeconds() =>
-        (GetIntParamOrDefault(1, 0) * 60 + GetIntParamOrDefault(0, 0)) * 2
-        + GetIntParamOrDefault(2, 0);
+    public int GetTargetHalfSeconds() => GetCounterTime();
 
     /// <summary>
     /// A box counting on its own picks turns other counters' ticks away here; one reading a

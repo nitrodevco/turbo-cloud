@@ -165,10 +165,9 @@ public abstract class FurnitureWiredChestLogic(
                 // (official client capture 2026-10-24, the chest's owner without the pass, 2 of 2).
                 if (!await WiredTransactionSystem.MayTradeAsync(ctx.PlayerId, true, ct))
                 {
-                    await WiredTransactionSystem.TellFailureAsync(
+                    WiredTransactionSystem.TellFailure(
                         ctx.PlayerId,
-                        WiredTransactionFailureType.UserCantTrade,
-                        ct
+                        WiredTransactionFailureType.UserCantTrade
                     );
 
                     return false;
@@ -271,7 +270,7 @@ public abstract class FurnitureWiredChestLogic(
             "give"
         );
 
-        await NotifyOwnerAsync(result, before, deposit: false, type, receiverId, receiverName, ct);
+        NotifyOwner(result, before, deposit: false, type, receiverId, receiverName);
 
         return result;
     }
@@ -308,7 +307,7 @@ public abstract class FurnitureWiredChestLogic(
             "take a payment"
         );
 
-        await NotifyOwnerAsync(result, before, deposit: true, type, depositorId, depositorName, ct);
+        NotifyOwner(result, before, deposit: true, type, depositorId, depositorName);
 
         return result;
     }
@@ -449,11 +448,10 @@ public abstract class FurnitureWiredChestLogic(
             return false;
 
         if (WiredChestConfig.NotificationsEnabled)
-            await _roomGrain._playerNoticeService.SendPersistentAsync(
+            WiredChestSystem.TellOwner(
                 ownerId,
                 WiredChestNotices.EARNINGS,
-                ImmutableDictionary<string, string>.Empty,
-                ct
+                ImmutableDictionary<string, string>.Empty
             );
 
         return true;
@@ -814,14 +812,13 @@ public abstract class FurnitureWiredChestLogic(
     /// wired-only kinds, and with "Only when I am not in the room" only while they are not in it.
     /// An offline owner gets it at their next login.
     /// </summary>
-    private async Task NotifyOwnerAsync(
+    private void NotifyOwner(
         WiredChestMoveResultSnapshot result,
         int amountBefore,
         bool deposit,
         WiredTransactionType type,
         PlayerId actorId,
-        string actorName,
-        CancellationToken ct
+        string actorName
     )
     {
         if (!result.Succeeded || !WiredChestConfig.NotificationsEnabled)
@@ -868,12 +865,7 @@ public abstract class FurnitureWiredChestLogic(
                     string.Format(CultureInfo.InvariantCulture, link, _ctx.RoomId.Value)
                 );
 
-            await _roomGrain._playerNoticeService.SendPersistentAsync(
-                ownerId,
-                kind,
-                parameters,
-                ct
-            );
+            WiredChestSystem.TellOwner(ownerId, kind, parameters);
         }
     }
 

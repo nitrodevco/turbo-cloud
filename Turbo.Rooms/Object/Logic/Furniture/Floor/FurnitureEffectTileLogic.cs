@@ -59,7 +59,7 @@ public sealed class FurnitureEffectTileLogic(
         if (!_arriving.Remove(avatar.ObjectId))
             return;
 
-        _dueAtMs[avatar.ObjectId] = State.NextAvatarBoundaryMs;
+        _dueAtMs[avatar.ObjectId] = AvatarTickSystem.NextCycleAtMs;
 
         GiveNextLater();
     }

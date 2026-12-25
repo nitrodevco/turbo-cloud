@@ -167,10 +167,7 @@ public class WiredActionInitiateTransaction(
             )
         )
         {
-            await WiredTransactionSystem.RefuseLockedChestsAsync(
-                players.Select(x => x.PlayerId),
-                ct
-            );
+            WiredTransactionSystem.RefuseLockedChests(players.Select(x => x.PlayerId));
 
             return false;
         }

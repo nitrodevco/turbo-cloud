@@ -83,6 +83,12 @@ public class WiredChestConfig
     public bool NotificationsEnabled { get; init; } = true;
 
     /// <summary>
+    /// Notifications to chest owners a room keeps while the ones before them go out; past it the
+    /// oldest goes first. Reached only when the database or the owners' sessions answer slowly.
+    /// </summary>
+    public int MaxPendingNotices { get; init; } = 100;
+
+    /// <summary>
     /// The link a chest notification carries, <c>{0}</c> the chest's room id: clicking the bubble
     /// asks whether to go to the chest's room (<c>wiredchests.notification_settings.notification_info.desc</c>).
     /// Habbo sends <c>navigator/ask_forward/&lt;room id&gt;</c>, no <c>event:</c> (official client

@@ -78,6 +78,34 @@ public sealed class WiredGiveFromChestAmountTests
         _room.Harness.Fakes.Sent<WiredTransactionSuccessMessageComposer>().Should().BeEmpty();
     }
 
+    // The chest here holds nothing after one give, so the second user is told that it is empty.
+    [Theory]
+    [InlineData(false, 1, 1)]
+    [InlineData(true, 0, 2)]
+    public async Task The_room_does_not_wait_for_what_it_tells_the_receivers(
+        bool locked,
+        int given,
+        int refused
+    )
+    {
+        const int OTHER_INDEX = 6;
+
+        var (box, ctx) = await SetUpAsync([0, 7, 0, -20, 1, 11]);
+        var chest = (FurnitureWiredChestLogic)_room.FloorItem(CHEST).Logic;
+
+        await chest.SetLockedAsync(locked);
+        _room.Enter(OTHER_INDEX, 2, 1);
+        ctx.Selected.SelectedAvatarIds.Add(OTHER_INDEX);
+
+        await _room.Harness.Fakes.WithoutAnswersToSendsAsync(() => box.ExecuteAsync(ctx, Ct));
+
+        _room
+            .Harness.Fakes.Sent<WiredTransactionSuccessMessageComposer>()
+            .Should()
+            .HaveCount(given);
+        _room.Harness.Fakes.Sent<WiredTransactionFailMessageComposer>().Should().HaveCount(refused);
+    }
+
     private async Task<(WiredActionGiveCurrencyFromChest, WiredExecutionContext)> SetUpAsync(
         int[] ints
     )

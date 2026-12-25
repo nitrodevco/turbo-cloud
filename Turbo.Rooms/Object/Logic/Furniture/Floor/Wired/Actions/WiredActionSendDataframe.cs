@@ -232,12 +232,11 @@ public class WiredActionSendDataframe(IStuffDataFactory stuffDataFactory, IRoomF
         if (GetVariable(row) is not { } variable)
             return mode == MODE_VARIABLE_TEXT ? string.Empty : null;
 
-        var targetType = GetIntParamOrDefault(first + 2, WiredVariableTargetType.Context);
-        var selection = WiredSlotSelection
-            .ForSlot(this, ctx, row + 1)
-            .UnionWith(WiredSlotSelection.ForUserSlot(this, ctx, row));
-
-        var held = ReadOnOneHolder(variable, targetType, selection);
+        var held = ReadOnOneHolder(
+            variable,
+            GetTargetType(variable, first + 2),
+            GetMergedSelection(ctx, row + 1, row)
+        );
 
         if (mode == MODE_VARIABLE_VALUE)
             return (held ?? WiredVariableValue.NoNumber).Value.ToString(

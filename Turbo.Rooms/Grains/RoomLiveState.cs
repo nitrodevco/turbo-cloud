@@ -179,9 +179,6 @@ internal sealed class RoomLiveState
     public long LastRollerMoveMs { get; set; } = 0;
     public long NextWiredBoundaryMs { get; set; } = 0;
 
-    /// <summary>When each player was last told a wired placement failed (Place Temporary Furni).</summary>
-    public Dictionary<PlayerId, long> WiredPlacementFailureNotifiedMs { get; } = [];
-
     /// <summary>
     /// Who said <c>:mutepets</c> here: pets' lines are not sent to them while the room is loaded.
     /// </summary>

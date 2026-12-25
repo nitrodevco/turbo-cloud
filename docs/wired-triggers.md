@@ -156,7 +156,10 @@ writes the seconds slider as two ints:
 | 1 | minutes | 0 to 99 |
 | 2 | the half second | 0 or 1 |
 
-Defaults `[0, 0, 0]`. Here it picks counters only, and only those that count up.
+Defaults `[0, 0, 0]`. A value out of range is pulled into it, not refused: seconds 60 was stored as
+59, minutes 100 as 99, a half second of 2 as 1 and -1 as 0 (official client capture 2026-12-24); Adjust
+Counter Time and Counter Time Matches hold their times the same way. Here it picks counters only, and
+only those that count up.
 
 ### User Performs Action (16)
 

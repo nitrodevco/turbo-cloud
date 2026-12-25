@@ -31,6 +31,10 @@ public class WiredAddonVariableLeaderboard(
     IRoomFloorItemContext ctx
 ) : FurnitureWiredAddonLogic(stuffDataFactory, ctx)
 {
+    /// <summary>
+    /// Habbo's own number, no setting: the client's texts name it ("A leaderboard can use at most
+    /// 10 stacked variables.", <c>wiredfurni.error.variable_leaderboard.too_many_choices</c>).
+    /// </summary>
     public const int MAX_CHOICES = 10;
 
     private VariableLeaderboardConfig? _config;

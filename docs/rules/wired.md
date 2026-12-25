@@ -42,6 +42,13 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   (`FurnitureWiredChestLogic`) decides who may do what. It mirrors the grain's counts into
   `Summary`, which conditions read without awaiting. Capacities and upgrade prices are
   `WiredChestConfig`, shipped as the client's own config defaults; change both together.
+- What a chest tells its owner goes through `RoomWiredChestSystem.TellOwner`, which nobody waits
+  for. The room's chests share one queue that sends the notices one at a time: for an owner who is
+  offline a notice is a database write, two of them at once can be kept in either order (a give
+  that empties a chest says "empty", then "wired"), and each trims the same older rows. The queue
+  is bounded (`WiredChestConfig.MaxPendingNotices`), and an unloading room finishes it. The room
+  tick had waited for every one of these writes. `LogAndForget` alone is for a call whose order
+  does not matter, or that goes to an active grain.
 - Credits given by the give-currency box go to the wallet. The client files them under an
   earnings category to claim later; this server has no earnings to claim.
 - A contract (`wired_contract_payment` / `_trade` / `_reward`) is its furni's extra data
@@ -393,7 +400,8 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
     which cuts them to the map and to `WiredConfig.SelectorMaxAreaSize`.
   - A value out of range is stored or refused as Habbo's server does it, which is per box and
     seen only by saving it there: a box that pulls it in (Time Utilities' unit 5 stored as 2,
-    User Direction's 511 as 255) takes `WiredClampParamRule`; one that refuses it takes a range
+    User Direction's 511 as 255) takes `WiredClampParamRule`; one that stores its default (Adjust
+    Counter Time's type 9 as 0) an enum rule with `DefaultsOutOfRange`; one that refuses it a range
     or enum rule with the hotel's key as its `ErrorKey` (Set Highlight's `invalid_type`,
     `invalid_strength`, `invalid_color`). Without a key a refusal answers server error 1, which
     Habbo never sent for these. Ints past a box's rules are taken and dropped, as Habbo took
@@ -531,6 +539,12 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
 - What a box does only in the client is sent to the selected players and nothing is kept:
   `wf_act_click_conf` sends `WiredClickSettings`, the client applies it and forgets it on
   leaving the room. It goes out with `LogAndForget`, like everything a box sends from the tick.
+- A box that awaits a send stops at one that fails, not only at one that is slow. Give Reward
+  awaited "you got nothing" before it took the claim back, so a message that failed left the user
+  with a claim and no prize, and nobody after them was served. A hide followed by a show needs no
+  `await` between them: calls to an active grain arrive in the order they are made, and a presence
+  with a session stays active. Calls to a grain that is not active yet do not (Orleans 10.4.2, 300
+  runs of 200 calls each: always in order when it was active, never when it was not).
 - Count the messages Habbo sends, not only what is in them. Its camera operations of one
   execution reach a user as one `CinematicWired`, so `RoomWiredCinematicSystem` holds them while
   `RoomWiredSystem.IsExecuting` and sends them when the execution ends; a box that sent its own
@@ -757,7 +771,8 @@ out of pulling it apart; they hold for any system that grows the same way.
   modules have a read surface for everyone who is not them: `RoomAvatarModule.Avatars` /
   `Players` / `TryGetAvatar` / `GetAvatarsOnTile` / `HasAvatarOnTile` / `GetAvatarsOnItem` /
   `TryGetNearestAvatar`, `RoomFurniModule.Items` / `TryGetItem` / `TryGetFloorItem` /
-  `GetFloorItemsOnTile` / `IsHighestOnTile`, `RoomMapModule.IsTileDisabled`. They are
+  `GetFloorItemsOnTile` / `IsHighestOnTile`, `RoomMapModule.IsTileDisabled` / `IsEntryTile`,
+  `RoomSecurityModule.IsGroupAdmin`, `RoomAvatarTickSystem.NextCycleAtMs`. They are
   bounds-safe, so a caller does not repeat the `InBounds` check or index a tile array. The only
   `_state` members wired code still touches are `RoomSnapshot` (its own masks and timezone) and
   `NextWiredBoundaryMs` (set with the other tick boundaries). Before reading `_state` from

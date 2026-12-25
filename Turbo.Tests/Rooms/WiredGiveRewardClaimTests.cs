@@ -66,6 +66,27 @@ public sealed class WiredGiveRewardClaimTests
         _room.Harness.Fakes.Log.Calls.Count(x => x.Method == "GiveBadgeAsync").Should().Be(2);
     }
 
+    /// <summary>
+    /// The result was awaited before the claim was taken back, so a message that failed left the
+    /// user with a claim and no prize, and the users after them with nothing.
+    /// </summary>
+    [Fact]
+    public async Task A_result_that_cannot_be_sent_keeps_no_claim_and_stops_no_other_user()
+    {
+        const int OTHER_INDEX = 6;
+
+        _room.Enter(OTHER_INDEX, 2, 1);
+        _room.Harness.Fakes.Handlers["GiveBadgeAsync"] = _ => Task.FromResult(false);
+        _room.Harness.Fakes.Handlers["SendComposerAsync"] = _ =>
+            Task.FromException(new TimeoutException());
+        await SaveOncePerUserAsync();
+
+        await ExecuteAsync(PLAYER_INDEX, OTHER_INDEX);
+        await ExecuteAsync(PLAYER_INDEX, OTHER_INDEX);
+
+        _room.Harness.Fakes.Log.Calls.Count(x => x.Method == "GiveBadgeAsync").Should().Be(4);
+    }
+
     [Fact]
     public async Task A_prize_naming_furniture_the_hotel_lacks_is_refused_with_the_names()
     {
@@ -108,11 +129,14 @@ public sealed class WiredGiveRewardClaimTests
             .Should()
             .BeTrue();
 
-    private Task<bool> ExecuteAsync()
+    private Task<bool> ExecuteAsync() => ExecuteAsync(PLAYER_INDEX);
+
+    private Task<bool> ExecuteAsync(params int[] users)
     {
         var ctx = new WiredExecutionContext(_room.Harness.Room) { CancellationToken = Ct };
 
-        ctx.Selected.SelectedAvatarIds.Add(PLAYER_INDEX);
+        foreach (var user in users)
+            ctx.Selected.SelectedAvatarIds.Add(user);
 
         return _action.ExecuteAsync(ctx, Ct);
     }

@@ -632,6 +632,19 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
                 _state.RoomId
             );
         }
+
+        try
+        {
+            await WiredChestSystem.FinishNoticesAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Failed to finish the wired chest notices of room {RoomId} on deactivation",
+                _state.RoomId
+            );
+        }
     }
 
     /// <summary>

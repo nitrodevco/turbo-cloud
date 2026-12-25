@@ -68,7 +68,8 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
   `.SentToRoom<T>()` (each room publish unwrapped), `.SentToPlayer<T>(playerId)` (presence sends,
   batches unwrapped), `.RoomPublishes()` (whole `RoomOutboundSnapshot`s) and `.AvatarUpdates()`
   (each `UserUpdateMessageComposer`'s avatars). `TrySendComposerAsync` is not a send there; read
-  the log for it.
+  the log for it. `.WithoutAnswersToSendsAsync(work)` runs `work` while no send to a player is
+  answered, and fails when it waits for one.
 - `NewDefinitions.LogicOf(className, category?)` is the logic the furni library gives a new floor
   definition of that classname from core's registered logics (`.FloorLogics`), and
   `NewDefinitions.KeyOf(typeof(TLogic))` the key a logic class registers under. A room runs the

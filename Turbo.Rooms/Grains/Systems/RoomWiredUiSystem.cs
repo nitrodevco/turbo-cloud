@@ -131,11 +131,21 @@ public sealed partial class RoomWiredUiSystem(RoomGrain roomGrain)
 
         windows.Open.Add(window);
 
-        await GrainFactory.SendComposerToPlayerAsync(
-            player.PlayerId,
-            new WiredUiShowMessageComposer { Ui = window.Ui },
-            ct
-        );
+        // Told, not awaited, as everything this system sends: it runs in the room tick. The
+        // client gets them in the order they are made here, a hide before the show after it.
+        GrainFactory
+            .SendComposerToPlayerAsync(
+                player.PlayerId,
+                new WiredUiShowMessageComposer { Ui = window.Ui },
+                CancellationToken.None
+            )
+            .LogAndForget(
+                Logger,
+                "open wired window {FurniId} for player {PlayerId} in room {RoomId}",
+                window.Ui.FurniId,
+                player.PlayerId,
+                State.RoomId
+            );
 
         return true;
     }
@@ -185,14 +195,7 @@ public sealed partial class RoomWiredUiSystem(RoomGrain roomGrain)
             || !WiredUiInputs.Of(window.Ui).Contains(input, StringComparer.Ordinal)
         )
         {
-            await SendResultAsync(
-                ctx.PlayerId,
-                furniId,
-                requestId,
-                input,
-                WiredUiInputResultType.Refused,
-                ct
-            );
+            SendResult(ctx.PlayerId, furniId, requestId, input, WiredUiInputResultType.Refused);
 
             return;
         }
@@ -236,13 +239,12 @@ public sealed partial class RoomWiredUiSystem(RoomGrain roomGrain)
         if (isOpen && press.Window.Ui.Type != WiredUiType.Keyboard)
             await CloseAsync(evt.PlayerId, press.Window, ct);
 
-        await SendResultAsync(
+        SendResult(
             evt.PlayerId,
             evt.FurniId,
             press.RequestId,
             press.Input,
-            isOpen ? WiredUiInputResultType.Accepted : WiredUiInputResultType.Refused,
-            ct
+            isOpen ? WiredUiInputResultType.Accepted : WiredUiInputResultType.Refused
         );
     }
 
@@ -267,26 +269,33 @@ public sealed partial class RoomWiredUiSystem(RoomGrain roomGrain)
         return Task.CompletedTask;
     }
 
-    private Task SendResultAsync(
+    private void SendResult(
         PlayerId playerId,
         RoomObjectId furniId,
         int requestId,
         string input,
-        WiredUiInputResultType result,
-        CancellationToken ct
+        WiredUiInputResultType result
     ) =>
-        GrainFactory.SendComposerToPlayerAsync(
-            playerId,
-            new WiredUiInputResultMessageComposer
-            {
-                FurniId = furniId,
-                RequestId = requestId,
-                Input = input,
-                Result = result,
-                Value = string.Empty,
-            },
-            ct
-        );
+        GrainFactory
+            .SendComposerToPlayerAsync(
+                playerId,
+                new WiredUiInputResultMessageComposer
+                {
+                    FurniId = furniId,
+                    RequestId = requestId,
+                    Input = input,
+                    Result = result,
+                    Value = string.Empty,
+                },
+                CancellationToken.None
+            )
+            .LogAndForget(
+                Logger,
+                "answer a press in wired window {FurniId} of player {PlayerId} in room {RoomId}",
+                furniId,
+                playerId,
+                State.RoomId
+            );
 
     private async Task CloseAsync(PlayerId playerId, OpenWindow window, CancellationToken ct)
     {
@@ -295,11 +304,19 @@ public sealed partial class RoomWiredUiSystem(RoomGrain roomGrain)
         )
             return;
 
-        await GrainFactory.SendComposerToPlayerAsync(
-            playerId,
-            new WiredUiHideMessageComposer { FurniId = window.Ui.FurniId },
-            ct
-        );
+        GrainFactory
+            .SendComposerToPlayerAsync(
+                playerId,
+                new WiredUiHideMessageComposer { FurniId = window.Ui.FurniId },
+                CancellationToken.None
+            )
+            .LogAndForget(
+                Logger,
+                "close wired window {FurniId} of player {PlayerId} in room {RoomId}",
+                window.Ui.FurniId,
+                playerId,
+                State.RoomId
+            );
 
         await _roomGrain.PublishRoomEventAsync(
             new PlayerWiredUiClosedEvent

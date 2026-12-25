@@ -54,16 +54,22 @@ internal static class WiredRules
     /// <summary>
     /// The three-way comparison radio (<c>wiredfurni.params.comparison.0</c> to <c>.2</c>): lower
     /// than, equals, higher than. The variable boxes offer all six and take the plain enum rule.
+    /// <paramref name="defaultsOutOfRange"/> is for a box seen to store any other number as its
+    /// default instead of refusing it.
     /// </summary>
     public static IWiredParamRule ThreeWayComparison(
-        WiredComparisonType defaultComparison = WiredComparisonType.LessThan
+        WiredComparisonType defaultComparison = WiredComparisonType.LessThan,
+        bool defaultsOutOfRange = false
     ) =>
         new WiredEnumParamRule<WiredComparisonType>(
             defaultComparison,
             WiredComparisonType.LessThan,
             WiredComparisonType.Equals,
             WiredComparisonType.GreaterThan
-        );
+        )
+        {
+            DefaultsOutOfRange = defaultsOutOfRange,
+        };
 
     /// <summary>One of the four teams: a box that puts a user in a team or scores for one has no "any team".</summary>
     public static IWiredParamRule Team(GameTeamType defaultTeam = GameTeamType.Red) =>

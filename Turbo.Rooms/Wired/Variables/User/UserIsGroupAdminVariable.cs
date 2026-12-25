@@ -1,4 +1,3 @@
-using Turbo.Primitives.Guilds;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Rooms.Grains;
@@ -24,6 +23,5 @@ public sealed class UserIsGroupAdminVariable(RoomGrain roomGrain)
     protected override ushort Order => 20;
 
     protected override bool HasFlag(IRoomPlayer avatar) =>
-        State.GroupRankByPlayerId.TryGetValue(avatar.PlayerId, out var rank)
-        && GuildMemberRanks.CanManage(rank);
+        SecurityModule.IsGroupAdmin(avatar.PlayerId);
 }

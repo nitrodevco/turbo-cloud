@@ -340,6 +340,24 @@ public sealed class WiredUiFurniTests
     }
 
     [Fact]
+    public async Task The_room_does_not_wait_for_a_window_to_open_close_or_be_answered()
+    {
+        var closed = await AddGivingTriggerAsync<WiredTriggerUiClosed>("wf_trg_ui_closed", DIALOG);
+
+        await _room.Harness.Fakes.WithoutAnswersToSendsAsync(async () =>
+        {
+            await OpenAsync(_dialog);
+            await OpenAsync(_dialog, closeExisting: true);
+            await PressAsync(DIALOG, "primary");
+            await _stacks.TickAsync();
+        });
+
+        Windows().Should().Equal("show", "hide", "show", "hide");
+        Results().Should().Equal(WiredUiInputResultType.Accepted);
+        _stacks.ValueOf(closed, USER).Should().Be(7);
+    }
+
+    [Fact]
     public async Task An_open_window_stays_as_it_was_opened()
     {
         await SaveAsync(_keyboard.Ui with { KeyCodes = [69] });
