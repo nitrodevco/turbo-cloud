@@ -1,7 +1,7 @@
 ---
 title: "The hotel's owner is made by setup"
 date: 2026-12-25
-pr: turbo-cloud@main
+pr: turbo-cloud@1d9dac8a2
 breaks: yes
 who: "plugins that handle OwnerConfirmedEvent or take IOwnerBootstrap, and hotels that set Turbo:Owner."
 ---
