@@ -44,6 +44,39 @@ public sealed class FurnitureIconTests
             .BeNull();
     }
 
+    [Fact]
+    public void An_icons_layers_are_told_as_they_are_drawn_with_the_frame_and_the_group_tag_of_each()
+    {
+        FurnitureIcon
+            .LayersOf(Flag(), "flag")
+            .Select(x => (x.Id, x.Letter, x.Frame, x.Tag))
+            .Should()
+            .Equal(
+                (0, 'a', "flag_icon_a", ""),
+                (1, 'b', "flag_icon_b", "COLOR1"),
+                (2, 'c', "flag_icon_c", "BADGE")
+            );
+
+        FurnitureIcon
+            .LayersOf(
+                NitroBundle.Create(
+                    new Dictionary<string, byte[]> { ["x.json"] = "{}"u8.ToArray() }
+                ),
+                "x"
+            )
+            .Should()
+            .BeEmpty();
+    }
+
+    [Fact]
+    public void An_image_is_taken_by_its_pixels_not_by_one_long_side()
+    {
+        RgbaImage.IsTaken(16384, 4096).Should().BeTrue();
+        RgbaImage.IsTaken(16384, 4097).Should().BeFalse();
+        RgbaImage.IsTaken(16385, 1).Should().BeFalse();
+        RgbaImage.IsTaken(0, 1).Should().BeFalse();
+    }
+
     private static uint Pixel(RgbaImage image, int x, int y)
     {
         var at = ((y * image.Width) + x) * 4;

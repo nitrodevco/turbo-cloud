@@ -11,12 +11,21 @@ namespace Turbo.Assets.Conversion;
 /// </summary>
 public sealed class RgbaImage
 {
-    /// <summary>The largest image read: past it, a file is lying about its size.</summary>
-    public const int MAX_SIDE = 8192;
+    /// <summary>
+    /// The largest side of an image read - the most a GPU takes as one texture: past it, or past
+    /// <see cref="MAX_PIXELS"/>, a file is lying about its size.
+    /// </summary>
+    public const int MAX_SIDE = 16384;
+
+    /// <summary>
+    /// The most pixels of an image read (256 MB decoded). Habbo's largest, a room background, is 9973
+    /// x 4320: 43 million.
+    /// </summary>
+    public const int MAX_PIXELS = 64 * 1024 * 1024;
 
     public RgbaImage(int width, int height, byte[] pixels)
     {
-        if (width <= 0 || height <= 0 || width > MAX_SIDE || height > MAX_SIDE)
+        if (!IsTaken(width, height))
             throw new AssetFormatException(
                 $"An image of {width}x{height} is not one this reader takes."
             );
@@ -35,6 +44,14 @@ public sealed class RgbaImage
 
     public byte[] Pixels { get; }
 
+    /// <summary>Whether an image of this size is one read.</summary>
+    public static bool IsTaken(int width, int height) =>
+        width > 0
+        && height > 0
+        && width <= MAX_SIDE
+        && height <= MAX_SIDE
+        && (long)width * height <= MAX_PIXELS;
+
     public byte Alpha(int x, int y) => Pixels[(((y * Width) + x) * 4) + 3];
 
     /// <summary>A PNG, JPEG or GIF, decoded to unpremultiplied RGBA.</summary>
@@ -47,7 +64,7 @@ public sealed class RgbaImage
 
         var size = codec.Info;
 
-        if (size.Width <= 0 || size.Height <= 0 || size.Width > MAX_SIDE || size.Height > MAX_SIDE)
+        if (!IsTaken(size.Width, size.Height))
             throw new AssetFormatException(
                 $"An image of {size.Width}x{size.Height} is not one this reader takes."
             );
@@ -76,7 +93,6 @@ public sealed class RgbaImage
         return new RgbaImage(size.Width, size.Height, pixels);
     }
 
-    /// <summary>The image as a PNG.</summary>
     /// <summary>
     /// A part of the image as one of its own <paramref name="outWidth"/> by
     /// <paramref name="outHeight"/>, the part placed at <paramref name="atX"/>,<paramref name="atY"/>
@@ -125,6 +141,7 @@ public sealed class RgbaImage
         return new RgbaImage(outWidth, outHeight, pixels);
     }
 
+    /// <summary>The image as a PNG.</summary>
     public byte[] EncodePng()
     {
         var info = new SKImageInfo(Width, Height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
