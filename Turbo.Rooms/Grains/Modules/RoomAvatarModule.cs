@@ -40,6 +40,12 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
 {
     private int _nextObjectId = 0;
 
+    /// <summary>
+    /// The one-way gate each avatar is passing: a walk of their own ends the pass, so the gate is
+    /// told of it.
+    /// </summary>
+    internal Dictionary<RoomObjectId, FurnitureOneWayDoorLogic> GatesByPassing { get; } = [];
+
     public async Task<IRoomAvatar> CreateAvatarFromPlayerAsync(
         ActionContext ctx,
         PlayerSummarySnapshot snapshot,
@@ -753,11 +759,25 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
             || !TryGetPlayer(ctx.PlayerId, out var avatar)
             || avatar.IsTeleporting
             || !CinematicSystem.Allows(ctx, WiredCameraFreedoms.Walk)
-            || !await WalkAvatarToAsync(avatar, targetX, targetY, ct, keepWalkWhenRefused: true)
         )
             return false;
 
-        return true;
+        var gate = GatesByPassing.GetValueOrDefault(avatar.ObjectId);
+
+        gate?.BeginOwnWalk();
+
+        var isWalking = await WalkAvatarToAsync(
+            avatar,
+            targetX,
+            targetY,
+            ct,
+            keepWalkWhenRefused: true
+        );
+
+        if (gate is not null)
+            await gate.EndOwnWalkAsync(isWalking);
+
+        return isWalking;
     }
 
     public async Task<bool> WalkAvatarToAsync(

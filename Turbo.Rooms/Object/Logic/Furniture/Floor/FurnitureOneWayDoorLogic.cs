@@ -20,6 +20,14 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// nothing happens. Open or shut is only that message: the item's own data stays as it is and
 /// no tile height changes, so nothing else is sent. The gate is never toggled by a plain use.
 /// The other directions are derived: the entry is always the tile the direction points at.
+/// <para>
+/// With something on the tile behind, or no floor there at all, the avatar still enters and stands
+/// in the open gate; once the way out is free they walk on with the next step. A walk of their own
+/// ends the pass at any point of it: the gate sends 0 as it is ordered, before the first step. To
+/// such a walk the gate is shut already, so one to the gate's own tile is refused and the pass
+/// goes on, and one to the tile behind goes round (official client, live, 2026-12-25). Someone
+/// standing on the tile behind is taken to hold them as a furni does (inference).
+/// </para>
 /// </summary>
 [RoomObjectLogic("one_way_door")]
 public class FurnitureOneWayDoorLogic(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
@@ -29,7 +37,15 @@ public class FurnitureOneWayDoorLogic(IStuffDataFactory stuffDataFactory, IRoomF
 
     private RoomObjectId? _passing;
 
-    public override bool CanWalk() => _passing is not null;
+    // Whether the one passing is asking for a walk of their own, which does not go through it.
+    private bool _isBarred;
+
+    // Open to the one passing only: once they are in it nobody walks through past them, however
+    // long they wait there.
+    public override bool CanWalk() =>
+        !_isBarred
+        && _passing is { } passing
+        && !State.TileAvatarStacks[_ctx.GetTileIdx()].Contains(passing);
 
     // It has no state for wired to change either: Toggle Furni State and Toggle To Random State
     // picking it only flashed, no ObjectDataUpdate (official client capture 2026-10-24, wired
@@ -65,34 +81,70 @@ public class FurnitureOneWayDoorLogic(IStuffDataFactory stuffDataFactory, IRoomF
         // The entry side faces the gate's rotation; the exit is the tile directly behind it.
         if (
             !map.TryGetTileInFront(doorIdx, rotation, out var frontIdx)
-            || !map.TryGetTileInFront(doorIdx, rotation.Opposite(), out var backIdx)
             || map.TileOf(avatar) != frontIdx
         )
             return false;
 
-        // Floor or furni stood on, and nobody there. (Walkable alone is set only on furni tiles,
-        // so asking for it refused every gate in front of plain floor.)
-        if (!map.CanAvatarWalk(avatar, backIdx))
-            return false;
-
         _passing = avatar.ObjectId;
+        AvatarModule.GatesByPassing[avatar.ObjectId] = this;
         _ctx.RefreshTile();
 
         await SendStatusAsync(GateStates.OPEN);
 
-        var (exitX, exitY) = map.GetTileXY(backIdx);
+        // Straight through, or into the gate to wait while there is no way out.
+        var (goalX, goalY) = map.GetTileXY(
+            TryGetExitIdx(out var exitIdx) && map.CanAvatarWalkBetween(avatar, doorIdx, exitIdx)
+                ? exitIdx
+                : doorIdx
+        );
 
         // Shut again even if the avatar never steps in (its walk was taken over).
         TimerSystem.Schedule(_ctx.ObjectId, GateStates.CLOSE_DELAY, CloseAsync);
 
-        if (!await AvatarModule.WalkAvatarToAsync(avatar, exitX, exitY, ct))
+        if (!await AvatarModule.WalkAvatarToAsync(avatar, goalX, goalY, ct))
         {
-            await CloseAsync(ct);
+            await ShutAsync();
 
             return false;
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Shuts the gate to the walk the one passing is about to ask for themselves;
+    /// <see cref="EndOwnWalkAsync"/> follows with how it went.
+    /// </summary>
+    internal void BeginOwnWalk()
+    {
+        _isBarred = true;
+        _ctx.RefreshTile();
+    }
+
+    /// <summary>
+    /// The one passing set off on a walk of their own, which ends the pass, or was refused it,
+    /// which leaves the pass as it was.
+    /// </summary>
+    internal Task EndOwnWalkAsync(bool isWalking)
+    {
+        _isBarred = false;
+
+        if (isWalking)
+            return ShutAsync();
+
+        _ctx.RefreshTile();
+
+        return Task.CompletedTask;
+    }
+
+    public override async Task OnWalkOnAsync(IRoomAvatar avatar, CancellationToken ct)
+    {
+        await base.OnWalkOnAsync(avatar, ct);
+
+        // In the gate: let out as soon as they can be, should the way out be taken, or be taken
+        // while they were on this step.
+        if (_passing == avatar.ObjectId)
+            TimerSystem.Schedule(_ctx.ObjectId, RoomConfig.AvatarTickMs, CloseAsync);
     }
 
     public override async Task OnWalkOffAsync(IRoomAvatar avatar, CancellationToken ct)
@@ -106,31 +158,83 @@ public class FurnitureOneWayDoorLogic(IStuffDataFactory stuffDataFactory, IRoomF
 
     public override Task OnPickupAsync(ActionContext ctx, CancellationToken ct)
     {
-        TimerSystem.Cancel(_ctx.ObjectId);
-        _passing = null;
+        EndPass();
 
         return base.OnPickupAsync(ctx, ct);
     }
 
+    private bool TryGetExitIdx(out int exitIdx) =>
+        MapModule.TryGetTileInFront(
+            _ctx.GetTileIdx(),
+            _ctx.RoomObject.Rotation.Opposite(),
+            out exitIdx
+        );
+
+    /// <summary>
+    /// Walks the one passing on when they stand in the gate and the way out is free. A walk they
+    /// are on, through the gate or one of their own, is left alone.
+    /// </summary>
+    private async Task LetOutAsync(RoomObjectId passing, CancellationToken ct)
+    {
+        var map = MapModule;
+        var doorIdx = _ctx.GetTileIdx();
+
+        if (
+            !AvatarModule.TryGetAvatar(passing, out var avatar)
+            || avatar.IsWalking
+            || map.TileOf(avatar) != doorIdx
+            || !TryGetExitIdx(out var exitIdx)
+            || !map.CanAvatarWalkBetween(avatar, doorIdx, exitIdx)
+        )
+            return;
+
+        var (exitX, exitY) = map.GetTileXY(exitIdx);
+
+        await AvatarModule.WalkAvatarToAsync(avatar, exitX, exitY, ct);
+    }
+
     private async Task CloseAsync(CancellationToken ct)
     {
+        if (_passing is not { } passing)
+            return;
+
         var tile = await _ctx.GetTileSnapshotAsync(ct);
 
-        // Never close on top of someone still crossing; try again shortly.
+        // Never close on top of someone still in it: they walk on once they can, and it looks
+        // again a step later.
         if (tile.Flags.Has(RoomTileFlags.AvatarOccupied))
         {
-            TimerSystem.Schedule(_ctx.ObjectId, GateStates.CLOSE_DELAY, CloseAsync);
+            await LetOutAsync(passing, ct);
+
+            TimerSystem.Schedule(_ctx.ObjectId, RoomConfig.AvatarTickMs, CloseAsync);
 
             return;
         }
 
-        if (_passing is null)
-            return;
+        await ShutAsync();
+    }
 
-        _passing = null;
+    private Task ShutAsync()
+    {
+        EndPass();
         _ctx.RefreshTile();
 
-        await SendStatusAsync(GateStates.CLOSED);
+        return SendStatusAsync(GateStates.CLOSED);
+    }
+
+    private void EndPass()
+    {
+        TimerSystem.Cancel(_ctx.ObjectId);
+
+        // Someone already passing the next gate is that one's by now.
+        if (
+            _passing is { } passing
+            && AvatarModule.GatesByPassing.TryGetValue(passing, out var gate)
+            && gate == this
+        )
+            AvatarModule.GatesByPassing.Remove(passing);
+
+        _passing = null;
     }
 
     private Task SendStatusAsync(int status) =>
