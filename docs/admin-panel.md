@@ -1064,8 +1064,8 @@ publish.
 
 **Currencies.** An offer's second price names a row of `currency_types`, and the hotel charges
 that row's activity-point type. A new hotel starts with `credits`, `duckets` (activity point type 0)
-and `diamonds` (type 5), the three the client always draws in the purse (`SeedCurrencyTypes`, which
-adds a row only where the hotel has no currency of that kind); staff rename, disable or add others
+and `diamonds` (type 5), the three the client always draws in the purse (from
+`scripts/sql/fresh-start.sql`); staff rename, disable or add others
 on the Content page. Duckets are row 4 but type 0: a row's number is not its type. The editor
 only offers activity-point currencies that are enabled.
 

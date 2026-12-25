@@ -2,6 +2,8 @@
 
 - [Introduction](#introduction)
 - [Getting a database](#getting-a-database)
+- [A new hotel's rows](#a-new-hotels-rows)
+- [An old hotel's rows](#an-old-hotels-rows)
 - [The settings (Turbo:Database)](#the-settings-turbodatabase)
 - [What the server will not do](#what-the-server-will-not-do)
 - [Turbo.Main migrate](#turbomain-migrate)
@@ -17,7 +19,11 @@
 Turbo keeps its state in MySQL or MariaDB, and the schema moves forward with the server through
 EF Core migrations. **By default the server migrates itself**: start it against an empty database,
 or one made by an older version, and it brings the database up to date, says what it did, and
-carries on. Nothing else is needed to get going, and nothing needs the .NET SDK on the server.
+carries on. Nothing needs the .NET SDK on the server.
+
+Migrations make and change tables; they put no rows in them. A new hotel gets what it starts with
+(permission groups, currencies, chat styles...) from `scripts/sql/fresh-start.sql`, run once by hand
+([A new hotel's rows](#a-new-hotels-rows)).
 
 ```
 Database core: creating the database, 47 migration(s)
@@ -44,7 +50,44 @@ then set `Turbo:Database:ConnectionString` (`appsettings.Development.json`, or t
 server=127.0.0.1;port=3306;user=root;password=turbo-dev;database=turbo
 ```
 
-and start Turbo. That is the whole setup.
+That is the whole setup of the server; a new hotel then needs its rows.
+
+## A new hotel's rows
+
+`scripts/sql/fresh-start.sql` gives a hotel what it starts with: the permission groups and what each
+holds, the three currencies of the purse, chat styles, pet breeds and speech, the group badge parts and
+colours, the call for help topics, the quest campaigns and reward tracks, the gamedata addresses, and a
+catalog root with the Habbo Club memberships. Nothing installs them on its own, on a new hotel either.
+With the server stopped:
+
+```bash
+dotnet Turbo.Main.dll migrate                             # the tables
+mysql -u root -p turbo < scripts/sql/fresh-start.sql      # the rows; PowerShell has no <, see below
+```
+
+In PowerShell: `Get-Content scripts/sql/fresh-start.sql | mysql -u root -p turbo`. Any other client that
+runs a file will do. Then start Turbo. Without this the log warns that the hotel has no `default`
+permission group, and players can't even talk.
+
+> [!WARNING]
+> The first part of the file removes every player and everything they own: it is also how a hotel
+> begins again. On a hotel with players run only its second part, from the line
+> `-- == Part 2: what a hotel starts with` to the end.
+
+The second part fills only tables with no rows at all, so it can be run again and never brings back a
+row staff removed.
+
+## An old hotel's rows
+
+`scripts/sql/upgrade-old-rows.sql` holds the one-time changes to rows that versions before 2026-12-24
+made by migration. Each part names its date and says who needs it. A hotel that ran a version from
+after that date has it already, and a new hotel has no such rows, so only a hotel upgraded over one of
+those dates runs it: stop, back up, migrate, run the parts it needs, start.
+
+Permissions are not in the file, because which staff may do what is the hotel's own choice. A hotel last
+updated before 2026-10-25 grants the staff commands that came by then (bans and other sanctions, `:gift`,
+the safety lock, the command log) in the admin panel; their nodes are in
+[Operator commands](commands.md#41-operator-commands-built).
 
 ## The settings (`Turbo:Database`)
 
@@ -128,8 +171,9 @@ The migrator's guarantees rest on how migrations are written:
 
 - **A shipped migration is never edited.** A hotel that has applied it will not apply it again.
   A fix is a new migration. The one exception is taking out what the emulator no longer does by
-  migration (2026-12-17: setting furni logics, now the furni library's): a hotel that applied it
-  keeps what it did, and one that had not gets the rest.
+  migration (2026-12-17: setting furni logics, now the furni library's; 2026-12-24: writing rows,
+  now `scripts/sql`'s): a hotel that applied it keeps what it did, and one that had not gets the
+  rest.
 - **A migration taken back is retired, not only deleted.** Its id goes in the context's retired
   list (`IRetiredMigrations`; the emulator's are `CoreRetiredMigrations`), so a database that
   applied it is not refused as a newer version's. The migrator takes its row out of the history
@@ -142,7 +186,12 @@ The migrator's guarantees rest on how migrations are written:
 - **Prefer adding to taking away.** To rename or remove a column, add the new one in one release
   and remove the old one in a later one, once nothing reads it. A migration that drops anything
   makes every hotel with data stop and ask its operator; that should be a deliberate release.
-- **Seed data is idempotent.** Insert what is missing, never assume the table is empty.
+- **A migration writes no rows.** What a new hotel starts with goes in part 2 of
+  `scripts/sql/fresh-start.sql`, guarded so it fills only an empty table. A one-time change to rows
+  hotels already have goes in `scripts/sql/upgrade-old-rows.sql` under its date, finds the old rows
+  by what they still hold, and says who needs it. The exception is a change its own migration can't
+  do without: moving rows out of a column it then drops, or making them unique for an index.
+  `CoreMigrationsTests` names the three there are and fails on another.
 - **One logical change per migration**, named for it, so the log reads well.
 - **Plugins** keep their own history table (`__EFMigrationsHistory_<prefix>`) and table prefix, and
   are migrated by the same migrator as they load, so they get all of the above.
@@ -221,4 +270,5 @@ See `scripts/ploi/README.md`.
 | `... pending migrations would delete some of it` | A release drops a table or column. | Back up, then allow destructive migrations for one start. |
 | `Another process has been migrating this database` | A second Turbo or a deploy holds the lock. | Wait for it. The lock is freed the moment its holder's connection ends; if the holder died without closing it, MySQL frees it when it notices (see `SHOW PROCESSLIST`). |
 | `... migration X failed` | X could not run; earlier ones are applied. | Fix what the message says, or restore a backup, and start again. |
+| `The hotel has no default permission group` | A new hotel never got its rows. | Stop, run `scripts/sql/fresh-start.sql` ([A new hotel's rows](#a-new-hotels-rows)), start. |
 | `... migration(s) behind` | `Migrate` is `Check` and the database is not current. | Run `Turbo.Main migrate`, or set `Migrate` to `Auto`. |

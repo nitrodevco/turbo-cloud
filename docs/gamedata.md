@@ -336,8 +336,8 @@ bundles (`Turbo.Gamedata/Assets/ClientMaps.cs`) rather than Habbo's files:
   `effectmap.xml` lists them; one of the hotel's own has an `fx` entry for each id that loads it.
 
 A bundle kept, changed or removed - by a sync, an upload or a delete - builds the map again at the
-next request, and the external variables with its new address. The migration `AddClientMaps`
-points `figuremap.url` and `effectmap.url` at the maps; **Sync & publish → Gamedata** lists them.
+next request, and the external variables with its new address. A new hotel's
+`figuremap.url` and `effectmap.url` point at the maps; **Sync & publish → Gamedata** lists them.
 
 ### What a player may wear
 
@@ -483,11 +483,11 @@ longer publishes them.
     the external texts or the figure data). The client then loads exactly that build, cached for
     good, with no redirect. When the file is built anew (a catalog published, a text edited), the
     variables are too. Without `PublicUrl` the variable's own value is written instead.
-- **The client's four gamedata addresses follow their files** from the start: the migration that
-  brought links in (`AddServerSettings`) links `furnituredata.url`, `productdata.url`,
-  `figuredata.url` and `gamedata.urls.externalTexts` to theirs, keeping any value they had as the
-  one written while there is no `PublicUrl`, and adding them at `/gamedata/<file>/0` when they were
-  missing. To serve one from elsewhere (a CDN), give it a value of its own.
+- **The client's four gamedata addresses follow their files** from the start: a new hotel
+  has `furnituredata.url`, `productdata.url`, `figuredata.url` and `gamedata.urls.externalTexts`
+  linked to theirs, with `/gamedata/<file>/0` as the value written while there is no `PublicUrl`
+  (`scripts/sql/fresh-start.sql`; `upgrade-old-rows.sql` links an old hotel's, keeping the value each
+  had). To serve one from elsewhere (a CDN), give it a value of its own.
 - **A file's client setting can be changed** on **Sync & publish → Gamedata**, under **Files the
   client loads**, for a client that reads its address under another key: the key chosen follows
   the file (added if the hotel lacks it), and the key that did before is unlinked, keeping the

@@ -315,7 +315,7 @@ public class MorningstarImportPlayersTests
         return ms;
     }
 
-    /// <summary>The permission groups a fresh Turbo database seeds; SqliteDb starts with none.</summary>
+    /// <summary>Some of the groups <c>fresh-start.sql</c> gives a hotel; SqliteDb starts with none.</summary>
     internal static void SeedGroups(SqliteDb target)
     {
         foreach (
@@ -499,6 +499,21 @@ public class MorningstarImportPlayersTests
         var refused = await Assert.ThrowsAsync<ImportException>(() => ImportAsync(ms, target));
 
         Assert.Contains("fresh-start.sql", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_target_without_permission_groups_is_refused_before_every_rank_becomes_a_player()
+    {
+        using var ms = Hotel();
+        using var target = new SqliteDb();
+
+        var refused = await Assert.ThrowsAsync<ImportException>(() => ImportAsync(ms, target));
+
+        Assert.Contains("fresh-start.sql", refused.Message, StringComparison.Ordinal);
+        await using var db = await target.CreateDbContextAsync(
+            TestContext.Current.CancellationToken
+        );
+        Assert.False(await db.Players.AnyAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]

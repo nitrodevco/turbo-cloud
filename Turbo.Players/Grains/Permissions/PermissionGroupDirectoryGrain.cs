@@ -16,6 +16,7 @@ using Turbo.Players.Configuration;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Grains.Permissions;
+using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Players.Providers;
 using Turbo.Primitives.Players.Snapshots.Permissions;
 
@@ -177,6 +178,13 @@ internal sealed partial class PermissionGroupDirectoryGrain : Grain, IPermission
         await using var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct);
 
         var entities = await GroupsQuery(dbCtx).ToListAsync(ct);
+
+        if (!entities.Exists(x => x.Name == PermissionGroupNames.DEFAULT))
+            _logger.LogWarning(
+                "The hotel has no {GroupName} permission group, so players lack what it grants, chat included. "
+                    + "A new hotel gets its groups from scripts/sql/fresh-start.sql, run while the server is stopped",
+                PermissionGroupNames.DEFAULT
+            );
 
         Publish(entities.Select(x => x.ToSnapshot()).ToImmutableDictionary(x => x.Id));
     }

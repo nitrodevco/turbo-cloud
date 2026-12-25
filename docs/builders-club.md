@@ -419,8 +419,8 @@ sibling to `RoomFurniModule.Temporary.cs`, in this order:
 1. **Subscriptions.** *Done.* Table, enum, snapshot, `PlayerSubscriptionGrain`, config. Real
    `UserRights` and `ScrSendUserInfo`. Habbo Club purchase routing in `CatalogPurchaseGrain`.
    `HabboClubOffers`, `HabboClubExtendOffer` and the two membership-extension handlers.
-   `SeedHabboClubOffers` seeds three memberships on a hidden page so a fresh hotel has something
-   to buy.
+   `scripts/sql/fresh-start.sql` puts three memberships on a hidden page so a new hotel has
+   something to buy.
 2. **The Builders Club catalog.** *Done.* First a `catalog_type` column and a second tree with its
    own seeded root; then (`ReplaceCatalogTypeWithPageDisplay`) one tree with a per-page `display`
    in its place, so a page can be in both catalogs. The Builders Club catalog is sent whenever the
@@ -466,7 +466,7 @@ sibling to `RoomFurniModule.Temporary.cs`, in this order:
    counts it (`(width - 1) * (height - 1)`).
 
 Gifting a membership is not possible: a gift carries one piece of furni
-(`CatalogPurchaseGrain.Gifts`), so a club offer is refused. The seeded club offers carry
+(`CatalogPurchaseGrain.Gifts`), so a club offer is refused. A new hotel's club offers carry
 `can_gift = 0` so the client does not draw a button that goes nowhere.
 
 ## Validation

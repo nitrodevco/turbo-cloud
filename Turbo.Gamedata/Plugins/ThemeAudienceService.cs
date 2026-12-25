@@ -176,9 +176,9 @@ internal sealed class ThemeAudienceService(
     }
 
     /// <summary>
-    /// The first start after the migration that made the table: every theme loaded now was every
-    /// player's before themes had an audience, so each is kept Live with a row of its own, and the
-    /// migration's <see cref="ThemeRows.ADOPT"/> row goes. A theme loaded later with no row is in
+    /// The first start of a hotel from before themes had an audience, marked by a
+    /// <see cref="ThemeRows.ADOPT"/> row: every theme loaded now was every player's, so each is kept
+    /// Live with a row of its own, and the marker goes. A theme loaded later with no row is in
     /// development. Does nothing once done.
     /// </summary>
     public async Task AdoptAsync(CancellationToken ct)

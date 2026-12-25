@@ -23,7 +23,7 @@ configuration, asset discovery and jobs, the web host's routes, themes, and AI c
   named as a real bundle names it: open one (`assets/bundled/figures/hh_human_item.nitro` is a
   zip) before writing it.
 - Furniture import applies known vending defaults only while creating floor definitions assigned
-  the vending logic. Preserve existing server fields and keep historical migration seed data frozen.
+  the vending logic. Preserve existing server fields.
 - Vending repairs require an explicit versioned preview selection. Revalidate after beginning the
   selected-row transaction, preserve custom JSON and saved access unless explicitly accepted,
   and commit the entire selected batch with its history. Import defaults never rewrite existing

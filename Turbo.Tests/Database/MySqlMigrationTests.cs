@@ -292,12 +292,46 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
         result.Applied.Should().Equal(known.Skip(21));
     }
 
+    /// <summary>
+    /// The whole of both files on a real server, which SQLite only runs in part: the player tables
+    /// they empty exist, a new hotel has its rows, and running them again changes nothing.
+    /// </summary>
     [Fact]
-    public async Task MonsterplantsWithoutABody_GetOneOfTheTwelve_InTheirOwnPalette()
+    public async Task ANewHotel_TakesFreshStart_AndRunningBothFilesAgainChangesNothing()
     {
         RequireServer();
         await using var db = Context();
-        await db.Database.MigrateAsync("20261007195550_AddSongs", Ct);
+        await Migrator().MigrateAsync(db, "core", null, Ct);
+
+        await RunFileAsync(db, SqlFiles.FRESH_START);
+        var first = await CountsAsync();
+        await RunFileAsync(db, SqlFiles.FRESH_START);
+        await RunFileAsync(db, SqlFiles.UPGRADE_OLD_ROWS);
+        await db.GamedataThemes.ExecuteDeleteAsync(Ct);
+
+        first.Should().Equal(11, 3, 27, 440, 188, 2, 2, 3, 6);
+        (await CountsAsync()).Should().Equal(first);
+
+        async Task<int[]> CountsAsync() =>
+            [
+                await db.PermissionGroups.CountAsync(Ct),
+                await db.CurrencyTypes.CountAsync(Ct),
+                await db.CfhTopics.CountAsync(Ct),
+                await db.PetBreeds.CountAsync(Ct),
+                await db.GuildBadgeParts.CountAsync(Ct),
+                await db.RewardTracks.CountAsync(Ct),
+                await db.CatalogPages.CountAsync(Ct),
+                await db.CatalogOffers.CountAsync(Ct),
+                await db.GamedataVariables.CountAsync(Ct),
+            ];
+    }
+
+    [Fact]
+    public async Task AnOldHotelsRows_AreBroughtUpToDate_ByTheUpgradeFile()
+    {
+        RequireServer();
+        await using var db = Context();
+        await Migrator().MigrateAsync(db, "core", null, Ct);
         await db.Database.OpenConnectionAsync(Ct);
         await db.Database.ExecuteSqlRawAsync("SET FOREIGN_KEY_CHECKS = 0", Ct);
         await db.Database.ExecuteSqlRawAsync(
@@ -308,156 +342,57 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
                 + "(41, 1, 'dog', 0, 3, 3, 'FFFFFF', NULL, NOW())",
             Ct
         );
-
-        await Migrator().MigrateAsync(db, "core", DROPS_ALLOWED, Ct);
-
-        var parts = await db
-            .Pets.AsNoTracking()
-            .OrderBy(x => x.Id)
-            .Select(x => x.CustomParts)
-            .ToListAsync(Ct);
-
-        parts.Should().Equal("1 2 4", "1 1 7", "1 9 2", null);
-    }
-
-    [Fact]
-    public async Task CfhTopics_AreTheEvidencedSet_AndATopicAHotelChangedIsKept()
-    {
-        RequireServer();
-        await using var db = Context();
-        await db.Database.MigrateAsync("20261009114100_AddCfhReportSources", Ct);
-        await db.Database.ExecuteSqlRawAsync(
-            "UPDATE `cfh_topics` SET `enabled` = 0 WHERE `id` = 14",
-            Ct
-        );
-
-        await Migrator().MigrateAsync(db, "core", DROPS_ALLOWED, Ct);
-
-        var topics = await db.CfhTopics.AsNoTracking().OrderBy(x => x.Id).ToListAsync(Ct);
-
-        topics
-            .Select(x => x.Category)
-            .Distinct()
-            .Should()
-            .BeEquivalentTo(
-                "sexual_content",
-                "pii_meeting_irl",
-                "scamming",
-                "trolling_bad_behavior",
-                "violent_behavior",
-                "game_interruption",
-                "unlawful_activity"
-            );
-        topics.Select(x => x.Name).Should().OnlyHaveUniqueItems();
-        // Every official CfhTopicsInit recorded (6, 2026-10-12): Habbo's order, names and
-        // consequences; 14 is the operator's.
-        topics
-            .Where(x => x.Enabled)
-            .OrderBy(x => x.SortOrder)
-            .Select(x => (x.Id, x.Name, x.Consequence))
-            .Should()
-            .Equal(
-                (1, "explicit_sexual_talk", "auto_reply"),
-                (2, "cybersex", "auto_reply"),
-                (3, "sexual_webcam_images", "auto_reply"),
-                (36, "sex_links", "auto_reply"),
-                (39, "sexual_abuse_and_exploitation_of_children_anonymous_report", "auto_reply"),
-                (6, "meet_irl", "auto_reply"),
-                (8, "asking_pii", "auto_reply"),
-                (9, "scamsites_promoting", "auto_reply"),
-                (10, "selling_buying_accounts_or_furni", "auto_reply"),
-                (11, "stealing_accounts_or_furni", "auto_reply"),
-                (32, "hacking_scamming_tricks", "auto_reply"),
-                (33, "fraud", "auto_reply"),
-                (12, "bullying", "auto_reply"),
-                (13, "habbo_name", "auto_reply"),
-                (34, "inappropiate_room_group_event", "auto_reply"),
-                (15, "drugs_promotion", "auto_reply"),
-                (16, "gambling", "auto_reply"),
-                (17, "staff_impersonation", "auto_reply"),
-                (18, "minors_access", "auto_reply"),
-                (19, "hate_speech", "auto_reply"),
-                (20, "violent_roleplay", "auto_reply"),
-                (21, "self_threatening", "self_harm_notification"),
-                (22, "flooding", "auto_reply"),
-                (29, "raids", "auto_reply"),
-                (35, "scripting", "auto_reply"),
-                (40, "unlawful_activity", "auto_reply")
-            );
-        topics
-            .Where(x => x.Enabled)
-            .OrderBy(x => x.SortOrder)
-            .Select(x => x.Category)
-            .Distinct()
-            .Should()
-            .Equal(
-                "sexual_content",
-                "pii_meeting_irl",
-                "scamming",
-                "trolling_bad_behavior",
-                "violent_behavior",
-                "game_interruption",
-                "unlawful_activity"
-            );
-        topics.Select(x => x.Id).Should().NotContain([4, 5, 24, 25, 26, 27, 28, 30, 37, 41]);
-        topics
-            .Single(x => x.Id == 14)
-            .Should()
-            .Match<Turbo.Database.Entities.Moderation.CfhTopicEntity>(x =>
-                x.Name == "swearing" && !x.Enabled
-            );
-    }
-
-    [Fact]
-    public async Task CfhTopicNames_LeaveATopicAHotelChanged()
-    {
-        RequireServer();
-        await using var db = Context();
-        await db.Database.MigrateAsync("20261009233500_SeedOfficialCfhTopicTree", Ct);
-        await db.Database.ExecuteSqlRawAsync(
-            "UPDATE `cfh_topics` SET `consequence` = 'mods' WHERE `id` IN (9, 30)",
-            Ct
-        );
-
-        await Migrator().MigrateAsync(db, "core", DROPS_ALLOWED, Ct);
-
-        var topics = await db.CfhTopics.AsNoTracking().ToDictionaryAsync(x => x.Id, Ct);
-
-        topics[9].Name.Should().Be("topic_9");
-        topics[30].Name.Should().Be("topic_30");
-        topics.Should().NotContainKey(36);
-        topics[10].Name.Should().Be("selling_buying_accounts_or_furni");
-        topics[10].Consequence.Should().Be("auto_reply");
-    }
-
-    [Fact]
-    public async Task ARoomLimitStaffSetUnderTheNavigator_MovesToTheRoomsUnlessTheRoomsHasOne()
-    {
-        RequireServer();
-        await using var db = Context();
-        await db.Database.MigrateAsync("20261101090000_SeedCurrencyTypes", Ct);
+        // The visitor limit staff set under the navigator moves; the tag length stays the rooms'.
+        // A list the panel kept as what went beyond the defaults takes what staff saved.
         await db.Database.ExecuteSqlRawAsync(
             "INSERT INTO `server_settings` (`setting_path`, `value`, `created_at`) VALUES "
                 + "('Turbo:Navigator:MaxPlayersLimit', '100', NOW()), "
                 + "('Turbo:Navigator:MaxTagLength', '40', NOW()), "
-                + "('Turbo:Rooms:RoomTagMaxLength', '25', NOW())",
+                + "('Turbo:Rooms:RoomTagMaxLength', '25', NOW()), "
+                + "('Turbo:Some:List', '[]', NOW())",
+            Ct
+        );
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO `server_setting_changes` (`setting_path`, `after`, `secret`, `created_at`) VALUES "
+                + "('Turbo:Some:List', '[\"a\"]', 0, NOW()), ('Turbo:Some:List', '[\"a\",\"b\"]', 0, NOW())",
+            Ct
+        );
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO `gamedata_variables` (`variable_key`, `value`) VALUES ('furnituredata.url', '\"https://old\"')",
             Ct
         );
 
-        await Migrator().MigrateAsync(db, "core", DROPS_ALLOWED, Ct);
+        await RunFileAsync(db, SqlFiles.UPGRADE_OLD_ROWS);
+        await RunFileAsync(db, SqlFiles.UPGRADE_OLD_ROWS);
 
-        var settings = await db
-            .ServerSettings.AsNoTracking()
-            .ToDictionaryAsync(x => x.Path, x => x.Value, Ct);
-
-        settings
+        (await db.Pets.AsNoTracking().OrderBy(x => x.Id).Select(x => x.CustomParts).ToListAsync(Ct))
+            .Should()
+            .Equal("1 2 4", "1 1 7", "1 9 2", null);
+        (await db.ServerSettings.AsNoTracking().ToDictionaryAsync(x => x.Path, x => x.Value, Ct))
             .Should()
             .BeEquivalentTo(
                 new Dictionary<string, string>
                 {
                     ["Turbo:Rooms:MaxPlayersLimit"] = "100",
                     ["Turbo:Rooms:RoomTagMaxLength"] = "25",
+                    ["Turbo:Some:List"] = "[\"a\",\"b\"]",
                 }
             );
+        var variables = await db
+            .GamedataVariables.AsNoTracking()
+            .ToDictionaryAsync(x => x.Key, x => (x.Value, x.LinkedFile), Ct);
+        variables.Should().HaveCount(6);
+        variables["furnituredata.url"].Should().Be(("\"https://old\"", "furnidata_json"));
+        (await db.GamedataThemes.AsNoTracking().Select(x => x.PluginKey).ToListAsync(Ct))
+            .Should()
+            .Equal("*");
+    }
+
+    private static async Task RunFileAsync(TurboDbContext db, string file)
+    {
+        await db.Database.OpenConnectionAsync(Ct);
+        await using var command = db.Database.GetDbConnection().CreateCommand();
+        command.CommandText = SqlFiles.Read(file);
+        await command.ExecuteNonQueryAsync(Ct);
     }
 }

@@ -5,6 +5,7 @@
 - [Getting Turbo](#getting-turbo)
     - [Bootstrapping](#bootstrapping)
     - [The Database](#the-database)
+    - [Updating a Hotel You Have](#updating-a-hotel-you-have)
 - [Running the Server](#running-the-server)
     - [What Listens Where](#what-listens-where)
     - [Becoming the Owner](#becoming-the-owner)
@@ -53,6 +54,17 @@ from `appsettings.json` (with Turbo's own logs at `Debug`) and builds the server
 
 ### The Database
 
+A new hotel's database takes four steps. Do them in this order, before the first start:
+
+| Step | What it does | How often |
+| --- | --- | --- |
+| [1. Run a database server](#1-run-a-database-server) | MySQL or MariaDB, reachable from Turbo | Once |
+| [2. Point Turbo at it](#2-point-turbo-at-it) | The connection string | Once |
+| [3. Make the tables](#3-make-the-tables) | `migrate` creates the database and its tables | Once by hand; Turbo does it itself after an update |
+| [4. Fill in what a hotel starts with](#4-fill-in-what-a-hotel-starts-with) | `scripts/sql/fresh-start.sql`: permission groups, currencies, chat styles... | Once, on a new hotel only |
+
+#### 1. Run a database server
+
 Anything MySQL 8 or MariaDB 10.6+ will do. Docker is the quickest:
 
 ```shell
@@ -60,7 +72,12 @@ docker run -d --name turbo-mysql -e MYSQL_ROOT_PASSWORD=turbo-dev -e MYSQL_DATAB
   -p 127.0.0.1:3306:3306 mysql:8.4 --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
 ```
 
-Then point Turbo at it in `appsettings.Development.json`:
+With a server you already have, use a user that may create databases, or create an empty `utf8mb4`
+one and give the user every right on it.
+
+#### 2. Point Turbo at it
+
+In `appsettings.Development.json`:
 
 ```json
 {
@@ -72,12 +89,23 @@ Then point Turbo at it in `appsettings.Development.json`:
 }
 ```
 
-That is all the database needs. Turbo creates and migrates its own schema when it starts, and
-says what it did:
+#### 3. Make the tables
+
+```shell
+DOTNET_ENVIRONMENT=Development dotnet run --project Turbo.Main/Turbo.Main.csproj -- migrate
+```
+
+In PowerShell:
+
+```powershell
+$env:DOTNET_ENVIRONMENT = "Development"; dotnet run --project Turbo.Main/Turbo.Main.csproj -- migrate
+```
+
+It creates the database when it is missing, then its tables, and says what it did:
 
 ```
-Database core: creating the database, 47 migration(s)
-Database core: applying 20260208101510_InitialCreate (1/47)
+Database core: creating the database, 140 migration(s)
+Database core: applying 20260208101510_InitialCreate (1/140)
 ...
 ```
 
@@ -85,6 +113,57 @@ Database core: applying 20260208101510_InitialCreate (1/47)
 > Turbo refuses, in one readable message, to touch a database made by a newer version or to run a
 > migration that would drop data. [The Database](database.md) explains each refusal and the
 > `migrate` command.
+
+#### 4. Fill in what a hotel starts with
+
+The tables are empty now, and a hotel can't run on empty ones: without permission groups its players
+can't even talk. `scripts/sql/fresh-start.sql` fills them. With the database in Docker:
+
+```shell
+docker exec -i turbo-mysql mysql -uroot -pturbo-dev turbo < scripts/sql/fresh-start.sql
+```
+
+In PowerShell:
+
+```powershell
+Get-Content scripts/sql/fresh-start.sql | docker exec -i turbo-mysql mysql -uroot -pturbo-dev turbo
+```
+
+Without Docker, use the `mysql` client the same way (`mysql -u root -p turbo < scripts/sql/fresh-start.sql`),
+or open the file in a database program such as HeidiSQL or MySQL Workbench and run all of it.
+
+> [!WARNING]
+> **Never run the whole file on a hotel with players.** Its first part removes every player and
+> everything they own, because it is also how a hotel begins again.
+
+To check that it worked, this answers 11 and 3:
+
+```sql
+SELECT (SELECT COUNT(*) FROM permission_groups) AS permission_groups,
+       (SELECT COUNT(*) FROM currency_types) AS currency_types;
+```
+
+If you skip this step, the server's log warns that the hotel has no `default` permission group: stop it, run
+the file and start again. What the file holds is in [A new hotel's rows](database.md#a-new-hotels-rows).
+
+### Updating a Hotel You Have
+
+A hotel that already has players needs none of the steps above:
+
+1. Stop the server and back up the database.
+2. Get the new version and start it. Turbo changes the tables itself (or run `migrate` first, as in
+   step 3 above).
+3. Only if the hotel last ran a version from before 2026-12-24, read `scripts/sql/upgrade-old-rows.sql`.
+   Each part has a date and says who needs it: a hotel last started before that date runs the part once,
+   with the server stopped. A hotel that was kept up to date needs none of them.
+
+A newer version sometimes starts a new hotel with something yours has no rows of. The second part of
+`fresh-start.sql` adds that and removes nothing: it fills only tables with no rows at all. Run it alone,
+from the line `-- == Part 2: what a hotel starts with` to the end of the file:
+
+```shell
+sed -n '/^-- == Part 2/,$p' scripts/sql/fresh-start.sql | mysql -u root -p turbo
+```
 
 ## Running the Server
 

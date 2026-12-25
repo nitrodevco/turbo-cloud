@@ -7,18 +7,11 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Turbo.Database.Migrations
 {
     /// <summary>
-    /// Adds <c>command_logs</c>, and has the staff ladder's first rung log its chat commands: a
-    /// use by anyone holding <c>command.log</c> is written down, so <c>trial_moderator</c> and
-    /// everything that inherits it (<c>admin</c> holds <c>*</c>) are logged and nobody else is.
-    /// <c>INSERT IGNORE</c> against the unique index, as the permission seed does: a hotel that
-    /// already gave the group the node, or denied it, keeps what it chose.
+    /// Adds <c>command_logs</c>: a chat command used by anyone holding <c>command.log</c> is written
+    /// down there.
     /// </summary>
     public partial class AddCommandLogs : Migration
     {
-        private const string LOG_STAFF_COMMANDS =
-            "INSERT IGNORE INTO permission_group_nodes (group_id, node, value, is_temporary) "
-            + "SELECT g.id, 'command.log', 1, 0 FROM permission_groups g WHERE g.name = 'trial_moderator';";
-
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -69,8 +62,6 @@ namespace Turbo.Database.Migrations
                     }
                 )
                 .Annotation("MySql:CharSet", "utf8mb4");
-
-            migrationBuilder.Sql(LOG_STAFF_COMMANDS);
         }
 
         /// <inheritdoc />

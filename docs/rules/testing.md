@@ -44,8 +44,8 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
 - The `MySql*` tests run only when `TURBO_TEST_MYSQL` names a server (no database; one that may
   create them), and each makes and drops a database of its own. CI does not set it, so run them
   yourself when a change touches migrations, raw SQL, transactions or the provider: seven of them
-  once broke unnoticed, and a migration that seeds rows changes what every one of them starts
-  from (`MySqlHostHotelReadsTests` inserted currencies 1 to 3 after `SeedCurrencyTypes` had). A fixture that drives the real host `IHotel` builds it through
+  once broke unnoticed. A migrated database has tables and no rows; a test that needs what a hotel
+  starts with runs `SqlFiles.FRESH_START` (on SQLite `SqlFiles.GiveWhatAHotelStartsWithAsync`). A fixture that drives the real host `IHotel` builds it through
   `Turbo.Tests/Hotel/HostHotelServices.Build`.
 - A test that reads a hotel's own git-ignored file (`appsettings.Development.json`,
   `appsettings.Production.json`) skips with `Assert.SkipUnless(File.Exists(...))` when the checkout

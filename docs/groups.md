@@ -438,12 +438,13 @@ grain.
 - `guild_members` — guild id, player id, rank, and whether it is the player's favourite group.
   Member-since is `created_at`, so there is no column for it. Unique on (guild, player); indexed
   on player alone for "my groups", and on (guild, rank) for the member search. The rank column
-  is `member_rank`, not `rank`: `rank` is reserved in MySQL 8, and the seed migrations write raw
-  SQL where that would bite.
+  is `member_rank`, not `rank`: `rank` is reserved in MySQL 8, and raw SQL
+  (migrations, `scripts/sql`) is where that would bite.
 - `guild_badge_parts` — base and symbol parts (`part_type`, `part_id`, `file_name`,
-  `mask_file_name`), seeded. Feeds `GuildEditorData`. `part_id` is not the row id: it is the
+  `mask_file_name`), from `scripts/sql/fresh-start.sql`. Feeds `GuildEditorData`. `part_id` is
+  not the row id: it is the
   number written into a badge code, so it must never be pointed at a different picture.
-- `guild_colors` — all three palettes in one table, told apart by a `slot` column, seeded. The
+- `guild_colors` — all three palettes in one table, told apart by a `slot` column, from the same file. The
   client reads badge, primary and secondary as three separate arrays; three tables holding the
   same two columns would only be the same table written out three times.
 - `guild_forums` — the four permission levels, per guild, and the forum's thread and message
@@ -678,7 +679,7 @@ released separately afterwards. Nothing in 1–7 is shaped around the forum — 
 a grain of its own precisely so that adding it was additive.
 
 1. **Foundation.** *Done.* The `Turbo.Guilds` project, `GuildConfig`, ten enums, the snapshots,
-   the four entities, `AddGuildSystem`, `SeedGuildBadgeParts`, `GuildEntityExtensions` and
+   the four entities, `AddGuildSystem`, the badge parts, `GuildEntityExtensions` and
    `GuildDirectoryGrain`. `GuildBadgeCodes` builds the code: a base token and up to four symbol
    tokens, each `(part, colour, position)`, concatenated in layer order.
 

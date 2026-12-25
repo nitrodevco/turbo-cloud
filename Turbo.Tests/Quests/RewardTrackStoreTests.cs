@@ -1,13 +1,9 @@
-using System.Reflection;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Migrations;
-using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Turbo.Achievements;
 using Turbo.Achievements.Configuration;
-using Turbo.Database.Migrations;
 using Turbo.Primitives.Quests;
 using Turbo.Primitives.Quests.Enums;
 using Turbo.Primitives.Quests.RewardTracks;
@@ -224,21 +220,5 @@ public sealed class RewardTrackStoreTests : IDisposable
     private RewardTrackStore Store() =>
         new(_db, Options.Create(_config), NullLogger<RewardTrackStore>.Instance);
 
-    /// <summary>Runs the seed of the migration that made the tables, as MySQL would.</summary>
-    private async Task SeedAsync()
-    {
-        var builder = new MigrationBuilder("Microsoft.EntityFrameworkCore.Sqlite");
-        typeof(Migration)
-            .GetMethod(
-                "Up",
-                BindingFlags.Instance | BindingFlags.NonPublic,
-                [typeof(MigrationBuilder)]
-            )!
-            .Invoke(new AddRewardTrackTables(), [builder]);
-
-        await using var db = await _db.CreateDbContextAsync(Ct);
-
-        foreach (var sql in builder.Operations.OfType<SqlOperation>())
-            await db.Database.ExecuteSqlRawAsync(sql.Sql, Ct);
-    }
+    private Task SeedAsync() => SqlFiles.GiveWhatAHotelStartsWithAsync(_db, Ct);
 }

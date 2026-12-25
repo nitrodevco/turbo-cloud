@@ -1,6 +1,4 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Globalization;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 
@@ -11,9 +9,8 @@ namespace Turbo.Database.Migrations
     /// <summary>
     /// Reward tracks move from configuration into tables of their own (tracks with their theme,
     /// premium and dates; tasks, task levels and prizes), so staff can change them in the panel
-    /// without a restart. Habbo's Introduction and Habboween 2026 tracks are put in as Habbo sent
-    /// them, unless a track of that id is already there; a track the hotel configured under
-    /// <c>Turbo:RewardTracks:Tracks</c> is moved in by the server when it starts.
+    /// without a restart. A track the hotel configured under <c>Turbo:RewardTracks:Tracks</c> is moved
+    /// in by the server when it starts.
     /// </summary>
     public partial class AddRewardTrackTables : Migration
     {
@@ -266,10 +263,6 @@ namespace Turbo.Database.Migrations
                 column: "track_id",
                 unique: true
             );
-
-            for (var i = 0; i < HABBO_TRACKS.Length; i++)
-                foreach (var sql in HABBO_TRACKS[i].Sql(i))
-                    migrationBuilder.Sql(sql);
         }
 
         /// <inheritdoc />
@@ -282,69 +275,6 @@ namespace Turbo.Database.Migrations
             migrationBuilder.DropTable(name: "reward_track_tasks");
 
             migrationBuilder.DropTable(name: "reward_tracks");
-        }
-
-        private sealed record SeedPremium(
-            double TaskPointsBoost,
-            int InstantPoints,
-            int CostCredits,
-            int CostDiamonds
-        );
-
-        private sealed record SeedTask(
-            string Id,
-            string ActionType,
-            (int Count, int Points)[] Levels
-        );
-
-        private sealed record SeedPrize(
-            string Id,
-            int RequiredPoints,
-            short ProductType,
-            string RewardTypeId,
-            string ExtraParams,
-            int Amount,
-            bool Premium
-        );
-
-        /// <summary>A seeded track: each row is added only when it is not there yet.</summary>
-        private sealed record SeedTrack(
-            string Id,
-            string Theme,
-            SeedPremium Premium,
-            SeedTask[] Tasks,
-            SeedPrize[] Prizes
-        )
-        {
-            public IEnumerable<string> Sql(int sortOrder)
-            {
-                var track = Text(Id);
-                var boost = Premium.TaskPointsBoost.ToString(CultureInfo.InvariantCulture);
-
-                yield return $"INSERT INTO `reward_tracks` (`track_id`, `theme`, `enabled`, `sort_order`, `has_premium`, `premium_task_points_boost`, `premium_instant_points`, `premium_cost_credits`, `premium_cost_diamonds`, `created_at`) SELECT {track}, {Text(Theme)}, 1, {sortOrder}, 1, {boost}, {Premium.InstantPoints}, {Premium.CostCredits}, {Premium.CostDiamonds}, CURRENT_TIMESTAMP FROM (SELECT 1) AS `one` WHERE NOT EXISTS (SELECT 1 FROM `reward_tracks` WHERE `track_id` = {track});";
-
-                for (var i = 0; i < Tasks.Length; i++)
-                {
-                    var task = Tasks[i];
-                    var taskId = Text(task.Id);
-
-                    yield return $"INSERT INTO `reward_track_tasks` (`reward_track_id`, `task_id`, `action_type`, `parameter`, `premium`, `sort_order`, `created_at`) SELECT t.`id`, {taskId}, {Text(task.ActionType)}, '', 0, {i}, CURRENT_TIMESTAMP FROM `reward_tracks` t WHERE t.`track_id` = {track} AND NOT EXISTS (SELECT 1 FROM `reward_track_tasks` k WHERE k.`reward_track_id` = t.`id` AND k.`task_id` = {taskId});";
-
-                    foreach (var (count, points) in task.Levels)
-                        yield return $"INSERT INTO `reward_track_task_levels` (`reward_track_task_id`, `required_count`, `points`, `premium`, `created_at`) SELECT k.`id`, {count}, {points}, 0, CURRENT_TIMESTAMP FROM `reward_track_tasks` k JOIN `reward_tracks` t ON t.`id` = k.`reward_track_id` WHERE t.`track_id` = {track} AND k.`task_id` = {taskId} AND NOT EXISTS (SELECT 1 FROM `reward_track_task_levels` l WHERE l.`reward_track_task_id` = k.`id` AND l.`required_count` = {count});";
-                }
-
-                for (var i = 0; i < Prizes.Length; i++)
-                {
-                    var prize = Prizes[i];
-                    var prizeId = Text(prize.Id);
-
-                    yield return $"INSERT INTO `reward_track_prizes` (`reward_track_id`, `prize_id`, `required_points`, `product_type`, `reward_type_id`, `extra_params`, `amount`, `premium`, `furniture_definition_id`, `name`, `sort_order`, `created_at`) SELECT t.`id`, {prizeId}, {prize.RequiredPoints}, {prize.ProductType}, {Text(prize.RewardTypeId)}, {Text(prize.ExtraParams)}, {prize.Amount}, {(prize.Premium ? 1 : 0)}, NULL, '', {i}, CURRENT_TIMESTAMP FROM `reward_tracks` t WHERE t.`track_id` = {track} AND NOT EXISTS (SELECT 1 FROM `reward_track_prizes` p WHERE p.`reward_track_id` = t.`id` AND p.`prize_id` = {prizeId});";
-                }
-            }
-
-            private static string Text(string value) =>
-                $"'{value.Replace("\\", "\\\\").Replace("'", "''")}'";
         }
     }
 }

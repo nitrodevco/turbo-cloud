@@ -381,9 +381,9 @@ nothing of it is a setting, it is the hotel's data (`gamedata_themes`, `player_t
 
 - **A new theme starts in development.** One made in the panel (**New theme**, **Duplicate**) or
   newly installed has no row, so it reaches no player, only staff who may preview themes, until
-  staff set it Live. The themes a hotel already had when it took this in were every player's: the
-  migration `AddThemeAudiences` leaves a marker, and the first start after it, its plugins loaded,
-  gives each theme then loaded a Live row and takes the marker away.
+  staff set it Live. The themes a hotel had before themes had an audience (2026-10-26) were every
+  player's: when it upgrades, `scripts/sql/upgrade-old-rows.sql` leaves a marker, and the next start,
+  its plugins loaded, gives each theme then loaded a Live row and takes the marker away.
 - `habbo` (Habbo's own look) and `hotel` (the hotel's own) are always Live: every chain ends in
   them, so neither can be put in development or off.
 - A client draws one theme's **chain**: the theme and every theme it `extends`, plus every plugin

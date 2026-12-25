@@ -18,7 +18,7 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// <c>wf_arrowplate</c>, <c>wf_arrowplate_8dir</c>; <c>SwitchStateActionFurniture</c> in Habbo's
 /// furni files). It goes down (<see cref="PressurePlateStates"/>) as one steps on and up again once
 /// none is left on it, which is what wired's Furni State Is Changed hears. Nobody may use it: every
-/// plate in Habbo's own rooms arrives with usage 0 (<c>AlignWiredGameFurniUsage</c>'s capture).
+/// plate in Habbo's own rooms arrives with usage 0 (official capture of 24 game rooms).
 /// Wired may still set its state, which then holds until the next step on or off it. An effect tile
 /// and an effect area are plates too, that put an effect on whoever presses them.
 /// </summary>

@@ -38,8 +38,10 @@ and restart a process will do.
 3. Paste `scripts/ploi/turbo.env.example` into the site's **Environment** tab and fill in the
    database. Generate your own `TURBO_CRYPTO_*` keys: the ones in `appsettings.json` are public.
 4. Make the deploy script `git pull` and `bash scripts/ploi/deploy.sh`.
-5. Add a daemon running `bash /home/ploi/<site>/scripts/ploi/start.sh` as `ploi`.
-6. Put the WebSocket behind nginx with a certificate (`nginx-websocket.conf`), so the client
+5. After the first deploy, give the new hotel its rows, once
+   ([A new hotel's rows](database.md#a-new-hotels-rows)).
+6. Add a daemon running `bash /home/ploi/<site>/scripts/ploi/start.sh` as `ploi`.
+7. Put the WebSocket behind nginx with a certificate (`nginx-websocket.conf`), so the client
    connects to `wss://`.
 
 Each deploy publishes a new release into `.deploy/releases/`, migrates the database, points
@@ -80,7 +82,8 @@ kill -TERM "$(cat turbo.pid)"
 ```
 
 This does not undo migrations: only roll back to a release whose code works with the current
-schema.
+schema. A release from before 2026-12-24 is not one once a newer one has run
+([why](../scripts/ploi/README.md#rollback)); going back that far takes the database backup too.
 
 ## Restarts
 

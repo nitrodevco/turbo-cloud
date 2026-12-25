@@ -5,10 +5,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Turbo.Database.Migrations;
 
 /// <summary>
-/// The directions a furniture can face, from its asset file: a Habbo file's as it gives them, in
-/// degrees (<c>HabboFurnitureAssetEntity.Directions</c>), and a definition's as room directions
-/// (<c>FurnitureDefinitionEntity.Directions</c>), which the next import fills in. A file read
-/// before kept everything it said as JSON, so its directions are taken from there.
+/// The room directions a furniture can face, from its asset file: a Habbo file's
+/// (<c>HabboFurnitureAssetEntity.Directions</c>) and a definition's
+/// (<c>FurnitureDefinitionEntity.Directions</c>), which the next import fills in. A file read before
+/// has none until that import reads it again.
 /// </summary>
 public partial class AddFurnitureDirections : Migration
 {
@@ -32,15 +32,6 @@ public partial class AddFurnitureDirections : Migration
                 nullable: true
             )
             .Annotation("MySql:CharSet", "utf8mb4");
-
-        // MySQL refuses JSON_EXTRACT on text that is not JSON; MariaDB answers null.
-        migrationBuilder.Sql(
-            """
-            UPDATE `habbo_furniture_assets`
-            SET `directions` = JSON_EXTRACT(`info`, '$.directions')
-            WHERE `error` IS NULL AND JSON_VALID(`info`)
-            """
-        );
     }
 
     /// <inheritdoc />

@@ -45,6 +45,14 @@ internal sealed class PreflightStep : IImportStep
                     + "up, and run scripts/sql/fresh-start.sql on it first (it keeps the hotel's setup)."
             );
 
+        // A hotel gets its groups from that file, not from the migrations: with none, every rank would
+        // be taken for a plain player's.
+        if (!await db.PermissionGroups.AnyAsync(ct).ConfigureAwait(false))
+            throw new ImportException(
+                "The target database has no permission groups to put Morningstar's ranks in: it was "
+                    + "never given what a hotel starts with. Run scripts/sql/fresh-start.sql on it first."
+            );
+
         ctx.Log.LogInformation(
             "Reading {Source} ({Users:N0} users, {Rooms:N0} rooms, {Items:N0} items){DryRun}",
             ctx.Source.Name,

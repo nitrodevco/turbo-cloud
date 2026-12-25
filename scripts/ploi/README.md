@@ -51,6 +51,14 @@ These scripts run Turbo on a Ploi-managed Ubuntu server:
 
    Deploy once now. The first deploy builds, migrates and says Turbo is not running yet.
 
+   Then give the new hotel the rows it starts with, once, before the daemon exists:
+
+   ```bash
+   mysql -u <database user> -p <database> < scripts/sql/fresh-start.sql
+   ```
+
+   Never again on a hotel with players: the file also empties a hotel to begin again ([A new hotel's rows](../../docs/database.md#a-new-hotels-rows)).
+
 6. **Daemon** (Server > Daemons):
    - Command: `bash /home/ploi/<site>/scripts/ploi/start.sh`
    - User: `ploi`
@@ -131,3 +139,5 @@ kill -TERM "$(cat turbo.pid)"
 ```
 
 This does not undo migrations. Only roll back to a release whose code works with the current schema.
+
+A release from before 2026-12-24 is not one, once a newer one has run: it still has migrations that wrote rows, which the newer release took out of the database's history, so it would apply them again, and one of them (`SeedHabboClubOffers`) names columns that are gone and stops it. To go back that far, restore the database backup from before the upgrade too.

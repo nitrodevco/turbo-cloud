@@ -46,7 +46,7 @@
 
 Implementation plan for a permission system. **Every phase of §14 is built**: the node
 constants, registry and resolver (`Turbo.Primitives/Players/Permissions/`, tested in `Turbo.Tests`);
-the tables and seeds (§13); the grains, audit, expiry and the `perm` console command (§9); the
+the tables and a new hotel's groups (§13); the grains, audit, expiry and the `perm` console command (§9); the
 projection that tells the client (§8); the packet-boundary gate (§11); the gates in rooms, the
 navigator, chat, trading, groups and the catalog (§11, §16 and the "as built" sections before §14);
 limits through meta (§6); and the check that every node has a reader (§14, phase 8). What is left is in §17.4. Plugin authors: start at §18.
@@ -626,7 +626,7 @@ depths.
    moderation checks, the room mute and the ban list honour `room.moderate.any`; pick-up honours
    `room.furni.pickup_any` and `room.furni.steal` (`FurniturePickupType.SendToCtx`).
 
-   `SeedPermissions` denies `room.furni.steal` to `moderator` and `admin`, whose wildcards would
+   A new hotel's groups deny `room.furni.steal` to `moderator` and `admin`, whose wildcards would
    otherwise send every furni they picked up into their own inventory, and
    `perk.navigator.phase_one` to `admin`, whose `*` would otherwise switch its members to the
    phase-one navigator. A hotel that wants either grants it on purpose.
@@ -647,8 +647,8 @@ In all three, a gate names a node constant. No code outside the projection compa
 
 ## 13. Schema
 
-Built as `AddPermissions` (entities in `Turbo.Database/Entities/Permissions/`) and seeded by
-`SeedPermissions`. Every table is a `TurboEntity` like the rest of the schema — an `id` and the
+Built as `AddPermissions` (entities in `Turbo.Database/Entities/Permissions/`) and filled for a
+new hotel by `scripts/sql/fresh-start.sql`. Every table is a `TurboEntity` like the rest of the schema — an `id` and the
 timestamps — so the pairs below are unique indexes rather than composite keys.
 
 ```text
@@ -669,7 +669,7 @@ permission_audit              actor_player_id?, target_type, target_id, action, 
 to its rows; `permission_audit` has no foreign keys, so history outlives both. Row-to-snapshot
 mapping is `PermissionEntityExtensions`.
 
-`SeedPermissions` also carries `players.perk_flags` over: a set flag that `default` does not
+`scripts/sql/upgrade-old-rows.sql` carries an old hotel's `players.perk_flags` over: a set flag that `default` does not
 already grant becomes a granted player node. An unset flag becomes nothing — the column was
 never read, so it is zero for nearly everyone, and reading that as a denial would take the camera
 and trading away from the whole hotel. Nothing reads the column any more: `AddPermissions` takes it out of the model (and `PlayerSummarySnapshot.Perks` with it) but leaves it in the table, because a CMS that still inserts `perk_flags` would fail against a table without it. Drop it once nothing writes it.
@@ -741,7 +741,7 @@ tell the three furni kinds apart; any of the nodes opens the packet for any furn
 ## 14. Build order
 
 The nodes the audit found (§17.2) are registered as of phase 4 — so the projection already
-raises the level they need — and `SeedPermissions` grants `chat.speak` to `default`
+raises the level they need — and a new hotel's groups give `chat.speak` to `default`
 and the group, gift and group-furni nodes to `moderator`. Their server gates were built in phase 6
 with the rest of §7, and `catalog.gift.hide_sender`'s with gifts (§13).
 

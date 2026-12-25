@@ -52,8 +52,8 @@ internal sealed class CurrencyTypesStep : IImportStep
                 )
                 .ConfigureAwait(false);
 
-        // Duckets and diamonds every hotel has, held or not (the SeedCurrencyTypes migration
-        // gives a migrated hotel both); then whatever else players hold.
+        // Duckets and diamonds every hotel has, held or not (scripts/sql/fresh-start.sql
+        // gives a new hotel both); then whatever else players hold.
         var types = new SortedSet<int>
         {
             (int)ActivityPointType.Duckets,

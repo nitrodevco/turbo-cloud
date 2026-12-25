@@ -119,8 +119,8 @@ Two things fall out of that:
 - **`GIVE_GUIDE_TOURS` and `HEIGHTMAP_EDITOR_BETA` are missing from the server enum**, and the
   client does not read either, so neither is a gap today.
 
-`players.perk_flags` is no longer read: `SeedPermissions` turned each player's set flags into
-player nodes (`docs/permissions.md` §13).
+`players.perk_flags` is no longer read: `scripts/sql/upgrade-old-rows.sql` turns each player's set
+flags into player nodes (`docs/permissions.md` §13).
 
 ## What this means for the permission plan
 

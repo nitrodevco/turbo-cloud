@@ -473,8 +473,8 @@ by name across the hotel, and a duration is a `CommandDuration` (`30m`, `12h`, `
 a bare number is refused). The few that need the room's live state (`:roomkickall`, `:roommute`,
 `:roomunmute`, `:unloadroom`, `:roomeffect`, `:wordquiz`) stay room commands.
 
-None is granted by default. Migrations (`AddPlayerSanctions`, then `GrantGiftCommand` and
-`AddPlayerSafetyLock`) give each rung of the staff ladder what suits it; `admin` holds `*`.
+None is granted by the code. The groups a new hotel starts with (`scripts/sql/fresh-start.sql`) give
+each rung of the staff ladder what suits it; `admin` holds `*`.
 
 | Area | Command | Node | Behind it |
 | --- | --- | --- | --- |
@@ -649,8 +649,8 @@ Opt-in, like the room telemetry (`docs/telemetry.md`), and silent when nothing l
 
 A use by an executor holding `command.log` is written to `command_logs`: room, player, command
 name, the arguments as typed (cut at 255, redacted for sensitive commands), the outcome and the
-time it ran. A hotel logs staff and nobody else by giving the node to the groups it wants; the
-migration (`AddCommandLogs`) gives it to `trial_moderator`, and so to everything that inherits it.
+time it ran. A hotel logs staff and nobody else by giving the node to the groups it wants; a new
+hotel's `trial_moderator` has it, and so does everything that inherits it.
 A flooded line is not logged.
 
 The row is not written in the room's turn. The room keeps the use in a buffer bounded by

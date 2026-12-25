@@ -1,8 +1,7 @@
 using FluentAssertions;
-using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Turbo.Database.Entities.Pets;
-using Turbo.Database.Migrations;
 using Turbo.Primitives.Pets.Providers;
 using Turbo.Rooms.Providers;
 using Turbo.Tests.Support;
@@ -53,12 +52,12 @@ public sealed class PetSpeechProviderTests : IDisposable
     }
 
     [Fact]
-    public void TheShippedLines_GiveEachAnimalItsOwnSounds()
+    public async Task TheShippedLines_GiveEachAnimalItsOwnSounds()
     {
-        var rows = new AddPetSpeech().UpOperations.OfType<InsertDataOperation>().Single().Values;
-        var lines = Enumerable
-            .Range(0, rows.GetLength(0))
-            .Select(i => (Type: (int)rows[i, 0]!, Line: (string)rows[i, 1]!))
+        await SqlFiles.GiveWhatAHotelStartsWithAsync(_db, Ct);
+        await using var db = await _db.CreateDbContextAsync(Ct);
+        var lines = (await db.PetSpeech.AsNoTracking().ToListAsync(Ct))
+            .Select(x => (Type: x.TypeId, x.Line))
             .ToList();
 
         lines

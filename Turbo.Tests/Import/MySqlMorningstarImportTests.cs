@@ -18,7 +18,7 @@ namespace Turbo.Tests.Import;
 /// <summary>
 /// An import from a real MySQL or MariaDB Morningstar database (its ENUM('0','1') flags,
 /// TINYINT(1) and DOUBLE columns, as MySqlConnector reads them) into a Turbo database built by
-/// the real migrations, with their foreign keys and seeds. Skipped unless <c>TURBO_TEST_MYSQL</c>
+/// the real migrations, with their foreign keys, and what a new hotel starts with. Skipped unless <c>TURBO_TEST_MYSQL</c>
 /// names a server that may create databases; each test makes and drops two of its own.
 /// </summary>
 public sealed class MySqlMorningstarImportTests : IAsyncLifetime
@@ -211,6 +211,10 @@ public sealed class MySqlMorningstarImportTests : IAsyncLifetime
             );
 
             await migrator.MigrateAsync(db, "core", null, Ct);
+            await db.Database.OpenConnectionAsync(Ct);
+            await using var command = db.Database.GetDbConnection().CreateCommand();
+            command.CommandText = SqlFiles.Read(SqlFiles.FRESH_START);
+            await command.ExecuteNonQueryAsync(Ct);
         }
 
         var watch = Stopwatch.StartNew();

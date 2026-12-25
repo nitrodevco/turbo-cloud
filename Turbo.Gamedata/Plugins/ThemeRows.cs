@@ -21,9 +21,9 @@ internal static class ThemeRows
     ) => dbCtx.GamedataThemes.AsNoTracking().ToListAsync(ct);
 
     /// <summary>
-    /// The row the migration that made the table leaves (<c>AddThemeAudiences</c>): the themes the
-    /// hotel had then were every player's, so the first start after it keeps them Live
-    /// (<see cref="ThemeAudienceService.AdoptAsync"/>) and takes it away.
+    /// The marker an old hotel's upgrade leaves (<c>scripts/sql/upgrade-old-rows.sql</c>): the themes
+    /// it had before themes had an audience were every player's, so its next start keeps them Live
+    /// (<see cref="ThemeAudienceService.AdoptAsync"/>) and takes the marker away.
     /// </summary>
     public const string ADOPT = "*";
 

@@ -16,9 +16,9 @@
 
 [Installation](installation.md) leaves you with a server that starts, migrates its own database
 and takes a client's connection. It does not leave you with a hotel: Turbo ships no database
-dump, by design. The schema and the rules come from the migrations, and the content comes from
-two places you drive yourself: Habbo's own files, which the server downloads and you take in from
-the admin panel, and the panel's editors and importers. Until you do, the hotel view opens on an
+dump, by design. The schema comes from the migrations, the rows the code needs from
+`scripts/sql/fresh-start.sql`, and the content from two places you drive yourself: Habbo's own files,
+which the server downloads and you take in from the admin panel, and the panel's editors and importers. Until you do, the hotel view opens on an
 empty catalog, a navigator with no tabs, a purse at zero and a "Create room" that refuses every
 layout.
 
@@ -32,16 +32,18 @@ fills it and how to tell it worked. Most of the time goes to downloads from Habb
 
 ## What a New Hotel Has and Lacks
 
-After the first start the migrations have seeded what the code needs to run: permission groups,
-chat styles, pet breeds, guild badge parts and colours, the CFH topics, the quest campaigns and
-the three currencies the purse draws. They have not seeded anything a player sees:
+`scripts/sql/fresh-start.sql`, run after the migrations and before the first start
+([A new hotel's rows](database.md#a-new-hotels-rows)), gives the hotel what the code needs to run:
+permission groups, chat styles, pet breeds, guild badge parts and colours, the CFH topics, the quest
+campaigns, the three currencies the purse draws and an empty catalog's root. It holds almost nothing a
+player sees:
 
 | Table | Fills | Without it |
 | --- | --- | --- |
 | `furniture_definitions`, `gamedata_texts`, `gamedata_products`, `gamedata_figure_records` | [Taking Habbo's data in](#taking-habbos-data-in) | One furni, no clothing, no texts of its own |
 | `room_models` | [Room models](#room-models) | Every room creation refused: `Rejected room creation by player 1: unknown model model_a` |
 | `navigator_top_level_contexts`, `navigator_flatcats` | [The navigator](#the-navigator) | A navigator with no tabs and no categories |
-| `catalog_pages`, `catalog_offers` | [The catalog](#the-catalog) | An empty shop, and nothing for a catalogue import to hang pages on |
+| `catalog_pages`, `catalog_offers` | [The catalog](#the-catalog) | An empty shop: a root page and the club memberships, on a hidden page |
 | `players`, `security_tickets` | [Getting in](#getting-in) | No one to log in as |
 
 ## Getting In
@@ -162,16 +164,8 @@ categories ([Public rooms](admin-panel.md#content)); a new hotel has none, which
 
 The catalog is a tree of pages under one root, and the editor makes every page under another
 (`POST /api/admin/catalog/pages` answers "Say which page to put it under" without a parent). The root
-itself is made by hand, once:
-
-```sql
-INSERT INTO catalog_pages (parent_id, localization, name, layout, display)
-SELECT NULL, 'Catalog', 'root', 'default_3x3', 2
-FROM (SELECT 1) AS seed
-WHERE NOT EXISTS (SELECT 1 FROM catalog_pages WHERE parent_id IS NULL);
-```
-
-`display` 2 is both catalogs. Then, under **Catalog**, fill it one of two ways, both planned or
+itself comes from `fresh-start.sql`, in both catalogs, with the three Habbo Club memberships on a hidden
+page under it. Under **Catalog**, fill it one of two ways, both planned or
 checked before anything changes and both one step to undo:
 
 - **Import** takes Habbo's catalogues in from a JSON capture of what its client was sent: the
@@ -186,10 +180,9 @@ page sells afterwards is under **Audit > Not sold**, to be put on pages by hand.
 
 ## Currencies and Credits
 
-Every wallet credit, every catalog price and `:give` name a row of `currency_types`. The
-migrations seed the three the client draws in the purse, unless the hotel has a currency of that
-kind already: `credits` (type Credits), `duckets` (activity points, type 0) and `diamonds`
-(activity points, type 5). Under **Content > Currencies** staff rename, disable or add others;
+Every wallet credit, every catalog price and `:give` name a row of `currency_types`.
+`fresh-start.sql` gives a hotel with none the three the client draws in the purse: `credits`
+(type Credits), `duckets` (activity points, type 0) and `diamonds` (activity points, type 5). Under **Content > Currencies** staff rename, disable or add others;
 the change reaches the wallets at once. Then give yourself something to spend, in the hotel:
 
 ```
