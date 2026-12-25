@@ -129,6 +129,7 @@ To run it without questions, answer them in the command:
 | --- | --- |
 | `--data <groups>` | `all`, `none`, the ones to have (`permissions,pets`) or to leave out (`-quests,-campaigns`) |
 | `--hotel <file>` | Where the hotel is, for its client ([below](#telling-the-client-where-the-hotel-is)) |
+| `--addresses <file>` | The same for a hotel that moved to other addresses, and nothing else that changed |
 | `--owner` | Hand out an owner's link although the hotel has an owner |
 | `--no-owner` | Hand out none |
 
@@ -168,6 +169,14 @@ badges, and where it loads the artwork from. `--hotel` takes them from a file, w
   no asset host. A password left out keeps the one it had.
 - The settings the script writes in `appsettings.Production.json` are in force again where the panel had put
   others over them. It names each one it did that for.
+- `moved` has the addresses the hotel had, each with the one it has instead:
+  `{ "https://old.example/gamedata": "https://example.com/gamedata" }`. Every external variable that names one
+  has the new one from then on. An asset host's own is followed without being named there.
+
+`--addresses` takes the same file for a hotel that only has other addresses, as after
+[`sudo turbo urls`](linux-server.md#other-addresses). Of the settings, only the addresses are put back to the
+file's then. For the asset host it needs no more than `"assetsUrl": "https://assets.example.com"`: where the
+hotel sends the artwork stays as the panel has it.
 
 ### Updating a Hotel You Have
 

@@ -10,7 +10,7 @@ curl -fsSL https://get.nitrodev.co/install.sh | sudo bash
 | File | What it is | Runs as |
 | --- | --- | --- |
 | `install.sh` | What is downloaded: fetches this folder to `/usr/local/lib/turbo` and starts `setup.sh` | root |
-| `setup.sh`, `setup/` | Asks everything, writes the hotel's settings, builds and starts it; also `turbo setup` | root, which hands the hotel's work to its user |
+| `setup.sh`, `setup/` | Asks everything step by step, writes the hotel's settings, builds and starts it; also `turbo setup`, which shows the answers to change any of them, and `turbo urls` for the addresses alone | root, which hands the hotel's work to its user |
 | `answers.example` | Every question, for an install that asks nothing | |
 | `turbo` | The command for afterwards, linked from `/usr/local/bin` | root, which hands the hotel's work to its user |
 | `deploy.sh` | Builds the parts from their repositories and puts them live | the hotel's user |
@@ -74,8 +74,15 @@ It was set up once:
 - Until the first question, `sudo` may have setup in the terminal's background, where a program that reads or
   changes the terminal is stopped, and on Ubuntu 26.04 never woken. Nothing that runs before one may touch it:
   a restart, which finds everything here already, asks nothing before the bar.
-- A question is one `ask`, `agree` or `choose` in `setup/`, whose variable is in `ASKED` when it is no secret
+- A question is one `ask`, `agree`, `choose` or `tick` in `setup/`, whose variable is in `ASKED` when it is no secret
   and in `answers.example`. Its check says what is wrong, so the question can be asked again.
+- A step is an `ask_` function in `QUESTIONS`, with a line and a number in `setup/review.sh`: it runs once by itself,
+  is skipped when a stopped setup continues, and runs again when its number is chosen. What it needs of another
+  step, or makes another need, is in `settle`.
+- Write to the person at the terminal: say what to do and what happens, in short sentences, with an answer that
+  Enter accepts wherever there is a sensible one.
+- No build has an address of the hotel in it, so `turbo urls` builds nothing. What has one is written by
+  `write_addresses`, `caddy_file` and `Turbo.Main setup --addresses`; a new place goes in one of those.
 - `setup/caddy.sh` says the same as the nginx examples in `scripts/ploi` and in the panel's and the site's
   repositories: a path, limit or header that changes in one changes in the other.
 - Each script is one `main` called on its last line, so that it is read whole before any of it runs: a

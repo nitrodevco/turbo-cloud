@@ -42,6 +42,17 @@ fill_places() {
   done
 }
 
+# What there is for a name the hotel no longer has.
+drop_places() {
+  local file name names
+
+  names="$(https_names | paste -sd' ')"
+  for file in "$CERTS"/*.crt; do
+    name="$(basename "$file" .crt)"
+    [ ! -e "$file" ] || has "$name" "$names" || rm -f "$CERTS/$name.crt" "$CERTS/$name.key"
+  done
+}
+
 # take_certificate CERTIFICATE KEY: for every name it is good for. Fails with those it isn't in PROBLEM.
 take_certificate() {
   local name left=""
@@ -50,35 +61,44 @@ take_certificate() {
     if covers "$1" "$name"; then place "$name" "$1" "$2"; else left="$left $name"; fi
   done
   systemctl reload-or-restart caddy >>"$LOG" 2>&1 || true
-  [ -z "$left" ] || { PROBLEM="There is no certificate for$left."; return 1; }
+  [ -z "$left" ] || { PROBLEM="No certificate for$left"; return 1; }
 }
 
 # --- Where they come from.
 
+gets_certificates() { [ "$CADDY" = yes ] && [ -n "$(https_names)" ]; }
+
 first_certificates() {
-  local name
+  local names
 
-  [ "$CADDY" = yes ] && [ -n "$(https_names)" ] || return 0
-
-  step "Certificates"
-  say "From Let's Encrypt, for each of those names. The hotel renews them by itself. By going on you agree to"
-  say "its terms: https://letsencrypt.org/repository/"
-  say ""
+  gets_certificates || return 0
 
   while :; do
-    log "Getting them"
+    say ""
+    say "Getting the certificates, which can take a minute"
+    say ""
     if get_certificates --keep-until-expiring; then
-      for name in $(https_names); do printf '  \033[32mok\033[0m   %s\n' "$name"; done
+      names="$(https_names | paste -sd' ')"
+      ok "for ${names// /, }"
       return 0
     fi
 
+    no "$PROBLEM"
     say ""
-    say "  $PROBLEM"
-    say ""
-    if [ "$ASKS" = no ]; then say "Going on. To try again later: sudo turbo cert renew"; return 0; fi
-    prompt "Press Enter to try again, or type s to go on without: "
+    if [ "$ASKS" = no ] || [ "$SKIPPED" = yes ]; then
+      say "Continuing without. When that is fixed, run: sudo turbo cert renew"
+      return 0
+    fi
+    prompt "Press Enter to try again, or type s to skip it: "
     case "$ANSWER" in [sS]*) return 0 ;; esac
-    say ""
+  done
+}
+
+# Whether every name has one that is no placeholder.
+has_certificates() {
+  local name
+  for name in $(https_names); do
+    if [ ! -s "$CERTS/$name.crt" ] || is_placeholder "$name"; then return 1; fi
   done
 }
 
@@ -97,17 +117,18 @@ get_certificates() {
       left="$left"$'\n'"    $name: $PROBLEM"
     fi
   done
-  [ "${#names[@]}" -gt 0 ] || { PROBLEM="None of the names can get one yet.$left"; return 1; }
+  [ "${#names[@]}" -gt 0 ] || { PROBLEM="No certificate yet, as none of the names leads here:$left"; return 1; }
 
-  if ! said="$(certbot certonly --non-interactive --agree-tos --register-unsafely-without-email --cert-name turbo \
+  # It takes them itself, below: what was answered last may have other names.
+  if ! said="$(TURBO_TAKES=yes certbot certonly --non-interactive --agree-tos --register-unsafely-without-email --cert-name turbo \
     --renew-with-new-domains --allow-subset-of-names --deploy-hook "/usr/local/bin/turbo cert take" \
     --webroot --webroot-path "$DIR/proof" "$1" "${names[@]}" 2>&1 </dev/null | tee -a "$LOG")"; then
-    PROBLEM="Let's Encrypt gave none.$(why_none "$said")$left"
+    PROBLEM="Let's Encrypt gave no certificate:$(why_none "$said")$left"
     return 1
   fi
   systemctl enable --quiet --now certbot.timer
 
-  take_certificate "$LINEAGE/fullchain.pem" "$LINEAGE/privkey.pem" || { PROBLEM="$PROBLEM${left:-$(why_none "$said")}"; return 1; }
+  take_certificate "$LINEAGE/fullchain.pem" "$LINEAGE/privkey.pem" || { PROBLEM="$PROBLEM:${left:-$(why_none "$said")}"; return 1; }
 }
 
 # What it says of each name, or else its last words. The whole of it is in the log.
@@ -115,7 +136,7 @@ why_none() {
   local each
   each="$(awk '/^ *Domain: / { name = $2 } /^ *Detail: / { sub(/^ *Detail: /, ""); print "    " name ": " $0 }' <<<"$1")"
   [ -n "$each" ] || each="$(grep -v -e '^ *$' -e '^- -' -e '^Saving debug log' -e '^Ask for help' <<<"$1" | tail -n 4 | sed 's/^/    /')"
-  printf '\n%s\n    All it said: %s' "$each" "$LOG"
+  printf '\n%s\n    The full log is in %s' "$each" "$LOG"
 }
 
 # --- turbo cert.
@@ -156,8 +177,8 @@ renew_certs() {
 # The days until the first of them ends, or nothing without any.
 cert_days() {
   local name first="" end
+  has_certificates || { echo none; return; }
   for name in $(https_names); do
-    if [ ! -s "$CERTS/$name.crt" ] || is_placeholder "$name"; then echo none; return; fi
     end="$(ends "$CERTS/$name.crt")"
     if [ -z "$first" ] || [ "$end" -lt "$first" ]; then first="$end"; fi
   done

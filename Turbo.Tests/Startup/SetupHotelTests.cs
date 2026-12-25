@@ -130,6 +130,73 @@ public sealed class SetupHotelTests : IDisposable
     }
 
     [Fact]
+    public async Task OnlyItsAddresses_LeaveWhatThePanelSaysOfTheRest()
+    {
+        const string name = "Turbo:Web:HotelName";
+        await _settings.Settings.SaveAsync(SITE, "\"https://old.example\"", new PlayerId(7), Ct);
+        await _settings.Settings.SaveAsync(name, "\"Of the panel\"", new PlayerId(7), Ct);
+
+        await ApplyAsync("{}", onlyAddresses: true);
+
+        _settings.Live<WebConfig>().SiteUrl.Should().Be("https://example.com");
+        _settings.Live<WebConfig>().HotelName.Should().Be("Of the panel");
+    }
+
+    [Fact]
+    public async Task AHotelThatMoved_TakesItsClientsAddressesAndItsAssetHostAlong()
+    {
+        await _assets.Publishing.CreateTargetAsync(
+            new AssetPublishTargetEdit
+            {
+                Name = "Live",
+                Protocol = AssetPublishProtocol.Folder,
+                RemotePath = _assets.TargetFolder,
+                PublicUrl = "https://assets.old.example",
+                CloudflareZoneId = new string('a', 32),
+                CloudflareToken = "secret-token",
+            },
+            Ct
+        );
+        var before = await TargetAsync();
+        await _services
+            .GetRequiredService<IGamedataVariableService>()
+            .SetAsync(
+                new Dictionary<string, string>
+                {
+                    [ClientBundleVariables.FURNITURE] =
+                        "\"https://assets.old.example/bundled/furniture/%libname%.nitro\"",
+                    [ClientAddressVariables.PREVIEW_ORIGINS] = "[\"https://admin.old.example\"]",
+                },
+                "As it was",
+                new PlayerId(7),
+                Ct
+            );
+
+        await ApplyAsync(
+            """
+            {
+                "gameUrl": "wss://example.com/ws",
+                "assetsUrl": "https://assets.example.com",
+                "moved": { "https://admin.old.example": "https://admin.example.com" }
+            }
+            """,
+            onlyAddresses: true
+        );
+
+        var variables = await VariablesAsync();
+        variables[ClientBundleVariables.FURNITURE]
+            .Should()
+            .Be("\"https://assets.example.com/bundled/furniture/%libname%.nitro\"");
+        variables[ClientAddressVariables.PREVIEW_ORIGINS]
+            .Should()
+            .Be("[\"https://admin.example.com\"]", "the old panel is gone");
+        variables[ClientAddressVariables.SOCKET].Should().Be("\"wss://example.com/ws\"");
+        var after = await TargetAsync();
+        after.PublicUrl.Should().Be("https://assets.example.com");
+        after.Should().BeEquivalentTo(before, x => x.Excluding(t => t.PublicUrl));
+    }
+
+    [Fact]
     public async Task TheClientIsToldWhereToConnect_AndThatThePanelMayFrameIt_Once()
     {
         const string hotel = """{ "gameUrl": "wss://play.example.com/ws" }""";
@@ -226,7 +293,7 @@ public sealed class SetupHotelTests : IDisposable
         after.Should().BeEquivalentTo(before, x => x.Excluding(t => t.RemotePath));
     }
 
-    private async Task<string> ApplyAsync(string json)
+    private async Task<string> ApplyAsync(string json, bool onlyAddresses = false)
     {
         var file = Path.Combine(_folder, "hotel.json");
         await File.WriteAllTextAsync(file, json, Ct);
@@ -235,6 +302,7 @@ public sealed class SetupHotelTests : IDisposable
         await SetupHotel.ApplyAsync(
             _services,
             await SetupHotelFile.ReadAsync(file, Ct),
+            onlyAddresses,
             new SetupConsole(TextReader.Null, output),
             Ct
         );

@@ -9,7 +9,8 @@ internal static class SetupCommandLine
     public const string COMMAND = "setup";
 
     public const string USAGE =
-        "Usage: Turbo.Main setup [--data <groups>] [--hotel <file>] [--owner | --no-owner]\n"
+        "Usage: Turbo.Main setup [--data <groups>] [--hotel <file> | --addresses <file>]\n"
+        + "                        [--owner | --no-owner]\n"
         + "  Gets a new hotel ready: makes its tables, fills in what a hotel starts with, and hands\n"
         + "  you the link to make your account on, which owns the hotel.\n"
         + "  It can be run again: it fills only empty tables, and removes nothing.\n"
@@ -17,6 +18,9 @@ internal static class SetupCommandLine
         + "                   (permissions,pets) or the ones to leave out (-quests,-campaigns);\n"
         + "                   asked for without it\n"
         + "  --hotel <file>   where the hotel is, for its client: see docs/installation.md\n"
+        + "  --addresses <file>\n"
+        + "                   the same for a hotel that has other addresses now, and nothing else\n"
+        + "                   that changed\n"
         + "  --owner          hand out an owner's link although the hotel has an owner\n"
         + "  --no-owner       hand out none";
 
@@ -32,6 +36,7 @@ internal static class SetupCommandLine
     {
         string? data = null;
         string? hotel = null;
+        string? addresses = null;
         var owner = false;
         var noOwner = false;
         var help = false;
@@ -56,6 +61,13 @@ internal static class SetupCommandLine
                         error ??= "--hotel needs a file.";
 
                     break;
+                case "--addresses":
+                    if (HasValue(args, i))
+                        addresses = args[++i];
+                    else
+                        error ??= "--addresses needs a file.";
+
+                    break;
                 case "--owner":
                     owner = true;
                     break;
@@ -75,9 +87,13 @@ internal static class SetupCommandLine
         if (noOwner && owner)
             error ??= "--owner and --no-owner cannot be used together.";
 
+        if (hotel is not null && addresses is not null)
+            error ??= "--hotel and --addresses cannot be used together.";
+
         return new SetupCommandOptions(
             data,
-            hotel,
+            hotel ?? addresses,
+            addresses is not null,
             owner ? SetupOwnerLink.Always
                 : noOwner ? SetupOwnerLink.Never
                 : SetupOwnerLink.WhenNobodyIs,

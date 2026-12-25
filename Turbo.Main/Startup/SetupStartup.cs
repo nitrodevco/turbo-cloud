@@ -62,7 +62,9 @@ internal static class SetupStartup
                 return exit;
 
             if (hotel is not null)
-                await SetupHotel.ApplyAsync(services, hotel, console, ct).ConfigureAwait(false);
+                await SetupHotel
+                    .ApplyAsync(services, hotel, options.OnlyAddresses, console, ct)
+                    .ConfigureAwait(false);
 
             if (filled || hotel is not null)
             {

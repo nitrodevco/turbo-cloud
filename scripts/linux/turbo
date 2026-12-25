@@ -10,22 +10,21 @@ TIMER_AT=/etc/systemd/system/turbo-deploy.timer.d/at.conf
 usage() {
   cat <<'HELP'
 turbo status                    what is installed, what is live and what runs
-turbo setup                     asks everything about the hotel again: its database, addresses,
-                                asset host, updates. Enter keeps what is there
-turbo owner                     a link that makes another owner, or gives one who lost their passkey
-                                a new one
-turbo deploy [part...]          pull what is newest, build it and put it live; every part unless named
-turbo pull [part...]            only pull it, and say what is new
-turbo build [part...]           only build what was pulled, and put that live
-turbo auto on|off [part...]     deploy by itself when a repository updates, or not
-turbo auto at 05:00 | any       only at that hour, or whenever there is something new
-turbo cert                      the certificate of each name, and whether players reach it
-turbo cert renew                new certificates now; they are renewed by themselves too
-turbo boot on|off               start the hotel whenever this server starts, or not
+turbo setup                     show the hotel's settings, and change any of them
+turbo urls                      change the hotel's addresses, and get the certificates for them
+turbo owner                     make a link for a new owner, or for one who lost their passkey
+turbo deploy [part...]          update: pull the newest version, build it and put it live
+turbo pull [part...]            only pull it, and show what is new
+turbo build [part...]           only build what was pulled, and put it live
+turbo auto on|off [part...]     turn automatic updates on or off
+turbo auto at 05:00 | any       update only at that time, or as soon as there is something new
+turbo cert                      show each certificate, and whether its address works
+turbo cert renew                renew the certificates now (they also renew by themselves)
+turbo boot on|off               start the hotel when this server starts, or not
 turbo start|stop|restart [server|imager]
 turbo logs [server|imager|deploy|web]
 
-Parts: server panel site client imager
+Parts: server panel site client imager. Without one, a command is for all of them.
 HELP
 }
 
@@ -119,8 +118,8 @@ cert() {
     "") cert_status ;;
     renew) renew_certs ;;
     # certbot, once it has a new one.
-    take) take_certificate "$LINEAGE/fullchain.pem" "$LINEAGE/privkey.pem" || fail "$PROBLEM" ;;
-    *) fail "Say renew, or nothing. See: turbo help" ;;
+    take) [ -n "${TURBO_TAKES:-}" ] || take_certificate "$LINEAGE/fullchain.pem" "$LINEAGE/privkey.pem" || fail "$PROBLEM" ;;
+    *) fail "Use: turbo cert, or turbo cert renew" ;;
   esac
 }
 
@@ -157,14 +156,14 @@ auto() {
           # An empty line takes the timer's own times of that kind away.
           printf '[Timer]\nOnActiveSec=\nOnUnitInactiveSec=\nOnCalendar=*-*-* %s:00\nPersistent=yes\n' "$2" >"$TIMER_AT"
           ;;
-        *) fail "Say an hour, as in 05:00, or any." ;;
+        *) fail "Use a time such as 05:00, or any." ;;
       esac
       systemctl daemon-reload
       if systemctl is-enabled --quiet turbo-deploy.timer; then systemctl restart turbo-deploy.timer; fi
       if [ "$2" = any ]; then echo "Deploys whenever there is something new."; else echo "Deploys at $2 ($(date +%Z))."; fi
       ;;
     "") status ;;
-    *) fail "Say on, off or at. See: turbo help" ;;
+    *) fail "Use on, off or at. See: turbo help" ;;
   esac
 }
 
@@ -176,7 +175,7 @@ boot() {
   case "$1" in
     on) systemctl enable --quiet $units; echo "The hotel starts whenever this server does." ;;
     off) systemctl disable --quiet $units; echo "The hotel starts with: sudo turbo start" ;;
-    *) fail "Say on or off." ;;
+    *) fail "Use on or off." ;;
   esac
 }
 
@@ -186,8 +185,10 @@ main() {
 
   case "$command" in help | -h | --help) usage; return ;; esac
 
-  [ -r "$CONF" ] || fail "There is no $CONF: the hotel isn't installed here (scripts/linux/install.sh)."
+  # A setup that was stopped at its first question has none yet.
+  [ -r "$CONF" ] || [ "$command" = setup ] || fail "The hotel isn't installed on this server yet. To install it: sudo turbo setup"
   if [ "$(id -u)" -ne 0 ]; then exec sudo "$0" "$command" "$@"; fi
+  if [ "$command" = setup ]; then exec bash "$(dirname "$(readlink -f "$0")")/setup.sh" "$@"; fi
 
   # shellcheck disable=SC1090
   . "$CONF"
@@ -198,7 +199,7 @@ main() {
 
   case "$command" in
     status) status ;;
-    setup) exec bash "$(dirname "$(readlink -f "$0")")/setup.sh" "$@" ;;
+    urls) exec bash "$(dirname "$(readlink -f "$0")")/setup.sh" urls "$@" ;;
     owner)
       local said
       said="$(as_turbo bash "$TURBO_DIR/server/scripts/ploi/setup.sh" --data none --owner 2>&1)" || fail "$said"

@@ -1,39 +1,61 @@
 # shellcheck shell=bash
-# The asset host's own questions, for setup.sh: how the hotel sends files there, seen to work by
-# sending one and loading it from the address players will.
+# The asset host, for setup.sh: this server, or another one, which is seen to work by sending a file there
+# and loading it from the address players will.
 
 ask_assets() {
-  case "$ASSETS" in here | later) return 0 ;; esac
+  local before="$ASSETS"
 
-  step "Asset host"
+  step "Assets"
+  say "The furniture, clothing and pictures of the game take up several GB. Players load them from:"
+  say ""
+  choose ASSETS "" \
+    "here|This server (recommended)" \
+    "sftp|Another server, over SFTP" \
+    "ftps|A web host or CDN, over FTPS" \
+    "ftp|A web host or CDN, over FTP" \
+    "later|Decide later, in the admin panel under Publish"
+
+  case "$ASSETS" in
+    # Its address is asked for with the others.
+    here) return 0 ;;
+    later) ASSETS_URL=""; return 0 ;;
+  esac
+
+  [ "$before" = "$ASSETS" ] || ASSETS_PORT=""
   ASSETS_PORT="${ASSETS_PORT:-$([ "$ASSETS" = sftp ] && echo 22 || echo 21)}" ASSETS_SELF_SIGNED="${ASSETS_SELF_SIGNED:-no}"
+  ASSETS_URL="${ASSETS_URL:-${DOMAIN:+https://assets.$DOMAIN}}"
 
+  say ""
+  say "How the hotel uploads them. It tries this with a small file, which it removes again."
+  say ""
   while :; do
-    ask ASSETS_HOST "Its ${ASSETS^^} address"
-    ask ASSETS_PORT "Its port" is_port
+    ask ASSETS_HOST "${ASSETS^^} host"
+    ask ASSETS_PORT "Port" is_port
     ask ASSETS_USER "User"
     # The hotel has the last one, sealed: here it can't be read back.
-    ask_secret ASSETS_PASSWORD "Password" "${ASSETS_PASSWORD:+keeps the last}"
-    ask ASSETS_FOLDER "Folder there that $ASSETS_URL shows" is_folder
+    ask_secret ASSETS_PASSWORD "Password" "${ASSETS_PASSWORD:+keeps the last one}"
+    ask ASSETS_FOLDER "Folder to upload to, such as /var/www/assets" is_folder
+    ask ASSETS_URL "Web address of that folder, such as https://assets.example.com" is_address
 
-    if try_assets; then say "  It works: a file sent there loads from $ASSETS_URL."; return 0; fi
+    if try_assets; then ok "Uploaded a file, and it loads from $ASSETS_URL"; return 0; fi
     [ "$ASKS" = yes ] || fail "The asset host: $PROBLEM"
-    say "  $PROBLEM"
+    no "$PROBLEM"
     say ""
 
     if [ "$ASSETS" = ftps ] && [ "$ASSETS_SELF_SIGNED" = no ] && [[ "$PROBLEM" == *certificate* ]] \
-      && agree ASSETS_SELF_SIGNED "Its certificate isn't one anybody vouches for. Trust it all the same?" no; then
-      if try_assets; then say "  It works: a file sent there loads from $ASSETS_URL."; return 0; fi
-      say "  $PROBLEM"
+      && agree ASSETS_SELF_SIGNED "It has a certificate that nobody vouches for. Trust it anyway?" no; then
+      if try_assets; then ok "Uploaded a file, and it loads from $ASSETS_URL"; return 0; fi
+      no "$PROBLEM"
       say ""
     fi
 
     ASSETS_TAKE_IT=""
-    if agree ASSETS_TAKE_IT "Go on with it as it is? The panel's Publish page can put it right later." no; then return 0; fi
+    if agree ASSETS_TAKE_IT "Continue anyway, and fix it later in the admin panel under Publish?" no; then return 0; fi
+    say ""
   done
 }
 
-is_folder() { [[ "$ANSWER" =~ ^/[^\"\\]*$ ]] || { PROBLEM="Say the whole folder, from its first /."; return 1; }; }
+is_folder() { [[ "$ANSWER" =~ ^/[^\"\\]*$ ]] || { PROBLEM="Enter the whole folder, starting with a /."; return 1; }; }
 
 try_assets() {
   local name file word at path answer options=()
@@ -57,7 +79,7 @@ try_assets() {
     "$at$(jq -rn --arg path "$path" '$path | split("/") | map(@uri) | join("/")')" 2>&1)"; then
     rm -f "$file"
     answer="${answer#*curl: }"
-    PROBLEM="Sending a file there failed: ${answer%%$'\n'*}"
+    PROBLEM="Uploading a file failed: ${answer%%$'\n'*}"
     return 1
   fi
   rm -f "$file"
@@ -70,9 +92,9 @@ try_assets() {
   esac
 
   [ "$answer" = "$word" ] && return 0
-  PROBLEM="A file goes there, but $ASSETS_URL/$name doesn't show it: ${answer##*curl: }"
+  PROBLEM="Uploading works, but the file doesn't load from $ASSETS_URL/$name: ${answer##*curl: }"
   # What came back may be a whole page of something else.
-  [ "${#PROBLEM}" -le 300 ] || PROBLEM="A file goes there, but $ASSETS_URL shows something else in its place. Is that the right folder?"
+  [ "${#PROBLEM}" -le 300 ] || PROBLEM="Uploading works, but $ASSETS_URL shows something else. Is that the right folder?"
   return 1
 }
 

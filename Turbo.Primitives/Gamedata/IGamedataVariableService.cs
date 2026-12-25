@@ -118,6 +118,19 @@ public interface IGamedataVariableService
         CancellationToken ct
     );
 
+    /// <summary>
+    /// Follows the hotel to other addresses, each the one it had and the one it has: in every
+    /// variable's value, what is at or under an old one is at the new one, in one change set by the
+    /// player with <paramref name="summary"/>. What <see cref="SetAsync"/> leaves as it is stays here
+    /// too. Null when none names an old address.
+    /// </summary>
+    public Task<GamedataChangeSetSnapshot?> MoveAddressesAsync(
+        IReadOnlyDictionary<string, string> moved,
+        string summary,
+        PlayerId player,
+        CancellationToken ct
+    );
+
     /// <summary>The hotel's own values of the keys it has, a variable that follows a setting or a file left out.</summary>
     public Task<IReadOnlyDictionary<string, string>> GetValuesAsync(
         IReadOnlyCollection<string> keys,

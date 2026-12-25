@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Sets a hotel up on this server: install.sh starts it the first time, and `sudo turbo setup` any time
-# after. It asks everything on the terminal, each with what is there already for a plain Enter, sees
-# that the answers work, writes them down, builds what is missing and starts the hotel. At the end it
-# hands out the link the hotel's owner makes their account on.
+# after. The first time it asks everything on the terminal, step by step; from then on it shows the answers
+# there are, and asks only for what is to change (setup/review.sh). It sees that the answers work, writes
+# them down, builds what is missing and starts the hotel. At the end it hands out the link the hotel's owner
+# makes their account on. With the word urls it is `sudo turbo urls`, for the addresses alone (setup/urls.sh).
 #
 # It runs as root, from root's own copy of this folder. What is the hotel's is done as its own user.
 set -euo pipefail
@@ -17,12 +18,13 @@ DIR=/srv/turbo
 RUN_AS=turbo
 
 # Everything asked for that is no secret: kept, so the next time it is proposed. The passwords are in
-# the hotel's own settings, or its database.
+# the hotel's own settings, or its database. SETUP_STATE has the QUESTIONS that were answered so far, and is
+# done once the hotel is installed.
 ASKED="HOTEL_USER DB_WHERE DB_HOST DB_PORT DB_NAME DB_USER DB_MADE_USER AUTO_HOTEL CLIENT AUTO_CLIENT HOTEL_NAME HABBO
   DOMAIN SITE_URL PANEL_URL CLIENT_URL IMAGER_URL GAMEDATA_URL GAME_URL ASSETS ASSETS_URL ASSETS_HOST ASSETS_PORT
-  ASSETS_USER ASSETS_FOLDER ASSETS_SELF_SIGNED DISCORD_ID DATA BOOT"
+  ASSETS_USER ASSETS_FOLDER ASSETS_SELF_SIGNED DISCORD_ID DATA BOOT SETUP_STATE"
 
-for part in ask bar tools database choices addresses certs caddy assets build; do
+for part in ask bar tools database choices addresses certs caddy assets build urls review; do
   # shellcheck source=/dev/null
   . "$HERE/setup/$part.sh"
 done
@@ -45,7 +47,7 @@ set_part() {
   local part="${2%%=*}" value="${2#*=}"
 
   has "$part" "server panel site client" && [ "$part" != "$2" ] && [ -n "$value" ] \
-    || fail "Say $1 as PART=VALUE, with a part of: server panel site client (which the imager comes with)"
+    || fail "Use $1 PART=VALUE. The parts are: server panel site client (which the imager comes with)"
   # These are read back by a shell.
   case "$value" in *[!A-Za-z0-9._/:@~+-]*) fail "$value can't be used here." ;; esac
   printf -v "${part^^}_$3" '%s' "$value"
@@ -83,47 +85,153 @@ remember() {
   mv -f "$ANSWERS.new" "$ANSWERS"
 }
 
-# What was changed since with `turbo auto` and `turbo boot`.
+# After each step while there is no hotel yet, so that one that is stopped goes on where it was. A hotel that
+# runs has what is in there, so its changes go in at the end.
+save() {
+  [ "$INSTALLED" = no ] || return 0
+  remember
+  write_conf
+  save_secrets
+}
+
+# What was changed since with `turbo auto` and `turbo boot`. A hotel that isn't all there has neither yet.
 read_state() {
-  [ -f /etc/systemd/system/turbo-server.service ] || return 0
+  [ "$INSTALLED" = yes ] && [ -f /etc/systemd/system/turbo-server.service ] || return 0
   AUTO_HOTEL=no AUTO_CLIENT=no BOOT=no
   if has server "$AUTO"; then AUTO_HOTEL=yes; fi
-  if has client "$AUTO"; then AUTO_CLIENT=yes; fi
+  if has client "$AUTO"; then AUTO_CLIENT=yes; elif ! has client "$PARTS"; then AUTO_CLIENT=""; fi
   if systemctl is-enabled --quiet turbo-server; then BOOT=yes; fi
 }
 
-summary() {
-  step "Ready"
-  say "  Hotel          $HOTEL_NAME, with Habbo's $HABBO data"
-  say "  Database       ${DB_NAME:-the one it has}${DB_HOST:+ on $DB_HOST}"
-  say "  turbo-web      $SITE_URL"
-  say "  turbo-admin    $PANEL_URL"
-  say "  nitro-react    ${CLIENT_URL:-none yet}"
-  say "  nitro-imager   ${IMAGER_URL:-none yet}"
-  say "  Gamedata       $GAMEDATA_URL"
-  say "  Websocket      $GAME_URL"
-  say "  Assets         ${ASSETS_URL:-none yet}"
-  say "  Updates        $([ -n "$AUTO" ] && say "automatic ($AUTO)" || say "manual, with: sudo turbo deploy")"
-  say "  Starts         $([ "$BOOT" = yes ] && say "with this server" || say "sudo turbo start")"
-  say ""
+# The one that was answered before, which every save writes again.
+read_secret() { DISCORD_SECRET="${DISCORD_SECRET:-$(setting '.Turbo.Web.Discord.ClientSecret')}"; }
+
+# What the settings of an installed hotel say now, which may have been changed by hand.
+read_settings() {
+  local name
+
+  [ "$INSTALLED" = yes ] || return 0
+  name="$(setting '.Turbo.Web.HotelName')" HOTEL_NAME="${name:-$HOTEL_NAME}"
+  name="$(setting '.Turbo.Gamedata.HabboDomain')" HABBO="${name:-$HABBO}"
+  DISCORD_ID="$(setting '.Turbo.Web.Discord.ClientId')"
+}
+
+# Each is an ask_ function, and a step.
+QUESTIONS="database hotel assets addresses discord data updates"
+
+ask_everything() {
+  local question
+
+  # The first two are the user and the software.
+  STEPS=9
+  # So that what it was started with is known when it is stopped before the first answer.
+  install -d -m 755 /etc/turbo
+  write_conf
+
+  heading "Turbo Cloud installer"
+  if [ -n "$SETUP_STATE" ] && [ "$ASKS" = yes ]; then
+    say "Welcome back. Your earlier answers are saved, and you can still change them before the hotel is built."
+  else
+    say "This installs a hotel on this server: the game server, the admin panel and the website, and the game"
+    say "client if you want it. You need a domain name whose DNS records you can change."
+    say ""
+    say "There are $STEPS short steps. You can change any answer before the hotel is built."
+    say ""
+    say "  Enter     accepts the answer in [brackets]"
+    say "  Ctrl+C    stops. To continue later: sudo turbo setup"
+  fi
+
+  if has_user; then STEP=1; else ask_user; fi
+  check_tools
+  read_secret
+  for question in $QUESTIONS; do
+    if [ "$ASKS" = yes ] && has "$question" "$SETUP_STATE"; then STEP=$((STEP + 1)); continue; fi
+    "ask_$question"
+    SETUP_STATE="${SETUP_STATE:+$SETUP_STATE }$question"
+    save
+  done
+  STEPS=0
+}
+
+# The records and the certificates of the hotel's names, unless it has them already.
+connect_domain() {
+  local each name same=yes
+
+  for each in $ADDRESSES; do
+    name="${each#*=}"
+    if [ "${WAS[$name]:-}" != "${!name:-}" ]; then same=no; fi
+  done
+  if [ "$INSTALLED$same" = yesyes ] && { [ "$CADDY" = no ] || has_certificates; }; then return 0; fi
+
+  if [ "$INSTALLED" = yes ]; then
+    ANSWERED="$(cat "$ANSWERS")"
+    trap stay EXIT
+  fi
+  check_names
+  first_certificates
+  trap stopped EXIT
+}
+
+# After a Ctrl+C.
+stopped() {
+  [ $? -eq 130 ] || return 0
+  printf '\n\n'
+  if [ "$INSTALLED" = yes ]; then
+    say "Stopped. To see or change the hotel's settings again: sudo turbo setup"
+  else
+    say "Stopped. Your answers are saved. To continue: sudo turbo setup"
+  fi
 }
 
 # The link is the last thing there is to read, and in no log: whoever opens it owns the hotel.
 hand_over() {
-  local said
+  local said link until number=2
 
   said="$(turbo_main --data none 2>&1)" || fail "$said"
+  link="$(grep -m 1 -Eo 'https?://[^ ]+#token=[^ ]+' <<<"$said" || true)"
+  until="$(sed -n 's/^Make your account.*until \(.*\)):$/\1/p' <<<"$said")"
 
-  step "$HOTEL_NAME runs"
-  sed -n -e "s/Turbo\.Main setup --data none --owner/sudo turbo owner/" -e "/^Make your account/,\$p;/^The hotel's owner is/,\$p" <<<"$said"
+  if [ -z "$link" ]; then
+    heading "$HOTEL_NAME is running"
+    say "Your changes are live. For every other command: turbo help"
+    return
+  fi
+
+  heading "$HOTEL_NAME is ready"
+  say "What to do now:"
   say ""
-  say "How it does, and every other command: sudo turbo status, turbo help"
+  say "  1. Make your account with this link. Whoever opens it owns the hotel, so keep it to yourself."
+  say "     It works once, until $until."
+  say ""
+  say "     $link"
+  say ""
+  if [ -z "$DISCORD_ID" ]; then
+    say "  $number. Set up Discord, so players can sign in to the website: sudo turbo setup, then number 5."
+    number=$((number + 1))
+  fi
+  say "  $number. Fill the hotel with Habbo's furniture, clothing and texts, in the admin panel:"
+  say "     https://github.com/nitrodevco/turbo-cloud/blob/main/docs/first-hotel.md"
+  say ""
+  say "Useful commands:"
+  say ""
+  say "  sudo turbo status    see what runs"
+  say "  sudo turbo setup     change any of your answers"
+  say "  sudo turbo owner     a new link, if you lose this one"
+  say "  turbo help           every other command"
 }
 
 main() {
-  local name file="" given="" was_parts=""
+  local name each file="" given="" was_parts="" ONLY=""
+  # The addresses of a hotel that is installed.
+  local -A WAS=()
 
-  ASKS=yes PARTS="server panel site" AUTO="" ALL_LATE=no CADDY=yes
+  if [ "${1:-}" = urls ]; then
+    ONLY=urls
+    shift
+    [ $# -eq 0 ] || fail "turbo urls takes no options: it asks you for the addresses."
+  fi
+
+  ASKS=yes PARTS="server panel site" AUTO="" ALL_LATE=no CADDY=yes STEP=0 STEPS=0 INSTALLED=no TELL_ALL=yes CONNECTION=""
   for name in $ASKED; do printf -v "$name" ''; done
   DB_PASSWORD="" ASSETS_PASSWORD="" DISCORD_SECRET=""
 
@@ -135,6 +243,11 @@ main() {
   if [ -r "$ANSWERS" ]; then
     # shellcheck disable=SC1090
     . "$ANSWERS"
+  fi
+  # One from before SETUP_STATE has none.
+  if [ "$SETUP_STATE" = "done" ] || { [ -z "$SETUP_STATE" ] && [ -f "$DIR/state/server.live" ]; }; then INSTALLED=yes; fi
+  if [ "$INSTALLED" = yes ]; then
+    for each in $ADDRESSES; do name="${each#*=}"; WAS[$name]="${!name:-}"; done
   fi
   read_state
 
@@ -151,7 +264,7 @@ main() {
       --branch) set_part --branch "${2:-}" BRANCH ;;
       --dir)
         given="${2:-}"
-        case "$given" in /*[!A-Za-z0-9._/-]* | [!/]* | "") fail "Say the folder as a whole path, of letters, digits, dots and dashes." ;; esac
+        case "$given" in /*[!A-Za-z0-9._/-]* | [!/]* | "") fail "Give --dir a whole path, of letters, digits, dots and dashes." ;; esac
         [ -z "$was_parts" ] || [ "$given" = "$DIR" ] || fail "The hotel is in $DIR already."
         DIR="$given"
         ;;
@@ -160,7 +273,7 @@ main() {
     shift 2
   done
 
-  [ "$(id -u)" -eq 0 ] || fail "Run this as root: with sudo."
+  [ "$(id -u)" -eq 0 ] || fail "This needs root. Run it with sudo."
   # Not where it was started: the hotel's user can't be in somebody's home folder.
   cd /
 
@@ -170,38 +283,36 @@ main() {
   done
   IMAGER_REPO="$CLIENT_REPO" IMAGER_BRANCH="$CLIENT_BRANCH"
 
-  if [ -n "$was_parts" ]; then
-    [ "${HOTEL_USER:-$RUN_AS}" = "$RUN_AS" ] || fail "The hotel is the user $RUN_AS's already."
+  if [ -n "$was_parts" ] && has_user; then
+    [ "${HOTEL_USER:-$RUN_AS}" = "$RUN_AS" ] || fail "The hotel runs as the user $RUN_AS already."
     HOTEL_USER="$RUN_AS"
   fi
 
   SETTINGS="$DIR/server/appsettings.Production.json" HOTEL_FILE="$DIR/state/hotel.json"
 
-  say "Turbo: a hotel on this server. Press Enter for what is between [ ]."
+  if [ "$ONLY" = urls ]; then
+    change_urls
+    return
+  fi
 
-  [ -n "$was_parts" ] || ask_user
-  check_tools
-  ask_database
-  remember
-  ask_updates
-  write_conf
-  ask_hotel
-  ask_addresses
-  remember
-  check_names
-  first_certificates
-  ask_discord
-  ask_assets
-  ask_data
-  ask_service
-  remember
+  trap stopped EXIT
+  # Without this the other can't tell a Ctrl+C from the end.
+  trap 'exit 130' INT
+  if [ "$ASKS" = yes ] && { [ "$INSTALLED" = yes ] || [ "$SETUP_STATE" = "$QUESTIONS" ]; }; then
+    heading "Turbo Cloud setup"
+    check_tools
+    read_secret
+    read_settings
+    if [ "$INSTALLED" = yes ]; then TELL_ALL=no; fi
+  else
+    ask_everything
+  fi
 
-  summary
-  GO_ON=""
-  agree GO_ON "Install it like this?" yes || { say "Your answers are kept. To go on: sudo turbo setup"; return; }
-
+  review
+  connect_domain
   build_hotel
   check_hotel
+  say_what_moved
   hand_over
 }
 

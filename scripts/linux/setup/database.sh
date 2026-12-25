@@ -7,15 +7,19 @@ sql() { "$(database_client)" --batch --skip-column-names "$@"; }
 
 database_client() { command -v mariadb || command -v mysql; }
 
+# ask_database [another]: which of them, or straight away for another one than it has.
 ask_database() {
   step "Database"
   CONNECTION=""
 
-  if [ -n "$(setting '.Turbo.Database.ConnectionString')" ]; then
+  if [ -z "${1:-}" ] && [ -n "$(setting '.Turbo.Database.ConnectionString')" ]; then
     KEEP_DATABASE=""
-    if agree KEEP_DATABASE "The hotel has the database ${DB_NAME:-it was set up with}. Keep it?" yes; then return; fi
+    if agree KEEP_DATABASE "The hotel uses the database ${DB_NAME:-it was set up with}. Keep it?" yes; then return; fi
+    say ""
   fi
 
+  say "The hotel keeps its players, rooms and furniture in a MariaDB or MySQL database."
+  say ""
   choose DB_WHERE "" \
     "here|Setup the database for me" \
     "own|Enter details manually"
@@ -36,7 +40,7 @@ make_database() {
   fi
   systemctl start mariadb 2>/dev/null || systemctl start mysql 2>/dev/null || true
   sql -e 'SELECT 1' >/dev/null 2>&1 \
-    || fail "The database server here doesn't let root in without a password. Make a database and a user for the hotel yourself, run this again, and enter their details."
+    || fail "This server's database asks root for a password, so a database can't be made for you. Make one yourself, with a user, then run sudo turbo setup and choose \"Enter details manually\"."
 
   DB_NAME=turbo
   until is_free_database "$DB_NAME"; do i=$((i + 1)) DB_NAME="turbo_$i"; done
@@ -51,9 +55,9 @@ GRANT ALL PRIVILEGES ON \`$DB_NAME\`.* TO '$DB_USER'@'127.0.0.1';
 SQL
   DB_MADE_USER="$DB_USER" DB_HOST=127.0.0.1 DB_PORT="$(sql -e 'SELECT @@port')"
 
-  try_database || fail "The database was made, but the hotel can't use it: $PROBLEM"
+  try_database || fail "The database was made, but connecting to it failed: $PROBLEM"
   say ""
-  say "Created, and the hotel can use it:"
+  ok "Your database is ready"
   say ""
   say "  Host       $DB_HOST"
   say "  Port       $DB_PORT"
@@ -61,7 +65,7 @@ SQL
   say "  User       $DB_USER"
   say "  Password   $DB_PASSWORD"
   say ""
-  say "Copy these if you need them. The hotel keeps them in $SETTINGS."
+  say "The hotel remembers these. Copy them if you want to open the database yourself."
 }
 
 # is_free_database NAME: neither a database nor a user has it, or an earlier run made both and nothing
@@ -83,19 +87,22 @@ use_database() {
 
   DB_HOST="${DB_HOST:-127.0.0.1}" DB_PORT="${DB_PORT:-3306}"
 
+  say ""
   while :; do
-    ask DB_HOST "Its address"
-    ask DB_PORT "Its port" is_port
-    ask DB_NAME "Name of the database"
-    ask DB_USER "Name of its user"
-    ask_secret DB_PASSWORD "Its password" "${DB_PASSWORD:+keeps the last}"
+    ask DB_HOST "Host"
+    ask DB_PORT "Port" is_port
+    ask DB_NAME "Database name"
+    ask DB_USER "User"
+    ask_secret DB_PASSWORD "Password" "${DB_PASSWORD:+keeps the last one}"
     if try_database; then break; fi
-    [ "$ASKS" = yes ] || fail "The hotel can't use that database: $PROBLEM"
-    say "  The hotel can't use it: $PROBLEM"
+    [ "$ASKS" = yes ] || fail "Connecting to the database failed: $PROBLEM"
+    no "Connecting failed: $PROBLEM"
+    say ""
+    say "Please check the details:"
     say ""
   done
 
-  say "  It works: the hotel can use the database $DB_NAME."
+  ok "Connected to $DB_NAME"
 }
 
 # As the hotel will: signs in, and makes and drops a table.

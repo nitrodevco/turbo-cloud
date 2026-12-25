@@ -17,7 +17,7 @@ caddy_file() {
   local origin
   PROBLEM=""
 
-  add_page "the admin panel" "$PANEL_URL" panel \
+  add_page turbo-admin "$PANEL_URL" panel \
     "Content-Security-Policy \"default-src 'self'; connect-src 'self' https:$(and_origins "$CLIENT_URL" "$GAMEDATA_URL"); img-src 'self' data: blob: https:$(and_origins "$CLIENT_URL" "$GAMEDATA_URL" "$ASSETS_URL" "$IMAGER_URL"); frame-src $(only_origins "$CLIENT_URL"); style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'\"
 X-Content-Type-Options \"nosniff\"
 Referrer-Policy \"no-referrer\"
@@ -25,7 +25,7 @@ Permissions-Policy \"camera=(), microphone=(), geolocation=()\"" || return 1
   # The largest thing the panel takes: two packet logs.
   add_pass "" "$PANEL_URL" "/api/admin" "$WEB_HOST" "/api/admin" 513MB || return 1
 
-  add_page "the main site" "$SITE_URL" site \
+  add_page turbo-web "$SITE_URL" site \
     "Content-Security-Policy \"default-src 'self'; connect-src 'self'; img-src 'self' data:$(and_origins "$IMAGER_URL"); frame-src $(only_origins "$CLIENT_URL"); style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'\"
 X-Content-Type-Options \"nosniff\"
 Referrer-Policy \"strict-origin-when-cross-origin\"" || return 1
@@ -34,20 +34,20 @@ Referrer-Policy \"strict-origin-when-cross-origin\"" || return 1
   add_pass "" "$SITE_URL" "/api/plugins" "$WEB_HOST" "/api/plugins" 16KB || return 1
 
   if has client "$PARTS"; then
-    add_page "the game client" "$CLIENT_URL" client \
+    add_page nitro-react "$CLIENT_URL" client \
       "Content-Security-Policy \"frame-ancestors $(only_origins "$SITE_URL" "$PANEL_URL")\"" || return 1
     # Where its page looks for the hotel's configuration (client-page.mjs).
     add_pass "" "$CLIENT_URL" /gamedata "$WEB_HOST" /gamedata || return 1
   fi
 
-  add_pass "the gamedata" "$GAMEDATA_URL" "$(path_of "$GAMEDATA_URL")" "$WEB_HOST" /gamedata || return 1
-  add_pass "the game connection" "$GAME_URL" "$(path_of "$GAME_URL")" "$GAME_HOST" "$(path_of "$GAME_URL")" || return 1
+  add_pass Gamedata "$GAMEDATA_URL" "$(path_of "$GAMEDATA_URL")" "$WEB_HOST" /gamedata || return 1
+  add_pass Websocket "$GAME_URL" "$(path_of "$GAME_URL")" "$GAME_HOST" "$(path_of "$GAME_URL")" || return 1
   if has imager "$PARTS"; then
-    add_pass "the imager" "$IMAGER_URL" "$(path_of "$IMAGER_URL")" "$IMAGER_HOST" "" || return 1
+    add_pass nitro-imager "$IMAGER_URL" "$(path_of "$IMAGER_URL")" "$IMAGER_HOST" "" || return 1
   fi
 
   if [ "$ASSETS" = here ]; then
-    take_whole "the artwork" "$ASSETS_URL" || return 1
+    take_whole Assets "$ASSETS_URL" || return 1
     origin="$(origin_of "$ASSETS_URL")"
     folder[$origin]="$DIR/www/assets"
     # The client reads the files, on another address than its own.
@@ -136,7 +136,7 @@ take_whole() {
   local origin
   origin="$(origin_of "$2")"
   if [ -n "${whole[$origin]:-}" ]; then
-    PROBLEM="${whole[$origin]^} and $1 can't both be at $origin: give one of them an address of its own."
+    PROBLEM="${whole[$origin]} and $1 can't both be at $origin. Give one of them another address."
     return 1
   fi
   whole[$origin]="$1"
@@ -179,10 +179,9 @@ only_origins() {
 }
 
 print_site() {
-  local origin="$1" path to to_path largest line name
+  local origin="$1" path to to_path largest line
 
-  name="${title[$origin]}"
-  printf '\n# %s\n%s {\n' "${name^}" "$origin"
+  printf '\n# %s\n%s {\n' "${title[$origin]}" "$origin"
   if [[ "$origin" == https://* ]]; then print_tls "$(name_of "$origin")"; fi
   printf '\theader {\n'
   while IFS= read -r line; do [ -z "$line" ] || printf '\t\t%s\n' "$line"; done <<<"${headers[$origin]:-}"
@@ -255,7 +254,8 @@ CADDY
 write_caddy() {
   take_caddy check
   fill_places
-  caddy_file | put_caddy hotel || fail "Caddy did not take the hotel's addresses. See $LOG."
+  caddy_file | put_caddy hotel || fail "Caddy could not be set up with the hotel's addresses. The full log is in $LOG."
+  drop_places
 }
 
 # put_caddy NAME: what comes in on standard input is the hotel's file of that name from here on, or

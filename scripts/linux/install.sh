@@ -18,11 +18,10 @@ usage() {
   cat <<'HELP'
 install.sh [options]
 
-  --answers FILE       ask nothing: take the answers from this file, and what is proposed for the rest
-                       (scripts/linux/answers.example)
-  --repo PART=URL      a part from another repository, such as a fork
-  --branch PART=NAME   a part from another branch than main
-  --dir FOLDER         where the hotel goes, /srv/turbo by default; only the first time
+  --answers FILE       ask nothing, and take the answers from this file (scripts/linux/answers.example)
+  --repo PART=URL      take a part from another repository, such as your own fork
+  --branch PART=NAME   take a part from another branch than main
+  --dir FOLDER         where to install the hotel, /srv/turbo by default; only the first time
 
 Parts: server panel site client (which the imager comes with)
 HELP
@@ -46,11 +45,11 @@ main() {
       --answers | --dir) shift ;;
       *) usage >&2; fail "There is no option $1." ;;
     esac
-    shift || fail "The last option says nothing. See --help."
+    shift || fail "The last option has no value. See --help."
   done
 
-  [ "$(id -u)" -eq 0 ] || fail "Run this as root: with sudo."
-  command -v apt-get >/dev/null || fail "This installs on Ubuntu and Debian. Elsewhere, follow docs/deployment.md."
+  [ "$(id -u)" -eq 0 ] || fail "This needs root. Run it with sudo."
+  command -v apt-get >/dev/null || fail "This only works on Ubuntu and Debian. For another system, follow docs/deployment.md."
   [ -d /run/systemd/system ] || fail "This needs systemd, which keeps the hotel running."
   case "$(uname -m)" in x86_64 | aarch64) ;; *) fail "There is no .NET for this processor ($(uname -m))." ;; esac
 
@@ -59,13 +58,14 @@ main() {
       || missing="$missing $package"
   done
   if [ -n "$missing" ]; then
-    echo "Installing$missing, to fetch the rest with"
+    echo "Installing$missing"
     export DEBIAN_FRONTEND=noninteractive
     # shellcheck disable=SC2086
     said="$({ apt-get update -qq && apt-get install -y -qq --no-install-recommends $missing; } </dev/null 2>&1)" \
       || fail "Could not install$missing. $said"
   fi
 
+  echo "Downloading the installer"
   fetched="$(mktemp -d)"
   # shellcheck disable=SC2064
   trap "rm -rf '$fetched'" EXIT

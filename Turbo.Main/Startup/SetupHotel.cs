@@ -19,9 +19,9 @@ using Turbo.Web.Configuration;
 namespace Turbo.Main.Startup;
 
 /// <summary>
-/// The part of <c>Turbo.Main setup --hotel</c> that says where the hotel is: its addresses are those of
-/// its settings file, its client is told the ones only a client asks for, and the asset host is one
-/// of the panel's publish targets.
+/// The part of <c>Turbo.Main setup</c> that says where the hotel is (<c>--hotel</c>, <c>--addresses</c>):
+/// its addresses are those of its settings file, its client is told the ones only a client asks for
+/// and follows the ones that moved, and the asset host is one of the panel's publish targets.
 /// </summary>
 internal static class SetupHotel
 {
@@ -38,29 +38,39 @@ internal static class SetupHotel
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    /// <summary>What the setup script writes in the settings file, and the panel can put another value over.</summary>
-    private static readonly string[] SETTINGS =
+    /// <summary>The addresses the setup script writes in the settings file, and the panel can put another over.</summary>
+    private static readonly string[] ADDRESSES =
     [
-        Path(WebConfig.SECTION_NAME, nameof(WebConfig.Enabled)),
-        Path(WebConfig.SECTION_NAME, nameof(WebConfig.HotelName)),
         Path(WebConfig.SECTION_NAME, nameof(WebConfig.SiteUrl)),
         Path(WebConfig.SECTION_NAME, nameof(WebConfig.ClientUrl)),
         Path(WebConfig.SECTION_NAME, nameof(WebConfig.AvatarImageUrl)),
+        Path(GamedataConfig.SECTION_NAME, nameof(GamedataConfig.PublicUrl)),
+        Path(AdminConfig.SECTION_NAME, nameof(AdminConfig.ClientLoginUrl)),
+        Path(AdminConfig.SECTION_NAME, nameof(AdminConfig.ImagerUrl)),
+    ];
+
+    /// <summary>What else it writes there, likewise.</summary>
+    private static readonly string[] OTHERS =
+    [
+        Path(WebConfig.SECTION_NAME, nameof(WebConfig.Enabled)),
+        Path(WebConfig.SECTION_NAME, nameof(WebConfig.HotelName)),
         Path(WebConfig.SECTION_NAME, nameof(WebConfig.Discord), nameof(DiscordConfig.ClientId)),
         Path(WebConfig.SECTION_NAME, nameof(WebConfig.Discord), nameof(DiscordConfig.ClientSecret)),
         Path(GamedataConfig.SECTION_NAME, nameof(GamedataConfig.Enabled)),
-        Path(GamedataConfig.SECTION_NAME, nameof(GamedataConfig.PublicUrl)),
         Path(GamedataConfig.SECTION_NAME, nameof(GamedataConfig.HabboDomain)),
-        Path(AdminConfig.SECTION_NAME, nameof(AdminConfig.ClientLoginUrl)),
-        Path(AdminConfig.SECTION_NAME, nameof(AdminConfig.ImagerUrl)),
         // The one the client's build has too.
         Path(ClientUpdateConfig.SECTION_NAME, nameof(ClientUpdateConfig.BuildToken)),
     ];
 
+    /// <summary>
+    /// With <paramref name="onlyAddresses"/> the script asked for nothing else, so the panel keeps its
+    /// word on the rest.
+    /// </summary>
     /// <exception cref="ArgumentException">Something in the file can't be used.</exception>
     public static async Task ApplyAsync(
         IServiceProvider services,
         SetupHotelFile hotel,
+        bool onlyAddresses,
         SetupConsole console,
         CancellationToken ct
     )
@@ -68,11 +78,18 @@ internal static class SetupHotel
         console.Say();
         console.Say("Telling the hotel where it is:");
 
-        await DropOverridesAsync(services, console, ct).ConfigureAwait(false);
+        var publishing = services.GetRequiredService<IAssetPublishService>();
+        var host = (await publishing.ListTargetsAsync(ct).ConfigureAwait(false)).MinBy(x => x.Id);
+
+        await DropOverridesAsync(services, onlyAddresses, console, ct).ConfigureAwait(false);
+        await MoveClientAsync(services, hotel, host, console, ct).ConfigureAwait(false);
         await TellClientAsync(services, hotel.GameUrl, console, ct).ConfigureAwait(false);
 
         if (hotel.Assets is { } assets)
-            await SaveAssetHostAsync(services, assets, console, ct).ConfigureAwait(false);
+            await SaveAssetHostAsync(publishing, assets, host, console, ct).ConfigureAwait(false);
+        else if (hotel.AssetsUrl.Length > 0 && host is not null)
+            await MoveAssetHostAsync(publishing, hotel.AssetsUrl, host, console, ct)
+                .ConfigureAwait(false);
     }
 
     /// <summary>
@@ -81,15 +98,46 @@ internal static class SetupHotel
     /// </summary>
     private static async Task DropOverridesAsync(
         IServiceProvider services,
+        bool onlyAddresses,
         SetupConsole console,
         CancellationToken ct
     )
     {
         var settings = services.GetRequiredService<IServerSettings>();
 
-        foreach (var path in SETTINGS)
+        foreach (var path in onlyAddresses ? ADDRESSES : [.. ADDRESSES, .. OTHERS])
             if (await settings.ResetAsync(path, SERVER, ct).ConfigureAwait(false))
                 console.Say($"  {path} is the settings file's again, not the panel's");
+    }
+
+    /// <summary>
+    /// What the client loads from an address of the hotel's is among its external variables whole: the
+    /// artwork a publish pointed it at, the starter rooms' pictures, and whatever staff added. They
+    /// follow the hotel.
+    /// </summary>
+    private static async Task MoveClientAsync(
+        IServiceProvider services,
+        SetupHotelFile hotel,
+        AssetPublishTargetSnapshot? host,
+        SetupConsole console,
+        CancellationToken ct
+    )
+    {
+        var moved = new Dictionary<string, string>(hotel.Moved, StringComparer.Ordinal);
+        var assets = hotel.Assets?.PublicUrl ?? hotel.AssetsUrl;
+
+        if (assets.Length > 0 && host is { PublicUrl.Length: > 0 })
+            moved[host.PublicUrl] = assets;
+
+        var changeSet = await services
+            .GetRequiredService<IGamedataVariableService>()
+            .MoveAddressesAsync(moved, "Moved the hotel to other addresses", SERVER, ct)
+            .ConfigureAwait(false);
+
+        if (changeSet is not null)
+            console.Say(
+                $"  {changeSet.ChangeCount} of the client's variables have the new addresses"
+            );
     }
 
     /// <summary>
@@ -177,14 +225,13 @@ internal static class SetupHotel
     /// the panel's Publish page is where it is put right.
     /// </summary>
     private static async Task SaveAssetHostAsync(
-        IServiceProvider services,
+        IAssetPublishService publishing,
         SetupHotelFile.AssetHost assets,
+        AssetPublishTargetSnapshot? before,
         SetupConsole console,
         CancellationToken ct
     )
     {
-        var publishing = services.GetRequiredService<IAssetPublishService>();
-        var before = (await publishing.ListTargetsAsync(ct).ConfigureAwait(false)).MinBy(x => x.Id);
         var edit = new AssetPublishTargetEdit
         {
             Name = before?.Name ?? ASSET_HOST,
@@ -211,6 +258,37 @@ internal static class SetupHotel
                 ? $"  The artwork is published to {assets.PublicUrl}. {test.Message}"
                 : $"  The asset host can't be reached ({test?.Message ?? "it is gone"}). Put it right in the admin panel, under Publish."
         );
+    }
+
+    /// <summary>Players load the artwork at another address, from the same place.</summary>
+    private static async Task MoveAssetHostAsync(
+        IAssetPublishService publishing,
+        string publicUrl,
+        AssetPublishTargetSnapshot host,
+        SetupConsole console,
+        CancellationToken ct
+    )
+    {
+        await publishing
+            .UpdateTargetAsync(
+                host.Id,
+                new AssetPublishTargetEdit
+                {
+                    Name = host.Name,
+                    Protocol = host.Protocol,
+                    Host = host.Host,
+                    Port = host.Port,
+                    User = host.User,
+                    RemotePath = host.RemotePath,
+                    PublicUrl = publicUrl,
+                    AllowSelfSigned = host.AllowSelfSigned,
+                    CloudflareZoneId = host.CloudflareZoneId,
+                },
+                ct
+            )
+            .ConfigureAwait(false);
+
+        console.Say($"  The artwork is at {publicUrl}");
     }
 
     private static string Json(object value) => JsonSerializer.Serialize(value, WRITING);

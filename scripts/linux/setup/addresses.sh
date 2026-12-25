@@ -2,39 +2,69 @@
 # What the hotel is called and where its parts are on the internet, for setup.sh: their addresses are
 # asked for, and their names are seen to lead to this server before anything is built on them.
 
+# Each address, with what the questions call it.
+ADDRESSES="turbo-web=SITE_URL turbo-admin=PANEL_URL nitro-react=CLIENT_URL nitro-imager=IMAGER_URL Gamedata=GAMEDATA_URL
+  Websocket=GAME_URL Assets=ASSETS_URL"
+
 ask_hotel() {
+  local had="$PARTS"
+
   step "Your hotel"
 
   HOTEL_NAME="${HOTEL_NAME:-Turbo}" HABBO="${HABBO:-com}"
-  ask HOTEL_NAME "Its name"
-  ask HABBO "The Habbo hotel its furniture, clothes and texts come from: com, com.br, com.tr, de, es, fi, fr, it or nl" is_habbo
+  ask HOTEL_NAME "What is your hotel called?"
+  say ""
+  choose HABBO "Which Habbo should its furniture, clothing and texts come from?" \
+    "com|habbo.com (English)" \
+    "com.br|habbo.com.br (Portuguese)" \
+    "com.tr|habbo.com.tr (Turkish)" \
+    "de|habbo.de (German)" \
+    "es|habbo.es (Spanish)" \
+    "fi|habbo.fi (Finnish)" \
+    "fr|habbo.fr (French)" \
+    "it|habbo.it (Italian)" \
+    "nl|habbo.nl (Dutch)"
 
+  # What runs stays.
+  if [ -f "$DIR/state/client.live" ]; then
+    has client "$PARTS" || PARTS="$PARTS client imager"
+    return 0
+  fi
+  say ""
+  PARTS="server panel site"
+  if agree CLIENT "Install the game client (nitro-react and nitro-imager) on this server too?" yes; then
+    PARTS="$PARTS client imager"
+  elif has client "$had"; then
+    # The addresses are of the one that would have been here.
+    CLIENT_URL="" IMAGER_URL=""
+  fi
 }
 
 # After the addresses, as Discord sends people back to one.
 ask_discord() {
-  step "Discord"
-  say "Players sign in to the main site with Discord, which takes an application of your own: make one at"
-  say "https://discord.com/developers/applications and give it, under OAuth2, this redirect:"
+  step "Discord sign-in"
+  say "Players sign in to your website with Discord. To set that up:"
   say ""
-  say "  $SITE_URL/api/public/auth/discord/callback"
+  say "  1. Create an application at https://discord.com/developers/applications"
+  say "  2. On its OAuth2 page, add this redirect:"
   say ""
-  ask DISCORD_ID "Its client ID (Enter to do it later, in the admin panel's settings)" is_discord_id
+  say "     $(discord_redirect)"
+  say ""
+  say "  3. Copy the client ID and the client secret from that page to here"
+  say ""
+  ask DISCORD_ID "Client ID ($([ -n "$DISCORD_ID" ] && say "- to remove it" || say "Enter to skip this for now"))" is_discord_id
   if [ -n "$DISCORD_ID" ]; then
-    ask_secret DISCORD_SECRET "Its client secret" "$([ -z "$(setting '.Turbo.Web.Discord.ClientSecret')" ] || say "keeps the last")" is_discord_secret
+    ask_secret DISCORD_SECRET "Client secret" "$([ -z "$(setting '.Turbo.Web.Discord.ClientSecret')" ] || say "keeps the last one")" is_discord_secret
   else
     DISCORD_SECRET=""
   fi
 }
 
-is_habbo() {
-  ANSWER="${ANSWER,,}" ANSWER="${ANSWER#.}"
-  has "$ANSWER" "com com.br com.tr de es fi fr it nl" || { PROBLEM="Say one of com, com.br, com.tr, de, es, fi, fr, it or nl."; return 1; }
-}
+discord_redirect() { say "$SITE_URL/api/public/auth/discord/callback"; }
 
 is_discord_id() {
   is_optional
-  [ -z "$ANSWER" ] || [[ "$ANSWER" =~ ^[0-9]{15,22}$ ]] || { PROBLEM="A client ID is a long number."; return 1; }
+  [ -z "$ANSWER" ] || [[ "$ANSWER" =~ ^[0-9]{15,22}$ ]] || { PROBLEM="A client ID is a number of about 18 digits."; return 1; }
 }
 
 is_discord_secret() {
@@ -44,74 +74,112 @@ is_discord_secret() {
 
 # --- Addresses.
 
+# ask_addresses [more]: from the domain on, or only for what another answer added.
 ask_addresses() {
-  local was="${DOMAIN:-}" name
+  local before
 
   step "Addresses"
-  say "Where players and staff find each part, as their browser has it."
-  say ""
+  if [ -n "${1:-}" ]; then
+    say "With that change, the addresses are:"
+    propose_addresses
+  else
+    say "The parts of the hotel each get a web address under your domain."
+    say ""
+    ask_domain
+  fi
+  # What the answers have for them is checked as if it was typed.
+  [ "$ASKS" = yes ] || ask_each_address
 
   while :; do
-    ask DOMAIN "Your hotel's domain, such as example.com" is_domain
-
-    # What is under the domain it had moves with it.
-    if [ -n "$was" ] && [ "$was" != "$DOMAIN" ]; then
-      for name in SITE_URL PANEL_URL CLIENT_URL GAMEDATA_URL GAME_URL IMAGER_URL ASSETS_URL; do
-        printf -v "$name" '%s' "${!name//$was/$DOMAIN}"
-      done
-    fi
-    was="$DOMAIN"
-
-    SITE_URL="${SITE_URL:-https://$DOMAIN}" PANEL_URL="${PANEL_URL:-https://admin.$DOMAIN}"
-    ask SITE_URL "turbo-web" is_page_address
-    ask PANEL_URL "turbo-admin" is_page_address
-
-    if has client "$PARTS"; then
-      CLIENT_URL="${CLIENT_URL:-https://play.$DOMAIN}"
-      ask CLIENT_URL "nitro-react" is_page_address
-      IMAGER_URL="${IMAGER_URL:-https://imager.$DOMAIN}"
-      ask IMAGER_URL "nitro-imager" is_address
-    else
-      ask CLIENT_URL "nitro-react, wherever you have it (Enter for none yet)" is_optional_address
-      ask IMAGER_URL "nitro-imager, wherever you have it (Enter for none yet)" is_optional_address
-    fi
-
-    GAMEDATA_URL="${GAMEDATA_URL:-$SITE_URL/gamedata}" GAME_URL="${GAME_URL:-ws${SITE_URL#http}/ws}"
-    ask GAMEDATA_URL "Gamedata" is_address
-    ask GAME_URL "Websocket" is_game_address
-
     say ""
-    say "The furniture, clothes and pictures the client loads are gigabytes, which the hotel sends to an"
-    say "asset host. Without one, players load them from where the client's own configuration has them."
-    choose ASSETS "" \
-      "here|This server is the asset host" \
-      "sftp|Another server, over SFTP" \
-      "ftps|A web host or CDN, over FTPS" \
-      "ftp|A web host or CDN, over FTP" \
-      "later|None for now: the admin panel can add one later"
-    if [ "$ASSETS" = later ]; then
-      ASSETS_URL=""
-    else
-      ASSETS_URL="${ASSETS_URL:-https://assets.$DOMAIN}"
-      if [ "$ASSETS" = here ]; then
-        ask ASSETS_URL "Assets, as players load them" is_page_address
-      else
-        ask ASSETS_URL "Assets, as players load them" is_address
-      fi
-    fi
-
     # Into a file: the reason would stay behind in a shell of its own.
-    if caddy_file >/dev/null; then break; fi
-    [ "$ASKS" = yes ] || fail "$PROBLEM"
+    if caddy_file >/dev/null; then
+      show_addresses
+      say ""
+      if [ "$ONLY" = urls ]; then
+        say "The hotel restarts to use these, and stops answering at any other. Ctrl+C leaves everything as it is."
+      fi
+      USE_THEM=""
+      if agree USE_THEM "Use these addresses? (n to change them)" yes; then break; fi
+    else
+      [ "$ASKS" = yes ] || fail "$PROBLEM"
+      no "$PROBLEM"
+    fi
+
     say ""
-    say "  $PROBLEM"
-    say ""
+    before="$DOMAIN"
+    ask_domain
+    # Another domain changes them all, and may be all that was wrong.
+    [ "$before" != "$DOMAIN" ] || ask_each_address
   done
 
   case "$PANEL_URL" in
     https://* | http://localhost* | http://*.localhost*) ;;
-    *) say ""; say "  Browsers make passkeys on https:// addresses only, and a passkey is how staff sign in to the panel." ;;
+    *) say ""; say "Note: staff sign in to the panel with a passkey, and browsers only allow those on https:// addresses." ;;
   esac
+}
+
+ask_domain() {
+  local was="${DOMAIN:-}" name
+
+  ask DOMAIN "Your domain, such as example.com" is_domain
+
+  # What is under the domain it had moves with it, but not what another server has.
+  if [ -n "$was" ] && [ "$was" != "$DOMAIN" ]; then
+    for name in SITE_URL PANEL_URL CLIENT_URL GAMEDATA_URL GAME_URL IMAGER_URL ASSETS_URL; do
+      if [ "$name" = ASSETS_URL ] && ! asks_assets_url; then continue; fi
+      printf -v "$name" '%s' "${!name//$was/$DOMAIN}"
+    done
+  fi
+
+  propose_addresses
+}
+
+# One under the domain for each part that has none.
+propose_addresses() {
+  SITE_URL="${SITE_URL:-https://$DOMAIN}" PANEL_URL="${PANEL_URL:-https://admin.$DOMAIN}"
+  GAMEDATA_URL="${GAMEDATA_URL:-$SITE_URL/gamedata}" GAME_URL="${GAME_URL:-ws${SITE_URL#http}/ws}"
+  if has client "$PARTS"; then CLIENT_URL="${CLIENT_URL:-https://play.$DOMAIN}" IMAGER_URL="${IMAGER_URL:-https://imager.$DOMAIN}"; fi
+  if [ "$ASSETS" = here ]; then ASSETS_URL="${ASSETS_URL:-https://assets.$DOMAIN}"; fi
+}
+
+# Another server's is asked for with how to reach that (assets.sh), unless only addresses are.
+asks_assets_url() { [ "$ASSETS" = here ] || { [ "$ONLY" = urls ] && [ "$ASSETS" != later ]; }; }
+
+ask_each_address() {
+  local site="$SITE_URL"
+
+  ask SITE_URL "turbo-web" is_page_address
+  # What is under it goes along.
+  if [ "$GAMEDATA_URL" = "$site/gamedata" ]; then GAMEDATA_URL="$SITE_URL/gamedata"; fi
+  if [ "$GAME_URL" = "ws${site#http}/ws" ]; then GAME_URL="ws${SITE_URL#http}/ws"; fi
+
+  ask PANEL_URL "turbo-admin" is_page_address
+  if has client "$PARTS"; then
+    ask CLIENT_URL "nitro-react" is_page_address
+    ask IMAGER_URL "nitro-imager" is_address
+  else
+    ask CLIENT_URL "nitro-react, if you have it elsewhere ($([ -n "$CLIENT_URL" ] && say "- for none" || say "Enter for none"))" is_optional_address
+    ask IMAGER_URL "nitro-imager, if you have it elsewhere ($([ -n "$IMAGER_URL" ] && say "- for none" || say "Enter for none"))" is_optional_address
+  fi
+  ask GAMEDATA_URL "Gamedata" is_address
+  ask GAME_URL "Websocket" is_game_address
+  if [ "$ASSETS" = here ]; then
+    ask ASSETS_URL "Assets" is_page_address
+  elif asks_assets_url; then
+    ask ASSETS_URL "Assets" is_address
+  fi
+}
+
+# With the one the hotel has now, where that is another.
+show_addresses() {
+  local each name was
+
+  for each in $ADDRESSES; do
+    name="${each#*=}" was=""
+    if has_moved "$name"; then was="${WAS[$name]}"; fi
+    printf '  %-14s %s\n' "${each%%=*}" "${!name:-none}${was:+  (was $was)}"
+  done
 }
 
 # --- Whether they lead here.
@@ -152,13 +220,15 @@ names_in() {
 
 check_names() {
   local names name own first failed note
+  # Whether to go on with a name that doesn't work yet.
+  SKIPPED=no
 
   names="$(own_names)"
   [ -n "$names" ] || return 0
   own="$(own_addresses)"
 
-  step "Point your domain here"
-  say "Where your domain's DNS is (on Cloudflare: your domain, DNS, Records), add these:"
+  heading "Connect your domain"
+  say "Add these DNS records to your domain (on Cloudflare: your domain, DNS, Records):"
   say ""
   printf '  %-6s %-34s %s\n' TYPE NAME CONTENT
   first="$(head -n 1 <<<"$own")"
@@ -166,16 +236,24 @@ check_names() {
     printf '  %-6s %-34s %s\n' "$(case "$first" in *:*) echo AAAA ;; *) echo A ;; esac)" "$name" "$first"
   done <<<"$names"
   say ""
-  say "On Cloudflare, leave each \"Proxied\" (the orange cloud): players then don't see this server's address."
-  if [ "$CADDY" = yes ] && [ -n "$(https_names)" ]; then strict_notice; fi
+  say "On Cloudflare, leave them \"Proxied\" (the orange cloud), which hides this server's address."
+  if gets_certificates; then
+    strict_notice
+    say ""
+    say "Each name then gets a free certificate from Let's Encrypt, which renews by itself. By continuing you"
+    say "agree to its terms: https://letsencrypt.org/repository/"
+  fi
   say ""
 
-  [ "$ASKS" = no ] || prompt "Press Enter once you have, and they are checked: "
+  [ "$ASKS" = no ] || prompt "Press Enter when you have added the records: "
+  say ""
+  say "Checking them"
+  say ""
 
   if [ "$CADDY" = yes ]; then
     fill_places
     make_check_word
-    check_sites | put_caddy check || fail "Caddy did not take the check of your addresses. See $LOG."
+    check_sites | put_caddy check || fail "Caddy could not be set up to check your addresses. The full log is in $LOG."
     open_web_ports
   fi
 
@@ -183,29 +261,27 @@ check_names() {
     failed=no
     while read -r name; do
       if name_leads_here "$name" "$own" && { note="$BEHIND"; [ -z "$note" ] || is_strict "$name"; }; then
-        printf '  \033[32mok\033[0m   %-30s %s\n' "$name" "${note:+through Cloudflare}"
+        ok "$(printf '%-30s %s' "$name" "${note:+through Cloudflare}")"
       else
         failed=yes
-        printf '  \033[31mno\033[0m   %-30s %s\n' "$name" "$PROBLEM"
+        no "$(printf '%-30s %s' "$name" "$PROBLEM")"
       fi
     done <<<"$names"
 
     [ "$failed" = yes ] || break
     say ""
-    if [ "$ASKS" = no ]; then say "Going on. Once those are right: sudo turbo cert renew"; break; fi
-    say "A new record can take a few minutes to be known everywhere."
-    prompt "Press Enter to check again, or type s to go on without: "
-    case "$ANSWER" in [sS]*) break ;; esac
+    if [ "$ASKS" = no ]; then say "Continuing without. When they work, run: sudo turbo cert renew"; break; fi
+    say "A new record can take a few minutes to work."
+    prompt "Press Enter to check again, or type s to skip it: "
+    case "$ANSWER" in [sS]*) SKIPPED=yes; break ;; esac
     say ""
   done
 }
 
 strict_notice() {
   say ""
-  printf '\033[1;33m  Make sure Cloudflare'\''s SSL/TLS mode is Full (strict)\033[0m\n'
-  say "  Your domain, SSL/TLS, Overview, Configure, Custom SSL/TLS, Full (strict), Save. Cloudflare then talks"
-  say "  to this server over https and checks the certificate the hotel has of its own. In another mode it"
-  say "  doesn't check, or players get a page that redirects for ever."
+  printf '\033[1;33m  Set Cloudflare'\''s SSL/TLS mode to Full (strict)\033[0m\n'
+  say "  How: https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/full-strict/"
 }
 
 # --- What a name gives over the internet.
@@ -280,7 +356,7 @@ name_leads_here() {
     if grep -qxF "$address" <<<"$2"; then return 0; fi
   done
 
-  PROBLEM="leads to $(paste -sd' ' <<<"$found"), not here"
+  PROBLEM="points to $(paste -sd' ' <<<"$found"), not to this server"
   return 1
 }
 

@@ -7,14 +7,6 @@ ask_updates() {
     "yes|Updates are automatically pulled and deployed, and the hotel restarts by itself" \
     "no|Manual updates, with: sudo turbo deploy"
 
-  # What is installed stays.
-  if ! has client "$PARTS"; then
-    say ""
-    if agree CLIENT "Also install the game client (nitro-react) and its imager (nitro-imager)?" yes; then
-      PARTS="$PARTS client imager"
-    fi
-  fi
-
   if has client "$PARTS"; then
     say ""
     choose AUTO_CLIENT "For nitro-react and nitro-imager:" \
@@ -26,35 +18,36 @@ ask_updates() {
   if [ "$AUTO_HOTEL" = yes ]; then AUTO="server panel site"; fi
   if has client "$PARTS" && [ "$AUTO_CLIENT" = yes ]; then AUTO="$AUTO client imager"; fi
   AUTO="${AUTO# }"
-}
 
-ask_service() {
-  step "Running"
-  say "The hotel is a service of this server: it is started again whenever it stops, and after each update."
-  agree BOOT "Also start it by itself whenever this server starts?" yes || true
+  say ""
+  agree BOOT "Start the hotel automatically when this server starts?" yes || true
 }
 
 # The rows a new hotel starts with, a file for each group of them (docs/database.md).
 ask_data() {
-  local file name about out="" proposed
+  local file name about state each needed=() optional=() wanted out=""
 
-  step "What the hotel starts with"
-  say "These are always filled in, where the hotel has none yet:"
-  for file in "$DIR"/server/scripts/sql/fresh-start/*.sql; do
-    name="$(basename "$file" .sql)" about="$(about_data "$file")"
-    [[ "$about" == *Optional:* ]] || say "  $name"
-  done
-  say ""
+  step "Starting data"
+  say "A new hotel starts with this. The ones with a box are optional. What a hotel has already stays as it is."
 
   for file in "$DIR"/server/scripts/sql/fresh-start/*.sql; do
     name="$(basename "$file" .sql)" about="$(about_data "$file")"
-    [[ "$about" == *Optional:* ]] || continue
-    proposed=yes
-    if has "-$name" "${DATA//,/ }"; then proposed=no; fi
-    WANTS=""
-    agree WANTS "${about%% Optional:*} Fill in $name?" "$proposed" || out="$out,-$name"
+    if [[ "$about" == *Optional:* ]]; then
+      about="${about%% Optional:*}" state=yes
+      if has "-$name" "${DATA//,/ }"; then state=no; fi
+      optional+=("$name|${about%.}|$state")
+    else
+      # Its first sentence, without the name that may be before it: "Pets: the breeds of each type".
+      about="${about%%. *}" about="${about#*: }" about="${about^}"
+      needed+=("$name|${about%.}|always")
+    fi
   done
+  tick wanted "${needed[@]}" "${optional[@]}"
 
+  for each in "${optional[@]}"; do
+    name="${each%%|*}"
+    has "$name" "$wanted" || out="$out,-$name"
+  done
   DATA="${out#,}"
   DATA="${DATA:-all}"
 }

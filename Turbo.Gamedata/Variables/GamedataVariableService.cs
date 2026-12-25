@@ -639,6 +639,39 @@ internal sealed class GamedataVariableService(
         return changeSet.ToSnapshot(changeSet.Changes!.Count);
     }
 
+    public Task<GamedataChangeSetSnapshot?> MoveAddressesAsync(
+        IReadOnlyDictionary<string, string> moved,
+        string summary,
+        PlayerId player,
+        CancellationToken ct
+    ) => writes.RunAsync(() => MoveAddressesLockedAsync(moved, summary, player, ct), ct);
+
+    private async Task<GamedataChangeSetSnapshot?> MoveAddressesLockedAsync(
+        IReadOnlyDictionary<string, string> moved,
+        string summary,
+        PlayerId player,
+        CancellationToken ct
+    )
+    {
+        var addresses = new MovedAddresses(moved);
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        var ours = await dbCtx
+            .GamedataVariables.AsNoTracking()
+            .Where(x => x.SettingPath == null && x.LinkedFile == null)
+            .Select(x => new { x.Key, x.Value })
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        var changed = ours.Select(x => (x.Key, x.Value, Now: addresses.In(x.Value)))
+            .Where(x => x.Now != x.Value)
+            .ToDictionary(x => x.Key, x => x.Now, StringComparer.Ordinal);
+
+        return changed.Count == 0
+            ? null
+            : await SetLockedAsync(changed, summary, player, ct).ConfigureAwait(false);
+    }
+
     public async Task<IReadOnlyDictionary<string, string>> GetValuesAsync(
         IReadOnlyCollection<string> keys,
         CancellationToken ct

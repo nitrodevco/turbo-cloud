@@ -7,11 +7,7 @@ with_bar() {
   local said ended
 
   said="$(mktemp)"
-  # Bash puts the terminal's width in COLUMNS after a command, though not in a pipe's shell. Not stty:
-  # until setup asks its first question sudo has it in the terminal's background, where Ubuntu 26.04
-  # stops stty, and then never wakes it.
-  shopt -s checkwinsize
-  (:)
+  measure
   # Not `if ! ...`: that would switch `set -e` off inside it.
   set +e
   {
@@ -50,7 +46,7 @@ doing() {
 #   dlstatus:3:12.5:Retrieving file 3 of 40     pmstatus:caddy:62.5:Unpacking caddy
 show_bar() {
   local full="####################" empty="--------------------"
-  local kind a b text from=0 to=0 takes=1 since=0 at=0 percent known=no base=0 share=0 what="" detail="" wide line last="" held=""
+  local kind a b text from=0 to=0 takes=1 since=0 at=0 percent known=no base=0 share=0 what="" detail="" line last="" held=""
 
   # A file or a pipe has no line that changes.
   if [ ! -t 1 ]; then
@@ -59,9 +55,6 @@ show_bar() {
     done
     return
   fi
-
-  wide="${COLUMNS:-}"
-  [[ "$wide" =~ ^[1-9][0-9]+$ ]] || wide=80
 
   while :; do
     kind=""
@@ -102,7 +95,7 @@ show_bar() {
     [ "$percent" -le "$at" ] || at=$percent
 
     line="$what$detail"
-    printf -v line '  [%s%s] %3d%%  %s' "${full:0:at/5}" "${empty:at/5}" "$at" "${line:0:wide-32}"
+    printf -v line '  [%s%s] %3d%%  %s' "${full:0:at/5}" "${empty:at/5}" "$at" "${line:0:WIDE-32}"
     [ "$line" = "$last" ] || printf '\r\033[K%s' "$line"
     last="$line"
     [ "$kind" != "done" ] || { printf '\n'; return; }

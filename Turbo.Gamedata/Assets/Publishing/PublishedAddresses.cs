@@ -22,7 +22,7 @@ namespace Turbo.Gamedata.Assets.Publishing;
 /// every file, and only for a kind the hotel holds pictures of that are not all staff uploads (a
 /// few uploads alone are no image library, and the address may name a host that has the rest).
 /// The addresses of the bundles (<see cref="ClientBundleVariables"/>) are only given to a hotel
-/// that has none, and never moved.
+/// that has none, and a publish never moves them.
 /// </summary>
 internal sealed class PublishedAddresses(
     IDbContextFactory<TurboDbContext> dbCtxFactory,

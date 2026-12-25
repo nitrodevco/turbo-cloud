@@ -615,6 +615,64 @@ public sealed class GamedataVariableTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task a_moved_hotels_addresses_change_in_every_variable_that_names_them()
+    {
+        var hotel = Hotel(PUBLIC_URL);
+
+        SeedAddresses();
+        await hotel.Variables.SetAsync(
+            new Dictionary<string, string>
+            {
+                ["pictures"] = "\"https://A.example/c_images/%name%.gif\"",
+                ["nested"] = "{\"all\":[\"https://a.example\",\"https://a.example/gamedata/x\"]}",
+                ["swapped"] = "\"https://b.example/\"",
+                ["another"] = "\"https://a.example.org/ and https://a.example:8443/\"",
+            },
+            "As it was",
+            STAFF,
+            Ct
+        );
+        var moved = new Dictionary<string, string>
+        {
+            ["https://a.example"] = "https://b.example",
+            ["https://b.example"] = "https://a.example",
+            ["https://a.example/gamedata/"] = "https://files.example",
+            [PUBLIC_URL] = "https://never.example",
+        };
+
+        var set = await hotel.Variables.MoveAddressesAsync(moved, "Moved", STAFF, Ct);
+
+        set.Should().NotBeNull();
+        set!.ChangeCount.Should().Be(3);
+        var file = (await VariablesAsync(hotel)).Variables;
+        file["pictures"]!.GetValue<string>().Should().Be("https://b.example/c_images/%name%.gif");
+        file["nested"]!
+            .ToJsonString()
+            .Should()
+            .Be("{\"all\":[\"https://b.example\",\"https://files.example/x\"]}");
+        file["swapped"]!.GetValue<string>().Should().Be("https://a.example/");
+        file["another"]!
+            .GetValue<string>()
+            .Should()
+            .Be("https://a.example.org/ and https://a.example:8443/", "those are other addresses");
+        file["furnituredata.url"]!
+            .GetValue<string>()
+            .Should()
+            .StartWith(PUBLIC_URL, "it follows its file");
+
+        (
+            await hotel.Variables.MoveAddressesAsync(
+                new Dictionary<string, string> { ["https://none.example"] = "https://b.example" },
+                "again",
+                STAFF,
+                Ct
+            )
+        )
+            .Should()
+            .BeNull();
+    }
+
+    [Fact]
     public async Task a_removed_variable_comes_back_when_its_removal_is_rolled_back()
     {
         var hotel = Hotel();

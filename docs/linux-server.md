@@ -48,25 +48,33 @@ Sign in to the server and run:
 curl -fsSL https://get.nitrodev.co/install.sh | sudo bash
 ```
 
-Every question has a proposal between brackets, and Enter takes it. Nothing about the hotel is built before
-you have seen all your answers together and said yes. Then it takes five to fifteen minutes.
+It takes you through nine short steps. Most have an answer between brackets already, which Enter accepts. Then it
+shows all your answers on one screen, where you can change any of them before the hotel is built. Building takes
+five to fifteen minutes.
+
+You can stop at any time with Ctrl+C. Your answers are saved, and `sudo turbo setup` continues at the step you
+were at.
 
 ### What It Asks
 
-| | |
+| Step | |
 | --- | --- |
-| **The hotel's user** | The name of the user the hotel runs as, `turbo` unless you change it. It is made for the hotel, and only asked for the first time. |
-| **What the hotel needs** | Shows which of .NET, Node.js and Caddy are here and which are missing, and asks to install those. Without them it ends there. |
-| **Database** | **Setup the database for me** makes one on this server, asks nothing more, and shows the name, user and password it made, to copy. **Enter details manually** takes one you have, here or elsewhere, and tries it at once, as the hotel will use it. |
-| **Automatic updates** | Whether updates of the server, the panel and the site are pulled and deployed by themselves, or wait for `sudo turbo deploy`. Whether to install the client and its imager, and the same for those. |
-| **Your hotel** | Its name, and which Habbo its furniture, clothes and texts come from. |
-| **Addresses** | Your domain, then the public address of each part, proposed under it, and the asset host. |
-| **Point your domain here** | The DNS records to make, and whether each works ([below](#your-domain-and-cloudflare)). |
-| **Certificates** | Nothing: it gets them, and says so if one fails ([Certificates](#certificates)). |
-| **Discord** | The application players sign in to the site with, and the redirect to give it. Enter leaves it for later. |
-| **Asset host** | How to send files there, if it is another server ([below](#the-asset-host)). |
-| **What the hotel starts with** | [Its first rows](database.md#a-new-hotels-rows). The ones it needs are always filled in; you choose the optional ones. |
-| **Running** | Whether the hotel starts by itself whenever the server does. |
+| 1. **Server user** | The name of the user the hotel runs as, `turbo` unless you change it. It is made for the hotel, and only asked for the first time. |
+| 2. **Required software** | Shows which of .NET, Node.js and Caddy are here and which are missing, and asks to install those. Without them it ends there. |
+| 3. **Database** | **Setup the database for me** makes one on this server, asks nothing more, and shows the name, user and password it made, to copy. **Enter details manually** takes one you have, here or elsewhere, and tries it at once, as the hotel will use it. |
+| 4. **Your hotel** | Its name, which Habbo its furniture, clothing and texts come from, and whether to install the game client and its imager on this server too. |
+| 5. **Assets** | Where players load the furniture, clothing and pictures from: this server, or another one, which it tries right away ([below](#the-asset-host)). |
+| 6. **Addresses** | Your domain. It then shows an address under it for each part: Enter accepts them all, and `n` lets you change them one by one. |
+| 7. **Discord sign-in** | The application players sign in to the site with, and the redirect to give it. Enter skips it for now. |
+| 8. **Starting data** | [The hotel's first rows](database.md#a-new-hotels-rows). One list: the optional ones have a box, `[*]`. Tab goes to the next box, the space bar unchecks or checks it, and Enter continues. |
+| 9. **Automatic updates** | Whether updates of the server, the panel and the site are pulled and deployed by themselves, or wait for `sudo turbo deploy`, and the same for the client and its imager. Also whether the hotel starts by itself when the server does. |
+
+After that come:
+
+- **Check your answers**: all of them, numbered. Enter a number to change that part, or press Enter to install.
+- **Connect your domain**: the DNS records to make, whether each works ([below](#your-domain-and-cloudflare)), and
+  the [certificates](#certificates).
+- **Installing your hotel**, and a check of every address.
 
 A hotel at `example.com` is proposed these addresses:
 
@@ -87,8 +95,8 @@ websocket and the imager may share one, each under a path, or have their own.
 
 It lists a record for every name, with this server's address in it. Add them where your domain's DNS is and
 press Enter: each name is then opened over the internet, and has to lead back to this server. One that doesn't
-says why, such as no record yet, or another server's address. Check again as often as you like, or go on
-without: the hotel gets a certificate for the rest, and `sudo turbo cert renew` gets the others later.
+says why, such as no record yet, or another server's address. Check again as often as you like, or type `s` to
+skip it: the hotel gets a certificate for the rest, and `sudo turbo cert renew` gets the others later.
 
 On Cloudflare:
 
@@ -122,11 +130,13 @@ later, and is where you start the download: [Asset bundles](asset-bundles.md).
 
 ### Your Account
 
-The last thing it prints is a link to the admin panel:
+It ends with what to do next, and the first of that is a link to the admin panel:
 
 ```
-Make your account, which owns the hotel, with this link (it works once, until 2026-12-26 18:00 UTC):
-  https://admin.example.com/setup#token=...
+  1. Make your account with this link. Whoever opens it owns the hotel, so keep it to yourself.
+     It works once, until 2026-12-26 18:00 UTC.
+
+     https://admin.example.com/setup#token=...
 ```
 
 Open it on the device you sign in with. Choose the name you play under, give your Discord user ID if you want to
@@ -150,8 +160,8 @@ hotel, so keep it to yourself.
 - Makes the hotel a service, started again whenever it stops and after every deploy.
 - Opens each public address, and says which don't answer yet.
 
-It is safe to run again: it keeps what is there, brings its own scripts and services up to date, and goes on
-where an earlier run ended, with your answers as its proposals.
+It is safe to run again: it keeps what is there, brings its own scripts and services up to date, and continues
+where an earlier run ended.
 
 ### Options
 
@@ -179,14 +189,48 @@ root as well, who takes its scripts from it.
 sudo turbo setup
 ```
 
-It asks everything again, with what the hotel has as the proposals, so press Enter for all but what you want to
-change. Then it writes the settings and restarts the hotel. That is also how you add the client and the imager
-later. What it asks about wins over what the panel's **Settings** page had for the same thing; everything else
-there stays.
+It shows the hotel's settings on one screen, numbered. Enter a number to change that part, and press Enter when you
+are done: it writes the settings and restarts the hotel. Ctrl+C before that leaves the hotel as it is. This is also
+how you add the client and the imager later, with number 2. For the addresses alone there is a
+[shorter way](#other-addresses).
+
+The panel's **Settings** page can have another value for some of these. The addresses here win over those. The
+hotel's name, the Habbo it follows and Discord only do when you change number 2 or 5; otherwise the panel's stay.
 
 You can edit `appsettings.Production.json` by hand too: change the one in `/srv/turbo/server`, then run
 `sudo turbo deploy server`, which takes it into the release that runs. Keep it plain JSON, without comments,
 as the setup reads it.
+
+### Other Addresses
+
+```shell
+sudo turbo urls
+```
+
+It asks for the domain and shows every address with the one it had, so another domain takes one answer: what was
+under the old one is under the new one. Answer `n` to change them one by one. Once you accept them it goes on as the
+setup did: the DNS records to make, whether each name leads here, and the certificates. Until then the hotel stays
+where it was. Then it takes a minute, in which the hotel restarts:
+
+- The settings have the new addresses, also where the panel's **Settings** page had others.
+- The client's [external variables](gamedata.md) that name an old address have the new one, such as where the
+  artwork is, and so does the asset host in the panel.
+- Caddy serves the new names with their certificates, and no longer answers at the old ones.
+
+Nothing is built again. If you press Ctrl+C before that, or something fails, the hotel stays at its old addresses
+and keeps their certificates.
+
+You can also keep the same addresses: they are then written everywhere once more, and the certificates that are
+missing are made.
+
+It ends with what only you can do:
+
+- **Discord**, when the site moved: give your application the new redirect.
+- **Passkeys**, when the panel has another name. A passkey only works at the name it was made at. Get a link for a
+  new one with `sudo turbo owner`, and make the other staff theirs in the panel
+  ([Lost passkeys](admin-panel.md#lost-passkeys)).
+
+What kind of asset host the hotel has is `sudo turbo setup`'s to change.
 
 ## The Web Server
 
@@ -214,6 +258,8 @@ answers it. No key or token of your Cloudflare account is needed.
 sudo turbo cert              # each name, until when its certificate is good, and whether players reach it
 sudo turbo cert renew        # new ones now, also for a name that has none yet
 ```
+
+[Other names](#other-addresses) get theirs from `sudo turbo urls`.
 
 `sudo turbo status` warns you when one ends within ten days, which means that renewing it fails: `turbo cert`
 says why. Don't renew by hand more than a few times a week, as Let's Encrypt refuses the sixth.
@@ -341,7 +387,8 @@ replaces the setup's, and `sudo turbo logs deploy` says the hotel refuses the cl
 | `sudo turbo restart` | The server and the imager again; `stop` and `start` too |
 | `sudo turbo deploy` | What is newest, live; `pull` and `build` for one half of it |
 | `sudo turbo cert` | The certificates, and whether players reach each address |
-| `sudo turbo setup` | Every question again |
+| `sudo turbo urls` | Other addresses, with their certificates |
+| `sudo turbo setup` | The hotel's settings, to see or change |
 | `sudo turbo owner` | A link for another owner, or for one who lost their passkey |
 
 ## Where Everything Is

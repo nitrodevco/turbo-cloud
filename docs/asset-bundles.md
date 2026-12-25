@@ -382,7 +382,8 @@ and only when one differs. A hotel that publishes to two targets has its clients
 published to last, so give the public URL only to the target players load from. A client config
 imported afterwards may point them elsewhere again until the next publish.
 
-The bundles' own addresses are never moved. A hotel that has none of one is given the target's by the same
+A publish never moves the bundles' own addresses. When the target itself gets another public URL on a hotel's own
+server, [`sudo turbo urls`](linux-server.md#other-addresses) moves all of these along. A hotel that has none of one is given the target's by the same
 publish, as a change set of the server's own:
 
 | Variable | Given |
