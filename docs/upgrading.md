@@ -1,6 +1,7 @@
 # Upgrading a Plugin
 
 - [Introduction](#introduction)
+- [Wired chest withdrawals (2026-12-25)](#wired-chest-withdrawals-2026-12-25)
 - [The hotel's owner (2026-12-25)](#the-hotels-owner-2026-12-25)
 - [Memberships as gifts (2026-12-25)](#memberships-as-gifts-2026-12-25)
 - [Avatar effects (2026-12-24)](#avatar-effects-2026-12-24)
@@ -29,6 +30,16 @@ What a plugin author does when Turbo changes what plugins are. Each change, with
 whether it breaks a plugin, is in `docs/plugin-changelog.md` (one file per change in
 `docs/changelog/`); this page is the work, in order. A pull request with a breaking change adds its
 changelog entry and its steps here together.
+
+## Wired chest withdrawals (2026-12-25)
+
+Only a plugin that sets `WiredChestWithdrawRequest.EarningsCategory` or implements
+`IIncomeRewardService` itself has anything to do.
+
+1. Name the category from `VaultRewardCategoryType` where it was a `WiredEarningsCategory`: `Games`
+   and `Agency` keep their names.
+2. A class of your own that implements `IIncomeRewardService` (a test's fake) adds
+   `DepositQuietlyAsync`, which takes what `DepositAsync` does and tells the player nothing.
 
 ## The hotel's owner (2026-12-25)
 
