@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Turbo.Assets;
@@ -152,23 +151,7 @@ public static partial class ReleaseTemplates
         foreach (var row in theme.LeftOut)
             log($"The UI theme has no variant for {row}.");
 
-        var assetFile = $"{ClientTemplates.WINDOW_MANAGER}.json";
-        var assetData = JsonNode.Parse(files[assetFile])!.AsObject();
-        var assets = new JsonArray([
-            .. (assetData["assets"] as JsonArray ?? [])
-                .Where(x =>
-                    x?["name"]?.GetValue<string>().StartsWith("theme-", StringComparison.Ordinal)
-                    == false
-                )
-                .Select(x => x!.DeepClone()),
-            .. theme.AssetNames.Select(x => (JsonNode)new JsonObject { ["name"] = x }),
-        ]);
-
-        assetData["assets"] = assets;
-        files[assetFile] = ClientLibraries.Json(assetData);
-
-        foreach (var (name, data) in theme.Files)
-            files[name] = data;
+        Theme.ClientTheme.Put(files, theme);
     }
 
     [GeneratedRegex(@"^.*/|\.hab$")]

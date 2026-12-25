@@ -134,6 +134,80 @@ public sealed class ClientThemeTests
         }
     }
 
+    [Fact]
+    public void A_theme_changed_before_it_is_packed_is_drawn_as_changed()
+    {
+        var theme = ClientTheme.Read(Library())!;
+        var own = Image(5, 4, (x, y) => [(byte)(x * 9), (byte)(y * 11), 7, 255]);
+        var sprites = new Dictionary<string, RgbaImage>(theme.Sprites)
+        {
+            [BORDER_ASSET] = own,
+            ["theme-added"] = own,
+        };
+
+        theme.Variants["variants"]!["border"]!["0"]!["tintColor"] = "#ff0000";
+
+        var packed = ClientTheme.Pack(theme with { Sprites = sprites });
+        var frame = JsonNode.Parse(packed.Files[ClientTheme.SPRITESHEET])!["frames"]![
+            BORDER_ASSET
+        ]!["frame"]!;
+
+        packed.AssetNames.Should().Equal("theme-added", BORDER_ASSET, "theme-icon-set");
+        RgbaImage
+            .Decode(packed.Files[ClientTheme.SHEET])
+            .Crop(frame["x"]!.GetValue<int>(), frame["y"]!.GetValue<int>(), 5, 4, 5, 4)
+            .SameAs(own)
+            .Should()
+            .BeTrue();
+        JsonNode.Parse(packed.Files[ClientTheme.VARIANTS])!["variants"]!["border"]!["0"]![
+            "tintColor"
+        ]!
+            .GetValue<string>()
+            .Should()
+            .Be("#ff0000");
+    }
+
+    [Fact]
+    public void A_theme_goes_into_the_bundle_in_place_of_the_one_there_and_out_of_it_again()
+    {
+        const string ASSETS = "habbo-window-manager-com.json";
+        var theme = ClientTheme.Build(Library())!;
+        var files = new Dictionary<string, byte[]>
+        {
+            [ASSETS] =
+                """{"type":"habbo-window-manager-com","assets":[{"name":"habbo-window-manager-com-close"},{"name":"theme-old"}]}"""u8.ToArray(),
+            ["templates.json"] = "{}"u8.ToArray(),
+        };
+
+        ClientTheme.Put(files, theme);
+
+        files
+            .Keys.Should()
+            .BeEquivalentTo(
+                ASSETS,
+                "templates.json",
+                ClientTheme.SHEET,
+                ClientTheme.SPRITESHEET,
+                ClientTheme.VARIANTS
+            );
+        Encoding
+            .UTF8.GetString(files[ASSETS])
+            .Should()
+            .Be(
+                $$"""{"type":"habbo-window-manager-com","assets":[{"name":"habbo-window-manager-com-close"},{"name":"{{BORDER_ASSET}}"},{"name":"theme-icon-set"}]}"""
+            );
+
+        ClientTheme.Put(files, null);
+
+        files.Keys.Should().BeEquivalentTo(ASSETS, "templates.json");
+        Encoding
+            .UTF8.GetString(files[ASSETS])
+            .Should()
+            .Be(
+                """{"type":"habbo-window-manager-com","assets":[{"name":"habbo-window-manager-com-close"}]}"""
+            );
+    }
+
     /// <summary>
     /// Build 140's cutscene border (style 17) is a variant as the library describes it. Only the styles
     /// hand-written rules once listed were built, so the release's new skins (borders 17 and 109,

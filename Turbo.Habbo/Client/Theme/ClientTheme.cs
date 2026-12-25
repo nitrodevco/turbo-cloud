@@ -26,6 +26,16 @@ public sealed record ClientThemeFiles(
 );
 
 /// <summary>
+/// A UI theme before it is packed: what <c>theme-variants.json</c> holds, its sprites by asset name
+/// (<c>theme-...</c>), and the library's rows it has no variant for, each with why.
+/// </summary>
+public sealed record ClientThemeSource(
+    JsonObject Variants,
+    IReadOnlyDictionary<string, RgbaImage> Sprites,
+    IReadOnlyList<string> LeftOut
+);
+
+/// <summary>
 /// The UI theme nitro-react draws its chrome with, built from a release of Habbo's HTML client: from
 /// its window manager library alone.
 /// <para>
@@ -46,6 +56,9 @@ public static class ClientTheme
     public const string SPRITESHEET = "theme_spritesheet.json";
     public const string VARIANTS = "theme-variants.json";
 
+    /// <summary>What every sprite's asset name starts with.</summary>
+    public const string ASSET_PREFIX = "theme-";
+
     /// <summary>What the sheet and its manifest are named after.</summary>
     private const string SHEET_NAME = "theme";
 
@@ -55,11 +68,19 @@ public static class ClientTheme
     };
 
     /// <summary>
-    /// The theme a window manager library draws; null when it yields no sprite. Throws a
-    /// <see cref="FormatException"/> for a library it cannot read (no element description, a bitmap
-    /// that is not an image).
+    /// The theme a window manager library draws, as the files its bundle holds; null when it yields no
+    /// sprite. Throws a <see cref="FormatException"/> for a library it cannot read (no element
+    /// description, a bitmap that is not an image).
     /// </summary>
-    public static ClientThemeFiles? Build(HabLibrary windowManager)
+    public static ClientThemeFiles? Build(HabLibrary windowManager) =>
+        Read(windowManager) is { } theme ? Pack(theme) : null;
+
+    /// <summary>
+    /// The theme a window manager library draws, before it is packed: its variants, and its sprites
+    /// each once. What changes a theme - a sprite, a variant - changes it here, and packs it. Null
+    /// when the library yields no sprite. Throws as <see cref="Build"/> does.
+    /// </summary>
+    public static ClientThemeSource? Read(HabLibrary windowManager)
     {
         try
         {
@@ -80,19 +101,7 @@ public static class ClientTheme
             // The texture keys drawn from another sprite: the client's theme names none.
             variants["textures"] = new JsonObject();
 
-            var names = unique.Keys.Order(StringComparer.Ordinal).ToList();
-            var (sheet, spritesheet) = ThemeSheetPacker.Pack(SHEET_NAME, unique);
-
-            return new ClientThemeFiles(
-                new Dictionary<string, byte[]>
-                {
-                    [SHEET] = sheet.EncodePng(),
-                    [SPRITESHEET] = Encode(spritesheet),
-                    [VARIANTS] = Encode(variants),
-                },
-                names,
-                leftOut
-            );
+            return new ClientThemeSource(variants, unique, leftOut);
         }
         catch (AssetFormatException ex)
         {
@@ -100,6 +109,56 @@ public static class ClientTheme
                 $"The window manager library's theme could not be built: {ex.Message}",
                 ex
             );
+        }
+    }
+
+    /// <summary>A theme's variants and sprites as the files its bundle holds; it has at least one sprite.</summary>
+    public static ClientThemeFiles Pack(ClientThemeSource theme)
+    {
+        var (sheet, spritesheet) = ThemeSheetPacker.Pack(SHEET_NAME, theme.Sprites);
+
+        return new ClientThemeFiles(
+            new Dictionary<string, byte[]>
+            {
+                [SHEET] = sheet.EncodePng(),
+                [SPRITESHEET] = Encode(spritesheet),
+                [VARIANTS] = Encode(theme.Variants),
+            },
+            theme.Sprites.Keys.Order(StringComparer.Ordinal).ToList(),
+            theme.LeftOut
+        );
+    }
+
+    /// <summary>
+    /// A theme put into the files of the window manager's bundle, in place of the one they held: its
+    /// sheet, the sheet's frames and the variants beside the templates, and its sprites named in the
+    /// asset data after the library's own. Null takes the one they held out.
+    /// </summary>
+    public static void Put(Dictionary<string, byte[]> files, ClientThemeFiles? theme)
+    {
+        var assetFile = $"{ClientTemplates.WINDOW_MANAGER}.json";
+        var assetData = files.TryGetValue(assetFile, out var held)
+            ? JsonNode.Parse(held)!.AsObject()
+            : new JsonObject { ["type"] = ClientTemplates.WINDOW_MANAGER };
+
+        assetData["assets"] = new JsonArray([
+            .. (assetData["assets"] as JsonArray ?? [])
+                .Where(x =>
+                    x?["name"]?.GetValue<string>()
+                        .StartsWith(ASSET_PREFIX, StringComparison.Ordinal) == false
+                )
+                .Select(x => x!.DeepClone()),
+            .. (theme?.AssetNames ?? []).Select(x => (JsonNode)new JsonObject { ["name"] = x }),
+        ]);
+        files[assetFile] = Encode(assetData);
+
+        // Each in its place: the same theme put in again leaves the bundle's bytes as they are.
+        foreach (var name in (string[])[SHEET, SPRITESHEET, VARIANTS])
+        {
+            if (theme?.Files.GetValueOrDefault(name) is { } data)
+                files[name] = data;
+            else
+                files.Remove(name);
         }
     }
 

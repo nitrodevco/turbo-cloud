@@ -299,7 +299,7 @@ public static partial class ClientTemplates
     }
 
     /// <summary>A library's <c>&lt;layout&gt;</c> XMLs, by asset name (<c>purse_xml</c>).</summary>
-    private static IEnumerable<(string Entry, string Xml)> Layouts(HabLibrary hab)
+    public static IEnumerable<(string Entry, string Xml)> Layouts(HabLibrary hab)
     {
         foreach (var entry in hab.Entries)
         {
@@ -317,7 +317,7 @@ public static partial class ClientTemplates
     /// A bitmap of a library by asset name, found as the client finds it: an image of its own (with or
     /// without its <c>_png</c>), or an alias of one cut to its <c>region</c>; null when it has none.
     /// </summary>
-    private static byte[]? Bitmap(HabLibrary hab, string asset)
+    public static byte[]? Bitmap(HabLibrary hab, string asset)
     {
         foreach (var name in new[] { asset, $"{asset}_png" })
         {
@@ -338,7 +338,7 @@ public static partial class ClientTemplates
     }
 
     /// <summary>Every bitmap a library has, by the name <see cref="Bitmap"/> finds it by: its images, and the aliases naming one.</summary>
-    private static IEnumerable<string> BitmapNames(HabLibrary hab)
+    public static IEnumerable<string> BitmapNames(HabLibrary hab)
     {
         var images = hab
             .Entries.Where(x => x.MimeType.StartsWith("image/", StringComparison.Ordinal))
@@ -382,13 +382,13 @@ public static partial class ClientTemplates
     }
 
     /// <summary>An image asset's name without the type its library may file it under (<c>roomtools_gear_png</c> is <c>roomtools_gear</c>).</summary>
-    private static string BitmapName(string asset) => BitmapSuffixPattern().Replace(asset, "");
+    public static string BitmapName(string asset) => BitmapSuffixPattern().Replace(asset, "");
 
     /// <summary>
     /// A bundle's asset name for a library's bitmap, as <c>LayoutImage('&lt;library&gt;/&lt;asset&gt;.png')</c>
     /// builds it: <c>habbo-room-ui-com-roomtools_gear</c>.
     /// </summary>
-    internal static string AssetName(string library, string asset) =>
+    public static string AssetName(string library, string asset) =>
         NotWordPattern().Replace($"{library}-{BitmapName(asset)}", "-");
 
     private static string? Text(HabLibrary hab, string name) =>

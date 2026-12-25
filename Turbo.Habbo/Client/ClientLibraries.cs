@@ -44,18 +44,31 @@ public static partial class ClientLibraries
     };
 
     /// <summary>
-    /// The avatar render library's bundle: its avatar additions (<c>user_typing_png</c> as
-    /// <c>avatar_addition_user_typing</c>) and the tables. Its <c>h_std_*</c> bitmaps are a default
-    /// figure's parts, which the figure libraries carry.
+    /// The avatar render library's bundle: its avatar additions and the tables, with the
+    /// <paramref name="actions"/> of Habbo's <c>HabboAvatarActions.xml</c> when they are given.
     /// </summary>
     public static Dictionary<string, byte[]> AvatarRender(HabLibrary hab, string? actions)
     {
-        var additions = hab
-            .Entries.Where(x =>
-                x.MimeType == "image/png" && x.Name.EndsWith("_png", StringComparison.Ordinal)
-            )
-            .Select(x => ($"avatar_addition_{x.Name[..^4]}", hab.Get(x)))
-            .ToList();
+        var tables = AvatarTables(hab);
+
+        if (actions is not null)
+            tables["actions.json"] = AvatarTablesMapper.Actions(actions);
+
+        if (hab.GetXml("HabboAvatarAnimation") is { } animations)
+            tables["animations.json"] = AvatarTablesMapper.Animations(animations);
+
+        return AvatarRender(AvatarAdditions(hab), tables);
+    }
+
+    /// <summary>
+    /// The avatar render library's bundle of these additions, on one sheet, and these tables, by file
+    /// name (<c>geometry.json</c>).
+    /// </summary>
+    public static Dictionary<string, byte[]> AvatarRender(
+        List<(string Name, byte[] Png)> additions,
+        IReadOnlyDictionary<string, JsonNode> tables
+    )
+    {
         var files =
             additions.Count > 0
                 ? Atlas(AVATAR, additions)
@@ -64,46 +77,87 @@ public static partial class ClientLibraries
                     [$"{AVATAR}.json"] = Json(new JsonObject { ["type"] = AVATAR }),
                 };
 
-        string Xml(string name) =>
-            hab.GetXml(name)
-            ?? throw new FormatException($"The avatar render library has no {name}.");
-
-        files["geometry.json"] = Json(AvatarTablesMapper.Geometry(Xml("HabboAvatarGeometry")));
-        files["part-sets.json"] = Json(AvatarTablesMapper.PartSets(Xml("HabboAvatarPartSets")));
-        files["figure-data.json"] = FigureDataFile.Write(
-            FigureDataFile.Parse(Encoding.UTF8.GetBytes(Xml("HabboAvatarFigure")))
-        );
-        files["built-in-animations.json"] = Json(
-            new JsonArray([
-                .. BUILT_IN_ANIMATIONS.Select(x =>
-                    (JsonNode)AvatarTablesMapper.BuiltInAnimation(Xml(x))
-                ),
-            ])
-        );
-        files["action-offsets.json"] = Json(
-            new JsonArray([
-                .. ACTION_OFFSETS.Select(x =>
-                    (JsonNode)AvatarTablesMapper.ActionOffsets(x.Action, Xml(x.Asset))
-                ),
-            ])
-        );
-
-        if (actions is not null)
-            files["actions.json"] = Json(AvatarTablesMapper.Actions(actions));
-
-        if (hab.GetXml("HabboAvatarAnimation") is { } animations)
-            files["animations.json"] = Json(AvatarTablesMapper.Animations(animations));
+        foreach (var (file, table) in tables)
+            files[file] = Json(table);
 
         return files;
     }
 
     /// <summary>
-    /// The localization library's bundle: the client's embedded texts as nitro-studio reads them
-    /// (<c>clientLocalizations</c>) - <c>default_localizations</c> with each language's
-    /// <c>default_localizations_&lt;lang&gt;</c> over it - one <c>DefaultLocalizations_&lt;lang&gt;.json</c>
-    /// per language. <c>development_localizations</c> is there too, but Flash never loads it.
+    /// The avatar additions of the avatar render library, as the renderer names them
+    /// (<c>user_typing_png</c> as <c>avatar_addition_user_typing</c>). Its <c>h_std_*</c> bitmaps are a
+    /// default figure's parts, which the figure libraries carry.
     /// </summary>
-    public static Dictionary<string, byte[]> Localization(HabLibrary hab)
+    public static List<(string Name, byte[] Png)> AvatarAdditions(HabLibrary hab) =>
+        [
+            .. hab
+                .Entries.Where(x =>
+                    x.MimeType == "image/png" && x.Name.EndsWith("_png", StringComparison.Ordinal)
+                )
+                .Select(x => ($"avatar_addition_{x.Name[..^4]}", hab.Get(x))),
+        ];
+
+    /// <summary>
+    /// The tables the avatar renderer starts from, by the file each is in the bundle:
+    /// <c>geometry.json</c>, <c>part-sets.json</c>, <c>figure-data.json</c> (the placeholder figure),
+    /// <c>built-in-animations.json</c> and <c>action-offsets.json</c>.
+    /// </summary>
+    public static Dictionary<string, JsonNode> AvatarTables(HabLibrary hab)
+    {
+        string Xml(string name) =>
+            hab.GetXml(name)
+            ?? throw new FormatException($"The avatar render library has no {name}.");
+
+        return new Dictionary<string, JsonNode>(StringComparer.Ordinal)
+        {
+            ["geometry.json"] = AvatarTablesMapper.Geometry(Xml("HabboAvatarGeometry")),
+            ["part-sets.json"] = AvatarTablesMapper.PartSets(Xml("HabboAvatarPartSets")),
+            ["figure-data.json"] = JsonNode.Parse(
+                FigureDataFile.Write(
+                    FigureDataFile.Parse(Encoding.UTF8.GetBytes(Xml("HabboAvatarFigure")))
+                )
+            )!,
+            ["built-in-animations.json"] = new JsonArray([
+                .. BUILT_IN_ANIMATIONS.Select(x =>
+                    (JsonNode)AvatarTablesMapper.BuiltInAnimation(Xml(x))
+                ),
+            ]),
+            ["action-offsets.json"] = new JsonArray([
+                .. ACTION_OFFSETS.Select(x =>
+                    (JsonNode)AvatarTablesMapper.ActionOffsets(x.Action, Xml(x.Asset))
+                ),
+            ]),
+        };
+    }
+
+    /// <summary>The localization library's bundle: the client's embedded texts (<see cref="Texts"/>).</summary>
+    public static Dictionary<string, byte[]> Localization(HabLibrary hab) =>
+        Localization(Texts(hab));
+
+    /// <summary>The localization library's bundle of these texts, by language: one <c>DefaultLocalizations_&lt;lang&gt;.json</c> each.</summary>
+    public static Dictionary<string, byte[]> Localization(
+        IReadOnlyDictionary<string, JsonObject> languages
+    )
+    {
+        var files = new Dictionary<string, byte[]>(StringComparer.Ordinal)
+        {
+            [$"{LOCALIZATION}.json"] = Json(
+                new JsonObject { ["type"] = LOCALIZATION, ["assets"] = new JsonArray() }
+            ),
+        };
+
+        foreach (var (language, texts) in languages.OrderBy(x => x.Key, StringComparer.Ordinal))
+            files[$"DefaultLocalizations_{language}.json"] = Json(texts);
+
+        return files;
+    }
+
+    /// <summary>
+    /// The client's embedded texts by language: <c>default_localizations</c> with the language's
+    /// <c>default_localizations_&lt;lang&gt;</c> over it. <c>development_localizations</c> is there
+    /// too, but Flash never loads it.
+    /// </summary>
+    public static Dictionary<string, JsonObject> Texts(HabLibrary hab)
     {
         var texts = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
 
@@ -120,18 +174,9 @@ public static partial class ClientLibraries
         if (!texts.TryGetValue(string.Empty, out var @base))
             throw new FormatException("The localization library has no default_localizations.");
 
-        var files = new Dictionary<string, byte[]>(StringComparer.Ordinal)
-        {
-            [$"{LOCALIZATION}.json"] = Json(
-                new JsonObject { ["type"] = LOCALIZATION, ["assets"] = new JsonArray() }
-            ),
-        };
+        var languages = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
 
-        foreach (
-            var (language, own) in texts
-                .Where(x => x.Key.Length > 0)
-                .OrderBy(x => x.Key, StringComparer.Ordinal)
-        )
+        foreach (var (language, own) in texts.Where(x => x.Key.Length > 0))
         {
             var merged = new JsonObject();
 
@@ -141,10 +186,10 @@ public static partial class ClientLibraries
             foreach (var (key, value) in own)
                 merged[key] = value;
 
-            files[$"DefaultLocalizations_{language}.json"] = Json(merged);
+            languages[language] = merged;
         }
 
-        return files;
+        return languages;
     }
 
     /// <summary>
@@ -181,19 +226,43 @@ public static partial class ClientLibraries
     /// <summary>The room object visualization library's bundle: its Variable FX bitmaps and their tables.</summary>
     public static Dictionary<string, byte[]> Visualization(HabLibrary hab)
     {
-        var bitmaps = hab
-            .Entries.Where(x =>
-                x.MimeType == "image/png"
-                && x.Name.StartsWith(VARIABLE_FX_PREFIX, StringComparison.Ordinal)
-            )
-            .Select(x => (x.Name, hab.Get(x)))
-            .ToList();
+        var bitmaps = VariableFxBitmaps(hab);
 
         if (bitmaps.Count == 0)
             throw new FormatException(
                 "The room object visualization library has no Variable FX bitmaps."
             );
 
+        return Visualization(bitmaps, VariableFxTables(hab));
+    }
+
+    /// <summary>The room object visualization library's bundle of these bitmaps, on one sheet, and these tables. There is at least one bitmap.</summary>
+    public static Dictionary<string, byte[]> Visualization(
+        List<(string Name, byte[] Png)> bitmaps,
+        JsonObject tables
+    )
+    {
+        var files = Atlas(VISUALIZATION, bitmaps);
+
+        files[VARIABLE_FX_TABLES] = Json(tables);
+
+        return files;
+    }
+
+    /// <summary>The Variable FX bitmaps of the room object visualization library, under its own names.</summary>
+    public static List<(string Name, byte[] Png)> VariableFxBitmaps(HabLibrary hab) =>
+        [
+            .. hab
+                .Entries.Where(x =>
+                    x.MimeType == "image/png"
+                    && x.Name.StartsWith(VARIABLE_FX_PREFIX, StringComparison.Ordinal)
+                )
+                .Select(x => (x.Name, hab.Get(x))),
+        ];
+
+    /// <summary>The Variable FX tables of the room object visualization library: each icon's offset (<c>icons</c>) and the renderer mapping (<c>renderers</c>).</summary>
+    public static JsonObject VariableFxTables(HabLibrary hab)
+    {
         var icons = new JsonObject();
 
         foreach (
@@ -219,13 +288,8 @@ public static partial class ClientLibraries
                         }
                 ),
         ]);
-        var files = Atlas(VISUALIZATION, bitmaps);
 
-        files[VARIABLE_FX_TABLES] = Json(
-            new JsonObject { ["icons"] = icons, ["renderers"] = renderers }
-        );
-
-        return files;
+        return new JsonObject { ["icons"] = icons, ["renderers"] = renderers };
     }
 
     /// <summary>
