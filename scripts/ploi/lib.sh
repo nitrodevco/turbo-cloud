@@ -226,7 +226,7 @@ turbo_export_app_env() {
   export "TURBO__Turbo__Onboarding__PictureDirectory=$TURBO_CAMERA_PATH/starter-rooms"
 
   # Daemon output goes to a log file, where colour codes are noise.
-  export "TURBO__Logging__TurboConsole__UseAnsiColor=${TURBO_LOG_COLOR:-false}"
+  export "TURBO__Logging__Console__FormatterOptions__UseAnsiColor=${TURBO_LOG_COLOR:-false}"
 }
 
 # Pid of the running emulator, if the daemon started one that is still alive.

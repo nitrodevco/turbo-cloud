@@ -4,6 +4,7 @@
 - [Logging](#logging)
     - [Writing Log Entries](#writing-log-entries)
     - [Log Levels](#log-levels)
+    - [How a Line Looks](#how-a-line-looks)
     - [A Plugin's Log Category](#a-plugins-log-category)
 - [What Happens When Code Throws](#what-happens-when-code-throws)
     - [Handlers and Event Handlers](#handlers-and-event-handlers)
@@ -53,6 +54,19 @@ On a live hotel, turn on debug lines while you look into something:
 ```shell
 TURBO__Logging__LogLevel__Turbo=Debug
 ```
+
+### How a Line Looks
+
+`Logging:Console:FormatterOptions` sets what the console writes around a message: the timestamp's
+format, whether levels are coloured, how much of the category is kept, whether scopes are shown. A
+log file reads better without colour codes:
+
+```shell
+TURBO__Logging__Console__FormatterOptions__UseAnsiColor=false
+```
+
+The section was `Logging:TurboConsole` until 2026-12-25. Nothing reads that name any more, so a
+value still set under it is ignored.
 
 ### A Plugin's Log Category
 
