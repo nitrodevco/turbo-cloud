@@ -415,7 +415,7 @@ internal sealed class GamedataHistoryService(
             if (!FurnitureFields.ByKey.TryGetValue(key, out var field))
                 continue;
 
-            if (!FurnitureField.Same(field.Read(definition), field.Normalize(after[key])))
+            if (!field.Holds(definition, after[key]))
             {
                 skipped.Add($"{change.Label}: {key} has changed again since.");
 

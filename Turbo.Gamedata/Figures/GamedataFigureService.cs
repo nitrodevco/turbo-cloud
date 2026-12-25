@@ -694,12 +694,17 @@ internal sealed class GamedataFigureService(
             ours.TryGetValue((kind, key), out var current);
             bases.TryGetValue((kind, key), out var known);
 
-            var (action, fields) = Decide(
-                kind,
-                record,
-                current is null ? null : Read(current.Data),
-                known is null ? null : Read(known.Data)
-            );
+            // Nearly every record is as the hotel has it (or as it was when the hotel removed it),
+            // and is kept in the shape Habbo's is read in: only one that differs is read to say how.
+            var (action, fields) =
+                (current?.Data ?? known?.Data) == FigureRecords.Json(record)
+                    ? (null, [])
+                    : Decide(
+                        kind,
+                        record,
+                        current is null ? null : Read(current.Data),
+                        known is null ? null : Read(known.Data)
+                    );
 
             plan.Add(new PlanItem(kind, key, record, current, known, action, fields));
         }

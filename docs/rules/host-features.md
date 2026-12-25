@@ -2,13 +2,15 @@
 
 - [Hand items and vending](#hand-items-and-vending)
 - [Assets](#assets)
+- [Furniture library](#furniture-library)
 - [Shared host pieces](#shared-host-pieces)
 - [Web routes](#web-routes)
 - [Themes](#themes)
 - [AI continuations](#ai-continuations)
 
 Rules for host-side features an operator drives from the admin panel: hand items and vending
-configuration, asset discovery and jobs, the web host's routes, themes, and AI continuations.
+configuration, asset discovery and jobs, the furniture library, the web host's routes, themes, and
+AI continuations.
 [`CONTEXT.md`](../../CONTEXT.md) says which type owns each of them.
 
 ## Hand items and vending
@@ -81,6 +83,48 @@ configuration, asset discovery and jobs, the web host's routes, themes, and AI c
   copied from nitro-studio, not the client. The `poster` item has no bundle of its own at all:
   what shows a definition's bundle shows `Posters` for it. The panel showed it as missing, and the
   editor offered to upload a `poster` bundle no client would load.
+
+## Furniture library
+
+- Habbo's furniture data is held as its file, never parsed: `HabboFurnitureList` keeps the bytes and
+  where each item is, and parses an item for whoever asks (`Find`, `Items`). Held as `JsonObject`s
+  the 10 MB file took 90 MB for as long as the server ran. What goes over the whole release takes
+  the items one at a time and keeps only what it needs of each (the import preview).
+- A definition is compared with a value through `FurnitureField.Holds`, which reads the column, never
+  by writing both out as JSON: the list compares every field of every definition when it is first
+  opened. Habbo's last taken-in values (`habbo_furniture.data`) are read only for the definitions
+  that differ, a couple of dozen of 18,000 on a hotel that takes Habbo's in.
+- What runs for every definition looks its answer up. `StockFurnitureLogics` tried 580 patterns as
+  regular expressions on each name, more than half of the list's first load; a whole name is now
+  found in a dictionary, and only a pattern with a wildcard is tried.
+- What every page of the panel waits on does no work for one of them. The gamedata status built all
+  seven client files to name them, which only Sync & publish shows: after a restart Clothing, Effects
+  and Pets stayed blank for seconds over lists that take milliseconds. The files are a route of their
+  own (`/gamedata/files`), and a page asks for the assets' overview, which goes over every bundle when
+  one changed, only when it shows it (`useGamedataAndAssets`).
+- A version of Habbo's keeps its whole file in its row, so its line in the panel is read through
+  `ToSnapshots()`, which leaves the file in the database.
+- A stored record is in the one shape Habbo's is read in, so an import compares the texts first and
+  parses only a record that differs: reading all 4,000 figure records to find nothing changed took
+  138 MB.
+- The furniture data is written an item at a time, as the definitions are read
+  (`FurnitureDataWriter.WriteAsync`): it is built on the next request after every edit, and making
+  all 18,000 items as `JsonObject`s before writing one took 145 MB for a 10 MB file. A new field gets
+  its writer in `FurnitureField`, beside its reader. Reading fewer columns would save nothing: those
+  the file leaves out are nearly empty.
+- What takes whole tables to work out is kept in a `KeptUntilChanged`, by a version that says
+  cheaply what it was made from, read before the rows: `RowsStamp` for a gamedata table,
+  `BundlesStamp` for bundles, `IAssetBundleStore.FolderStamp` for their files. A copy that only had a
+  time limit (the figure data) read 4,000 records again every five minutes to find nothing changed.
+  Everything it looks at goes into the version, and whatever writes a bundle's row sets its
+  `UpdatedAt`: the sync changed a pet's types without, and nothing kept could have noticed.
+- A client file made from a whole table is kept with its origin (`BuildOrigin`, `made_from`), so a
+  restart serves it without making it again: every restart took a second and 195 MB to find nothing
+  changed. Whatever such a build reads goes into its origin (`GamedataFileService.MadeFromAsync`),
+  read before the rows, or a restarted server serves the file from before it changed. A stamp is not
+  enough there: a row edited by hand while the server is stopped shows only in the table's checksum.
+- What the list does to many takes the ids of the furniture selected, and `null` ids mean every
+  definition: a new action gets a dialog of its own in `SelectionBar`, not a button in the toolbar.
 
 ## Shared host pieces
 

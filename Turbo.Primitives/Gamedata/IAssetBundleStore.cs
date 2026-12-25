@@ -42,6 +42,12 @@ public interface IAssetBundleStore
     /// </summary>
     IReadOnlySet<string> NamesOnDisk(AssetBundleKind kind);
 
+    /// <summary>
+    /// What <see cref="NamesOnDisk"/> was read at: the same until a file is put in the kind's folder,
+    /// renamed or taken out, by the hotel or by hand. It looks at the folder and not at its files.
+    /// </summary>
+    string FolderStamp(AssetBundleKind kind);
+
     /// <summary>Removes a bundle's file, when there is one.</summary>
     void Delete(AssetBundleKind kind, string name);
 

@@ -144,7 +144,10 @@ public sealed class GamedataConfig
     /// <summary>Steps a text that is only another's key (<c>${other.key}</c>) is followed through.</summary>
     public int TextKeyDepth { get; init; } = 8;
 
-    /// <summary>How long the figure data figures are checked against is kept before it is read again, in seconds.</summary>
+    /// <summary>
+    /// How often the figure data figures are checked against is compared with the database, in
+    /// seconds, and read again when it changed: how soon another server's edit reaches this one.
+    /// </summary>
     public int FigureCacheSeconds { get; init; } = 300;
 
     /// <summary>

@@ -28,10 +28,10 @@ namespace Turbo.Gamedata.Furniture;
 /// newest release as an import matches it (kind and classname, with what its asset file said),
 /// to the bundle of its asset, and to the catalogs players see.
 /// <para>
-/// Working it out reads every definition and every item Habbo's release has, so it is kept and
-/// worked out again only once something it is made from has changed: a definition (every change
-/// the gamedata makes is a change set; others add or remove rows), a bundle, an asset file read,
-/// Habbo's release, a catalog published, or the logics the server registers.
+/// Working it out reads every definition and every item Habbo's release has, one at a time, so it
+/// is kept and worked out again only once something it is made from has changed: a definition
+/// (every change the gamedata makes is a change set; others add or remove rows), a bundle, an
+/// asset file read, Habbo's release, a catalog published, or the logics the server registers.
 /// </para>
 /// </summary>
 internal sealed class FurnitureStatusIndex(
@@ -43,8 +43,7 @@ internal sealed class FurnitureStatusIndex(
     ILogger<FurnitureStatusIndex>? logger = null
 )
 {
-    private readonly SemaphoreSlim _building = new(1, 1);
-    private Built? _built;
+    private readonly KeptUntilChanged<Key, List<FurnitureListItem>> _items = new();
 
     /// <summary>Every definition, by classname, with its tags.</summary>
     public async Task<IReadOnlyList<FurnitureListItem>> GetAsync(CancellationToken ct)
@@ -54,28 +53,20 @@ internal sealed class FurnitureStatusIndex(
 
         var stamps = await offers.GetAsync(ct).ConfigureAwait(false);
         var latest = await habboItems.GetLatestAsync(ct).ConfigureAwait(false);
-        var key = await KeyAsync(dbCtx, stamps, latest, logics.Version, ct).ConfigureAwait(false);
+        var key = new Key(
+            await RowsStamp.ReadAsync(dbCtx, dbCtx.FurnitureDefinitions, ct).ConfigureAwait(false),
+            await BundlesStamp
+                .ReadAsync(dbCtx.AssetBundles.Where(x => x.Kind == AssetBundleKind.Furniture), ct)
+                .ConfigureAwait(false),
+            await dbCtx.HabboFurnitureAssets.AsNoTracking().CountAsync(ct).ConfigureAwait(false),
+            latest?.Release.Id,
+            stamps,
+            logics.Version
+        );
 
-        if (_built is { } built && built.Key == key)
-            return built.Items;
-
-        await _building.WaitAsync(ct).ConfigureAwait(false);
-
-        try
-        {
-            if (_built is { } done && done.Key == key)
-                return done.Items;
-
-            var items = await BuildAsync(dbCtx, stamps, latest, ct).ConfigureAwait(false);
-
-            _built = new Built(key, items);
-
-            return items;
-        }
-        finally
-        {
-            _building.Release();
-        }
+        return await _items
+            .GetAsync(key, () => BuildAsync(dbCtx, stamps, latest, ct), ct)
+            .ConfigureAwait(false);
     }
 
     private async Task<List<FurnitureListItem>> BuildAsync(
@@ -90,19 +81,17 @@ internal sealed class FurnitureStatusIndex(
             .Where(x => x.ProductType == ProductType.Floor || x.ProductType == ProductType.Wall)
             .ToListAsync(ct)
             .ConfigureAwait(false);
-        var bases = await dbCtx
-            .HabboFurniture.AsNoTracking()
-            .Select(x => new
-            {
-                x.ProductType,
-                x.ClassName,
-                x.Data,
-            })
-            .ToListAsync(ct)
-            .ConfigureAwait(false);
-        var baseData = bases
-            .GroupBy(x => (x.ProductType, x.ClassName))
-            .ToDictionary(g => g.Key, g => g.First().Data);
+        var files = await furnitureFiles.LoadAsync(ct).ConfigureAwait(false);
+
+        // Most definitions hold what Habbo's item says: Habbo's last version of an item is read
+        // only for one that does not, to tell Habbo's changes from the hotel's.
+        var differing = definitions
+            .Where(x =>
+                HabboItemOf(latest, x, files) is { } item && FurnitureMerge.Differing(x, item).Any()
+            )
+            .Select(x => (x.ProductType, x.Name))
+            .ToHashSet();
+        var bases = await BasesAsync(dbCtx, differing, ct).ConfigureAwait(false);
         var bundles = (
             await dbCtx
                 .AssetBundles.AsNoTracking()
@@ -118,7 +107,6 @@ internal sealed class FurnitureStatusIndex(
                 .ToListAsync(ct)
                 .ConfigureAwait(false)
         ).ToDictionary(x => x.Name, StringComparer.Ordinal);
-        var files = await furnitureFiles.LoadAsync(ct).ConfigureAwait(false);
         var habboRevisions = AssetRevisions(latest);
         var posters = bundles.Values.Count(x => x.HasFile && FurnitureAssetNames.IsPoster(x.Name));
         var registeredByType = definitions
@@ -132,24 +120,14 @@ internal sealed class FurnitureStatusIndex(
             .. definitions
                 .Select(definition =>
                 {
-                    JsonObject? habbo = null;
-
-                    if (
-                        latest?.Items.TryGetValue(
-                            (definition.ProductType, definition.Name),
-                            out var raw
-                        ) == true
-                    )
-                        habbo = HabboFurnitureFiles.Enrich(raw, files);
-
-                    var @base =
-                        habbo is not null
-                        && baseData.TryGetValue(
-                            (definition.ProductType, definition.Name),
-                            out var data
+                    var key = (definition.ProductType, definition.Name);
+                    var changes = differing.Contains(key)
+                        ? ChangesOf(
+                            definition,
+                            HabboItemOf(latest, definition, files)!,
+                            bases.GetValueOrDefault(key)
                         )
-                            ? JsonNode.Parse(data) as JsonObject
-                            : null;
+                        : default;
                     var asset = FurnitureAssetNames.BundleNameOf(definition.Name);
                     int? drawnFromPosters = asset == FurnitureAssetNames.POSTER ? posters : null;
                     var bundle = bundles.GetValueOrDefault(asset) is { HasFile: true } kept
@@ -181,9 +159,8 @@ internal sealed class FurnitureStatusIndex(
                         MatchingLogic = matching,
                         Posters = drawnFromPosters,
                         Tags = TagsOf(
-                            definition,
-                            habbo,
-                            @base,
+                            latest?.Items.Contains(definition.ProductType, definition.Name) == true,
+                            changes,
                             bundles.GetValueOrDefault(asset),
                             habboRevisions.TryGetValue(asset, out var revision) ? revision : null,
                             drawnFromPosters > 0,
@@ -200,14 +177,79 @@ internal sealed class FurnitureStatusIndex(
         ];
     }
 
-    /// <summary>
-    /// A definition's tags. Of the fields where its value is not Habbo's, those an import would
-    /// take are Habbo's update; the rest are the hotel's own values.
-    /// </summary>
-    private static ImmutableArray<FurnitureTag> TagsOf(
+    /// <summary>The release's item of a definition, with what its asset file said; null when Habbo has none.</summary>
+    private static JsonObject? HabboItemOf(
+        HabboReleaseItems.Loaded? latest,
         FurnitureDefinitionEntity definition,
-        JsonObject? habbo,
-        JsonObject? @base,
+        IReadOnlyDictionary<(string Asset, int Revision), HabboFurnitureAssetEntity> files
+    ) =>
+        latest?.Items.Find(definition.ProductType, definition.Name) is { } item
+            ? HabboFurnitureFiles.Enrich(item, files)
+            : null;
+
+    /// <summary>
+    /// Habbo's items of these kinds and classnames as they were last taken in, as JSON. The rows
+    /// are passed over one at a time, so the others' data, most of the table, is never held.
+    /// </summary>
+    private static async Task<Dictionary<(ProductType, string), string>> BasesAsync(
+        TurboDbContext dbCtx,
+        IReadOnlySet<(ProductType, string)> wanted,
+        CancellationToken ct
+    )
+    {
+        var bases = new Dictionary<(ProductType, string), string>();
+
+        if (wanted.Count == 0)
+            return bases;
+
+        var rows = dbCtx
+            .HabboFurniture.AsNoTracking()
+            .Select(x => new
+            {
+                x.ProductType,
+                x.ClassName,
+                x.Data,
+            })
+            .AsAsyncEnumerable();
+
+        await foreach (var row in rows.WithCancellation(ct).ConfigureAwait(false))
+        {
+            if (wanted.Contains((row.ProductType, row.ClassName)))
+                bases.TryAdd((row.ProductType, row.ClassName), row.Data);
+        }
+
+        return bases;
+    }
+
+    /// <summary>
+    /// Of the fields where a definition's value is not Habbo's: whether an import would take any
+    /// (Habbo's update), and whether any is the hotel's own.
+    /// </summary>
+    private static (bool Update, bool Edited) ChangesOf(
+        FurnitureDefinitionEntity definition,
+        JsonObject habbo,
+        string? baseData
+    )
+    {
+        var taken = FurnitureMerge
+            .Compare(
+                definition,
+                habbo,
+                baseData is null ? null : JsonNode.Parse(baseData) as JsonObject
+            )
+            .Where(x => !x.Kept)
+            .Select(x => x.Field)
+            .ToHashSet(StringComparer.Ordinal);
+
+        return (
+            taken.Count > 0,
+            FurnitureMerge.Differing(definition, habbo).Any(x => !taken.Contains(x.Key))
+        );
+    }
+
+    private static ImmutableArray<FurnitureTag> TagsOf(
+        bool isHabbos,
+        (bool Update, bool Edited) changes,
         Bundle? bundle,
         string? habboRevision,
         bool drawnFromPosters,
@@ -219,31 +261,14 @@ internal sealed class FurnitureStatusIndex(
     {
         var tags = ImmutableArray.CreateBuilder<FurnitureTag>();
 
-        if (habbo is null)
-        {
+        if (!isHabbos)
             tags.Add(FurnitureTag.HotelOwn);
-        }
-        else
-        {
-            var taken = FurnitureMerge
-                .Compare(definition, habbo, @base)
-                .Where(x => !x.Kept)
-                .Select(x => x.Field)
-                .ToHashSet(StringComparer.Ordinal);
-            var isWall = definition.ProductType == ProductType.Wall;
-            var edited = FurnitureFields.All.Any(field =>
-                field.AppliesTo(isWall)
-                && field.IsIn(habbo)
-                && !taken.Contains(field.Key)
-                && !FurnitureField.Same(field.Read(definition), field.Normalize(habbo[field.Key]))
-            );
 
-            if (taken.Count > 0)
-                tags.Add(FurnitureTag.HabboUpdate);
+        if (changes.Update)
+            tags.Add(FurnitureTag.HabboUpdate);
 
-            if (edited)
-                tags.Add(FurnitureTag.Edited);
-        }
+        if (changes.Edited)
+            tags.Add(FurnitureTag.Edited);
 
         if (bundle is not { HasFile: true } && !drawnFromPosters)
             tags.Add(FurnitureTag.NoBundle);
@@ -338,50 +363,17 @@ internal sealed class FurnitureStatusIndex(
         if (latest is null)
             return [];
 
-        foreach (var (key, item) in latest.Items)
+        foreach (var (className, revision) in latest.Items.Revisions)
         {
-            var asset = FurnitureAssetNames.BundleNameOf(key.ClassName);
+            var asset = FurnitureAssetNames.BundleNameOf(className);
 
-            revisions[asset] = Math.Max(
-                revisions.GetValueOrDefault(asset),
-                HabboFurnitureFiles.Revision(item)
-            );
+            revisions[asset] = Math.Max(revisions.GetValueOrDefault(asset), revision);
         }
 
         return revisions.ToDictionary(
             x => x.Key,
             x => x.Value.ToString(CultureInfo.InvariantCulture),
             StringComparer.Ordinal
-        );
-    }
-
-    /// <summary>What the tags are made from, as cheaply as the database can say it.</summary>
-    private static async Task<Key> KeyAsync(
-        TurboDbContext dbCtx,
-        FurnitureOfferCatalog.Stamps stamps,
-        HabboReleaseItems.Loaded? latest,
-        int logicsVersion,
-        CancellationToken ct
-    )
-    {
-        var definitions = dbCtx.FurnitureDefinitions.AsNoTracking();
-        var bundles = dbCtx
-            .AssetBundles.AsNoTracking()
-            .Where(x => x.Kind == AssetBundleKind.Furniture);
-
-        return new Key(
-            await definitions.CountAsync(ct).ConfigureAwait(false),
-            await definitions.MaxAsync(x => (int?)x.Id, ct).ConfigureAwait(false),
-            await dbCtx
-                .GamedataChangeSets.AsNoTracking()
-                .MaxAsync(x => (int?)x.Id, ct)
-                .ConfigureAwait(false),
-            await bundles.CountAsync(ct).ConfigureAwait(false),
-            await bundles.MaxAsync(x => (DateTime?)x.UpdatedAt, ct).ConfigureAwait(false),
-            await dbCtx.HabboFurnitureAssets.AsNoTracking().CountAsync(ct).ConfigureAwait(false),
-            latest?.Release.Id,
-            stamps,
-            logicsVersion
         );
     }
 
@@ -394,17 +386,13 @@ internal sealed class FurnitureStatusIndex(
         long Size
     );
 
+    /// <summary>What the tags are made from, as cheaply as the database can say it.</summary>
     private sealed record Key(
-        int Definitions,
-        int? MaxDefinitionId,
-        int? ChangeSet,
-        int Bundles,
-        DateTime? BundleUpdated,
+        RowsStamp Definitions,
+        BundlesStamp Bundles,
         int AssetFiles,
         int? Release,
         FurnitureOfferCatalog.Stamps Stamps,
         int Logics
     );
-
-    private sealed record Built(Key Key, List<FurnitureListItem> Items);
 }

@@ -56,7 +56,10 @@ internal sealed class HabboFurnitureFiles(
     public static int Revision(JsonObject item) =>
         FurnitureValues.ToInt(item["revision"], "revision");
 
-    /// <summary>Every file read, by asset and revision.</summary>
+    /// <summary>
+    /// Every file read, by asset and revision, as an import or the list compares them: without
+    /// all a file said (<see cref="HabboFurnitureAssetEntity.Info"/>), which only the editor shows.
+    /// </summary>
     public async Task<
         Dictionary<(string Asset, int Revision), HabboFurnitureAssetEntity>
     > LoadAsync(CancellationToken ct)
@@ -66,6 +69,18 @@ internal sealed class HabboFurnitureFiles(
 
         var rows = await dbCtx
             .HabboFurnitureAssets.AsNoTracking()
+            .Select(x => new HabboFurnitureAssetEntity
+            {
+                Id = x.Id,
+                AssetName = x.AssetName,
+                Revision = x.Revision,
+                States = x.States,
+                LogicType = x.LogicType,
+                VisualizationType = x.VisualizationType,
+                Directions = x.Directions,
+                Error = x.Error,
+                Retry = x.Retry,
+            })
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
@@ -73,23 +88,21 @@ internal sealed class HabboFurnitureFiles(
             .ToDictionary(g => g.Key, g => g.First());
     }
 
+    /// <summary>The file a furnidata item is drawn from; without an asset for one with no classname.</summary>
+    public static (string Asset, int Revision) FileOf(JsonObject item) =>
+        (AssetName(item["classname"]?.GetValue<string>() ?? string.Empty), Revision(item));
+
     /// <summary>
-    /// The files of these items not read yet, whose download failed before, or read before their
+    /// Those of these files not read yet, whose download failed before, or read before their
     /// directions were kept as they are now.
     /// </summary>
     public static List<(string Asset, int Revision)> Missing(
-        IEnumerable<JsonObject> items,
+        IEnumerable<(string Asset, int Revision)> files,
         IReadOnlyDictionary<(string Asset, int Revision), HabboFurnitureAssetEntity> known
     ) =>
         [
-            .. items
-                .Select(item =>
-                    (
-                        AssetName(item["classname"]?.GetValue<string>() ?? string.Empty),
-                        Revision(item)
-                    )
-                )
-                .Where(x => x.Item1.Length > 0)
+            .. files
+                .Where(x => x.Asset.Length > 0)
                 .Distinct()
                 .Where(x =>
                     !known.TryGetValue(x, out var row)
@@ -163,20 +176,10 @@ internal sealed class HabboFurnitureFiles(
     }
 
     /// <summary>
-    /// The item with what its file said as extra fields, when its file was read: a copy, so the
-    /// item stays as Habbo wrote it. The item itself when its file was not read.
+    /// The item given what its file said as extra fields, when its file was read. It is the
+    /// caller's own, parsed for it alone (<see cref="HabboFurnitureList.Find"/>).
     /// </summary>
     public static JsonObject Enrich(
-        JsonObject item,
-        IReadOnlyDictionary<(string Asset, int Revision), HabboFurnitureAssetEntity> files
-    ) =>
-        FileOf(item, files) is { } file ? WithFileFields((JsonObject)item.DeepClone(), file) : item;
-
-    /// <summary>
-    /// As <see cref="Enrich"/>, the item itself given the extra fields: for an item nothing else
-    /// holds, as one parsed for the caller alone, which a copy of would only double.
-    /// </summary>
-    public static JsonObject EnrichInPlace(
         JsonObject item,
         IReadOnlyDictionary<(string Asset, int Revision), HabboFurnitureAssetEntity> files
     ) => FileOf(item, files) is { } file ? WithFileFields(item, file) : item;

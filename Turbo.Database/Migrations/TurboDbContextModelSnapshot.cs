@@ -2709,6 +2709,11 @@ namespace Turbo.Database.Migrations
                         .HasColumnType("varchar(40)")
                         .HasColumnName("hash");
 
+                    b.Property<string>("MadeFrom")
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)")
+                        .HasColumnName("made_from");
+
                     b.Property<int>("Size")
                         .HasColumnType("int")
                         .HasColumnName("size");

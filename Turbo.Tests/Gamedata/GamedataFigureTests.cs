@@ -259,6 +259,32 @@ public sealed class GamedataFigureTests : IDisposable
     }
 
     [Fact]
+    public async Task a_review_says_nothing_of_a_record_that_is_as_habbos_or_was_when_the_hotel_removed_it()
+    {
+        await _figures.ImportAsync(Version(1, FILE), STAFF, Ct);
+        await _figures.DeleteAsync(FigureRecordKind.Set, "211", STAFF, Ct);
+        await _figures.DeleteAsync(FigureRecordKind.Set, "212", STAFF, Ct);
+
+        // Habbo changes one of the two the hotel removed, and nothing else.
+        var next = Version(
+            2,
+            FILE.Replace(
+                """<set id="212" gender="U" club="0" """,
+                """<set id="212" gender="U" club="2" """
+            )
+        );
+        var preview = await _figures.PreviewImportAsync(next, Ct);
+
+        preview!.Added.Should().Be(0);
+        preview.Updated.Should().Be(0);
+        preview
+            .Items.Select(x => (x.Key, x.Action))
+            .Should()
+            .Equal(("212", FurnitureImportAction.Keep));
+        preview.Items[0].Fields.Should().Contain(x => x.Field == "club" && x.Kept);
+    }
+
+    [Fact]
     public async Task a_preview_is_worked_out_once_until_what_it_is_made_from_changes()
     {
         await _figures.ImportAsync(Version(1, FILE), STAFF, Ct);

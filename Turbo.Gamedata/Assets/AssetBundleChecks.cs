@@ -22,6 +22,10 @@ namespace Turbo.Gamedata.Assets;
 /// whose file is gone, libraries that failed, effects the catalog sells and pets with breeds that
 /// no bundle carries, and furniture bundles nothing names. Each lists how many it found and up to
 /// <see cref="AssetBundleConfig.CheckSampleLimit"/> of them.
+/// <para>
+/// They go over every bundle, definition and file, and several of the panel's pages ask for them,
+/// so what they found is kept until something they look at changes (<see cref="Looked"/>).
+/// </para>
 /// </summary>
 internal sealed class AssetBundleChecks(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
@@ -35,6 +39,10 @@ internal sealed class AssetBundleChecks(
     public const string EFFECTS_MISSING = "effects-missing";
     public const string PETS_MISSING = "pets-missing";
     public const string FURNITURE_UNUSED = "furniture-unused";
+
+    private static readonly AssetBundleKind[] KINDS = Enum.GetValues<AssetBundleKind>();
+
+    private readonly KeptUntilChanged<Looked, List<CheckRun>> _found = new();
 
     public async Task<ImmutableArray<AssetCheckSnapshot>> RunAsync(CancellationToken ct) =>
         [
@@ -69,6 +77,37 @@ internal sealed class AssetBundleChecks(
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
+        var effectParams = await dbCtx
+            .CatalogProducts.AsNoTracking()
+            .Where(x => x.ProductType == ProductType.Effect && x.ExtraParam != null)
+            .Select(x => x.ExtraParam)
+            .Distinct()
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        var soldEffects = effectParams
+            .Select(x => EffectProducts.TryGetEffectId(x, out var id) ? id : 0)
+            .Where(x => x > 0)
+            .ToHashSet();
+        var petTypes = await AssetBundleUsage.PetTypesAsync(dbCtx, ct).ConfigureAwait(false);
+        var looked = new Looked(
+            await BundlesStamp.ReadAsync(dbCtx.AssetBundles, ct).ConfigureAwait(false),
+            await RowsStamp.ReadAsync(dbCtx, dbCtx.FurnitureDefinitions, ct).ConfigureAwait(false),
+            string.Join(',', soldEffects.Order()),
+            string.Join(',', petTypes.Order()),
+            string.Join('\n', KINDS.Select(store.FolderStamp))
+        );
+
+        return await _found
+            .GetAsync(looked, () => LookAsync(dbCtx, soldEffects, ct), ct)
+            .ConfigureAwait(false);
+    }
+
+    private async Task<List<CheckRun>> LookAsync(
+        TurboDbContext dbCtx,
+        HashSet<int> soldEffects,
+        CancellationToken ct
+    )
+    {
         var rows = await dbCtx
             .AssetBundles.AsNoTracking()
             .Select(x => new Row(x.Kind, x.Name, x.Hash != null, x.Error, x.Ids))
@@ -79,13 +118,6 @@ internal sealed class AssetBundleChecks(
             .ThenBy(x => x.Name, StringComparer.Ordinal)
             .ToList();
         var usage = await AssetBundleUsage.LoadAsync(dbCtx, null, ct).ConfigureAwait(false);
-        var effectParams = await dbCtx
-            .CatalogProducts.AsNoTracking()
-            .Where(x => x.ProductType == ProductType.Effect && x.ExtraParam != null)
-            .Select(x => x.ExtraParam)
-            .Distinct()
-            .ToListAsync(ct)
-            .ConfigureAwait(false);
 
         var withFile = bundles.Where(x => x.HasFile).ToList();
         var onDisk = withFile
@@ -99,10 +131,6 @@ internal sealed class AssetBundleChecks(
         var hasPosters = furnitureWithFile.Any(FurnitureAssetNames.IsPoster);
         var effectIds = IdsOf(withFile, AssetBundleKind.Effect);
         var petTypes = IdsOf(withFile, AssetBundleKind.Pet);
-        var soldEffects = effectParams
-            .Select(x => EffectProducts.TryGetEffectId(x, out var id) ? id : 0)
-            .Where(x => x > 0)
-            .ToHashSet();
 
         return
         [
@@ -235,6 +263,18 @@ internal sealed class AssetBundleChecks(
 
     private static string Label(AssetBundleKind kind, string name) =>
         $"{kind.ToString().ToLowerInvariant()}/{name}";
+
+    /// <summary>
+    /// What the checks look at, as cheaply as it can be told: the bundles' rows, the definitions,
+    /// the effects the catalog sells, the pet types with breeds, and the folders the files are in.
+    /// </summary>
+    private sealed record Looked(
+        BundlesStamp Bundles,
+        RowsStamp Definitions,
+        string SoldEffects,
+        string PetTypes,
+        string Folders
+    );
 
     /// <summary>What a check found: as its list says it, and the bundle it is about when one is named.</summary>
     private sealed record Finding(

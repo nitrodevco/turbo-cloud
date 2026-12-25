@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Turbo.Assets.Nitro;
 using Turbo.Database.Context;
-using Turbo.Database.Entities;
+using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Database.Extensions;
 using Turbo.Gamedata.Assets;
@@ -48,7 +48,9 @@ namespace Turbo.Gamedata.Files;
 /// so an edit made on another silo reaches this one's files too. Each build is kept in <c>gamedata_builds</c> by its hash, the
 /// newest <see cref="GamedataConfig.KeepBuilds"/> of a file besides the current one, so a client
 /// that loaded an address before a rebuild still finds it. The same content always hashes the
-/// same, so every silo names a build alike.
+/// same, so every silo names a build alike. The files made from a whole table are kept with what
+/// they were made from (<see cref="BuildOrigin"/>), and a server started again takes the build that
+/// is there while that is the same.
 /// </summary>
 internal sealed class GamedataFileService(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
@@ -61,6 +63,9 @@ internal sealed class GamedataFileService(
     ILogger<GamedataFileService> logger
 ) : IThemeFileService
 {
+    /// <summary>How much longer than the last a build of the furniture data may be and still fit the room made for it: an item is about 600 bytes.</summary>
+    private const int FURNITURE_DATA_ROOM = 64 * 1024;
+
     /// <summary>The parts read from a clothing bundle's file, by its name and hash, for one no map lists yet.</summary>
     private readonly ConcurrentDictionary<(string Name, string Hash), string> _fileParts = new();
 
@@ -152,26 +157,16 @@ internal sealed class GamedataFileService(
             _ => null,
         };
 
-    /// <summary>
-    /// What a map is built from, cheaply: how many bundles of the kind have a file and when one
-    /// was last kept. A bundle kept, changed (its map entries too) or removed changes it.
-    /// </summary>
+    /// <summary>What a map is built from: the bundles of the kind that have a file.</summary>
     private async Task<BundlesStamp> BundlesStampAsync(AssetBundleKind kind, CancellationToken ct)
     {
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        var bundles = dbCtx
-            .AssetBundles.AsNoTracking()
-            .Where(x => x.Kind == kind && x.Hash != null);
-
-        return new BundlesStamp(
-            await bundles.CountAsync(ct).ConfigureAwait(false),
-            await bundles.MaxAsync(x => (DateTime?)x.UpdatedAt, ct).ConfigureAwait(false)
-        );
+        return await BundlesStamp
+            .ReadAsync(dbCtx.AssetBundles.Where(x => x.Kind == kind && x.Hash != null), ct)
+            .ConfigureAwait(false);
     }
-
-    private sealed record BundlesStamp(int Count, DateTime? Latest);
 
     /// <summary>
     /// What the file's rows are, as the database says it (<see cref="ReadStampAsync"/>), kept for
@@ -256,33 +251,6 @@ internal sealed class GamedataFileService(
             .Codes;
     }
 
-    /// <summary>
-    /// A file's rows as the database says it: the newest change set (every import, edit and
-    /// rollback the gamedata makes is one), and how many rows there are and the newest, for rows
-    /// added or removed without one.
-    /// </summary>
-    private sealed record RowsStamp(int? ChangeSet, int Rows, int? MaxId)
-    {
-        public static async Task<RowsStamp> ReadAsync<T>(
-            TurboDbContext dbCtx,
-            IQueryable<T> rows,
-            CancellationToken ct
-        )
-            where T : TurboEntity
-        {
-            var ids = rows.AsNoTracking().Select(x => x.Id);
-
-            return new RowsStamp(
-                await dbCtx
-                    .GamedataChangeSets.AsNoTracking()
-                    .MaxAsync(x => (int?)x.Id, ct)
-                    .ConfigureAwait(false),
-                await ids.CountAsync(ct).ConfigureAwait(false),
-                await ids.MaxAsync(x => (int?)x, ct).ConfigureAwait(false)
-            );
-        }
-    }
-
     private sealed record Stamped(object? Stamp, DateTimeOffset At);
 
     private async Task<GamedataFileContent> BuildAsync(
@@ -311,6 +279,33 @@ internal sealed class GamedataFileService(
             var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
             await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
+            var withheld =
+                file == GamedataFiles.EXTERNAL_TEXTS
+                    ? await WithheldAsync(dbCtx, GamedataRecordType.Text, ct).ConfigureAwait(false)
+                    : [];
+            var madeFrom = await MadeFromAsync(dbCtx, file, inputs, stamp, withheld, ct)
+                .ConfigureAwait(false);
+
+            GamedataFileContent Current(GamedataBuildEntity row)
+            {
+                var result = new GamedataFileContent(row.ToSnapshot(), row.Content);
+
+                _current[file] = new Build(version, inputs, stamp, result);
+
+                return result;
+            }
+
+            if (
+                !force
+                && madeFrom is not null
+                && await dbCtx
+                    .GamedataBuilds.AsNoTracking()
+                    .FirstOrDefaultAsync(x => x.File == file && x.MadeFrom == madeFrom, ct)
+                    .ConfigureAwait(false)
+                    is { } same
+            )
+                return Current(same);
+
             var (content, count) = file switch
             {
                 GamedataFiles.FURNITURE_DATA => await FurnitureDataAsync(
@@ -331,9 +326,9 @@ internal sealed class GamedataFileService(
                         ct
                     )
                     .ConfigureAwait(false),
-                _ => await ExternalTextsAsync(dbCtx, ct).ConfigureAwait(false),
+                _ => await ExternalTextsAsync(dbCtx, withheld, ct).ConfigureAwait(false),
             };
-            var hash = GamedataBytes.Hash(content);
+            var hash = GamedataBytes.Hash(content.Span);
 
             var row = await dbCtx
                 .GamedataBuilds.AsNoTracking()
@@ -346,7 +341,7 @@ internal sealed class GamedataFileService(
                 {
                     File = file,
                     Hash = hash,
-                    Content = GamedataBytes.Compress(content),
+                    Content = GamedataBytes.Compress(content.Span),
                     Size = content.Length,
                 };
 
@@ -378,11 +373,10 @@ internal sealed class GamedataFileService(
                 );
             }
 
-            var result = new GamedataFileContent(row.ToSnapshot(), row.Content);
+            if (madeFrom is not null)
+                await KeepOriginAsync(dbCtx, file, hash, madeFrom, ct).ConfigureAwait(false);
 
-            _current[file] = new Build(version, inputs, stamp, result);
-
-            return result;
+            return Current(row);
         }
         finally
         {
@@ -390,24 +384,106 @@ internal sealed class GamedataFileService(
         }
     }
 
-    private static async Task<(byte[] Content, int Count)> FurnitureDataAsync(
+    /// <summary>
+    /// What the file is made from now (<see cref="BuildOrigin"/>), for the files made from a whole
+    /// table; null for the others, which are small and quicker to build than to tell apart. It holds
+    /// everything the file's build reads: something new a build takes goes in here too, or a server
+    /// started again serves the file from before it changed.
+    /// </summary>
+    private static Task<string?> MadeFromAsync(
+        TurboDbContext dbCtx,
+        string file,
+        object? inputs,
+        object? stamp,
+        Dictionary<string, string> withheld,
+        CancellationToken ct
+    ) =>
+        file switch
+        {
+            GamedataFiles.FURNITURE_DATA => BuildOrigin.OfAsync<FurnitureDefinitionEntity>(
+                dbCtx,
+                stamp,
+                ((FurnitureOfferCatalog.Stamps)inputs!).InOrder(),
+                ct
+            ),
+            GamedataFiles.PRODUCT_DATA => BuildOrigin.OfAsync<GamedataProductEntity>(
+                dbCtx,
+                stamp,
+                besides: null,
+                ct
+            ),
+            GamedataFiles.FIGURE_DATA => BuildOrigin.OfAsync<GamedataFigureEntity>(
+                dbCtx,
+                stamp,
+                besides: null,
+                ct
+            ),
+            GamedataFiles.EXTERNAL_TEXTS => BuildOrigin.OfAsync<GamedataTextEntity>(
+                dbCtx,
+                stamp,
+                new SortedDictionary<string, string>(withheld, StringComparer.Ordinal),
+                ct
+            ),
+            _ => Task.FromResult<string?>(null),
+        };
+
+    /// <summary>
+    /// Keeps what the build was made from with it, and with no other: a file built again by hand
+    /// (<see cref="RebuildAsync"/>) takes the place of the one a restart would have found.
+    /// </summary>
+    private async Task KeepOriginAsync(
+        TurboDbContext dbCtx,
+        string file,
+        string hash,
+        string madeFrom,
+        CancellationToken ct
+    )
+    {
+        try
+        {
+            await dbCtx
+                .GamedataBuilds.Where(x =>
+                    x.File == file && (x.Hash == hash || x.MadeFrom == madeFrom)
+                )
+                .ExecuteUpdateAsync(
+                    x => x.SetProperty(y => y.MadeFrom, y => y.Hash == hash ? madeFrom : null),
+                    ct
+                )
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            // The build is kept and served; the next start makes it again.
+            logger.LogError(ex, "Keeping what {File} {Hash} was made from failed", file, hash);
+        }
+    }
+
+    private async Task<(ReadOnlyMemory<byte> Content, int Count)> FurnitureDataAsync(
         TurboDbContext dbCtx,
         FurnitureOfferCatalog.Stamps stamps,
         CancellationToken ct
     )
     {
-        var definitions = await dbCtx
-            .FurnitureDefinitions.AsNoTracking()
-            .Where(x => x.ProductType == ProductType.Floor || x.ProductType == ProductType.Wall)
-            .OrderBy(x => x.SpriteId)
-            .ThenBy(x => x.Id)
-            .ToListAsync(ct)
-            .ConfigureAwait(false);
+        IAsyncEnumerable<FurnitureDefinitionEntity> OfTypeAsync(ProductType type) =>
+            dbCtx
+                .FurnitureDefinitions.AsNoTracking()
+                .Where(x => x.ProductType == type)
+                .OrderBy(x => x.SpriteId)
+                .ThenBy(x => x.Id)
+                .AsAsyncEnumerable();
 
-        return (
-            FurnitureDataWriter.Write(definitions, stamps.Offers, stamps.BuildersClubOffers),
-            definitions.Count
-        );
+        return await FurnitureDataWriter
+            .WriteAsync(
+                OfTypeAsync(ProductType.Floor),
+                OfTypeAsync(ProductType.Wall),
+                stamps.Offers,
+                stamps.BuildersClubOffers,
+                _current.TryGetValue(GamedataFiles.FURNITURE_DATA, out var last)
+                    ? (int)last.Content.File.Size + FURNITURE_DATA_ROOM
+                    : 0,
+                ct
+            )
+            .ConfigureAwait(false);
     }
 
     private static async Task<(byte[] Content, int Count)> ProductDataAsync(
@@ -578,13 +654,12 @@ internal sealed class GamedataFileService(
     }
 
     /// <summary>The hotel's texts, but a plugin's own while it isn't loaded (<see cref="WithheldAsync"/>).</summary>
-    private async Task<(byte[] Content, int Count)> ExternalTextsAsync(
+    private static async Task<(byte[] Content, int Count)> ExternalTextsAsync(
         TurboDbContext dbCtx,
+        Dictionary<string, string> withheld,
         CancellationToken ct
     )
     {
-        var withheld = await WithheldAsync(dbCtx, GamedataRecordType.Text, ct)
-            .ConfigureAwait(false);
         var texts = (
             await dbCtx
                 .GamedataTexts.AsNoTracking()

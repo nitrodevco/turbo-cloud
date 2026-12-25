@@ -458,7 +458,9 @@ brought back.
 | `pets-missing` | warning | Pet types with breeds that have no bundle. |
 | `furniture-unused` | warning | Furniture bundles no definition names. |
 
-Each lists how many, and up to `CheckSampleLimit` of them.
+Each lists how many, and up to `CheckSampleLimit` of them. What they found is kept, and they go over
+the bundles again on the next visit after a bundle, a definition, the effects on sale or the pet types
+change, or a file is put in, renamed or taken out of a bundle folder, by hand too.
 
 ## Settings (`Turbo:Assets`)
 

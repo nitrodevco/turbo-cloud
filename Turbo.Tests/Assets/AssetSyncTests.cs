@@ -1544,6 +1544,35 @@ public sealed class AssetSyncTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_pet_that_draws_another_type_in_the_same_release_has_its_row_touched()
+    {
+        await RunAsync();
+
+        var before = await RowsAsync();
+
+        _habbo.Serve(
+            VARIABLES,
+            $"flash.client.url=//images.habbo.com/gordon/flash-assets-PRODUCTION-1/\npet.configuration=dog,cat,dog,cat\n"
+        );
+        _habbo.ClearRequests();
+
+        var job = await RunAsync();
+
+        job.Status.Should().Be(AssetJobStatus.Done, job.Error);
+        _habbo.Requests.Should().NotContain($"{GORDON}/cat.swf");
+
+        var rows = await RowsAsync();
+        var cat = (AssetBundleKind.Pet, "cat");
+        var dog = (AssetBundleKind.Pet, "dog");
+
+        // When a row changed is how what is kept of the bundles, the checks among it, knows to be
+        // made again.
+        rows[cat].Ids.Should().Be("1,3");
+        rows[cat].UpdatedAt.Should().BeAfter(before[cat].UpdatedAt);
+        rows[dog].UpdatedAt.Should().Be(before[dog].UpdatedAt);
+    }
+
+    [Fact]
     public async Task The_pads_of_stickies_are_taken_from_post_its_file_at_its_revision_as_the_client_loads_them()
     {
         // Habbo's furnidata keeps the old post.it items at revision 0, beside post_it: the client

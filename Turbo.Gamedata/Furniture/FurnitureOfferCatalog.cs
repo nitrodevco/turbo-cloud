@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Catalog.Providers;
@@ -58,5 +59,10 @@ internal sealed class FurnitureOfferCatalog(
         IReadOnlyDictionary<int, int> Offers,
         IReadOnlyDictionary<int, int> BuildersClubOffers,
         IReadOnlySet<int> Sold
-    );
+    )
+    {
+        /// <summary>Both catalogs' stamps by definition id, so the same ones read the same after a restart.</summary>
+        public SortedDictionary<int, int>[] InOrder() =>
+            [new(Offers.ToDictionary()), new(BuildersClubOffers.ToDictionary())];
+    }
 }

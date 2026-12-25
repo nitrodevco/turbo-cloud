@@ -1,8 +1,12 @@
+using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
@@ -20,6 +24,7 @@ namespace Turbo.Gamedata.Furniture;
 internal static class FurnitureDataWriter
 {
     private const int NO_OFFER = -1;
+    private const int FLUSH_AT = 64 * 1024;
 
     // Habbo's texts are full of apostrophes and accents: written as they are, not escaped.
     private static readonly JsonWriterOptions WRITER_OPTIONS = new()
@@ -27,8 +32,7 @@ internal static class FurnitureDataWriter
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    private static readonly string[] FLOOR_LEADING =
-    [
+    private static readonly ImmutableArray<FurnitureField> FLOOR_LEADING = Fields([
         "revision",
         "category",
         "defaultdir",
@@ -38,10 +42,9 @@ internal static class FurnitureDataWriter
         "name",
         "description",
         "adurl",
-    ];
+    ]);
 
-    private static readonly string[] FLOOR_TRAILING =
-    [
+    private static readonly ImmutableArray<FurnitureField> FLOOR_TRAILING = Fields([
         "customparams",
         "specialtype",
         "canstandon",
@@ -54,10 +57,9 @@ internal static class FurnitureDataWriter
         "rare",
         "tradeable",
         "recyclable",
-    ];
+    ]);
 
-    private static readonly string[] WALL_LEADING =
-    [
+    private static readonly ImmutableArray<FurnitureField> WALL_LEADING = Fields([
         "revision",
         "category",
         "name",
@@ -69,41 +71,80 @@ internal static class FurnitureDataWriter
         "rare",
         "tradeable",
         "recyclable",
-    ];
+    ]);
 
-    /// <summary>The file, UTF-8, the definitions in the order given.</summary>
-    public static byte[] Write(
-        IEnumerable<FurnitureDefinitionEntity> definitions,
+    /// <summary>
+    /// The file, UTF-8, the definitions in the order given, and how many it has. Each is written
+    /// as it is read and then let go: held as JSON until the last was read, the hotel's 18,000 took
+    /// ten times the file's size, on the next request after every edit.
+    /// </summary>
+    /// <param name="sizeHint">About how long the file will be, so it is not copied as it grows; 0 when not known.</param>
+    public static async Task<(ReadOnlyMemory<byte> Content, int Count)> WriteAsync(
+        IAsyncEnumerable<FurnitureDefinitionEntity> floor,
+        IAsyncEnumerable<FurnitureDefinitionEntity> wall,
         IReadOnlyDictionary<int, int> offers,
-        IReadOnlyDictionary<int, int> buildersClubOffers
+        IReadOnlyDictionary<int, int> buildersClubOffers,
+        int sizeHint,
+        CancellationToken ct
     )
     {
-        var floor = new List<JsonObject>();
-        var wall = new List<JsonObject>();
-
-        foreach (var definition in definitions)
-        {
-            if (definition.ProductType == ProductType.Floor)
-                floor.Add(Item(definition, offers, buildersClubOffers));
-            else if (definition.ProductType == ProductType.Wall)
-                wall.Add(Item(definition, offers, buildersClubOffers));
-        }
-
-        using var stream = new MemoryStream();
+        using var stream = new MemoryStream(sizeHint);
+        var count = 0;
 
         using (var writer = new Utf8JsonWriter(stream, WRITER_OPTIONS))
         {
             writer.WriteStartObject();
-            WriteList(writer, "roomitemtypes", floor);
-            WriteList(writer, "wallitemtypes", wall);
+
+            foreach (
+                var (name, definitions) in new[]
+                {
+                    ("roomitemtypes", floor),
+                    ("wallitemtypes", wall),
+                }
+            )
+            {
+                writer.WriteStartObject(name);
+                writer.WriteStartArray("furnitype");
+
+                await foreach (
+                    var definition in definitions.WithCancellation(ct).ConfigureAwait(false)
+                )
+                {
+                    WriteItem(writer, definition, offers, buildersClubOffers);
+                    count++;
+
+                    // The writer keeps what it wrote until it is told to pass it on.
+                    if (writer.BytesPending >= FLUSH_AT)
+                        await writer.FlushAsync(ct).ConfigureAwait(false);
+                }
+
+                writer.WriteEndArray();
+                writer.WriteEndObject();
+            }
+
             writer.WriteEndObject();
         }
 
-        return stream.ToArray();
+        return (stream.GetBuffer().AsMemory(0, (int)stream.Length), count);
     }
 
     /// <summary>One definition's item, as the file writes it.</summary>
-    public static JsonObject Item(
+    public static string Item(
+        FurnitureDefinitionEntity definition,
+        IReadOnlyDictionary<int, int> offers,
+        IReadOnlyDictionary<int, int> buildersClubOffers
+    )
+    {
+        using var stream = new MemoryStream();
+
+        using (var writer = new Utf8JsonWriter(stream, WRITER_OPTIONS))
+            WriteItem(writer, definition, offers, buildersClubOffers);
+
+        return Encoding.UTF8.GetString(stream.GetBuffer(), 0, (int)stream.Length);
+    }
+
+    private static void WriteItem(
+        Utf8JsonWriter writer,
         FurnitureDefinitionEntity definition,
         IReadOnlyDictionary<int, int> offers,
         IReadOnlyDictionary<int, int> buildersClubOffers
@@ -111,77 +152,77 @@ internal static class FurnitureDataWriter
     {
         var offerId = offers.GetValueOrDefault(definition.Id, NO_OFFER);
         var buildersClubOfferId = buildersClubOffers.GetValueOrDefault(definition.Id, NO_OFFER);
-        var item = new JsonObject { ["id"] = definition.SpriteId, ["classname"] = definition.Name };
+
+        writer.WriteStartObject();
+        writer.WriteNumber("id", definition.SpriteId);
+        writer.WriteString("classname", definition.Name);
 
         if (definition.ProductType == ProductType.Wall)
         {
-            AddFields(item, definition, WALL_LEADING);
-            AddOffers(item, definition, offerId, buildersClubOfferId);
+            WriteFields(writer, definition, WALL_LEADING);
+            WriteOffers(writer, definition, offerId, buildersClubOfferId);
         }
         else
         {
-            AddFields(item, definition, FLOOR_LEADING);
-            AddOffers(item, definition, offerId, buildersClubOfferId);
-            AddFields(item, definition, FLOOR_TRAILING);
+            WriteFields(writer, definition, FLOOR_LEADING);
+            WriteOffers(writer, definition, offerId, buildersClubOfferId);
+            WriteFields(writer, definition, FLOOR_TRAILING);
 
             // Client build 116 offers its relink dialog only for a floor furni marked so. Only a
             // teleporter is, and last: where Habbo's own file puts the field is not known.
             if (TeleportFurniture.IsTeleport(definition.Logic))
-                item["canrelink"] = true;
+                writer.WriteBoolean("canrelink", true);
         }
 
-        return item;
+        writer.WriteEndObject();
     }
 
-    private static void AddFields(
-        JsonObject item,
+    private static void WriteFields(
+        Utf8JsonWriter writer,
         FurnitureDefinitionEntity definition,
-        string[] keys
+        ImmutableArray<FurnitureField> fields
     )
     {
-        foreach (var key in keys)
+        foreach (var field in fields)
         {
-            var value = FurnitureFields.ByKey[key].Read(definition);
-
-            // Habbo leaves colours out of an item without; a definition without a name of its
-            // own (the hotel's furniture before it was given one) shows its classname.
-            if (key == "partcolors" && value is null)
+            // Habbo leaves colours out of an item without.
+            if (field.Key == "partcolors" && definition.PartColors is null or { Count: 0 })
                 continue;
 
-            if (key == "name" && value is null)
-                value = definition.Name;
+            writer.WritePropertyName(field.Key);
 
-            item[key] = value;
+            // A definition without a name of its own (the hotel's furniture before it was given
+            // one) shows its classname.
+            if (field.Key == "name" && definition.PublicName is null)
+                writer.WriteStringValue(definition.Name);
+            else
+                field.WriteTo(writer, definition);
         }
     }
 
-    private static void AddOffers(
-        JsonObject item,
+    private static void WriteOffers(
+        Utf8JsonWriter writer,
         FurnitureDefinitionEntity definition,
         int offerId,
         int buildersClubOfferId
     )
     {
-        item["offerid"] = offerId;
-        item["buyout"] = offerId != NO_OFFER;
-        item["rentofferid"] = NO_OFFER;
-        item["rentbuyout"] = false;
-        item["bc"] = buildersClubOfferId != NO_OFFER;
-        item["excludeddynamic"] = definition.ExcludedDynamic;
-        item["bcofferid"] = buildersClubOfferId;
+        writer.WriteNumber("offerid", offerId);
+        writer.WriteBoolean("buyout", offerId != NO_OFFER);
+        writer.WriteNumber("rentofferid", NO_OFFER);
+        writer.WriteBoolean("rentbuyout", false);
+        writer.WriteBoolean("bc", buildersClubOfferId != NO_OFFER);
+        writer.WriteBoolean("excludeddynamic", definition.ExcludedDynamic);
+        writer.WriteNumber("bcofferid", buildersClubOfferId);
     }
 
-    private static void WriteList(Utf8JsonWriter writer, string name, List<JsonObject> items)
+    private static ImmutableArray<FurnitureField> Fields(ReadOnlySpan<string> keys)
     {
-        writer.WritePropertyName(name);
-        writer.WriteStartObject();
-        writer.WritePropertyName("furnitype");
-        writer.WriteStartArray();
+        var fields = ImmutableArray.CreateBuilder<FurnitureField>(keys.Length);
 
-        foreach (var item in items)
-            item.WriteTo(writer);
+        foreach (var key in keys)
+            fields.Add(FurnitureFields.ByKey[key]);
 
-        writer.WriteEndArray();
-        writer.WriteEndObject();
+        return fields.MoveToImmutable();
     }
 }

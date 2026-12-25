@@ -27,6 +27,12 @@ It lives in `Turbo.Gamedata`, with its admin API in `Turbo.Admin/Api/GamedataEnd
 pages under **Gamedata** in the panel's menu (Sync & publish, Library, Texts & variables), beside the
 asset bundles (`docs/asset-bundles.md`).
 
+Each of those pages waits on `GET /api/admin/gamedata`: Habbo's newest versions, whether you may change
+the gamedata, and where clients load the files from. It builds no file. The files themselves, with the
+variables that carry their addresses, are `GET /api/admin/gamedata/files`, which builds each that
+changed since it was last asked for (all of them after a restart), so only **Sync & publish →
+Gamedata** asks for it.
+
 The Library's **Furniture** tab lists every floor and wall definition with its tags
 (`FurnitureStatusIndex`): `hotel-own` (Habbo's newest release has no such item), `habbo-update`
 (that release changes fields the hotel left alone), `edited` (it holds values of the hotel's own),
@@ -34,10 +40,17 @@ The Library's **Furniture** tab lists every floor and wall definition with its t
 `not-sold` (no visible offer on a reachable page sells it, alone or in a pack, in either catalog),
 `logic-mismatch` (below), and `custom-params-missing` (its logic reads the definition's custom
 params, a step, an effect or a set of clothes, and it has none: the logic does nothing; nothing
-refuses the save). The list is filtered by words, kind and tag, with each tag counted,
-and shows each definition's server logic; the tags are worked out once and kept until a
-definition, a bundle, an asset file, Habbo's release, a published catalog or the registered logics
-change.
+refuses the save). The list is filtered by words, kind and tag (the **State** drop-down, with each
+tag counted, and the furniture bundles no definition uses), and shows each definition's server
+logic; the tags are worked out once and kept until a definition, a bundle, an asset file, Habbo's
+release, a published catalog or the registered logics change.
+
+**Changing many at once.** Tick rows, the box over them for the page, or **Select all** for
+everything the search and filters find, on every page. The selection stays while you search, filter
+and turn pages. The bar along the bottom then acts on the furniture selected and nothing else:
+**Use Habbo's values**, **Set logic** (each its matching logic, or one logic for all) and **Repair
+vending**, each described below. `GET /api/admin/gamedata/furniture/list/ids?q=&type=&tag=` returns
+the ids of everything a search finds, in the list's order.
 
 Each definition has a **matching logic**: the one a new definition of it would get, the logic the
 server registers under its classname (colour variants: their base item's), else the one the
@@ -59,7 +72,7 @@ or whose logic a plugin later registered. A registered logic staff chose over th
 one is left alone. The panel's Overview counts them, and `POST /api/admin/gamedata/furniture/logic`
 fixes them: `{}` gives every tagged definition its matching logic, `{ "ids": [...] }` those
 definitions theirs, and `{ "ids": [...], "logic": "..." }` those definitions one registered logic
-(the panel's picked rows). A definition also gets what its new logic reads from Sulake's data (a
+(the panel's **Set logic**, on the furniture selected). A definition also gets what its new logic reads from Sulake's data (a
 crackable's states, usage and contents; a vending machine's hand items; a crafting table's
 recipes ([Crafting](crafting.md)); an effect provider's usage), and each field it changed is in the history. Each call is one change set, rolled back as
 a whole; rooms load the new logic as they load again. A room runs the `logic` column as it is,
@@ -81,10 +94,10 @@ custom IDs that the current catalogue does not list. Invalid JSON or section dat
 in the raw field before the picker can edit it. The catalogue describes available hand items;
 staff still confirm which items a particular machine gives.
 
-**Repair vending** previews missing known item lists on existing floor definitions. Nothing is
-selected automatically. Review the proposed items, animation and logic, then apply the selected
-rows. Saved access policies stay as they are unless **Use default access** is explicitly checked
-for a row; saved animation, extension fields and unrelated JSON sections are retained. Configured
+**Repair vending** previews missing known item lists on the floor definitions selected in the list.
+Those it can repair are ticked: review the proposed items, animation and logic, untick any to leave
+alone, then apply. Saved access policies stay as they are unless a row's **Change it to the
+default** is ticked; saved animation, extension fields and unrelated JSON sections are retained. Configured
 custom item lists, wall furniture, unknown machines and custom logics are not overwritten.
 Malformed sections and conflicting duplicate fields require manual correction in Behaviour.
 
@@ -93,9 +106,10 @@ changed, was removed or is no longer eligible, the entire batch is rejected; ref
 it again. Repairs and their history commit together, and roll back through the existing history.
 Loaded rooms pick up definition changes when they reload. There is no automatic startup repair.
 
-`GET /api/admin/gamedata/furniture/vending-repair?page=0` lists the preview in pages of at most 100.
-`POST` to the same path accepts at most 100 distinct `{id, version, useDefaultUsagePolicy}`
-selections under `items`. The preview requires `admin.gamedata.view`; apply also requires
+`POST /api/admin/gamedata/furniture/vending-repair/preview` with `{ "ids": [...], "page": 0 }` lists
+the preview of those definitions, or of every one without `ids`, in pages of at most 100.
+`POST /api/admin/gamedata/furniture/vending-repair` accepts at most 100 distinct
+`{id, version, useDefaultUsagePolicy}` selections under `items`. The preview requires `admin.gamedata.view`; apply also requires
 `gamedata.manage`. Stale selections return 409 and invalid selections return 400.
 
 `GET /api/admin/gamedata/hand-items` returns the local catalogue and its revision, whole: what a vending
@@ -205,10 +219,12 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   - `states` and `directions` merge like any other field. A hotel's own `total_states` stays when
     Habbo's file changes, and **Use Habbo's values** puts the file's back.
   - A first import reads every file Habbo has, about 18,000. The panel shows its progress.
-- **Using Habbo's values.** On **Furniture**, staff choose fields (`canputstuffon`, `recyclable`,
-  `states`, `directions`, ...) and replace the hotel's values with those of Habbo's newest release, taken in or
-  not, for every furniture Habbo has. Each field shows how many definitions differ first. It is one change set (`habbo values`)
-  that rolls back as one. The hotel's own furniture and the fields not chosen are left alone.
+- **Using Habbo's values.** On **Furniture**, staff select furniture, choose among the fields where
+  any of it differs from Habbo (`canputstuffon`, `recyclable`, `states`, `directions`, ...), each
+  with how many do, and replace the hotel's values with those of Habbo's newest release, taken in or
+  not. `POST /api/admin/gamedata/furniture/habbo-values` takes `{ "fields": [...], "ids": [...] }`,
+  every furniture Habbo has without `ids`, and `.../habbo-values/preview` counts what it would
+  change. It is one change set (`habbo values`) that rolls back as one. The hotel's own furniture and the fields not chosen are left alone.
   The editor also offers **Use Habbo's** beside each field of one definition that differs.
 - **Furniture of the hotel's own** is made from its bundle. Once a furniture bundle is uploaded
   (see `docs/asset-bundles.md`), `GET /api/admin/gamedata/furniture/draft/{bundle}` reads what its own
@@ -431,6 +447,14 @@ public APIs. It serves the files the way Habbo serves its own:
 Builds are kept in `gamedata_builds`: the current one and the `KeepBuilds` before it, so a client
 that loaded an address before a rebuild still finds it. The same content hashes the same on every
 silo.
+
+The furniture data, product data, texts and figure data are kept with what they were made from
+(`made_from`): the change sets, what their table holds (MySQL's `CHECKSUM TABLE`), the catalog's
+offers or the texts of plugins that aren't loaded, and the server's code. A server started again
+serves the build it finds while that is the same, instead of reading the whole table to make it once
+more. Anything that changed while it was stopped, a row edited by hand or an import, builds the file
+again, and so does the first start of a new version. The other files are small and are built at each
+start.
 
 An edit builds the file again at once on the silo it was made on. Every silo also asks the database
 whether a file's rows changed, at most every `FileCheckSeconds`: the newest change set (every
@@ -666,7 +690,7 @@ loading the old build after a change.
 | `TextCacheSeconds` | `300` | How long a text the server read is kept before it is read again. |
 | `TextCacheSize` | `5000` | Texts kept at most; past it, what was kept is forgotten. |
 | `TextKeyDepth` | `8` | Steps a text that is only another's key is followed. |
-| `FigureCacheSeconds` | `300` | How long the figure data figures are checked against is kept before it is read again. |
+| `FigureCacheSeconds` | `300` | How often the figure data figures are checked against is compared with the database, and read again when it changed: how soon another server's edit reaches this one. An edit made here applies at once. |
 | `CurrentMaxAgeSeconds` | `60` | How long `/0` may be cached. |
 
 ## Permissions

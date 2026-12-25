@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -74,7 +75,9 @@ internal sealed class FurnitureImportJobs(
 
         var known = await files.LoadAsync(ct).ConfigureAwait(false);
         var missing = HabboFurnitureFiles.Missing(
-            HabboReleaseItems.Parse(release.FurnitureData).Values,
+            HabboFurnitureList
+                .Read(release.FurnitureData)
+                .Items.Select(x => HabboFurnitureFiles.FileOf(x.Item)),
             known
         );
 

@@ -27,4 +27,12 @@ public class GamedataBuildEntity : TurboEntity
     /// <summary>The content's size uncompressed.</summary>
     [Column("size")]
     public required int Size { get; set; }
+
+    /// <summary>
+    /// The hash of what this was built from when it was last the file's current build, so a server
+    /// started again finds it instead of building it again; null for a file quick to build.
+    /// </summary>
+    [Column("made_from")]
+    [MaxLength(40)]
+    public string? MadeFrom { get; set; }
 }

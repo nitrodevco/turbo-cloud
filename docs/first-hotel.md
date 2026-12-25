@@ -213,9 +213,10 @@ Two groups it cannot place, because nothing in Habbo's data says what they are:
   their items, on the Behaviour editor.
 
 A hotel that imported before the import read the category or the behaviours (before 2026-10-29)
-has its fridges and gates on `default_floor`: the furniture list's **logic-mismatch** filter
-flags them and one call fixes them (`POST /api/admin/gamedata/furniture/logic` with `{}`), and
-**Repair vending** gives the known machines their items ([Gamedata](gamedata.md)). Rooms load the
+has its fridges and gates on `default_floor`. In the furniture list, filter by **Wrong logic**,
+**Select all** and **Set logic** to each its matching logic (or call
+`POST /api/admin/gamedata/furniture/logic` with `{}`); **Repair vending**, on the same selection,
+gives the known machines their items ([Gamedata](gamedata.md)). Rooms load the
 new logic as they load again.
 
 ## Checking the Result

@@ -1,14 +1,12 @@
-using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Turbo.Database.Context;
+using Turbo.Database.Entities.Gamedata;
 using Turbo.Database.Extensions;
 using Turbo.Gamedata.Configuration;
-using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
 
 namespace Turbo.Gamedata.Habbo;
@@ -16,19 +14,13 @@ namespace Turbo.Gamedata.Habbo;
 /// <summary>
 /// The furniture of Habbo's newest release found, by kind and classname: Habbo's values as it
 /// serves them now, whether or not the release was taken in. Its file is large, so it is read
-/// once per release and held.
+/// once per release and held as the file is (<see cref="HabboFurnitureList"/>).
 /// </summary>
 internal sealed class HabboReleaseItems(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
     IOptions<GamedataConfig> config
 )
 {
-    private static readonly (string List, ProductType Type)[] LISTS =
-    [
-        ("roomitemtypes", ProductType.Floor),
-        ("wallitemtypes", ProductType.Wall),
-    ];
-
     private readonly SemaphoreSlim _loading = new(1, 1);
     private Loaded? _loaded;
 
@@ -62,9 +54,11 @@ internal sealed class HabboReleaseItems(
                 .HabboReleases.AsNoTracking()
                 .FirstAsync(x => x.Id == id, ct)
                 .ConfigureAwait(false);
-            var items = Parse(release.FurnitureData);
 
-            _loaded = new Loaded(release.ToSnapshot(), items);
+            _loaded = new Loaded(
+                release.ToSnapshot(),
+                HabboFurnitureList.Read(release.FurnitureData)
+            );
 
             return _loaded;
         }
@@ -74,39 +68,15 @@ internal sealed class HabboReleaseItems(
         }
     }
 
-    /// <summary>A release's furniture data (gzipped, as kept) by kind and classname.</summary>
-    public static Dictionary<(ProductType Type, string ClassName), JsonObject> Parse(byte[] gzipped)
-    {
-        var data = JsonNode.Parse(GamedataBytes.Decompress(gzipped));
-        var items = new Dictionary<(ProductType, string), JsonObject>();
+    /// <summary>A release's items: those held when it is the newest, else read for the caller.</summary>
+    public async Task<HabboFurnitureList> OfAsync(
+        HabboReleaseEntity release,
+        CancellationToken ct
+    ) =>
+        await GetLatestAsync(ct).ConfigureAwait(false) is { } latest
+        && latest.Release.Id == release.Id
+            ? latest.Items
+            : HabboFurnitureList.Read(release.FurnitureData);
 
-        foreach (var (list, type) in LISTS)
-        {
-            if (data?[list]?["furnitype"] is not JsonArray array)
-                continue;
-
-            foreach (var node in array)
-            {
-                if (
-                    node is not JsonObject item
-                    || item["classname"]?.GetValue<string>() is not { Length: > 0 } className
-                )
-                    continue;
-
-                // A JsonObject builds its lookup on first read, which is not safe to race;
-                // built here, the items are only ever read after.
-                _ = item.Count;
-                _ = item.ContainsKey("id");
-
-                items[(type, className)] = item;
-            }
-        }
-
-        return items;
-    }
-
-    public sealed record Loaded(
-        HabboReleaseSnapshot Release,
-        IReadOnlyDictionary<(ProductType Type, string ClassName), JsonObject> Items
-    );
+    public sealed record Loaded(HabboReleaseSnapshot Release, HabboFurnitureList Items);
 }

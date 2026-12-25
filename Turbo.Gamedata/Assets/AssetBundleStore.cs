@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -120,8 +121,7 @@ internal sealed partial class AssetBundleStore(
         if (!Directory.Exists(folder))
             return names;
 
-        // The image library's pictures are in folders of their own under it, named with them.
-        var nested = kind == AssetBundleKind.LibraryImage;
+        var nested = IsNested(kind);
 
         foreach (
             var path in Directory.EnumerateFiles(
@@ -143,6 +143,35 @@ internal sealed partial class AssetBundleStore(
 
         return names;
     }
+
+    public string FolderStamp(AssetBundleKind kind)
+    {
+        var folder = Path.Combine(Root, FolderOf(kind));
+
+        if (!Directory.Exists(folder))
+            return "";
+
+        // A folder's own time moves when a name in it comes or goes, not when one under it does.
+        IEnumerable<string> folders = IsNested(kind)
+            ? Directory
+                .EnumerateDirectories(folder, "*", SearchOption.AllDirectories)
+                .Order(StringComparer.Ordinal)
+                .Prepend(folder)
+            : [folder];
+
+        return string.Join(
+            '|',
+            folders.Select(x =>
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{x}*{Directory.GetLastWriteTimeUtc(x).Ticks}"
+                )
+            )
+        );
+    }
+
+    // The image library's pictures are in folders of their own under it, named with them.
+    private static bool IsNested(AssetBundleKind kind) => kind == AssetBundleKind.LibraryImage;
 
     public async Task<IReadOnlyList<AssetBundleFile>> ListFilesAsync(CancellationToken ct)
     {

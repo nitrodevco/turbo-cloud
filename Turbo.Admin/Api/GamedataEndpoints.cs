@@ -69,6 +69,7 @@ internal sealed class GamedataEndpoints(
             .RequirePermissionToChange(PermissionNodes.Gamedata.MANAGE, NO_MANAGE);
 
         group.MapGet("/", StatusAsync);
+        group.MapGet("/files", FilesAsync);
         group.MapPost("/habbo/check", CheckAsync);
         group.MapGet("/habbo/client", async (CancellationToken ct) =>
             Results.Ok(await client.GetStatusAsync(ct).ConfigureAwait(false))
@@ -133,6 +134,7 @@ internal sealed class GamedataEndpoints(
             (string? q, string? type, string? tag, int? page, CancellationToken ct) =>
                 FurnitureListAsync(q, type, tag, page, ct)
         );
+        group.MapGet("/furniture/list/ids", FurnitureIdsAsync);
         group.MapGet("/furniture/logics", () => Results.Ok(logics.LogicTypes));
         group.MapGet("/hand-items", async (CancellationToken ct) =>
             Results.Ok(await handItems.GetAsync(ct).ConfigureAwait(false))
@@ -152,14 +154,25 @@ internal sealed class GamedataEndpoints(
         group.MapPost("/furniture", CreateDefinitionsAsync);
         group.MapGet("/furniture/{id:int}", DefinitionAsync);
         group.MapPut("/furniture/{id:int}", UpdateDefinitionAsync);
-        group.MapGet("/furniture/habbo-values", HabboValuesPreviewAsync);
+        // Both previews take the furniture picked in the list, too many for an address.
+        group
+            .MapPost("/furniture/habbo-values/preview", HabboValuesPreviewAsync)
+            .ViewIsEnough(
+                "It counts what taking Habbo's values would change, and changes nothing."
+            );
         group.MapPost("/furniture/habbo-values", TakeHabboValuesAsync);
         group.MapPost("/furniture/logic", SetLogicAsync);
-        group.MapGet("/furniture/vending-repair", async (int? page, CancellationToken ct) =>
-            Results.Ok(
-                await furniture.PreviewVendingRepairAsync(page ?? 0, ct).ConfigureAwait(false)
+        group
+            .MapPost(
+                "/furniture/vending-repair/preview",
+                async (VendingRepairPreviewRequest request, CancellationToken ct) =>
+                    Results.Ok(
+                        await furniture
+                            .PreviewVendingRepairAsync(request.Ids, request.Page ?? 0, ct)
+                            .ConfigureAwait(false)
+                    )
             )
-        );
+            .ViewIsEnough("It lists what a repair would change, and changes nothing.");
         group.MapPost("/furniture/vending-repair", RepairVendingAsync);
         group.MapPost("/files/{file}/build", RebuildAsync);
         group.MapPut("/files/{file}/key", SetFileKeyAsync);
@@ -303,6 +316,29 @@ internal sealed class GamedataEndpoints(
         var latestProducts = await releases.GetLatestProductsAsync(ct).ConfigureAwait(false);
         var latestFigures = await releases.GetLatestFiguresAsync(ct).ConfigureAwait(false);
         var latestVariables = await releases.GetLatestVariablesAsync(ct).ConfigureAwait(false);
+
+        return Results.Ok(
+            new GamedataStatusResponse(
+                latest,
+                latestTexts,
+                latestProducts,
+                latestFigures,
+                latestVariables,
+                await grainFactory
+                    .HoldsAsync(http, PermissionNodes.Gamedata.MANAGE, ct)
+                    .ConfigureAwait(false),
+                gamedataHost.PublicUrl
+            )
+        );
+    }
+
+    /// <summary>
+    /// The files clients are sent. Each whose rows changed is built to answer, and after a restart
+    /// that is all of them, so only the page that shows them asks: the status every page waits on
+    /// says nothing of them.
+    /// </summary>
+    private async Task<IResult> FilesAsync(CancellationToken ct)
+    {
         var figureData = await files
             .GetCurrentAsync(GamedataFiles.FIGURE_DATA, ct)
             .ConfigureAwait(false);
@@ -326,12 +362,7 @@ internal sealed class GamedataEndpoints(
             .ConfigureAwait(false);
 
         return Results.Ok(
-            new GamedataStatusResponse(
-                latest,
-                latestTexts,
-                latestProducts,
-                latestFigures,
-                latestVariables,
+            new GamedataFilesResponse(
                 furnitureData.File,
                 externalTexts.File,
                 productData.File,
@@ -339,11 +370,7 @@ internal sealed class GamedataEndpoints(
                 externalVariables.File,
                 figureMap.File,
                 effectMap.File,
-                await variables.GetFileKeysAsync(ct).ConfigureAwait(false),
-                await grainFactory
-                    .HoldsAsync(http, PermissionNodes.Gamedata.MANAGE, ct)
-                    .ConfigureAwait(false),
-                gamedataHost.PublicUrl
+                await variables.GetFileKeysAsync(ct).ConfigureAwait(false)
             )
         );
     }
@@ -401,10 +428,34 @@ internal sealed class GamedataEndpoints(
         string? tag,
         int? page,
         CancellationToken ct
+    ) =>
+        ReadFilters(type, tag, out var kind, out var only)
+        ?? Results.Ok(
+            FurnitureListResponse.From(
+                await furniture.ListAsync(q, kind, only, page ?? 0, ct).ConfigureAwait(false)
+            )
+        );
+
+    /// <summary>The ids of all the list finds, for picking every one over its pages.</summary>
+    private async Task<IResult> FurnitureIdsAsync(
+        string? q,
+        string? type,
+        string? tag,
+        CancellationToken ct
+    ) =>
+        ReadFilters(type, tag, out var kind, out var only)
+        ?? Results.Ok(await furniture.ListIdsAsync(q, kind, only, ct).ConfigureAwait(false));
+
+    /// <summary>The kind and tag the list is narrowed by, null for any; the answer to give when one is not a word for either.</summary>
+    private static IResult? ReadFilters(
+        string? type,
+        string? tag,
+        out ProductType? kind,
+        out FurnitureTag? only
     )
     {
-        ProductType? kind = null;
-        FurnitureTag? only = null;
+        kind = null;
+        only = null;
 
         if (!string.IsNullOrWhiteSpace(type))
         {
@@ -425,11 +476,7 @@ internal sealed class GamedataEndpoints(
             only = parsed;
         }
 
-        return Results.Ok(
-            FurnitureListResponse.From(
-                await furniture.ListAsync(q, kind, only, page ?? 0, ct).ConfigureAwait(false)
-            )
-        );
+        return null;
     }
 
     private async Task<IResult> DraftAsync(string bundle, CancellationToken ct)
@@ -519,12 +566,17 @@ internal sealed class GamedataEndpoints(
         }
     }
 
-    private async Task<IResult> HabboValuesPreviewAsync(string? fields, CancellationToken ct)
+    private async Task<IResult> HabboValuesPreviewAsync(
+        HabboValuesRequest request,
+        CancellationToken ct
+    )
     {
         try
         {
             return Results.Ok(
-                await furniture.PreviewHabboValuesAsync(FieldList(fields), ct).ConfigureAwait(false)
+                await furniture
+                    .PreviewHabboValuesAsync(request.Fields ?? [], request.Ids, ct)
+                    .ConfigureAwait(false)
             );
         }
         catch (ArgumentException ex)
@@ -542,7 +594,12 @@ internal sealed class GamedataEndpoints(
         try
         {
             var changeSet = await furniture
-                .TakeHabboValuesAsync(request.Fields ?? [], AdminIdentity.Of(http).PlayerId, ct)
+                .TakeHabboValuesAsync(
+                    request.Fields ?? [],
+                    request.Ids,
+                    AdminIdentity.Of(http).PlayerId,
+                    ct
+                )
                 .ConfigureAwait(false);
 
             return Results.Ok(new { changeSet });
@@ -598,7 +655,7 @@ internal sealed class GamedataEndpoints(
         }
     }
 
-    /// <summary>A comma-separated list of furnidata keys from the query.</summary>
+    /// <summary>A comma-separated list from the query.</summary>
     private static string[] FieldList(string? fields) =>
         (fields ?? string.Empty).Split(
             ',',

@@ -85,7 +85,7 @@ public sealed class VendingRepairEndpointsTests : IAsyncDisposable
     {
         await _server.StartAsync(Ct);
         _canManage = false;
-        using var preview = await SendAsync(HttpMethod.Get);
+        using var preview = await PreviewAsync();
         preview.StatusCode.Should().Be(HttpStatusCode.OK);
         using var json = JsonDocument.Parse(await preview.Content.ReadAsStringAsync(Ct));
         json.RootElement.GetProperty("items")[0]
@@ -93,7 +93,12 @@ public sealed class VendingRepairEndpointsTests : IAsyncDisposable
             .GetString()
             .Should()
             .Be("expected-version");
-        using var denied = await SendAsync(HttpMethod.Post);
+        var asked = _fakes
+            .Log.On<IGamedataFurnitureService>()
+            .Single(x => x.Method == "PreviewVendingRepairAsync");
+        ((IReadOnlyCollection<int>)asked.Args[0]!).Should().Equal(42, 43);
+        asked.Args[1].Should().Be(1);
+        using var denied = await RepairAsync();
         denied.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         _fakes
             .Log.On<IGamedataFurnitureService>()
@@ -106,8 +111,8 @@ public sealed class VendingRepairEndpointsTests : IAsyncDisposable
     {
         await _server.StartAsync(Ct);
         _canView = false;
-        using var preview = await SendAsync(HttpMethod.Get);
-        using var repair = await SendAsync(HttpMethod.Post);
+        using var preview = await PreviewAsync();
+        using var repair = await RepairAsync();
         preview.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         repair.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
@@ -125,7 +130,7 @@ public sealed class VendingRepairEndpointsTests : IAsyncDisposable
             stale
                 ? throw new VendingRepairConflictException("Refresh this preview.")
                 : throw new ArgumentException("Invalid selection.");
-        using var response = await SendAsync(HttpMethod.Post);
+        using var response = await RepairAsync();
         response.StatusCode.Should().Be(expected);
     }
 
@@ -133,7 +138,7 @@ public sealed class VendingRepairEndpointsTests : IAsyncDisposable
     public async Task Apply_passes_expected_versions_and_explicit_access_selection()
     {
         await _server.StartAsync(Ct);
-        using var response = await SendAsync(HttpMethod.Post);
+        using var response = await RepairAsync();
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var call = _fakes
             .Log.On<IGamedataFurnitureService>()
@@ -144,28 +149,35 @@ public sealed class VendingRepairEndpointsTests : IAsyncDisposable
         item.UseDefaultUsagePolicy.Should().BeTrue();
     }
 
-    private async Task<HttpResponseMessage> SendAsync(HttpMethod method)
+    private Task<HttpResponseMessage> PreviewAsync() =>
+        PostAsync("vending-repair/preview", new { ids = new[] { 42, 43 }, page = 1 });
+
+    private Task<HttpResponseMessage> RepairAsync() =>
+        PostAsync(
+            "vending-repair",
+            new
+            {
+                items = new[]
+                {
+                    new
+                    {
+                        id = 42,
+                        version = "expected-version",
+                        useDefaultUsagePolicy = true,
+                    },
+                },
+            }
+        );
+
+    private async Task<HttpResponseMessage> PostAsync(string route, object body)
     {
         using var request = new HttpRequestMessage(
-            method,
-            $"http://127.0.0.1:{_port}/api/admin/gamedata/furniture/vending-repair"
+            HttpMethod.Post,
+            $"http://127.0.0.1:{_port}/api/admin/gamedata/furniture/{route}"
         );
         request.Headers.Authorization = new("Bearer", "fixture-session");
-        if (method == HttpMethod.Post)
-            request.Content = JsonContent.Create(
-                new
-                {
-                    items = new[]
-                    {
-                        new
-                        {
-                            id = 42,
-                            version = "expected-version",
-                            useDefaultUsagePolicy = true,
-                        },
-                    },
-                }
-            );
+        request.Content = JsonContent.Create(body);
+
         return await _client.SendAsync(request, Ct);
     }
 }

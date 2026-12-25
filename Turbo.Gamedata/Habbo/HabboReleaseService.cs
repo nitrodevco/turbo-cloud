@@ -153,32 +153,39 @@ internal sealed class HabboReleaseService(
         }
     }
 
-    public async Task<HabboReleaseSnapshot?> GetLatestAsync(CancellationToken ct) =>
-        (await LatestAsync<HabboReleaseEntity>(ct).ConfigureAwait(false))?.ToSnapshot();
+    public Task<HabboReleaseSnapshot?> GetLatestAsync(CancellationToken ct) =>
+        LatestAsync<HabboReleaseEntity, HabboReleaseSnapshot>(x => x.ToSnapshots(), ct);
 
-    public async Task<HabboTextVersionSnapshot?> GetLatestTextsAsync(CancellationToken ct) =>
-        (await LatestAsync<HabboTextVersionEntity>(ct).ConfigureAwait(false))?.ToSnapshot();
+    public Task<HabboTextVersionSnapshot?> GetLatestTextsAsync(CancellationToken ct) =>
+        LatestAsync<HabboTextVersionEntity, HabboTextVersionSnapshot>(x => x.ToSnapshots(), ct);
 
-    public async Task<HabboProductVersionSnapshot?> GetLatestProductsAsync(CancellationToken ct) =>
-        (await LatestAsync<HabboProductVersionEntity>(ct).ConfigureAwait(false))?.ToSnapshot();
+    public Task<HabboProductVersionSnapshot?> GetLatestProductsAsync(CancellationToken ct) =>
+        LatestAsync<HabboProductVersionEntity, HabboProductVersionSnapshot>(
+            x => x.ToSnapshots(),
+            ct
+        );
 
-    public async Task<HabboFigureVersionSnapshot?> GetLatestFiguresAsync(CancellationToken ct) =>
-        (await LatestAsync<HabboFigureVersionEntity>(ct).ConfigureAwait(false))?.ToSnapshot();
+    public Task<HabboFigureVersionSnapshot?> GetLatestFiguresAsync(CancellationToken ct) =>
+        LatestAsync<HabboFigureVersionEntity, HabboFigureVersionSnapshot>(x => x.ToSnapshots(), ct);
 
-    public async Task<HabboVariableVersionSnapshot?> GetLatestVariablesAsync(
+    public Task<HabboVariableVersionSnapshot?> GetLatestVariablesAsync(CancellationToken ct) =>
+        LatestAsync<HabboVariableVersionEntity, HabboVariableVersionSnapshot>(
+            x => x.ToSnapshots(),
+            ct
+        );
+
+    /// <summary>The newest version, without its file: the panel's pages all ask for these.</summary>
+    private async Task<TSnapshot?> LatestAsync<T, TSnapshot>(
+        Func<IQueryable<T>, IQueryable<TSnapshot>> toSnapshots,
         CancellationToken ct
-    ) => (await LatestAsync<HabboVariableVersionEntity>(ct).ConfigureAwait(false))?.ToSnapshot();
-
-    private async Task<T?> LatestAsync<T>(CancellationToken ct)
+    )
         where T : TurboEntity, IHabboVersionEntity
+        where TSnapshot : class
     {
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        return await dbCtx
-            .Set<T>()
-            .AsNoTracking()
-            .Latest(_config.HabboDomain)
+        return await toSnapshots(dbCtx.Set<T>().AsNoTracking().Latest(_config.HabboDomain))
             .FirstOrDefaultAsync(ct)
             .ConfigureAwait(false);
     }

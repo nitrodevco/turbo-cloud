@@ -626,7 +626,6 @@ internal sealed class AssetSyncService(
         await dbCtx.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
     }
 
-    /// <summary>Brings up-to-date libraries' ids to what Habbo lists now, a batch at a time.</summary>
     /// <summary>
     /// Each library's entries in Habbo's figure or effect map kept with its row, which the
     /// hotel's maps are built from (<see cref="ClientMaps"/>): a row whose entries changed is
@@ -664,6 +663,10 @@ internal sealed class AssetSyncService(
         }
     }
 
+    /// <summary>
+    /// Brings up-to-date libraries' ids to what Habbo lists now, a batch at a time. A row they
+    /// changed is touched, so the checks go over the bundles again.
+    /// </summary>
     private async Task SaveIdsAsync(List<HabboLibrary> libraries, CancellationToken ct)
     {
         foreach (var chunk in libraries.Chunk(SAVE_BATCH))
@@ -679,8 +682,13 @@ internal sealed class AssetSyncService(
                 .ToListAsync(ct)
                 .ConfigureAwait(false);
 
-            foreach (var row in rows)
+            var now = time.GetUtcNow().UtcDateTime;
+
+            foreach (var row in rows.Where(x => x.Ids != ids[x.Name]))
+            {
                 row.Ids = ids[row.Name];
+                row.UpdatedAt = now;
+            }
 
             await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
         }

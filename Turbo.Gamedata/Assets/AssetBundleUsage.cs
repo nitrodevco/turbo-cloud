@@ -51,12 +51,7 @@ internal sealed class AssetBundleUsage
                 .ConfigureAwait(false)
             : [];
         var petTypes = kind is null or AssetBundleKind.Pet
-            ? await dbCtx
-                .PetBreeds.AsNoTracking()
-                .Select(x => x.TypeId)
-                .Distinct()
-                .ToListAsync(ct)
-                .ConfigureAwait(false)
+            ? await PetTypesAsync(dbCtx, ct).ConfigureAwait(false)
             : [];
 
         return new AssetBundleUsage(
@@ -64,6 +59,10 @@ internal sealed class AssetBundleUsage
             [.. petTypes]
         );
     }
+
+    /// <summary>The pet types with breeds, each once.</summary>
+    public static Task<List<int>> PetTypesAsync(TurboDbContext dbCtx, CancellationToken ct) =>
+        dbCtx.PetBreeds.AsNoTracking().Select(x => x.TypeId).Distinct().ToListAsync(ct);
 
     /// <summary>Whether the hotel names the bundle of this kind, name and ids (as its row keeps them).</summary>
     public bool IsUsed(AssetBundleKind kind, string name, string? ids) =>

@@ -127,6 +127,10 @@ selections, preserves saved access unless requested otherwise, and rejects stale
 The built-in implementation supports these methods; ordinary furniture logic plugins need no
 change. See [Gamedata](gamedata.md) for the API and repair behavior.
 
+Since 2026-12-25, `PreviewHabboValuesAsync`, `TakeHabboValuesAsync` and `PreviewVendingRepairAsync`
+also take the ids of the definitions to look at: pass `null` for every one, as before. A replacement
+has `ListIdsAsync` to add too: the ids of everything a search finds, over all its pages.
+
 ## Theme-file providers (2026-10-28)
 
 Implementations of `IThemeFileService` now implement `ThemeViewAsync`, returning a `ThemeView`

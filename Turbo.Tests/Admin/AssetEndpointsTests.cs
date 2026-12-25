@@ -344,7 +344,7 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task The_gamedata_status_says_where_clients_load_the_files_from()
+    public async Task The_gamedata_status_builds_no_file_and_the_files_are_asked_for_by_themselves()
     {
         _fakes.Handlers["GetCurrentAsync"] = call =>
             Task.FromResult(
@@ -366,6 +366,24 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
 
         // The panel links each file's address from it.
         status.GetProperty("publicUrl").GetString().Should().Be("https://files.example.com");
+        // Every gamedata page waits on it, and after a restart each file is built to be told of.
+        _fakes.Log.Of("GetCurrentAsync").Should().BeEmpty();
+
+        var files = await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/gamedata/files"));
+
+        foreach (
+            var (name, file) in new[]
+            {
+                ("furnitureData", GamedataFiles.FURNITURE_DATA),
+                ("productData", GamedataFiles.PRODUCT_DATA),
+                ("externalTexts", GamedataFiles.EXTERNAL_TEXTS),
+                ("externalVariables", GamedataFiles.EXTERNAL_VARIABLES),
+                ("figureData", GamedataFiles.FIGURE_DATA),
+                ("figureMap", GamedataFiles.FIGURE_MAP),
+                ("effectMap", GamedataFiles.EFFECT_MAP),
+            }
+        )
+            files.GetProperty(name).GetProperty("file").GetString().Should().Be(file);
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 using Turbo.Catalog.Providers;
 using Turbo.Database.Entities.Catalog;
@@ -53,14 +54,15 @@ public sealed class CatalogFixture : IDisposable
         Definition(PET_ITEM, "pet5", ProductType.Floor),
     ];
 
-    public SqliteDb Db { get; } = new();
+    public SqliteDb Db { get; }
 
     public Fakes Fakes { get; } = new();
 
     public IFurnitureDefinitionProvider Definitions { get; }
 
-    public CatalogFixture()
+    public CatalogFixture(params IInterceptor[] interceptors)
     {
+        Db = new SqliteDb(interceptors);
         Fakes.Handlers["TryGetDefinition"] = call =>
             _definitions.FirstOrDefault(x => x.Id == (int)call.Args[0]!)?.ToSnapshot(0.01);
         Fakes.Handlers["TryGetDefinitionByName"] = call =>

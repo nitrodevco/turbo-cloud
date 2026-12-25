@@ -10,6 +10,6 @@ paths:
   - "Turbo.Runtime/Secrets/**"
   - "Turbo.Runtime/GitHub/**"
 ---
-Before changing hand items, vending configuration, asset discovery or jobs, a panel job, sealed
-secret or GitHub download, the web host's route sets or a public API route, themes or AI
-continuations, read `docs/rules/host-features.md` if you have not this session.
+Before changing hand items, vending configuration, the furniture library, asset discovery or jobs, a
+panel job, sealed secret or GitHub download, the web host's route sets or a public API route, themes
+or AI continuations, read `docs/rules/host-features.md` if you have not this session.

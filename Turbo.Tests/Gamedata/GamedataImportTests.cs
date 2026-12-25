@@ -878,13 +878,18 @@ public sealed partial class GamedataImportTests : IDisposable
             Ct
         );
 
-        var preview = await _furniture.PreviewHabboValuesAsync(["canputstuffon", "recyclable"], Ct);
+        var preview = await _furniture.PreviewHabboValuesAsync(
+            ["canputstuffon", "recyclable"],
+            null,
+            Ct
+        );
 
         preview.Definitions.Should().Be(1);
         preview.ByField.Should().Contain("canputstuffon", 1).And.Contain("recyclable", 1);
 
         var changeSet = await _furniture.TakeHabboValuesAsync(
             ["canputstuffon", "recyclable"],
+            null,
             STAFF,
             Ct
         );
@@ -903,6 +908,37 @@ public sealed partial class GamedataImportTests : IDisposable
         chair = (await DefinitionsAsync()).Single(x => x.Id == chairId);
         chair.CanStack.Should().BeTrue();
         chair.CanRecycle.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task habbos_values_are_put_back_on_the_furniture_picked_alone()
+    {
+        await _furniture.ImportAsync(Release(1, Chair(xdim: 1), Poster()), STAFF, Ct);
+
+        var ids = (await DefinitionsAsync()).ToDictionary(x => x.Name, x => x.Id);
+
+        foreach (var id in ids.Values)
+            await _furniture.UpdateDefinitionAsync(
+                id,
+                new JsonObject { ["name"] = "Ours" },
+                STAFF,
+                Ct
+            );
+
+        var picked = new[] { ids["chair_norja"] };
+
+        (await _furniture.PreviewHabboValuesAsync(["name"], null, Ct)).Definitions.Should().Be(2);
+        (await _furniture.PreviewHabboValuesAsync(["name"], picked, Ct)).Definitions.Should().Be(1);
+        (await _furniture.PreviewHabboValuesAsync(["name"], [], Ct)).Definitions.Should().Be(0);
+
+        var changeSet = await _furniture.TakeHabboValuesAsync(["name"], picked, STAFF, Ct);
+
+        changeSet!.ChangeCount.Should().Be(1);
+
+        var names = (await DefinitionsAsync()).ToDictionary(x => x.Id, x => x.PublicName);
+
+        names[ids["chair_norja"]].Should().NotBe("Ours");
+        names.Where(x => x.Key != ids["chair_norja"]).Should().OnlyContain(x => x.Value == "Ours");
     }
 
     [Fact]
@@ -977,11 +1013,11 @@ public sealed partial class GamedataImportTests : IDisposable
         _db.Insert(AssetFile(1, "chair_norja", 61856, states: 2, directions: [0, 2, 4, 6]));
         Release(1, Chair(xdim: 1));
 
-        var preview = await _furniture.PreviewHabboValuesAsync(["directions"], Ct);
+        var preview = await _furniture.PreviewHabboValuesAsync(["directions"], null, Ct);
 
         preview.ByField.Should().Contain("directions", 1);
 
-        var changeSet = await _furniture.TakeHabboValuesAsync(["directions"], STAFF, Ct);
+        var changeSet = await _furniture.TakeHabboValuesAsync(["directions"], null, STAFF, Ct);
 
         (await DefinitionsAsync()).Single().Directions.Should().Equal(0, 2, 4, 6);
 
@@ -1027,7 +1063,7 @@ public sealed partial class GamedataImportTests : IDisposable
     [Fact]
     public async Task habbos_values_refuse_a_field_no_definition_holds()
     {
-        var take = () => _furniture.TakeHabboValuesAsync(["offerid"], STAFF, Ct);
+        var take = () => _furniture.TakeHabboValuesAsync(["offerid"], null, STAFF, Ct);
 
         await take.Should().ThrowAsync<ArgumentException>();
     }

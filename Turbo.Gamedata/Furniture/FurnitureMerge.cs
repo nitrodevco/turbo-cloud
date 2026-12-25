@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using System.Text.Json.Nodes;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Primitives.Furniture.Enums;
@@ -31,6 +33,21 @@ internal static class FurnitureMerge
         JsonObject? @base
     ) => CompareLazily(definition, habbo, new Lazy<JsonObject?>(@base));
 
+    /// <summary>The fields the item says something of where the definition has another value.</summary>
+    public static IEnumerable<FurnitureField> Differing(
+        FurnitureDefinitionEntity definition,
+        JsonObject habbo
+    )
+    {
+        var isWall = definition.ProductType == ProductType.Wall;
+
+        return FurnitureFields.All.Where(field =>
+            field.AppliesTo(isWall)
+            && field.IsIn(habbo)
+            && !field.Holds(definition, habbo[field.Key])
+        );
+    }
+
     /// <summary>As <see cref="Compare"/>, the base read only once a field differs: most items have none that do.</summary>
     public static ImmutableArray<FurnitureFieldChange> CompareLazily(
         FurnitureDefinitionEntity definition,
@@ -38,20 +55,12 @@ internal static class FurnitureMerge
         Lazy<JsonObject?> lazyBase
     )
     {
-        var isWall = definition.ProductType == ProductType.Wall;
         var changes = ImmutableArray.CreateBuilder<FurnitureFieldChange>();
 
-        foreach (var field in FurnitureFields.All)
+        foreach (var field in Differing(definition, habbo))
         {
-            if (!field.AppliesTo(isWall) || !field.IsIn(habbo))
-                continue;
-
             var incoming = field.Normalize(habbo[field.Key]);
             var current = field.Read(definition);
-
-            if (FurnitureField.Same(incoming, current))
-                continue;
-
             bool kept;
             var @base = lazyBase.Value;
 

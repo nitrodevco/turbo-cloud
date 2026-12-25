@@ -46,6 +46,7 @@ public sealed class SqliteDb : IDbContextFactory<TurboDbContext>, IDisposable
             [
                 new StampTimestamps(),
                 new NoRowLocks(),
+                new ChecksumsOfTables(),
                 _beforeTransaction,
                 _failedSaves,
                 .. interceptors,
@@ -290,5 +291,59 @@ public sealed class SqliteDb : IDbContextFactory<TurboDbContext>, IDisposable
                 string.Empty,
                 StringComparison.OrdinalIgnoreCase
             );
+    }
+
+    /// <summary>
+    /// SQLite has no <c>CHECKSUM TABLE</c>: it is answered with a sum over the table's rows, which
+    /// changes as MySQL's does with any value of any row and with nothing else.
+    /// </summary>
+    private sealed class ChecksumsOfTables : DbCommandInterceptor
+    {
+        private const string STATEMENT = "CHECKSUM TABLE `";
+
+        public override ValueTask<
+            InterceptionResult<System.Data.Common.DbDataReader>
+        > ReaderExecutingAsync(
+            System.Data.Common.DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<System.Data.Common.DbDataReader> result,
+            CancellationToken ct = default
+        )
+        {
+            if (command.CommandText.StartsWith(STATEMENT, StringComparison.Ordinal))
+            {
+                var table = command.CommandText[STATEMENT.Length..].Trim().TrimEnd('`');
+
+                command.CommandText =
+                    $"SELECT '{table}' AS \"Table\", {ChecksumOf(command, table)} AS \"Checksum\"";
+            }
+
+            return ValueTask.FromResult(result);
+        }
+
+        private static uint ChecksumOf(System.Data.Common.DbCommand asked, string table)
+        {
+            using var command = asked.Connection!.CreateCommand();
+            command.Transaction = asked.Transaction;
+            command.CommandText = $"SELECT * FROM \"{table}\"";
+            using var reader = command.ExecuteReader();
+            var values = new object[reader.FieldCount];
+            var sum = 0u;
+
+            while (reader.Read())
+            {
+                reader.GetValues(values);
+                sum = unchecked(
+                    sum
+                    + BitConverter.ToUInt32(
+                        System.Security.Cryptography.SHA256.HashData(
+                            System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(values)
+                        )
+                    )
+                );
+            }
+
+            return sum;
+        }
     }
 }

@@ -45,7 +45,8 @@ public sealed class FurnitureListTests : IDisposable
     private const int PAGE = 2;
     private const int SOFA = 900;
 
-    private readonly SqliteDb _db = new();
+    private readonly SentCommands _sent = new();
+    private readonly SqliteDb _db;
     private readonly Fakes _fakes = new();
     private readonly GamedataFurnitureService _furniture;
     private int _bundles;
@@ -54,6 +55,8 @@ public sealed class FurnitureListTests : IDisposable
 
     public FurnitureListTests()
     {
+        _db = new SqliteDb(_sent);
+
         var config = Options.Create(new GamedataConfig());
         var definitions = _fakes.Create<IFurnitureDefinitionProvider>();
         var offers = new FurnitureOfferCatalog(
@@ -297,6 +300,70 @@ public sealed class FurnitureListTests : IDisposable
         own.Total.Should().Be(1);
         own.Searched.Should().Be(4);
         own.TagCounts[FurnitureTag.NotSold].Should().Be(4);
+    }
+
+    // Opening the library after a restart parsed every one of Habbo's last values (10 MB) and read
+    // everything its asset files said, and none of it changed the list of a hotel that has Habbo's.
+    [Fact]
+    public async Task habbos_last_values_are_read_only_for_furniture_that_differs()
+    {
+        await _furniture.ImportAsync(
+            Release(1, Floor(30, "chair_norja", "Chair"), Floor(31, "lamp", "Lamp")),
+            STAFF,
+            Ct
+        );
+
+        var ids = await IdsAsync();
+
+        // Another list than the one kept since: a row more.
+        _db.Insert(OwnSofa());
+        _sent.Clear();
+
+        (await TagsAsync()).Values.Should().NotContain(x => x.Contains(FurnitureTag.Edited));
+        _sent.Reading("habbo_furniture").Should().BeEmpty();
+        _sent
+            .Reading("habbo_furniture_assets")
+            .Should()
+            .NotContain(x => x.Contains("\"info\"", StringComparison.Ordinal));
+
+        await _furniture.UpdateDefinitionAsync(
+            ids["lamp"],
+            new JsonObject { ["name"] = "Our lamp" },
+            STAFF,
+            Ct
+        );
+
+        (await TagsAsync())["lamp"].Should().Contain(FurnitureTag.Edited);
+        _sent.Reading("habbo_furniture").Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public async Task every_page_of_a_search_is_picked_by_its_ids_in_the_lists_order()
+    {
+        await _furniture.ImportAsync(
+            Release(
+                1,
+                [
+                    .. Enumerable
+                        .Range(0, 70)
+                        .Select(x => Floor(100 + x, $"chair_{x:D2}", "Chair")),
+                    Floor(31, "lamp", "Lamp"),
+                    Poster(),
+                ]
+            ),
+            STAFF,
+            Ct
+        );
+        _db.Insert(OwnSofa());
+
+        var chairs = await _furniture.ListAsync("chair", null, null, 0, Ct);
+        var ids = await _furniture.ListIdsAsync("chair", null, null, Ct);
+
+        chairs.Items.Length.Should().BeLessThan(chairs.Total);
+        ids.Should().HaveCount(chairs.Total).And.OnlyHaveUniqueItems();
+        ids.Take(chairs.Items.Length).Should().Equal(chairs.Items.Select(x => x.Id));
+        (await _furniture.ListIdsAsync(null, null, FurnitureTag.HotelOwn, Ct)).Should().Equal(SOFA);
+        (await _furniture.ListIdsAsync(null, ProductType.Wall, null, Ct)).Should().ContainSingle();
     }
 
     // Live 2026-10-26: guild_forum and the gld_* furniture kept default_floor (made before
