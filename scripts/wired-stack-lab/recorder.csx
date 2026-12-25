@@ -246,6 +246,10 @@ subs.Add(
         Row("chestitems", u.ChestId.ToString(), u.RemovedIds.Count, u.AddedStorage.Count)
     )
 );
+subs.Add(OnChestCoins(c => Row("chestcoins", c.ChestId.ToString(), c.Coins, c.IsUpdate)));
+subs.Add(
+    OnEarningsChanged(e => Row("earnings", System.Text.Json.JsonSerializer.Serialize((object)e)))
+);
 subs.Add(
     OnTransactionSuccess(t =>
         Row("tx", "success", System.Text.Json.JsonSerializer.Serialize((object)t))
@@ -316,6 +320,16 @@ if (
         .Take(5)
         .Select(i => i.ItemId)
         .ToList();
+    // "goods" {classname: how many}: furni of other types, numbered on from the five ducks.
+    if (sc.TryGetProperty("goods", out var goods))
+        foreach (var g in goods.EnumerateObject())
+            ducks.AddRange(
+                (await EnsureInventoryLoaded())
+                    .Where(i => FurniOf(i)?.Identifier == g.Name)
+                    .OrderBy(i => i.Id.ToString())
+                    .Take(g.Value.GetInt32())
+                    .Select(i => i.ItemId)
+            );
     System.IO.File.WriteAllText(
         DIR + "ducks.txt",
         string.Join(",", ducks.Select(d => d.ToString()))
@@ -739,8 +753,26 @@ foreach (var s in sc.GetProperty("steps").EnumerateArray())
             await Delay(1200);
         }
         // ["contract", key, 0 payment / 1 trade / 2 reward, ducks given, ducks got, payment mode]
+        // or, for ducks given, the options: [[[type id, amount], ...the option's elements], ...] and,
+        // for ducks got, one option's elements. "c" for a type id is credits. A seventh value goes on
+        // after a refusal, an eighth is the earnings category.
         else if (op == "contract")
         {
+            TradeRequirementRule Option(System.Text.Json.JsonElement elements) =>
+                new(
+                    elements
+                        .EnumerateArray()
+                        .Select(e =>
+                            e[0].ValueKind == System.Text.Json.JsonValueKind.String
+                                ? new TradeRequirementNode(0, e[1].GetInt32(), null)
+                                : new TradeRequirementNode(
+                                    1,
+                                    e[1].GetInt32(),
+                                    new ChestItemType(false, e[0].GetInt32(), "")
+                                )
+                        )
+                        .ToArray()
+                );
             TradeRequirementRule Ducks(int n) =>
                 new(
                     n > 0
@@ -750,22 +782,27 @@ foreach (var s in sc.GetProperty("steps").EnumerateArray())
                         }
                         : new TradeRequirementNode[0]
                 );
-            var gives = s[3].GetInt32();
+            var options = s[3].ValueKind == System.Text.Json.JsonValueKind.Array;
+            var gives = options ? 0 : s[3].GetInt32();
+            var gets = s[4].ValueKind == System.Text.Json.JsonValueKind.Array;
             var saidOfIt = await UpdateContract(
                 new WiredContractContents(
                     (int)keys[s[1].GetString()],
                     (short)s[2].GetInt32(),
                     // The client leaves out the side a payment or a reward has not.
                     new TradeRequirementRulesDefinition(
-                        gives > 0 ? new[] { Ducks(gives) }
+                        options ? s[3].EnumerateArray().Select(Option).ToArray()
+                            : gives > 0 ? new[] { Ducks(gives) }
                             : s[2].GetInt32() == 0 ? new TradeRequirementRule[0]
                             : null,
-                        s[4].GetInt32() > 0 ? Ducks(s[4].GetInt32()) : null
+                        gets ? Option(s[4])
+                            : s[4].GetInt32() > 0 ? Ducks(s[4].GetInt32())
+                            : null
                     ),
                     (short)s[5].GetInt32(),
                     "",
                     "generic",
-                    11,
+                    s.GetArrayLength() > 7 ? s[7].GetInt16() : (short)11,
                     false,
                     ""
                 )
@@ -776,7 +813,7 @@ foreach (var s in sc.GetProperty("steps").EnumerateArray())
                 saidOfIt.IsSuccess,
                 saidOfIt.FailCode
             );
-            if (!saidOfIt.IsSuccess)
+            if (!saidOfIt.IsSuccess && !(s.GetArrayLength() > 6 && s[6].GetBoolean()))
                 throw new Exception(
                     "contract " + s[1].GetString() + " refused " + saidOfIt.FailCode
                 );
@@ -861,7 +898,33 @@ foreach (var s in sc.GetProperty("steps").EnumerateArray())
         else if (op == "withdraw")
         {
             Row("withdraw", keys[s[1].GetString()].ToString(), s[2].GetInt32());
-            WithdrawItemsFromChest(keys[s[1].GetString()], false, 179, s[2].GetInt32());
+            SendToServer(
+                MessageKeys.Wired.Chests.WithdrawItems,
+                new Qx.Model.Wired.WithdrawItemsFromChest(
+                    keys[s[1].GetString()],
+                    new ChestItemType(false, 179, ""),
+                    s[2].GetInt32()
+                )
+            );
+            await Delay(1800);
+        }
+        // The purse, and what waits in the earnings window.
+        else if (op == "balance")
+            Row(
+                "balance",
+                Credits,
+                (await GetEarningsByCategory())
+                    .Where(e => e.Credits > 0)
+                    .ToDictionary(e => e.Category.ToString(), e => e.Credits)
+            );
+        else if (op == "withdrawcoins")
+        {
+            Row("withdrawcoins", keys[s[1].GetString()].ToString(), s[2].GetInt32());
+            // As the window sends it: QX's own method refuses 0.
+            SendToServer(
+                MessageKeys.Wired.Chests.WithdrawCoins,
+                new Qx.Model.Wired.WithdrawCoinsFromChest(keys[s[1].GetString()], s[2].GetInt32())
+            );
             await Delay(1800);
         }
         else if (op == "withdrawall")
@@ -885,6 +948,21 @@ foreach (var s in sc.GetProperty("steps").EnumerateArray())
             );
             await Delay(1500);
         }
+        // ["capacity", key, n]
+        else if (op == "capacity")
+        {
+            Row("capacity", keys[s[1].GetString()].ToString(), s[2].GetInt32());
+            var says = Says(
+                FloorItems.First(f => f.Id.ToString() == keys[s[1].GetString()].ToString())
+            );
+            SetChestOptions(
+                keys[s[1].GetString()],
+                says["locked"] == "1",
+                says["auto_lock"] == "1",
+                s[2].GetInt32()
+            );
+            await Delay(1500);
+        }
         else if (op == "open")
         {
             Row("open", keys[s[1].GetString()].ToString());
@@ -897,6 +975,59 @@ foreach (var s in sc.GetProperty("steps").EnumerateArray())
             CloseChest(keys[s[1].GetString()]);
             await Delay(s[2].GetInt32());
         }
+        // ["box", key]: what the box's editor opens with
+        else if (op == "box")
+        {
+            var c = await GetWiredConfig(keys[s[1].GetString()], 8000);
+            Row(
+                "box",
+                keys[s[1].GetString()].ToString(),
+                c.IntParams,
+                c.StringParam,
+                c.VariableIds.Select(v => varNames.GetValueOrDefault(v, v)),
+                c.FurniSourceTypes,
+                c.UserSourceTypes
+            );
+            await Delay(500);
+        }
+        // ["label", key, characters] or ["label", key, colour, visibility, always open]
+        else if (op == "label")
+        {
+            var label = (int)keys[s[1].GetString()];
+            if (s.GetArrayLength() == 3)
+                SendToServer(
+                    "SetFurnitureLabelData",
+                    new SetFurnitureLabelData(label, new string('a', s[2].GetInt32()))
+                );
+            else
+                SendToServer(
+                    "SetFurnitureLabelSettings",
+                    new SetFurnitureLabelSettings(
+                        label,
+                        s[2].GetInt32(),
+                        (WiredLabelVisibility)s[3].GetInt32(),
+                        s[4].GetBoolean()
+                    )
+                );
+            await Delay(1200);
+            var shown = GetWiredOverlays().Labels.First(l => (int)l.FurnitureId == label);
+            Row(
+                "label",
+                s[2].GetInt32(),
+                shown.Text.Length,
+                shown.Color,
+                (int)shown.Visibility,
+                shown.AlwaysOpen
+            );
+        }
+        // ["logs", n]: the newest lines of the room's wired log
+        else if (op == "logs")
+            Row(
+                "logs",
+                System.Text.Json.JsonSerializer.Serialize(
+                    (object)await GetWiredRoomLogs(1, s[1].GetInt32())
+                )
+            );
         else if (op == "pickup")
         {
             // Confirmed: a variable furni asks first, and the popup would wait for the user.

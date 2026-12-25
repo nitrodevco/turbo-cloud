@@ -157,9 +157,9 @@ sources.
   worn or not (official client capture 2026-12-23: a member of one group wearing another's badge
   passed for both, and not for a group they are not in). The text is stored as a 64-bit number, or
   as nothing when it is none.
-- **Triggerer Matches (26, 27):** the text is the name typed under "Specific user", 32
-  characters, and empty for "Any user". The second user slot is who to compare with: the user
-  named in the box by default.
+- **Triggerer Matches (26, 27):** the text is the name typed under "Specific user" (the input takes
+  32 characters, the save more), and empty for "Any user". The second user slot is who to compare
+  with: the user named in the box by default.
 - **User Is Performing Action (32, 33):** the text narrows a sign or a dance as the trigger's
   does ([User Performs Action](wired-triggers.md#user-performs-action-16)): `"5"` for a sign 0
   to 17, `"dance 2"` for a dance 1 to 4, and empty otherwise.
@@ -240,13 +240,15 @@ A box here does what Habbo's does and nothing more, with no option of our own
 
 - Every condition kept up to 2000 characters of text, even one whose editor has no text input.
   A condition now keeps only what its editor writes: none, or a badge code of 1000 characters,
-  a user name of 32, a timezone's name, a group's id, or a sign or dance filter.
+  a user name, a timezone's name, a group's id, or a sign or dance filter.
 - Has Variable and its "not" box accepted a global target, which their editor does not offer,
   and looked for the variable on no holder. The save is taken, as Habbo takes it, and a global
   variable is always held.
 - Triggerer Matches read its user type as a mask, so 3 matched a Habbo or a pet. It is one kind
   held within 1 to 4, as on Users By Type: Habbo stored 0 as 1 and 5 and 8 as 4, and with a
   Habbo clicking, 1 and 0 held and 2, 3, 5 and 8 did not (`qlab-ctx29` r1).
+- Triggerer Matches cut its name to the 32 characters of its input. Habbo kept names of 100 and 500
+  (`qlab-ctx63`, 2026-12-25), and so does ours.
 - Less Than x Secs refused a time below 1 or past 1201, and More Than one of 0. Habbo stores 0,
   1202 and 5000 as sent on both (`qlab-ctx29` c3, c4), and so does ours.
 - User Direction refused a mask past 255. Habbo stored 256 and 511 as 255 (`qlab-ctx29` r2), and
@@ -258,9 +260,3 @@ A box here does what Habbo's does and nothing more, with no option of our own
 Saves Habbo took as sent, as ours does (`qlab-ctx29`, official client capture 2026-12-21): a
 Variable Age comparison of 1 (equals), which its editor does not offer; Has Variable picking an
 always-available variable (`@class_id`); Variable Value picking one without a value.
-
-Not known, because the editor never sends it and no such save was made on Habbo:
-
-- How long a user name Triggerer Matches keeps. Habbo kept 31, 32 and 33 characters, where
-  Users By Name refuses one of 31 (`wiredfurni.error.username_length`); here it is cut to the
-  input's 32.

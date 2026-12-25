@@ -170,13 +170,15 @@ public sealed class WiredGroupBoxTests
     }
 
     // Thirteen in 25 seconds to the group's owner sent nothing and left the monitor's count at 0.
+    // The three past the limit count once: an error counts once per 20 s (measured on others,
+    // WiredMonitorErrorListTests).
     [Theory]
     [InlineData(true, 0, 0)]
-    [InlineData(false, 10, 3)]
+    [InlineData(false, 10, 1)]
     public async Task A_member_is_not_invited_and_does_not_count_towards_the_limit(
         bool isMember,
         int invitations,
-        int refused
+        int counted
     )
     {
         var fakes = Room.Harness.Fakes;
@@ -196,7 +198,7 @@ public sealed class WiredGroupBoxTests
             await _stacks.FireAsync(USER);
 
         fakes.Log.Of("InviteByWiredAsync").Should().HaveCount(invitations);
-        _stacks.ErrorCount("GROUP_INVITATION_LIMIT").Should().Be(refused);
+        _stacks.ErrorCount("GROUP_INVITATION_LIMIT").Should().Be(counted);
     }
 
     private async Task<string?> SaveErrorAsync(int[] ints)

@@ -216,9 +216,13 @@ public static class WiredSaveErrors
     public const string SET_FURNI_HIGHLIGHT_NORMAL_FURNI =
         "wiredfurni.error.set_furni_highlight.normal_furni";
 
+    /// <summary>"Brighten only supports the Pulsating animation."</summary>
+    public const string SET_FURNI_HIGHLIGHT_PULSE_ONLY =
+        "wiredfurni.error.set_furni_highlight.pulse_only";
+
     /// <summary>
-    /// A strength past 0 to 100, or a Darken strength the hotel does not offer (no text on Habbo:
-    /// the key shows).
+    /// A strength past 0 to 100, or a Darken or Brighten strength the hotel does not offer (no
+    /// text on Habbo: the key shows).
     /// </summary>
     public const string SET_FURNI_HIGHLIGHT_INVALID_STRENGTH =
         "wiredfurni.error.set_furni_highlight.invalid_strength";

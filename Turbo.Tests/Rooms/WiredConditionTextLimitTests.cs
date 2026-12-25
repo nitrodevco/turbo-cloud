@@ -42,16 +42,13 @@ public sealed class WiredConditionTextLimitTests
     }
 
     /// <summary>
-    /// "Badge code:" is <c>TextInputParam("", 1e3, ...)</c>, "Specific user"
-    /// <c>TextInputParam("", 32, ...)</c>, and an action's filter "17" or
+    /// "Badge code:" is <c>TextInputParam("", 1e3, ...)</c>, and an action's filter "17" or
     /// "dance 4". A timezone is one name of the tz database, and one the server does not know is
     /// stored as none (WiredGamesTimeEditorTests).
     /// </summary>
     [Theory]
     [InlineData(typeof(WiredConditionHabboHasWearingBadge), "wf_cnd_wearing_badge", 1000)]
     [InlineData(typeof(WiredNegativeConditionHabboHasWearingBadge), "wf_cnd_not_wearing_b", 1000)]
-    [InlineData(typeof(WiredConditionExecutorMatches), "wf_cnd_triggerer_match", 32)]
-    [InlineData(typeof(WiredNegativeConditionExecutorMatches), "wf_cnd_not_triggerer_match", 32)]
     [InlineData(typeof(WiredConditionHabboPerformsAction), "wf_cnd_user_performs_action", 7)]
     public async Task A_condition_with_a_text_input_cuts_the_text_to_the_inputs_length(
         Type logic,
@@ -63,6 +60,23 @@ public sealed class WiredConditionTextLimitTests
         var text = new string('1', length);
 
         (await SaveAsync([.. box.GetDefaultIntParams()], text + "1111")).Should().BeTrue();
+
+        box.GetSnapshot().StringParam.Should().Be(text);
+    }
+
+    /// <summary>
+    /// "Specific user" is <c>TextInputParam("", 32, ...)</c>, and Habbo kept a name of 500
+    /// characters whole (official client capture 2026-12-25, qlab-ctx63). Ours cut it at 32.
+    /// </summary>
+    [Theory]
+    [InlineData(typeof(WiredConditionExecutorMatches), "wf_cnd_triggerer_match")]
+    [InlineData(typeof(WiredNegativeConditionExecutorMatches), "wf_cnd_not_triggerer_match")]
+    public async Task A_user_name_past_its_inputs_length_is_kept(Type logic, string name)
+    {
+        var box = AddBox(logic, name);
+        var text = new string('a', 500);
+
+        (await SaveAsync([.. box.GetDefaultIntParams()], text)).Should().BeTrue();
 
         box.GetSnapshot().StringParam.Should().Be(text);
     }

@@ -29,31 +29,16 @@ public sealed partial class RoomWiredSystem
             [WiredErrorKind.TraxPackNotInRoom] = "${room.error.wired.trax_pack_not_in_room}",
         }.ToImmutableDictionary();
 
-    private readonly long[] _errorNoticeLastMs = new long[WiredErrors.All.Length];
-    private readonly bool[] _errorNoticeSent = new bool[WiredErrors.All.Length];
-
-    private bool ErrorNoticeCoolingDown(WiredErrorKind kind, long now) =>
-        _errorNoticeSent[(int)kind]
-        && now - _errorNoticeLastMs[(int)kind] < WiredConfig.ErrorNoticeCooldownMs;
-
     /// <summary>
-    /// The <c>wired.error</c> bubble for a monitor error that has a <c>room.error.wired.*</c> text,
-    /// to whom <see cref="WiredConfig.ErrorNoticeRecipients"/> says, at most once per
-    /// <see cref="WiredConfig.ErrorNoticeCooldownMs"/> for each error.
+    /// The <c>wired.error</c> bubble for a counted monitor error that has a
+    /// <c>room.error.wired.*</c> text, to whom <see cref="WiredConfig.ErrorNoticeRecipients"/> says.
     /// </summary>
-    private void SendErrorNotice(WiredErrorKind kind, long now)
+    private void SendErrorNotice(WiredErrorKind kind)
     {
         var config = WiredConfig;
 
         if (!ERROR_NOTICE_TEXTS.TryGetValue(kind, out var message))
             return;
-
-        if (ErrorNoticeCoolingDown(kind, now))
-            return;
-
-        var i = (int)kind;
-        _errorNoticeSent[i] = true;
-        _errorNoticeLastMs[i] = now;
 
         if (config.ErrorNoticeRecipients == WiredErrorNoticeRecipients.None)
             return;

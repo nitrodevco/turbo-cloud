@@ -6,11 +6,15 @@ using System.Linq;
 using Microsoft.Extensions.Logging;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Snapshots.Wired;
+using Turbo.Rooms.Wired;
 
 namespace Turbo.Rooms.Grains.Systems;
 
 public sealed partial class RoomWiredSystem
 {
+    /// <summary><c>wiredmenu.logs_overview.log_source.0</c>: a line the room wrote itself.</summary>
+    public const int LOG_SOURCE_SYSTEM = 0;
+
     /// <summary><c>wiredmenu.logs_overview.log_source.1</c>: a line a "write to logs" effect wrote.</summary>
     public const int LOG_SOURCE_WIRED = 1;
 
@@ -18,16 +22,14 @@ public sealed partial class RoomWiredSystem
     // .onGetPage), so the size is echoed and only what is read is bounded.
     private const int MAX_ROOM_LOG_PAGE_SIZE = 200;
 
-    private readonly LinkedList<WiredRoomLogEntrySnapshot> _roomLogs = [];
+    private readonly WiredRoomLogLines _roomLogs = new();
     private long _nextRoomLogId = 1;
 
     /// <summary>
     /// A "write to logs" action fired. The line goes to the silo log at the requested level
     /// and to the room's own log, the list "View full logs" pages through (AS3
     /// <c>WiredLogEntry</c>: level, source, message, time). It is not one of the monitor's errors,
-    /// which are a fixed list (<see cref="GetErrorLogs"/>). The room keeps the latest
-    /// <c>WiredConfig.MaxRoomLogEntries</c> lines ("Only the most recent 200 logs are stored per
-    /// type", <c>wiredmenu.logs_overview.info</c>).
+    /// which are a fixed list (<see cref="GetErrorLogs"/>).
     /// </summary>
     public void RecordLog(WiredLogLevelType level, string message)
     {
@@ -42,26 +44,39 @@ public sealed partial class RoomWiredSystem
 
         Logger.Log(logLevel, "Wired log in room {RoomId}: {Message}", _roomGrain.RoomId, message);
 
+        AddRoomLog(level, LOG_SOURCE_WIRED, message);
+    }
+
+    /// <summary>
+    /// A line the room writes in its log itself: a monitor error it counted, or a failed
+    /// transaction (official client capture 2026-12-25, a room's log of 144 lines).
+    /// </summary>
+    internal void RecordSystemLog(WiredLogLevelType level, string message) =>
+        AddRoomLog(level, LOG_SOURCE_SYSTEM, message);
+
+    /// <summary>
+    /// Adds a line to the room's log, which keeps the latest <c>WiredConfig.MaxRoomLogEntries</c>
+    /// of each source.
+    /// </summary>
+    private void AddRoomLog(WiredLogLevelType level, int source, string message)
+    {
         var cap = WiredConfig.MaxRoomLogEntries;
 
         if (cap <= 0)
             return;
-
-        while (_roomLogs.Count >= cap)
-            _roomLogs.RemoveFirst();
 
         var now = UtcNow;
         var entry = new WiredRoomLogEntrySnapshot
         {
             Id = _nextRoomLogId++,
             Level = (int)level,
-            Source = LOG_SOURCE_WIRED,
+            Source = source,
             Message = message,
             TimestampMs = now.ToUnixTimeMilliseconds(),
             TimestampText = FormatLogTime(now),
         };
 
-        _roomLogs.AddLast(entry);
+        _roomLogs.Add(entry, cap);
         _roomGrain.QueueWiredLog(entry);
     }
 
@@ -75,26 +90,22 @@ public sealed partial class RoomWiredSystem
             return;
 
         var zone = GetRoomTimeZone();
-        var node = _roomLogs.First;
+        var since = _roomLogs.TakeAll();
 
-        foreach (var entry in stored)
-        {
-            var line = entry with
-            {
-                TimestampText = FormatLogTime(
-                    DateTimeOffset.FromUnixTimeMilliseconds(entry.TimestampMs),
-                    zone
-                ),
-            };
-
-            if (node is null)
-                _roomLogs.AddLast(line);
-            else
-                _roomLogs.AddBefore(node, line);
-        }
-
-        while (_roomLogs.Count > Math.Max(WiredConfig.MaxRoomLogEntries, 0))
-            _roomLogs.RemoveFirst();
+        _roomLogs.AddRange(
+            stored
+                .Select(entry =>
+                    entry with
+                    {
+                        TimestampText = FormatLogTime(
+                            DateTimeOffset.FromUnixTimeMilliseconds(entry.TimestampMs),
+                            zone
+                        ),
+                    }
+                )
+                .Concat(since),
+            Math.Max(WiredConfig.MaxRoomLogEntries, 0)
+        );
 
         // A line written from now on lists after every stored one.
         _nextRoomLogId = Math.Max(_nextRoomLogId, stored.Max(x => x.Id) + 1);

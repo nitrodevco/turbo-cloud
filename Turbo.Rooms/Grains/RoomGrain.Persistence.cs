@@ -83,9 +83,7 @@ public sealed partial class RoomGrain
 
         if (_state.PendingWiredLogs.Count > 0)
         {
-            var wiredLogs = new List<WiredRoomLogEntrySnapshot>(_state.PendingWiredLogs);
-
-            _state.PendingWiredLogs.Clear();
+            var wiredLogs = _state.PendingWiredLogs.TakeAll();
 
             handOvers.Add(
                 persistence.EnqueueWiredLogsAsync(wiredLogs, _wiredConfig.MaxRoomLogEntries, ct)
@@ -120,13 +118,8 @@ public sealed partial class RoomGrain
     /// Keeps a wired log line for the next hand-over, bounded by the lines the log keeps: an
     /// older one waiting here would be deleted again by the next write.
     /// </summary>
-    internal void QueueWiredLog(WiredRoomLogEntrySnapshot snapshot)
-    {
-        while (_state.PendingWiredLogs.Count >= Math.Max(_wiredConfig.MaxRoomLogEntries, 1))
-            _state.PendingWiredLogs.Dequeue();
-
-        _state.PendingWiredLogs.Enqueue(snapshot);
-    }
+    internal void QueueWiredLog(WiredRoomLogEntrySnapshot snapshot) =>
+        _state.PendingWiredLogs.Add(snapshot, _wiredConfig.MaxRoomLogEntries);
 
     /// <summary>Keeps a command use for the next hand-over, bounded like <see cref="QueueChatlog"/>.</summary>
     internal void QueueCommandLog(CommandLogSnapshot snapshot)

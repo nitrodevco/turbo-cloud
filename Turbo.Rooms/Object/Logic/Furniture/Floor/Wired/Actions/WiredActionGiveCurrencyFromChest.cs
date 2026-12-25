@@ -25,8 +25,13 @@ public class WiredActionGiveCurrencyFromChest(
 
     protected override WiredChestKind Kind => WiredChestKind.Coins;
 
+    // A category the editor does not offer is stored as Games (5 as 11; official client capture
+    // 2026-12-25, qlab-ctx67).
     protected override IWiredParamRule KindParamRule =>
-        new WiredEnumParamRule<WiredEarningsCategory>(WiredEarningsCategory.Games);
+        new WiredEnumParamRule<WiredEarningsCategory>(WiredEarningsCategory.Games)
+        {
+            DefaultsOutOfRange = true,
+        };
 
     protected override WiredEarningsCategory? EarningsCategory =>
         GetIntParamOrDefault(PARAM_KIND, WiredEarningsCategory.Games);

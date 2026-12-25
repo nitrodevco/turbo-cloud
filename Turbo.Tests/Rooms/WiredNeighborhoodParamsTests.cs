@@ -51,6 +51,18 @@ public sealed class WiredNeighborhoodParamsTests
         _selector.GetSnapshot().IntParams.Should().Equal([1, 0, 0, SQUARE, .. new int[14]]);
     }
 
+    // Without any mask int Habbo stored the square of a fresh box, with one or more the rest is
+    // empty (official client capture 2026-12-25, qlab-ctx63). Ours stored an empty mask.
+    [Theory]
+    [InlineData(new[] { 1, 1, 1 }, SQUARE)]
+    [InlineData(new[] { 1, 1, 1, 7 }, 7)]
+    public async Task A_save_without_a_mask_takes_the_fresh_boxs_square(int[] sent, int first)
+    {
+        (await SaveAsync(sent)).IsSaved.Should().BeTrue();
+
+        _selector.GetSnapshot().IntParams.Should().Equal([1, 1, 1, first, .. new int[14]]);
+    }
+
     [Fact]
     public async Task Ints_past_the_fifteenth_mask_int_are_dropped()
     {

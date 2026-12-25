@@ -50,7 +50,7 @@ public interface IWiredTradeGrain : IGrainWithIntegerKey
 
     /// <summary>
     /// The first press accepts the offer; the second, after the client's countdown, carries the
-    /// trade out. Any change to the offer takes the acceptance back.
+    /// trade out, or cancels it when the offer does not do. The offer stays as it is once accepted.
     /// </summary>
     public Task ConfirmAsync(bool isFinalConfirm, CancellationToken ct);
 

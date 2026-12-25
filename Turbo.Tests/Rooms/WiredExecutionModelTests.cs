@@ -412,7 +412,7 @@ public sealed class WiredExecutionModelTests
 
         Logged("later").Should().Be(3);
         Wired.GetErrorLogs(_now)[1].ErrorName.Should().Be("DELAYED_EVENTS_CAP");
-        Wired.GetErrorLogs(_now)[1].ThrowCount.Should().Be(2);
+        Wired.GetErrorLogs(_now)[1].ThrowCount.Should().Be(1, "it counts once per cooldown");
     }
 
     /// <summary>
@@ -432,7 +432,7 @@ public sealed class WiredExecutionModelTests
 
         await TickAsync(4);
 
-        Wired.GetErrorLogs(_now)[1].ThrowCount.Should().Be(2);
+        Wired.GetErrorLogs(_now)[1].ThrowCount.Should().Be(1, "it counts once per cooldown");
         // Filtered by its text: on a loaded machine the room may also be marked heavy.
         var notice = ErrorNotices()
             .Where(x => x.Notice.Parameters["message"] == "${room.error.wired.delayed_events_cap}")
@@ -506,7 +506,7 @@ public sealed class WiredExecutionModelTests
 
         await TickAsync(4);
 
-        Wired.GetErrorLogs(_now)[1].ThrowCount.Should().Be(2);
+        Wired.GetErrorLogs(_now)[1].ThrowCount.Should().Be(1, "it counts once per cooldown");
         ErrorNotices().Should().BeEmpty();
     }
 

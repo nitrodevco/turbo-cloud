@@ -65,27 +65,35 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
 - Credits given by the give-currency box or a reward contract wait under its earnings category
   until the player claims them (`IIncomeRewardService`); a trade's go to the wallet.
 - A contract (`wired_contract_payment` / `_trade` / `_reward`) is its furni's extra data
-  (`WiredContractData`), checked against the editor's limits when saved. Initiate Transaction
-  pays a reward out at once (`RoomWiredTransactionSystem.RewardAsync`); a payment or trade
-  opens the player's `IWiredTradeGrain`, which holds the offer to the contract
-  (`WiredContractOffers`, the client's own counting) and, on confirm, has the room take the
-  payment into the chests and pay the reward out of them
-  (`IRoomGrain.CompleteWiredContractTradeAsync`). The room checks the chests can cover the
-  reward before it takes the payment. The payment goes in chest by chest and the reward comes
-  out node by node, each its own transaction, so a step can still fail after the payment went
-  in: whatever was paid is then given back (`ReturnPaymentAsync`: the newest furni of the
-  chest, or the credits to the purse), and a part of the reward already handed over stays
-  with the player. A new step that can fail after the payment goes inside that same return.
-  Every end, good or bad, is a
+  (`WiredContractData`), checked against the editor's limits when saved. Initiate Transaction starts
+  it only with a usable chest of each kind it uses, in any option and on either side
+  (`WiredContractOffers.ChestKinds`), and pays
+  a reward out at once (`RoomWiredTransactionSystem.RewardAsync`); a payment or trade opens the
+  player's `IWiredTradeGrain`, which holds the offer to the contract (`WiredContractOffers`,
+  Habbo's counting: options add up in their order, and an offer that is not used up does not do)
+  and, on confirm, has the room take the whole offer into the chests and pay the reward out of them
+  (`IRoomGrain.CompleteWiredContractTradeAsync`). The room checks the chests can cover the reward
+  before it takes the payment. The payment goes in chest by chest and the reward comes out node by
+  node, each its own transaction, so a step can still fail after the payment went in: whatever was
+  paid is then given back (`ReturnPaymentAsync`: the newest furni of the chest, or the credits to
+  the purse), and a part of the reward already handed over stays with the player. A new step that
+  can fail after the payment goes inside that same return. Every end, good or bad, is a
   `WiredTransactionCompletedEvent` / `WiredTransactionFailedEvent` for the triggers.
 - Cancel Transaction only marks the trade; it ends after `WiredChestConfig.CancelGraceMs`, so
   an Initiate Transaction on the same stack replaces it without the window closing, which is
   what the box's usage text promises. The grace is as long as a stack takes, and a marked trade
   takes no confirm. A second Initiate or a deposit while a trade is open is refused as "already
-  trading", so a trade must end when its player leaves the room (`RoomWiredChestSystem`).
+  trading", so a trade must end when its player leaves the room
+  (`RoomWiredTransactionSystem.PlayerLeft`). The trade grain reports where it is to the room for a
+  deposit as for a contract (`SetProgress`), and that report is what the room knows of an open
+  trade: the deposits had a second list of their own.
 - A transaction that failed goes through `RoomWiredTransactionSystem.FailAsync`, which tells the
-  player, fires Transaction Failed and counts the room's error for the reasons its chests are to
-  blame for. A give is no transaction: it calls `TellFailure` and `ReportMisconfigured`.
+  player and fires Transaction Failed. A give or a withdrawal is no transaction: it calls
+  `TellFailure`. Both count the room's error and write its log line for the reasons the chests are
+  to blame for, so do not call `ReportMisconfigured` with them; it is for a box that tells nobody.
+- **Every monitor error goes through `RoomWiredSystem.RecordError`**, which counts, logs and shows
+  one per `WiredConfig.ErrorNoticeCooldownMs` for each kind. Only the execution cap had waited; the
+  others counted every time, where Habbo counted the one its bubble showed.
 - A custom contract addon puts itself on the policy (`IWiredPolicy.CustomContract`); the
   Initiate box builds the contract from it at run time, and the transaction is then the box's,
   which is what the triggers select.
@@ -720,9 +728,9 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   exception in the client, not a missing bar. All of it was read from the AS3 (the Christmas 2026
   styles and icons from client build 116) and is kept in
   `VariableFxStyles` / `VariableFxIcons`, the team colours of the "delegated colour" included
-  (`VariableFxStyles.GetTeamColor`) and the bounds of what an fx editor may save
-  (`STYLE_MAX`, `COLOR_MAX`, `WIDTH_MAX`, `RENDERER_MAX`: the fx base box kept its own copies
-  of those and of three colour ids); the system and the boxes hold no client table of their own:
+  (`VariableFxStyles.GetTeamColor`); the system and the boxes hold no client table of their own.
+  A save is refused for none of it: Habbo stores the look the style has
+  (`FurnitureWiredVariableFxLogic.StoreLook`):
   - a (category, style) pair outside the style table loses the whole config message;
   - a renderer must be one the style registers, a number display needs its `design` extra, an
     icon must be one the client has an asset for;

@@ -403,6 +403,48 @@ public sealed class WiredChestTests : IDisposable
         Rows(10).Single().ChestItemEntityId.Should().BeNull();
     }
 
+    // Five asked of a chest of two gave the two, without an error (official client capture
+    // 2026-12-25, qlab-ctx64); wired gets what it asks for or nothing. Ours refused both.
+    [Theory]
+    [InlineData(WiredTransactionType.Manual, null, 0)]
+    [InlineData(WiredTransactionType.Wired, WiredTransactionFailureType.InsufficientFunds, 2)]
+    public async Task A_player_who_asks_for_more_than_there_is_takes_all_of_it(
+        WiredTransactionType type,
+        WiredTransactionFailureType? failure,
+        int left
+    )
+    {
+        var chest = await HoldingAsync([9], [10]);
+
+        var result = await chest.WithdrawAsync(
+            Withdraw(WiredChestKind.Furni, 5, WiredChestIterationMode.FirstInFirstOut) with
+            {
+                Type = type,
+            },
+            Ct
+        );
+
+        result.Failure.Should().Be(failure);
+        result.Summary.ItemCount.Should().Be(left);
+        Rows(9, 10).Count(x => x.ChestItemEntityId == CHEST).Should().Be(left);
+    }
+
+    // No ducks asked of a chest of one, and no credits of an empty one, were answered 10 (official
+    // client capture 2026-12-25, qlab-ctx68). Ours said 6.
+    [Fact]
+    public async Task A_player_who_asks_for_none_is_told_10()
+    {
+        var chest = await HoldingAsync([9]);
+
+        var result = await chest.WithdrawAsync(
+            Withdraw(WiredChestKind.Furni, 0, WiredChestIterationMode.FirstInFirstOut),
+            Ct
+        );
+
+        result.Failure.Should().Be(WiredTransactionFailureType.Empty);
+        result.Summary.ItemCount.Should().Be(1);
+    }
+
     // Official client capture 2026-12-25 (qlab-ctx55): of furni put in with one deposit, the one
     // with the newest id counts as the first in, whatever order they were offered in (two at
     // once offered both ways round, and four at once). Ours went by the oldest id.

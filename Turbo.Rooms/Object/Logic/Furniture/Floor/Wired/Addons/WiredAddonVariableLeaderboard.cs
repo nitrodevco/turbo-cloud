@@ -11,6 +11,7 @@ using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Primitives.Rooms.Snapshots.Wired.Variables;
 using Turbo.Primitives.Rooms.Wired;
+using Turbo.Primitives.Rooms.Wired.Variable;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables;
 using Turbo.Rooms.Wired.Leaderboard;
 using Turbo.Rooms.Wired.Rules;
@@ -101,6 +102,11 @@ public class WiredAddonVariableLeaderboard(
 
         if (config is not null)
         {
+            if (config.FilterEnabled && !MayFilterBy(config.FilterVariableId))
+                throw new WiredSaveRefusedException(
+                    WiredSaveErrors.VARIABLE_LEADERBOARD_INVALID_CONFIGURATION
+                );
+
             if (GetStackedUserVariables().Count > MAX_CHOICES)
                 throw new WiredSaveRefusedException(
                     WiredSaveErrors.VARIABLE_LEADERBOARD_TOO_MANY_CHOICES
@@ -114,12 +120,30 @@ public class WiredAddonVariableLeaderboard(
                 throw new WiredSaveRefusedException(
                     WiredSaveErrors.VARIABLE_LEADERBOARD_ROOM_LIMIT
                 );
+
+            var (intParams, stringParam) = VariableLeaderboardConfig.Normalize(
+                update.IntParams,
+                update.StringParam
+            );
+
+            update = update with { IntParams = intParams, StringParam = stringParam };
         }
 
         _configRead = false;
 
         return await base.ApplyWiredUpdateAsync(ctx, update, ct);
     }
+
+    /// <summary>
+    /// A leaderboard is filtered by a permanent user variable, of its own stack or another: Habbo
+    /// refused one kept only while the user is in the room and a permanent furni variable
+    /// (official client capture 2026-12-25, qlab-ctx65 and ctx66).
+    /// </summary>
+    private bool MayFilterBy(string variableId) =>
+        WiredVariableId.TryParse(variableId, out var id)
+        && WiredSystem.GetVariableById(id)?.GetVarSnapshot()
+            is { TargetType: WiredVariableTargetType.User } variable
+        && variable.AvailabilityType.IsPermanent();
 
     protected override async Task FillInternalDataAsync(CancellationToken ct)
     {

@@ -37,10 +37,6 @@ internal static class VariableFxStyles
     public const int RENDERER_LEVEL_WITH_PROGRESS = 20;
     public const int RENDERER_LEVEL_DETAILS = 21;
 
-    /// <summary>The last renderer and style ids the client registers: the bounds of what an editor may save.</summary>
-    public const int RENDERER_MAX = 201;
-    public const int STYLE_MAX = 23;
-
     // VariableFxIdResolver's colour and width ids. The dynamic colours are worked out per
     // status, from extras the status has to carry.
     public const int COLOR_NOT_APPLICABLE = -1;
@@ -52,7 +48,6 @@ internal static class VariableFxStyles
     private const int COLOR_DYNAMIC_RED_TO_GREEN = 1000;
     public const int COLOR_DYNAMIC_LEVELLING = 1001;
     public const int COLOR_DYNAMIC_TEAM = 1002;
-    public const int COLOR_MAX = COLOR_DYNAMIC_TEAM;
 
     public const int WIDTH_NOT_APPLICABLE = -1;
     private const int WIDTH_EXTRA_SMALL = 0;
@@ -61,7 +56,6 @@ internal static class VariableFxStyles
     private const int WIDTH_LARGE = 3;
     private const int WIDTH_EXTRA_LARGE = 4;
     private const int WIDTH_BIG_MAHOOSIVE_CHONKY = 100;
-    public const int WIDTH_MAX = WIDTH_BIG_MAHOOSIVE_CHONKY;
 
     // The colour and width lists of the client's style table (normalColors and the rest).
     private static readonly int[] NORMAL_COLORS =

@@ -134,6 +134,9 @@ A box here does what Habbo's does and nothing more, with no option of our own
 - The neighbourhood selectors kept every bit of their mask. Habbo stored a save with every bit
   set as -1 up to the int holding the 441st tile, that int's 25 tiles (33554431) and 0 after
   (`qlab-ctx29` s1), and so does ours. It stored a root of 100 as 64, as ours does.
+- A neighbourhood saved without its mask became empty. Habbo stored a fresh box's 5×5 square for
+  three ints, and `[1, 1, 1, 7]` with zeros after it for four (`qlab-ctx63`, 2026-12-25), and so
+  does ours.
 - Users By Name counted only the names towards the 20. Habbo refused 20 names with three blank
   lines among them with `usernames_count` (`qlab-ctx29` s4), and so does ours.
 
@@ -141,10 +144,3 @@ Saves Habbo took as sent, as ours does (`qlab-ctx29`, official client capture 20
 area of no width away from the corner and one of all zeros; a variable selector's number with a
 high word (5 · 2^32 + 7), its same-holder flag without a variable, and five ints, the sixth
 stored as 0; Users By Action on a wave with the text "5" or "dance 2".
-
-Not known, because the editor never sends it and no such save was made on Habbo:
-
-- What a neighbourhood keeps of fewer than 17 ints. With 16 ints, or 3, Habbo's editor opened the
-  box with the 5×5 square ticked, which it held before; whether a save without a mask keeps what
-  the box held or takes the fresh box's square is not known. Here 3 to 18 ints are taken, and
-  a mask left out is empty.

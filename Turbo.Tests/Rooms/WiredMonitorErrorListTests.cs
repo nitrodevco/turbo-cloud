@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Wired;
 using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Grains.Systems;
@@ -100,6 +101,43 @@ public sealed class WiredMonitorErrorListTests
             .HaveCount(WiredErrors.All.Length)
             .And.OnlyContain(x => x.ThrowCount == 0 && x.MsSinceLastOccurrence == -1);
     }
+
+    // Habbo's room log had "Wired error: TRANSACTION_FAILURE. (usage=0, users=1)" as an error and
+    // "Wired warning: CAMERA_NOT_CONTROLLED. (usage=0, users=1)" as a warning, both under
+    // "System", as often as the monitor counted them (official client capture 2026-12-25, 17 of
+    // 17). Ours wrote no line.
+    [Theory]
+    [InlineData(
+        WiredErrorKind.TransactionFailure,
+        WiredLogLevelType.Error,
+        "Wired error: TRANSACTION_FAILURE. (usage=0, users=1)"
+    )]
+    [InlineData(
+        WiredErrorKind.CameraNotControlled,
+        WiredLogLevelType.Warning,
+        "Wired warning: CAMERA_NOT_CONTROLLED. (usage=0, users=1)"
+    )]
+    public void A_counted_error_writes_a_system_line_in_the_room_log(
+        WiredErrorKind kind,
+        WiredLogLevelType level,
+        string message
+    )
+    {
+        _room.Enter(1, 1, 1);
+
+        Wired.RecordError(kind, _now);
+        Wired.RecordError(kind, _now + 19_999);
+        Lines().Should().Equal((message, (int)level, RoomWiredSystem.LOG_SOURCE_SYSTEM));
+
+        Wired.RecordError(kind, _now + 20_000);
+        Lines().Should().HaveCount(2);
+        Wired.GetErrorLogs(_now + 20_000)[(int)kind].ThrowCount.Should().Be(2);
+    }
+
+    private IEnumerable<(string, int, int)> Lines() =>
+        Wired
+            .GetRoomLogPage(1, 20, -1, -1, string.Empty)
+            .Entries.Select(x => (x.Message, x.Level, x.Source));
 
     private async Task CallAsync()
     {

@@ -5,6 +5,7 @@ using Orleans.Streams;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Interactions;
+using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Furniture.Snapshots.StuffData;
 using Turbo.Primitives.Inventory.Snapshots;
@@ -47,30 +48,81 @@ public class WiredContractTests
     private static readonly ChestItemTypeSnapshot Chair = Type(CHAIR_SPRITE);
     private static readonly ChestItemTypeSnapshot Lamp = Type(LAMP_SPRITE);
 
-    [Fact]
-    public void An_offer_meets_the_option_it_covers_most_often()
+    // What two options are met by adds up, in their order, and all of the offer has to be used
+    // (official client capture 2026-12-25, qlab-ctx60 to ctx62). Ours counted the one option met
+    // most often and left the rest in the offer.
+    [Theory]
+    // Two chairs or one lamp, up to three times.
+    [InlineData(2, 1, 3, 2, 0, 1, true)]
+    [InlineData(2, 1, 3, 2, 1, 2, true)]
+    [InlineData(2, 1, 3, 1, 1, 1, false)]
+    [InlineData(2, 1, 3, 4, 1, 3, true)]
+    // Up to once: the chairs are the first option, and the lamp is left over.
+    [InlineData(2, 1, 1, 2, 1, 1, false)]
+    public void What_the_options_are_met_by_adds_up(
+        int chairs,
+        int lamps,
+        int multiplier,
+        int offeredChairs,
+        int offeredLamps,
+        int met,
+        bool canAccept
+    )
     {
-        // Two chairs, or one lamp and 10 credits.
         var request = Request(
-            [Rule(Furni(Chair, 2)), Rule(Furni(Lamp, 1), Coins(10))],
+            [Rule(Furni(Chair, chairs)), Rule(Furni(Lamp, lamps))],
+            TradeRequirementRulesType.AutoMultiplier,
+            multiplier
+        );
+        List<FurnitureItemSnapshot> offer =
+        [
+            .. Enumerable.Range(1, offeredChairs).Select(id => Item(id, CHAIR_SPRITE)),
+            .. Enumerable.Range(50, offeredLamps).Select(id => Item(id, LAMP_SPRITE)),
+        ];
+
+        WiredContractOffers.TimesMet(request, offer).Should().Be(met);
+        WiredContractOffers.CanAccept(request, offer).Should().Be(canAccept);
+    }
+
+    // Two chairs or five: five are two twice and one over, though the second option takes them
+    // all.
+    [Fact]
+    public void The_options_are_taken_in_their_order_without_looking_for_a_better_split()
+    {
+        var request = Request(
+            [Rule(Furni(Chair, 2)), Rule(Furni(Chair, 5))],
             TradeRequirementRulesType.AutoMultiplier,
             multiplier: 5
         );
         List<FurnitureItemSnapshot> offer =
         [
-            Item(1, CHAIR_SPRITE),
-            Item(2, LAMP_SPRITE),
-            Item(3, LAMP_SPRITE),
-            Item(4, 0, "CF_10_goldbar"),
-            Item(5, 0, "CF_10_goldbar"),
+            .. Enumerable.Range(1, 5).Select(id => Item(id, CHAIR_SPRITE)),
         ];
 
-        WiredContractOffers.Evaluate(request, offer).Should().Be((1, 2));
+        WiredContractOffers.TimesMet(request, offer).Should().Be(2);
+        WiredContractOffers.CanAccept(request, offer).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Two_elements_of_one_type_are_needed_together()
+    {
+        var request = Request(
+            [Rule(Furni(Chair, 2), Furni(Chair, 1))],
+            TradeRequirementRulesType.Single,
+            1
+        );
+
         WiredContractOffers
-            .Take(request, offer, 1, 2)
-            .Select(x => x.ItemId.Value)
+            .CanAccept(request, [Item(1, CHAIR_SPRITE), Item(2, CHAIR_SPRITE)])
             .Should()
-            .BeEquivalentTo([2, 3, 4, 5]);
+            .BeFalse();
+        WiredContractOffers
+            .CanAccept(
+                request,
+                [Item(1, CHAIR_SPRITE), Item(2, CHAIR_SPRITE), Item(3, CHAIR_SPRITE)]
+            )
+            .Should()
+            .BeTrue();
     }
 
     [Fact]
@@ -88,9 +140,13 @@ public class WiredContractTests
     {
         var request = Request([Rule(Furni(Chair, 1))], TradeRequirementRulesType.Multiplier, 3);
 
-        WiredContractOffers.CanAccept(request, 2).Should().BeFalse();
-        WiredContractOffers.CanAccept(request, 3).Should().BeTrue();
-        WiredContractOffers.TimesToCarryOut(request, 7).Should().Be(3);
+        List<FurnitureItemSnapshot> offer = [Item(1, CHAIR_SPRITE), Item(2, CHAIR_SPRITE)];
+
+        WiredContractOffers.CanAccept(request, offer).Should().BeFalse();
+
+        offer.Add(Item(3, CHAIR_SPRITE));
+
+        WiredContractOffers.CanAccept(request, offer).Should().BeTrue();
     }
 
     [Fact]
@@ -137,36 +193,87 @@ public class WiredContractTests
         contract.Contract.Definition.YouGive!.Value.Single().Nodes.Single().Amount.Should().Be(25);
     }
 
+    // Official client capture 2026-12-25 (qlab-ctx68): category 5 refused in a reward contract, with
+    // the code below, and saved in a payment. Ours saved both.
+    [Theory]
+    [InlineData(true, "invalid_earning_category")]
+    [InlineData(false, "")]
+    public async Task Only_a_reward_is_refused_for_a_category_its_editor_does_not_offer(
+        bool reward,
+        string failCode
+    )
+    {
+        var (room, _) = CreateRoomWithContract(reward);
+        var contract = Contract([Rule(Coins(1))]) with { RewardCategory = 5 };
+
+        if (reward)
+            contract = contract with
+            {
+                Type = WiredContractType.Reward,
+                Definition = new() { YouGive = null, YouGet = Rule(Coins(1)) },
+            };
+
+        var saved = await room.Room.InteractWithItemAsync(
+            ActionContext.CreateForPlayer(1, 1),
+            CONTRACT,
+            new UpdateContractInteraction { Contract = contract },
+            Ct
+        );
+
+        saved.Should().Be(!reward);
+        room.Fakes.Sent<WiredContractUpdateResultMessageComposer>(SendRoute.Direct)
+            .Should()
+            .ContainSingle(x => x.IsSuccess == !reward && x.FailCode == failCode);
+    }
+
+    // Habbo saved a contract for one bronze coin as furni and opened its window (official client
+    // capture 2026-12-25, qlab-ctx64). Ours refused it.
     [Fact]
-    public async Task A_contract_trade_is_carried_out_only_once_its_requirements_are_met()
+    public async Task A_contract_may_ask_for_credit_furni_as_furni()
+    {
+        var (room, contract) = CreateRoomWithContract();
+        room.Fakes.Handlers[nameof(IFurnitureDefinitionProvider.TryGetDefinitionBySprite)] = _ =>
+            Item(1, CHAIR_SPRITE, "CF_1_coin_bronze").Definition;
+
+        var saved = await room.Room.InteractWithItemAsync(
+            ActionContext.CreateForPlayer(1, 1),
+            CONTRACT,
+            new UpdateContractInteraction { Contract = Contract([Rule(Furni(Chair, 1))]) },
+            Ct
+        );
+
+        saved.Should().BeTrue();
+        contract
+            .Contract.Definition.YouGive!.Value.Single()
+            .Nodes.Single()
+            .ItemType.Should()
+            .Be(Chair);
+    }
+
+    // The payment is all that was offered, whichever options it met.
+    [Fact]
+    public async Task A_confirmed_trade_takes_the_whole_offer()
     {
         var fakes = new Fakes();
         var trade = TradeGrain(fakes);
-        var offered = new Queue<int>([1, 2]);
         fakes.Handlers["GetItemSnapshotsAsync"] = _ =>
             Task.FromResult<ImmutableArray<FurnitureItemSnapshot>>([
-                Item(offered.Dequeue(), CHAIR_SPRITE),
+                Item(1, CHAIR_SPRITE),
+                Item(2, CHAIR_SPRITE),
+                Item(3, LAMP_SPRITE),
             ]);
         fakes.Handlers["CompleteWiredContractTradeAsync"] = _ =>
             Task.FromResult<WiredTransactionFailureType?>(null);
 
         await trade.StartContractAsync(
-            Request([Rule(Furni(Chair, 2))], TradeRequirementRulesType.Single, 1),
+            Request(
+                [Rule(Furni(Chair, 2)), Rule(Furni(Lamp, 1))],
+                TradeRequirementRulesType.AutoMultiplier,
+                5
+            ),
             Ct
         );
-        await trade.AddItemsAsync([1], Ct);
-
-        // One chair of two: the trade cannot be accepted yet.
-        await trade.ConfirmAsync(false, Ct);
-        await trade.ConfirmAsync(true, Ct);
-        fakes.Log.Of("CompleteWiredContractTradeAsync").Should().BeEmpty();
-        fakes
-            .Sent<WiredTradeItemsUpdateMessageComposer>(SendRoute.Direct)
-            .Last()
-            .CanAccept.Should()
-            .BeFalse();
-
-        await trade.AddItemsAsync([2], Ct);
+        await trade.AddItemsAsync([1, 2, 3], Ct);
         await trade.ConfirmAsync(false, Ct);
         await trade.ConfirmAsync(true, Ct);
 
@@ -174,11 +281,94 @@ public class WiredContractTests
         ((ImmutableArray<FurnitureItemSnapshot>)completed.Args[2]!)
             .Select(x => x.ItemId.Value)
             .Should()
-            .BeEquivalentTo([1, 2]);
+            .Equal(1, 2, 3);
+        completed.Args[3].Should().Be(2, "the first option once and the second once");
         fakes
             .Sent<WiredTransactionSuccessMessageComposer>(SendRoute.Direct)
             .Should()
             .ContainSingle(x => x.Contents.Type == WiredTransactionSuccessType.Payment);
+    }
+
+    // Habbo takes the first press whatever is offered, and the second one cancels with 1 what
+    // cannot go through. Ours did not hear the first press, and left the window open.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Accepting_what_does_not_do_cancels_the_trade_as_invalid(bool contract)
+    {
+        var fakes = new Fakes();
+        var trade = TradeGrain(fakes);
+        OfferAsAsked(fakes);
+
+        if (contract)
+        {
+            await trade.StartContractAsync(
+                Request([Rule(Furni(Chair, 2))], TradeRequirementRulesType.Single, 1),
+                Ct
+            );
+            await trade.AddItemsAsync([1], Ct);
+        }
+        else
+            await trade.StartChestDepositAsync(1, 100, WiredChestKind.Furni, 1000, Ct);
+
+        await trade.ConfirmAsync(false, Ct);
+
+        Reported(fakes).Last().State.Should().Be(WiredTransactionStateType.Confirmed);
+        Reported(fakes).Last().CanAccept.Should().BeFalse();
+        fakes.Sent<WiredTradeCancelledMessageComposer>(SendRoute.Direct).Should().BeEmpty();
+
+        await trade.ConfirmAsync(true, Ct);
+
+        fakes
+            .Sent<WiredTradeCancelledMessageComposer>(SendRoute.Direct)
+            .Select(x => x.FailureType)
+            .Should()
+            .Equal(WiredTransactionFailureType.Invalid);
+        Failed(fakes).Should().Equal(contract ? [WiredTransactionFailureType.Invalid] : []);
+        fakes.Log.Of("CompleteWiredContractTradeAsync").Should().BeEmpty();
+        fakes.Log.Of("DepositIntoWiredChestAsync").Should().BeEmpty();
+    }
+
+    // Once accepted, neither another furni nor taking one back was answered, and the trade took
+    // what was there. Ours took the acceptance back.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_accepted_offer_stays_as_it_is(bool contract)
+    {
+        var fakes = new Fakes();
+        var trade = TradeGrain(fakes);
+        OfferAsAsked(fakes);
+        fakes.Handlers["CompleteWiredContractTradeAsync"] = _ =>
+            Task.FromResult<WiredTransactionFailureType?>(null);
+        fakes.Handlers["DepositIntoWiredChestAsync"] = _ => Task.FromResult(Moved(ChestHolding(1)));
+
+        if (contract)
+            await trade.StartContractAsync(
+                Request([Rule(Furni(Chair, 1))], TradeRequirementRulesType.AutoMultiplier, 5),
+                Ct
+            );
+        else
+            await trade.StartChestDepositAsync(1, 100, WiredChestKind.Furni, 1000, Ct);
+
+        await trade.AddItemsAsync([1], Ct);
+        await trade.ConfirmAsync(false, Ct);
+        var sent = fakes.Sent<object>(SendRoute.Direct).Count();
+
+        await trade.AddItemsAsync([2], Ct);
+        await trade.RemoveItemsAsync([1], Ct);
+
+        fakes.Sent<object>(SendRoute.Direct).Should().HaveCount(sent);
+
+        await trade.ConfirmAsync(true, Ct);
+
+        fakes
+            .Log.Of(contract ? "CompleteWiredContractTradeAsync" : "DepositIntoWiredChestAsync")
+            .Single()
+            .Args.OfType<System.Collections.ICollection>()
+            .Single()
+            .Count.Should()
+            .Be(1);
     }
 
     [Fact]
@@ -245,7 +435,9 @@ public class WiredContractTests
 
         reported
             .Select(x =>
-                x is null ? "ended" : $"{x.ContractId.Value} {x.State} {x.CanAccept} {x.Multiplier}"
+                x is null
+                    ? "ended"
+                    : $"{x.ContractId?.Value} {x.State} {x.CanAccept} {x.Multiplier}"
             )
             .Should()
             .Equal(
@@ -417,7 +609,8 @@ public class WiredContractTests
         fakes.Log.Of(nameof(IWiredChestGrain.ReleaseHoldAsync)).Should().ContainSingle();
     }
 
-    // Three offered where two were asked for: error 4, then the window with the two.
+    // Three offered where two were asked for: error 4, then the window with the two. What adds
+    // nothing is answered with its error alone.
     [Fact]
     public async Task Only_what_the_contract_still_needs_is_taken_into_the_offer()
     {
@@ -431,14 +624,44 @@ public class WiredContractTests
         );
         await trade.AddItemsAsync([1, 2, 3], Ct);
 
-        fakes
-            .Sent<WiredTradeTransactionNotificationMessageComposer>(SendRoute.Direct)
-            .Select(x => x.Error)
-            .Should()
-            .Equal(WiredTradeErrorType.RequirementsAlreadyMet);
+        Errors(fakes).Should().Equal(WiredTradeErrorType.RequirementsAlreadyMet);
         var items = LastItems(fakes);
         items.FirstItems.Select(x => x.ItemId.Value).Should().Equal(1, 2);
         items.CanAccept.Should().BeTrue();
+
+        var updates = fakes.Sent<WiredTradeItemsUpdateMessageComposer>(SendRoute.Direct).Count();
+        await trade.AddItemsAsync([3], Ct);
+        await trade.RemoveItemsAsync([3], Ct);
+
+        Errors(fakes)
+            .Should()
+            .Equal(
+                WiredTradeErrorType.RequirementsAlreadyMet,
+                WiredTradeErrorType.RequirementsAlreadyMet
+            );
+        fakes
+            .Sent<WiredTradeItemsUpdateMessageComposer>(SendRoute.Direct)
+            .Should()
+            .HaveCount(updates, "the offer did not change");
+    }
+
+    // Two chairs and a lamp asked for: a third chair is more than any option takes while the
+    // requirements are not met yet, which is 5, not 4.
+    [Fact]
+    public async Task More_of_a_type_than_an_option_takes_is_refused_with_its_own_error()
+    {
+        var fakes = new Fakes();
+        var trade = TradeGrain(fakes);
+        OfferAsAsked(fakes);
+
+        await trade.StartContractAsync(
+            Request([Rule(Furni(Chair, 2), Furni(Lamp, 1))], TradeRequirementRulesType.Single, 1),
+            Ct
+        );
+        await trade.AddItemsAsync([1, 2, 3], Ct);
+
+        Errors(fakes).Should().Equal(WiredTradeErrorType.ExceedsOfferRequirements);
+        LastItems(fakes).FirstItems.Should().HaveCount(2);
     }
 
     // One for two, up to five times, out of a chest of three: the second furni stays in the
@@ -473,12 +696,14 @@ public class WiredContractTests
         items.CanAccept.Should().BeFalse();
         items.Extra.Should().Be(2);
 
+        await trade.RemoveItemsAsync([2], Ct);
+        LastItems(fakes).CanAccept.Should().BeTrue();
+
+        await trade.AddItemsAsync([2], Ct);
         await trade.ConfirmAsync(false, Ct);
         await trade.ConfirmAsync(true, Ct);
         fakes.Log.Of("CompleteWiredContractTradeAsync").Should().BeEmpty();
-
-        await trade.RemoveItemsAsync([2], Ct);
-        LastItems(fakes).CanAccept.Should().BeTrue();
+        Failed(fakes).Should().Equal(WiredTransactionFailureType.Invalid);
     }
 
     // Asked for with a payment open, and with a deposit open: 4, and the open one stays. Ours
@@ -540,6 +765,22 @@ public class WiredContractTests
                 typeof(WiredTransactionSuccessMessageComposer),
                 typeof(WiredTradeCompletedMessageComposer)
             );
+
+        // Its @transaction.* variables are held as a contract's are, without a contract.
+        Reported(fakes)
+            .Select(x => (x.ContractId, x.State, x.CanAccept, x.Multiplier))
+            .Should()
+            .Equal(
+                (null, WiredTransactionStateType.AddingItems, false, 0),
+                (null, WiredTransactionStateType.AddingItems, true, 0),
+                (null, WiredTransactionStateType.Confirmed, true, 0)
+            );
+        fakes
+            .Log.Of("ReportWiredTransactionProgressAsync")
+            .Last()
+            .Args[1]
+            .Should()
+            .BeNull("the trade ended");
     }
 
     // A donation to a furni chest asks for "any furni", met 0 times; that it takes no credit
@@ -681,6 +922,18 @@ public class WiredContractTests
 
     private static WiredTradeItemsUpdateMessageComposer LastItems(Fakes fakes) =>
         fakes.Sent<WiredTradeItemsUpdateMessageComposer>(SendRoute.Direct).Last();
+
+    private static IEnumerable<WiredTradeErrorType> Errors(Fakes fakes) =>
+        fakes
+            .Sent<WiredTradeTransactionNotificationMessageComposer>(SendRoute.Direct)
+            .Select(x => x.Error);
+
+    /// <summary>Where the room heard the trade was, without its end.</summary>
+    private static IEnumerable<WiredTransactionProgressSnapshot> Reported(Fakes fakes) =>
+        fakes
+            .Log.Of("ReportWiredTransactionProgressAsync")
+            .Select(x => x.Args[1])
+            .OfType<WiredTransactionProgressSnapshot>();
 
     private static IEnumerable<object?> Failed(Fakes fakes) =>
         fakes.Log.Of("ReportWiredTransactionFailedAsync").Select(x => x.Args[2]);

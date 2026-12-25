@@ -55,7 +55,11 @@ internal sealed class WiredTradeSession
     /// </summary>
     public bool IsOutOfFunds { get; set; }
 
-    /// <summary>The first press; the trade goes through on the second, and any change undoes it.</summary>
+    /// <summary>
+    /// The first press; the trade goes through on the second, and what is offered stays as it is
+    /// from here (official client capture 2026-12-25, qlab-ctx62: neither offering another nor
+    /// taking one back got an answer, and the trade took what was there).
+    /// </summary>
     public bool IsAccepted { get; set; }
 
     /// <summary>

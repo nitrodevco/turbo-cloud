@@ -677,6 +677,18 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
         return Moved(request.Chest, transactionId, coins, NoItems);
     }
 
+    /// <summary>
+    /// How much a withdrawal takes of what there is. A player who asks for more than the chest
+    /// holds gets all of it: five asked of two held gave the two, without an error (official
+    /// client capture 2026-12-25, qlab-ctx64; inferred for credits). None asked for is answered as
+    /// an empty chest is, whatever it holds (qlab-ctx68). Wired giving gets what it asks for or
+    /// nothing.
+    /// </summary>
+    private static int AmountToTake(WiredChestWithdrawRequest request, int available) =>
+        request.Amount is not { } amount ? available
+        : request.Type == WiredTransactionType.Manual ? Math.Min(amount, available)
+        : amount;
+
     private async Task<WiredChestMoveResultSnapshot> WithdrawCoinsAsync(
         WiredChestWithdrawRequest request,
         CancellationToken ct
@@ -686,15 +698,15 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
         var free = MayTakeHeld(request)
             ? _state.Coins
             : _state.Coins - HeldCoins(request.FromHold ? request.ReceiverId : null);
-        var amount = request.Amount ?? free;
+        var amount = AmountToTake(request, free);
 
-        if (free <= 0)
+        if (free <= 0 || amount <= 0)
             return WiredChestMoveResultSnapshot.Failed(
                 WiredTransactionFailureType.Empty,
                 BuildSummary(request.Chest)
             );
 
-        if (amount <= 0 || amount > free)
+        if (amount > free)
             return WiredChestMoveResultSnapshot.Failed(
                 WiredTransactionFailureType.InsufficientFunds,
                 BuildSummary(request.Chest)
@@ -806,15 +818,15 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
                     .OrderByDescending(x => request.FromHold && IsHeldFor(request.ReceiverId, x))
         ).ToList();
 
-        if (candidates.Count == 0)
+        var amount = AmountToTake(request, candidates.Count);
+
+        if (candidates.Count == 0 || amount <= 0)
             return WiredChestMoveResultSnapshot.Failed(
                 WiredTransactionFailureType.Empty,
                 BuildSummary(request.Chest)
             );
 
-        var amount = request.Amount ?? candidates.Count;
-
-        if (amount <= 0 || amount > candidates.Count)
+        if (amount > candidates.Count)
             return WiredChestMoveResultSnapshot.Failed(
                 WiredTransactionFailureType.InsufficientFunds,
                 BuildSummary(request.Chest)

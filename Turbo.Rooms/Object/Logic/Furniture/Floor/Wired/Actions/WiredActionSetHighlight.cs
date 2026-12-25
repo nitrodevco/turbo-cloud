@@ -47,6 +47,10 @@ public class WiredActionSetHighlight(IStuffDataFactory stuffDataFactory, IRoomFl
     private const int DEFAULT_STRENGTH = 100;
     private const int DEFAULT_COLOR = 16771584;
 
+    // The strengths the editor's "Off" and "On" of Brighten write.
+    private const int BRIGHTEN_OFF = 0;
+    private const int BRIGHTEN_ON = 38;
+
     public override int WiredCode => (int)WiredActionType.SET_FURNI_HIGHLIGHT;
 
     protected override int TargetUsersParam => PARAM_TARGET_USERS;
@@ -78,7 +82,10 @@ public class WiredActionSetHighlight(IStuffDataFactory stuffDataFactory, IRoomFl
     /// (<c>wiredfurni.error.set_furni_highlight.invalid_strength</c>: Habbo, whose levels are
     /// <c>0</c>, refused strength 50 and saved 0) and a steady Color tint on picked furni that are
     /// neither Builders Club nor temporary (<c>...normal_furni</c>, refused on Habbo for normal furni
-    /// and saved for Builders Club ones; official client capture, lab60 2026-10-20).
+    /// and saved for Builders Club ones; official client capture, lab60 2026-10-20). A Brighten is
+    /// off or on, 0 or 38, and then only pulsating: Habbo refused 37, 39 and 100, the last whether
+    /// steady or not, and 0 and 38 when steady (<c>...pulse_only</c>; 2026-12-25, qlab-ctx64 to
+    /// ctx66, on furni). The editor offers no other for users either.
     /// </summary>
     public override Task<bool> ApplyWiredUpdateAsync(
         ActionContext ctx,
@@ -86,23 +93,27 @@ public class WiredActionSetHighlight(IStuffDataFactory stuffDataFactory, IRoomFl
         CancellationToken ct
     )
     {
+        var type = (WiredHighlightType)ParamAt(update.IntParams, PARAM_TYPE);
+        var strength = ParamAt(update.IntParams, PARAM_STRENGTH);
+        var animation = (WiredHighlightAnimationType)ParamAt(update.IntParams, PARAM_ANIMATION);
+
         if (
-            ParamAt(update.IntParams, PARAM_TYPE) == (int)WiredHighlightType.Darken
-            && !WiredConfig.FurniHighlightDarkenLevels.Contains(
-                ParamAt(update.IntParams, PARAM_STRENGTH)
+            (
+                type == WiredHighlightType.Darken
+                && !WiredConfig.FurniHighlightDarkenLevels.Contains(strength)
+            )
+            || (
+                type == WiredHighlightType.Brighten && strength is not (BRIGHTEN_OFF or BRIGHTEN_ON)
             )
         )
             throw new WiredSaveRefusedException(
                 WiredSaveErrors.SET_FURNI_HIGHLIGHT_INVALID_STRENGTH
             );
 
-        if (
-            IsSteadyTint(
-                (WiredHighlightType)ParamAt(update.IntParams, PARAM_TYPE),
-                (WiredHighlightAnimationType)ParamAt(update.IntParams, PARAM_ANIMATION),
-                ParamAt(update.IntParams, PARAM_TARGET_USERS) != 0
-            )
-        )
+        if (type == WiredHighlightType.Brighten && animation == WiredHighlightAnimationType.Steady)
+            throw new WiredSaveRefusedException(WiredSaveErrors.SET_FURNI_HIGHLIGHT_PULSE_ONLY);
+
+        if (IsSteadyTint(type, animation, ParamAt(update.IntParams, PARAM_TARGET_USERS) != 0))
         {
             foreach (var proposedId in update.StuffIds)
             {

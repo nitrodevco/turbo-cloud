@@ -4,6 +4,7 @@ using Turbo.Database.Context;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Grains;
 using Turbo.Primitives.Rooms.Snapshots.Wired;
+using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Grains;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Tests.Support;
@@ -28,12 +29,16 @@ public sealed class WiredRoomLogPersistenceTests
         (IRoomPersistenceGrain)
             GrainHarness.Create(typeof(RoomGrain).Assembly, GRAIN, new Fakes(), db);
 
-    private static WiredRoomLogEntrySnapshot Line(string message, long at) =>
+    private static WiredRoomLogEntrySnapshot Line(
+        string message,
+        long at,
+        int source = RoomWiredSystem.LOG_SOURCE_WIRED
+    ) =>
         new()
         {
             Id = 1,
             Level = 0,
-            Source = RoomWiredSystem.LOG_SOURCE_WIRED,
+            Source = source,
             Message = message,
             TimestampMs = at,
             TimestampText = string.Empty,
@@ -102,5 +107,41 @@ public sealed class WiredRoomLogPersistenceTests
         (await ctx.RoomWiredLogs.OrderBy(x => x.Id).Select(x => x.Message).ToListAsync(Ct))
             .Should()
             .Equal("b", "c");
+    }
+
+    // "An overview of the most recent System and Wired logs. Only the most recent 200 logs are
+    // stored per type." (Habbo's text over the log): many lines of one do not push out the other's.
+    [Fact]
+    public async Task The_newest_lines_are_kept_of_each_source()
+    {
+        const int SYSTEM = RoomWiredSystem.LOG_SOURCE_SYSTEM;
+        using var db = new SqliteDb();
+        var persistence = NewPersistence(db);
+
+        await persistence.EnqueueWiredLogsAsync(
+            [Line("error", 1, SYSTEM), Line("a", 2), Line("b", 3), Line("c", 4)],
+            2,
+            Ct
+        );
+        await persistence.LoadWiredLogsAsync(2, Ct);
+        await persistence.EnqueueWiredLogsAsync([Line("d", 5)], 2, Ct);
+        await persistence.LoadWiredLogsAsync(2, Ct);
+
+        (await NewPersistence(db).LoadWiredLogsAsync(2, Ct))
+            .Select(x => x.Message)
+            .Should()
+            .Equal("error", "c", "d");
+
+        var room = new WiredRoom(4, 4);
+        room.Harness.Room.UseWiredConfig(new WiredConfig { MaxRoomLogEntries = 2 });
+        var wired = room.Harness.Module<RoomWiredSystem>();
+        wired.LoadRoomLogs([Line("error", 1, SYSTEM), Line("c", 4), Line("d", 5)]);
+        wired.RecordLog(WiredLogLevelType.Info, "e");
+
+        wired
+            .GetRoomLogPage(1, 20, -1, -1, string.Empty)
+            .Entries.Select(x => x.Message)
+            .Should()
+            .BeEquivalentTo("e", "d", "error");
     }
 }

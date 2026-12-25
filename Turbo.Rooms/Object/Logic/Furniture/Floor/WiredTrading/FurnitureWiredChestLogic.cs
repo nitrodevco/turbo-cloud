@@ -218,8 +218,6 @@ public abstract class FurnitureWiredChestLogic(
                     return false;
                 }
 
-                WiredChestSystem.DepositStarted(ctx.PlayerId);
-
                 // A tell: the trade grain awaits this room when the deposit is confirmed.
                 GrainFactory
                     .GetWiredTradeGrain(ctx.PlayerId)
@@ -556,24 +554,32 @@ public abstract class FurnitureWiredChestLogic(
             fromHold: false,
             ct
         );
+
+        // From an empty chest the user is told 10 and the room counts the failure, as when wired
+        // finds nothing to give (official client capture 2026-12-25, qlab-ctx64).
+        if (result.Failure is { } failure)
+        {
+            WiredTransactionSystem.TellFailure(ctx.PlayerId, failure);
+
+            return false;
+        }
+
         await GrainFactory.SendComposerToPlayerAsync(
             ctx.PlayerId,
-            result.Failure is { } failure
-                ? new WiredTransactionFailMessageComposer { FailureType = failure }
-                : new WiredTransactionSuccessMessageComposer
+            new WiredTransactionSuccessMessageComposer
+            {
+                Contents = new()
                 {
-                    Contents = new()
-                    {
-                        Type = WiredTransactionSuccessType.Withdraw,
-                        RewardContents = null,
-                        RewardText = null,
-                        OpenByDefault = false,
-                    },
+                    Type = WiredTransactionSuccessType.Withdraw,
+                    RewardContents = null,
+                    RewardText = null,
+                    OpenByDefault = false,
                 },
+            },
             ct
         );
 
-        return result.Succeeded;
+        return true;
     }
 
     private async Task<bool> SetOptionsAsync(ActionContext ctx, SetChestOptionsInteraction options)
@@ -593,20 +599,22 @@ public abstract class FurnitureWiredChestLogic(
             return true;
         }
 
-        // A chest that is no wired chest stays locked: its window has no lock to untick, and
-        // Habbo answered the owner's unlock with the chest unchanged (official client capture
-        // 2026-12-25, qlab-ctx52 and ctx53, 3 of 3).
-        await SetMapDataAsync(
-            new Dictionary<string, string>
-            {
-                [WiredChestData.LOCKED] = WiredChestData.Flag(options.Locked || !IsWiredEnabled),
-                [WiredChestData.AUTO_LOCK] = WiredChestData.Flag(options.AutoLock),
-                [WiredChestData.CAPACITY] = Format(
-                    Math.Clamp(options.Capacity, 0, Summary.MaxCapacity)
-                ),
-            },
-            refresh: true
-        );
+        var changes = new Dictionary<string, string>
+        {
+            [WiredChestData.LOCKED] = WiredChestData.Flag(options.Locked || !IsWiredEnabled),
+            [WiredChestData.AUTO_LOCK] = WiredChestData.Flag(options.AutoLock),
+        };
+
+        // A chest that is no wired chest stays locked and keeps its capacity: its window has
+        // neither, and Habbo answered the owner's unlock and a capacity of 100 and of 25000 with
+        // the chest unchanged, while it took the auto-lock (official client capture 2026-12-25,
+        // qlab-ctx52, ctx53 and ctx66).
+        if (IsWiredEnabled)
+            changes[WiredChestData.CAPACITY] = Format(
+                Math.Clamp(options.Capacity, 0, Summary.MaxCapacity)
+            );
+
+        await SetMapDataAsync(changes, refresh: true);
 
         return true;
     }

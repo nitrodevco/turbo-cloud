@@ -1,0 +1,27 @@
+"""What a contract's offer refuses and when it is fixed: more of a furni than any option asks for, options asking for more first, furni offered and taken back after accepting, a trade out of funds confirmed all the same, a confirm right after accepting, and a deposit confirmed with nothing in it or changed after accepting."""
+from lab_tx import *
+DUCK, PLINTH = 179, 245
+P0, P1, P2, P3, P4 = 5, 6, 7, 8, 9
+def options(label, *rules, kind=PAYMENT, get=0): note(label); steps.append(["contract", "CT" if kind == TRADE else "CP", kind, [[list(e) for e in rule] for rule in rules], get, 1])
+def offer(*these): steps.append(["offer", *these]); me()
+def back(*these): steps.append(["unoffer", *these]); me()
+def accept(ms=3300): steps.append(["accept", ms])
+def confirm(): steps.append(["confirm", 1000]); steps.append(["withdrawall", "CH"])
+def stop(): steps.append(["canceltrade"])
+contract("CP", PAYMENT, 1, 0); contract("CT", TRADE, 1, 1)
+common(); steps.append(["lock", "CH", False])
+init("CP")
+options("h1 two ducks and a plinth, or a duck and two plinths: three ducks, a fourth", [(DUCK, 2), (PLINTH, 1)], [(DUCK, 1), (PLINTH, 2)]); click("A", 700); offer(0, 1, 2); offer(3); stop()
+options("h2 a duck: accepted and confirmed at once", [(DUCK, 1)]); click("A", 700); offer(0); accept(300); me(); confirm(); me(); stop()
+init("CP", mode=2, n=2)
+options("i1 two ducks and a plinth, up to twice: three plinths", [(DUCK, 2), (PLINTH, 1)]); click("A", 700); offer(P0, P1, P2); stop()
+init("CP", mode=2, n=3)
+options("i2 three ducks or two, up to three times: five", [(DUCK, 3)], [(DUCK, 2)]); click("A", 700); offer(0, 1, 2, 3, 4); accept(); confirm()
+options("i3 a duck, up to three times: two, accepted, a third offered, one taken back", [(DUCK, 1)]); click("A", 700); offer(0, 1); accept(500); me(); offer(2); back(1); steps.append(["wait", 2000]); confirm(); stop()
+note("j0 one duck put in"); steps.append(["put", "CH", 4])
+init("CT", mode=2, n=2)
+options("j1 a trade, a plinth for a duck, up to twice: two plinths, out of funds, confirmed", [(PLINTH, 1)], kind=TRADE, get=1); click("A", 700); offer(P0, P1); accept(); me(); confirm(); stop()
+note("k1 a deposit of nothing, confirmed"); steps.append(["startput", "CH"]); accept(); confirm(); stop()
+note("k2 a deposit of one, accepted, another offered, the first taken back"); steps.append(["startput", "CH"]); offer(0); accept(500); offer(1); back(0); steps.append(["wait", 2000]); confirm(); stop()
+note("z0 emptied and locked"); steps.append(["withdrawall", "CH"]); steps.append(["lock", "CH", True])
+write("ctx62", INTERNAL, existing=CHEST, goods={"divider_arm1": 5})

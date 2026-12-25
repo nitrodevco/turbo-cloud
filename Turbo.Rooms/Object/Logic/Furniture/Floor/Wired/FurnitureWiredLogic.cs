@@ -1045,7 +1045,7 @@ public abstract partial class FurnitureWiredLogic(
         return ids;
     }
 
-    private static bool IsEmptyVariableSlot(string id) =>
+    protected static bool IsEmptyVariableSlot(string id) =>
         (id == CLIENT_NO_VARIABLE)
         || (WiredVariableId.TryParse(id, out var parsed) && (parsed == NO_VARIABLE));
 

@@ -5,7 +5,7 @@ using Turbo.Rooms.Grains;
 
 namespace Turbo.Rooms.Wired.Variables.User;
 
-/// <summary>Whether the player has a contract transaction open.</summary>
+/// <summary>Whether the player has a trade with wired open.</summary>
 public sealed class UserTransactionInTradeVariable(RoomGrain roomGrain)
     : UserTransactionVariable(roomGrain)
 {

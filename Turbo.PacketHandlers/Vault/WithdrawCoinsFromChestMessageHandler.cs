@@ -20,7 +20,8 @@ public class WithdrawCoinsFromChestMessageHandler(IGrainFactory grainFactory)
         CancellationToken ct
     )
     {
-        if (message.Amount <= 0)
+        // Nothing asked for is the chest's to answer (official client capture 2026-12-25, qlab-ctx68).
+        if (message.Amount < 0)
             return;
 
         await ctx.InteractWithRoomItemAsync(

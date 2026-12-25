@@ -222,49 +222,49 @@ public sealed class WiredVariableBoxFieldsTests
             // addon.1200-1205.E9-E29: the shared fx fields at the ends of their sanitize
             // (wired_setup/addons/variablefx/model/VariableFxEditorState.as:107-181): source 0/1,
             // audience 0..4, show mode 0..2, update mask 0..15, duration 1500..20000, the largest
-            // colour/width/renderer ids (room/object/visualization/variablefx/
+            // colour and width of the first style (room/object/visualization/variablefx/
             // VariableFxIdResolver.as:32-36), min and max as longs, override targets -10 or the
             // source, segments 0..100, then the category slot and the stack order.
             {
                 "addon.1200.E14",
                 typeof(WiredAddonVariableFxHealthPoints),
                 "wf_xtra_varfx_hp",
-                Fx(category: 0),
+                Fx(category: 0, look: [1000, 3, 10]),
                 true
             },
             {
                 "addon.1201.E14",
                 typeof(WiredAddonVariableFxProgressBar),
                 "wf_xtra_varfx_prog",
-                Fx(category: 0),
+                Fx(category: 0, look: [1002, 4, 0]),
                 true
             },
             {
                 "addon.1202.E33",
                 typeof(WiredAddonVariableFxLevellingProgress),
                 "wf_xtra_varfx_levelling",
-                Fx(category: 4),
+                Fx(category: 4, look: [1001, 3, 20], range: -1),
                 true
             },
             {
                 "addon.1203.E14",
                 typeof(WiredAddonVariableFxStatusBar),
                 "wf_xtra_varfx_status",
-                Fx(category: 0),
+                Fx(category: 0, look: [-1, 4, 4]),
                 true
             },
             {
                 "addon.1204.E14",
                 typeof(WiredAddonVariableFxBossBar),
                 "wf_xtra_varfx_boss",
-                Fx(category: 0),
+                Fx(category: 0, look: [5, 100, 100]),
                 true
             },
             {
                 "addon.1205.E33",
                 typeof(WiredAddonVariableFxNumberDisplay),
                 "wf_xtra_varfx_number",
-                Fx(category: 2),
+                Fx(category: 2, look: [1002, -1, 201]),
                 true
             },
             {
@@ -418,9 +418,18 @@ public sealed class WiredVariableBoxFieldsTests
 
     /// <summary>
     /// The 23 fx ints at the ends of the editor's ranges, with <paramref name="category"/> in the
-    /// category slot (21) and <paramref name="value"/> at <paramref name="at"/> when given.
+    /// category slot (21), <paramref name="value"/> at <paramref name="at"/> when given, and the
+    /// colour, width and renderer of <paramref name="look"/>, one the box's first style offers; a
+    /// category without a range stores <paramref name="range"/> in its four ints. What the box
+    /// makes of ints it does not use is in <see cref="WiredVariableFxLookTests"/>.
     /// </summary>
-    private static int[] Fx(int category, int at = -1, int value = 0)
+    private static int[] Fx(
+        int category,
+        int at = -1,
+        int value = 0,
+        int[]? look = null,
+        int? range = null
+    )
     {
         int[] ints =
         [
@@ -431,15 +440,13 @@ public sealed class WiredVariableBoxFieldsTests
             1,
             20000,
             0,
-            1002,
-            100,
-            201,
-            -1,
-            MIN,
+            .. look ?? [1000, 2, 10],
+            range ?? -1,
+            range ?? MIN,
+            range ?? 0,
+            range ?? MAX,
             0,
-            MAX,
-            1,
-            1,
+            0,
             -10,
             1,
             -1,

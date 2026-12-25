@@ -12,6 +12,7 @@ using Turbo.Primitives.Rooms.Snapshots.Chat;
 using Turbo.Primitives.Rooms.Snapshots.Furniture;
 using Turbo.Primitives.Rooms.Snapshots.Mapping;
 using Turbo.Primitives.Rooms.Snapshots.Wired;
+using Turbo.Rooms.Wired;
 
 namespace Turbo.Rooms.Grains;
 
@@ -149,7 +150,7 @@ internal sealed class RoomLiveState
     /// Wired log lines not yet handed to the persistence grain, oldest first, bounded by
     /// <c>WiredConfig.MaxRoomLogEntries</c> as the log itself is.
     /// </summary>
-    public Queue<WiredRoomLogEntrySnapshot> PendingWiredLogs { get; } = new();
+    public WiredRoomLogLines PendingWiredLogs { get; } = new();
 
     /// <summary>
     /// Users who left, by the room index they had, oldest first in

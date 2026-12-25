@@ -43,7 +43,7 @@ public partial interface IRoomPersistenceGrain : IGrainWithIntegerKey
     );
 
     /// <summary>
-    /// The room's newest <paramref name="count"/> wired log lines, oldest first, as stored once
+    /// The room's newest <paramref name="count"/> wired log lines of each source, oldest first, as stored once
     /// what is still queued is written: the log a room comes back to after it was unloaded.
     /// </summary>
     public Task<List<WiredRoomLogEntrySnapshot>> LoadWiredLogsAsync(

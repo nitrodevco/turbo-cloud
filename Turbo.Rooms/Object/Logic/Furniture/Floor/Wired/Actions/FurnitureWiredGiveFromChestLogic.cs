@@ -135,7 +135,11 @@ public abstract class FurnitureWiredGiveFromChestLogic(
         // Locked chests come first, before whether the users may trade (action.45.B1).
         if (chests.Count == 0)
         {
-            WiredTransactionSystem.RefuseLockedChests(receivers.Select(x => x.PlayerId));
+            foreach (var receiver in receivers)
+                WiredTransactionSystem.TellFailure(
+                    receiver.PlayerId,
+                    WiredTransactionFailureType.NoOrLockedChests
+                );
 
             return false;
         }
@@ -216,7 +220,6 @@ public abstract class FurnitureWiredGiveFromChestLogic(
                     ? WiredTransactionFailureType.Empty
                     : WiredTransactionFailureType.InsufficientFunds
             );
-            WiredTransactionSystem.ReportMisconfigured();
 
             return false;
         }
@@ -267,7 +270,6 @@ public abstract class FurnitureWiredGiveFromChestLogic(
                 receiver.PlayerId,
                 WiredTransactionFailureType.InsufficientFunds
             );
-            WiredTransactionSystem.ReportMisconfigured();
 
             return false;
         }

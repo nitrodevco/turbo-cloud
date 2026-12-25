@@ -4,7 +4,7 @@ using Turbo.Rooms.Grains;
 
 namespace Turbo.Rooms.Wired.Variables.User;
 
-/// <summary>The contract of the player's open transaction.</summary>
+/// <summary>The contract of the player's open transaction; a deposit into a chest has none.</summary>
 public sealed class UserTransactionContractIdVariable(RoomGrain roomGrain)
     : UserTransactionVariable(roomGrain)
 {
@@ -19,8 +19,8 @@ public sealed class UserTransactionContractIdVariable(RoomGrain roomGrain)
     {
         // The contract furni's id, or the Initiate Transaction box's for a custom contract
         // (inference: no value was captured).
-        value = progress.ContractId.Value;
+        value = progress.ContractId?.Value ?? 0;
 
-        return true;
+        return progress.ContractId is not null;
     }
 }

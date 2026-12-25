@@ -154,7 +154,7 @@ public sealed class WiredSetHighlightTests
     [Fact]
     public async Task Users_as_targets_are_named_by_room_index_and_forgotten_when_they_leave()
     {
-        await ClickStackAsync(everyone: true, type: 4, strength: 38, targetUsers: true);
+        await ClickStackAsync(everyone: true, type: 1, strength: 100, targetUsers: true);
 
         await ClickAsync();
 
@@ -271,6 +271,42 @@ public sealed class WiredSetHighlightTests
         );
 
         result.ErrorKey.Should().Be(key);
+    }
+
+    /// <summary>
+    /// Brighten is off or on (0 or 38, what the editor's two choices write) and only pulsates
+    /// (official client capture 2026-12-25, qlab-ctx64 to ctx66). Ours saved any strength, and a
+    /// steady one.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 1, null)]
+    [InlineData(38, 1, null)]
+    [InlineData(37, 1, WiredSaveErrors.SET_FURNI_HIGHLIGHT_INVALID_STRENGTH)]
+    [InlineData(39, 1, WiredSaveErrors.SET_FURNI_HIGHLIGHT_INVALID_STRENGTH)]
+    [InlineData(100, 1, WiredSaveErrors.SET_FURNI_HIGHLIGHT_INVALID_STRENGTH)]
+    [InlineData(100, 0, WiredSaveErrors.SET_FURNI_HIGHLIGHT_INVALID_STRENGTH)]
+    [InlineData(0, 0, WiredSaveErrors.SET_FURNI_HIGHLIGHT_PULSE_ONLY)]
+    [InlineData(38, 0, WiredSaveErrors.SET_FURNI_HIGHLIGHT_PULSE_ONLY)]
+    public async Task Brighten_is_off_or_on_and_pulsates(int strength, int animation, string? key)
+    {
+        _room.AddFloorItem(LAMP, 5, 5);
+        _room.AddBox<WiredActionSetHighlight>(EFFECT, 0, 0, "wf_act_set_highlight");
+
+        var result = await _room.SaveWithResultAsync<UpdateActionMessage>(
+            EFFECT,
+            intParams: [1, 4, strength, 0, animation, 0, 0],
+            stuffIds: [LAMP],
+            furniSources:
+            [
+                [WiredFurniSourceType.SelectedItems],
+            ],
+            definitionSpecifics: [0]
+        );
+
+        result.IsSaved.Should().Be(key is null);
+
+        if (key is not null)
+            result.ErrorKey.Should().Be(key);
     }
 
     [Fact]

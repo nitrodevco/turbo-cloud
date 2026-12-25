@@ -26,8 +26,9 @@ public class WiredConditionExecutorMatches(
 
     public override List<IWiredParamRule> GetIntParamRules() => [WiredRules.UserType()];
 
-    // "Specific user", TextInputParam("", 32, ...) (habbo-js conditions/TriggererMatches.js).
-    protected override int GetStringParamMaxLength() => 32;
+    // The editor's field takes 32 characters (habbo-js conditions/TriggererMatches.js), Habbo any:
+    // names of 100 and of 500 were kept whole (official client capture 2026-12-25, qlab-ctx63).
+    protected override int GetStringParamMaxLength() => WiredConfig.StringParamMaxLength;
 
     // The users to match, then the users to compare with: the user named in the box by default
     // (sources.users.title.match.0 / .1, AS3 1318 TriggererMatches.as:72-75; official form

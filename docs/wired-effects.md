@@ -207,18 +207,18 @@ Every bot box has "Bot Name:", 32 characters, and its first user slot picks the 
 | 49, 50 | 0 | "Log level:" | 0 info, 1 warn, 2 error, 3 debug |
 | 63 | 0 | "Message source" | 0 from the trigger, 1 custom |
 
-Give Variable (39) writes the target (furni, user or context; a global one is taken when sent
-and gives nothing, see [Wired Stacks](wired-stacks.md#variables)), the initial value
-as a 64-bit number in two ints (a high word of 0 or -1, then the value), "Override existing
-variable", then the value's source: 0 the number, 1 a variable, its holder (furni, user, global
-or context) and "Use the same furni or user as the target variable". Change Variable (41)
-writes the target (any of the four), the operation (0 to 6, 40, 41, 50, 60, 100 to 105, 110 to
-122), then the operand the same way. Remove Variable (40) writes the target only (furni, user or
-context). Their pickers offer only a variable that can be created and deleted (39, 40) or
-written (41). A two-int number is read whole, high word and all, as Habbo reads it. A value is
-64-bit and wraps past its ends (2^62 × 4 is 0), and the client is shown it held within 32 bits
-(`WiredVariableValue.ToClient`). A variable made without a value holds -1 once given, whatever
-the box gave it.
+Give Variable (39) writes the target (furni, user or context; a global one is taken when sent and
+gives nothing, see [Wired Stacks](wired-stacks.md#variables)), the initial value as a 64-bit number
+in two ints (the editor writes a high word of 0 or -1, then the value), "Override existing
+variable", then the value's source: 0 the number, 1 a variable, its holder (furni, user, global or
+context) and "Use the same furni or user as the target variable". Change Variable (41) writes the
+target (any of the four), the operation (0 to 6, 40, 41, 50, 60, 100 to 105, 110 to 122), then the
+operand the same way. Remove Variable (40) writes the target only (furni, user or context). Their
+pickers offer only a variable that can be created and deleted (39, 40) or written (41). A two-int
+number is read whole, high word and all, as Habbo reads it. A value is 64-bit and wraps past its
+ends (2^62 × 4 is 0), and the client is shown it held within 32 bits
+(`WiredVariableValue.ToClient`). A variable made without a value holds -1 once given, whatever the
+box gave it.
 
 Write to logs takes a line of 400 characters; Send Link Message a text area of 1000 characters
 with the placeholders, refused past 1000 UTF-8 bytes.
@@ -307,27 +307,30 @@ A box here does what Habbo's does and nothing more, with no option of our own
 - Set Highlight refused a type past 5, a strength past 100 and a colour past 24 bits with server
   error 1. Habbo refused them with `wiredfurni.error.set_furni_highlight.invalid_type`,
   `invalid_strength` and `invalid_color` (`qlab-ctx29` e3), and so does ours.
+- Set Highlight took Brighten at any strength and steady. It is off or on, 0 or 38, and pulsates:
+  Habbo refused 37, 39 and 100 with `invalid_strength`, and 0 and 38 when steady with
+  `wiredfurni.error.set_furni_highlight.pulse_only`, "Brighten only supports the Pulsating
+  animation." (`qlab-ctx64` to `ctx66`, 2026-12-25), and so does ours.
+- Give Currency From Chest refused an earnings category it does not offer. Habbo stored 5 as 11
+  (`qlab-ctx67`), and so does ours.
+- Give Variable refused an initial value with a high word other than 0 or -1. Habbo gave
+  5 · 2^32 + 7 for 5 and 7 (`qlab-ctx63`, `ctx64`), and so does ours.
 - Send Link Dataframe saved with no rows and no text kept the text empty; Habbo stored `[]`,
   and so does ours. Both pad the rows to 37 ints, each `[0, 0, -20]` (`qlab-ctx29` e5).
 
 Saves Habbo took as sent, as ours does (`qlab-ctx29`, official client capture 2026-12-21): Give
-Points of 0 and of -5; Write to logs with a placeholder in its text (whether it is filled was not
-seen). Habbo refused a Darken strength of 37 with `invalid_strength`, as ours does.
+Points of 0 and of -5; Write to logs with a placeholder in its text, which it fills
+(`qlab-ctx63`). Habbo refused a Darken strength of 37 with `invalid_strength`, as ours does.
 
 Not known, because the editor never sends it and no box was saved on Habbo:
 
-- Whether Habbo takes Give Variable's initial value with a high word other than 0 or -1, as it
-  takes Change Variable's operand; here it is refused.
 - What Give Points of 0 does when it runs; the save is taken, there and here.
-- Why Habbo refused a steady Brighten at strength 100 with `invalid_strength`: the hotel has the
-  text "Brighten only supports the Pulsating animation.", and the editor's Brighten writes 38.
-  Here it is saved.
 - What Habbo's server does with emoji (the editor strips them from a text area; here they are
   kept). Show Message with "hi 😀 there" got no answer, and Habbo then answered no save for about
   a minute; the text was not stored.
 - What Mute User does for 0 minutes, which its editor offers; here it mutes nobody.
-- Whether Habbo fills placeholders in Kick User's, Mute User's and Write to logs' text, which
-  their editors do not offer; here they are filled.
+- Whether Habbo fills placeholders in Kick User's and Mute User's text, which their editors do not
+  offer, as it does in Write to logs'; here they are filled.
 - Who is told that "Give all" from a chest cannot go to several users. The client has the text
   (failure 16); here each of them is told and nobody gets anything.
 - The default variable holder of Progress Achievement and Progress Reward Track, user here;

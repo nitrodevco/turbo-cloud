@@ -16,6 +16,7 @@ using Turbo.Primitives.WiredTrading.Enums;
 using Turbo.Primitives.WiredTrading.Grains;
 using Turbo.Primitives.WiredTrading.Snapshots;
 using Turbo.Rooms.Grains.Modules;
+using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Conditions;
@@ -202,10 +203,9 @@ public sealed class WiredChestLabAnswersTests
     }
 
     // action.46.B1d (2/2, give furni, 2026-10-25T05-02-44): an empty chest and a user who may
-    // trade: 6 to the user and the bubble. Ours told the user nothing. Measured on the furni box;
-    // the credit box runs the same give, so its 6 is inferred.
+    // trade: 6 to the user and the bubble. Ours told the user nothing. The credit box did the same
+    // (official client capture 2026-12-25, qlab-ctx67).
     [Fact]
-    [Trait("evidence", "inferred")]
     public async Task Give_from_an_empty_chest_tells_the_user_6_and_the_room()
     {
         AddChest(locked: false, coins: 0);
@@ -218,9 +218,9 @@ public sealed class WiredChestLabAnswersTests
         _withdrawn.Should().BeEmpty();
     }
 
-    // Official client capture 2026-12-25 (qlab-ctx55, the furni box; the credit box runs the
-    // same give): more than the chest holds is 6 and gives nothing, everything of an empty chest
-    // is 10. Ours gave what there was, and told 6 for the empty one.
+    // Official client capture 2026-12-25 (qlab-ctx55, the furni box, and ctx67, the credit box on
+    // an empty chest): more than the chest holds is 6 and gives nothing, everything of an empty
+    // chest is 10. Ours gave what there was, and told 6 for the empty one.
     [Theory]
     [InlineData(5, 0, 10, WiredTransactionFailureType.InsufficientFunds)]
     [InlineData(0, 1, 1, WiredTransactionFailureType.Empty)]
@@ -328,9 +328,10 @@ public sealed class WiredChestLabAnswersTests
         _withdrawn.Should().BeEmpty();
     }
 
-    // A deposit is refused while one is open, so one left open in another room must end there.
+    // A user who left with a deposit open, before and after Accept, had it cancelled with 0 about
+    // 30 ms later and kept the offered furni (official client capture 2026-12-25, qlab-ctx62, 3
+    // of 3).
     [Fact]
-    [Trait("evidence", "inferred")]
     public async Task Leaving_the_room_cancels_the_users_open_deposit()
     {
         AddChest(locked: false, coins: 0);
@@ -348,6 +349,7 @@ public sealed class WiredChestLabAnswersTests
             .Harness.Fakes.Log.Of(nameof(IWiredTradeGrain.StartChestDepositAsync))
             .Should()
             .ContainSingle();
+        OpenTransaction(playerId, contractId: null);
 
         await _room.Harness.Room.RemoveAvatarFromPlayerAsync(
             ActionContext.CreateForPlayer(playerId, 1),
@@ -533,6 +535,113 @@ public sealed class WiredChestLabAnswersTests
             .HaveCount(creditChest ? 1 : 0);
     }
 
+    // Official client capture 2026-12-25 (qlab-ctx67 and ctx68): 15 without a chest of each kind the
+    // contract uses, in any of its options and on either side. Ours asked for a credit chest only
+    // when every option needed one, and never for a furni chest.
+    [Theory]
+    [InlineData("a credit or a duck", true, "c|d", "", 15)]
+    [InlineData("a duck or a credit", true, "d|c", "", 15)]
+    [InlineData("a credit or a duck", false, "c|d", "", 15)]
+    [InlineData("a credit and a duck", true, "cd", "", 15)]
+    [InlineData("a duck", true, "d", "", 15)]
+    [InlineData("a duck for a credit", true, "d", "c", 15)]
+    [InlineData("a reward of a duck", true, "", "d", 15)]
+    [InlineData("a reward of a credit", false, "", "c", 15)]
+    [InlineData("a credit and a duck", null, "cd", "", 0)]
+    public async Task A_contract_needs_a_chest_of_each_kind_it_uses(
+        string what,
+        bool? onlyCreditChest,
+        string give,
+        string get,
+        int told
+    )
+    {
+        const int FURNI_CHEST = 33;
+
+        AddChest(locked: false, coins: CHEST_COINS);
+        AddChest(locked: false, coins: 0, furni: true, id: FURNI_CHEST);
+
+        var type =
+            get.Length == 0 ? WiredContractType.Payment
+            : give.Length == 0 ? WiredContractType.Reward
+            : WiredContractType.Trade;
+        var contract = _room.AddFloorItem(
+            CONTRACT,
+            5,
+            5,
+            "wired_contract",
+            createLogic: (factory, ctx) =>
+                type switch
+                {
+                    WiredContractType.Payment => new FurnitureWiredPaymentContractLogic(
+                        factory,
+                        ctx
+                    ),
+                    WiredContractType.Reward => new FurnitureWiredRewardContractLogic(factory, ctx),
+                    _ => new FurnitureWiredTradeContractLogic(factory, ctx),
+                }
+        );
+        contract.ExtraData.UpdateSection(
+            WiredContractData.SECTION,
+            new WiredContractData
+            {
+                Contract = new()
+                {
+                    ContractId = CONTRACT,
+                    Type = type,
+                    Definition = new()
+                    {
+                        YouGive = give.Length == 0 ? [] : [.. give.Split('|').Select(Elements)],
+                        YouGet = get.Length == 0 ? null : Elements(get),
+                    },
+                    PaymentMode = WiredContractPaymentMode.Specific,
+                },
+            }
+        );
+        var box = await AddInitiateTransactionAsync(
+            onlyCreditChest switch
+            {
+                true => [CHEST],
+                false => [FURNI_CHEST],
+                null => [CHEST, FURNI_CHEST],
+            },
+            [CONTRACT]
+        );
+
+        await box.ExecuteAsync(ExecutionContext(userSelected: true), Ct);
+
+        Failures().Select(x => (int)x).Should().Equal(told == 0 ? [] : [told], what);
+        _room
+            .Harness.Fakes.Log.Of(nameof(IWiredTradeGrain.StartContractAsync))
+            .Should()
+            .HaveCount(told == 0 ? 1 : 0, what);
+
+        static TradeRequirementRuleSnapshot Elements(string kinds) =>
+            new()
+            {
+                Nodes =
+                [
+                    .. kinds.Select(kind => new TradeRequirementNodeSnapshot
+                    {
+                        Type =
+                            kind == 'c'
+                                ? TradeRequirementNodeType.Coin
+                                : TradeRequirementNodeType.Furni,
+                        Amount = 1,
+                        ItemType =
+                            kind == 'c'
+                                ? null
+                                : new()
+                                {
+                                    IsWallItem = false,
+                                    TypeId = 179,
+                                    LegacyPosterId = "",
+                                },
+                    }),
+                ],
+            };
+    }
+
     // addon.20.E9 (1 of 1): the fresh defaults, both sides off, are refused.
     [Fact]
     public async Task A_custom_contract_with_both_sides_off_is_refused_as_misconfigured()
@@ -599,14 +708,68 @@ public sealed class WiredChestLabAnswersTests
         };
     }
 
-    /// <summary>The room has heard that this player's contract window is open.</summary>
-    private void OpenTransaction(int playerId = 1) =>
+    // The trade grain opens the window on a call the room does not wait for, so the user may be
+    // gone by the time the room hears of it (inferred: Habbo opens it at once).
+    [Fact]
+    [Trait("evidence", "inferred")]
+    public void A_trade_that_opens_after_its_user_left_is_cancelled()
+    {
+        OpenTransaction(playerId: 77);
+
+        _room
+            .Harness.Fakes.Log.Of(nameof(IWiredTradeGrain.CancelAsync))
+            .Select(x => x.Args[0])
+            .Should()
+            .Equal(WiredTransactionFailureType.UserCancelled);
+    }
+
+    // The lines of a real room log (official client capture 2026-12-25): the monitor's error
+    // first, then the reason, which is written every time.
+    [Fact]
+    public async Task The_room_log_names_each_transaction_failure_and_its_user()
+    {
+        _room.Enter(USER, 1, 1, name: "Ducky");
+        var player = _room.Avatars[USER].PlayerId;
+        var system = _room.Harness.Room.WiredTransactionSystem;
+
+        system.TellFailure(player, WiredTransactionFailureType.Empty);
+        await system.FailAsync(
+            player,
+            CONTRACT,
+            WiredTransactionFailureType.FundsGone,
+            notify: false,
+            Ct
+        );
+        await system.FailAsync(
+            player,
+            CONTRACT,
+            WiredTransactionFailureType.UserCancelled,
+            notify: false,
+            Ct
+        );
+        system.ReportNoContract();
+
+        _room
+            .Harness.Module<RoomWiredSystem>()
+            .GetRoomLogs()
+            .Select(x => x.Message)
+            .Should()
+            .Equal(
+                "Wired error: TRANSACTION_FAILURE. (usage=0, users=1)",
+                $"Transaction failure: EMPTY_TRANSACTION. (userId={player.Value}, userName=Ducky)",
+                $"Transaction failure: FUNDS_NO_LONGER_AVAILABLE. (userId={player.Value}, userName=Ducky)",
+                "Transaction failure: MISCONFIG_TOO_MANY_OR_NO_CONTRACTS. (userId=-1, userName=null)"
+            );
+    }
+
+    /// <summary>The room has heard that this player's window is open, a contract's or a deposit.</summary>
+    private void OpenTransaction(int playerId = 1, int? contractId = CONTRACT) =>
         _room.Harness.Room.WiredTransactionSystem.SetProgress(
             playerId,
             new WiredTransactionProgressSnapshot
             {
                 StartedAtMs = 0,
-                ContractId = CONTRACT,
+                ContractId = contractId,
                 State = WiredTransactionStateType.AddingItems,
                 CanAccept = false,
                 Multiplier = 0,

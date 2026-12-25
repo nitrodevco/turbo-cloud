@@ -181,7 +181,7 @@ These stand on a variable box's tile and belong to it.
   filter's, the operand's and ten display names'. The text is 17 fields joined by tabs (title,
   description, four labels, the number compared with, ten display names), 1000 bytes at most.
   `VariableLeaderboardConfig` checks a save as the client's own codec does and refuses what it
-  refuses.
+  refuses. The filter is a permanent user variable, of its own stack or another.
 
 ### Variable fx
 
@@ -197,7 +197,8 @@ by position: the lowest value's, the highest's and the audience's.
 The int of its own is the sub-renderer of Levelling Progress and the icon's alignment (0 to 2)
 of Number Display, and 0 in the others. Number Display's text is the id of its icon, one of the
 63 the editor lists; the others have no text. `VariableFxStyles` holds the client's styles with
-their colours and widths, and a value outside them is shown as the style's default.
+their colours and widths; a style outside them is stored as the first one, and a colour, width or
+renderer the style does not have as the style's own.
 
 ## Not in the checked room
 
@@ -233,28 +234,30 @@ A box here does what Habbo's does and nothing more, with no option of our own
   as 1 and 200000 as 100000, and dropped a table sent with linear mode (`qlab-ctx29` a5); so does
   ours, for the exponential first level's xp too (inference).
 - Time Utilities refused a unit past 2. Habbo stored 5 as 2 (`qlab-ctx29` a6), and so does ours.
+- A variable fx refused a style past the last and kept the rest as sent. Habbo refuses none of it
+  and stores what the box can use, and so does ours (`qlab-ctx63` to `ctx65`, 2026-12-25): the look
+  as above; an override read on the other kind of holder as one read on the fx's own (the room, -10,
+  stays); an override without a variable as off; an audience's value only for "has variable with
+  value"; and -1 for the lowest and highest value of a Levelling Progress, whose level has its own.
+  A Number Display keeps those two as sent.
+- A leaderboard kept what a setting that is off leaves behind, and took any variable as its filter.
+  Habbo emptied the filter's ints and number and the type, width and label of the unused columns,
+  kept the variable ids, and refused a filter that is no permanent user variable with
+  `variable_leaderboard.invalid_configuration` (`qlab-ctx63` to `ctx66`); so does ours. That the
+  number goes when only the comparison is off is inferred.
 
 Saves Habbo took as sent, as ours does (`qlab-ctx29`, official client capture 2026-12-21): a
 placeholder's name of 35 characters; a capturer of a furni variable; Filter Users by a furni
-variable; "show all" with a global or a context variable and text mode for a variable without a
-text connector in the Variable placeholder; a Level-up or Time Utilities mask of 65535. Habbo
-refused an empty name with `name_length`, a name of 41 the same, and "show all" with an empty
-delimiter with `delimiter_empty`, as ours does.
+variable; the chest scanner with a user's, a furni's or a context variable (`qlab-ctx63`); "show
+all" with a global or a context variable and text mode for a variable without a text connector in
+the Variable placeholder; a Level-up or Time Utilities mask of 65535. Habbo refused an empty name
+with `name_length`, a name of 41 the same, and "show all" with an empty delimiter with
+`delimiter_empty`, as ours does.
 
 Not known, because the editor never sends it and no such save was made on Habbo:
 
 - What the Level-up System does with the manual table "1=10", a new line and "2=20". Habbo
   answered neither save of it (two ints, and five), and then answered no save for about half a
   minute; it took "5=100", a new line and "10=500" (2026-10-22). Here it is kept.
-- Whether a variable that is not a context one is refused in the chest scanner, a leaderboard
-  filter that is not a user variable, or an fx override that is not the fx's kind; the capturer
-  and Filter Users took a furni variable. Here the id is saved and the box does nothing with it
-  when it runs.
-- What a variable fx keeps of a style, colour, width or renderer its kind does not have, of an
-  override target that is not its source's, of an audience value without an audience, or of a
-  lowest and highest value other than 0 and 100 in Levelling Progress. Here they are stored as
-  sent and resolved when the fx is drawn.
-- What a leaderboard keeps in the slots a setting turns off (the filter's ints and ids with the
-  filter off, the type and width of an unused column). Here they are stored as sent.
 - Whether the global placeholder's "from another room" without a room (-1) is taken; here it is
   refused, and no shared placeholder list is sent that would offer the choice.

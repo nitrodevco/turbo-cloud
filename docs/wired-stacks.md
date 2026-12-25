@@ -18,6 +18,7 @@
 - [The Link](#the-link)
 - [Chests](#chests)
 - [Gives and transactions](#gives-and-transactions)
+- [The room's log](#the-rooms-log)
 - [Where ours differed](#where-ours-differed)
 - [Not known](#not-known)
 - [Not run yet](#not-run-yet)
@@ -41,7 +42,7 @@ whispers of a Show Message. The room held one Habbo and one bot (and, on 2026-12
 the replay leaves out).
 
 The game stacks (`qlab-ctx30` to `ctx51`), the Link between two rooms and the chest stacks
-(`qlab-ctx52` to `ctx59`) were built the same way on 2026-12-24 and 25.
+(`qlab-ctx52` to `ctx62`, `ctx67`, `ctx68`) were built the same way on 2026-12-24 and 25.
 
 Thirty-six scenarios are kept in `Turbo.Tests/Rooms/Fixtures/official-wired-stack-replay.json`,
 with every save as it was sent and every answer:
@@ -81,20 +82,20 @@ faces and its state. All match, but for the windows
 recorded and not compared; it has a test of its own, and after it the replay puts its furni
 where Habbo's ended, so the next window starts alike.
 
-Three more scenarios (`ctx6` to `ctx8`) asked which of several holders a box takes when it
-takes one. Their answers are random, so they are on this page and in unit tests, not in the
-fixture. So are five of 2026-12-21: which furni lie on the bare floor only, how Furni To
-Furni deals its targets out, and which holder an operand is read on (`ctx22` to `ctx24`), and
-what a dataframe carries through the Link and what its receiver makes of it (`ctx25`, `ctx26`).
-Three more of that day are kept as scripts only: a Habbo, a bot and a pet before Users By
-Type, User Count In Room, Join Team and Bot Reaches User (`ctx27`, with a bot that walks and a
-pet that wanders), the order of "show all" (`ctx28`), and saves the editors never write, each
-read back from the box (`ctx29`). So are the Freeze games whose blocks drew power-ups (`ctx34`,
-`ctx37`, `ctx39`, `ctx40`), the Link's two rooms (`scenario_linkA.py`, `scenario_linkB.py`) and the
-empty room (`scenario_idle.py`), and the chests (`ctx52` to `ctx59`): the replay's furni hold nothing, so
-what they answered is in `WiredChestItemTypeScannerTests`, `WiredChestRoomTests`,
-`WiredStateChangeTriggerTests`, `WiredSmartVariableTests`, `WiredChestTests`,
-`WiredChestLabAnswersTests` and `WiredContractTests`.
+Three more scenarios (`ctx6` to `ctx8`) asked which of several holders a box takes when it takes
+one. Their answers are random, so they are on this page and in unit tests, not in the fixture. So
+are five of 2026-12-21: which furni lie on the bare floor only, how Furni To Furni deals its
+targets out, and which holder an operand is read on (`ctx22` to `ctx24`), and what a dataframe
+carries through the Link and what its receiver makes of it (`ctx25`, `ctx26`). Three more of that
+day are kept as scripts only: a Habbo, a bot and a pet before Users By Type, User Count In Room,
+Join Team and Bot Reaches User (`ctx27`, with a bot that walks and a pet that wanders), the order
+of "show all" (`ctx28`), and saves the editors never write, each read back from the box (`ctx29`,
+and `ctx63` to `ctx66` of 2026-12-25). So are the Freeze games whose blocks drew power-ups
+(`ctx34`, `ctx37`, `ctx39`, `ctx40`), the Link's two rooms (`scenario_linkA.py`,
+`scenario_linkB.py`) and the empty room (`scenario_idle.py`), and the chests (`ctx52` to `ctx62`):
+the replay's furni hold nothing, so what they answered is in `WiredChestItemTypeScannerTests`,
+`WiredChestRoomTests`, `WiredStateChangeTriggerTests`, `WiredSmartVariableTests`,
+`WiredChestTests`, `WiredChestLabAnswersTests` and `WiredContractTests`.
 
 ## Recording a new scenario
 
@@ -118,10 +119,10 @@ what they answered is in `WiredChestItemTypeScannerTests`, `WiredChestRoomTests`
   change when Habbo rebuilds its catalogue; look them up again then.
 - `scenario_*.py`, which write the scenario, those from `ctx30` on with the helpers of `lab.py`.
   Each saves every box it relies on first, so a recording replays from an empty room; a scenario
-  that leans on an earlier run's saves replays wrong.
-  `ctx55` to `ctx59` need a wired furni chest; those with contracts share `lab_tx.py`. QX's
-  `UpgradeChest` buys capacity for credits and diamonds: the wired chest is a setting
-  (`SetChestPreferences`).
+  that leans on an earlier run's saves replays wrong. `ctx55` to `ctx62` need a wired furni chest,
+  and `ctx67` and `ctx68` a wired credit chest too; those with contracts share `lab_tx.py`, and
+  those with credits `lab_coin.py`. QX's `UpgradeChest` buys capacity for credits and diamonds: the
+  wired chest is a setting (`SetChestPreferences`).
 - `convert.py <fixture> <name>...`, which writes the recordings into the fixture: furni ids
   renumbered, the account named `a1`. `show.py <name>` prints one run's answers by probe.
 
@@ -538,14 +539,16 @@ one; Give Furni and Initiate Transaction do, and refuse the save with
 
 ## Gives and transactions
 
-The furni chest as a wired chest, with up to five Rubber Ducks and no credits (`qlab-ctx55` to
-`ctx59`, 2026-12-25). Whatever this section says of credit chests is inferred from it.
+The furni chest as a wired chest, with Rubber Ducks, Corner Plinths and no credits (`qlab-ctx55`
+to `ctx62`, 2026-12-25), and an empty credit chest as one (`ctx67`, `ctx68`). What this section says
+of a credit chest that holds credits is inferred from the furni chest.
 
-What a failure says is a number: 0 the user cancelled, 2 timed out, 3 wired cancelled it, 4 the
-user is trading already, 6 not enough in the chest, 7 the funds are gone, 8 the user may not
-trade, 10 the chest is empty, 15 no chest or a locked one, 16 everything asked for several users.
-The room counts a "transaction failure" and shows its error for 6, 7, 10 and 15 (here for 16 too),
-and not for the others.
+What a failure says is a number: 0 the user cancelled, 1 the offer does not do, 2 timed out, 3
+wired cancelled it, 4 the user is trading already, 6 not enough in the chest, 7 the funds are gone,
+8 the user may not trade, 10 the chest is empty, 15 no chest or a locked one, 16 everything asked
+for several users. The room counts a "transaction failure" and shows its error for 6, 7, 10 and 15
+(here for 16 too), and not for the others. It counts one per 20 seconds, and writes each in its log
+([The room's log](#the-rooms-log)).
 
 **Give Furni From Chest**
 
@@ -556,24 +559,45 @@ and not for the others.
 - First in first out and last in first out go by deposit. **Of one deposit, the furni with the
   newest id counts as the first in**, whichever way round they were offered.
 - A give is no transaction: Transaction Completed and Failed do not fire for it.
+- Give Currency From Chest answers the same: 15 locked, 6 for a credit of none, 10 for everything of
+  none and for an amount in a variable nobody holds.
 
 **Initiate Transaction**
 
 - With only locked chests the user is told 15, and Transaction Failed fires with it. A reward the
   chest cannot cover fails with 6.
+- **A contract needs a usable chest of each kind it uses**, in any of its options and on either
+  side, or it answers 15 the same way. With only the credit chest "a credit or a duck", "a duck for
+  a credit" and a reward of a duck did, and with only the furni chest "a credit or a duck" and a
+  reward of a credit. With both, "a credit and a duck" opened its window.
 - A trade the chest cannot cover opens its window and closes it at once with 6.
 - **An open trade sets aside what it gives.** The window lists the very furni from the start. A
   give passes over them, and answers 6 or 10 when nothing else is left; `~chest.available_amount`
   still counts them. The chest's owner may withdraw them, which cancels the trade with 7. An
   auto-multiplier sets aside as much as the offer has earned so far, so nothing at first.
 - The offer takes only what the contract still needs: a third furni where two are asked for stays
-  in the inventory ("requirements are already met").
+  in the inventory ("requirements are already met"). While they are not met, a furni of which the
+  offer has as many as the option asking for most of it, times the multiplier, is refused as too
+  many. Offering what is refused, or taking back what is not in the offer, sends no new window.
+- **What several options are met by adds up.** With two ducks or one plinth asked for, up to three
+  times, two ducks and a plinth meet it twice. The options take from the offer in their order, each
+  as often as it can, without looking for a better split.
+- **All of the offer has to be used.** Two ducks and a plinth, up to once, meet it and cannot be
+  accepted: the plinth is left over. What is confirmed goes into the chest whole, and the reward
+  comes as often as the options were met.
 - An auto-multiplier offered more than the chest can pay back keeps the offer, says the chest is
-  out of funds, and cannot be accepted until something is taken back.
+  out of funds, and does not do until something is taken back.
+- **Accept is always taken**, whatever is offered, and from then on nothing is added to the offer or
+  taken back. The last confirm of an offer that does not do closes the window with 1, and
+  Transaction Failed fires with 1; a deposit with nothing in it closes with 1 too.
 - A chest locked while the window is open changes nothing until the last confirm, which then fails
   with 15.
 - A second transaction, or a deposit into a chest, asked for while a trade or a deposit is open is
   refused with 4, and the open one stays. Transaction Failed fires for the transaction alone.
+- **A user who leaves the room** with a contract or a deposit open has it cancelled with 0 (a
+  deposit three times of three, about 30 ms after they left), and keeps what they offered.
+- A deposit has the `@transaction` variables of a trade: `in_trade`, `state` and `can_accept`, and
+  no `contract_id`.
 - A donation asks a furni chest's user for "any furni" and completes as x1. A deposit and a
   donation never count as met, so `@transaction.current_multiplier` stays 0.
 - `@transaction.can_accept` has no value until the offer can be accepted.
@@ -584,6 +608,24 @@ Transaction in the same stack the window stays and shows the new contract, and T
 fires with 3 for the old one.
 
 A timeout of 30 seconds closed the window after 31.7, with 2.
+
+**A withdrawal by hand** of more than the chest holds gives all of it: five of two gave two. From an
+empty chest it answers 10, and the room counts the failure. None asked for answers 10 as well, of a
+chest that holds a duck too.
+
+## The room's log
+
+"View full logs" has the lines of Write To Logs under "Wired", and under "System" lines of the
+room's own. A room's 144 lines, read on 2026-12-25:
+
+- A counted error of the monitor: `Wired error: TRANSACTION_FAILURE. (usage=0, users=1)` as an
+  error, `Wired warning: CAMERA_NOT_CONTROLLED. (usage=0, users=1)` as a warning. There were as
+  many as the monitor counted (17), at most one per 20 seconds.
+- A failed transaction, each time: `Transaction failure: EMPTY_TRANSACTION. (userId=…, userName=…)`
+  as debug, after the error's line. The names seen are `MISCONFIG_TOO_MANY_OR_NO_CONTRACTS` (5, with
+  user -1 and `null`), `NO_SUFFICIENT_FUNDS` (6), `FUNDS_NO_LONGER_AVAILABLE` (7),
+  `EMPTY_TRANSACTION` (10) and `NO_WIRED_CHESTS_OR_LOCKED` (15).
+- "Only the most recent 200 logs are stored per type", says the window: 200 of each of the two.
 
 ## Where ours differed
 
@@ -675,6 +717,17 @@ A timeout of 30 seconds closed the window after 31.7, with 2.
   and the room's error was missing for a transaction that failed on its chests.
 - **A cancelled trade could be confirmed** for the half second its window still stood. It takes no
   confirm, and closes after 100 ms.
+- **A contract went by the one option its offer met most often** and gave the rest back; what the
+  options are met by adds up, and an offer with something left over cannot go through.
+- **A contract started without the chest one of its sides needs.** Only a payment whose every option
+  asks for credits was refused without a credit chest.
+- **A withdrawal of nothing got no answer.**
+- **Accept was not heard** while the offer did not do, and adding or taking back a furni undid it.
+- **A deposit had no `@transaction` variables.**
+- **A withdrawal of more than the chest holds was refused** with 6, and one from an empty chest
+  counted no error.
+- **The room's log had no lines of its own**, kept 200 lines of both kinds together, and every
+  error but the execution cap was counted each time it happened.
 - **A deposit and a donation counted as met once**, a donation asked for "anything", a trade carried
   a payment's layout, and the window closed before the success was told.
 
@@ -698,6 +751,5 @@ A timeout of 30 seconds closed the window after 31.7, with 2.
 
 Stacks of these have not been run on Habbo for this page: gives and transactions with credits
 (they need a wired credit chest, and making a chest one cannot be undone), a give to several
-users, a contract with alternatives, a deposit left open by a user who leaves (here it is
-cancelled like a contract's), a game with more than one player, and the room's own boxes, which
+users, a game with more than one player, and the room's own boxes, which
 are left as they are.

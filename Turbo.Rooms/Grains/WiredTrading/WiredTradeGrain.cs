@@ -111,6 +111,8 @@ internal sealed class WiredTradeGrain : Grain, IWiredTradeGrain
 
         KeepWhileTrading();
 
+        await ReportProgressAsync(_state.Session, ct);
+
         await SendAsync(
             [
                 new WiredTradeInitiateMessageComposer
@@ -237,7 +239,7 @@ internal sealed class WiredTradeGrain : Grain, IWiredTradeGrain
 
     public async Task AddItemsAsync(ImmutableArray<RoomObjectId> itemIds, CancellationToken ct)
     {
-        if (_state.Session is not { } session || itemIds.IsDefaultOrEmpty)
+        if (_state.Session is not { IsAccepted: false } session || itemIds.IsDefaultOrEmpty)
             return;
 
         KeepWhileTrading();
@@ -258,6 +260,7 @@ internal sealed class WiredTradeGrain : Grain, IWiredTradeGrain
 
         WiredTradeErrorType? error =
             items.Length == wanted.Length ? null : WiredTradeErrorType.InvalidItem;
+        var before = session.Offer.Count;
 
         foreach (var item in items)
         {
@@ -270,10 +273,10 @@ internal sealed class WiredTradeGrain : Grain, IWiredTradeGrain
 
             if (
                 session.Contract is { } request
-                && !WiredContractOffers.StillNeeds(request, session.Offer, item)
+                && WiredContractOffers.Refuses(request, session.Offer, item) is { } full
             )
             {
-                error = WiredTradeErrorType.RequirementsAlreadyMet;
+                error = full;
 
                 continue;
             }
@@ -295,7 +298,18 @@ internal sealed class WiredTradeGrain : Grain, IWiredTradeGrain
             session.Offer.Add(item);
         }
 
-        session.IsAccepted = false;
+        // Nothing came of it: Habbo says why, and leaves the window as it is (official client
+        // capture 2026-12-25, qlab-ctx60).
+        if (session.Offer.Count == before)
+        {
+            if (error is { } reason)
+                await SendAsync(
+                    [new WiredTradeTransactionNotificationMessageComposer { Error = reason }],
+                    ct
+                );
+
+            return;
+        }
 
         // Met more often than the chests can reward: the offer stays, and cannot be accepted.
         if (!await HoldRewardAsync(session, ct))
@@ -315,15 +329,16 @@ internal sealed class WiredTradeGrain : Grain, IWiredTradeGrain
 
     public async Task RemoveItemsAsync(ImmutableArray<RoomObjectId> itemIds, CancellationToken ct)
     {
-        if (_state.Session is not { } session || itemIds.IsDefaultOrEmpty)
+        if (_state.Session is not { IsAccepted: false } session || itemIds.IsDefaultOrEmpty)
             return;
 
         KeepWhileTrading();
 
         var removed = itemIds.ToHashSet();
 
-        session.Offer.RemoveAll(x => removed.Contains(x.ItemId));
-        session.IsAccepted = false;
+        // Habbo does not answer when none of them was offered.
+        if (session.Offer.RemoveAll(x => removed.Contains(x.ItemId)) == 0)
+            return;
 
         await HoldRewardAsync(session, ct);
 
@@ -335,7 +350,7 @@ internal sealed class WiredTradeGrain : Grain, IWiredTradeGrain
     public async Task ConfirmAsync(bool isFinalConfirm, CancellationToken ct)
     {
         // Once wired cancelled it there is nothing left to accept.
-        if (_state.Session is not { IsCancelPending: false } session || !CanAccept(session))
+        if (_state.Session is not { IsCancelPending: false } session)
             return;
 
         KeepWhileTrading();
@@ -363,6 +378,16 @@ internal sealed class WiredTradeGrain : Grain, IWiredTradeGrain
                 "Player {PlayerId} confirmed a wired trade they had not accepted; ignored",
                 _state.PlayerId
             );
+
+            return;
+        }
+
+        // Habbo takes the first press whatever is offered, and cancels at the second one what
+        // could not be accepted: something left over, too little, nothing at all, or more than the
+        // chests can reward (official client capture 2026-12-25, qlab-ctx60 to ctx62).
+        if (!CanAccept(session))
+        {
+            await EndAsync(session, WiredTransactionFailureType.Invalid, ct);
 
             return;
         }
@@ -427,12 +452,15 @@ internal sealed class WiredTradeGrain : Grain, IWiredTradeGrain
                 return (deposit.Failure, WiredTransactionSuccessType.Deposit);
             }
 
-            var (ruleIndex, timesMet) = WiredContractOffers.Evaluate(request, session.Offer);
-            var times = WiredContractOffers.TimesToCarryOut(request, timesMet);
+            // A donation goes through once, whatever it is.
+            var times = WiredContractOffers.TimesToCarryOut(
+                request,
+                request.IsDonation ? 1 : WiredContractOffers.TimesMet(request, session.Offer)
+            );
             var failure = await room.CompleteWiredContractTradeAsync(
                 ctx,
                 request,
-                WiredContractOffers.Take(request, session.Offer, ruleIndex, times),
+                [.. session.Offer],
                 times,
                 ct
             );
@@ -630,37 +658,33 @@ internal sealed class WiredTradeGrain : Grain, IWiredTradeGrain
     }
 
     /// <summary>
-    /// Tells the room where a contract's transaction is now, for its <c>@transaction.*</c>
-    /// variables. A deposit into a chest is not a contract's transaction and is not reported
-    /// (inference: Habbo's variables name a contract and a multiplier, which a deposit has not).
+    /// Tells the room where the trade is now, for its <c>@transaction.*</c> variables. Habbo's
+    /// hold a deposit into a chest too, without a contract and met no times (official client
+    /// capture 2026-12-25, qlab-ctx62).
     /// </summary>
     private Task ReportProgressAsync(WiredTradeSession session, CancellationToken ct) =>
-        session.Contract is { } request
-            ? _grainFactory
-                .GetRoomGrain(session.RoomId)
-                .ReportWiredTransactionProgressAsync(
-                    _state.PlayerId,
-                    new()
-                    {
-                        StartedAtMs = session.StartedAtMs,
-                        ContractId = request.SourceId,
-                        State = session.IsAccepted
-                            ? WiredTransactionStateType.Confirmed
-                            : WiredTransactionStateType.AddingItems,
-                        CanAccept = CanAccept(session),
-                        Multiplier = WiredContractOffers.TimesMet(request, session.Offer),
-                    },
-                    ct
-                )
-            : Task.CompletedTask;
+        _grainFactory
+            .GetRoomGrain(session.RoomId)
+            .ReportWiredTransactionProgressAsync(
+                _state.PlayerId,
+                new()
+                {
+                    StartedAtMs = session.StartedAtMs,
+                    ContractId = session.Contract?.SourceId,
+                    State = session.IsAccepted
+                        ? WiredTransactionStateType.Confirmed
+                        : WiredTransactionStateType.AddingItems,
+                    CanAccept = CanAccept(session),
+                    Multiplier = TimesMet(session),
+                },
+                ct
+            );
 
-    /// <summary>Tells the room a contract's transaction ended, so its variables let go of it.</summary>
+    /// <summary>Tells the room the trade ended, so its variables let go of it.</summary>
     private Task ReportEndedAsync(WiredTradeSession session, CancellationToken ct) =>
-        session.Contract is not null
-            ? _grainFactory
-                .GetRoomGrain(session.RoomId)
-                .ReportWiredTransactionProgressAsync(_state.PlayerId, null, ct)
-            : Task.CompletedTask;
+        _grainFactory
+            .GetRoomGrain(session.RoomId)
+            .ReportWiredTransactionProgressAsync(_state.PlayerId, null, ct);
 
     private void End()
     {
@@ -733,12 +757,12 @@ internal sealed class WiredTradeGrain : Grain, IWiredTradeGrain
 
     private static bool CanAccept(WiredTradeSession session) =>
         session.Contract is { } request
-            ? !session.IsOutOfFunds
-                && WiredContractOffers.CanAccept(
-                    request,
-                    WiredContractOffers.Evaluate(request, session.Offer).Times
-                )
+            ? !session.IsOutOfFunds && WiredContractOffers.CanAccept(request, session.Offer)
             : session.Offer.Count > 0;
+
+    /// <summary>How often the offer meets the contract; a deposit has none to meet.</summary>
+    private static int TimesMet(WiredTradeSession session) =>
+        session.Contract is { } request ? WiredContractOffers.TimesMet(request, session.Offer) : 0;
 
     private static TradeRequirementSnapshot BuildRequirement(WiredContractTradeRequest request) =>
         new()
@@ -785,9 +809,7 @@ internal sealed class WiredTradeGrain : Grain, IWiredTradeGrain
             SecondItems = session.HeldItems,
             SecondCredits = session.HeldCoins,
             CanAccept = CanAccept(session),
-            Extra = session.Contract is { } request
-                ? WiredContractOffers.TimesMet(request, session.Offer)
-                : 0,
+            Extra = TimesMet(session),
         };
 
     private Task SendAsync(IReadOnlyList<IComposer> composers, CancellationToken ct) =>

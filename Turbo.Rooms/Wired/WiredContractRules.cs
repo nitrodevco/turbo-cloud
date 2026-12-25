@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.WiredTrading.Enums;
@@ -21,7 +20,10 @@ internal static class WiredContractRules
     /// <summary>
     /// The contract as it may be kept, or null when it breaks the editor's rules: the right
     /// sides for its type, at most the configured options and elements, amounts within bounds,
-    /// and only furni that exists, may be traded and is not credit furni.
+    /// and only furni that exists and may be traded. Credit furni may be asked for as furni: Habbo
+    /// saved a contract for one bronze coin and opened its trade (official client capture
+    /// 2026-12-25, qlab-ctx64), though the client's window lets no credit furni in for it
+    /// (habbo-js <c>WiredTradeRequirementsModel.canOfferFurni</c>).
     /// </summary>
     public static WiredContractSnapshot? Normalize(
         WiredContractSnapshot proposed,
@@ -108,8 +110,7 @@ internal static class WiredContractRules
             type.IsWallItem ? ProductType.Wall : ProductType.Floor,
             type.TypeId
         )
-            is { CanTrade: true } definition
-        && !CreditFurniValue.TryParse(definition.Name, out _);
+            is { CanTrade: true };
 
     private static string Cut(string? text, int length) =>
         text is null ? string.Empty

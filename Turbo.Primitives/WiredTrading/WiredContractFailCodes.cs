@@ -9,4 +9,7 @@ public static class WiredContractFailCodes
 {
     /// <summary>"Invalid or empty requirements".</summary>
     public const string INVALID_RULES = "invalid_rules";
+
+    /// <summary>A reward contract's earnings category is none its editor offers; the client has no text for it.</summary>
+    public const string INVALID_EARNING_CATEGORY = "invalid_earning_category";
 }

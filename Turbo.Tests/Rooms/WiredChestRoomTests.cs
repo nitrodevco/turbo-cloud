@@ -1,7 +1,10 @@
 using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using FluentAssertions;
+using Orleans;
 using Orleans.Streams;
+using Turbo.Messages.Registry;
+using Turbo.PacketHandlers.Vault;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Interactions;
@@ -9,12 +12,16 @@ using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Furniture.Snapshots.StuffData;
 using Turbo.Primitives.Furniture.StuffData;
 using Turbo.Primitives.Inventory.Snapshots;
+using Turbo.Primitives.Messages.Incoming.Vault;
+using Turbo.Primitives.Messages.Outgoing.Notifications;
 using Turbo.Primitives.Messages.Outgoing.Userdefinedroomevents;
 using Turbo.Primitives.Messages.Outgoing.Vault;
 using Turbo.Primitives.Moderation;
+using Turbo.Primitives.Networking;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
+using Turbo.Primitives.Rooms.Grains;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Snapshots;
@@ -187,6 +194,51 @@ public class WiredChestRoomTests
         chest.IsLocked.Should().BeFalse();
     }
 
+    // The chest answers a withdrawal of nothing (official client capture 2026-12-25, qlab-ctx68).
+    // Ours dropped the packet.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_withdrawal_of_nothing_reaches_the_chest(bool credits)
+    {
+        var fakes = new Fakes();
+        var ctx = new MessageContext(fakes.Create<ISessionContext>(), OWNER, 1);
+
+        if (credits)
+            await new WithdrawCoinsFromChestMessageHandler(
+                fakes.Create<IGrainFactory>()
+            ).HandleAsync(
+                new WithdrawCoinsFromChestMessage { ChestId = CHEST, Amount = 0 },
+                ctx,
+                Ct
+            );
+        else
+            await new WithdrawItemsFromChestMessageHandler(
+                fakes.Create<IGrainFactory>()
+            ).HandleAsync(
+                new WithdrawItemsFromChestMessage
+                {
+                    ChestId = CHEST,
+                    ItemType = new()
+                    {
+                        IsWallItem = false,
+                        TypeId = 179,
+                        LegacyPosterId = "",
+                    },
+                    Amount = 0,
+                },
+                ctx,
+                Ct
+            );
+
+        fakes
+            .Log.Of(nameof(IRoomGrain.InteractWithItemAsync))
+            .SelectMany(x => x.Args)
+            .OfType<WithdrawFromChestInteraction>()
+            .Should()
+            .ContainSingle(x => x.Amount == 0);
+    }
+
     [Fact]
     public async Task A_guest_cannot_take_from_a_plain_chest()
     {
@@ -209,6 +261,13 @@ public class WiredChestRoomTests
     {
         var (room, _) = CreateRoomWithChest();
         AddPlayer(room, OWNER);
+        // The bubble goes to the room's owner.
+        room.State.RoomSnapshot = (RoomSnapshot)
+            RuntimeHelpers.GetUninitializedObject(typeof(RoomSnapshot)) with
+        {
+            RoomId = 1,
+            OwnerId = OWNER,
+        };
         room.Fakes.Handlers[nameof(IWiredChestGrain.WithdrawAsync)] = _ =>
             Task.FromResult(
                 WiredChestMoveResultSnapshot.Failed(
@@ -228,6 +287,11 @@ public class WiredChestRoomTests
         room.Fakes.Sent<WiredTransactionFailMessageComposer>(SendRoute.Direct)
             .Should()
             .ContainSingle(x => x.FailureType == WiredTransactionFailureType.Empty);
+        // And the room's bubble (official client capture 2026-12-25, qlab-ctx64).
+        room.Fakes.Sent<NotificationDialogMessageComposer>()
+            .Select(x => x.Parameters["message"])
+            .Should()
+            .Equal("${room.error.wired.transaction_failure}");
     }
 
     [Fact]
@@ -306,30 +370,41 @@ public class WiredChestRoomTests
     }
 
     // Habbo answered the owner's unlock of a chest that is no wired chest with the chest as it was
-    // (official client capture 2026-12-25, qlab-ctx52 f0 and ctx53 c0, 3 of 3); the window shows
-    // the lock on a wired chest alone.
+    // (official client capture 2026-12-25, qlab-ctx52 f0 and ctx53 c0, 3 of 3), and a capacity
+    // sent for one too, while it took the auto-lock (qlab-ctx66); the window shows the lock and
+    // the capacity on a wired chest alone.
     [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public async Task The_owner_unlocks_a_wired_chest_and_no_other(bool wired, bool stillLocked)
+    [InlineData(true, false, "100")]
+    [InlineData(false, true, "1000")]
+    public async Task The_owner_unlocks_a_wired_chest_and_no_other(
+        bool wired,
+        bool stillLocked,
+        string capacity
+    )
     {
         var (room, chest) = CreateRoomWithChest();
         var map = (IMapStuffData)chest.StuffData;
         AddPlayer(room, OWNER);
         map.Data[WiredChestData.LOCKED] = WiredChestData.TRUE;
         map.Data[WiredChestData.IS_WIRED_ENABLED] = WiredChestData.Flag(wired);
+        map.Data[WiredChestData.CAPACITY] = "1000";
+        typeof(FurnitureWiredChestLogic)
+            .GetProperty(nameof(FurnitureWiredChestLogic.Summary))!
+            .SetValue(chest, WiredChestSummarySnapshot.Empty with { MaxCapacity = 1000 });
 
         await InteractAsync(
             room,
             new SetChestOptionsInteraction
             {
                 Locked = false,
-                AutoLock = false,
-                Capacity = 1000,
+                AutoLock = true,
+                Capacity = 100,
             }
         );
 
         chest.IsLocked.Should().Be(stillLocked);
+        map.Data[WiredChestData.AUTO_LOCK].Should().Be(WiredChestData.TRUE);
+        map.Data[WiredChestData.CAPACITY].Should().Be(capacity);
     }
 
     private static Task<bool> InteractAsync(RoomHarness room, FurnitureInteraction interaction) =>

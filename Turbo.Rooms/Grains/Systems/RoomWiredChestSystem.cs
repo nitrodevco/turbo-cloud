@@ -32,32 +32,12 @@ public sealed class RoomWiredChestSystem(RoomGrain roomGrain)
 
     private Task _sendingNotices = Task.CompletedTask;
 
-    /// <summary>The players here who opened a deposit; the trade itself is their trade grain's.</summary>
-    private readonly HashSet<PlayerId> _depositors = [];
-
-    /// <summary>
-    /// A player opened a deposit window, which ends when they leave: while one is open their next
-    /// trade is refused.
-    /// </summary>
-    public void DepositStarted(PlayerId playerId) => _depositors.Add(playerId);
-
     public async Task OnRoomEventAsync(RoomEvent evt, CancellationToken ct)
     {
         if (evt is not PlayerLeftEvent left)
             return;
 
-        // A player who leaves with a contract's payment window open has it cancelled as if they
-        // pressed Cancel: WiredTradeCancelled 0, Transaction Failed fired, the offered item kept
-        // (official client capture 2026-10-25T04-56-47 / 04-57-34, wired matrix action.47.B2 /
-        // trigger.26.B2, 2/2). An open deposit ends the same way (inferred). Told, not awaited:
-        // the trade grain calls this room back.
-        var deposited = _depositors.Remove(left.PlayerId);
-
-        if (deposited || WiredTransactionSystem.TryGetProgress(left.PlayerId, out _))
-            GrainFactory
-                .GetWiredTradeGrain(left.PlayerId)
-                .CancelAsync(WiredTransactionFailureType.UserCancelled, CancellationToken.None)
-                .LogAndForget(Logger, "cancel the wired trade of a player leaving the room");
+        WiredTransactionSystem.PlayerLeft(left.PlayerId);
 
         foreach (var chest in Chests())
         {

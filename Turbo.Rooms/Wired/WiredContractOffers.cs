@@ -11,10 +11,9 @@ using Turbo.Primitives.WiredTrading.Snapshots;
 namespace Turbo.Rooms.Wired;
 
 /// <summary>
-/// How a player's offer stands against a contract, the way the client's trade window reads it
-/// (<c>WiredTradeRequirementsModel</c>): the options are alternatives, the elements of one
-/// option are all needed, credits are paid in credit furni, and a furni element counts the
-/// offered furni of its type.
+/// How a player's offer stands against a contract: the elements of one option are all needed,
+/// credits are paid in credit furni, a furni element counts the offered furni of its type, and
+/// what the options are met by adds up (<see cref="Fit"/>).
 /// </summary>
 public static class WiredContractOffers
 {
@@ -53,20 +52,23 @@ public static class WiredContractOffers
     }
 
     /// <summary>
-    /// Whether some option still needs more of what this item is, for as many times as the
-    /// contract may go through. Habbo leaves out what goes past that and says the requirements
-    /// are already met (official client capture 2026-12-25: three furni offered where two were
-    /// asked for, two where one was). That each option of several is counted by itself is
-    /// inferred.
+    /// Why the contract takes no more of what this item is, or null when it does. Habbo takes
+    /// nothing at all once the requirements are met as often as they may be, and else no more of
+    /// one type than the option that asks most of it, times the multiplier (official client
+    /// capture 2026-12-25, qlab-ctx60 to ctx62: of "two ducks and a plinth" a second plinth
+    /// answered 5, and of "two ducks or a plinth" a duck after the plinth 4).
     /// </summary>
-    public static bool StillNeeds(
+    public static WiredTradeErrorType? Refuses(
         WiredContractTradeRequest request,
         IReadOnlyList<FurnitureItemSnapshot> offer,
         FurnitureItemSnapshot item
     )
     {
         if (request.IsDonation)
-            return true;
+            return null;
+
+        if (Fit(request, offer).Times >= request.Multiplier)
+            return WiredTradeErrorType.RequirementsAlreadyMet;
 
         var isCredits = IsCredits(item);
         var type = ChestItemTypes.Of(item.Definition, item.StuffData);
@@ -75,17 +77,19 @@ public static class WiredContractOffers
             : offer.Count(x =>
                 !IsCredits(x) && ChestItemTypes.Of(x.Definition, x.StuffData) == type
             );
-
-        return GiveRules(request.Contract)
-            .Any(rule =>
+        var most = GiveRules(request.Contract)
+            .Max(rule =>
                 rule.Nodes.Where(x =>
                         isCredits
                             ? x.Type == TradeRequirementNodeType.Coin
                             : x.Type == TradeRequirementNodeType.Furni && x.ItemType == type
                     )
-                    .Sum(x => (long)x.Amount) * request.Multiplier
-                > offered
+                    .Sum(x => (long)x.Amount)
             );
+
+        return offered >= most * request.Multiplier
+            ? WiredTradeErrorType.ExceedsOfferRequirements
+            : null;
     }
 
     /// <summary>
@@ -95,7 +99,7 @@ public static class WiredContractOffers
     public static int TimesMet(
         WiredContractTradeRequest request,
         IReadOnlyList<FurnitureItemSnapshot> offer
-    ) => request.IsDonation ? 0 : Math.Min(Evaluate(request, offer).Times, request.Multiplier);
+    ) => request.IsDonation ? 0 : Fit(request, offer).Times;
 
     /// <summary>
     /// How often the window shows a trade's reward, which is what the chests set aside for it:
@@ -107,44 +111,57 @@ public static class WiredContractOffers
     ) => TimesToCarryOut(request, TimesMet(request, offer));
 
     /// <summary>
-    /// The option the offer meets most often, and how many whole times; -1 and 0 when it meets
-    /// none. A donation is met once by anything at all.
+    /// How often the offer meets the options together, at most as often as it may, and whether
+    /// that uses all of it. Habbo takes the options in their order, each as often as what the ones
+    /// before it left allows, and looks for no better split (official client capture 2026-12-25,
+    /// qlab-ctx60 to ctx62: "two ducks or a plinth" was met twice by two ducks and a plinth, and
+    /// "two ducks or five" left one of five over). That credits count the same is inferred.
     /// </summary>
-    public static (int RuleIndex, int Times) Evaluate(
+    private static (int Times, bool UsesAll) Fit(
         WiredContractTradeRequest request,
         IReadOnlyList<FurnitureItemSnapshot> offer
     )
     {
-        if (request.IsDonation)
-            return offer.Count > 0 ? (0, 1) : (-1, 0);
-
         var credits = Credits(offer);
-        var counts = offer
-            .Where(x => !CreditFurniValue.TryParse(x.Definition.Name, out _))
+        var left = offer
+            .Where(x => !IsCredits(x))
             .GroupBy(x => ChestItemTypes.Of(x.Definition, x.StuffData))
             .ToDictionary(x => x.Key, x => x.Count());
-        var rules = GiveRules(request.Contract);
-        var best = (RuleIndex: -1, Times: 0);
+        var total = 0;
 
-        for (var index = 0; index < rules.Count; index++)
+        foreach (var rule in GiveRules(request.Contract))
         {
-            var nodes = rules[index].Nodes;
-
-            if (nodes.IsDefaultOrEmpty)
+            if (rule.Nodes.IsDefaultOrEmpty)
                 continue;
 
-            var times = nodes.Min(node =>
-                node.Amount <= 0 ? 0
-                : node.Type == TradeRequirementNodeType.Coin ? credits / node.Amount
-                : node.ItemType is { } type ? counts.GetValueOrDefault(type) / node.Amount
-                : 0
-            );
+            // Two elements of one type are needed together.
+            var needs = rule
+                .Nodes.GroupBy(x => (x.Type, x.ItemType))
+                .Select(x => x.First() with { Amount = x.Sum(node => node.Amount) })
+                .ToList();
+            var times = Math.Min(needs.Min(TimesCovered), request.Multiplier - total);
 
-            if (times > best.Times)
-                best = (index, times);
+            if (times <= 0)
+                continue;
+
+            foreach (var need in needs)
+            {
+                if (need.Type == TradeRequirementNodeType.Coin)
+                    credits -= need.Amount * times;
+                else
+                    left[need.ItemType!] -= need.Amount * times;
+            }
+
+            total += times;
         }
 
-        return best;
+        return (total, credits == 0 && left.Values.All(count => count == 0));
+
+        int TimesCovered(TradeRequirementNodeSnapshot node) =>
+            node.Amount <= 0 ? 0
+            : node.Type == TradeRequirementNodeType.Coin ? credits / node.Amount
+            : node.ItemType is { } type ? left.GetValueOrDefault(type) / node.Amount
+            : 0;
     }
 
     /// <summary>How many times the trade goes through when it is confirmed with an offer met this often.</summary>
@@ -156,62 +173,29 @@ public static class WiredContractOffers
             _ => 1,
         };
 
-    public static bool CanAccept(WiredContractTradeRequest request, int timesMet) =>
-        timesMet
-        >= (request.RulesType == TradeRequirementRulesType.Multiplier ? request.Multiplier : 1);
-
     /// <summary>
-    /// The offered items the trade takes: all of them for a donation, otherwise each element of
-    /// the met option times over, credit furni in offer order until the credits are covered.
+    /// Whether the trade would go through with this offer: anything at all for a donation, else
+    /// the requirements met as often as they must be with nothing left over. All of it is then
+    /// taken (official client capture 2026-12-25, qlab-ctx60 to ctx62: three ducks against "two
+    /// ducks", up to three times, could be accepted only once one was taken back).
     /// </summary>
-    public static ImmutableArray<FurnitureItemSnapshot> Take(
+    public static bool CanAccept(
         WiredContractTradeRequest request,
-        IReadOnlyList<FurnitureItemSnapshot> offer,
-        int ruleIndex,
-        int times
+        IReadOnlyList<FurnitureItemSnapshot> offer
     )
     {
         if (request.IsDonation)
-            return [.. offer];
+            return offer.Count > 0;
 
-        var taken = new List<FurnitureItemSnapshot>();
-        var rule = GiveRules(request.Contract)[ruleIndex];
+        var (times, usesAll) = Fit(request, offer);
 
-        foreach (var node in rule.Nodes)
-        {
-            var needed = (long)node.Amount * times;
-
-            if (node.Type == TradeRequirementNodeType.Coin)
-            {
-                var paid = 0L;
-
-                foreach (var item in offer)
-                {
-                    if (paid >= needed || taken.Contains(item))
-                        continue;
-
-                    if (!CreditFurniValue.TryParse(item.Definition.Name, out var value))
-                        continue;
-
-                    taken.Add(item);
-                    paid += value;
-                }
-
-                continue;
-            }
-
-            taken.AddRange(
-                offer
-                    .Where(item =>
-                        !taken.Contains(item)
-                        && !CreditFurniValue.TryParse(item.Definition.Name, out _)
-                        && ChestItemTypes.Of(item.Definition, item.StuffData) == node.ItemType
-                    )
-                    .Take((int)Math.Min(needed, int.MaxValue))
-            );
-        }
-
-        return [.. taken];
+        return usesAll
+            && times
+                >= (
+                    request.RulesType == TradeRequirementRulesType.Multiplier
+                        ? request.Multiplier
+                        : 1
+                );
     }
 
     /// <summary>
@@ -224,10 +208,24 @@ public static class WiredContractOffers
     public static bool CanMakeTransaction(WiredContractSnapshot contract) =>
         contract.Type == WiredContractType.Payment || Reward(contract, 1) is not null;
 
-    /// <summary>Whether every option of the contract asks for credits, so only credits pay it.</summary>
-    public static bool AsksForCredits(WiredContractSnapshot contract) =>
-        GiveRules(contract) is { Count: > 0 } rules
-        && rules.All(rule => rule.Nodes.Any(x => x.Type == TradeRequirementNodeType.Coin));
+    /// <summary>
+    /// The kinds of chest the contract moves something into or out of, in any of its options:
+    /// Habbo starts it only with a usable chest of each (official client capture 2026-12-25,
+    /// qlab-ctx67 and ctx68: "a credit or a duck" answered 15 with only the credit chest picked, and
+    /// with only the furni chest).
+    /// </summary>
+    public static ImmutableHashSet<WiredChestKind> ChestKinds(WiredContractSnapshot contract) =>
+        [
+            .. GiveRules(contract)
+                .Concat(contract.Definition.YouGet is { } reward ? [reward] : [])
+                .Where(rule => !rule.Nodes.IsDefaultOrEmpty)
+                .SelectMany(rule => rule.Nodes)
+                .Select(node =>
+                    node.Type == TradeRequirementNodeType.Coin
+                        ? WiredChestKind.Coins
+                        : WiredChestKind.Furni
+                ),
+        ];
 
     /// <summary>What the contract gives, the given number of times; null when it gives nothing.</summary>
     public static TradeRequirementRuleSnapshot? Reward(WiredContractSnapshot contract, int times) =>

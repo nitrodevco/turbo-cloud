@@ -125,8 +125,9 @@ public class WiredConfig
     public int KilledDurationMs { get; init; } = 600_000;
 
     /// <summary>
-    /// Lines of "write to logs" a room keeps; the oldest makes room for a new one ("Only the most
-    /// recent 200 logs are stored per type", <c>wiredmenu.logs_overview.info</c>).
+    /// Lines of its wired log a room keeps of each source, its own and "write to logs"; the oldest
+    /// makes room for a new one ("An overview of the most recent System and Wired logs. Only the
+    /// most recent 200 logs are stored per type.", <c>wiredmenu.logs_overview.info</c>).
     /// </summary>
     public int MaxRoomLogEntries { get; init; } = 200;
 
@@ -221,10 +222,10 @@ public class WiredConfig
         WiredErrorNoticeRecipients.Owner;
 
     /// <summary>
-    /// How long one room does not repeat the bubble for the same error. Habbo repeated the usage
-    /// cap's every 20.0 s while the room stayed over the cap (official client capture 2026-10-20,
-    /// 5 of 5 intervals), and counted EXECUTION_CAP once per bubble; the other errors' interval is
-    /// inferred from it.
+    /// How long one room neither counts the same monitor error again nor repeats its bubble. Habbo
+    /// repeated the usage cap's every 20.0 s while the room stayed over the cap (official client
+    /// capture 2026-10-20, 5 of 5 intervals) and a transaction failure's after 20 s and not after
+    /// 17 (2026-12-25), and counted both once per bubble; the other errors' interval is inferred.
     /// </summary>
     public int ErrorNoticeCooldownMs { get; init; } = 20000;
 

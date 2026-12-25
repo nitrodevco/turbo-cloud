@@ -7,7 +7,7 @@ using Turbo.Rooms.Grains;
 
 namespace Turbo.Rooms.Wired.Variables.User;
 
-/// <summary>Whether the player is still adding items to their open contract transaction or accepted it.</summary>
+/// <summary>Whether the player is still adding items to their open trade with wired or accepted it.</summary>
 public sealed class UserTransactionStateVariable(RoomGrain roomGrain)
     : UserTransactionVariable(roomGrain)
 {

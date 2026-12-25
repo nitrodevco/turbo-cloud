@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
@@ -12,6 +13,7 @@ using Turbo.Primitives.Inventory.Snapshots;
 using Turbo.Primitives.Messages.Outgoing.Userdefinedroomevents;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Wired;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
@@ -37,11 +39,29 @@ namespace Turbo.Rooms.Grains.Systems;
 /// </summary>
 public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainComponent(roomGrain)
 {
+    /// <summary>
+    /// The failures the room's chests or boxes are to blame for, by the name Habbo's room log
+    /// gives each. It counts a TRANSACTION_FAILURE for these and for no other recorded one: not a
+    /// cancelled trade (0, 3), an offer that does not do (1), a timed out one (2), one open
+    /// already (4) or a user who may not trade (8) (official client captures 2026-10-24 and
+    /// 2026-12-25).
+    /// </summary>
+    private static readonly FrozenDictionary<WiredTransactionFailureType, string> LOGGED_FAILURES =
+        new Dictionary<WiredTransactionFailureType, string>
+        {
+            [WiredTransactionFailureType.Misconfig] = "MISCONFIG_TOO_MANY_OR_NO_CONTRACTS",
+            [WiredTransactionFailureType.InsufficientFunds] = "NO_SUFFICIENT_FUNDS",
+            [WiredTransactionFailureType.FundsGone] = "FUNDS_NO_LONGER_AVAILABLE",
+            [WiredTransactionFailureType.Empty] = "EMPTY_TRANSACTION",
+            [WiredTransactionFailureType.NoOrLockedChests] = "NO_WIRED_CHESTS_OR_LOCKED",
+        }.ToFrozenDictionary();
+
     private readonly Dictionary<PlayerId, WiredTransactionProgressSnapshot> _progress = [];
 
     /// <summary>
-    /// Keeps where a player's open contract transaction is, as their trade grain reports it;
-    /// null forgets it once it ended.
+    /// Keeps where a player's open trade with wired is, a contract's or a deposit into a chest,
+    /// as their trade grain reports it; null forgets it once it ended. One that opened while they
+    /// were leaving is cancelled as <see cref="PlayerLeft"/> does.
     /// </summary>
     public void SetProgress(PlayerId playerId, WiredTransactionProgressSnapshot? progress)
     {
@@ -49,9 +69,28 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
             _progress.Remove(playerId);
         else
             _progress[playerId] = progress;
+
+        if (progress is not null && !AvatarModule.TryGetPlayer(playerId, out _))
+            PlayerLeft(playerId);
     }
 
-    /// <summary>The player's open contract transaction, if they have one here.</summary>
+    /// <summary>
+    /// A player who leaves with a trade with wired open has it cancelled as if they pressed
+    /// Cancel: WiredTradeCancelled 0, the offered item kept, and for a contract's Transaction
+    /// Failed fired (official client capture 2026-10-25T04-56-47 / 04-57-34, wired matrix
+    /// action.47.B2 / trigger.26.B2, 2/2; a deposit into a chest 2026-12-25, qlab-ctx62, 3/3,
+    /// about 30 ms after leaving). Told, not awaited: the trade grain calls this room back.
+    /// </summary>
+    public void PlayerLeft(PlayerId playerId)
+    {
+        if (_progress.ContainsKey(playerId))
+            GrainFactory
+                .GetWiredTradeGrain(playerId)
+                .CancelAsync(WiredTransactionFailureType.UserCancelled, CancellationToken.None)
+                .LogAndForget(Logger, "cancel the wired trade of a player leaving the room");
+    }
+
+    /// <summary>The player's open trade with wired, if they have one here.</summary>
     public bool TryGetProgress(
         PlayerId playerId,
         [NotNullWhen(true)] out WiredTransactionProgressSnapshot? progress
@@ -168,10 +207,8 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
     }
 
     /// <summary>
-    /// A transaction ended without going through; the triggers hear why. The room counts the
-    /// ones its chests are to blame for and sends its bubble: 6, 7 and 15 did, and a cancelled
-    /// trade (0, 3), a timed out one (2), one open already (4) and a user who may not trade (8)
-    /// did not (official client captures 2026-10-24 and 2026-12-25).
+    /// A transaction ended without going through; the triggers hear why, and the player when
+    /// <paramref name="notify"/> says so.
     /// </summary>
     public Task FailAsync(
         PlayerId playerId,
@@ -183,14 +220,8 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
     {
         if (notify)
             TellFailure(playerId, reason);
-
-        if (
-            reason
-            is WiredTransactionFailureType.InsufficientFunds
-                or WiredTransactionFailureType.FundsGone
-                or WiredTransactionFailureType.NoOrLockedChests
-        )
-            ReportMisconfigured();
+        else
+            Report(playerId, reason);
 
         return _roomGrain.PublishRoomEventAsync(
             new WiredTransactionFailedEvent
@@ -218,10 +249,14 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
     ) => await _roomGrain._tradePolicy.MayTradeAsync(playerId, givingAway, ct);
 
     /// <summary>
-    /// Tells the player why wired could not give to or take from them, and nothing else. Told,
-    /// not awaited: the boxes call it in the room tick.
+    /// Tells the player why wired, or a chest they took from, could not give to or take from
+    /// them; the room counts and logs what is its own fault. Told, not awaited: the boxes call
+    /// it in the room tick.
     /// </summary>
-    public void TellFailure(PlayerId playerId, WiredTransactionFailureType reason) =>
+    public void TellFailure(PlayerId playerId, WiredTransactionFailureType reason)
+    {
+        Report(playerId, reason);
+
         GrainFactory
             .SendComposerToPlayerAsync(
                 playerId,
@@ -234,30 +269,46 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
                 playerId,
                 _roomGrain.RoomId
             );
+    }
 
     /// <summary>
-    /// A chest box that could not start: nothing to give from or to, no contract, or a contract
-    /// that cannot make a transaction. Habbo tells no player and fires no Transaction Failed; the
-    /// room counts a TRANSACTION_FAILURE and sends its <c>wired.error</c> bubble, at most once per
-    /// cooldown (official client capture 2026-10-24: bubbles 30 s to 79 s after the previous,
-    /// none 2.4 s to 15.6 s after, 11 fires).
+    /// A chest box that could not start: nothing to give from or to, or a contract that cannot
+    /// make a transaction. Habbo tells no player and fires no Transaction Failed; the room counts
+    /// a TRANSACTION_FAILURE and sends its <c>wired.error</c> bubble, at most once per cooldown
+    /// (official client capture 2026-10-24: bubbles 30 s to 79 s after the previous, none 2.4 s
+    /// to 15.6 s after, 11 fires). What its log names each of these is not recorded.
     /// </summary>
     public void ReportMisconfigured() =>
         WiredSystem.RecordError(WiredErrorKind.TransactionFailure, NowMs());
 
     /// <summary>
-    /// Every picked chest is locked, or not a wired chest any more: each player is told 15 and
-    /// the room counts the misconfiguration (official client capture 2026-10-24, Give Currency
-    /// From Chest from a locked chest: WiredTransactionFail 15 on every fire, the bubble on the
-    /// first). For the give boxes, which start no transaction; Initiate Transaction's locked
-    /// chests fail one (<see cref="FailAsync"/>).
+    /// Initiate Transaction with no contract, or more than one: as
+    /// <see cref="ReportMisconfigured"/>, and the log names it, without a user.
     /// </summary>
-    public void RefuseLockedChests(IEnumerable<PlayerId> playerIds)
+    public void ReportNoContract() => Report(null, WiredTransactionFailureType.Misconfig);
+
+    /// <summary>
+    /// Counts a failure of <see cref="LOGGED_FAILURES"/> and writes it in the room's log, every
+    /// time where the count and its bubble come once per cooldown (official client capture
+    /// 2026-12-25, the 144 lines of a room's log: "Transaction failure: EMPTY_TRANSACTION.
+    /// (userId=..., userName=...)" as DEBUG, after the "Wired error" line of the ones counted).
+    /// </summary>
+    private void Report(PlayerId? playerId, WiredTransactionFailureType reason)
     {
-        foreach (var playerId in playerIds)
-            TellFailure(playerId, WiredTransactionFailureType.NoOrLockedChests);
+        if (!LOGGED_FAILURES.TryGetValue(reason, out var name))
+            return;
 
         ReportMisconfigured();
+
+        var userName =
+            playerId is { } id && AvatarModule.TryGetPlayer(id, out var player)
+                ? player.Name
+                : "null";
+
+        WiredSystem.RecordSystemLog(
+            WiredLogLevelType.Debug,
+            $"Transaction failure: {name}. (userId={playerId?.Value ?? -1}, userName={userName})"
+        );
     }
 
     /// <summary>The chests among these ids that stand here and wired may use.</summary>

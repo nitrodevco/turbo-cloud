@@ -54,8 +54,8 @@ public partial interface IRoomGrain
     );
 
     /// <summary>
-    /// Where the player's open contract transaction is now, for the <c>@transaction.*</c> user
-    /// variables; null once it ended.
+    /// Where the player's open trade with wired is now, a contract's or a deposit into a chest, for
+    /// the <c>@transaction.*</c> user variables; null once it ended.
     /// </summary>
     public Task ReportWiredTransactionProgressAsync(
         PlayerId playerId,
