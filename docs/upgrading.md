@@ -1,6 +1,7 @@
 # Upgrading a Plugin
 
 - [Introduction](#introduction)
+- [Memberships as gifts (2026-12-25)](#memberships-as-gifts-2026-12-25)
 - [Avatar effects (2026-12-24)](#avatar-effects-2026-12-24)
 - [Plugin files served from src (2026-11-29)](#plugin-files-served-from-src-2026-11-29)
 - [To .NET 11 (2026-11-22)](#to-net-11-2026-11-22)
@@ -27,6 +28,17 @@ What a plugin author does when Turbo changes what plugins are. Each change, with
 whether it breaks a plugin, is in `docs/plugin-changelog.md` (one file per change in
 `docs/changelog/`); this page is the work, in order. A pull request with a breaking change adds its
 changelog entry and its steps here together.
+
+## Memberships as gifts (2026-12-25)
+
+Only a plugin that names `PresentGrantRequest` or implements `IPlayerSubscriptionGrain` itself has
+anything to do.
+
+1. Set `ProductCode` on a `PresentGrantRequest`: what the client is told the present holds, the
+   furni's class name, or the offer's name key for a membership.
+2. A class of your own that implements `IPlayerSubscriptionGrain` (a test's fake) adds
+   `RaiseFurniLimitAsync(int furni, CancellationToken ct)`, which answers whether the limit was
+   raised.
 
 ## Avatar effects (2026-12-24)
 
