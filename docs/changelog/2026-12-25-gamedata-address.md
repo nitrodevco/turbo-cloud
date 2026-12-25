@@ -1,7 +1,7 @@
 ---
 title: "The gamedata's address is used as it is set"
 date: 2026-12-25
-pr:
+pr: turbo-cloud@1b252901c
 breaks: yes
 who: "hotels that set Turbo:Gamedata:PublicUrl, and plugins that read it, IGamedataHost.PublicUrl or PluginFileAddresses.ROUTE."
 ---

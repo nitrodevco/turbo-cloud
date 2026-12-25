@@ -1,7 +1,7 @@
 ---
 title: "One command installs a hotel on a Linux server"
 date: 2026-12-25
-pr:
+pr: turbo-cloud@1b252901c
 breaks: no
 who: "anyone who sets up a hotel on an Ubuntu or Debian server of their own."
 ---
