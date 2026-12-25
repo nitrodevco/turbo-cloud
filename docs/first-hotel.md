@@ -16,10 +16,10 @@
 
 [Installation](installation.md) leaves you with a server that starts, migrates its own database
 and takes a client's connection. It does not leave you with a hotel: Turbo ships no database
-dump, by design. The schema comes from the migrations, what a hotel starts with from the files in
-`scripts/sql/fresh-start/`, and the content from two places you drive yourself: Habbo's own files,
-which the server downloads and you take in from the admin panel, and the panel's editors and importers.
-Until you do, the shop is empty and there is no furniture, clothing or text of Habbo's.
+dump, by design. `Turbo.Main setup` makes the tables, fills in what a hotel starts with and makes you
+the owner, and the content comes from two places you drive yourself: Habbo's own files, which the server
+downloads and you take in from the admin panel, and the panel's editors and importers. Until you do, the
+shop is empty and there is no furniture, clothing or text of Habbo's.
 
 This page is the sequence from an empty database to a hotel you can play in, as installed from
 nothing on 2026-10-29 and checked against `main` since. Each step says what is missing, what
@@ -31,42 +31,37 @@ fills it and how to tell it worked. Most of the time goes to downloads from Habb
 
 ## What a New Hotel Has and Lacks
 
-The files in `scripts/sql/fresh-start/`, run after the migrations and before the first start
-([A new hotel's rows](database.md#a-new-hotels-rows)), give the hotel its permission groups, currencies,
-room models, navigator, pet breeds, group badge parts, call for help topics and an empty catalog's root,
-and Habbo's quests, reward tracks and daily tasks if you want them. What is left:
+`setup`, run before the first start ([Set up the hotel](installation.md#3-set-up-the-hotel)), gives the
+hotel its permission groups, currencies, room models, navigator, pet breeds, group badge parts, call for
+help topics and an empty catalog's root, Habbo's quests, reward tracks and daily tasks if you want them,
+and its owner: you. What is left:
 
 | Table | Fills | Without it |
 | --- | --- | --- |
 | `furniture_definitions`, `gamedata_texts`, `gamedata_products`, `gamedata_figure_records` | [Taking Habbo's data in](#taking-habbos-data-in) | One furni, no clothing, no texts of its own |
 | `player_chat_styles` | The server itself, once it has downloaded Habbo's client ([Asset bundles](asset-bundles.md)) | Everyone talks in the normal bubble |
 | `catalog_pages`, `catalog_offers` | [The catalog](#the-catalog) | An empty shop: a root page, with no furniture or club membership to buy |
-| `players`, `security_tickets` | [Getting in](#getting-in) | No one to log in as |
 
 ## Getting In
 
-The client logs in with a login ticket in its address (`?sso=<ticket>`,
-[Connecting a client](installation.md#connecting-a-client)). The hotel issues tickets in two
-places, the [public site](public-site.md)'s Play button and the
-[admin panel](admin-panel.md#login-tickets)'s Login ticket card, and both need something first:
-the site a Discord application, the panel a passkey. On a development hotel the shortest path
-is the panel:
+`setup` printed the owner's two links. Lost them? Run it again for the same name
+([Another owner, or a lost link](installation.md#another-owner-or-a-lost-link)).
 
-1. Name yourself the owner in `appsettings.Development.json`
-   (`Turbo:Owner:Name`, [Becoming the owner](installation.md#becoming-the-owner)) and turn the
-   admin API on (`Turbo:Admin:Enabled`, [Setting it up locally](admin-panel.md#setting-it-up-locally)).
-2. Start the server. Nothing happens yet: the owner has no player.
-3. Make the player. The panel cannot, since nobody can sign in to it, so insert the row:
-   `INSERT INTO players (name, name_key, motto) VALUES ('YourName', 'yourname', '')`, the name
-   key being the name in lower case (`PlayerNames.Key`). Restart: the log says
-   `YourName (player 1) is now the hotel's owner` and prints the panel's setup link.
-4. Open the setup link, create your passkey, and on your player's page issue a reusable login
-   ticket. Open the client with it.
+1. Turn the admin API on (`Turbo:Admin:Enabled`) and start the panel
+   ([Setting it up locally](admin-panel.md#setting-it-up-locally)), then start the server.
+2. Open the panel's link (`.../setup#token=...`) and create your passkey. It works once, for a day. The page
+   also links your Discord account, if `setup` did not, for signing in on the [public site](public-site.md).
+3. Open the client with the login link: a login ticket in the client's address (`?sso=<ticket>`,
+   [Connecting a client](installation.md#connecting-a-client)). In the Development environment it works
+   every time; on a live hotel once, for a day.
+
+More tickets come from the [admin panel](admin-panel.md#login-tickets)'s Login ticket card, on a
+player's page, and the [public site](public-site.md)'s Play button, which needs a Discord application.
 
 > [!NOTE]
 > A ticket the server did not issue also works when written to `security_tickets` as it is, with
 > `is_locked = 1` so a login does not use it up ([Login tickets](admin-panel.md#login-tickets)).
-> It saves the panel round trip on a machine of your own. Never on a hotel other people reach.
+> Never on a hotel other people reach.
 
 ## Taking Habbo's Data In
 

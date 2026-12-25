@@ -41,7 +41,6 @@ public sealed class PlayerAccountServiceTests : IDisposable
         );
         _accounts = new PlayerAccountService(
             _db,
-            new NoOwner(),
             new PassThroughWordFilter(),
             Options.Create(new OnboardingConfig()),
             Options.Create(new PlayerConfig()),
@@ -52,18 +51,6 @@ public sealed class PlayerAccountServiceTests : IDisposable
             _events.System
         );
         _events.Record<PlayerRegisteredEvent>();
-    }
-
-    private sealed class NoOwner : IOwnerBootstrap
-    {
-        public Task<bool> PlayerCreatedAsync(PlayerId player, string name, CancellationToken ct) =>
-            Task.FromResult(false);
-
-        public Task<bool> DiscordLinkedAsync(
-            PlayerId player,
-            string discordId,
-            CancellationToken ct
-        ) => Task.FromResult(false);
     }
 
     public void Dispose() => _db.Dispose();
@@ -186,7 +173,6 @@ public sealed class PlayerAccountServiceTests : IDisposable
 
         var accounts = new PlayerAccountService(
             _db,
-            new NoOwner(),
             new PassThroughWordFilter(),
             Options.Create(new OnboardingConfig()),
             Options.Create(new PlayerConfig()),

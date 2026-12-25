@@ -1104,7 +1104,6 @@ public sealed class PluginWebRoutesTests : IAsyncDisposable
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         services.AddSingleton<ILogger<PluginWebEndpoints>>(_log);
         services.AddSingleton<IDbContextFactory<TurboDbContext>>(_db);
-        services.AddSingleton(_fakes.Create<IOwnerBootstrap>());
         services.AddSingleton(Options.Create(new Turbo.Players.Configuration.OnboardingConfig()));
         services.AddSingleton(Options.Create(new Turbo.Players.Configuration.PlayerConfig()));
         services.AddSingleton<IPlayerNamePolicy>(

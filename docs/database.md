@@ -55,9 +55,9 @@ That is the whole setup of the server; a new hotel then needs its rows.
 
 ## A new hotel's rows
 
-`scripts/sql/fresh-start/` has what a hotel starts with, a file for each group of data. Run all of them, or
-the ones you want: no file needs another, and the order doesn't matter. Nothing installs them on its own,
-on a new hotel either.
+`scripts/sql/fresh-start/` has what a hotel starts with, a file for each group of data. `Turbo.Main setup`
+lists them and runs all of them, or the ones you pick ([Set up the hotel](installation.md#3-set-up-the-hotel)):
+no file needs another, and the order doesn't matter. Nothing installs them on its own, on a new hotel either.
 
 | File | Fills | Without it |
 | --- | --- | --- |
@@ -78,7 +78,14 @@ on a new hotel either.
 With the server stopped:
 
 ```bash
-dotnet Turbo.Main.dll migrate                                       # the tables
+dotnet Turbo.Main.dll setup                                    # asks which, and who owns the hotel
+dotnet Turbo.Main.dll setup --data pets,guilds --no-owner      # or without questions
+```
+
+`setup` runs the copies beside the server (`sql/fresh-start/`), each whole or not at all. The files are
+plain SQL, so a database program runs them too, once `migrate` has made the tables:
+
+```bash
 cat scripts/sql/fresh-start/*.sql | mysql -u root -p turbo          # every file
 mysql -u root -p turbo < scripts/sql/fresh-start/pets.sql           # or one of them
 ```
@@ -298,5 +305,5 @@ See `scripts/ploi/README.md`.
 | `... pending migrations would delete some of it` | A release drops a table or column. | Back up, then allow destructive migrations for one start. |
 | `Another process has been migrating this database` | A second Turbo or a deploy holds the lock. | Wait for it. The lock is freed the moment its holder's connection ends; if the holder died without closing it, MySQL frees it when it notices (see `SHOW PROCESSLIST`). |
 | `... migration X failed` | X could not run; earlier ones are applied. | Fix what the message says, or restore a backup, and start again. |
-| `The hotel has no default permission group` | A new hotel never got its rows. | Stop, run `scripts/sql/fresh-start/permissions.sql` ([A new hotel's rows](#a-new-hotels-rows)), start. |
+| `The hotel has no default permission group` | A new hotel never got its rows. | Stop, run `Turbo.Main setup --data permissions --no-owner` ([A new hotel's rows](#a-new-hotels-rows)), start. |
 | `... migration(s) behind` | `Migrate` is `Check` and the database is not current. | Run `Turbo.Main migrate`, or set `Migrate` to `Auto`. |

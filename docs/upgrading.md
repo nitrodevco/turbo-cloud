@@ -1,6 +1,7 @@
 # Upgrading a Plugin
 
 - [Introduction](#introduction)
+- [The hotel's owner (2026-12-25)](#the-hotels-owner-2026-12-25)
 - [Memberships as gifts (2026-12-25)](#memberships-as-gifts-2026-12-25)
 - [Avatar effects (2026-12-24)](#avatar-effects-2026-12-24)
 - [Plugin files served from src (2026-11-29)](#plugin-files-served-from-src-2026-11-29)
@@ -28,6 +29,17 @@ What a plugin author does when Turbo changes what plugins are. Each change, with
 whether it breaks a plugin, is in `docs/plugin-changelog.md` (one file per change in
 `docs/changelog/`); this page is the work, in order. A pull request with a breaking change adds its
 changelog entry and its steps here together.
+
+## The hotel's owner (2026-12-25)
+
+Only a plugin that handles `OwnerConfirmedEvent` or takes `IOwnerBootstrap` has anything to do. An owner a
+hotel has already stays one.
+
+1. Remove the handler: no player is made the owner while the hotel runs, so nothing raises the event. To
+   know whether a player runs the hotel, ask for the permission node your feature needs.
+2. On your own hotel, remove `Owner` from `Turbo` in `appsettings.Development.json` (`TURBO_OWNER_NAME` and
+   `TURBO_OWNER_DISCORD_ID` from a Ploi site's environment). To make an owner, stop the server and run
+   `Turbo.Main setup --data none --owner <name>` ([Installation](installation.md#3-set-up-the-hotel)).
 
 ## Memberships as gifts (2026-12-25)
 

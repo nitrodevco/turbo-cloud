@@ -42,6 +42,7 @@ public sealed class AdminModule : IHostPluginModule
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<AdminLinkPolicy>();
+        services.AddSingleton<AdminSetupLinks>();
         services.AddSingleton<AdminRoomQueries>();
         services.AddSingleton<AdminRoomVisits>();
         services.AddSingleton<AdminRoomBots>();

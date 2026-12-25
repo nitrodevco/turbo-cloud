@@ -234,7 +234,6 @@ public sealed class NewUserOnboardingTests : IDisposable
     {
         var accounts = new Turbo.Players.Accounts.PlayerAccountService(
             _db,
-            _fakes.Create<Turbo.Primitives.Players.Accounts.IOwnerBootstrap>(),
             new PassThroughWordFilter(),
             Options.Create(new OnboardingConfig { Enabled = true }),
             Options.Create(new PlayerConfig()),

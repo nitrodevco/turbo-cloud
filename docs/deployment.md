@@ -51,7 +51,7 @@ Each deploy publishes a new release into `.deploy/releases/`, migrates the datab
 ### Settings in the Environment
 
 `lib.sh` maps the `.env` file's short names onto Turbo's settings (`TURBO_DB_MIGRATE`,
-`TURBO_OWNER_DISCORD_ID`, `TURBO_ADMIN_ENABLED`, ...). Any other setting can be set with the
+`TURBO_WEBAPI_URL`, `TURBO_ADMIN_ENABLED`, ...). Any other setting can be set with the
 prefixed form the server reads, `TURBO__` and the full path with `__` for each `:`:
 
 ```shell
@@ -109,8 +109,7 @@ Hot reload on file changes is a Development feature; a live hotel reloads a plug
 ## Checklist
 
 - Your own `TURBO_CRYPTO_*` keys.
-- The owner named by Discord id (`TURBO_OWNER_DISCORD_ID`), or registration closed until you have
-  signed up.
+- An owner, made with `scripts/ploi/setup.sh` ([The first admin](admin-panel.md#4-the-first-admin)).
 - The WebSocket served as `wss://` behind nginx.
 - If the sites are behind Cloudflare, nginx told the visitors' real addresses:
   [Behind Cloudflare](cloudflare.md).

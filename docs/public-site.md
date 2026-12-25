@@ -48,7 +48,8 @@ It has two parts:
   (403 `{"message": "...", "redirectUrl": "..."}`, no ticket): the site shows the message and offers
   the address (`docs/plugin-web-routes.md` §3).
 - **Links.** `player_discord_links` ties one Discord account to one player. The player's Discord
-  username is refreshed on each sign-in.
+  username is refreshed on each sign-in. Signing up here makes the link; an admin can make theirs
+  while being set up instead ([The first admin](admin-panel.md#4-the-first-admin)).
 
 A name follows the same rules as the panel's **New player**: 3 to 15 letters, digits and
 `- = ? ! @ : . , _`, not starting with `@`, and nobody else's, whatever the capitals. When their

@@ -176,22 +176,21 @@ the tables you edit in place keep that order.
    API under `/api/admin`. `PanelUrl` defaults to `http://localhost:5173`,
    where the panel's dev server runs.
 
-2. **Apply the migrations.** The admin panel adds the `admin_passkeys` table. Turbo migrates its
-   own database when it starts (see [database.md](database.md)), so there is nothing to do; to
-   do it ahead of time, run `dotnet run --project Turbo.Main -- migrate`.
+2. **Give yourself access.** `Turbo.Main setup` made the hotel's owner and printed a setup link for them
+   ([Set up the hotel](installation.md#3-set-up-the-hotel)). Lost it, or not the owner yet? Stop Turbo and run:
 
-3. **Give yourself access.** Start Turbo, then at its console:
-
-   ```
-   perm user <your name> set admin.panel
-   perm user <your name> set admin.passkeys.reset
-   adminsetup <your name>
+   ```bash
+   DOTNET_ENVIRONMENT=Development dotnet run --project Turbo.Main -- setup --data none --owner <your name>
    ```
 
-   The last command prints a setup link. If you're in the `admin` group, its `*` already covers
-   both permissions.
+   Then start Turbo. An admin who is not the owner gets a link from its console instead:
 
-4. **Start the panel.** In `turbo-admin`:
+   ```
+   perm user <name> set admin.panel
+   adminsetup <name>
+   ```
+
+3. **Start the panel.** In `turbo-admin`:
 
    ```bash
    yarn install
@@ -201,7 +200,7 @@ the tables you edit in place keep that order.
    The dev server proxies `/api` to `127.0.0.1:8090`; the deployed site passes on `/api/admin`
    only.
 
-5. **Open the setup link.** It points at `http://localhost:5173/setup#token=...`. Create your
+4. **Open the setup link.** It points at `http://localhost:5173/setup#token=...`. Create your
    passkey; you are signed in. Passkeys work on `localhost` without HTTPS.
 
 ## Setting it up in production (Ploi)
@@ -287,30 +286,32 @@ real-IP lines in `nginx.conf` commented out.
 
 ### 4. The first admin
 
-Name the owner in the site's environment, and the hotel does the rest:
+`setup` makes the hotel's owner: the `admin` group, and `permissions.superuser`, so you can make other
+admins ([Permission editor](#permission-editor)). SSH in as the `ploi` user:
 
-```
-TURBO_OWNER_DISCORD_ID=123456789012345678   # or TURBO_OWNER_NAME=YourName
-```
-
-Sign up as that Discord account (or name). Turbo puts you in the `admin` group, gives you
-`permissions.superuser` (so you can make other admins, see [Permission editor](#permission-editor)),
-and prints your setup link in the server log, with the Ploi daemon's log or `journalctl`:
-
-```
-Admin panel setup for the owner, YourName: open https://admin.example.com/setup#token=… on the
-device you will sign in with. It works once, until 2026-10-08 12:00 UTC. …
+```bash
+bash /home/ploi/<site>/scripts/ploi/setup.sh --data none --owner <your player's name>
 ```
 
-Open it on the device you sign in with and create your passkey. If you signed up before setting
-the variable, restart Turbo: it finds you at startup. It never makes anyone the owner for being
-first on a live hotel. A name can be taken by whoever signs up first, so on a public hotel use the
-Discord id, or set `TURBO_WEB_REGISTRATION_OPEN=false` until you have signed up.
+It prints your setup link:
 
-Locally, in the Development environment with no owner named, the first player created becomes the
-owner (`Turbo:Owner:FirstPlayerInDevelopment`, on by default).
+```
+To run the hotel, make your passkey for the admin panel (it works once, until 2026-10-08 12:00 UTC):
+  https://admin.example.com/setup#token=…
+```
 
-Without naming an owner, or to rescue a hotel, the setup link can be made by hand. Either:
+Open it on the device you sign in with and create your passkey. If your players sign in with Discord,
+fill in your Discord user ID there too (or add `--discord <id>` to the command): the
+[public site](public-site.md)'s Discord sign-in is then you, with nothing to sign up for. Whoever has that
+Discord account signs in as you, so take the ID from Discord with **Copy User ID**. If Turbo was running, restart its daemon
+in Ploi, so it knows about your permissions.
+
+- **Signed up on the site already?** Name that player: they become the owner, and keep their Discord
+  account.
+- **Nobody becomes the owner by signing up**, first or not.
+
+To rescue an admin who has lost their passkey, or to add one who is not an owner, the setup link can also
+be made while Turbo runs. Either:
 
 - **In the hotel**, if your account already holds `admin.panel`: type `:adminsetup` and click the
   link in the pop-up it opens.
@@ -326,7 +327,6 @@ Without naming an owner, or to rescue a hotel, the setup link can be made by han
 
   ```
   perm user <name> set admin.panel
-  perm user <name> set admin.passkeys.reset
   adminsetup <name>
   ```
 
@@ -361,8 +361,8 @@ curl -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json
 
 A browser lets only a page at `PanelUrl` call it (CORS); curl and other scripts are not asked.
 
-On a hotel of your own for plugin work (no console, nobody admin yet), name yourself the owner
-(`Turbo__Owner__Name=<your player>`) and restart: you join the `admin` group and the log prints your
+On a hotel of your own for plugin work with nobody admin yet, stop the server and run
+`Turbo.Main setup --data none --owner <your player>`: it puts you in the `admin` group and prints your
 setup link ([The first admin](#4-the-first-admin)).
 
 ## Adding staff
@@ -1320,9 +1320,10 @@ can own rooms, stand in them and be a friend of those it already is. Plugins ask
 
 ### Discord accounts
 
-Players who signed up on the [public site](public-site.md) have a **Discord** card on their page's
-**Account** tab:
-the Discord account they sign in with, since when, and how many site sign-ins they have now.
+Players who signed up on the [public site](public-site.md), and admins who linked theirs while being set
+up ([The first admin](#4-the-first-admin)), have a **Discord** card on their page's **Account** tab:
+the Discord account they sign in with, since when, and how many site sign-ins they have now. Its
+username is known once they have signed in with it.
 Staff with `admin.accounts.manage` can, for themselves or for a player whose every permission
 they hold:
 
@@ -1536,8 +1537,8 @@ none of the rows above: any group, any other player and any node. They are still
 how a hotel with no console to hand (a hosted one) gives the top group to a second admin. No
 wildcard grants the node, not even `*`: it is given by naming it, from the server console
 (`perm user <player> set permissions.superuser true`), by another superuser (on their page under
-Access, or `:perm user <player> set permissions.superuser` in the panel's Console), or by naming the
-hotel's owner (see the first admin, above). A group that gives it, directly or through a parent,
+Access, or `:perm user <player> set permissions.superuser` in the panel's Console), or by
+`Turbo.Main setup --owner <player>` (see the first admin, above). A group that gives it, directly or through a parent,
 can only be changed or joined by a superuser.
 
 **You can't lock yourself out.** A superuser's own change is refused when it would leave *them*
@@ -2218,8 +2219,8 @@ need `catalog.manage` as well.
 
 - **Changing the panel's domain** invalidates every passkey, since each passkey belongs to one
   domain. After moving, send everyone a setup link.
-- **A server restart** voids every open setup link. Sessions and passkeys are stored in the
-  database and keep working.
+- **A server restart** changes nothing for the panel. Passkeys, sessions and open setup links are stored
+  in the database (links and sessions by hash only) and keep working.
 - **Passkey types.** Phones, laptops (Face ID, Touch ID, Windows Hello) and current security keys
   all work. Some very old security keys can't store the kind of passkey the panel uses
   (discoverable passkeys, so no name is needed); use another device for those staff.
@@ -2235,7 +2236,7 @@ need `catalog.manage` as well.
 | "Cannot reach the admin API" | The API is off or unreachable. Check `TURBO_ADMIN_ENABLED=true`, that Turbo is running, and the nginx `/api/admin/` `proxy_pass` address. If Turbo's log says **"Web host could not listen on ..."**, something else holds that port: the hotel kept running without the panel. Free the port or change `TURBO_WEBAPI_URL`, then restart Turbo. |
 | The passkey prompt fails with a security or domain error | The panel is opened at an address other than `TURBO_ADMIN_PANEL_URL`, or without HTTPS. Use the exact panel address, over HTTPS (or `localhost`). |
 | "You do not have access to the admin panel" | The passkey works, but the player lacks `admin.panel`. Grant it. |
-| "That setup link has expired or was already used" | Links work once, for 24 hours, and a restart voids them. Make a new one. |
+| "That setup link has expired or was already used" | Links work once, for 24 hours. Make a new one. |
 | "Too many attempts" | The per-address sign-in limit. Wait a minute. Behind Cloudflare, check that nginx restores the real client address. |
 | "<name> has permissions you don't, so you can't set up their passkey" | The guard above. Ask someone with at least that player's permissions, or use the server console. |
 | Signed out unexpectedly | The session expired (12 hours), it was ended on the Account page or by a sign-in past `MaxSessionsPerPlayer`, or `admin.panel` was removed. |

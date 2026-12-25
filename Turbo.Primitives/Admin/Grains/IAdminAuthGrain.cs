@@ -15,10 +15,10 @@ namespace Turbo.Primitives.Admin.Grains;
 /// they sign in with, a first one or one that replaces those they lost;</item>
 /// <item>passkey ceremonies: the options a browser was given, held until it answers.</item>
 /// </list>
-/// Sessions are kept in the database so a restart signs nobody out; links and ceremonies are not,
-/// so a restart voids every open one. Only hashes are kept, in memory and in the table, so a heap
-/// dump or a copy of the database holds no usable token. The passkeys themselves are each
-/// player's <see cref="IAdminAccountGrain"/>.
+/// Sessions and links are kept in the database, so a restart signs nobody out and a link sent before
+/// it still works; ceremonies are not, so a restart voids every open one. Only hashes are kept, in
+/// memory and in the tables, so a heap dump or a copy of the database holds no usable token. The
+/// passkeys themselves are each player's <see cref="IAdminAccountGrain"/>.
 /// <para>
 /// A session says who someone is, never what they may do: the API checks the permission nodes
 /// on every request, so a revoked node takes effect at once.

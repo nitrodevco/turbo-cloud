@@ -8,6 +8,7 @@ using MySqlConnector;
 using Turbo.Database.Configuration;
 using Turbo.Database.Context;
 using Turbo.Database.Migrations;
+using Turbo.Main.Startup;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -304,8 +305,9 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
         await using var db = Context();
         await Migrator().MigrateAsync(db, "core", null, Ct);
 
-        foreach (var file in SqlFiles.FreshStart())
-            await RunFileAsync(db, file);
+        // As `Turbo.Main setup` fills them in, then by hand.
+        foreach (var file in StartingData.In(StartingData.Folder))
+            (await StartingData.RunAsync(db, file, Ct)).Should().BePositive(file.Name);
         var first = await CountsAsync();
         await RunFileAsync(db, SqlFiles.REMOVE_ALL_PLAYERS);
         foreach (var file in SqlFiles.FreshStart())

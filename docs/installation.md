@@ -8,7 +8,7 @@
     - [Updating a Hotel You Have](#updating-a-hotel-you-have)
 - [Running the Server](#running-the-server)
     - [What Listens Where](#what-listens-where)
-    - [Becoming the Owner](#becoming-the-owner)
+    - [Another Owner, or a Lost Link](#another-owner-or-a-lost-link)
 - [Connecting a Client](#connecting-a-client)
 - [Your First Plugin](#your-first-plugin)
 - [Next Steps](#next-steps)
@@ -54,14 +54,13 @@ from `appsettings.json` (with Turbo's own logs at `Debug`) and builds the server
 
 ### The Database
 
-A new hotel's database takes four steps. Do them in this order, before the first start:
+A new hotel takes three steps. Do them in this order, before the first start:
 
-| Step | What it does | How often |
-| --- | --- | --- |
-| [1. Run a database server](#1-run-a-database-server) | MySQL or MariaDB, reachable from Turbo | Once |
-| [2. Point Turbo at it](#2-point-turbo-at-it) | The connection string | Once |
-| [3. Make the tables](#3-make-the-tables) | `migrate` creates the database and its tables | Once by hand; Turbo does it itself after an update |
-| [4. Fill in what a hotel starts with](#4-fill-in-what-a-hotel-starts-with) | `scripts/sql/fresh-start/`: permission groups, currencies, room models, the navigator... | Once, on a new hotel only |
+| Step | What it does |
+| --- | --- |
+| [1. Run a database server](#1-run-a-database-server) | MySQL or MariaDB, reachable from Turbo |
+| [2. Point Turbo at it](#2-point-turbo-at-it) | The connection string |
+| [3. Set up the hotel](#3-set-up-the-hotel) | `setup` makes the tables, fills in what a hotel starts with and makes you its owner |
 
 #### 1. Run a database server
 
@@ -89,82 +88,78 @@ In `appsettings.Development.json`:
 }
 ```
 
-#### 3. Make the tables
+#### 3. Set up the hotel
 
 ```shell
-DOTNET_ENVIRONMENT=Development dotnet run --project Turbo.Main/Turbo.Main.csproj -- migrate
+DOTNET_ENVIRONMENT=Development dotnet run --project Turbo.Main/Turbo.Main.csproj -- setup
 ```
 
 In PowerShell:
 
 ```powershell
-$env:DOTNET_ENVIRONMENT = "Development"; dotnet run --project Turbo.Main/Turbo.Main.csproj -- migrate
+$env:DOTNET_ENVIRONMENT = "Development"; dotnet run --project Turbo.Main/Turbo.Main.csproj -- setup
 ```
 
-It creates the database when it is missing, then its tables, and says what it did:
+It creates the database when it is missing, makes its tables, then asks two things:
+
+1. **What the hotel starts with.** It lists the groups of data: permission groups, currencies, room
+   models, the navigator, pets, quests and more. Press Enter for all of them, type the ones you want
+   (`permissions pets`), or the ones to leave out with a dash (`-quests -campaigns`).
+   [A new hotel's rows](database.md#a-new-hotels-rows) says what a hotel lacks without each. Keep
+   `permissions`: without it players can't even talk, and nobody can be made the owner.
+2. **Who owns the hotel.** Type the name you want to play under. Turbo makes the player, puts them in
+   the `admin` group and gives them every permission.
+
+It ends with two links, for the owner alone:
 
 ```
-Database core: creating the database, 140 migration(s)
-Database core: applying 20260208101510_InitialCreate (1/140)
-...
+Made YourName (player 1), who is now the hotel's owner, with every permission.
+
+To play, open the client with this (it works every time):
+  <the client's address>?sso=38496dfb...
+
+To run the hotel, make your passkey for the admin panel (it works once, until 2026-12-26 05:56 UTC):
+  http://localhost:5173/setup#token=Qsg10KAc...
 ```
+
+When it has your player's name it also asks for your Discord user ID. Give it and the
+[public site](public-site.md)'s Discord sign-in is you from the start, with nobody to sign up; press Enter to
+leave it out. The panel's setup page, which the second link opens, asks again when you did.
+
+Keep the first for when a client runs ([Connecting a Client](#connecting-a-client)), and the second for
+the [admin panel](admin-panel.md#setting-it-up-locally). With the client's address in `Turbo:Web:ClientUrl`,
+the first is ready to open.
+
+To run it without questions, answer them in the command:
+
+| Option | Meaning |
+| --- | --- |
+| `--data <groups>` | `all`, `none`, the ones to have (`permissions,pets`) or to leave out (`-quests,-campaigns`) |
+| `--owner <name>` | The hotel's owner; a player is made when there is none of that name |
+| `--discord <id>` | The owner's Discord user ID (digits, not a username), to sign in to the hotel with |
+| `--no-owner` | Make no one the owner |
+
+`setup` can be run again: it fills only empty tables, makes the same owner once, and removes nothing.
 
 > [!NOTE]
 > Turbo refuses, in one readable message, to touch a database made by a newer version or to run a
-> migration that would drop data. [The Database](database.md) explains each refusal and the
-> `migrate` command.
-
-#### 4. Fill in what a hotel starts with
-
-The tables are empty now, and a hotel can't run on empty ones: without permission groups its players
-can't even talk. `scripts/sql/fresh-start/` has a file for each group of data. To run them all, with the
-database in Docker:
-
-```shell
-cat scripts/sql/fresh-start/*.sql | docker exec -i turbo-mysql mysql -uroot -pturbo-dev turbo
-```
-
-In PowerShell:
-
-```powershell
-Get-Content scripts/sql/fresh-start/*.sql | docker exec -i turbo-mysql mysql -uroot -pturbo-dev turbo
-```
-
-Without Docker, use the `mysql` client the same way
-(`cat scripts/sql/fresh-start/*.sql | mysql -u root -p turbo`), or open the files in a database program
-such as HeidiSQL or MySQL Workbench and run them.
-
-Leave out what you don't want: no file needs another, and the order doesn't matter. The quests, the
-campaigns, the reward tracks and the daily tasks are optional.
-[A new hotel's rows](database.md#a-new-hotels-rows) lists what each file holds and what a hotel lacks
-without it.
-
-To check that it worked, this answers 11, 3, 36 and 4:
-
-```sql
-SELECT (SELECT COUNT(*) FROM permission_groups) AS permission_groups,
-       (SELECT COUNT(*) FROM currency_types) AS currency_types,
-       (SELECT COUNT(*) FROM room_models) AS room_models,
-       (SELECT COUNT(*) FROM navigator_top_level_contexts) AS navigator_tabs;
-```
-
-If you skip this step, the server's log warns that the hotel has no `default` permission group: stop it, run
-the files and start again.
+> migration that would drop data. [The Database](database.md) explains each refusal, the `migrate`
+> command, which makes the tables alone, and how to run the SQL files by hand.
 
 ### Updating a Hotel You Have
 
 A hotel that already has players needs none of the steps above:
 
 1. Stop the server and back up the database.
-2. Get the new version and start it. Turbo changes the tables itself (or run `migrate` first, as in
-   step 3 above).
+2. Get the new version and start it. Turbo changes the tables itself (or run
+   [`migrate`](database.md#turbomain-migrate) first).
 3. Only if the hotel last ran a version from before 2026-12-24, read `scripts/sql/upgrade-old-rows.sql`.
    Each part has a date and says who needs it: a hotel last started before that date runs the part once,
    with the server stopped. A hotel that was kept up to date needs none of them.
 
-A newer version sometimes starts a new hotel with something yours has no rows of. Run that file of
-`scripts/sql/fresh-start/`, or all of them, with the server stopped: they fill only tables with no rows at
-all, and change and remove nothing.
+A newer version sometimes starts a new hotel with something yours has no rows of. With the server
+stopped, `setup --data <group> --no-owner` fills it in: it fills only tables with no rows at all, and
+changes and removes nothing.
 
 ## Running the Server
 
@@ -200,23 +195,18 @@ on:
 
 [Configuration](configuration.md) explains how to change any of them.
 
-### Becoming the Owner
+### Another Owner, or a Lost Link
 
-The hotel's owner is in the `admin` group and holds every permission. Name yourself in
-`appsettings.Development.json`:
+Nobody becomes the owner by signing up, on a developer's machine either: `setup` is what makes one. Stop
+the server and run it for a player the hotel has, or a new one:
 
-```json
-{
-    "Turbo": {
-        "Owner": { "Name": "YourName" }
-    }
-}
+```shell
+DOTNET_ENVIRONMENT=Development dotnet run --project Turbo.Main/Turbo.Main.csproj -- setup --data none --owner YourName
 ```
 
-The player with that name becomes the owner when they are created, or at the next start if they
-already exist. With no owner named, in the Development environment the first player created on an
-empty hotel becomes the owner (`Turbo:Owner:FirstPlayerInDevelopment`, on by default). A live
-hotel never makes someone the owner for being first.
+It gives them the owner's permissions, and new links when they have no other way in: a login link when
+they were never in the hotel, a panel link when they have no passkey. The owner before them stays one;
+take that away in the panel, under [Access](admin-panel.md#permission-editor).
 
 ## Connecting a Client
 
@@ -225,7 +215,7 @@ starts it with Yarn; point its `socket.url` at Turbo's WebSocket listener (`ws:/
 not at the TCP port or the Orleans gateway.
 
 A client logs in with a **login ticket** (an SSO ticket), passed as `?sso=<ticket>` in the client's
-address. The hotel issues them in two places:
+address. `setup` gives the owner their first. After that the hotel issues them in two places:
 
 - the [public site](public-site.md)'s **Play** button, once someone has signed in;
 - the [admin panel](admin-panel.md#login-tickets)'s **Login ticket** card on a player's page.

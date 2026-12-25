@@ -46,7 +46,6 @@ public sealed class PublicSiteTests : IAsyncDisposable
         .Policies
         .GamePolicies
         .None;
-    private readonly RecordingOwner _owner = new();
     private readonly FakeDiscord _discord = new();
     private readonly int _port;
     private readonly IHostedService _server;
@@ -103,7 +102,6 @@ public sealed class PublicSiteTests : IAsyncDisposable
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         services.AddSingleton<IDbContextFactory<TurboDbContext>>(_db);
-        services.AddSingleton<IOwnerBootstrap>(_owner);
         services.AddSingleton(Options.Create(new Turbo.Players.Configuration.OnboardingConfig()));
         services.AddSingleton(Options.Create(new Turbo.Players.Configuration.PlayerConfig()));
         services.AddSingleton<IPlayerNamePolicy>(
@@ -187,9 +185,6 @@ public sealed class PublicSiteTests : IAsyncDisposable
 
         var player = (await MeAsync()).GetProperty("player");
         var id = player.GetProperty("id").GetInt32();
-
-        _owner.Created.Should().Equal("cool.user_");
-        _owner.DiscordLinks.Should().ContainSingle();
 
         player.GetProperty("name").GetString().Should().Be("cool.user_");
 
@@ -534,31 +529,5 @@ public sealed class PublicSiteTests : IAsyncDisposable
 
         private static HttpResponseMessage Json(object body) =>
             new(HttpStatusCode.OK) { Content = JsonContent.Create(body) };
-    }
-
-    /// <summary>What the site reports to the owner bootstrap; it makes nobody the owner.</summary>
-    private sealed class RecordingOwner : IOwnerBootstrap
-    {
-        public List<string> Created { get; } = [];
-
-        public List<string> DiscordLinks { get; } = [];
-
-        public Task<bool> PlayerCreatedAsync(PlayerId player, string name, CancellationToken ct)
-        {
-            Created.Add(name);
-
-            return Task.FromResult(false);
-        }
-
-        public Task<bool> DiscordLinkedAsync(
-            PlayerId player,
-            string discordId,
-            CancellationToken ct
-        )
-        {
-            DiscordLinks.Add(discordId);
-
-            return Task.FromResult(false);
-        }
     }
 }

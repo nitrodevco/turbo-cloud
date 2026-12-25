@@ -341,6 +341,7 @@ public sealed class AdminApiServerTests : IDisposable
                 typeof(IOptionsMonitor<Turbo.Database.Configuration.ClientTelemetryConfig>),
                 typeof(Microsoft.Extensions.Hosting.IHostApplicationLifetime),
                 typeof(Turbo.Contracts.Approvals.IApprovals),
+                typeof(Turbo.Contracts.Hotel.IHotelPlayers),
             }
         )
             services.AddSingleton(iface, fakes.Create(iface));

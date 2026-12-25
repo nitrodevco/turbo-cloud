@@ -1,16 +1,14 @@
 using System;
-using System.Buffers.Text;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Orleans;
 using Turbo.Admin.Configuration;
+using Turbo.Admin.Links;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Admin;
 using Turbo.Primitives.Admin.Enums;
@@ -24,18 +22,17 @@ namespace Turbo.Admin.Grains;
 /// Setup links, passkey ceremonies and panel sessions, by hash only (see
 /// <see cref="IAdminAuthGrain"/>). Sessions are written through to <c>admin_sessions</c> and read
 /// back on activation, so a restart signs nobody out; every request is answered from memory.
-/// Kept alive: links and ceremonies live only here, and collecting it on idle would void them.
+/// Links are rows alone (<see cref="AdminSetupLinks"/>). Kept alive: ceremonies live only here,
+/// and collecting it on idle would void them.
 /// </summary>
 [KeepAlive]
 internal sealed class AdminAuthGrain : Grain, IAdminAuthGrain
 {
-    private const int TOKEN_BYTES = 32;
-
     private readonly IDbContextFactory<TurboDbContext> _dbCtxFactory;
     private readonly AdminConfig _config;
+    private readonly AdminSetupLinks _setupLinks;
     private readonly TimeProvider _time;
 
-    private readonly Dictionary<string, Pending> _setupTokens = [with(StringComparer.Ordinal)];
     private readonly Dictionary<string, Pending> _ceremonies = [with(StringComparer.Ordinal)];
     private readonly Dictionary<string, AdminSessionSnapshot> _sessions =
     [
@@ -45,11 +42,13 @@ internal sealed class AdminAuthGrain : Grain, IAdminAuthGrain
     public AdminAuthGrain(
         IDbContextFactory<TurboDbContext> dbCtxFactory,
         IOptions<AdminConfig> config,
+        AdminSetupLinks setupLinks,
         TimeProvider time
     )
     {
         _dbCtxFactory = dbCtxFactory;
         _config = config.Value;
+        _setupLinks = setupLinks;
         _time = time;
     }
 
@@ -68,37 +67,13 @@ internal sealed class AdminAuthGrain : Grain, IAdminAuthGrain
     public Task<AdminSetupLinkSnapshot> CreateSetupTokenAsync(
         PlayerId playerId,
         CancellationToken ct
-    )
-    {
-        var expiresAt = Purge().AddHours(_config.SetupLinkHours);
+    ) => _setupLinks.CreateAsync(playerId, ct);
 
-        return Task.FromResult(
-            new AdminSetupLinkSnapshot
-            {
-                Token = Issue(_setupTokens, new Pending(playerId, expiresAt)),
-                ExpiresAtUtc = expiresAt,
-            }
-        );
-    }
+    public Task<PlayerId?> GetSetupPlayerAsync(string setupToken, CancellationToken ct) =>
+        _setupLinks.FindAsync(setupToken, ct);
 
-    public Task<PlayerId?> GetSetupPlayerAsync(string setupToken, CancellationToken ct)
-    {
-        Purge();
-
-        return Task.FromResult(
-            !string.IsNullOrEmpty(setupToken)
-            && _setupTokens.TryGetValue(Hash(setupToken), out var setup)
-                ? setup.PlayerId
-                : (PlayerId?)null
-        );
-    }
-
-    public Task<PlayerId?> RedeemSetupTokenAsync(string setupToken, CancellationToken ct)
-    {
-        Purge();
-
-        return Task.FromResult(Take(_setupTokens, setupToken)?.PlayerId);
-    }
+    public Task<PlayerId?> RedeemSetupTokenAsync(string setupToken, CancellationToken ct) =>
+        _setupLinks.RedeemAsync(setupToken, ct);
 
     public Task<string> BeginCeremonyAsync(
         PlayerId playerId,
@@ -110,10 +85,7 @@ internal sealed class AdminAuthGrain : Grain, IAdminAuthGrain
         var now = Purge();
 
         return Task.FromResult(
-            Issue(
-                _ceremonies,
-                new Pending(playerId, now.AddMinutes(_config.CeremonyMinutes), kind, optionsJson)
-            )
+            Issue(new Pending(playerId, now.AddMinutes(_config.CeremonyMinutes), kind, optionsJson))
         );
     }
 
@@ -126,11 +98,15 @@ internal sealed class AdminAuthGrain : Grain, IAdminAuthGrain
         Purge();
 
         // Taken whatever its kind: an id presented for the wrong step is not left to retry.
-        var ceremony = Take(_ceremonies, ceremonyId);
+        var ceremony = Take(ceremonyId);
 
         return Task.FromResult(
-            ceremony is { Kind: var taken, OptionsJson: { } options } && taken == kind
-                ? new AdminCeremonySnapshot { PlayerId = ceremony.PlayerId, OptionsJson = options }
+            ceremony?.Kind == kind
+                ? new AdminCeremonySnapshot
+                {
+                    PlayerId = ceremony.PlayerId,
+                    OptionsJson = ceremony.OptionsJson,
+                }
                 : null
         );
     }
@@ -146,11 +122,11 @@ internal sealed class AdminAuthGrain : Grain, IAdminAuthGrain
             .Select(x => x.Key)
             .SkipLast(Math.Max(0, _config.MaxSessionsPerPlayer - 1))
             .ToList();
-        var token = NewToken();
+        var token = AdminTokens.New();
         var row = new AdminSessionEntity
         {
             PlayerEntityId = playerId.Value,
-            TokenHash = Hash(token),
+            TokenHash = AdminTokens.Hash(token),
             ExpiresAt = now.AddHours(_config.SessionHours),
             CreatedAt = now,
         };
@@ -186,7 +162,7 @@ internal sealed class AdminAuthGrain : Grain, IAdminAuthGrain
             return null;
 
         var now = _time.GetUtcNow().UtcDateTime;
-        var hash = Hash(sessionToken);
+        var hash = AdminTokens.Hash(sessionToken);
 
         if (!_sessions.TryGetValue(hash, out var session))
             return null;
@@ -218,7 +194,7 @@ internal sealed class AdminAuthGrain : Grain, IAdminAuthGrain
     public async Task EndSessionAsync(string sessionToken, CancellationToken ct)
     {
         if (!string.IsNullOrEmpty(sessionToken))
-            await EndAsync([Hash(sessionToken)], ct);
+            await EndAsync([AdminTokens.Hash(sessionToken)], ct);
     }
 
     public async Task<int> EndPlayerSessionsAsync(
@@ -262,19 +238,21 @@ internal sealed class AdminAuthGrain : Grain, IAdminAuthGrain
             ExpiresAtUtc = DateTime.SpecifyKind(row.ExpiresAt, DateTimeKind.Utc),
         };
 
-    /// <summary>Stores something under a new token's hash and hands out the token.</summary>
-    private static string Issue(Dictionary<string, Pending> store, Pending pending)
+    /// <summary>Holds a ceremony under a new token's hash and hands out the token.</summary>
+    private string Issue(Pending pending)
     {
-        var token = NewToken();
+        var token = AdminTokens.New();
 
-        store[Hash(token)] = pending;
+        _ceremonies[AdminTokens.Hash(token)] = pending;
 
         return token;
     }
 
-    /// <summary>Removes and returns what a token stands for; null when it stands for nothing.</summary>
-    private static Pending? Take(Dictionary<string, Pending> store, string token) =>
-        !string.IsNullOrEmpty(token) && store.Remove(Hash(token), out var pending) ? pending : null;
+    /// <summary>Removes and returns the ceremony a token stands for; null when it stands for none.</summary>
+    private Pending? Take(string token) =>
+        !string.IsNullOrEmpty(token) && _ceremonies.Remove(AdminTokens.Hash(token), out var pending)
+            ? pending
+            : null;
 
     /// <summary>
     /// Drops everything expired from memory, and returns the time it went by. Expired session
@@ -284,13 +262,13 @@ internal sealed class AdminAuthGrain : Grain, IAdminAuthGrain
     {
         var now = _time.GetUtcNow().UtcDateTime;
 
-        foreach (var store in (Dictionary<string, Pending>[])[_setupTokens, _ceremonies])
-        {
-            foreach (
-                var key in store.Where(x => x.Value.ExpiresAtUtc <= now).Select(x => x.Key).ToList()
-            )
-                store.Remove(key);
-        }
+        foreach (
+            var key in _ceremonies
+                .Where(x => x.Value.ExpiresAtUtc <= now)
+                .Select(x => x.Key)
+                .ToList()
+        )
+            _ceremonies.Remove(key);
 
         foreach (
             var key in _sessions.Where(x => x.Value.ExpiresAtUtc <= now).Select(x => x.Key).ToList()
@@ -300,17 +278,11 @@ internal sealed class AdminAuthGrain : Grain, IAdminAuthGrain
         return now;
     }
 
-    private static string NewToken() =>
-        Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(TOKEN_BYTES));
-
-    private static string Hash(string token) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
-
-    /// <summary>A link or ceremony waiting to be used.</summary>
+    /// <summary>A ceremony waiting for the browser's answer.</summary>
     private sealed record Pending(
         PlayerId PlayerId,
         DateTime ExpiresAtUtc,
-        AdminCeremonyKind? Kind = null,
-        string? OptionsJson = null
+        AdminCeremonyKind Kind,
+        string OptionsJson
     );
 }

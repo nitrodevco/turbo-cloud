@@ -211,8 +211,7 @@ The hosts a plugin uses are off by default. One block for the server's
       "ClientUrl": "http://localhost:5173/?sso={ticket}",
       "PluginRoutes": { "PublicUrl": "http://127.0.0.1:8090" }
     },
-    "Admin": { "Enabled": true, "PanelUrl": "http://localhost:5174" },
-    "Owner": { "Name": "<your player name>" }
+    "Admin": { "Enabled": true, "PanelUrl": "http://localhost:5174" }
   }
 }
 ```
@@ -226,8 +225,9 @@ The hosts a plugin uses are off by default. One block for the server's
   runs (passkeys are bound to it), here on 5174 beside the client (`yarn dev --port 5174` in
   turbo-admin). Scripts call the API with the panel's session token (`docs/admin-panel.md`,
   "Calling the admin API").
-- `Owner:Name` makes your player the owner: the `admin` group, and a setup link for your panel
-  passkey in the log at the next start (`docs/admin-panel.md`, "The first admin").
+
+Your player gets into the panel, and holds every permission, as the hotel's owner: `Turbo.Main setup`
+makes them that and prints the link for their passkey (`docs/installation.md`, "Set up the hotel").
 
 ## 2. The protocol: `client.modules` (version 1)
 

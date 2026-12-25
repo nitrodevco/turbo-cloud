@@ -25,6 +25,12 @@ public sealed class AdminConfig
     /// <summary>How long a setup link (<c>adminsetup</c>) works. It also works only once.</summary>
     public int SetupLinkHours { get; init; } = 24;
 
+    /// <summary>
+    /// The address of a setup link: the panel's setup page, with the token in the fragment, which
+    /// browsers never send to a server, so it stays out of access logs and referrers.
+    /// </summary>
+    public string SetupLinkUrl(string token) => $"{PanelUrl.TrimEnd('/')}/setup#token={token}";
+
     /// <summary>How long a browser has to answer a passkey prompt.</summary>
     public int CeremonyMinutes { get; init; } = 5;
 

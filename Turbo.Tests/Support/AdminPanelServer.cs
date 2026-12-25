@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Orleans;
 using Turbo.Admin.Configuration;
+using Turbo.Admin.Links;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Players;
 using Turbo.Primitives.Admin.Grains;
@@ -81,14 +82,16 @@ internal sealed class AdminPanelServer : IAsyncDisposable
         // Filled by type, so the grain is built whatever it takes.
         var type = typeof(AdminConfig).Assembly.GetType("Turbo.Admin.Grains.AdminAuthGrain")!;
         var ctor = type.GetConstructors(BindingFlags.Instance | BindingFlags.Public).Single();
+        var options = Options.Create(new AdminConfig());
         var grain = (IAdminAuthGrain)
             ctor.Invoke([
                 .. ctor.GetParameters()
                     .Select(x =>
                         x.ParameterType == typeof(IDbContextFactory<TurboDbContext>) ? _db
                         : x.ParameterType == typeof(TimeProvider) ? Time
-                        : x.ParameterType == typeof(IOptions<AdminConfig>)
-                            ? (object)Options.Create(new AdminConfig())
+                        : x.ParameterType == typeof(IOptions<AdminConfig>) ? options
+                        : x.ParameterType == typeof(AdminSetupLinks)
+                            ? (object)new AdminSetupLinks(_db, options, Time)
                         : throw new InvalidOperationException(x.ParameterType.Name)
                     ),
             ]);

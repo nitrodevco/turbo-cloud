@@ -73,6 +73,16 @@ internal class Program
             return migrate.Error is null ? DatabaseStartup.EXIT_OK : DatabaseStartup.EXIT_USAGE;
         }
 
+        // `Turbo.Main setup ...` gets a new hotel ready and exits; nothing else starts.
+        var setup = SetupCommandLine.IsSetupCommand(args) ? SetupCommandLine.Parse(args) : null;
+
+        if (setup is { Help: true } or { Error: not null })
+        {
+            SetupStartup.PrintUsage(bootstrapLogger, setup.Error);
+
+            return setup.Error is null ? DatabaseStartup.EXIT_OK : DatabaseStartup.EXIT_USAGE;
+        }
+
         // `Turbo.Main import ...` copies another emulator's hotel in and exits; nothing else starts.
         var import = ImportCommandLine.IsImportCommand(args) ? ImportCommandLine.Parse(args) : null;
 
@@ -98,7 +108,8 @@ internal class Program
             return apiDocs.Error is null ? DatabaseStartup.EXIT_OK : DatabaseStartup.EXIT_USAGE;
         }
 
-        var command = migrate is not null || import is not null || apiDocs is not null;
+        var command =
+            migrate is not null || setup is not null || import is not null || apiDocs is not null;
 
         if (!command)
             System.Console.WriteLine(
@@ -120,7 +131,7 @@ internal class Program
             );
 
         var builder = Host.CreateApplicationBuilder(
-            migrate?.HostArgs ?? import?.HostArgs ?? apiDocs?.HostArgs ?? args
+            migrate?.HostArgs ?? setup?.HostArgs ?? import?.HostArgs ?? apiDocs?.HostArgs ?? args
         );
 
         builder.Configuration.AddEnvironmentVariables(prefix: "TURBO__");
@@ -218,6 +229,18 @@ internal class Program
         if (migrate is not null)
             return await DatabaseStartup
                 .RunCommandAsync(host.Services, migrate, bootstrapLogger, ct)
+                .ConfigureAwait(false);
+
+        if (setup is not null)
+            return await SetupStartup
+                .RunCommandAsync(
+                    host.Services,
+                    setup,
+                    StartingData.Folder,
+                    new SetupConsole(System.Console.In, System.Console.Out),
+                    bootstrapLogger,
+                    ct
+                )
                 .ConfigureAwait(false);
 
         if (import is not null)

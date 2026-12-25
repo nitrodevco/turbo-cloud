@@ -96,7 +96,7 @@ internal sealed class StaffEndpoints(
         return Results.Ok(
             new PasskeyLinkResponse(
                 playerName,
-                $"{config.Value.PanelUrl.TrimEnd('/')}/setup#token={link.Token}",
+                config.Value.SetupLinkUrl(link.Token),
                 link.ExpiresAtUtc,
                 decision.ReplacesExisting,
                 await grainFactory

@@ -6,6 +6,7 @@ These scripts run Turbo on a Ploi-managed Ubuntu server:
 | --- | --- |
 | `deploy.sh` | Called by Ploi's deploy script. Publishes a release, applies migrations, switches releases and restarts the daemon. |
 | `start.sh` | The Ploi daemon command. Runs the current release with the `.env` settings applied. |
+| `setup.sh` | Run by hand, once: fills in what a new hotel starts with and makes its owner. |
 | `lib.sh` | Shared helpers. Loads `.env` and maps it onto Turbo's configuration keys. |
 | `turbo.env.example` | Every setting, with defaults. Paste it into the site's Environment tab. |
 | `nginx-websocket.conf` | nginx block that proxies `wss://` to the WebSocket server. |
@@ -51,13 +52,13 @@ These scripts run Turbo on a Ploi-managed Ubuntu server:
 
    Deploy once now. The first deploy builds, migrates and says Turbo is not running yet.
 
-   Then give the new hotel the rows it starts with, once, before the daemon exists:
+   Then set the new hotel up, once, before the daemon exists. SSH in as `ploi`:
 
    ```bash
-   cat scripts/sql/fresh-start/*.sql | mysql -u <database user> -p <database>
+   bash /home/ploi/<site>/scripts/ploi/setup.sh
    ```
 
-   Or only the files you want: [A new hotel's rows](../../docs/database.md#a-new-hotels-rows) says what each holds.
+   It asks what the hotel starts with (Enter for everything) and who owns it, with the Discord account they sign in with, and prints the owner's links: [The first admin](../../docs/admin-panel.md#4-the-first-admin).
 
 6. **Daemon** (Server > Daemons):
    - Command: `bash /home/ploi/<site>/scripts/ploi/start.sh`

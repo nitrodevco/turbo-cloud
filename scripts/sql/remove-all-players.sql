@@ -9,10 +9,9 @@
 -- Stop the server first: grains hold player and room state in memory and would write it back.
 -- Back up first: there is no undo. Works on MariaDB and MySQL 8.
 --
--- Afterwards no one has panel access. If the owner is named (TURBO_OWNER_NAME or
--- TURBO_OWNER_DISCORD_ID), they become the owner again when they sign up and get their setup link
--- in the server log. Otherwise: make a player, give them their groups, and print a setup
--- link from the server console (adminsetup <name>).
+-- Afterwards the hotel has no owner and no one has panel access. Before starting it, run
+-- Turbo.Main setup --data none --owner <name>, which makes the owner and prints their links
+-- (docs/installation.md).
 
 SET FOREIGN_KEY_CHECKS = 0;
 
@@ -76,6 +75,8 @@ TRUNCATE TABLE ltd_raffle_entries;
 TRUNCATE TABLE security_tickets;
 TRUNCATE TABLE web_sessions;
 TRUNCATE TABLE admin_passkeys;
+TRUNCATE TABLE admin_sessions;
+TRUNCATE TABLE admin_setup_links;
 TRUNCATE TABLE players;
 
 -- Logs and audits about players

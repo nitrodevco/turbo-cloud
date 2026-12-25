@@ -13,7 +13,6 @@ using Turbo.Events;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
-using Turbo.Primitives.Players.Accounts;
 using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Players.Events;
 using Turbo.Primitives.Players.Providers;
@@ -31,8 +30,7 @@ internal sealed class HostHotelPlayers(
     IGrainFactory grains,
     ISessionGateway sessions,
     ICurrencyTypeProvider currencies,
-    EventSystem? events = null,
-    IOwnerBootstrap? owner = null
+    EventSystem? events = null
 ) : IHotelPlayers
 {
     public const int MAX_SEARCH = 50;
@@ -185,10 +183,6 @@ internal sealed class HostHotelPlayers(
                 TakenFrom = held is null ? null : new PlayerId(held.PlayerEntityId),
             }
         );
-
-        // The hotel's configured owner signs in with Discord too, as at sign-up.
-        if (owner is not null)
-            await owner.DiscordLinkedAsync(player, identity.Id, ct).ConfigureAwait(false);
 
         return IdentityLinkOutcome.Linked;
     }

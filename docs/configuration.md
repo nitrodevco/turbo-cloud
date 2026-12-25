@@ -49,7 +49,7 @@ Turbo__Admin__Enabled=true
 The server also reads variables with a `TURBO__` prefix in front of the full path
 (`TURBO__Turbo__Rooms__MaxPlayersLimit=75`), which keeps a hotel's settings apart from everything
 else in a shared environment. This is how a deployment sets its secrets and addresses without a
-file on disk. The Ploi scripts map shorter names (`TURBO_DB_MIGRATE`, `TURBO_OWNER_NAME`) onto
+file on disk. The Ploi scripts map shorter names (`TURBO_DB_MIGRATE`, `TURBO_ADMIN_ENABLED`) onto
 these; see [Deployment](deployment.md).
 
 ### The Settings Page
@@ -67,9 +67,7 @@ on a live hotel. Development:
 
 - reads `appsettings.Development.json`;
 - logs each configuration source as the server starts;
-- reloads a plugin when its files change (`Turbo:Plugin:HotReloadEnabled`);
-- makes the first player on an empty hotel its owner, unless an owner is named
-  (`Turbo:Owner:FirstPlayerInDevelopment`).
+- reloads a plugin when its files change (`Turbo:Plugin:HotReloadEnabled`).
 
 ## Reading Settings in Code
 
@@ -80,17 +78,18 @@ with `services.Configure<T>`, and taken by constructor as `IOptions<T>` (read on
 `IOptionsMonitor<T>` (read each time):
 
 ```csharp
-public sealed class OwnerConfig
+public sealed class WebApiConfig
 {
-    public const string SECTION_NAME = "Turbo:Owner";
+    public const string SECTION_NAME = "Turbo:WebApi";
 
-    /// <summary>The owner's player name, whatever its case. Empty names no one.</summary>
-    public string Name { get; init; } = "";
+    /// <summary>Where the host listens. Loopback by default, for a reverse proxy in front.</summary>
+    [StartupSetting]
+    public string Url { get; init; } = "http://127.0.0.1:8090";
 }
 ```
 
 ```csharp
-services.Configure<OwnerConfig>(builder.Configuration.GetSection(OwnerConfig.SECTION_NAME));
+services.Configure<WebApiConfig>(builder.Configuration.GetSection(WebApiConfig.SECTION_NAME));
 ```
 
 The `/// <summary>` on each property is what the Settings page shows beside it, so write it for
@@ -148,7 +147,6 @@ explained:
 | Section | What it is | Guide |
 | --- | --- | --- |
 | `Turbo:Database` | Connection string and migration rules | [Database](database.md) |
-| `Turbo:Owner` | Who owns the hotel | [Installation](installation.md#becoming-the-owner) |
 | `Turbo:Admin` | The admin API and panel | [Admin Panel](admin-panel.md) |
 | `Turbo:Web` | The public site and plugin web routes | [Public Site](public-site.md), [Web Routes](plugin-web-routes.md) |
 | `Turbo:Gamedata` | The client's files, Habbo releases, plugin modules | [Gamedata](gamedata.md) |

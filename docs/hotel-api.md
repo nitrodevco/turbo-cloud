@@ -109,8 +109,7 @@ another Discord account), `NoSuchPlayer` or `Unsupported` (a service the hotel k
 database's unique indexes keep it. `replace: true` is staff's override: it moves the identity from
 whoever had it and drops the player's other one; the plugin gates the route or command that asks
 for it with a permission node (`docs/permissions.md`). A link made raises
-`PlayerIdentityLinkedEvent`, and the hotel's configured owner (`Turbo:Owner:DiscordId`) is made
-owner as at sign-up. The plugin's proof is its own: the hotel takes the link as given.
+`PlayerIdentityLinkedEvent`. The plugin's proof is its own: the hotel takes the link as given.
 
 ### Wallet rules
 

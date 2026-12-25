@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Turbo.Admin.Configuration;
 using Turbo.Admin.Players;
+using Turbo.Contracts.Hotel;
 using Turbo.Database.Entities.Players;
 using Turbo.Database.Entities.Security;
 using Turbo.Primitives.Networking;
@@ -53,6 +54,8 @@ public sealed class AdminSiteAccountsTests : IDisposable
 
     public void Dispose() => _db.Dispose();
 
+    private AdminSiteAccounts Accounts() => new(_db, _fakes.Create<IHotelPlayers>());
+
     private AdminPlayerQueries Queries() =>
         new(
             _db,
@@ -95,7 +98,7 @@ public sealed class AdminSiteAccountsTests : IDisposable
     [Fact]
     public async Task Unlinking_TakesTheirDiscord_AndSignsThemOutOfTheSite()
     {
-        var accounts = new AdminSiteAccounts(_db);
+        var accounts = Accounts();
 
         (await accounts.UnlinkDiscordAsync(ALICE, Ct)).Should().BeTrue();
         (await accounts.UnlinkDiscordAsync(ALICE, Ct)).Should().BeFalse("nothing is linked now");
@@ -109,7 +112,7 @@ public sealed class AdminSiteAccountsTests : IDisposable
     [Fact]
     public async Task SigningOutOfTheSite_EndsOnlyThatPlayersSignIns()
     {
-        (await new AdminSiteAccounts(_db).EndSessionsAsync(ALICE, Ct)).Should().Be(2);
+        (await Accounts().EndSessionsAsync(ALICE, Ct)).Should().Be(2);
 
         await using var db = await _db.CreateDbContextAsync(Ct);
 

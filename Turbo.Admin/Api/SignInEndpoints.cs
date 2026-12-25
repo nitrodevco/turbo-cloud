@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
 using Orleans;
 using Turbo.Admin.Api.Contracts;
+using Turbo.Admin.Players;
 using Turbo.Primitives.Admin.Enums;
 using Turbo.Primitives.Admin.Snapshots;
 using Turbo.Primitives.Orleans;
@@ -21,11 +22,13 @@ namespace Turbo.Admin.Api;
 /// <summary>
 /// Signing in, from any browser: a passkey is the only way, and it needs no name typed, since the
 /// passkey says whose it is. And making one from a setup link (<c>adminsetup</c>). Every endpoint
-/// here is open, so all of them are rate limited per address.
+/// here is open, so all of them are rate limited per address. Whoever makes a passkey may link their
+/// own Discord account in the same step, to sign in to the hotel with.
 /// </summary>
 internal sealed class SignInEndpoints(
     IGrainFactory grainFactory,
     AdminPasskeys passkeys,
+    AdminSiteAccounts siteAccounts,
     ILogger<SignInEndpoints> logger
 )
 {
@@ -110,13 +113,23 @@ internal sealed class SignInEndpoints(
             .GetAccountAsync(ct)
             .ConfigureAwait(false);
 
-        return Results.Ok(new SetupInfoResponse(name, account.Passkeys.Length > 0));
+        var discord = await siteAccounts.HasDiscordAsync(playerId, ct).ConfigureAwait(false);
+
+        return Results.Ok(new SetupInfoResponse(name, account.Passkeys.Length > 0, discord));
     }
 
-    private async Task<IResult> SetupPasskeyAsync(SetupTokenRequest request, CancellationToken ct)
+    private async Task<IResult> SetupPasskeyAsync(SetupPasskeyRequest request, CancellationToken ct)
     {
         if (await SetupPlayerAsync(request.Token, ct).ConfigureAwait(false) is not { } playerId)
             return AdminResults.Error(StatusCodes.Status401Unauthorized, LINK_GONE);
+
+        // Said before the browser asks for a passkey, not after they made one.
+        if (
+            DiscordOf(request.DiscordId) is { } discordId
+            && await siteAccounts.DiscordRefusalAsync(playerId, discordId, ct).ConfigureAwait(false)
+                is { } refused
+        )
+            return AdminResults.Error(StatusCodes.Status400BadRequest, refused);
 
         var name = await grainFactory
             .GetPlayerDirectoryGrain()
@@ -173,6 +186,14 @@ internal sealed class SignInEndpoints(
             return AdminResults.Error(StatusCodes.Status400BadRequest, PASSKEY_FAILED);
         }
 
+        // Before the link is spent, so an account taken since the prompt leaves it to try again.
+        if (
+            DiscordOf(request.DiscordId) is { } discordId
+            && await siteAccounts.LinkDiscordAsync(playerId, discordId, ct).ConfigureAwait(false)
+                is { } refused
+        )
+            return AdminResults.Error(StatusCodes.Status400BadRequest, refused);
+
         // Spent only now, so a passkey prompt cancelled halfway leaves the link to try again.
         if (await auth.RedeemSetupTokenAsync(request.Token, ct).ConfigureAwait(false) != playerId)
             return AdminResults.Error(StatusCodes.Status401Unauthorized, LINK_GONE);
@@ -217,6 +238,10 @@ internal sealed class SignInEndpoints(
 
         return true;
     }
+
+    /// <summary>The Discord id as typed, without the spaces around it; null when none was.</summary>
+    private static string? DiscordOf(string? typed) =>
+        string.IsNullOrWhiteSpace(typed) ? null : typed.Trim();
 
     private Task<PlayerId?> SetupPlayerAsync(string? token, CancellationToken ct) =>
         grainFactory.GetAdminAuthGrain().GetSetupPlayerAsync(token ?? string.Empty, ct);

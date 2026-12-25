@@ -26,7 +26,6 @@ namespace Turbo.Players.Accounts;
 /// </summary>
 public sealed class PlayerAccountService(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
-    IOwnerBootstrap owner,
     IWordFilter wordFilter,
     IOptions<OnboardingConfig> onboarding,
     IOptions<PlayerConfig> players,
@@ -139,8 +138,6 @@ public sealed class PlayerAccountService(
         }
 
         logger.LogInformation("Created player {PlayerId} ({PlayerName})", entity.Id, name);
-
-        await owner.PlayerCreatedAsync(new PlayerId(entity.Id), name, ct).ConfigureAwait(false);
 
         events?.PublishCommitted(
             new PlayerRegisteredEvent

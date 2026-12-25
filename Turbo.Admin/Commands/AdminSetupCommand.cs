@@ -100,8 +100,6 @@ public sealed class AdminSetupCommand(
             .CreateSetupTokenAsync(target.Id, ct)
             .ConfigureAwait(false);
 
-        // In the fragment, which browsers never send to a server, so it stays out of access logs
-        // and referrers.
         await ctx
             .Executor.LinkNoticeAsync(
                 [
@@ -111,7 +109,7 @@ public sealed class AdminSetupCommand(
                     $"It works once, until {link.ExpiresAtUtc.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture)}:",
                 ],
                 "Open the setup page",
-                $"{options.PanelUrl.TrimEnd('/')}/setup#token={link.Token}",
+                options.SetupLinkUrl(link.Token),
                 ct
             )
             .ConfigureAwait(false);
