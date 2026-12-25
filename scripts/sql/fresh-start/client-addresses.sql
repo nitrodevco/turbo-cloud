@@ -1,6 +1,7 @@
--- Where the client finds the hotel's own gamedata files (docs/gamedata.md).
+-- Where the client finds the hotel's own gamedata files.
 --
--- Needed by a client that takes its addresses from the hotel's external variables.
+-- Needed by a client that takes its addresses from the hotel's external variables
+-- (docs/gamedata.md).
 --
 -- How to run it: docs/database.md, "A new hotel's rows". It fills only an empty table, so it can be
 -- run again and never brings back a row staff removed.

@@ -7,7 +7,8 @@ namespace Turbo.Primitives.Gamedata;
 public interface IGamedataHost
 {
     /// <summary>
-    /// The hotel's public address for the gamedata host, without a trailing slash; null when the
+    /// The hotel's public address for everything the gamedata host serves
+    /// (<see cref="GamedataFiles.RootOf"/>): a file's is this, <c>/</c> and its name. Null when the
     /// hotel set none (the host then answers with whatever address a request came to).
     /// </summary>
     public string? PublicUrl { get; }

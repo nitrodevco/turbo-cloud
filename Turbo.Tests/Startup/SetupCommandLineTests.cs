@@ -24,8 +24,8 @@ public sealed class SetupCommandLineTests
         var options = SetupCommandLine.Parse(["setup"]);
 
         options.Data.Should().BeNull();
-        options.Owner.Should().BeNull();
-        options.NoOwner.Should().BeFalse();
+        options.HotelFile.Should().BeNull();
+        options.OwnerLink.Should().Be(SetupOwnerLink.WhenNobodyIs);
         options.Error.Should().BeNull();
         options.HostArgs.Should().BeEmpty();
     }
@@ -37,33 +37,32 @@ public sealed class SetupCommandLineTests
             "setup",
             "--DATA",
             "-quests,-campaigns",
+            "--hotel",
+            "hotel.json",
             "--owner",
-            "Alice",
             "--Turbo:Database:ConnectionString=server=db",
         ]);
 
         options.Error.Should().BeNull();
         options.Data.Should().Be("-quests,-campaigns");
-        options.Owner.Should().Be("Alice");
+        options.HotelFile.Should().Be("hotel.json");
+        options.OwnerLink.Should().Be(SetupOwnerLink.Always);
         options.HostArgs.Should().Equal("--Turbo:Database:ConnectionString=server=db");
     }
 
     [Theory]
     [InlineData("setup --data", "--data needs")]
     [InlineData("setup --data --no-owner", "--data needs")]
-    [InlineData("setup --owner", "--owner needs")]
-    [InlineData("setup --owner --data all", "--owner needs")]
-    [InlineData("setup --owner Alice --no-owner", "cannot be used together")]
-    [InlineData("setup --owner Alice --discord", "--discord needs a Discord user ID")]
-    [InlineData("setup --owner Alice --discord alice.discord", "not a username")]
-    [InlineData("setup --no-owner --discord 123456789012345678", "--discord is the owner's")]
+    [InlineData("setup --hotel", "--hotel needs a file")]
+    [InlineData("setup --hotel --data all", "--hotel needs a file")]
+    [InlineData("setup --owner --no-owner", "cannot be used together")]
     public void ACommandLineItCannotRunSaysWhy(string line, string error) =>
         SetupCommandLine.Parse(line.Split(' ')).Error.Should().Contain(error);
 
     [Fact]
-    public void ABlankNameIsAMistake_NotNobody()
+    public void ABlankAnswerIsAMistake_NotNothing()
     {
-        SetupCommandLine.Parse(["setup", "--owner", " "]).Error.Should().Contain("--owner needs");
+        SetupCommandLine.Parse(["setup", "--hotel", " "]).Error.Should().Contain("--hotel needs");
         SetupCommandLine.Parse(["setup", "--data", ""]).Error.Should().Contain("--data needs");
     }
 
@@ -72,7 +71,7 @@ public sealed class SetupCommandLineTests
         SetupCommandLine
             .USAGE.Should()
             .Contain("--data <groups>")
-            .And.Contain("--owner <name>")
-            .And.Contain("--discord <id>")
+            .And.Contain("--hotel <file>")
+            .And.Contain("--owner ")
             .And.Contain("--no-owner");
 }

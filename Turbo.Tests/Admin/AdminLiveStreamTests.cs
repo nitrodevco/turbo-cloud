@@ -35,6 +35,8 @@ public sealed class AdminLiveStreamTests : IAsyncDisposable
     /// <summary>Session lookups the session stays signed in for; after that it is gone.</summary>
     private int _signedInFor = int.MaxValue;
 
+    private readonly CancellationTokenSource _stopping = new();
+
     /// <summary>The nodes the staff member holds.</summary>
     private Func<string, bool> _holds = _ => true;
 
@@ -53,6 +55,7 @@ public sealed class AdminLiveStreamTests : IAsyncDisposable
                     : null
             );
         _fakes.Handlers["HasAsync"] = call => Task.FromResult(_holds((string)call.Args[0]!));
+        _fakes.Handlers["get_ApplicationStopping"] = _ => _stopping.Token;
 
         var (server, _, services) = AdminApiServerTests.Build(
             $"http://127.0.0.1:{_port}",
@@ -77,6 +80,7 @@ public sealed class AdminLiveStreamTests : IAsyncDisposable
         _client.Dispose();
         await _feed.StopAsync(CancellationToken.None);
         await _server.StopAsync(CancellationToken.None);
+        _stopping.Dispose();
     }
 
     /// <summary>
@@ -262,6 +266,17 @@ public sealed class AdminLiveStreamTests : IAsyncDisposable
         // Signed in for the request's own check and the stream's first; gone by the keep-alive.
         _signedInFor = 2;
         using var reader = await OpenAsync();
+
+        (await NextEventAsync(reader)).Should().BeNull("the stream ended");
+    }
+
+    /// <summary>Kestrel waits for its open answers before it stops, and the hotel waits for Kestrel.</summary>
+    [Fact]
+    public async Task AsTheServerStops_TheStreamEnds()
+    {
+        using var reader = await OpenAsync();
+
+        await _stopping.CancelAsync();
 
         (await NextEventAsync(reader)).Should().BeNull("the stream ended");
     }

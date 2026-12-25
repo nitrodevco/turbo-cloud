@@ -7,34 +7,26 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Turbo.Admin.Configuration;
 using Turbo.Admin.Links;
-using Turbo.Admin.Players;
 using Turbo.Database.Context;
 using Turbo.Database.Migrations;
-using Turbo.Players.Accounts;
-using Turbo.Primitives.Authentication;
-using Turbo.Web.Configuration;
 
 namespace Turbo.Main.Startup;
 
 /// <summary>
 /// <c>Turbo.Main setup</c>: gets a new hotel ready, then exits. Its tables are made
 /// (<see cref="DatabaseStartup"/>), what a hotel starts with is filled in, all of it or the groups
-/// picked (<see cref="StartingData"/>), and a player is made its owner (<see cref="HotelOwners"/>),
-/// with their Discord account linked if they give it, so they never sign up on the site. They are
-/// handed a login link and one for the admin panel. Nobody becomes the owner any other way.
-/// It asks for what the command line leaves out, and can be run again: it fills only empty tables
-/// and removes nothing. See <c>docs/installation.md</c>.
+/// picked (<see cref="StartingData"/>), and it is told where it is (<see cref="SetupHotel"/>). While
+/// nobody owns the hotel, whoever runs it is handed the link they make their account on, which is
+/// its owner's (<see cref="AdminOwners"/>). It asks what to fill in when the command line leaves
+/// that out, and can be run again: it fills only empty tables and removes nothing. See
+/// <c>docs/installation.md</c>.
 /// </summary>
 internal static class SetupStartup
 {
-    /// <summary>Where the login ticket goes in the client's address.</summary>
-    private const string TICKET = "{ticket}";
-
     public static void PrintUsage(ILogger log, string? error)
     {
         if (error is not null)
@@ -56,21 +48,37 @@ internal static class SetupStartup
     {
         try
         {
+            // First, so a file that can't be read changes nothing.
+            var hotel = options.HotelFile is { } file
+                ? await SetupHotelFile.ReadAsync(file, ct).ConfigureAwait(false)
+                : null;
+
             await DatabaseStartup.ApplyAsync(services, false, ct).ConfigureAwait(false);
 
-            var exit = await FillAsync(services, options.Data, dataFolder, console, ct)
+            var (exit, filled) = await FillAsync(services, options.Data, dataFolder, console, ct)
                 .ConfigureAwait(false);
 
-            if (exit == DatabaseStartup.EXIT_OK && !options.NoOwner)
-                exit = await MakeOwnerAsync(services, options, console, ct).ConfigureAwait(false);
+            if (exit != DatabaseStartup.EXIT_OK)
+                return exit;
 
-            if (exit == DatabaseStartup.EXIT_OK)
+            if (hotel is not null)
+                await SetupHotel.ApplyAsync(services, hotel, console, ct).ConfigureAwait(false);
+
+            if (filled || hotel is not null)
             {
                 console.Say();
                 console.Say("Done. Start the server; if it was running, restart it.");
             }
 
-            return exit;
+            await HandOverAsync(services, options.OwnerLink, console, ct).ConfigureAwait(false);
+
+            return DatabaseStartup.EXIT_OK;
+        }
+        catch (ArgumentException ex)
+        {
+            log.LogError("{Message}", ex.Message);
+
+            return DatabaseStartup.EXIT_USAGE;
         }
         catch (MigrationException ex)
         {
@@ -86,7 +94,8 @@ internal static class SetupStartup
         }
     }
 
-    private static async Task<int> FillAsync(
+    /// <summary>The exit code so far, and whether there was anything to fill in.</summary>
+    private static async Task<(int Exit, bool Filled)> FillAsync(
         IServiceProvider services,
         string? wanted,
         string folder,
@@ -100,7 +109,7 @@ internal static class SetupStartup
         {
             console.Say($"There is nothing to fill the hotel in with: {folder} has no SQL files.");
 
-            return DatabaseStartup.EXIT_FAILED;
+            return (DatabaseStartup.EXIT_FAILED, false);
         }
 
         var (picked, error) = StartingData.Pick(files, wanted ?? AskForData(files, console));
@@ -116,11 +125,11 @@ internal static class SetupStartup
         {
             console.Say(error);
 
-            return DatabaseStartup.EXIT_USAGE;
+            return (DatabaseStartup.EXIT_USAGE, false);
         }
 
         if (picked.Count == 0)
-            return DatabaseStartup.EXIT_OK;
+            return (DatabaseStartup.EXIT_OK, false);
 
         console.Say();
         console.Say("Filling in what the hotel starts with:");
@@ -154,11 +163,11 @@ internal static class SetupStartup
                     $"  {file.Name.PadRight(width)}  failed, so none of it was kept: {ex.Message}"
                 );
 
-                return DatabaseStartup.EXIT_FAILED;
+                return (DatabaseStartup.EXIT_FAILED, false);
             }
         }
 
-        return DatabaseStartup.EXIT_OK;
+        return (DatabaseStartup.EXIT_OK, true);
     }
 
     private static string AskForData(IReadOnlyList<StartingDataFile> files, SetupConsole console)
@@ -183,209 +192,54 @@ internal static class SetupStartup
         return console.Ask();
     }
 
-    private static async Task<int> MakeOwnerAsync(
-        IServiceProvider services,
-        SetupCommandOptions options,
-        SetupConsole console,
-        CancellationToken ct
-    )
-    {
-        var name = options.Owner?.Trim();
-
-        if (name is null)
-        {
-            console.Say();
-            console.Say(
-                "Who owns the hotel? Type your player's name: a new one, or one the hotel has."
-            );
-            console.Say("Press Enter to make no one the owner.");
-            name = console.Ask();
-        }
-
-        var owners = services.GetRequiredService<HotelOwners>();
-
-        while (name.Length > 0)
-        {
-            var owner = await owners.MakeAsync(name, ct).ConfigureAwait(false);
-
-            if (owner.Error is null)
-            {
-                console.Say();
-                console.Say(
-                    $"{(owner.Created ? "Made" : "Found")} {owner.Name} (player {owner.Player}), who is now the hotel's owner, with every permission."
-                );
-
-                var linked = await LinkDiscordAsync(services, owner, options, console, ct)
-                    .ConfigureAwait(false);
-
-                // They are the owner either way, so they get their links either way.
-                await HandOverAsync(services, owner, console, ct).ConfigureAwait(false);
-
-                return linked ? DatabaseStartup.EXIT_OK : DatabaseStartup.EXIT_FAILED;
-            }
-
-            console.Say(owner.Error);
-
-            // An answer is asked for again; an option has nobody to ask.
-            if (options.Owner is not null)
-                return DatabaseStartup.EXIT_FAILED;
-
-            name = console.Ask();
-        }
-
-        return DatabaseStartup.EXIT_OK;
-    }
-
     /// <summary>
-    /// Links the owner's own Discord account, so the hotel's Discord sign-in is them and not a new
-    /// player. Asked for when their name was and they have none. False when the account given as an
-    /// option could not be linked.
-    /// </summary>
-    private static async Task<bool> LinkDiscordAsync(
-        IServiceProvider services,
-        HotelOwnerResult owner,
-        SetupCommandOptions options,
-        SetupConsole console,
-        CancellationToken ct
-    )
-    {
-        var accounts = services.GetRequiredService<AdminSiteAccounts>();
-        var id = options.Discord;
-
-        if (id is null)
-        {
-            if (
-                options.Owner is not null
-                || await accounts.HasDiscordAsync(owner.Player, ct).ConfigureAwait(false)
-            )
-                return true;
-
-            console.Say();
-            console.Say(
-                $"Will you sign in to the hotel with Discord? Type your Discord user ID to link it to {owner.Name}."
-            );
-            console.Say(AdminSiteAccounts.DISCORD_ID_HELP);
-            console.Say("Press Enter to leave it out.");
-            id = console.Ask();
-        }
-
-        while (id.Length > 0)
-        {
-            var refused = await accounts
-                .LinkDiscordAsync(owner.Player, id, ct)
-                .ConfigureAwait(false);
-
-            if (refused is null)
-            {
-                console.Say();
-                console.Say(
-                    $"Linked your Discord account: signing in to the hotel with it is signing in as {owner.Name}."
-                );
-
-                return true;
-            }
-
-            console.Say(refused);
-
-            // An answer is asked for again; an option has nobody to ask.
-            if (options.Discord is not null)
-                return false;
-
-            id = console.Ask();
-        }
-
-        return true;
-    }
-
-    /// <summary>
-    /// The owner's ways in, for one who has none yet: a login link for a player who was never in the
-    /// hotel, and a link to make a passkey for the admin panel for one without a passkey. One who has
-    /// them keeps them as they are.
+    /// The hotel's owner makes their own account, on the panel's setup page: the link is what makes
+    /// whoever opens it the owner, so it is only ever shown here, on the server itself.
     /// </summary>
     private static async Task HandOverAsync(
         IServiceProvider services,
-        HotelOwnerResult owner,
+        SetupOwnerLink when,
         SetupConsole console,
         CancellationToken ct
     )
     {
-        var admin = services.GetRequiredService<IOptions<AdminConfig>>().Value;
-        var links = 0;
-
-        if (!owner.HasLoggedIn)
-        {
-            // On a developer's machine the client is opened over and over, so there it is kept.
-            var reusable = services.GetRequiredService<IHostEnvironment>().IsDevelopment();
-            var ticket = await services
-                .GetRequiredService<ILoginTicketService>()
-                .IssueAsync(
-                    owner.Player,
-                    reusable ? null : TimeSpan.FromHours(admin.SetupLinkHours),
-                    reusable,
-                    string.Empty,
-                    ct
-                )
-                .ConfigureAwait(false);
-            var web = services.GetRequiredService<IOptions<WebConfig>>().Value;
-            var client = new[] { web.ClientUrl, admin.ClientLoginUrl }.FirstOrDefault(x =>
-                x.Contains(TICKET, StringComparison.Ordinal)
-            );
-
-            console.Say();
-            console.Say(
-                $"To play, open the client with this ({(ticket.ExpiresAtUtc is { } until ? Once(until) : "it works every time")}):"
-            );
-            console.Say(
-                client is null
-                    ? $"  <the client's address>?sso={ticket.Ticket}"
-                    : $"  {client.Replace(TICKET, ticket.Ticket, StringComparison.Ordinal)}"
-            );
-            links++;
-        }
-
-        if (!await HasPasskeyAsync(services, owner, ct).ConfigureAwait(false))
-        {
-            var link = await services
-                .GetRequiredService<AdminSetupLinks>()
-                .CreateAsync(owner.Player, ct)
-                .ConfigureAwait(false);
-
-            console.Say();
-            console.Say(
-                $"To run the hotel, make your passkey for the admin panel ({Once(link.ExpiresAtUtc)}):"
-            );
-            console.Say($"  {admin.SetupLinkUrl(link.Token)}");
-
-            if (!admin.Enabled)
-                console.Say("  The panel is off: turn on Turbo:Admin:Enabled before you open it.");
-
-            links++;
-        }
-
-        if (links == 0)
+        if (when == SetupOwnerLink.Never)
             return;
 
         console.Say();
-        console.Say($"Whoever opens these is {owner.Name}, so keep them to yourself.");
-    }
 
-    private static async Task<bool> HasPasskeyAsync(
-        IServiceProvider services,
-        HotelOwnerResult owner,
-        CancellationToken ct
-    )
-    {
-        var db = await services
-            .GetRequiredService<IDbContextFactory<TurboDbContext>>()
-            .CreateDbContextAsync(ct)
+        var owners = await services
+            .GetRequiredService<AdminOwners>()
+            .NamesAsync(ct)
             .ConfigureAwait(false);
-        await using var dbScope = db.ConfigureAwait(false);
 
-        return await db
-            .AdminPasskeys.AnyAsync(x => x.PlayerEntityId == owner.Player.Value, ct)
+        if (owners.Length > 0 && when != SetupOwnerLink.Always)
+        {
+            console.Say(
+                $"The hotel's owner is {string.Join(", ", owners)}. For a link that makes another, or gives one who lost their passkey a new one: Turbo.Main setup --data none --owner"
+            );
+
+            return;
+        }
+
+        var admin = services.GetRequiredService<IOptions<AdminConfig>>().Value;
+        var link = await services
+            .GetRequiredService<AdminSetupLinks>()
+            .CreateAsync(AdminSetupLinks.NOBODY_YET, ct)
             .ConfigureAwait(false);
-    }
+        var until = link.ExpiresAtUtc.ToString(
+            "yyyy-MM-dd HH:mm 'UTC'",
+            CultureInfo.InvariantCulture
+        );
 
-    private static string Once(DateTime untilUtc) =>
-        $"it works once, until {untilUtc.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture)}";
+        console.Say(
+            $"Make your account, which owns the hotel, with this link (it works once, until {until}):"
+        );
+        console.Say($"  {admin.SetupLinkUrl(link.Token)}");
+        console.Say(
+            admin.Enabled
+                ? "It opens the admin panel, so the server has to be running. Whoever opens it owns the hotel: keep it to yourself."
+                : "The admin panel is off: turn on Turbo:Admin:Enabled before you open it. Whoever opens it owns the hotel: keep it to yourself."
+        );
+    }
 }

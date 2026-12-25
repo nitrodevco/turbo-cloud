@@ -4,11 +4,17 @@ namespace Turbo.Primitives.Gamedata;
 
 /// <summary>
 /// The gamedata files the hotel builds and serves, by the name Habbo's own addresses give them
-/// (<c>/gamedata/furnidata_json/&lt;hash&gt;</c>, <c>/gamedata/external_flash_texts/&lt;hash&gt;</c>),
-/// and the name Habbo's <c>/gamedata/hashes</c> lists each under.
+/// (<c>furnidata_json/&lt;hash&gt;</c>, <c>external_flash_texts/&lt;hash&gt;</c>), and the name Habbo's
+/// <c>/gamedata/hashes</c> lists each under; with where a hotel's are found (<see cref="RootOf"/>).
 /// </summary>
 public static class GamedataFiles
 {
+    /// <summary>
+    /// Where the hotel's web host serves them, which a reverse proxy passes their public address on
+    /// to. That address is the hotel's own to choose, and need not end in this.
+    /// </summary>
+    public const string ROUTE = "/gamedata";
+
     public const string FURNITURE_DATA = "furnidata_json";
 
     /// <summary>The texts the client shows, as Habbo serves them: <c>key=value</c> lines.</summary>
@@ -61,6 +67,14 @@ public static class GamedataFiles
         FIGURE_MAP,
         EFFECT_MAP,
     ];
+
+    /// <summary>
+    /// What the address of everything the gamedata host serves starts with, without a last
+    /// <c>/</c>: the hotel's public address for it, as it is, or while it has none the web host's
+    /// own path (<see cref="ROUTE"/>), for a client on the same address.
+    /// </summary>
+    public static string RootOf(string? publicUrl) =>
+        string.IsNullOrWhiteSpace(publicUrl) ? ROUTE : publicUrl.Trim().TrimEnd('/');
 
     public static bool IsKnown(string file) =>
         file

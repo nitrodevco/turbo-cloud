@@ -1,0 +1,13 @@
+[Unit]
+Description=Turbo: deploys what is new in the hotel's repositories
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=@USER@
+ExecStart=/bin/bash @DIR@/server/scripts/linux/deploy.sh --auto
+# The hotel, running beside it, goes first.
+Nice=10
+TimeoutStartSec=2h
+NoNewPrivileges=yes

@@ -16,10 +16,10 @@
 
 [Installation](installation.md) leaves you with a server that starts, migrates its own database
 and takes a client's connection. It does not leave you with a hotel: Turbo ships no database
-dump, by design. `Turbo.Main setup` makes the tables, fills in what a hotel starts with and makes you
-the owner, and the content comes from two places you drive yourself: Habbo's own files, which the server
-downloads and you take in from the admin panel, and the panel's editors and importers. Until you do, the
-shop is empty and there is no furniture, clothing or text of Habbo's.
+dump, by design. [`setup`](installation.md#3-set-up-the-hotel) makes the tables, fills in what a hotel starts
+with and hands you the link you make your account on, and the content comes from two places you drive
+yourself: Habbo's own files, which the server downloads and you take in from the admin panel, and the panel's
+editors and importers. Until you do, the shop is empty and there is no furniture, clothing or text of Habbo's.
 
 This page is the sequence from an empty database to a hotel you can play in, as installed from
 nothing on 2026-10-29 and checked against `main` since. Each step says what is missing, what
@@ -33,8 +33,9 @@ fills it and how to tell it worked. Most of the time goes to downloads from Habb
 
 `setup`, run before the first start ([Set up the hotel](installation.md#3-set-up-the-hotel)), gives the
 hotel its permission groups, currencies, room models, navigator, pet breeds, group badge parts, call for
-help topics and an empty catalog's root, Habbo's quests, reward tracks and daily tasks if you want them,
-and its owner: you. What is left:
+help topics and an empty catalog's root, and Habbo's quests, reward tracks and daily tasks if you want them.
+Its link makes the owner: you. On a server the [install script](linux-server.md) set up, all of this is done.
+What is left:
 
 | Table | Fills | Without it |
 | --- | --- | --- |
@@ -44,16 +45,15 @@ and its owner: you. What is left:
 
 ## Getting In
 
-`setup` printed the owner's two links. Lost them? Run it again for the same name
-([Another owner, or a lost link](installation.md#another-owner-or-a-lost-link)).
+`setup` printed the owner's link. Lost it? [Get another](installation.md#another-owner-or-a-lost-link).
 
 1. Turn the admin API on (`Turbo:Admin:Enabled`) and start the panel
    ([Setting it up locally](admin-panel.md#setting-it-up-locally)), then start the server.
-2. Open the panel's link (`.../setup#token=...`) and create your passkey. It works once, for a day. The page
-   also links your Discord account, if `setup` did not, for signing in on the [public site](public-site.md).
-3. Open the client with the login link: a login ticket in the client's address (`?sso=<ticket>`,
-   [Connecting a client](installation.md#connecting-a-client)). In the Development environment it works
-   every time; on a live hotel once, for a day.
+2. Open the link (`.../setup#token=...`). Choose the name you play under, link your Discord account for signing
+   in on the [public site](public-site.md) if you like, and create your passkey. It works once, for a day.
+3. The page then has a button into the panel, and one into the hotel when `Turbo:Admin:ClientLoginUrl` has the
+   client's address. That one opens the client with a login ticket in its address (`?sso=<ticket>`,
+   [Connecting a client](installation.md#connecting-a-client)).
 
 More tickets come from the [admin panel](admin-panel.md#login-tickets)'s Login ticket card, on a
 player's page, and the [public site](public-site.md)'s Play button, which needs a Discord application.

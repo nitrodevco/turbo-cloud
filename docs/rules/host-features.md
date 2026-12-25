@@ -162,6 +162,21 @@ needed a proxy rule per port.
   API and the site's own routes), `/api/plugins/<key>` (plugins' routes, through
   `IPluginWebRoutes`: `docs/plugin-web-routes.md`), `/gamedata` (the client's files). A new set
   takes a new prefix under `/api`; it does not map onto another set's.
+- **An address given to a client starts with the hotel's own, never with `/gamedata`.**
+  `Turbo:Gamedata:PublicUrl` is the whole public address of the files, and need not end in `/gamedata`:
+  that is only where the web host has them. Build one from `GamedataFiles.RootOf` (or
+  `IGamedataHost.PublicUrl`) and the file's own path, and answer a redirect relative to the address
+  asked. Six places each put `/gamedata` behind the setting, so a hotel could not give the files a
+  domain of their own.
+- **A web server in front passes each set on by its prefix, and two places say which.** For a hotel
+  installed with `scripts/linux`, `setup/caddy.sh` there writes them all; with Ploi it is the examples in `scripts/ploi` and in the panel's
+  and the site's repositories. A new prefix, a larger upload or something new a page may load (its
+  `Content-Security-Policy`) goes in both, and the panel's `/api/admin` in no other site. A path that is
+  passed on unchanged includes the path itself: `wss://example.com/ws` has nothing behind it.
+- **An answer that stays open ends when the server stops.** Kestrel waits for every open answer before it
+  stops, and the host cuts a slow stop off: rooms and players are then not saved. A stream waits on
+  `IHostApplicationLifetime.ApplicationStopping` too, as `LiveEndpoints` does. Without it one open panel made
+  each restart, such as after a deploy, take 30 seconds and end uncleanly.
 - **What applies to one set goes on its group, never on the host.** A CORS policy or rate limit
   is added in `AddServices` under a name that says whose it is (`admin`, `gamedata`,
   `web-sign-in`) and put on the set's group with `RequireCors` / `RequireRateLimiting`; a session

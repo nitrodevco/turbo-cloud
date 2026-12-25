@@ -133,11 +133,11 @@ public sealed class GamedataVariableTests : IAsyncDisposable
         before.Variables["furnituredata.url"]!
             .GetValue<string>()
             .Should()
-            .Be($"{PUBLIC_URL}/gamedata/furnidata_json/{furniture.File.Hash}");
+            .Be($"{PUBLIC_URL}/furnidata_json/{furniture.File.Hash}");
         before.Variables["gamedata.urls.externalTexts"]!
             .GetValue<string>()
             .Should()
-            .Be($"{PUBLIC_URL}/gamedata/external_flash_texts/{texts.File.Hash}");
+            .Be($"{PUBLIC_URL}/external_flash_texts/{texts.File.Hash}");
         before.Variables.Select(x => x.Key).Should().Contain(["productdata.url", "figuredata.url"]);
 
         await hotel.Texts.SaveAsync("hello", "Hello again", STAFF, Ct);
@@ -150,7 +150,7 @@ public sealed class GamedataVariableTests : IAsyncDisposable
         after.Variables["gamedata.urls.externalTexts"]!
             .GetValue<string>()
             .Should()
-            .Be($"{PUBLIC_URL}/gamedata/external_flash_texts/{newTexts.File.Hash}");
+            .Be($"{PUBLIC_URL}/external_flash_texts/{newTexts.File.Hash}");
 
         var listed = await hotel.Variables.SearchAsync("furnituredata", 0, Ct);
 
@@ -173,7 +173,7 @@ public sealed class GamedataVariableTests : IAsyncDisposable
         );
 
         linked.File.Should().Be(GamedataFiles.FURNITURE_DATA);
-        linked.Value.Should().Be($"\"{PUBLIC_URL}/gamedata/furnidata_json/{furniture.File.Hash}\"");
+        linked.Value.Should().Be($"\"{PUBLIC_URL}/furnidata_json/{furniture.File.Hash}\"");
 
         // Served from a CDN instead: a value of its own, and the hotel's address no longer.
         await hotel.Variables.SaveAsync(
@@ -199,7 +199,7 @@ public sealed class GamedataVariableTests : IAsyncDisposable
         var unlinked = await hotel.Variables.LinkAsync("furnituredata.url", null, null, STAFF, Ct);
 
         unlinked.File.Should().BeNull();
-        unlinked.Value.Should().Be($"\"{PUBLIC_URL}/gamedata/furnidata_json/0\"");
+        unlinked.Value.Should().Be($"\"{PUBLIC_URL}/furnidata_json/0\"");
     }
 
     [Fact]
@@ -210,7 +210,7 @@ public sealed class GamedataVariableTests : IAsyncDisposable
         SeedAddresses();
 
         var furniture = await hotel.Files.GetCurrentAsync(GamedataFiles.FURNITURE_DATA, Ct);
-        var byHash = $"{PUBLIC_URL}/gamedata/furnidata_json/{furniture.File.Hash}";
+        var byHash = $"{PUBLIC_URL}/furnidata_json/{furniture.File.Hash}";
 
         var set = await hotel.Variables.SetFileKeyAsync(
             GamedataFiles.FURNITURE_DATA,
@@ -228,7 +228,7 @@ public sealed class GamedataVariableTests : IAsyncDisposable
         after["furnituredata.url"]!
             .GetValue<string>()
             .Should()
-            .Be($"{PUBLIC_URL}/gamedata/furnidata_json/0");
+            .Be($"{PUBLIC_URL}/furnidata_json/0");
         var keys = await hotel.Variables.GetFileKeysAsync(Ct);
 
         keys[GamedataFiles.FURNITURE_DATA].Should().Equal("furni.url");
@@ -483,10 +483,7 @@ public sealed class GamedataVariableTests : IAsyncDisposable
         var file = (await VariablesAsync(hotel)).Variables;
 
         file.Select(x => x.Key).Should().Contain(["FurnitureData.url", "furnituredata.url"]);
-        file["furnituredata.url"]!
-            .GetValue<string>()
-            .Should()
-            .Be($"{PUBLIC_URL}/gamedata/furnidata_json/0");
+        file["furnituredata.url"]!.GetValue<string>().Should().Be($"{PUBLIC_URL}/furnidata_json/0");
         (await hotel.Variables.GetFileKeysAsync(Ct))[GamedataFiles.FURNITURE_DATA]
             .Should()
             .Equal("FurnitureData.url");
@@ -606,10 +603,7 @@ public sealed class GamedataVariableTests : IAsyncDisposable
         file["furnituredata.url"]!
             .GetValue<string>()
             .Should()
-            .StartWith(
-                $"{PUBLIC_URL}/gamedata/{GamedataFiles.FURNITURE_DATA}/",
-                "it follows its file"
-            );
+            .StartWith($"{PUBLIC_URL}/{GamedataFiles.FURNITURE_DATA}/", "it follows its file");
 
         (await hotel.Variables.SetAsync(values, "again", STAFF, Ct)).Should().BeNull();
 
@@ -949,7 +943,7 @@ public sealed class GamedataVariableTests : IAsyncDisposable
 
         response.StatusCode.Should().Be(HttpStatusCode.TemporaryRedirect);
 
-        return response.Headers.Location!.ToString();
+        return new Uri(response.RequestMessage!.RequestUri!, response.Headers.Location!).ToString();
     }
 
     private static async Task<JsonObject> ReadAsync(HttpClient http, string address)

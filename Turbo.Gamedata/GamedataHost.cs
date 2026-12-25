@@ -10,5 +10,5 @@ internal sealed class GamedataHost(IOptionsMonitor<GamedataConfig> config) : IGa
     public string? PublicUrl =>
         string.IsNullOrWhiteSpace(config.CurrentValue.PublicUrl)
             ? null
-            : config.CurrentValue.PublicUrl.Trim().TrimEnd('/');
+            : GamedataFiles.RootOf(config.CurrentValue.PublicUrl);
 }

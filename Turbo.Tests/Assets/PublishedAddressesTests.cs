@@ -1,3 +1,4 @@
+using System.Net.Http;
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -13,7 +14,8 @@ namespace Turbo.Tests.Assets;
 /// A publish to a target with a public URL points the client's picture addresses at it, for each
 /// kind of picture the hotel holds there, so players load the pictures from the hotel's host with
 /// no address to set by hand. The client has nothing to fall back on, so a kind the target does not
-/// hold keeps its address.
+/// hold keeps its address. The bundles' addresses are given to a hotel that has none, for the kinds
+/// it has all of Habbo's of.
 /// </summary>
 public sealed class PublishedAddressesTests : IDisposable
 {
@@ -22,6 +24,8 @@ public sealed class PublishedAddressesTests : IDisposable
     private const string HABBO_LIBRARY = "//images.habbo.com/c_images/";
 
     private const string OWN_BADGES = "https://badges.example/%badgename%.gif";
+
+    private const string OWN_EFFECTS = "https://own.example/%libname%.nitro";
 
     private readonly AssetPublishHotel _hotel = new();
 
@@ -112,6 +116,83 @@ public sealed class PublishedAddressesTests : IDisposable
         (await AddressesAsync())[ClientImageVariables.IMAGE_LIBRARY].Should().Be(HABBO_LIBRARY);
     }
 
+    [Fact]
+    public async Task A_hotel_with_no_bundle_addresses_is_given_its_targets_for_the_kinds_it_has_all_of()
+    {
+        await KeepAsync(ClientBundleVariables.EFFECTS, OWN_EFFECTS);
+        await _hotel.PutBundleAsync("chair", [1, 2, 3], Ct);
+        _hotel.Whole.UnionWith([AssetBundleKind.Furniture, AssetBundleKind.Effect]);
+
+        var target = await AddTargetAsync(PUBLIC_URL);
+        var job = await _hotel.PublishAsync(target.Id, Ct);
+
+        (await AddressesAsync())
+            .Should()
+            .BeEquivalentTo(
+                new Dictionary<string, string>
+                {
+                    [ClientBundleVariables.FURNITURE] =
+                        $"{PUBLIC_URL}/bundled/furniture/%libname%.nitro",
+                    [ClientBundleVariables.EFFECTS] = OWN_EFFECTS,
+                }
+            );
+        File.Exists(_hotel.TargetFileOf("chair")).Should().BeTrue();
+        // Players would see what the hotel lacks as placeholders, so those wait, and staff are told.
+        job.Log.Should()
+            .Contain(x =>
+                x.Contains("Not pointed here yet")
+                && x.Contains(ClientBundleVariables.AVATAR)
+                && x.Contains(ClientBundleVariables.PETS)
+            );
+
+        _hotel.Whole.UnionWith([AssetBundleKind.Figure, AssetBundleKind.Pet]);
+        await _hotel.PublishAsync(target.Id, Ct);
+
+        (await AddressesAsync())
+            .Should()
+            .Contain(ClientBundleVariables.AVATAR, $"{PUBLIC_URL}/bundled/figures/%libname%.nitro")
+            .And.Contain(ClientBundleVariables.PETS, $"{PUBLIC_URL}/bundled/pet/%libname%.nitro");
+    }
+
+    [Fact]
+    public async Task A_hotel_that_has_every_bundle_address_keeps_them_and_Habbo_is_not_asked()
+    {
+        foreach (
+            var key in new[]
+            {
+                ClientBundleVariables.AVATAR,
+                ClientBundleVariables.EFFECTS,
+                ClientBundleVariables.FURNITURE,
+                ClientBundleVariables.PETS,
+            }
+        )
+            await KeepAsync(key, OWN_EFFECTS);
+
+        _hotel.Whole.Add(AssetBundleKind.Furniture);
+        await _hotel.PutBundleAsync("chair", [1, 2, 3], Ct);
+
+        var target = await AddTargetAsync(PUBLIC_URL);
+        await _hotel.PublishAsync(target.Id, Ct);
+
+        (await AddressesAsync()).Values.Should().OnlyContain(x => x == OWN_EFFECTS);
+        _hotel.Fakes.Log.Of(nameof(IAssetSyncService.PreviewAsync)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task While_Habbo_does_not_answer_the_pictures_are_pointed_and_the_bundles_wait()
+    {
+        _hotel.Fakes.Handlers[nameof(IAssetSyncService.PreviewAsync)] = _ =>
+            Task.FromException<AssetSyncPreview>(new HttpRequestException("Habbo is away."));
+        await _hotel.PutBundleAsync("xmas.gif", [4], Ct, kind: AssetBundleKind.CatalogImage);
+
+        var target = await AddTargetAsync(PUBLIC_URL);
+        var job = await _hotel.PublishAsync(target.Id, Ct);
+
+        job.Status.Should().Be(AssetJobStatus.Done);
+        job.Log.Should().Contain(x => x.Contains("Habbo is away."));
+        (await AddressesAsync()).Keys.Should().Equal(ClientImageVariables.CATALOG_IMAGE);
+    }
+
     private Task<AssetPublishTargetSnapshot> AddTargetAsync(string publicUrl) =>
         _hotel.Publishing.CreateTargetAsync(
             new AssetPublishTargetEdit
@@ -155,6 +236,10 @@ public sealed class PublishedAddressesTests : IDisposable
             ClientImageVariables.CATALOG_ICON,
             ClientImageVariables.FURNI_ICON,
             ClientImageVariables.BADGE,
+            ClientBundleVariables.AVATAR,
+            ClientBundleVariables.EFFECTS,
+            ClientBundleVariables.FURNITURE,
+            ClientBundleVariables.PETS,
         ];
 
         return (

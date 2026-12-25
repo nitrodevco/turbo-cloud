@@ -353,6 +353,7 @@ public sealed class AdminApiServerTests : IDisposable
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         services.AddSingleton<AdminLinkPolicy>();
+        services.AddSingleton<Turbo.Admin.Links.AdminOwners>();
         services.AddSingleton<AdminRoomQueries>();
         services.AddSingleton<AdminRoomVisits>();
         services.AddSingleton<AdminRoomBots>();

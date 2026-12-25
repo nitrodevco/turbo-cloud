@@ -299,14 +299,15 @@ What the hotel takes from the followed release:
 
 ## Publishing
 
-A publish target is kept in `asset_publish_targets`, edited on the **Publish** tab of Sync & publish:
+A publish target is kept in `asset_publish_targets`, edited on the **Publish** tab of Sync & publish. The
+[install script](linux-server.md#the-asset-host) makes the first one, when you give it an asset host:
 
 | Field | |
 | --- | --- |
 | Name | What staff call it. |
 | Protocol | `folder` (a path on this server), `ftp`, `ftps` (explicit TLS) or `sftp`. |
 | Host, Port, User, Password | For FTP, FTPS and SFTP. Port 0 is the protocol's own. |
-| Remote path | The folder the asset host serves from; `bundled/...` goes under it. A path on this server for `folder`. |
+| Remote path | The folder the asset host serves from; `bundled/...` goes under it. A path on this server for `folder`, and never `Turbo:Assets:Directory` or a folder it is in: the key below is kept there. |
 | Public URL | Where the client reaches it (`https://...`): the addresses the panel shows, and the client's picture addresses a publish points at it ([Where players load them from](#where-players-load-them-from)). |
 | Allow self-signed | FTPS only. |
 | Cloudflare zone, token | Optional: the zone the public URL is served through, and an API token allowed to purge its cache. |
@@ -379,9 +380,26 @@ kind of picture:
 The addresses change as one change set by the staff member who published, in the gamedata history,
 and only when one differs. A hotel that publishes to two targets has its clients pointed at the one it
 published to last, so give the public URL only to the target players load from. A client config
-imported afterwards may point them elsewhere again until the next publish. The bundles' own addresses
-(`asset.bundles.*`) are not moved: a hotel's template and room libraries may be only some of the
-client's.
+imported afterwards may point them elsewhere again until the next publish.
+
+The bundles' own addresses are never moved. A hotel that has none of one is given the target's by the same
+publish, as a change set of the server's own:
+
+| Variable | Given |
+| --- | --- |
+| `asset.bundles.furni` | `<public URL>/bundled/furniture/%libname%.nitro` |
+| `asset.bundles.avatar` | `<public URL>/bundled/figures/%libname%.nitro` |
+| `asset.bundles.effects` | `<public URL>/bundled/effects/%libname%.nitro` |
+| `asset.bundles.pets` | `<public URL>/bundled/pet/%libname%.nitro` |
+
+Each waits until the hotel has every library Habbo lists of the kind, by the same lists a
+[sync](#syncing-from-habbo) goes by: with only some, players would see the rest as placeholders. The job's
+log names the ones that wait. They are Habbo's lists as last read, and read again only while one of the
+four is missing. The template and room libraries (`asset.bundles.templates`, `asset.bundles.room`) are
+left to the client's configuration, as a hotel may have only some of the client's.
+
+A client config imported afterwards replaces the four with its own, and they stay so: leave them out of the
+file, or remove the variables and publish again.
 
 ### Comparing with the target's copy
 

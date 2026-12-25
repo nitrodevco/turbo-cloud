@@ -1,3 +1,4 @@
+using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -11,8 +12,10 @@ namespace Turbo.Tests.Networking;
 
 public sealed class OrleansEndpointTests
 {
+    // Installed on a bare server 2026-12-25: both ports answered on every address it had, and a
+    // gateway takes a call to any grain from whoever reaches it.
     [Fact]
-    public void ConfiguredPortsAreBothListenedOnAndAdvertised()
+    public void ConfiguredPortsAreListenedOnAtThisMachineOnly()
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(
@@ -28,8 +31,10 @@ public sealed class OrleansEndpointTests
         var endpoints = host.Services.GetRequiredService<IOptions<EndpointOptions>>().Value;
         Assert.Equal(12111, endpoints.SiloPort);
         Assert.Equal(3200, endpoints.GatewayPort);
-        Assert.Equal(endpoints.SiloPort, endpoints.SiloListeningEndpoint!.Port);
-        Assert.Equal(endpoints.GatewayPort, endpoints.GatewayListeningEndpoint!.Port);
+        // With no address of its own to listen at, each listens at the one it advertises.
+        Assert.Null(endpoints.SiloListeningEndpoint);
+        Assert.Null(endpoints.GatewayListeningEndpoint);
+        Assert.Equal(IPAddress.Loopback, endpoints.AdvertisedIPAddress);
     }
 
     // Installed from nothing 2026-10-29: the gateway's default, 3000, is the port the client's dev

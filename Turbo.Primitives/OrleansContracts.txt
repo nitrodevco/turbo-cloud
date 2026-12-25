@@ -36,6 +36,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Admin.Grains.IAdminAccountGrain"
 
 interface [GrainInterfaceType("Turbo.Primitives.Admin.Grains.IAdminAuthGrain")] Turbo.Primitives.Admin.Grains.IAdminAuthGrain [Version(0)]
   4A632B2C: BeginCeremonyAsync(Turbo.Primitives.Players.PlayerId, Turbo.Primitives.Admin.Enums.AdminCeremonyKind, string, System.Threading.CancellationToken) -> Task<string>
+  D76B7382: ClaimSetupTokenAsync(string, Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task<bool>
   82A7D9EA: CreateSetupTokenAsync(Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Admin.Snapshots.AdminSetupLinkSnapshot>
   7EC3C636: EndPlayerSessionsAsync(Turbo.Primitives.Players.PlayerId, int?, System.Threading.CancellationToken) -> Task<int>
   38E8327D: EndSessionAsync(string, System.Threading.CancellationToken) -> Task

@@ -1,0 +1,246 @@
+# shellcheck shell=bash
+# What setup.sh does once everything is answered: writes the hotel's settings, builds it, starts it
+# and sees that its addresses answer.
+
+# In the hotel's own folder, by its own user: what is there may be a link somewhere else.
+write_as_turbo() {
+  # shellcheck disable=SC2016
+  runuser -u "$RUN_AS" -- bash -c 'umask 077 && cat >"$1.new" && mv -f "$1.new" "$1"' _ "$1"
+}
+
+# A setting the hotel has in its file, or nothing.
+setting() {
+  [ -s "$SETTINGS" ] || return 0
+  jq -r "$1 // empty" "$SETTINGS" 2>/dev/null || fail "$SETTINGS isn't plain JSON any more. Put it right first: it may have no comments."
+}
+
+write_settings() {
+  local before key public private token
+
+  before="$([ -s "$SETTINGS" ] && cat "$SETTINGS" || echo '{}')"
+
+  # A key pair of its own: the one in appsettings.json is everybody's.
+  public="$(setting '.Turbo.Crypto.PublicKey')" private="$(setting '.Turbo.Crypto.PrivateKey')"
+  if [ -z "$public" ]; then
+    key="$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:1024 -pkeyopt rsa_keygen_pubexp:3 2>/dev/null)"
+    public="$(openssl rsa -noout -modulus 2>/dev/null <<<"$key" | cut -d= -f2)"
+    private="$(openssl rsa -noout -text 2>/dev/null <<<"$key" | sed -n '/^privateExponent:/,/^prime1:/p' | sed '1d;$d' | tr -d ' :\n' | sed 's/^00//')"
+  fi
+
+  # What the client's build asks for the hotel's packet ids with (docs/packet-ids.md).
+  token="$(setting '.Turbo.ClientUpdate.BuildToken')"
+  [ -n "$token" ] || token="$(openssl rand -hex 32)"
+  BUILD_TOKEN="$token"
+
+  # Nothing of it is on a command line, where a list of programs would show it.
+  BEFORE="$before" CONNECTION="$CONNECTION" PUBLIC="$public" PRIVATE="$private" TOKEN="$token" \
+    WEB_HOST="$WEB_HOST" GAME_HOST="$GAME_HOST" HOTEL_NAME="$HOTEL_NAME" HABBO="$HABBO" SITE_URL="$SITE_URL" \
+    PANEL_URL="$PANEL_URL" CLIENT_URL="$CLIENT_URL" GAMEDATA_URL="$GAMEDATA_URL" IMAGER_URL="$IMAGER_URL" \
+    DISCORD_ID="$DISCORD_ID" DISCORD_SECRET="$DISCORD_SECRET" \
+    jq --null-input --indent 4 '
+      def client: if env.CLIENT_URL == "" then "" else env.CLIENT_URL + "/?sso={ticket}" end;
+      (env.BEFORE | fromjson) * {
+        serverOptions: { WebSocketServer: { listeners: [{
+          ip: (env.GAME_HOST | split(":")[0]), port: (env.GAME_HOST | split(":")[1] | tonumber)
+        }] } },
+        Turbo: {
+          Database: ({ LoggingEnabled: false }
+            + if env.CONNECTION == "" then {} else { ConnectionString: env.CONNECTION } end),
+          Networking: { TcpEnabled: false },
+          Crypto: { PublicKey: env.PUBLIC, PrivateKey: env.PRIVATE },
+          WebApi: { Url: ("http://" + env.WEB_HOST) },
+          Admin: { Enabled: true, PanelUrl: env.PANEL_URL, ClientLoginUrl: client, ImagerUrl: env.IMAGER_URL },
+          Web: {
+            Enabled: true, HotelName: env.HOTEL_NAME, SiteUrl: env.SITE_URL, ClientUrl: client,
+            AvatarImageUrl: (if env.IMAGER_URL == "" then "" else env.IMAGER_URL + "/avatar?figure={figure}&size=l" end),
+            Discord: { ClientId: env.DISCORD_ID, ClientSecret: env.DISCORD_SECRET }
+          },
+          Gamedata: { Enabled: true, PublicUrl: env.GAMEDATA_URL, HabboDomain: env.HABBO },
+          ClientUpdate: { BuildToken: env.TOKEN }
+        }
+      }' | write_as_turbo "$SETTINGS"
+}
+
+# What the server keeps in its database and not in that file: where the client connects, and the
+# asset host. For `Turbo.Main setup --hotel` (docs/installation.md).
+write_hotel_file() {
+  ASSETS="$ASSETS" ASSETS_URL="$ASSETS_URL" ASSETS_HOST="${ASSETS_HOST:-}" ASSETS_PORT="${ASSETS_PORT:-0}" ASSETS_USER="${ASSETS_USER:-}" \
+    ASSETS_PASSWORD="${ASSETS_PASSWORD:-}" ASSETS_FOLDER="${ASSETS_FOLDER:-}" ASSETS_SELF_SIGNED="${ASSETS_SELF_SIGNED:-no}" \
+    HERE="$DIR/www/assets" GAME_URL="$GAME_URL" \
+    jq --null-input '{
+      gameUrl: env.GAME_URL,
+      assets: (
+        if env.ASSETS == "later" then null
+        elif env.ASSETS == "here" then { protocol: "folder", folder: env.HERE, publicUrl: env.ASSETS_URL }
+        else {
+          protocol: env.ASSETS, host: env.ASSETS_HOST, port: (env.ASSETS_PORT | tonumber), user: env.ASSETS_USER,
+          password: (if env.ASSETS_PASSWORD == "" then null else env.ASSETS_PASSWORD end),
+          folder: env.ASSETS_FOLDER, publicUrl: env.ASSETS_URL, allowSelfSigned: (env.ASSETS_SELF_SIGNED == "yes")
+        } end
+      )
+    }' | write_as_turbo "$HOTEL_FILE"
+}
+
+# The client is built with the ids the hotel speaks, which its build asks the panel's API for with the
+# hotel's build token, and tells it once the new client is live (docs/packet-ids.md).
+write_client_settings() {
+  has client "$PARTS" || return 0
+
+  {
+    as_turbo sh -c 'cat "$1" 2>/dev/null || true' _ "$DIR/client/.env" \
+      | sed -e '/^TURBO_MANIFEST_URL=/d' -e '/^TURBO_BUILD_TOKEN=/d' -e '/^TURBO_BUILD_REPORT=/d' -e '/^# The hotel this client is for/d'
+    say "# The hotel this client is for (sudo turbo setup). A token made in the panel takes this one's place."
+    say "TURBO_MANIFEST_URL=http://$WEB_HOST/api/admin/client-build/manifest"
+    say "TURBO_BUILD_TOKEN=$BUILD_TOKEN"
+    # deploy.sh does, once the build is where players load it.
+    say "TURBO_BUILD_REPORT=off"
+  } | write_as_turbo "$DIR/client/.env"
+}
+
+write_imager_settings() {
+  has imager "$PARTS" && ! as_turbo test -f "$DIR/imager/.env" || return 0
+
+  write_as_turbo "$DIR/imager/.env" <<ENV
+# Where the imager listens, and anything else of packages/nitro-imager/.env.example to set by hand.
+# What it draws from comes from the hotel (scripts/linux/imager-env.mjs); a line here wins.
+IMAGER_HOST=${IMAGER_HOST%:*}
+IMAGER_PORT=${IMAGER_HOST#*:}
+ENV
+}
+
+install_services() {
+  local unit
+
+  for unit in turbo-server.service turbo-imager.service turbo-deploy.service turbo-deploy.timer; do
+    has imager "$PARTS" || [ "$unit" != turbo-imager.service ] || continue
+    sed -e "s|@DIR@|$DIR|g" -e "s|@USER@|$RUN_AS|g" "$HERE/systemd/$unit" >"/etc/systemd/system/$unit"
+  done
+  systemctl daemon-reload
+}
+
+# build PART PERCENT SECONDS WHAT: unless it is live. The rest is as for `now`.
+build() {
+  has "$1" "$PARTS" && [ ! -f "$DIR/state/$1.live" ] || return 0
+  now "${@:2}"
+  quietly as_turbo bash "$DIR/server/scripts/linux/deploy.sh" "$1"
+}
+
+build_hotel() {
+  step "Installing"
+  with_bar install_hotel
+}
+
+install_hotel() {
+  now 8 20 "Cloning the rest"
+  # shellcheck disable=SC2086
+  clone $PARTS
+
+  now 10 5 "Writing its settings"
+  write_settings
+  write_client_settings
+  write_imager_settings
+  install_services
+  if [ "$CADDY" = yes ]; then
+    systemctl enable --quiet caddy
+    write_caddy
+    open_web_ports
+  fi
+
+  # One that is live reads its settings beside itself.
+  as_turbo sh -c '[ ! -d "$1/.deploy/current/" ] || cp -p "$1/appsettings.Production.json" "$1/.deploy/current/"' _ "$DIR/server"
+  build server 60 150 "Building turbo-cloud"
+
+  now 64 15 "Filling in the database"
+  write_hotel_file
+  turbo_main --data "$DATA" --hotel "$HOTEL_FILE" --no-owner >>"$LOG" 2>&1 || { rm -f "$HOTEL_FILE"; fail "$(tail -n 30 "$LOG")
+
+The whole log: $LOG"; }
+  rm -f "$HOTEL_FILE"
+
+  now 67 10 "Starting the hotel"
+  if [ "$BOOT" = yes ]; then systemctl enable --quiet turbo-server; else systemctl disable --quiet turbo-server; fi
+  systemctl restart turbo-server
+  wait_for_server
+
+  build panel 74 20 "Building turbo-admin"
+  build site 79 10 "Building turbo-web"
+  build client 92 30 "Building nitro-react"
+  build imager 98 20 "Building nitro-imager"
+
+  now 100 5 "Starting the rest"
+  if has imager "$PARTS"; then
+    if [ "$BOOT" = yes ]; then systemctl enable --quiet turbo-imager; else systemctl disable --quiet turbo-imager; fi
+    systemctl restart turbo-imager
+  fi
+  if [ -n "$AUTO" ]; then
+    systemctl enable --quiet --now turbo-deploy.timer
+  else
+    systemctl disable --quiet --now turbo-deploy.timer
+  fi
+}
+
+turbo_main() { as_turbo bash "$DIR/server/scripts/ploi/setup.sh" "$@"; }
+
+wait_for_server() {
+  local i
+  for ((i = 0; i < 120; i++)); do
+    if curl -fsS --max-time 5 -o /dev/null "http://$WEB_HOST/gamedata/external_variables/0" 2>/dev/null; then return 0; fi
+    sleep 1
+  done
+  fail "The hotel's server doesn't answer. What it said:
+$(journalctl --unit turbo-server --lines 40 --no-pager --output cat)"
+}
+
+# --- Whether it all answers.
+
+check_hotel() {
+  step "Checking its addresses"
+
+  if [ "$CADDY" = no ]; then
+    say "The web server here is yours to set up. It has to hand out:"
+    say ""
+    say "  $PANEL_URL    $DIR/www/panel/current, and /api/admin/ from http://$WEB_HOST"
+    say "  $SITE_URL    $DIR/www/site/current, and /api/public/ and /api/plugins/ from http://$WEB_HOST"
+    if has client "$PARTS"; then say "  $CLIENT_URL    $DIR/www/client/current, and /gamedata/ from http://$WEB_HOST"; fi
+    say "  $GAMEDATA_URL    http://$WEB_HOST/gamedata"
+    say "  $GAME_URL    http://$GAME_HOST, a WebSocket"
+    if has imager "$PARTS"; then say "  $IMAGER_URL    http://$IMAGER_HOST"; fi
+    if [ "$ASSETS" = here ]; then say "  $ASSETS_URL    $DIR/www/assets"; fi
+    say ""
+    say "Each has an example for nginx: docs/deployment.md."
+    return 0
+  fi
+
+  if [ "$ASSETS" = here ]; then as_turbo sh -c 'echo ok >"$1/turbo-check.txt"' _ "$DIR/www/assets"; fi
+
+  answers "$SITE_URL" 200
+  answers "$PANEL_URL" 200
+  if has client "$PARTS"; then answers "$CLIENT_URL" 200; fi
+  answers "$GAMEDATA_URL" 200 /external_variables/0
+  answers "$GAME_URL" 101
+  if has imager "$PARTS"; then answers "$IMAGER_URL" "200 400 404" /avatar; fi
+  if [ "$ASSETS" = here ]; then
+    answers "$ASSETS_URL" 200 /turbo-check.txt
+    as_turbo rm -f "$DIR/www/assets/turbo-check.txt"
+  fi
+}
+
+# answers ADDRESS CODES [PATH]: what was just started can take a moment.
+answers() {
+  local address="${1/#ws/http}" options=() code i
+
+  if [ "$2" = 101 ]; then
+    options=(--http1.1 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dHVyYm8tc2V0dXAtdHJ5IQ==')
+  fi
+
+  for ((i = 0; i < 12; i++)); do
+    # A WebSocket stays open once it is answered, until the time is up.
+    code="$(curl -sL --max-redirs 5 --max-time 5 -o /dev/null -w '%{http_code}' "${options[@]}" "$address${3:-}" 2>/dev/null || true)"
+    if has "$code" "$2"; then printf '  \033[32mok\033[0m   %s\n' "$1"; return 0; fi
+    [ "$ALL_LATE" = no ] || break
+    sleep 5
+  done
+
+  ALL_LATE=yes
+  printf '  \033[31mno\033[0m   %-40s %s\n' "$1" "$(why "$code")"
+}

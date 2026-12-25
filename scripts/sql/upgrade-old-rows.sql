@@ -5,7 +5,7 @@
 --
 -- Stop the server, back up, run `Turbo.Main migrate`, then this file (or only the parts you need),
 -- then start. Each part finds the old rows by what they still hold, so it can be run twice, except the
--- two that say to run them once only. Works on MariaDB and MySQL 8.
+-- three that say to run them once only. Works on MariaDB and MySQL 8.
 --
 -- What a newer version starts a new hotel with (topics, quests, room models...) is not here: the files
 -- in fresh-start/ fill the tables that are still empty.
@@ -189,3 +189,17 @@ WHERE `kind` = 8 AND `source` = 0 AND UPPER(SUBSTR(`name`, -9)) = '_HHCA.GIF';
 -- they are room directions (0 to 7) since the next day. The next furniture import reads the files of
 -- the rows emptied here again.
 UPDATE `habbo_furniture_assets` SET `directions` = NULL WHERE `directions` REGEXP '[0-9][0-9]';
+
+-- == 2026-12-25: the gamedata's public address is the whole one
+--
+-- Needed if Turbo:Gamedata:PublicUrl was set in the admin panel: Turbo put /gamedata behind it, and
+-- uses it as it is now. Run it once only: an address given since then may end in something else. One
+-- set in a file or an environment variable is yours to change (docs/upgrading.md).
+UPDATE `server_settings`
+SET `value` = CONCAT(SUBSTR(`value`, 1, LENGTH(`value`) - 2), '"')
+WHERE `setting_path` = 'Turbo:Gamedata:PublicUrl' AND `value` LIKE '%/"';
+UPDATE `server_settings`
+SET `value` = CONCAT(SUBSTR(`value`, 1, LENGTH(`value`) - 1), '/gamedata"')
+WHERE `setting_path` = 'Turbo:Gamedata:PublicUrl'
+    AND `value` <> '""'
+    AND `value` NOT LIKE '%/gamedata"';

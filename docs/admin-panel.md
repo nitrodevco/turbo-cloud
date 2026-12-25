@@ -176,11 +176,11 @@ the tables you edit in place keep that order.
    API under `/api/admin`. `PanelUrl` defaults to `http://localhost:5173`,
    where the panel's dev server runs.
 
-2. **Give yourself access.** `Turbo.Main setup` made the hotel's owner and printed a setup link for them
-   ([Set up the hotel](installation.md#3-set-up-the-hotel)). Lost it, or not the owner yet? Stop Turbo and run:
+2. **Give yourself access.** `Turbo.Main setup` printed the link the hotel's owner makes their account on
+   ([Set up the hotel](installation.md#3-set-up-the-hotel)). Lost it, or your passkey? Get another:
 
    ```bash
-   DOTNET_ENVIRONMENT=Development dotnet run --project Turbo.Main -- setup --data none --owner <your name>
+   dotnet run --project Turbo.Main -- setup --data none --owner
    ```
 
    Then start Turbo. An admin who is not the owner gets a link from its console instead:
@@ -200,8 +200,9 @@ the tables you edit in place keep that order.
    The dev server proxies `/api` to `127.0.0.1:8090`; the deployed site passes on `/api/admin`
    only.
 
-4. **Open the setup link.** It points at `http://localhost:5173/setup#token=...`. Create your
-   passkey; you are signed in. Passkeys work on `localhost` without HTTPS.
+4. **Open the link.** It points at `http://localhost:5173/setup#token=...`. The owner's asks for the name to
+   play under; an admin's has theirs already. Create your passkey; you are signed in. Passkeys work on
+   `localhost` without HTTPS.
 
 ## Setting it up in production (Ploi)
 
@@ -286,28 +287,29 @@ real-IP lines in `nginx.conf` commented out.
 
 ### 4. The first admin
 
-`setup` makes the hotel's owner: the `admin` group, and `permissions.superuser`, so you can make other
-admins ([Permission editor](#permission-editor)). SSH in as the `ploi` user:
+Whoever opens the owner's link makes the account that owns the hotel: the `admin` group, and
+`permissions.superuser`, so you can make other admins ([Permission editor](#permission-editor)). SSH in as
+the `ploi` user:
 
 ```bash
-bash /home/ploi/<site>/scripts/ploi/setup.sh --data none --owner <your player's name>
+bash /home/ploi/<site>/scripts/ploi/setup.sh --data none
 ```
 
-It prints your setup link:
+It prints the link as long as nobody owns the hotel (with `--owner`, also when somebody does):
 
 ```
-To run the hotel, make your passkey for the admin panel (it works once, until 2026-10-08 12:00 UTC):
+Make your account, which owns the hotel, with this link (it works once, until 2026-10-08 12:00 UTC):
   https://admin.example.com/setup#token=…
 ```
 
-Open it on the device you sign in with and create your passkey. If your players sign in with Discord,
-fill in your Discord user ID there too (or add `--discord <id>` to the command): the
+Open it on the device you sign in with, once Turbo and the panel run. Choose the name you play under and
+create your passkey. If your players sign in with Discord, fill in your Discord user ID there too: the
 [public site](public-site.md)'s Discord sign-in is then you, with nothing to sign up for. Whoever has that
-Discord account signs in as you, so take the ID from Discord with **Copy User ID**. If Turbo was running, restart its daemon
-in Ploi, so it knows about your permissions.
+Discord account signs in as you, so take the ID from Discord with **Copy User ID**. The page ends with a
+button into the panel and, when `Turbo:Admin:ClientLoginUrl` has the client's address, one into the hotel.
 
-- **Signed up on the site already?** Name that player: they become the owner, and keep their Discord
-  account.
+- **Signed up on the site already?** Type that player's name and say it is you: they become the owner, and
+  keep their Discord account.
 - **Nobody becomes the owner by signing up**, first or not.
 
 To rescue an admin who has lost their passkey, or to add one who is not an owner, the setup link can also
@@ -361,9 +363,8 @@ curl -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json
 
 A browser lets only a page at `PanelUrl` call it (CORS); curl and other scripts are not asked.
 
-On a hotel of your own for plugin work with nobody admin yet, stop the server and run
-`Turbo.Main setup --data none --owner <your player>`: it puts you in the `admin` group and prints your
-setup link ([The first admin](#4-the-first-admin)).
+On a hotel of your own for plugin work with nobody admin yet, run `Turbo.Main setup --data none`: its link
+puts you in the `admin` group and makes your passkey ([The first admin](#4-the-first-admin)).
 
 ## Adding staff
 
@@ -1538,7 +1539,7 @@ how a hotel with no console to hand (a hosted one) gives the top group to a seco
 wildcard grants the node, not even `*`: it is given by naming it, from the server console
 (`perm user <player> set permissions.superuser true`), by another superuser (on their page under
 Access, or `:perm user <player> set permissions.superuser` in the panel's Console), or by
-`Turbo.Main setup --owner <player>` (see the first admin, above). A group that gives it, directly or through a parent,
+the link of `Turbo.Main setup --owner` (see the first admin, above). A group that gives it, directly or through a parent,
 can only be changed or joined by a superuser.
 
 **You can't lock yourself out.** A superuser's own change is refused when it would leave *them*

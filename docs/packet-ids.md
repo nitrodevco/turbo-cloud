@@ -54,7 +54,8 @@ can send anything else.
 ## Setting it up
 
 Done once. Until it is, the hotel speaks the default ids and any stock client connects; nothing
-has to be set up for a hotel that never rotates.
+has to be set up for a hotel that never rotates. A hotel [installed on its own server](linux-server.md#its-packet-ids)
+with its client has all of it set up already.
 
 ### The hotel
 
@@ -204,7 +205,8 @@ The build token opens the two `/api/admin/client-build` routes and nothing else.
 ## Things to know
 
 - The countdown is the process's own. A restart while it runs leaves the ids pending; report the
-  build again, or press Activate.
+  build again, or press Activate. A hotel installed with [`scripts/linux`](linux-server.md) reports it again in its
+  next automatic round.
 - A server update that adds or removes a packet changes the manifest and so the revision, unless
   the default manifest changed with it. The client must be built again after such an update, as it
   must after any update that changes a packet.

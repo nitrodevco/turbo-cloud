@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Orleans;
 using Turbo.Admin.Api.Contracts;
@@ -20,12 +21,14 @@ namespace Turbo.Admin.Api;
 /// shows changed, so it fetches that again instead of asking every few seconds. It opens with
 /// <c>ready</c>, after which the panel fetches what it shows once, for what it missed while not
 /// connected. A quiet stream sends a comment as a keep-alive, and at each one the session is
-/// asked again: one signed out, expired or no longer allowed the panel ends the stream.
+/// asked again: one signed out, expired or no longer allowed the panel ends the stream. So does the
+/// server as it stops, or an open panel would hold its shutdown until that is cut short.
 /// </summary>
 internal sealed class LiveEndpoints(
     AdminLiveFeed feed,
     IGrainFactory grainFactory,
-    IOptions<AdminConfig> config
+    IOptions<AdminConfig> config,
+    IHostApplicationLifetime lifetime
 )
 {
     private readonly TimeSpan _heartbeat = TimeSpan.FromSeconds(config.Value.LiveHeartbeatSeconds);
@@ -55,11 +58,13 @@ internal sealed class LiveEndpoints(
         await WriteAsync(response, "retry: 5000\nevent: ready\ndata: {}\n\n", ct)
             .ConfigureAwait(false);
 
-        while (access is not null)
+        var stopping = lifetime.ApplicationStopping;
+
+        while (access is not null && !stopping.IsCancellationRequested)
         {
             bool open;
 
-            using (var quiet = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            using (var quiet = CancellationTokenSource.CreateLinkedTokenSource(ct, stopping))
             {
                 quiet.CancelAfter(_heartbeat);
 
@@ -71,6 +76,9 @@ internal sealed class LiveEndpoints(
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                 {
+                    if (stopping.IsCancellationRequested)
+                        return;
+
                     access = await AccessAsync(identity, ct).ConfigureAwait(false);
 
                     if (access is not null)

@@ -1,0 +1,18 @@
+[Unit]
+Description=Turbo: the imager, which draws avatars and badges
+Wants=network-online.target
+After=network-online.target turbo-server.service
+StartLimitIntervalSec=0
+
+[Service]
+User=@USER@
+WorkingDirectory=@DIR@/imager
+ExecStart=/bin/bash @DIR@/server/scripts/linux/imager-start.sh
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

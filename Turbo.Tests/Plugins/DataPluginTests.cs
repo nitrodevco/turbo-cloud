@@ -1345,6 +1345,10 @@ public sealed class DataPluginTests : IDisposable
             new Dictionary<string, string?>
             {
                 ["habbo-catalog-com/tab0"] = $"/gamedata/plugins/nightly/{tab.Path}?v=1",
+                // The gamedata's address need not have /gamedata in it; one of no file it has is another site's.
+                ["habbo-catalog-com/tab1"] =
+                    $"https://gamedata.example.com/plugins/nightly/{tab.Path}?v=1",
+                ["habbo-catalog-com/tab2"] = "https://cdn.example.com/plugins/nightly/tab2.png",
             },
             STAFF,
             Ct
@@ -1354,7 +1358,12 @@ public sealed class DataPluginTests : IDisposable
         overlays
             .Should()
             .Equal(
-                new Dictionary<string, string> { ["habbo-catalog-com/tab0"] = "styles/tab0.png" }
+                new Dictionary<string, string>
+                {
+                    ["habbo-catalog-com/tab0"] = "styles/tab0.png",
+                    ["habbo-catalog-com/tab1"] = "styles/tab0.png",
+                    ["habbo-catalog-com/tab2"] = "https://cdn.example.com/plugins/nightly/tab2.png",
+                }
             );
         (
             await File.ReadAllTextAsync(

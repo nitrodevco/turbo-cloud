@@ -40,7 +40,8 @@ public static class HostApplicationBuilderExtensions
                         orleansConfig.SiloAddress,
                         siloPort: orleansConfig.SiloPort,
                         gatewayPort: orleansConfig.GatewayPort,
-                        listenOnAnyHostAddress: true
+                        // Whoever reaches these can call any grain, and only this process needs to.
+                        listenOnAnyHostAddress: false
                     );
 
                     silo.UseLocalhostClustering(

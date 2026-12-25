@@ -9,8 +9,8 @@
 -- Stop the server first: grains hold player and room state in memory and would write it back.
 -- Back up first: there is no undo. Works on MariaDB and MySQL 8.
 --
--- Afterwards the hotel has no owner and no one has panel access. Before starting it, run
--- Turbo.Main setup --data none --owner <name>, which makes the owner and prints their links
+-- Afterwards the hotel has no owner and no one has panel access. Start it, then run
+-- Turbo.Main setup --data none, which hands out the link its owner makes their account on
 -- (docs/installation.md).
 
 SET FOREIGN_KEY_CHECKS = 0;

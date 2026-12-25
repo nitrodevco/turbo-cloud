@@ -205,7 +205,7 @@ The hosts a plugin uses are off by default. One block for the server's
 {
   "Turbo": {
     "Plugin": { "DevPluginPaths": [ "<plugin folder>/dist/<key>" ] },
-    "Gamedata": { "Enabled": true, "PublicUrl": "http://127.0.0.1:8090" },
+    "Gamedata": { "Enabled": true, "PublicUrl": "http://127.0.0.1:8090/gamedata" },
     "Web": {
       "Enabled": true,
       "ClientUrl": "http://localhost:5173/?sso={ticket}",
@@ -226,8 +226,8 @@ The hosts a plugin uses are off by default. One block for the server's
   turbo-admin). Scripts call the API with the panel's session token (`docs/admin-panel.md`,
   "Calling the admin API").
 
-Your player gets into the panel, and holds every permission, as the hotel's owner: `Turbo.Main setup`
-makes them that and prints the link for their passkey (`docs/installation.md`, "Set up the hotel").
+Your player gets into the panel, and holds every permission, as the hotel's owner: the link that
+`Turbo.Main setup` prints makes them that, with their passkey (`docs/installation.md`, "Set up the hotel").
 
 ## 2. The protocol: `client.modules` (version 1)
 
@@ -243,8 +243,8 @@ makes them that and prints the link for their passkey (`docs/installation.md`, "
   version.
 - **`key`** is the plugin's key. **`version`** is its manifest's version, for people to read.
 - **`url`** is the entry file's address, ending in `?v=` and the first 16 characters of its hash, so
-  every version has its own address. It is absolute when the hotel set `Turbo:Gamedata:PublicUrl`
-  (`https://gamedata.example.com/gamedata/plugins/hello/hello.js?v=...`), and site-relative
+  every version has its own address. It is absolute when the hotel set `Turbo:Gamedata:PublicUrl`,
+  under that address (`https://gamedata.example.com/plugins/hello/hello.js?v=...`), and site-relative
   (`/gamedata/plugins/hello/hello.js?v=...`) when the gamedata host is reached on the client's own
   site.
 - **`sha256`** is the lowercase hex SHA-256 of the entry file as it is served. A client checks the
@@ -278,8 +278,10 @@ variables), or serve plugin files from the client's own origin.
 The gamedata host (`Turbo:Gamedata`, `docs/gamedata.md`) serves what every loaded plugin's
 `wwwroot/` gives clients, whether or not it registers a module: a theme or data-only plugin whose
 variables name its files (`asset.bundles.templates.overrides` pointing at its template libraries)
-needs no module, and clients are sent none for it. Under `/gamedata/`, so the reverse proxy that
-already passes the gamedata on passes the modules too. Two things of the folder are served, and
+needs no module, and clients are sent none for it. They are under the hotel's gamedata address, so the
+reverse proxy that already passes the gamedata on passes the modules too. The addresses below are those
+on the web host; `Turbo:Gamedata:PublicUrl` stands for their `/gamedata`, so never write one into a
+plugin: name a file by its path. Two things of the folder are served, and
 nothing else (`PluginFileAddresses`):
 
 ```

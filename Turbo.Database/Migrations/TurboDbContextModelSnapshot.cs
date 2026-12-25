@@ -433,7 +433,7 @@ namespace Turbo.Database.Migrations
                         .HasColumnType("datetime(6)")
                         .HasColumnName("expires_at");
 
-                    b.Property<int>("PlayerEntityId")
+                    b.Property<int?>("PlayerEntityId")
                         .HasColumnType("int")
                         .HasColumnName("player_id");
 
@@ -10511,8 +10511,7 @@ namespace Turbo.Database.Migrations
                     b.HasOne("Turbo.Database.Entities.Players.PlayerEntity", "PlayerEntity")
                         .WithMany()
                         .HasForeignKey("PlayerEntityId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.Navigation("PlayerEntity");
                 });

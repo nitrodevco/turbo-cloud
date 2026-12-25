@@ -1,0 +1,360 @@
+# Your Own Linux Server
+
+- [Introduction](#introduction)
+- [What You Need](#what-you-need)
+- [Installing](#installing)
+    - [What It Asks](#what-it-asks)
+    - [Your Domain and Cloudflare](#your-domain-and-cloudflare)
+    - [The Asset Host](#the-asset-host)
+    - [Your Account](#your-account)
+    - [What It Does](#what-it-does)
+    - [Options](#options)
+- [Changing Something](#changing-something)
+- [The Web Server](#the-web-server)
+    - [Certificates](#certificates)
+- [Starting and Stopping](#starting-and-stopping)
+- [Deploying](#deploying)
+    - [By Hand](#by-hand)
+    - [By Itself](#by-itself)
+    - [When a Deploy Fails](#when-a-deploy-fails)
+- [The Client and the Imager](#the-client-and-the-imager)
+    - [Its Packet Ids](#its-packet-ids)
+- [Every Day](#every-day)
+- [Where Everything Is](#where-everything-is)
+
+## Introduction
+
+One command installs a whole hotel on an empty Ubuntu or Debian server: the server, the admin panel,
+the public site and, if you want them, the game client and its imager. It asks you everything about the
+hotel in the terminal, checks your answers as you give them, installs what is missing, builds the hotel from
+its repositories and keeps it running. It ends with a link to make your own account on. After that the hotel
+can deploy itself whenever one of its repositories updates.
+
+A server managed by Ploi has its own way: [Deployment](deployment.md#deploying-with-ploi).
+
+## What You Need
+
+- A server with Ubuntu 24.04 or Debian 12, or newer, that you can sign in to and use `sudo` on.
+- 12 GB of free disk space, and 4 GB of memory. With less memory it adds 2 GB of swap, as a build of
+  the client doesn't fit otherwise.
+- A domain name, whose DNS records you can change. This guide has it on [Cloudflare](https://cloudflare.com),
+  behind its proxy; without the proxy it works too.
+
+## Installing
+
+Sign in to the server and run:
+
+```shell
+curl -fsSL https://get.nitrodev.co/install.sh | sudo bash
+```
+
+Every question has a proposal between brackets, and Enter takes it. Nothing about the hotel is built before
+you have seen all your answers together and said yes. Then it takes five to fifteen minutes.
+
+### What It Asks
+
+| | |
+| --- | --- |
+| **The hotel's user** | The name of the user the hotel runs as, `turbo` unless you change it. It is made for the hotel, and only asked for the first time. |
+| **What the hotel needs** | Shows which of .NET, Node.js and Caddy are here and which are missing, and asks to install those. Without them it ends there. |
+| **Database** | **Setup the database for me** makes one on this server, asks nothing more, and shows the name, user and password it made, to copy. **Enter details manually** takes one you have, here or elsewhere, and tries it at once, as the hotel will use it. |
+| **Automatic updates** | Whether updates of the server, the panel and the site are pulled and deployed by themselves, or wait for `sudo turbo deploy`. Whether to install the client and its imager, and the same for those. |
+| **Your hotel** | Its name, and which Habbo its furniture, clothes and texts come from. |
+| **Addresses** | Your domain, then the public address of each part, proposed under it, and the asset host. |
+| **Point your domain here** | The DNS records to make, and whether each works ([below](#your-domain-and-cloudflare)). |
+| **Certificates** | Nothing: it gets them, and says so if one fails ([Certificates](#certificates)). |
+| **Discord** | The application players sign in to the site with, and the redirect to give it. Enter leaves it for later. |
+| **Asset host** | How to send files there, if it is another server ([below](#the-asset-host)). |
+| **What the hotel starts with** | [Its first rows](database.md#a-new-hotels-rows). The ones it needs are always filled in; you choose the optional ones. |
+| **Running** | Whether the hotel starts by itself whenever the server does. |
+
+A hotel at `example.com` is proposed these addresses:
+
+| Address | |
+| --- | --- |
+| `https://example.com` | `turbo-web`, the main site |
+| `https://admin.example.com` | `turbo-admin`, the admin panel |
+| `https://play.example.com` | `nitro-react`, the game client |
+| `https://example.com/gamedata` | The gamedata: the texts, furniture data and other files the client loads |
+| `wss://example.com/ws` | The websocket, which is the client's connection to the game |
+| `https://imager.example.com` | `nitro-imager`, the imager |
+| `https://assets.example.com` | The artwork |
+
+The site, the panel, the client and the artwork each need a whole address, without a path. The gamedata, the
+websocket and the imager may share one, each under a path, or have their own.
+
+### Your Domain and Cloudflare
+
+It lists a record for every name, with this server's address in it. Add them where your domain's DNS is and
+press Enter: each name is then opened over the internet, and has to lead back to this server. One that doesn't
+says why, such as no record yet, or another server's address. Check again as often as you like, or go on
+without: the hotel gets a certificate for the rest, and `sudo turbo cert renew` gets the others later.
+
+On Cloudflare:
+
+1. **Leave the records Proxied**, the orange cloud. Players then reach Cloudflare, and Cloudflare your server.
+2. **Make the SSL/TLS mode Full (strict)**: your domain, **SSL/TLS → Overview → Configure → Custom SSL/TLS →
+   Full (strict) → Save**. Cloudflare then comes to your server over `https`, and checks the certificate the
+   hotel has of its own. In Full mode it takes any certificate, and in Flexible or Off it comes without `https`
+   and players get a page that redirects for ever. The setup sees which it is, and says so.
+3. **Turn Always Use HTTPS off** (**SSL/TLS → Edge Certificates**) until the hotel has its first certificate, if
+   it is on. Let's Encrypt can't reach your server otherwise. Turn it on again afterwards: a renewal doesn't
+   mind.
+4. **Make Browser Cache TTL "Respect Existing Headers"** (**Caching → Configuration**), or players keep old
+   pictures for hours.
+
+Until the first certificate is there, Cloudflare shows error 526 at your names. That is the strict mode at
+work. Its own free certificate, which players see, covers your domain and one level under it: `play.example.com`,
+but not `play.hotel.example.com`.
+
+If your provider has a firewall in front of the server, let ports 80 and 443 through. One on the server itself
+(`ufw`) is opened for you.
+
+### The Asset Host
+
+The furniture, clothes and pictures the client loads are gigabytes. The hotel downloads them from Habbo and
+publishes them to an asset host, where players load them. That can be this server, which serves them at an
+address of their own, or another one it sends them to over SFTP, FTPS or FTP. Another one is tried right away:
+a small file is sent there, loaded from the address players will use, and removed again.
+
+Without one the client loads them from where its own configuration says. The admin panel can add an asset host
+later, and is where you start the download: [Asset bundles](asset-bundles.md).
+
+### Your Account
+
+The last thing it prints is a link to the admin panel:
+
+```
+Make your account, which owns the hotel, with this link (it works once, until 2026-12-26 18:00 UTC):
+  https://admin.example.com/setup#token=...
+```
+
+Open it on the device you sign in with. Choose the name you play under, give your Discord user ID if you want to
+sign in to the site with it, and make a passkey. You are then the hotel's owner, in the `admin` group and
+superuser, and the page takes you into the panel or straight into the hotel. Whoever opens the link owns the
+hotel, so keep it to yourself.
+
+`sudo turbo owner` makes another one: for a second owner, or for yourself when you lost your passkey.
+
+### What It Does
+
+- Installs packages: git, MariaDB for a database made here, [Caddy](https://caddyserver.com), the web server,
+  and certbot, for its certificates. A MariaDB or MySQL that is there already is used and otherwise left alone:
+  the hotel gets a database and a user of its own in it, `turbo`, or `turbo_2` when that name is taken. If
+  something else has ports 80 and 443, Caddy stays out.
+- Makes the user who runs the hotel, `turbo` or the name you gave. It can't sign in or become root.
+- Clones the repositories into `/srv/turbo`, installs .NET and Node.js for that user, and builds. A .NET or
+  Node.js the server has already is left alone and not used: a deploy brings the hotel's own up to date by itself.
+- Writes everything you answered to `/srv/turbo/server/appsettings.Production.json`, with a key pair of its own
+  for the game's encryption. Only the hotel's user can read it.
+- Makes the hotel a service, started again whenever it stops and after every deploy.
+- Opens each public address, and says which don't answer yet.
+
+It is safe to run again: it keeps what is there, brings its own scripts and services up to date, and goes on
+where an earlier run ended, with your answers as its proposals.
+
+### Options
+
+Behind a pipe, options go after `bash -s --`:
+
+```shell
+curl -fsSL .../install.sh | sudo bash -s -- --repo site=https://github.com/me/my-site.git
+```
+
+| Option | |
+| --- | --- |
+| `--answers FILE` | Ask nothing: take the answers from a file ([`answers.example`](../scripts/linux/answers.example)), and the proposals for the rest |
+| `--repo PART=URL`, `--branch PART=NAME` | A part from your own fork, or from another branch than `main` |
+| `--dir FOLDER` | Another folder than `/srv/turbo`, the first time |
+
+The parts are `server`, `panel`, `site` and `client`, which the imager comes with.
+
+A repository has to be one anyone can clone. For a private one, use its `git@` address, give the hotel's
+user a deploy key (in `/srv/turbo/home/.ssh`) and run the installer again. The server's own needs one for
+root as well, who takes its scripts from it.
+
+## Changing Something
+
+```shell
+sudo turbo setup
+```
+
+It asks everything again, with what the hotel has as the proposals, so press Enter for all but what you want to
+change. Then it writes the settings and restarts the hotel. That is also how you add the client and the imager
+later. What it asks about wins over what the panel's **Settings** page had for the same thing; everything else
+there stays.
+
+You can edit `appsettings.Production.json` by hand too: change the one in `/srv/turbo/server`, then run
+`sudo turbo deploy server`, which takes it into the release that runs. Keep it plain JSON, without comments,
+as the setup reads it.
+
+## The Web Server
+
+Caddy serves every address. The setup writes `/srv/turbo/caddy/hotel.caddy` whole each time. Anything of your
+own goes in `/etc/caddy/Caddyfile`, which imports it.
+
+Behind Cloudflare it takes a player's own address from Cloudflare's `CF-Connecting-IP`, and only when the
+connection comes from one of Cloudflare's ranges, which the setup looks up each time it runs.
+
+When another web server has ports 80 and 443 here, it stays, and Caddy is not installed. The setup then ends
+with a list of what that web server has to serve or pass on, and where to. The repositories have examples for
+nginx: [the panel's](admin-panel.md#setting-it-up-in-production-ploi), [the site's](public-site.md),
+[the gamedata's](gamedata.md#setting-it-up-in-production-ploi) and
+[the game connection's](../scripts/ploi/nginx-websocket.conf).
+
+### Certificates
+
+The hotel has certificates of its own, from [Let's Encrypt](https://letsencrypt.org), which Cloudflare checks in
+Full (strict) mode. Let's Encrypt opens each name over the web, through Cloudflare, and `certbot` on your server
+answers it. No key or token of your Cloudflare account is needed.
+
+`certbot` renews them by itself, well before they end, and Caddy goes on with the new ones at once.
+
+```shell
+sudo turbo cert              # each name, until when its certificate is good, and whether players reach it
+sudo turbo cert renew        # new ones now, also for a name that has none yet
+```
+
+`sudo turbo status` warns you when one ends within ten days, which means that renewing it fails: `turbo cert`
+says why. Don't renew by hand more than a few times a week, as Let's Encrypt refuses the sixth.
+
+A name without a certificate is served with one nobody trusts, which Cloudflare refuses with error 526.
+
+## Starting and Stopping
+
+The hotel is a service, `turbo-server`, and the imager another, `turbo-imager`. If one ends, it is started again
+within seconds, also when the panel's **Restart** ends it, and a deploy restarts what it replaces.
+
+```shell
+sudo turbo stop              # until you start it, or the server restarts
+sudo turbo start
+sudo turbo restart imager    # one of them
+sudo turbo boot off          # don't start it by itself when the server starts
+sudo turbo boot on
+```
+
+## Deploying
+
+```shell
+sudo turbo deploy            # everything
+sudo turbo deploy site       # one part
+```
+
+A deploy takes what is newest in the part's repository, builds it, and only then puts it live, so
+players never see half of one. A deploy of the server also migrates the database, and restarts the
+hotel: everyone in it is disconnected for some seconds.
+
+### By Hand
+
+`turbo deploy` pulls and builds in one go. You can do each by itself, such as to see what is new in the client
+before players get it:
+
+```shell
+sudo turbo pull client       # bring /srv/turbo/client to what is newest, and say what that brought
+sudo turbo build client      # build what is in that folder, and put it live
+sudo turbo deploy client     # both
+```
+
+`build` takes the folder as it is, so it also builds again what is live already. All three take any of the parts,
+or several, and work with automatic updates on or off. With them on, the next round deploys what you only pulled:
+`sudo turbo auto off client` stops that.
+
+### By Itself
+
+Every five minutes the server looks for something new in each repository, and deploys it. It asks the
+repositories; nothing has to be able to reach your server, so there is no webhook or key to set up. The setup
+asks whether you want this, for the hotel and for the client. An update of the server restarts the hotel, and
+whoever is in it comes back in a moment. To change it afterwards:
+
+```shell
+sudo turbo auto off server   # the server only when you say so
+sudo turbo auto on server
+sudo turbo auto off          # nothing by itself
+sudo turbo auto at 05:00     # only at five in the morning, by the server's clock
+sudo turbo auto at any       # whenever there is something new
+```
+
+The `turbo` command and the services belong to the server's administrator, so a deploy leaves them alone. Run
+the installer again now and then to bring those up to date too.
+
+> [!NOTE]
+> Whoever can push to a repository can then change your hotel. Follow your own fork
+> (`--repo`) if you want to see a change before your players do.
+
+### When a Deploy Fails
+
+What was live stays live. The deploy says so in `sudo turbo status`, and `sudo turbo logs deploy` says
+why. It isn't tried again by itself until the repository has something newer; `sudo turbo deploy` tries
+again now.
+
+If a new server doesn't come up, the release before it is put back. That can't undo a migration of the
+database, and a server refuses a database from a newer one: back it up before a deploy whose migration
+the log calls destructive ([Database](database.md)).
+
+A folder you changed something in is not deployed over: keep your changes in a fork instead.
+
+## The Client and the Imager
+
+Both come from [nitro-next](https://github.com/nitrodevco/nitro-next), which is cloned once. The imager's folder
+is a second [working tree](https://git-scm.com/docs/git-worktree) of the client's clone, so that each has only
+the packages it needs, and a build of the one never touches the other while it runs.
+
+- **The client** (`nitro-react`) is built to plain files. Its page reads the configuration it ships
+  with, and over that your hotel's [external variables](gamedata.md), at its own address: change one in the
+  panel, and the client has it the next time it is opened, without a build.
+- **The imager** (`nitro-imager`) draws avatars and group badges, and takes about 1 GB of memory. It
+  reads where the hotel's clothing and furniture are each time it starts, so restart it after you publish to an
+  asset host for the first time: `sudo turbo restart imager`. Anything else it can be told goes in
+  `/srv/turbo/imager/.env`.
+
+### Its Packet Ids
+
+A hotel can give its packets [new ids](packet-ids.md), which its client has to be built with. The setup connects
+the two: it makes a build token, which the hotel has as `Turbo:ClientUpdate:BuildToken`, and writes
+`/srv/turbo/client/.env`:
+
+```ini
+TURBO_MANIFEST_URL=http://127.0.0.1:8090/api/admin/client-build/manifest
+TURBO_BUILD_TOKEN=<the build token>
+TURBO_BUILD_REPORT=off
+```
+
+The address is the admin panel's API on this server itself, so a build needs no certificate or DNS record. Every
+build of the client asks it for the ids, and the deploy tells the hotel once players load the new client. So
+to rotate them:
+
+1. In the panel, **Server → Packet ids → Rotate ids**.
+2. Wait. With automatic updates on for the client, it is built with the new ids in the next round, within five
+   minutes or at the hour you chose. Or run `sudo turbo build client`.
+3. The hotel warns everyone online, and goes on with the new ids.
+
+The hotel has to run while the client is built. If you press **Generate a build token** in the panel, that one
+replaces the setup's, and `sudo turbo logs deploy` says the hotel refuses the client's. Put the new one in
+`/srv/turbo/client/.env`.
+
+## Every Day
+
+| Command | |
+| --- | --- |
+| `sudo turbo status` | What is live, what deploys by itself, and what runs |
+| `sudo turbo logs` | What the server says; `logs imager`, `logs deploy` and `logs web` for the others |
+| `sudo turbo restart` | The server and the imager again; `stop` and `start` too |
+| `sudo turbo deploy` | What is newest, live; `pull` and `build` for one half of it |
+| `sudo turbo cert` | The certificates, and whether players reach each address |
+| `sudo turbo setup` | Every question again |
+| `sudo turbo owner` | A link for another owner, or for one who lost their passkey |
+
+## Where Everything Is
+
+| | |
+| --- | --- |
+| `/srv/turbo/server`, `panel`, `site`, `client`, `imager` | The repositories |
+| `/srv/turbo/server/appsettings.Production.json` | The hotel's settings, with the database's password |
+| `/srv/turbo/server/.deploy` | The server's releases, and the plugins, artwork and camera pictures they share |
+| `/srv/turbo/www` | The built panel, site and client, and `assets` for published artwork |
+| `/srv/turbo/caddy` | The hotel's addresses, for Caddy |
+| `/etc/turbo/certs` | A certificate and its key for each name, from what certbot keeps in `/etc/letsencrypt` |
+| `/etc/turbo/turbo.conf` | What is installed, and from which repositories |
+| `/etc/turbo/answers` | What you answered last, without the passwords |
+| `/usr/local/lib/turbo` | The setup and the `turbo` command |
+| `/var/log/turbo-install.log` | All the installer did |

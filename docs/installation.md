@@ -24,6 +24,11 @@ server compiles, loads and reloads while the hotel keeps running.
 This page gets a server running on your machine, a client connected to it, and your first plugin
 loaded.
 
+> [!TIP]
+> For a live hotel on a server of your own, one command asks what it should be and installs all of it: the
+> server, the panel, the site, the client and its imager, with their database and web server.
+> [Your Own Linux Server](linux-server.md).
+
 ## Requirements
 
 - The **.NET SDK 11**. The exact version is pinned in `global.json`; `dotnet --version` should
@@ -60,7 +65,7 @@ A new hotel takes three steps. Do them in this order, before the first start:
 | --- | --- |
 | [1. Run a database server](#1-run-a-database-server) | MySQL or MariaDB, reachable from Turbo |
 | [2. Point Turbo at it](#2-point-turbo-at-it) | The connection string |
-| [3. Set up the hotel](#3-set-up-the-hotel) | `setup` makes the tables, fills in what a hotel starts with and makes you its owner |
+| [3. Set up the hotel](#3-set-up-the-hotel) | `setup` makes the tables, fills in what a hotel starts with and hands you the link to make your account on |
 
 #### 1. Run a database server
 
@@ -76,14 +81,16 @@ one and give the user every right on it.
 
 #### 2. Point Turbo at it
 
-In `appsettings.Development.json`:
+In `appsettings.Development.json`, with the admin panel's API on as well, which your account is made
+through:
 
 ```json
 {
     "Turbo": {
         "Database": {
             "ConnectionString": "server=127.0.0.1;port=3306;user=root;password=turbo-dev;database=turbo"
-        }
+        },
+        "Admin": { "Enabled": true }
     }
 }
 ```
@@ -91,60 +98,76 @@ In `appsettings.Development.json`:
 #### 3. Set up the hotel
 
 ```shell
-DOTNET_ENVIRONMENT=Development dotnet run --project Turbo.Main/Turbo.Main.csproj -- setup
+dotnet run --project Turbo.Main -- setup
 ```
 
-In PowerShell:
+It creates the database when it is missing, makes its tables, then asks **what the hotel starts with**. It
+lists the groups of data: permission groups, currencies, room models, the navigator, pets, quests and more.
+Press Enter for all of them, type the ones you want (`permissions pets`), or the ones to leave out with a
+dash (`-quests -campaigns`). [A new hotel's rows](database.md#a-new-hotels-rows) says what a hotel lacks
+without each. Keep `permissions`: without it players can't even talk, and nobody can be made the owner.
 
-```powershell
-$env:DOTNET_ENVIRONMENT = "Development"; dotnet run --project Turbo.Main/Turbo.Main.csproj -- setup
-```
-
-It creates the database when it is missing, makes its tables, then asks two things:
-
-1. **What the hotel starts with.** It lists the groups of data: permission groups, currencies, room
-   models, the navigator, pets, quests and more. Press Enter for all of them, type the ones you want
-   (`permissions pets`), or the ones to leave out with a dash (`-quests -campaigns`).
-   [A new hotel's rows](database.md#a-new-hotels-rows) says what a hotel lacks without each. Keep
-   `permissions`: without it players can't even talk, and nobody can be made the owner.
-2. **Who owns the hotel.** Type the name you want to play under. Turbo makes the player, puts them in
-   the `admin` group and gives them every permission.
-
-It ends with two links, for the owner alone:
+It ends with a link:
 
 ```
-Made YourName (player 1), who is now the hotel's owner, with every permission.
-
-To play, open the client with this (it works every time):
-  <the client's address>?sso=38496dfb...
-
-To run the hotel, make your passkey for the admin panel (it works once, until 2026-12-26 05:56 UTC):
+Make your account, which owns the hotel, with this link (it works once, until 2026-12-26 05:56 UTC):
   http://localhost:5173/setup#token=Qsg10KAc...
 ```
 
-When it has your player's name it also asks for your Discord user ID. Give it and the
-[public site](public-site.md)'s Discord sign-in is you from the start, with nobody to sign up; press Enter to
-leave it out. The panel's setup page, which the second link opens, asks again when you did.
+[Start the server](#running-the-server) and [the panel](admin-panel.md#setting-it-up-locally), then open it.
+On that page you choose the name you want to play under, and make a passkey for the admin panel. The player
+is made with every permission there is: the `admin` group, and superuser. Give your Discord user ID too and
+the [public site](public-site.md)'s Discord sign-in is you from the start, with nobody to sign up. The page
+then takes you into the panel, or into the hotel when `Turbo:Admin:ClientLoginUrl` has a client's address.
 
-Keep the first for when a client runs ([Connecting a Client](#connecting-a-client)), and the second for
-the [admin panel](admin-panel.md#setting-it-up-locally). With the client's address in `Turbo:Web:ClientUrl`,
-the first is ready to open.
+Whoever opens the link owns the hotel, so keep it to yourself. It works once, for a day; run `setup` again
+for another.
 
 To run it without questions, answer them in the command:
 
 | Option | Meaning |
 | --- | --- |
 | `--data <groups>` | `all`, `none`, the ones to have (`permissions,pets`) or to leave out (`-quests,-campaigns`) |
-| `--owner <name>` | The hotel's owner; a player is made when there is none of that name |
-| `--discord <id>` | The owner's Discord user ID (digits, not a username), to sign in to the hotel with |
-| `--no-owner` | Make no one the owner |
+| `--hotel <file>` | Where the hotel is, for its client ([below](#telling-the-client-where-the-hotel-is)) |
+| `--owner` | Hand out an owner's link although the hotel has an owner |
+| `--no-owner` | Hand out none |
 
-`setup` can be run again: it fills only empty tables, makes the same owner once, and removes nothing.
+`setup` can be run again: it fills only empty tables, and removes nothing.
 
 > [!NOTE]
 > Turbo refuses, in one readable message, to touch a database made by a newer version or to run a
 > migration that would drop data. [The Database](database.md) explains each refusal, the `migrate`
 > command, which makes the tables alone, and how to run the SQL files by hand.
+
+#### Telling the client where the hotel is
+
+A few addresses are not the server's settings but its client's: where it connects, who draws the groups'
+badges, and where it loads the artwork from. `--hotel` takes them from a file, which is how the
+[install script](linux-server.md) hands over what you answered:
+
+```json
+{
+    "gameUrl": "wss://example.com/ws",
+    "assets": {
+        "protocol": "sftp",
+        "host": "files.example.com",
+        "port": 22,
+        "user": "hotel",
+        "password": "...",
+        "folder": "/var/www/assets",
+        "publicUrl": "https://assets.example.com"
+    }
+}
+```
+
+- `gameUrl` goes in the hotel's [external variables](gamedata.md), with the panel's address from
+  `Turbo:Admin:PanelUrl`, so that it may show previews of the client, and the imager's from
+  `Turbo:Admin:ImagerUrl`.
+- `assets` becomes the hotel's first [publish target](asset-bundles.md#publishing), and is tried at once.
+  `protocol` is `folder`, `ftp`, `ftps` or `sftp`; a `folder` needs no host or user. Left out, the hotel has
+  no asset host. A password left out keeps the one it had.
+- The settings the script writes in `appsettings.Production.json` are in force again where the panel had put
+  others over them. It names each one it did that for.
 
 ### Updating a Hotel You Have
 
@@ -163,20 +186,14 @@ changes and removes nothing.
 
 ## Running the Server
 
-Start the server in the Development environment:
+Start the server:
 
 ```shell
-DOTNET_ENVIRONMENT=Development dotnet run --project Turbo.Main/Turbo.Main.csproj
+dotnet run --project Turbo.Main
 ```
 
-In PowerShell:
-
-```powershell
-$env:DOTNET_ENVIRONMENT = "Development"; dotnet run --project Turbo.Main/Turbo.Main.csproj
-```
-
-The Development environment reads `appsettings.Development.json`, logs the configuration sources
-it loaded, and reloads plugins as their files change.
+`dotnet run` starts it in the Development environment, which reads `appsettings.Development.json`, logs the
+configuration sources it loaded, and reloads plugins as their files change.
 
 ### What Listens Where
 
@@ -197,16 +214,17 @@ on:
 
 ### Another Owner, or a Lost Link
 
-Nobody becomes the owner by signing up, on a developer's machine either: `setup` is what makes one. Stop
-the server and run it for a player the hotel has, or a new one:
+Nobody becomes the owner by signing up, on a developer's machine either: only `setup`'s link makes one. The
+server may be running:
 
 ```shell
-DOTNET_ENVIRONMENT=Development dotnet run --project Turbo.Main/Turbo.Main.csproj -- setup --data none --owner YourName
+dotnet run --project Turbo.Main -- setup --data none --owner
 ```
 
-It gives them the owner's permissions, and new links when they have no other way in: a login link when
-they were never in the hotel, a panel link when they have no passkey. The owner before them stays one;
-take that away in the panel, under [Access](admin-panel.md#permission-editor).
+Open the link and type a name. A name nobody has makes a new player. One the hotel has is asked about: say
+it is you, and that player gets the owner's permissions and the passkey you make, which is also the way back
+in for an owner who lost theirs. Whoever owned the hotel before still does; take that away in the panel, under
+[Access](admin-panel.md#permission-editor).
 
 ## Connecting a Client
 
@@ -215,7 +233,8 @@ starts it with Yarn; point its `socket.url` at Turbo's WebSocket listener (`ws:/
 not at the TCP port or the Orleans gateway.
 
 A client logs in with a **login ticket** (an SSO ticket), passed as `?sso=<ticket>` in the client's
-address. `setup` gives the owner their first. After that the hotel issues them in two places:
+address. The page the owner makes their account on ends with one. After that the hotel issues them in two
+places:
 
 - the [public site](public-site.md)'s **Play** button, once someone has signed in;
 - the [admin panel](admin-panel.md#login-tickets)'s **Login ticket** card on a player's page.

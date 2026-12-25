@@ -175,6 +175,26 @@ public sealed class AdminAuthGrainTests : IDisposable
     }
 
     [Fact]
+    public async Task TheOwnersLinkIsNobodys_UntilOnePlayerMakesItTheirs()
+    {
+        var link = await Links().CreateAsync(AdminSetupLinks.NOBODY_YET, Ct);
+        var late = await Links().CreateAsync(AdminSetupLinks.NOBODY_YET, Ct);
+        var grain = Grain();
+
+        (await grain.GetSetupPlayerAsync(link.Token, Ct)).Should().Be(AdminSetupLinks.NOBODY_YET);
+        (await grain.RedeemSetupTokenAsync(link.Token, Ct)).Should().BeNull("nobody finished it");
+
+        (await grain.ClaimSetupTokenAsync(link.Token, ALICE, Ct)).Should().BeTrue();
+        (await grain.ClaimSetupTokenAsync(link.Token, BOB, Ct)).Should().BeFalse();
+        (await grain.ClaimSetupTokenAsync("no such link", BOB, Ct)).Should().BeFalse();
+        (await grain.RedeemSetupTokenAsync(link.Token, Ct)).Should().Be(ALICE);
+
+        _time.Advance(TimeSpan.FromHours(new AdminConfig().SetupLinkHours));
+
+        (await grain.ClaimSetupTokenAsync(late.Token, BOB, Ct)).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task ASetupLinkIsNotASession()
     {
         var grain = Grain();
@@ -337,6 +357,9 @@ public sealed class AdminAuthGrainTests : IDisposable
 
         return grain;
     }
+
+    /// <summary>The links as <c>Turbo.Main setup</c> makes them, beside the server.</summary>
+    private AdminSetupLinks Links() => new(_db, Options.Create(new AdminConfig()), _time);
 
     private IAdminAuthGrain Grain(AdminConfig? config = null)
     {

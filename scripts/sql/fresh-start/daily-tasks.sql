@@ -1,4 +1,4 @@
--- Daily tasks. Optional: without them players are given none.
+-- Habbo's daily tasks, four of them, one turned on. Optional: without them players are given none.
 --
 -- How to run it: docs/database.md, "A new hotel's rows". It fills only an empty table, so it can be
 -- run again and never brings back a row staff removed.

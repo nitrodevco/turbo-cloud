@@ -1,6 +1,7 @@
 # Upgrading a Plugin
 
 - [Introduction](#introduction)
+- [The gamedata's address (2026-12-25)](#the-gamedatas-address-2026-12-25)
 - [Wired chest withdrawals (2026-12-25)](#wired-chest-withdrawals-2026-12-25)
 - [The hotel's owner (2026-12-25)](#the-hotels-owner-2026-12-25)
 - [Memberships as gifts (2026-12-25)](#memberships-as-gifts-2026-12-25)
@@ -31,6 +32,20 @@ whether it breaks a plugin, is in `docs/plugin-changelog.md` (one file per chang
 `docs/changelog/`); this page is the work, in order. A pull request with a breaking change adds its
 changelog entry and its steps here together.
 
+## The gamedata's address (2026-12-25)
+
+Every hotel that has set `Turbo:Gamedata:PublicUrl` has this to do; a plugin only if it reads the setting,
+`IGamedataHost.PublicUrl` or `PluginFileAddresses.ROUTE` itself.
+
+1. On your own hotel, before the new version starts, put `/gamedata` behind the address: Turbo used to
+   add it, and uses the address as it is now. `https://example.com` becomes
+   `https://example.com/gamedata`. It is in `appsettings.*.json`, in `TURBO_GAMEDATA_PUBLIC_URL` of a Ploi
+   site's environment, or, when it was set in the admin panel, in the database: the last part of
+   `scripts/sql/upgrade-old-rows.sql` changes it there. Left as it was, clients are sent to files that
+   aren't there. Your web server's configuration stays as it is.
+2. In a plugin, add only the file's own path to `IGamedataHost.PublicUrl`, without `/gamedata`, and take
+   a plugin's file address from `IClientModuleDirectory.AddressOf`.
+
 ## Wired chest withdrawals (2026-12-25)
 
 Only a plugin that sets `WiredChestWithdrawRequest.EarningsCategory` or implements
@@ -49,8 +64,8 @@ hotel has already stays one.
 1. Remove the handler: no player is made the owner while the hotel runs, so nothing raises the event. To
    know whether a player runs the hotel, ask for the permission node your feature needs.
 2. On your own hotel, remove `Owner` from `Turbo` in `appsettings.Development.json` (`TURBO_OWNER_NAME` and
-   `TURBO_OWNER_DISCORD_ID` from a Ploi site's environment). To make an owner, stop the server and run
-   `Turbo.Main setup --data none --owner <name>` ([Installation](installation.md#3-set-up-the-hotel)).
+   `TURBO_OWNER_DISCORD_ID` from a Ploi site's environment). To make an owner, run
+   [`Turbo.Main setup --data none --owner`](installation.md#another-owner-or-a-lost-link) and open its link.
 
 ## Memberships as gifts (2026-12-25)
 

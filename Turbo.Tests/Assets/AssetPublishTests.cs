@@ -334,6 +334,22 @@ public sealed class AssetPublishTests : IDisposable
         (await _hotel.Publishing.ListTargetsAsync(Ct)).Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("..")]
+    public async Task The_folder_the_server_keeps_its_own_files_in_is_no_target(string above)
+    {
+        var folder = Path.GetFullPath(Path.Combine(_hotel.Store.Root, above));
+
+        var add = () => _hotel.AddFolderTargetAsync(Ct, folder);
+
+        // The key passwords are sealed with is in there, and players would be served it.
+        (await add.Should().ThrowAsync<ArgumentException>())
+            .Which.Message.Should()
+            .Contain("a folder of its own");
+        (await _hotel.Publishing.ListTargetsAsync(Ct)).Should().BeEmpty();
+    }
+
     [Fact]
     public async Task Forgetting_the_host_key_and_deleting_a_target_answer_false_for_one_that_is_not_there()
     {

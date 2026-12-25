@@ -72,6 +72,12 @@ internal sealed class AdminAuthGrain : Grain, IAdminAuthGrain
     public Task<PlayerId?> GetSetupPlayerAsync(string setupToken, CancellationToken ct) =>
         _setupLinks.FindAsync(setupToken, ct);
 
+    public Task<bool> ClaimSetupTokenAsync(
+        string setupToken,
+        PlayerId playerId,
+        CancellationToken ct
+    ) => _setupLinks.ClaimAsync(setupToken, playerId, ct);
+
     public Task<PlayerId?> RedeemSetupTokenAsync(string setupToken, CancellationToken ct) =>
         _setupLinks.RedeemAsync(setupToken, ct);
 

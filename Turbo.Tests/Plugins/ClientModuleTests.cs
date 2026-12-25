@@ -335,7 +335,7 @@ public sealed class ClientModuleTests : IAsyncDisposable
             .Modules.Single()
             .Url.Should()
             .Be(
-                $"https://gamedata.example.com/gamedata/plugins/hello/sub/hello%20world.js?v={Sha(SCRIPT)[..16]}"
+                $"https://gamedata.example.com/plugins/hello/sub/hello%20world.js?v={Sha(SCRIPT)[..16]}"
             );
     }
 

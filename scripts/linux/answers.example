@@ -1,0 +1,60 @@
+# Every question of the installer, to answer beforehand:
+#
+#   sudo bash install.sh --answers my-answers
+#
+# It then asks nothing. What you leave out is what it would propose. It is read by bash, so put a
+# value with a space, or anything but letters and digits in it, between single quotes. With
+# passwords in it, keep it to yourself: chmod 600.
+
+# --- The user the hotel runs as, which is made for it.
+HOTEL_USER=turbo
+
+# --- Database: "here" makes one on this server, "own" is one you have.
+DB_WHERE=here
+# Only for "own".
+#DB_HOST=127.0.0.1
+#DB_PORT=3306
+#DB_NAME=
+#DB_USER=
+#DB_PASSWORD=
+
+# --- Automatic updates: yes pulls and deploys them by itself, no leaves them for sudo turbo deploy.
+AUTO_HOTEL=yes
+
+# --- The game client and its imager.
+CLIENT=yes
+AUTO_CLIENT=yes
+
+# --- The hotel. HABBO is the one its furniture, clothes and texts come from.
+HOTEL_NAME='My hotel'
+HABBO=com
+
+# --- Addresses. The rest are proposed under the domain. For https ones it gets certificates from Let's
+# Encrypt, whose terms (https://letsencrypt.org/repository/) you agree to by that.
+DOMAIN=example.com
+#SITE_URL=https://example.com
+#PANEL_URL=https://admin.example.com
+#CLIENT_URL=https://play.example.com
+#IMAGER_URL=https://imager.example.com
+#GAMEDATA_URL=https://example.com/gamedata
+#GAME_URL=wss://example.com/ws
+
+# --- Discord sign-in on the site.
+#DISCORD_ID=
+#DISCORD_SECRET=
+
+# --- Asset host: here, sftp, ftps, ftp or later.
+ASSETS=here
+#ASSETS_URL=https://assets.example.com
+# Only for sftp, ftps and ftp.
+#ASSETS_HOST=
+#ASSETS_PORT=
+#ASSETS_USER=
+#ASSETS_PASSWORD=
+#ASSETS_FOLDER=
+
+# --- What the hotel starts with: all, or the optional groups to leave out, such as '-quests,-campaigns'.
+DATA=all
+
+# --- Start the hotel whenever the server starts.
+BOOT=yes

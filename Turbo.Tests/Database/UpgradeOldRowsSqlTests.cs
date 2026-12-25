@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Turbo.Database.Entities.Assets;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Entities.Gamedata;
+using Turbo.Database.Entities.Settings;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Rooms.Enums;
@@ -21,6 +22,7 @@ public sealed class UpgradeOldRowsSqlTests : IDisposable
     private const string GAME_FURNI = "2026-10-18: usage and states of the wired game furni";
     private const string FLAT = "2026-10-21: room backgrounds and the 300 billboard stack flat";
     private const string CANADIAN = "2026-12-16: badges of the closed Canadian hotel";
+    private const string ADDRESS = "2026-12-25: the gamedata's public address is the whole one";
 
     private readonly SqliteDb _db = new();
     private int _nextId;
@@ -149,6 +151,39 @@ public sealed class UpgradeOldRowsSqlTests : IDisposable
         (await db.AssetBundles.AsNoTracking().Select(x => x.Name).ToListAsync(Ct))
             .Should()
             .BeEquivalentTo("ACH_Login1.gif", "OWN_HHCA.gif", "XHHCA.gif", "page_HHCA.gif");
+    }
+
+    [Theory]
+    [InlineData("\"https://hotel.example\"", "\"https://hotel.example/gamedata\"")]
+    [InlineData("\"https://hotel.example/\"", "\"https://hotel.example/gamedata\"")]
+    [InlineData("\"https://hotel.example/gamedata\"", "\"https://hotel.example/gamedata\"")]
+    [InlineData("\"\"", "\"\"")]
+    public async Task The_gamedatas_address_gets_the_path_turbo_no_longer_adds(
+        string before,
+        string after
+    )
+    {
+        await using (var db = await _db.CreateDbContextAsync(Ct))
+        {
+            db.ServerSettings.AddRange(
+                new ServerSettingEntity { Path = "Turbo:Gamedata:PublicUrl", Value = before },
+                new ServerSettingEntity { Path = "Turbo:Web:SiteUrl", Value = before }
+            );
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await SqlFiles.UpgradeAsync(_db, ADDRESS, Ct);
+
+        await using var now = await _db.CreateDbContextAsync(Ct);
+        (await now.ServerSettings.ToDictionaryAsync(x => x.Path, x => x.Value, Ct))
+            .Should()
+            .Equal(
+                new Dictionary<string, string>
+                {
+                    ["Turbo:Gamedata:PublicUrl"] = after,
+                    ["Turbo:Web:SiteUrl"] = before,
+                }
+            );
     }
 
     private void Furni(

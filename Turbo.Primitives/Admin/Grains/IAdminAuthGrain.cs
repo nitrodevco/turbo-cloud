@@ -29,10 +29,19 @@ public interface IAdminAuthGrain : IGrainWithStringKey
     /// <summary>A new single-use setup token for the player, valid for some hours.</summary>
     Task<AdminSetupLinkSnapshot> CreateSetupTokenAsync(PlayerId playerId, CancellationToken ct);
 
-    /// <summary>Whose setup token this is, without spending it; null when unknown or expired.</summary>
+    /// <summary>
+    /// Whose setup token this is, without spending it; null when unknown or expired. The hotel's
+    /// owner's is nobody's yet (<see cref="PlayerId"/> 0): they pick their username on it.
+    /// </summary>
     Task<PlayerId?> GetSetupPlayerAsync(string setupToken, CancellationToken ct);
 
-    /// <summary>Spends a setup token; null when it is unknown, used or expired.</summary>
+    /// <summary>
+    /// Makes the hotel's owner's token the player's own, as any other from then on; false when it
+    /// is somebody's already, unknown or expired.
+    /// </summary>
+    Task<bool> ClaimSetupTokenAsync(string setupToken, PlayerId playerId, CancellationToken ct);
+
+    /// <summary>Spends a setup token; null when it is unknown, used or expired, or nobody's yet.</summary>
     Task<PlayerId?> RedeemSetupTokenAsync(string setupToken, CancellationToken ct);
 
     /// <summary>

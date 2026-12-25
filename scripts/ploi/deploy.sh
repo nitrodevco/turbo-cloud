@@ -25,8 +25,9 @@ case "$dotnet_version" in
   *) turbo_fail ".NET SDK 11.x is required, found '$dotnet_version'." ;;
 esac
 
-connection_string="$(turbo_connection_string)"
-[ -n "$connection_string" ] || turbo_fail "Set TURBO_DB_DATABASE (and the other TURBO_DB_* settings) or TURBO_DB_CONNECTION_STRING in .env."
+if [ -z "$(turbo_connection_string)" ] && ! grep -qs '"ConnectionString"' appsettings.Production.json; then
+  turbo_fail "Set TURBO_DB_DATABASE (and the other TURBO_DB_* settings) or TURBO_DB_CONNECTION_STRING in .env."
+fi
 
 release_name="$(date +%Y%m%d%H%M%S)-$(git rev-parse --short HEAD 2>/dev/null || echo manual)"
 release_dir="$TURBO_DEPLOY_ROOT/releases/$release_name"
@@ -70,7 +71,7 @@ find "$TURBO_DEPLOY_ROOT/releases" -mindepth 1 -maxdepth 1 -type d -printf '%f\n
 old_pid="$(turbo_running_pid || true)"
 
 if [ -z "$old_pid" ]; then
-  turbo_log "Turbo is not running. Add the Ploi daemon described in scripts/ploi/README.md to start it."
+  turbo_log "Turbo is not running, so there is nothing to restart."
   exit 0
 fi
 
@@ -102,4 +103,4 @@ for _ in $(seq 1 "${TURBO_START_TIMEOUT:-120}"); do
   sleep 1
 done
 
-turbo_fail "Turbo did not start listening on $ws_host:$ws_port within ${TURBO_START_TIMEOUT:-120}s. Check the daemon log in Ploi."
+turbo_fail "Turbo did not start listening on $ws_host:$ws_port within ${TURBO_START_TIMEOUT:-120}s. Check its log: the daemon's on Ploi, or: sudo turbo logs."

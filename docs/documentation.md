@@ -10,6 +10,7 @@
     - [Turbo Boost](turbo-boost.md)
     - [Directory Structure](structure.md)
     - [Deployment](deployment.md)
+    - [Your Own Linux Server](linux-server.md)
     - [Behind Cloudflare](cloudflare.md)
 - ## Architecture Concepts
     - [Packet Lifecycle](lifecycle.md)

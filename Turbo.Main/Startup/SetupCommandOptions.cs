@@ -2,14 +2,13 @@ namespace Turbo.Main.Startup;
 
 /// <summary>
 /// What <c>Turbo.Main setup</c> was asked, and what is left over for the host's configuration. A
-/// null <see cref="Data"/> or <see cref="Owner"/> is asked for; <see cref="NoOwner"/> makes none.
-/// <see cref="Discord"/> is the owner's Discord account, asked for only of an owner asked for too.
+/// null <see cref="Data"/> is asked for. <see cref="HotelFile"/> is where the hotel is, for its
+/// database (<see cref="SetupHotelFile"/>).
 /// </summary>
 internal sealed record SetupCommandOptions(
     string? Data,
-    string? Owner,
-    string? Discord,
-    bool NoOwner,
+    string? HotelFile,
+    SetupOwnerLink OwnerLink,
     bool Help,
     string? Error,
     string[] HostArgs

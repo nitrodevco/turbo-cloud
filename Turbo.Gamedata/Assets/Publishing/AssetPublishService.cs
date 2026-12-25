@@ -610,7 +610,7 @@ internal sealed class AssetPublishService(
     }
 
     /// <summary>
-    /// Points the client's picture addresses at the target a publish sent everything to
+    /// Points the client's addresses at the target a publish sent everything to
     /// (<see cref="PublishedAddresses"/>), saying in the job's log what it did. The files were sent
     /// either way, so a failure to point them is logged rather than failing the publish.
     /// </summary>
@@ -625,26 +625,38 @@ internal sealed class AssetPublishService(
         if (!run.Complete)
         {
             progress.Log(
-                "Some files were not sent, so the client's picture addresses are left as they are until a publish sends them all."
+                "Some files were not sent, so the client's addresses are left as they are until a publish sends them all."
             );
 
             return;
         }
 
-        try
+        // Apart, as the bundles' may need Habbo to answer and the pictures' never do.
+        await PointAsync("picture", () => addresses.ApplyAsync(target, player, ct))
+            .ConfigureAwait(false);
+        await PointAsync("bundle", () => addresses.AddBundlesAsync(target, ct))
+            .ConfigureAwait(false);
+
+        async Task PointAsync(string kind, Func<Task<string?>> point)
         {
-            if (await addresses.ApplyAsync(target, player, ct).ConfigureAwait(false) is { } done)
-                progress.Log(done);
-        }
-        catch (Exception ex)
-            when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
-        {
-            logger.LogWarning(
-                ex,
-                "Pointing the client's picture addresses at publish target {TargetId} failed",
-                target.Id
-            );
-            progress.Log($"The client's picture addresses could not be pointed here: {ex.Message}");
+            try
+            {
+                if (await point().ConfigureAwait(false) is { } done)
+                    progress.Log(done);
+            }
+            catch (Exception ex)
+                when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                logger.LogWarning(
+                    ex,
+                    "Pointing the client's {Kind} addresses at publish target {TargetId} failed",
+                    kind,
+                    target.Id
+                );
+                progress.Log(
+                    $"The client's {kind} addresses could not be pointed here: {ex.Message}"
+                );
+            }
         }
     }
 
@@ -690,7 +702,7 @@ internal sealed class AssetPublishService(
     }
 
     /// <summary>Refuses a target that could not be saved or reached as entered.</summary>
-    private static void Validate(AssetPublishTargetEdit edit)
+    private void Validate(AssetPublishTargetEdit edit)
     {
         var name = edit.Name.Trim();
 
@@ -710,6 +722,12 @@ internal sealed class AssetPublishService(
             if (!Path.IsPathFullyQualified(edit.RemotePath.Trim()))
                 throw new ArgumentException(
                     "A folder target needs the folder's full path on this server."
+                );
+
+            // It would hand out the key the passwords are sealed with, and copy each file onto itself.
+            if (IsInside(store.Root, edit.RemotePath.Trim()))
+                throw new ArgumentException(
+                    $"The server keeps its own files in {store.Root}. Give the asset host a folder of its own."
                 );
         }
         else if (edit.Host.Trim().Length == 0)
@@ -751,6 +769,13 @@ internal sealed class AssetPublishService(
                 );
         }
     }
+
+    /// <summary>Whether the path is the folder, or somewhere under it.</summary>
+    private static bool IsInside(string path, string folder) =>
+        Path.GetRelativePath(folder, path) is var relative
+        && relative != ".."
+        && !relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+        && !Path.IsPathFullyQualified(relative);
 
     private static bool IsZoneId(string zone) =>
         zone.Length == 32 && zone.All(char.IsAsciiHexDigit);

@@ -229,7 +229,7 @@ internal sealed partial class PluginStyleService(
         if (own)
             overlays = overlays.ToDictionary(
                 x => x.Key,
-                x => x.Value is null ? null : OwnPath(pluginKey, x.Value),
+                x => x.Value is null ? null : OwnPath(pluginKey, folder, x.Value),
                 StringComparer.Ordinal
             );
 
@@ -317,7 +317,7 @@ internal sealed partial class PluginStyleService(
         var own = pluginKey != IHotelDataPlugin.KEY;
 
         if (own && url is not null)
-            url = OwnPath(pluginKey, url);
+            url = OwnPath(pluginKey, folder, url);
 
         if (!FamilyPattern().IsMatch(family))
             throw new ArgumentException(
@@ -378,7 +378,7 @@ internal sealed partial class PluginStyleService(
 
         if (value is not null)
         {
-            value = OwnPath(pluginKey, value.Trim());
+            value = OwnPath(pluginKey, folder, value.Trim());
 
             // Checked as clients would be given it: an image is a file of its wwwroot/src or an address.
             ThemeStyles.ClientValue(property, value, path => IsOwnFile(folder, path) ? path : null);
@@ -549,8 +549,10 @@ internal sealed partial class PluginStyleService(
     /// path in its wwwroot/src (<c>styles/a.png</c>), as its files name it wherever it is installed; any
     /// other as it is.
     /// </summary>
-    private static string OwnPath(string pluginKey, string value) =>
-        PluginFileAddresses.PathOf(pluginKey, value) ?? value;
+    private static string OwnPath(string pluginKey, string folder, string value) =>
+        PluginFileAddresses.PathOf(pluginKey, value) is { } path && IsOwnFile(folder, path)
+            ? path
+            : value;
 
     /// <summary>Whether <paramref name="path"/> is a file of the plugin's wwwroot/src in <paramref name="folder"/>.</summary>
     private static bool IsOwnFile(string folder, string path)

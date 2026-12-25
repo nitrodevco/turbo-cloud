@@ -23,8 +23,8 @@ or one made by an older version, and it brings the database up to date, says wha
 carries on. Nothing needs the .NET SDK on the server.
 
 Migrations make and change tables; they put no rows in them. A new hotel gets what it starts with
-(permission groups, currencies, room models...) from `scripts/sql/fresh-start/`, run once by hand
-([A new hotel's rows](#a-new-hotels-rows)).
+(permission groups, currencies, room models...) from `scripts/sql/fresh-start/`, filled in once
+by [`setup`](installation.md#3-set-up-the-hotel) or by hand ([A new hotel's rows](#a-new-hotels-rows)).
 
 ```
 Database core: creating the database, 47 migration(s)
@@ -78,7 +78,7 @@ no file needs another, and the order doesn't matter. Nothing installs them on it
 With the server stopped:
 
 ```bash
-dotnet Turbo.Main.dll setup                                    # asks which, and who owns the hotel
+dotnet Turbo.Main.dll setup                                    # asks which
 dotnet Turbo.Main.dll setup --data pets,guilds --no-owner      # or without questions
 ```
 

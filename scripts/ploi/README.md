@@ -6,7 +6,7 @@ These scripts run Turbo on a Ploi-managed Ubuntu server:
 | --- | --- |
 | `deploy.sh` | Called by Ploi's deploy script. Publishes a release, applies migrations, switches releases and restarts the daemon. |
 | `start.sh` | The Ploi daemon command. Runs the current release with the `.env` settings applied. |
-| `setup.sh` | Run by hand, once: fills in what a new hotel starts with and makes its owner. |
+| `setup.sh` | Run by hand, once: fills in what a new hotel starts with and hands out the link its owner makes their account on. |
 | `lib.sh` | Shared helpers. Loads `.env` and maps it onto Turbo's configuration keys. |
 | `turbo.env.example` | Every setting, with defaults. Paste it into the site's Environment tab. |
 | `nginx-websocket.conf` | nginx block that proxies `wss://` to the WebSocket server. |
@@ -58,7 +58,7 @@ These scripts run Turbo on a Ploi-managed Ubuntu server:
    bash /home/ploi/<site>/scripts/ploi/setup.sh
    ```
 
-   It asks what the hotel starts with (Enter for everything) and who owns it, with the Discord account they sign in with, and prints the owner's links: [The first admin](../../docs/admin-panel.md#4-the-first-admin).
+   It asks what the hotel starts with (Enter for everything) and prints the link you make your account on, which owns the hotel. Open it once the daemon of the next step runs: [The first admin](../../docs/admin-panel.md#4-the-first-admin).
 
 6. **Daemon** (Server > Daemons):
    - Command: `bash /home/ploi/<site>/scripts/ploi/start.sh`
@@ -109,7 +109,7 @@ hotel's public domain, from the `turbo-web` folder. On this site, it needs `TURB
 
 The files the client loads (furnidata, texts, product and figure data) are served under
 `/gamedata/` on a site you already have, such as the public site. On this site, it needs
-`TURBO_GAMEDATA_ENABLED=true` and `TURBO_GAMEDATA_PUBLIC_URL=https://<that site>`; on that site,
+`TURBO_GAMEDATA_ENABLED=true` and `TURBO_GAMEDATA_PUBLIC_URL=https://<that site>/gamedata`; on that site,
 the `location /gamedata/` block from `nginx-gamedata.conf`.
 [`docs/gamedata.md`](../../docs/gamedata.md#setting-it-up-in-production-ploi) covers the whole
 setup.

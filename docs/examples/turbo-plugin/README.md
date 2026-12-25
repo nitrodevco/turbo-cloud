@@ -42,7 +42,7 @@ environment variables (`Turbo__Gamedata__Enabled=true`, ...):
 {
   "Turbo": {
     "Plugin": { "DevPluginPaths": [ "<this folder>/dist/skills" ] },
-    "Gamedata": { "Enabled": true, "PublicUrl": "http://127.0.0.1:8090" },
+    "Gamedata": { "Enabled": true, "PublicUrl": "http://127.0.0.1:8090/gamedata" },
     "Web": {
       "Enabled": true,
       "ClientUrl": "http://localhost:5173/?sso={ticket}",
@@ -60,8 +60,9 @@ environment variables (`Turbo__Gamedata__Enabled=true`, ...):
 | `Web` | Serves the plugin's web routes (`/api/plugins/skills/...`, turbo-cloud `docs/plugin-web-routes.md`). Clients call them at `PluginRoutes:PublicUrl`; `ClientUrl` is the client's address, whose origin may call them. |
 | `Admin` | The admin API, for the panel's Settings and Plugins pages (Schedule, Run now). `PanelUrl` is the panel's own address: passkeys are bound to it. The client's dev server has 5173, so run the panel on another port (`yarn dev --port 5174` in turbo-admin). |
 
-Your player gets into the panel, and holds every permission, as the hotel's owner: `Turbo.Main setup` makes
-them that and prints the link for their passkey (turbo-cloud `docs/installation.md`, "Set up the hotel").
+Your player gets into the panel, and holds every permission, as the hotel's owner: the link that
+`Turbo.Main setup` prints makes them that, with their passkey (turbo-cloud `docs/installation.md`, "Set up the
+hotel").
 
 The client (nitro-next) loads a module from another origin only when its configuration names it:
 `"client.modules.hosts": [ "127.0.0.1:8090" ]` beside its `socket.url` (nitro-next

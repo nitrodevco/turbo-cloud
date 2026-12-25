@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
 using Orleans;
 using Turbo.Admin.Api.Contracts;
+using Turbo.Admin.Links;
 using Turbo.Admin.Players;
 using Turbo.Primitives.Admin.Enums;
 using Turbo.Primitives.Admin.Snapshots;
@@ -23,12 +24,14 @@ namespace Turbo.Admin.Api;
 /// Signing in, from any browser: a passkey is the only way, and it needs no name typed, since the
 /// passkey says whose it is. And making one from a setup link (<c>adminsetup</c>). Every endpoint
 /// here is open, so all of them are rate limited per address. Whoever makes a passkey may link their
-/// own Discord account in the same step, to sign in to the hotel with.
+/// own Discord account in the same step, to sign in to the hotel with. The hotel's owner picks their
+/// username first (<see cref="AdminOwners"/>), and from there their link is as anybody's.
 /// </summary>
 internal sealed class SignInEndpoints(
     IGrainFactory grainFactory,
     AdminPasskeys passkeys,
     AdminSiteAccounts siteAccounts,
+    AdminOwners owners,
     ILogger<SignInEndpoints> logger
 )
 {
@@ -36,6 +39,7 @@ internal sealed class SignInEndpoints(
     private const string LINK_GONE =
         "That setup link has expired or was already used. Ask an admin for a new one.";
     private const string PASSKEY_FAILED = "That passkey did not sign you in. Try again.";
+    private const string NO_ACCOUNT = "Pick your username first.";
 
     /// <summary>Whom a sign-in prompt is for before a passkey answers it: nobody yet.</summary>
     private static readonly PlayerId NOBODY = new(0);
@@ -47,6 +51,7 @@ internal sealed class SignInEndpoints(
         signIn.MapPost("/auth/options", SignInOptionsAsync);
         signIn.MapPost("/auth/passkey", PasskeyAsync);
         signIn.MapPost("/setup/info", SetupInfoAsync);
+        signIn.MapPost("/setup/account", SetupAccountAsync);
         signIn.MapPost("/setup/passkey", SetupPasskeyAsync);
         signIn.MapPost("/setup/complete", SetupCompleteAsync);
     }
@@ -104,6 +109,54 @@ internal sealed class SignInEndpoints(
         if (await SetupPlayerAsync(request.Token, ct).ConfigureAwait(false) is not { } playerId)
             return AdminResults.Error(StatusCodes.Status401Unauthorized, LINK_GONE);
 
+        return Results.Ok(
+            playerId == AdminSetupLinks.NOBODY_YET
+                ? new SetupInfoResponse(string.Empty, false, false, NeedsAccount: true)
+                : await InfoAsync(playerId, ct).ConfigureAwait(false)
+        );
+    }
+
+    /// <summary>
+    /// The hotel's owner picks their username: a new player of it, or the one the hotel has when
+    /// they say that is them, is the owner from here on, and the link is theirs.
+    /// </summary>
+    private async Task<IResult> SetupAccountAsync(SetupAccountRequest request, CancellationToken ct)
+    {
+        if (await SetupPlayerAsync(request.Token, ct).ConfigureAwait(false) is not { } playerId)
+            return AdminResults.Error(StatusCodes.Status401Unauthorized, LINK_GONE);
+
+        // Theirs already: they came back to it after they picked their name.
+        if (playerId != AdminSetupLinks.NOBODY_YET)
+            return Results.Ok(await InfoAsync(playerId, ct).ConfigureAwait(false));
+
+        if (string.IsNullOrWhiteSpace(request.Name))
+            return AdminResults.Error(StatusCodes.Status400BadRequest, NO_ACCOUNT);
+
+        var owner = await owners
+            .MakeAsync(request.Name, request.IsExisting, ct)
+            .ConfigureAwait(false);
+
+        if (owner.Error is not null)
+            return AdminResults.Error(
+                owner.IsTaken ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest,
+                owner.Error
+            );
+
+        if (
+            !await grainFactory
+                .GetAdminAuthGrain()
+                .ClaimSetupTokenAsync(request.Token, owner.Player, ct)
+                .ConfigureAwait(false)
+        )
+            return AdminResults.Error(StatusCodes.Status401Unauthorized, LINK_GONE);
+
+        logger.LogInformation("Player {PlayerId} owns the hotel now", owner.Player);
+
+        return Results.Ok(await InfoAsync(owner.Player, ct).ConfigureAwait(false));
+    }
+
+    private async Task<SetupInfoResponse> InfoAsync(PlayerId playerId, CancellationToken ct)
+    {
         var name = await grainFactory
             .GetPlayerDirectoryGrain()
             .GetPlayerNameAsync(playerId, ct)
@@ -112,16 +165,24 @@ internal sealed class SignInEndpoints(
             .GetAdminAccountGrain(playerId)
             .GetAccountAsync(ct)
             .ConfigureAwait(false);
-
         var discord = await siteAccounts.HasDiscordAsync(playerId, ct).ConfigureAwait(false);
 
-        return Results.Ok(new SetupInfoResponse(name, account.Passkeys.Length > 0, discord));
+        return new SetupInfoResponse(
+            name,
+            account.Passkeys.Length > 0,
+            discord,
+            NeedsAccount: false
+        );
     }
 
     private async Task<IResult> SetupPasskeyAsync(SetupPasskeyRequest request, CancellationToken ct)
     {
         if (await SetupPlayerAsync(request.Token, ct).ConfigureAwait(false) is not { } playerId)
             return AdminResults.Error(StatusCodes.Status401Unauthorized, LINK_GONE);
+
+        // A passkey is somebody's: there is nobody to make this one for.
+        if (playerId == AdminSetupLinks.NOBODY_YET)
+            return AdminResults.Error(StatusCodes.Status400BadRequest, NO_ACCOUNT);
 
         // Said before the browser asks for a passkey, not after they made one.
         if (

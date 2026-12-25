@@ -16,8 +16,10 @@ public sealed class GamedataConfig
     public bool Enabled { get; init; }
 
     /// <summary>
-    /// Where clients reach the gamedata host (<c>https://gamedata.example.com</c>), for the
-    /// addresses <c>/gamedata/hashes</c> lists. Empty takes the address a request came to.
+    /// Where clients find the gamedata, used as it is: the address a reverse proxy passes on to
+    /// <c>/gamedata</c> on the web host, whether it ends in that
+    /// (<c>https://example.com/gamedata</c>) or not (<c>https://gamedata.example.com</c>). Every
+    /// address the client is given starts with it. Empty takes the address a request came to.
     /// </summary>
     [UrlSetting]
     public string PublicUrl { get; init; } = "";

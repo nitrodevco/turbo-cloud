@@ -32,7 +32,8 @@ Morningstar's ids are kept. Player 42 is player 42 in Turbo, room 1003 is room 1
 3. **Give Turbo an empty hotel.** The target must have no players, rooms, furniture, pets, bots or
    groups, and must have its permission groups, which ranks go in. Run the files of
    `scripts/sql/fresh-start/` on a new database ([A new hotel's rows](database.md#a-new-hotels-rows)):
-   `permissions.sql` at least, and `catalog.sql` for `--catalog`. One that was used is emptied with
+   `permissions.sql` at least, and `catalog.sql` for `--catalog`. Make your own account after the import: the
+   owner is a player. A hotel that was used is emptied with
    `scripts/sql/remove-all-players.sql`, which keeps its setup. The import refuses anything else before
    it writes a row. To have only Morningstar's room categories and not Habbo's beside them, run
    `navigator.sql` after the import instead: it leaves the categories that are there and adds the tabs.

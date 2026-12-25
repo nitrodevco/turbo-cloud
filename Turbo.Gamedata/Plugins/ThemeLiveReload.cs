@@ -133,7 +133,7 @@ internal sealed class ThemeLiveReload(
                 .AddressesAsync(files, config.Value.PublicUrl, ct)
                 .ConfigureAwait(false);
 
-            Send(player, own?.Requested, look, addresses.Root);
+            Send(player, own?.Requested, look, addresses);
 
             return true;
         }
@@ -212,7 +212,7 @@ internal sealed class ThemeLiveReload(
             if ((own?.Revision ?? _loaded) is not { } had || had == look.Revision)
                 continue;
 
-            Send(player, own?.Requested, look, addresses.Root);
+            Send(player, own?.Requested, look, addresses);
             sent++;
         }
 
@@ -230,7 +230,12 @@ internal sealed class ThemeLiveReload(
     }
 
     /// <summary>Records <paramref name="look"/> as the one the player's client draws and sends it to them.</summary>
-    private void Send(PlayerId player, string? requested, ThemeLook look, string? root)
+    private void Send(
+        PlayerId player,
+        string? requested,
+        ThemeLook look,
+        ExternalVariablesFile.Addresses addresses
+    )
     {
         clients.NoteDrawn(player, requested, look.Revision);
         grainFactory
@@ -239,7 +244,7 @@ internal sealed class ThemeLiveReload(
                 new ThemeChanged(
                     look.Theme,
                     look.Revision,
-                    $"{root}{GamedataRoutes.THEME_LIVE_ROUTE}{look.Revision}"
+                    addresses.At($"{GamedataRoutes.THEME_LIVE_ROUTE}{look.Revision}")
                 ),
                 CancellationToken.None
             )

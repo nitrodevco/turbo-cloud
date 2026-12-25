@@ -73,7 +73,6 @@ public sealed class PlayerModule : IHostPluginModule
         services.AddSingleton<IPermissionEditService, PermissionEditService>();
         services.AddSingleton<IPlayerNamePolicy, PlayerNamePolicy>();
         services.AddSingleton<IPlayerAccountService, PlayerAccountService>();
-        services.AddSingleton<HotelOwners>();
         services.AddSingleton<IPlayerSafetyLockService, PlayerSafetyLockService>();
         services.Configure<OnboardingConfig>(
             builder.Configuration.GetSection(OnboardingConfig.SECTION_NAME)

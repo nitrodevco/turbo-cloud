@@ -4,7 +4,8 @@
 # into the configuration keys the emulator reads. Program.cs adds environment variables with the
 # "TURBO__" prefix, which is stripped, so TURBO__Turbo__Database__ConnectionString sets
 # Turbo:Database:ConnectionString. Only settings present in .env are exported; anything left out
-# falls back to appsettings.json / appsettings.Production.json.
+# falls back to appsettings.json / appsettings.Production.json. A hotel scripts/linux set up has no
+# .env: all of its settings are in the latter.
 
 TURBO_SITE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
@@ -20,14 +21,14 @@ turbo_fail() {
 turbo_load_env() {
   local env_file="${TURBO_ENV_FILE:-$TURBO_SITE_DIR/.env}"
 
-  if [ ! -f "$env_file" ]; then
-    turbo_fail "Missing $env_file. Copy scripts/ploi/turbo.env.example into the site's Environment tab in Ploi and fill it in."
+  if [ -f "$env_file" ]; then
+    set -a
+    # shellcheck disable=SC1090
+    . "$env_file"
+    set +a
+  elif [ ! -f "$TURBO_SITE_DIR/appsettings.Production.json" ]; then
+    turbo_fail "Missing $env_file. Copy scripts/ploi/turbo.env.example into the site's Environment tab in Ploi and fill it in, or have the settings in appsettings.Production.json."
   fi
-
-  set -a
-  # shellcheck disable=SC1090
-  . "$env_file"
-  set +a
 
   TURBO_DEPLOY_ROOT="${TURBO_DEPLOY_ROOT:-$TURBO_SITE_DIR/.deploy}"
   TURBO_PID_FILE="$TURBO_DEPLOY_ROOT/turbo.pid"

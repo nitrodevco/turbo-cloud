@@ -13,10 +13,15 @@
 ## Introduction
 
 A live hotel is the same server you run locally, published as a release and run by a supervisor
-that starts it again when it stops. The repository ships scripts for one way of doing that, on a
-[Ploi](https://ploi.io)-managed Ubuntu server, and every guide on this site assumes those scripts
-where it talks about production. Nothing in Turbo depends on Ploi: any host that can run .NET 11
-and restart a process will do.
+that starts it again when it stops. The repository ships scripts for two ways of doing that:
+
+- **A Linux server of your own**: one command asks what the hotel should be, installs everything on an empty
+  Ubuntu or Debian server, web server and database included, and deploys what is new by itself. [Your Own Linux Server](linux-server.md)
+  is its guide.
+- **A server managed by [Ploi](https://ploi.io)**, below. Where another guide on this site talks about
+  production and nginx, it assumes this one.
+
+Nothing in Turbo depends on either: any host that can run .NET 11 and restart a process will do.
 
 ## What a Hotel Runs
 
@@ -38,8 +43,9 @@ and restart a process will do.
 3. Paste `scripts/ploi/turbo.env.example` into the site's **Environment** tab and fill in the
    database. Generate your own `TURBO_CRYPTO_*` keys: the ones in `appsettings.json` are public.
 4. Make the deploy script `git pull` and `bash scripts/ploi/deploy.sh`.
-5. After the first deploy, give the new hotel its rows, once
-   ([A new hotel's rows](database.md#a-new-hotels-rows)).
+5. After the first deploy, set the new hotel up, once: run
+   `bash /home/ploi/<site>/scripts/ploi/setup.sh`. It fills in what a hotel starts with
+   ([A new hotel's rows](database.md#a-new-hotels-rows)) and prints the link you make your account on.
 6. Add a daemon running `bash /home/ploi/<site>/scripts/ploi/start.sh` as `ploi`.
 7. Put the WebSocket behind nginx with a certificate (`nginx-websocket.conf`), so the client
    connects to `wss://`.
@@ -109,8 +115,8 @@ Hot reload on file changes is a Development feature; a live hotel reloads a plug
 ## Checklist
 
 - Your own `TURBO_CRYPTO_*` keys.
-- An owner, made with `scripts/ploi/setup.sh` ([The first admin](admin-panel.md#4-the-first-admin)).
-- The WebSocket served as `wss://` behind nginx.
+- An owner, made with the link `scripts/ploi/setup.sh` prints ([The first admin](admin-panel.md#4-the-first-admin)).
+- The WebSocket served as `wss://` behind your web server.
 - If the sites are behind Cloudflare, nginx told the visitors' real addresses:
   [Behind Cloudflare](cloudflare.md).
 - A database backup before every deploy that migrates.

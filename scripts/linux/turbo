@@ -1,0 +1,229 @@
+#!/usr/bin/env bash
+# The hotel's command on a server scripts/linux/install.sh set up, which /usr/local/bin has a link to.
+# Root owns this copy, and it starts services itself but runs everything that belongs to the hotel as
+# the hotel's own user: a hotel somebody breaks into gets no further.
+set -euo pipefail
+
+CONF=/etc/turbo/turbo.conf
+TIMER_AT=/etc/systemd/system/turbo-deploy.timer.d/at.conf
+
+usage() {
+  cat <<'HELP'
+turbo status                    what is installed, what is live and what runs
+turbo setup                     asks everything about the hotel again: its database, addresses,
+                                asset host, updates. Enter keeps what is there
+turbo owner                     a link that makes another owner, or gives one who lost their passkey
+                                a new one
+turbo deploy [part...]          pull what is newest, build it and put it live; every part unless named
+turbo pull [part...]            only pull it, and say what is new
+turbo build [part...]           only build what was pulled, and put that live
+turbo auto on|off [part...]     deploy by itself when a repository updates, or not
+turbo auto at 05:00 | any       only at that hour, or whenever there is something new
+turbo cert                      the certificate of each name, and whether players reach it
+turbo cert renew                new certificates now; they are renewed by themselves too
+turbo boot on|off               start the hotel whenever this server starts, or not
+turbo start|stop|restart [server|imager]
+turbo logs [server|imager|deploy|web]
+
+Parts: server panel site client imager
+HELP
+}
+
+fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+has() { case " $2 " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+
+as_turbo() {
+  runuser -u "$TURBO_USER" -- env -i HOME="$TURBO_HOME" PATH=/usr/local/bin:/usr/bin:/bin \
+    LANG="${LANG:-C.UTF-8}" TERM="${TERM:-dumb}" "$@"
+}
+
+# The services among the parts named, or all there are.
+services() {
+  local part
+  [ $# -gt 0 ] || set -- server imager
+  for part in "$@"; do
+    has "$part" "server imager" || fail "The $part has no service: the web server hands it out."
+    if has "$part" "$PARTS"; then printf 'turbo-%s.service\n' "$part"; fi
+  done
+}
+
+status() {
+  local part live newest runs auto deploying="" lock="$TURBO_DIR/state/deploy.lock"
+
+  # A deploy holds the lock for as long as it runs.
+  if [ -f "$lock" ] && ! flock --nonblock "$lock" true; then
+    deploying="$(cat "$TURBO_DIR/state/deploying" 2>/dev/null || true)"
+  fi
+
+  printf '%-8s %-10s %-22s %s\n' PART LIVE AUTO-DEPLOY STATE
+  for part in $PARTS; do
+    # The client's has the packet ids it was built with behind it.
+    live="$(cut -d' ' -f1 "$TURBO_DIR/state/$part.live" 2>/dev/null || true)"
+    newest="$(as_turbo git -C "$TURBO_DIR/$part" rev-parse --verify --quiet '@{upstream}' || true)"
+
+    auto=off
+    if has "$part" "$AUTO" && systemctl is-active --quiet turbo-deploy.timer; then
+      auto=on
+      [ ! -f "$TIMER_AT" ] || auto="at $(sed -n 's/^OnCalendar=\*-\*-\* \(..:..\).*/\1/p' "$TIMER_AT")"
+    fi
+
+    case "$part" in
+      server | imager) runs="$(systemctl is-active "turbo-$part.service" || true)" ;;
+      *) if [ -e "$TURBO_DIR/www/$part/current/index.html" ]; then runs="served"; else runs="not built"; fi ;;
+    esac
+
+    if [ "$part" = "$deploying" ]; then
+      runs="$runs; its newest is being deployed"
+    elif [ -f "$TURBO_DIR/state/$part.failed" ]; then
+      runs="$runs; its newest failed to deploy (turbo logs deploy)"
+    elif [ -n "$newest" ] && [ "$newest" != "$live" ]; then
+      runs="$runs; ${newest:0:9} is waiting"
+    fi
+
+    printf '%-8s %-10s %-22s %s\n' "$part" "${live:0:9}" "$auto" "$runs"
+  done
+
+  if [ -f "$TURBO_DIR/caddy/hotel.caddy" ]; then
+    local days
+    load_setup
+    days="$(cert_days)"
+    case "$days" in
+      "") ;;
+      none) printf '\nA name has no certificate yet: sudo turbo cert\n' ;;
+      -* | ?) printf '\nA certificate ends in %s days, and should have been renewed: sudo turbo cert\n' "$days" ;;
+      *) printf '\nCertificates are good for %s more days.\n' "$days" ;;
+    esac
+  fi
+}
+
+# What the setup has of the hotel's addresses and certificates, with what was answered there.
+load_setup() {
+  local part lib
+  lib="$(dirname "$(readlink -f "$0")")/setup"
+
+  for part in ask addresses certs; do
+    # shellcheck source=/dev/null
+    . "$lib/$part.sh"
+  done
+  DIR="$TURBO_DIR" LOG=/var/log/turbo-install.log ASKS=no CADDY=yes
+  # shellcheck source=/dev/null
+  . /etc/turbo/answers
+}
+
+cert() {
+  # certbot has the first ones before there is a hotel.
+  [ "${1:-}" = take ] || [ -f "$TURBO_DIR/caddy/hotel.caddy" ] || fail "A web server of your own has the hotel's addresses here, and their certificates."
+  load_setup
+
+  case "${1:-}" in
+    "") cert_status ;;
+    renew) renew_certs ;;
+    # certbot, once it has a new one.
+    take) take_certificate "$LINEAGE/fullchain.pem" "$LINEAGE/privkey.pem" || fail "$PROBLEM" ;;
+    *) fail "Say renew, or nothing. See: turbo help" ;;
+  esac
+}
+
+auto() {
+  local part next=""
+
+  case "${1:-}" in
+    on | off)
+      local to="$1"
+      shift
+      for part in "$@"; do has "$part" "$PARTS" || fail "There is no part $part here. Installed: $PARTS"; done
+      for part in $PARTS; do
+        if has "$part" "${*:-$PARTS}"; then
+          [ "$to" = off ] || next="$next $part"
+        elif has "$part" "$AUTO"; then
+          next="$next $part"
+        fi
+      done
+      next="${next# }"
+      sed -i "s/^AUTO=.*/AUTO=\"$next\"/" "$CONF"
+      if [ -n "$next" ]; then
+        systemctl enable --quiet --now turbo-deploy.timer
+        echo "Deploys by itself: $next"
+      else
+        systemctl disable --quiet --now turbo-deploy.timer
+        echo "Nothing deploys by itself now."
+      fi
+      ;;
+    at)
+      case "${2:-}" in
+        any) rm -f "$TIMER_AT" ;;
+        [01][0-9]:[0-5][0-9] | 2[0-3]:[0-5][0-9])
+          mkdir -p "$(dirname "$TIMER_AT")"
+          # An empty line takes the timer's own times of that kind away.
+          printf '[Timer]\nOnActiveSec=\nOnUnitInactiveSec=\nOnCalendar=*-*-* %s:00\nPersistent=yes\n' "$2" >"$TIMER_AT"
+          ;;
+        *) fail "Say an hour, as in 05:00, or any." ;;
+      esac
+      systemctl daemon-reload
+      if systemctl is-enabled --quiet turbo-deploy.timer; then systemctl restart turbo-deploy.timer; fi
+      if [ "$2" = any ]; then echo "Deploys whenever there is something new."; else echo "Deploys at $2 ($(date +%Z))."; fi
+      ;;
+    "") status ;;
+    *) fail "Say on, off or at. See: turbo help" ;;
+  esac
+}
+
+boot() {
+  local units
+  units="$(services)"
+
+  # shellcheck disable=SC2086
+  case "$1" in
+    on) systemctl enable --quiet $units; echo "The hotel starts whenever this server does." ;;
+    off) systemctl disable --quiet $units; echo "The hotel starts with: sudo turbo start" ;;
+    *) fail "Say on or off." ;;
+  esac
+}
+
+main() {
+  local command="${1:-status}"
+  [ $# -eq 0 ] || shift
+
+  case "$command" in help | -h | --help) usage; return ;; esac
+
+  [ -r "$CONF" ] || fail "There is no $CONF: the hotel isn't installed here (scripts/linux/install.sh)."
+  if [ "$(id -u)" -ne 0 ]; then exec sudo "$0" "$command" "$@"; fi
+
+  # shellcheck disable=SC1090
+  . "$CONF"
+  TURBO_HOME="$(getent passwd "$TURBO_USER" | cut -d: -f6)"
+
+  # From a folder the hotel's user may be in.
+  cd "$TURBO_DIR"
+
+  case "$command" in
+    status) status ;;
+    setup) exec bash "$(dirname "$(readlink -f "$0")")/setup.sh" "$@" ;;
+    owner)
+      local said
+      said="$(as_turbo bash "$TURBO_DIR/server/scripts/ploi/setup.sh" --data none --owner 2>&1)" || fail "$said"
+      sed -n '/^Make your account/,$p' <<<"$said"
+      ;;
+    deploy) as_turbo bash "$TURBO_DIR/server/scripts/linux/deploy.sh" "$@" ;;
+    pull | build) as_turbo bash "$TURBO_DIR/server/scripts/linux/deploy.sh" "--$command" "$@" ;;
+    auto) auto "$@" ;;
+    cert) cert "$@" ;;
+    boot) boot "${1:-}" ;;
+    start | stop | restart)
+      local units
+      units="$(services "$@")"
+      # shellcheck disable=SC2086
+      systemctl "$command" $units
+      ;;
+    logs)
+      case "${1:-server}" in
+        server | imager | deploy) journalctl --unit "turbo-${1:-server}.service" --lines 200 --follow ;;
+        web) journalctl --unit caddy.service --lines 200 --follow ;;
+        *) fail "There are logs of: server imager deploy web" ;;
+      esac
+      ;;
+    *) usage >&2; exit 1 ;;
+  esac
+}
+
+main "$@"

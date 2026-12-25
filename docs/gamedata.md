@@ -442,7 +442,13 @@ public APIs. It serves the files the way Habbo serves its own:
 | `/gamedata/figuremap_json/0` and `/<sha1>` | The figure map, as the client's FigureMap.json (see [The figure and effect maps](#the-figure-and-effect-maps)). |
 | `/gamedata/effectmap_json/0` and `/<sha1>` | The effect map, as the client's EffectMap.json. |
 | `/gamedata/external_variables/0` and `/<sha1>` | The client's configuration, the JSON object Nitro loads (see [External variables](#external-variables)). |
-| `/gamedata/hashes` | Each file's current hash, in Habbo's shape: `{"hashes":[{"name":"furnidata","url":".../gamedata/furnidata_json","hash":"..."}, {"name":"external_texts", ...}]}`. The url is the file's address without its hash, built on `PublicUrl` (or the address the request came to). |
+| `/gamedata/hashes` | Each file's current hash, in Habbo's shape: `{"hashes":[{"name":"furnidata","url":".../furnidata_json","hash":"..."}, {"name":"external_texts", ...}]}`. The url is the file's address without its hash, built on `PublicUrl` (or the address the request came to). |
+
+Those are the addresses on the web host. Clients know the files by the hotel's public address for them,
+`Turbo:Gamedata:PublicUrl`, which a reverse proxy passes on to `/gamedata`. It is used exactly as it is
+set, and need not end in `/gamedata` itself: with `https://gamedata.example.com` the furniture data is at
+`https://gamedata.example.com/furnidata_json/0`, with `https://example.com/gamedata` at
+`https://example.com/gamedata/furnidata_json/0`.
 
 Builds are kept in `gamedata_builds`: the current one and the `KeepBuilds` before it, so a client
 that loaded an address before a rebuild still finds it. The same content hashes the same on every
@@ -468,7 +474,7 @@ turned off or uninstalled with its data kept never points clients at files no lo
 Point the client at the redirect, through a reverse proxy in front of the host:
 
 ```json
-"furnituredata.url": "https://gamedata.example.com/gamedata/furnidata_json/0"
+"furnituredata.url": "https://example.com/gamedata/furnidata_json/0"
 ```
 
 When a catalog publish changes the furnidata (an item's offers moved), the `CatalogPublished`
@@ -503,7 +509,7 @@ longer publishes them.
     others once they read the panel's overrides again, within `Turbo:Settings:CheckSeconds`
     (`docs/settings.md`). A secret setting can't be followed: the variables are public.
   - **a gamedata file's address**, as Habbo's external variables give theirs:
-    `<PublicUrl>/gamedata/<file>/<sha1>` of the file's current build (FurnitureData, product data,
+    `<PublicUrl>/<file>/<sha1>` of the file's current build (FurnitureData, product data,
     the external texts or the figure data). The client then loads exactly that build, cached for
     good, with no redirect. When the file is built anew (a catalog published, a text edited), the
     variables are too. Without `PublicUrl` the variable's own value is written instead.
@@ -613,20 +619,21 @@ in.
 
 ## Setting it up in production (Ploi)
 
-The files are served under `/gamedata/` on a site that already has a domain and a certificate,
-such as the public site (`https://example.com/gamedata/...`). No new Ploi site is needed: that
-site's nginx sends `/gamedata/` to the hotel's web host on loopback. The host's paths start with
-`/gamedata/` and its redirect is relative, so nothing is rewritten.
+The address is yours to choose. The steps below serve the files under `/gamedata/` on a site that
+already has a domain and a certificate, such as the public site (`https://example.com/gamedata/...`), so
+no new Ploi site is needed: that site's nginx sends `/gamedata/` to the hotel's web host on loopback.
+[An address of their own](#an-address-of-their-own) says what changes for
+`https://gamedata.example.com`.
 
 1. **On the Turbo site,** add to the **Environment** tab, then deploy:
 
    ```
    TURBO_GAMEDATA_ENABLED=true
-   TURBO_GAMEDATA_PUBLIC_URL=https://example.com
+   TURBO_GAMEDATA_PUBLIC_URL=https://example.com/gamedata
    ```
 
-   `TURBO_GAMEDATA_PUBLIC_URL` is the site's address without `/gamedata`. The files are served by
-   the hotel's web host, on `http://127.0.0.1:8090` (`TURBO_WEBAPI_URL`). The log says
+   `TURBO_GAMEDATA_PUBLIC_URL` is the whole address of the files; Turbo adds nothing to it but their
+   names. They are served by the hotel's web host, on `http://127.0.0.1:8090` (`TURBO_WEBAPI_URL`). The log says
    `Web host listening on ..., serving the gamedata files` when it starts.
 2. **On the site that serves them,** add the `location /gamedata/` block from
    `scripts/ploi/nginx-gamedata.conf` to its NGINX configuration (Site > Manage > Edit NGINX
@@ -636,8 +643,8 @@ site's nginx sends `/gamedata/` to the hotel's web host on loopback. The host's 
 3. **Check it** from anywhere:
 
    ```bash
-   curl -sI https://example.com/gamedata/furnidata_json/0   # 307 to /gamedata/furnidata_json/<sha1>
-   curl -s https://example.com/gamedata/hashes              # urls on https://example.com
+   curl -sI https://example.com/gamedata/furnidata_json/0   # 307 to <sha1>, beside it
+   curl -s https://example.com/gamedata/hashes              # urls under https://example.com/gamedata
    ```
 
 4. **Take in Habbo's files first.** Under **Gamedata** in the panel, check Habbo and take in the
@@ -659,7 +666,23 @@ site's nginx sends `/gamedata/` to the hotel's web host on loopback. The host's 
    own after the hotel's. The client loads the variables, and the files they name, from its own
    subdomain. The host allows that for any site, so the client's host needs no change.
 
-**Behind Cloudflare:** the files go through the site's Cloudflare settings like the rest of it.
+### An Address of Their Own
+
+For `https://gamedata.example.com`, set `TURBO_GAMEDATA_PUBLIC_URL=https://gamedata.example.com`, give
+that domain a site with a certificate, and pass all of it on to `/gamedata/` on the web host. In
+`scripts/ploi/nginx-gamedata.conf` that is these two lines, the rest as it is:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8090/gamedata/;
+```
+
+The last `/` matters: with it nginx puts `/gamedata/` where the `/` it matched was. The addresses in the
+steps above are then `https://gamedata.example.com/furnidata_json/0`, and so on.
+
+### Behind Cloudflare
+
+The files go through the site's Cloudflare settings like the rest of it.
 A build's address never changes and is sent `immutable`, so Cloudflare may cache it for good; a
 cache rule on `/gamedata/*/` addresses is optional. Don't let Cloudflare cache `/0` or
 `/gamedata/hashes` longer than their own `max-age` (`CurrentMaxAgeSeconds`), or clients keep
@@ -670,7 +693,7 @@ loading the old build after a change.
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `Enabled` | `false` | Whether the gamedata files are served, under `/gamedata` on the hotel's web host (`Turbo:WebApi:Url`, default `http://127.0.0.1:8090`; keep it on loopback, behind a reverse proxy). The files are built and Habbo is checked either way. |
-| `PublicUrl` | empty | Where clients reach the host, for the addresses `/gamedata/hashes` lists and those written into the external variables. Empty takes the address a request came to, and writes none into the variables. |
+| `PublicUrl` | empty | Where clients find the files, whole: `https://example.com/gamedata` or `https://gamedata.example.com`. Every address the client is given starts with it, those `hashes` lists and those written into the external variables. Empty takes the address a request came to, and writes none into the variables. |
 | `HabboDomain` | `com` | The Habbo hotel updates come from. |
 | `ReleaseCheckMinutes` | `30` | How often Habbo is checked. `0` checks only when staff ask. |
 | `HabboTimeoutSeconds` | `120` | How long a request to Habbo may take. |

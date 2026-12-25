@@ -6,11 +6,11 @@ breaks: yes
 who: "plugins that handle OwnerConfirmedEvent or take IOwnerBootstrap, and hotels that set Turbo:Owner."
 ---
 
-**What**: `Turbo.Main setup` gets a new hotel ready: it makes the tables, fills in what a hotel starts
-with and makes the player you name its owner, with their Discord account linked if they give it (the
-panel's setup page asks for it too). Nobody becomes the owner any other way: not the first
-player in development, and not a player whose name or Discord account the configuration has. The admin
-panel's setup links are kept in the database (`admin_setup_links`), so a restart no longer voids them.
+**What**: `Turbo.Main setup` gets a new hotel ready: it makes the tables, fills in what a hotel starts with and
+prints a link to the admin panel. Whoever opens it chooses the name they play under, makes their passkey, links
+their Discord account if they like, and owns the hotel. Nobody becomes the owner any other way: not the first
+player in development, and not a player whose name or Discord account the configuration has. The panel's
+setup links are kept in the database (`admin_setup_links`), so a restart no longer voids them.
 
 **Breaks plugins**: `OwnerConfirmedEvent` and `IOwnerBootstrap` are gone, and the settings `Turbo:Owner:Name`,
 `Turbo:Owner:DiscordId` and `Turbo:Owner:FirstPlayerInDevelopment` are read by nothing.

@@ -49,6 +49,7 @@ Current configuration includes:
 - `UseLocalhostClustering()`
 - Silo endpoint: `127.0.0.1:11111`
 - Gateway endpoint: `127.0.0.1:30001` (not 3000, which the client's dev server takes)
+- Both listen at this machine alone (`listenOnAnyHostAddress: false`): whoever reaches a gateway can call any grain
 - Grain collection age: 2 minutes (`GrainCollectionOptions.CollectionAge`)
 - In-memory grain store: `PubSubStore`, which the memory streams keep their subscriptions in
 - In-memory stream providers:

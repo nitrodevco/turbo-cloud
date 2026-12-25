@@ -21,12 +21,29 @@ namespace Turbo.Gamedata.Assets.Publishing;
 /// on, so a kind's address moves only to a target that holds that kind: after a publish that sent
 /// every file, and only for a kind the hotel holds pictures of that are not all staff uploads (a
 /// few uploads alone are no image library, and the address may name a host that has the rest).
+/// The addresses of the bundles (<see cref="ClientBundleVariables"/>) are only given to a hotel
+/// that has none, and never moved.
 /// </summary>
 internal sealed class PublishedAddresses(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
-    IGamedataVariableService variables
+    IGamedataVariableService variables,
+    IAssetSyncService sync
 )
 {
+    private const string BUNDLE_NAME = "%libname%.nitro";
+
+    /// <summary>
+    /// The bundle kinds a sync takes all of Habbo's of. Not the client's own (templates, room):
+    /// a hotel may have only some of those.
+    /// </summary>
+    private static readonly IReadOnlyList<(AssetBundleKind Kind, string Variable)> BUNDLES =
+    [
+        (AssetBundleKind.Furniture, ClientBundleVariables.FURNITURE),
+        (AssetBundleKind.Figure, ClientBundleVariables.AVATAR),
+        (AssetBundleKind.Effect, ClientBundleVariables.EFFECTS),
+        (AssetBundleKind.Pet, ClientBundleVariables.PETS),
+    ];
+
     /// <summary>Each picture kind's client variable, and what follows the kind's folder in it.</summary>
     internal static readonly IReadOnlyList<(
         AssetBundleKind Kind,
@@ -48,18 +65,14 @@ internal sealed class PublishedAddresses(
     internal static Dictionary<string, string> Of(
         string publicUrl,
         IReadOnlySet<AssetBundleKind> held
-    )
-    {
-        var root = publicUrl.Trim().TrimEnd('/');
-
-        return ADDRESSES
+    ) =>
+        ADDRESSES
             .Where(x => held.Contains(x.Kind))
             .ToDictionary(
                 x => x.Variable,
-                x => $"{root}/{AssetBundleStore.FolderOf(x.Kind)}/{x.Name}",
+                x => AddressOf(publicUrl, x.Kind, x.Name),
                 StringComparer.Ordinal
             );
-    }
 
     /// <summary>
     /// Points the addresses of the kinds the hotel holds at the target, in one change set by the
@@ -75,10 +88,7 @@ internal sealed class PublishedAddresses(
         if (target.PublicUrl.Length == 0)
             return "The target has no public URL, so the client's picture addresses are left as they are.";
 
-        if (
-            !Uri.TryCreate(target.PublicUrl, UriKind.Absolute, out var url)
-            || (url.Scheme != Uri.UriSchemeHttp && url.Scheme != Uri.UriSchemeHttps)
-        )
+        if (!IsWebAddress(target.PublicUrl))
             return $"The target's public URL ({target.PublicUrl}) is not an http(s) address, so the client's picture addresses are left as they are.";
 
         var kinds = ADDRESSES.Select(x => x.Kind).ToList();
@@ -118,4 +128,75 @@ internal sealed class PublishedAddresses(
             ? null
             : $"The client loads its pictures from here now: {string.Join(", ", addresses.Keys.Order(StringComparer.Ordinal))}.";
     }
+
+    /// <summary>
+    /// Gives a hotel that has no address of a bundle kind the target's, once it has everything
+    /// Habbo has of that kind: with only some, players would see the rest as placeholders. What it
+    /// did, or which kinds are still short, in words for the job's log; null when the hotel has the
+    /// addresses, or the target has none to give.
+    /// </summary>
+    public async Task<string?> AddBundlesAsync(
+        AssetPublishTargetEntity target,
+        CancellationToken ct
+    )
+    {
+        if (!IsWebAddress(target.PublicUrl))
+            return null;
+
+        var keys = BUNDLES.Select(x => x.Variable).ToList();
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        var known = await dbCtx
+            .GamedataVariables.AsNoTracking()
+            .Where(x => keys.Contains(x.Key))
+            .Select(x => x.Key)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        var wanted = BUNDLES.Where(x => !known.Contains(x.Variable)).ToList();
+
+        // Asked only now: it reads Habbo's lists.
+        if (wanted.Count == 0)
+            return null;
+
+        var preview = await sync.PreviewAsync(relist: false, ct).ConfigureAwait(false);
+        var whole = preview
+            .Kinds.Where(x => x is { Listed: true, HabboLibraries: > 0, New: 0 })
+            .Select(x => x.Kind)
+            .ToHashSet();
+        var said = new List<string>();
+        var added = wanted
+            .Where(x => whole.Contains(x.Kind))
+            .ToDictionary(
+                x => x.Variable,
+                x => JsonSerializer.Serialize(AddressOf(target.PublicUrl, x.Kind, BUNDLE_NAME)),
+                StringComparer.Ordinal
+            );
+
+        if (
+            added.Count > 0
+            && await variables
+                .SeedAsync(added, $"Pointed the client's bundles at {target.Name}", ct)
+                .ConfigureAwait(false)
+                is not null
+        )
+            said.Add($"The client loads its bundles from here now: {Listed(added.Keys)}.");
+
+        if (added.Count < wanted.Count)
+            said.Add(
+                $"Not pointed here yet, as the hotel lacks some of what Habbo has: {Listed(wanted.Select(x => x.Variable).Except(added.Keys))}. Sync from Habbo, then publish again."
+            );
+
+        return said.Count == 0 ? null : string.Join(" ", said);
+
+        static string Listed(IEnumerable<string> names) =>
+            string.Join(", ", names.Order(StringComparer.Ordinal));
+    }
+
+    private static string AddressOf(string publicUrl, AssetBundleKind kind, string name) =>
+        $"{publicUrl.Trim().TrimEnd('/')}/{AssetBundleStore.FolderOf(kind)}/{name}";
+
+    private static bool IsWebAddress(string address) =>
+        Uri.TryCreate(address, UriKind.Absolute, out var url)
+        && (url.Scheme == Uri.UriSchemeHttp || url.Scheme == Uri.UriSchemeHttps);
 }

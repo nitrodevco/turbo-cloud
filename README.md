@@ -4,6 +4,11 @@ The documentation starts at [docs/documentation.md](docs/documentation.md), from
 [Installation](docs/installation.md) to writing plugins; `docs-site/` builds it into a website
 ([Contribution Guide](docs/contributions.md#building-the-site)).
 
+## A Live Hotel
+On an empty Ubuntu or Debian server, one command asks what your hotel should be and installs all of it: the
+server, the admin panel, the site, the client and its imager, with their database and web server. It keeps them
+up to date too: [Your Own Linux Server](docs/linux-server.md).
+
 ## 5-Minute Quickstart
 1. Clone and enter the repo.
 2. Run bootstrap once.
@@ -32,28 +37,20 @@ sh scripts/bootstrap.sh
 
 Set `Turbo:Database:ConnectionString` in `appsettings.Development.json`, then run:
 
-PowerShell:
-
-```powershell
-$env:DOTNET_ENVIRONMENT="Development"; dotnet run --project Turbo.Main/Turbo.Main.csproj
-```
-
-bash/zsh:
-
 ```bash
-DOTNET_ENVIRONMENT=Development dotnet run --project Turbo.Main/Turbo.Main.csproj
+dotnet run --project Turbo.Main
 ```
 
 ## From a Server to a Hotel
 Set up a new hotel once, before its first start:
 
 ```bash
-DOTNET_ENVIRONMENT=Development dotnet run --project Turbo.Main/Turbo.Main.csproj -- setup
+dotnet run --project Turbo.Main -- setup
 ```
 
 It makes the database's tables, fills in what a hotel starts with (permission groups, currencies, room
-models, the navigator, pets, quests...; all of it, or the groups you pick), makes you its owner and
-prints your links to log in and to open the admin panel. Habbo's furniture, texts, products and clothing
+models, the navigator, pets, quests...; all of it, or the groups you pick) and prints
+the link you make your account on, in the admin panel, which owns the hotel. Habbo's furniture, texts, products and clothing
 are downloaded by the server and taken in from the admin panel; the catalog is imported from a capture of
 Habbo's. Each step, what it fills and how to check it: [The First Hotel](docs/first-hotel.md).
 
