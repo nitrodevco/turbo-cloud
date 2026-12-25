@@ -145,6 +145,25 @@ public static partial class FurnitureAssetNames
         return [.. ids];
     }
 
+    /// <summary><see cref="PosterIds(byte[])"/>, from the keys of texts read before.</summary>
+    public static ImmutableArray<int> PosterIds(IEnumerable<string> textKeys)
+    {
+        var ids = new SortedSet<int>();
+
+        foreach (var key in textKeys)
+        {
+            var match = PosterKeyPattern().Match(key);
+
+            if (match.Success && int.TryParse(match.Groups[1].ValueSpan, out var id))
+                ids.Add(id);
+        }
+
+        return [.. ids];
+    }
+
+    [GeneratedRegex(@"^poster_(\d+)_(?:name|desc)$")]
+    private static partial Regex PosterKeyPattern();
+
     [GeneratedRegex(@"^poster\d+$")]
     private static partial Regex PosterPattern();
 

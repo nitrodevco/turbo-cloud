@@ -22,6 +22,22 @@ public static class HabboAssetUrls
                 StringComparison.Ordinal
             );
 
+    /// <summary>A furniture's icon at its revision, <c>chair*3</c> as <c>chair_3</c>.</summary>
+    public static string FurnitureIcon(
+        HabboUrls urls,
+        string domain,
+        string revision,
+        string className
+    ) =>
+        urls
+            .FurnitureIcon.Replace("{domain}", domain, StringComparison.Ordinal)
+            .Replace("{revision}", revision, StringComparison.Ordinal)
+            .Replace(
+                "{name}",
+                Uri.EscapeDataString(className.Replace('*', '_')),
+                StringComparison.Ordinal
+            );
+
     public static string File(HabboUrls urls, AssetBundleKind kind, string domain, string name) =>
         (
             kind switch
@@ -35,6 +51,20 @@ public static class HabboAssetUrls
         )
             .Replace("{domain}", domain, StringComparison.Ordinal)
             .Replace("{name}", PathOf(name), StringComparison.Ordinal);
+
+    /// <summary>Whether Habbo answered with a page (its filter's refusal) rather than a file.</summary>
+    public static bool IsPage(ReadOnlySpan<byte> data)
+    {
+        foreach (var b in data)
+        {
+            if (char.IsWhiteSpace((char)b))
+                continue;
+
+            return b == (byte)'<';
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Where Habbo's image library is on <paramref name="domain"/>'s hotel:

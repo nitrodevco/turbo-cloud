@@ -59,7 +59,7 @@ public sealed class GamedataModule : IHostPluginModule
             );
             http.DefaultRequestHeaders.UserAgent.ParseAdd(HabboGamedataClient.USER_AGENT);
         });
-        services.AddHttpClient(HabboClientService.HTTP_CLIENT, (sp, http) =>
+        services.AddHttpClient(HabboClientSource.HTTP_CLIENT, (sp, http) =>
         {
             http.Timeout = TimeSpan.FromMinutes(
                 Math.Max(

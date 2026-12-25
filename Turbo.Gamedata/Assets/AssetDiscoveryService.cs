@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -39,12 +38,6 @@ internal sealed class AssetDiscoveryService(
     ILogger<AssetDiscoveryService> logger
 )
 {
-    private const int PROBE_BATCH = 6;
-    private const int PROBE_MISSES = 25;
-    private const int FIRST_PROBE_MISSES = 100;
-    private const int BADGE_LEVEL_MISSES = 2;
-    private const int BADGE_LEVEL_LIMIT = 50;
-
     /// <summary>
     /// Reads Habbo's external texts for posters and badges; unreadable texts leave those kinds
     /// out of this discovery run while the rest of the listing continues.
@@ -75,7 +68,7 @@ internal sealed class AssetDiscoveryService(
     {
         var domain = gamedataConfig.Value.HabboDomain;
         var variables = await habbo.GetExternalVariablesAsync(domain, ct).ConfigureAwait(false);
-        var revision = HabboReleaseService.RevisionOf(variables)
+        var revision = HabboGamedataClient.RevisionOf(variables)
             ?? throw new HttpRequestException(
                 $"habbo.{domain}'s external variables name no client revision."
             );
@@ -231,9 +224,8 @@ internal sealed class AssetDiscoveryService(
 
     /// <summary>
     /// A numbered set's files: those the hotel has, and - when <paramref name="probe"/> - each Habbo
-    /// has above them, asked for in turn until <see cref="PROBE_MISSES"/> in a row are not there
-    /// (<see cref="FIRST_PROBE_MISSES"/> when the hotel has none yet), as nitro-studio finds them.
-    /// A question Habbo does not answer stops the asking; the next sync goes on from there.
+    /// has above them (<see cref="HabboFileSearch.NumberedAsync"/>). A question Habbo does not answer
+    /// stops the asking; the next sync goes on from there.
     /// </summary>
     private async Task<List<HabboLibrary>> NumberedAsync(
         HabboFileLists.NumberedSet set,
@@ -248,56 +240,27 @@ internal sealed class AssetDiscoveryService(
 
         if (probe)
         {
-            var next = numbers.Count == 0 ? set.First : Math.Max(set.First, numbers.Max() + 1);
-            var limit = numbers.Count == 0 ? FIRST_PROBE_MISSES : PROBE_MISSES;
-            var misses = 0;
-            var found = 0;
-            var unanswered = false;
+            var (_, found, unanswered) = await HabboFileSearch
+                .NumberedAsync(
+                    set,
+                    numbers,
+                    (number, token) =>
+                        habbo.ExistsAsync(
+                            HabboAssetUrls.File(
+                                config.Value.Urls(),
+                                set.Kind,
+                                domain,
+                                set.FileOf(number)
+                            ),
+                            token
+                        ),
+                    ct
+                )
+                .ConfigureAwait(false);
 
-            while (misses < limit && !unanswered)
-            {
-                var batch = Enumerable.Range(next, PROBE_BATCH).ToList();
-                var answers = await Task.WhenAll(
-                        batch.Select(n =>
-                            habbo.ExistsAsync(
-                                HabboAssetUrls.File(
-                                    config.Value.Urls(),
-                                    set.Kind,
-                                    domain,
-                                    set.FileOf(n)
-                                ),
-                                ct
-                            )
-                        )
-                    )
-                    .ConfigureAwait(false);
-
-                for (var i = 0; i < batch.Count && misses < limit; i++)
-                {
-                    if (answers[i] is not { } there)
-                    {
-                        unanswered = true;
-
-                        break;
-                    }
-
-                    if (there)
-                    {
-                        numbers.Add(batch[i]);
-                        found++;
-                        misses = 0;
-                    }
-                    else
-                    {
-                        misses++;
-                    }
-                }
-
-                next += PROBE_BATCH;
-            }
-
+            numbers.UnionWith(found);
             log(
-                $"{set.Pattern.Replace("{0}", "<n>", StringComparison.Ordinal)}: {found} new found by asking Habbo{(unanswered ? "; it stopped answering, so the next sync goes on from there" : "")}."
+                $"{set.Pattern.Replace("{0}", "<n>", StringComparison.Ordinal)}: {found.Count} new found by asking Habbo{(unanswered ? "; it stopped answering, so the next sync goes on from there" : "")}."
             );
         }
 
@@ -316,9 +279,8 @@ internal sealed class AssetDiscoveryService(
 
     /// <summary>
     /// The badges: each Habbo's texts name, each the hotel has, and - when <paramref name="probe"/> -
-    /// the achievements' levels above the highest of each, asked for until
-    /// <see cref="BADGE_LEVEL_MISSES"/> in a row are not there (at most
-    /// <see cref="BADGE_LEVEL_LIMIT"/>), as nitro-studio finds the levels no text names.
+    /// the achievements' levels above the highest of each that no text names
+    /// (<see cref="HabboFileSearch.BadgeLevelsAsync"/>).
     /// </summary>
     private async Task<List<HabboLibrary>> BadgesAsync(
         byte[] texts,
@@ -342,54 +304,21 @@ internal sealed class AssetDiscoveryService(
                 .GroupBy(x => x.Base, StringComparer.Ordinal)
                 .Select(x => (Base: x.Key, Level: x.Max(y => y.Level)))
                 .ToList();
-            var found = new ConcurrentBag<string>();
-
-            await Parallel
-                .ForEachAsync(
+            var (found, _) = await HabboFileSearch
+                .BadgeLevelsAsync(
                     highest,
-                    new ParallelOptions
-                    {
-                        MaxDegreeOfParallelism = PROBE_BATCH,
-                        CancellationToken = ct,
-                    },
-                    async (achievement, token) =>
-                    {
-                        var misses = 0;
-
-                        for (
-                            var level = achievement.Level + 1;
-                            level <= achievement.Level + BADGE_LEVEL_LIMIT
-                                && misses < BADGE_LEVEL_MISSES;
-                            level++
-                        )
-                        {
-                            var code = $"{achievement.Base}{level}";
-                            var there = await habbo
-                                .ExistsAsync(
-                                    HabboAssetUrls.File(
-                                        config.Value.Urls(),
-                                        AssetBundleKind.Badge,
-                                        domain,
-                                        HabboFileLists.BadgeFile(code)
-                                    ),
-                                    token
-                                )
-                                .ConfigureAwait(false);
-
-                            if (there is not { } answered)
-                                return;
-
-                            if (answered)
-                            {
-                                found.Add(code);
-                                misses = 0;
-                            }
-                            else
-                            {
-                                misses++;
-                            }
-                        }
-                    }
+                    (code, token) =>
+                        habbo.ExistsAsync(
+                            HabboAssetUrls.File(
+                                config.Value.Urls(),
+                                AssetBundleKind.Badge,
+                                domain,
+                                HabboFileLists.BadgeFile(code)
+                            ),
+                            refusedIsNone: false,
+                            token
+                        ),
+                    ct
                 )
                 .ConfigureAwait(false);
 

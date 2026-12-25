@@ -50,11 +50,15 @@ public static partial class HabboFileLists
     /// The badge codes Habbo's texts name (<c>badge_name_&lt;code&gt;</c>, or <c>&lt;code&gt;_badge_name</c>),
     /// as nitro-studio reads them, without the Canadian hotel's (<see cref="CanadianBadges"/>).
     /// </summary>
-    public static SortedSet<string> TextedBadges(byte[] externalTexts)
+    public static SortedSet<string> TextedBadges(byte[] externalTexts) =>
+        TextedBadges(ExternalTextsFile.Parse(Encoding.UTF8.GetString(externalTexts)).Keys);
+
+    /// <summary><see cref="TextedBadges(byte[])"/>, from the keys of texts read before.</summary>
+    public static SortedSet<string> TextedBadges(IEnumerable<string> textKeys)
     {
         var codes = new SortedSet<string>(StringComparer.Ordinal);
 
-        foreach (var key in ExternalTextsFile.Parse(Encoding.UTF8.GetString(externalTexts)).Keys)
+        foreach (var key in textKeys)
         {
             var match = BadgeTextPattern().Match(key);
 

@@ -28,6 +28,9 @@ public static class HabboAssetLists
     /// <summary>The figure (clothing) map's name among Habbo's client files.</summary>
     public const string FIGURE_MAP = "figuremap.xml";
 
+    /// <summary>The avatar actions' name among Habbo's client files.</summary>
+    public const string AVATAR_ACTIONS = "HabboAvatarActions.xml";
+
     /// <summary>
     /// Libraries the figure map names that are not clothing bundles: pets and avatar effects are
     /// drawn from their own, as nitro-studio leaves them out too.
@@ -53,12 +56,17 @@ public static class HabboAssetLists
     public static List<HabboLibrary> Furniture(byte[] furnidata, IReadOnlyCollection<int> posterIds)
     {
         using var document = JsonDocument.Parse(furnidata);
-        var revisions = new Dictionary<string, int>(StringComparer.Ordinal);
 
+        return Furniture(Items(document.RootElement), posterIds);
+    }
+
+    /// <summary>Each item of furnidata that has a classname, with its revision.</summary>
+    private static IEnumerable<(string ClassName, int Revision)> Items(JsonElement furnidata)
+    {
         foreach (var list in FURNITURE_LISTS)
         {
             if (
-                !document.RootElement.TryGetProperty(list, out var types)
+                !furnidata.TryGetProperty(list, out var types)
                 || !types.TryGetProperty("furnitype", out var items)
                 || items.ValueKind != JsonValueKind.Array
             )
@@ -67,20 +75,31 @@ public static class HabboAssetLists
             foreach (var item in items.EnumerateArray())
             {
                 if (
-                    !item.TryGetProperty("classname", out var className)
-                    || className.ValueKind != JsonValueKind.String
+                    item.TryGetProperty("classname", out var className)
+                    && className.ValueKind == JsonValueKind.String
                 )
-                    continue;
-
-                var name = FurnitureAssetNames.BundleNameOf(className.GetString()!);
-
-                if (name.Length == 0)
-                    continue;
-
-                var revision = item.TryGetProperty("revision", out var value) ? IntOf(value) : 0;
-
-                revisions[name] = Math.Max(revisions.GetValueOrDefault(name), revision);
+                    yield return (
+                        className.GetString()!,
+                        item.TryGetProperty("revision", out var revision) ? IntOf(revision) : 0
+                    );
             }
+        }
+    }
+
+    /// <summary><see cref="Furniture(byte[], IReadOnlyCollection{int})"/>, from furnidata's items read before.</summary>
+    public static List<HabboLibrary> Furniture(
+        IEnumerable<(string ClassName, int Revision)> items,
+        IReadOnlyCollection<int> posterIds
+    )
+    {
+        var revisions = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        foreach (var (className, revision) in items)
+        {
+            var name = FurnitureAssetNames.BundleNameOf(className);
+
+            if (name.Length > 0)
+                revisions[name] = Math.Max(revisions.GetValueOrDefault(name), revision);
         }
 
         foreach (var (source, alias) in FurnitureAssetNames.ALIASES)
@@ -144,6 +163,10 @@ public static class HabboAssetLists
     /// <see cref="HttpRequestException"/> for a file that is not a figure map.
     /// </summary>
     public static List<HabboLibrary> Figures(byte[] figureMap) =>
+        [.. FigureLibraries(figureMap).Where(x => !FIGURE_LIBRARIES_SKIPPED.Contains(x.Name))];
+
+    /// <summary>Every library the figure map names, those not drawn as clothing included: the map as it is.</summary>
+    public static List<HabboLibrary> FigureLibraries(byte[] figureMap) =>
         [
             .. Map(figureMap, "figure map")
                 .Descendants("lib")
@@ -154,7 +177,7 @@ public static class HabboAssetLists
                         Element: x
                     )
                 )
-                .Where(x => x.Lib.Length > 0 && !FIGURE_LIBRARIES_SKIPPED.Contains(x.Lib))
+                .Where(x => x.Lib.Length > 0)
                 .GroupBy(x => x.Lib, StringComparer.Ordinal)
                 .OrderBy(x => x.Key, StringComparer.Ordinal)
                 .Select(x => new HabboLibrary(

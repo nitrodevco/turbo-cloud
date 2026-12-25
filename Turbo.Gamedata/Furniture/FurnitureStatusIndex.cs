@@ -355,7 +355,7 @@ internal sealed class FurnitureStatusIndex(
 
     /// <summary>
     /// The revision Habbo's newest release names for each asset: the highest of the classnames
-    /// drawn from it, as a sync takes it (<see cref="HabboAssetLists.Furniture"/>).
+    /// drawn from it, as a sync takes it (<see cref="HabboAssetLists"/>).
     /// </summary>
     private static Dictionary<string, string> AssetRevisions(HabboReleaseItems.Loaded? latest)
     {

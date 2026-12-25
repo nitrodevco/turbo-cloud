@@ -431,7 +431,8 @@ room library's `room_visualization` is mapped too, as the studio's converter map
 
 `Turbo.Habbo` is what reads Habbo and builds from it without a database: the lists of its libraries
 and their addresses (`Libraries/`), its gamedata files (`HabboGamedataClient`, `Files/`), the
-releases of its HTML client (`HabboClientService`) and what is built from one (`Client/`: the
+releases of its HTML client (`HabboClientSource` asks for one, downloads and checks it;
+`HabboClientService` keeps them for the hotel) and what is built from one (`Client/`: the
 libraries, the window templates, the UI theme and the chat bubbles). nitro-studio's server builds
 with the same project, so both build the same files. It has no settings of its own: the addresses
 are `HabboUrls` and the client's folder `HabboClientOptions`, which `Turbo.Gamedata` fills from

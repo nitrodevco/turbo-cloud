@@ -185,7 +185,7 @@ GB.
 Habbo's own client (the Electron one) carries the libraries the UI is drawn from as `.hab` files:
 the window manager's skins and every window's layouts, the chat bubbles, the avatar and room
 renderers' extras, the room content. The hotel takes it as nitro-studio does
-(`Turbo.Habbo/Client/HabboClientService.cs`):
+(`Turbo.Habbo/Client/HabboClientSource.cs`, and `HabboClientService.cs`, which keeps the releases):
 
 1. Each environment - `production` (`www.habbo.com`), then `sandbox` (`sandbox.habbo.com`, which
    gets releases first) - is asked `/gamedata/clienturls`: `html-windows-version` is the release,

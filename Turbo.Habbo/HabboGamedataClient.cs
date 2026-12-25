@@ -28,6 +28,10 @@ public sealed class HabboGamedataClient(
     // Habbo's filter refuses a browser's agent from a server, and a request that names none.
     public const string USER_AGENT = "Turbo";
 
+    /// <summary>The external variable that says which client revision Habbo serves its files at.</summary>
+    public const string CLIENT_URL_VARIABLE = "flash.client.url";
+
+    private const string REVISION_PREFIX = "flash-assets-";
     private const int MAX_ATTEMPTS = 4;
     private static readonly TimeSpan RETRY_DELAY = TimeSpan.FromMilliseconds(750);
 
@@ -122,6 +126,25 @@ public sealed class HabboGamedataClient(
         }
 
         return variables;
+    }
+
+    /// <summary>The <c>&lt;revision&gt;</c> of <c>flash.client.url</c>'s <c>flash-assets-&lt;revision&gt;</c>.</summary>
+    public static string? RevisionOf(IReadOnlyDictionary<string, string> variables)
+    {
+        if (!variables.TryGetValue(CLIENT_URL_VARIABLE, out var url))
+            return null;
+
+        var start = url.IndexOf(REVISION_PREFIX, StringComparison.Ordinal);
+
+        if (start < 0)
+            return null;
+
+        start += REVISION_PREFIX.Length;
+
+        var end = url.IndexOf('/', start);
+        var revision = end < 0 ? url[start..] : url[start..end];
+
+        return revision.Length > 0 ? revision : null;
     }
 
     /// <summary>Its furniture data, as served.</summary>
@@ -235,7 +258,15 @@ public sealed class HabboGamedataClient(
     /// Whether Habbo has a file at the address, asked without downloading it: a HEAD, or - where
     /// HEAD is refused - the first byte. Null when no answer came, after the retries.
     /// </summary>
-    public async Task<bool?> ExistsAsync(string url, CancellationToken ct)
+    public Task<bool?> ExistsAsync(string url, CancellationToken ct) =>
+        ExistsAsync(url, refusedIsNone: true, ct);
+
+    /// <summary>
+    /// <see cref="ExistsAsync(string, CancellationToken)"/>, where <paramref name="refusedIsNone"/>
+    /// says whether a refusal of the first byte too (a 403) means Habbo has no such file. Its host
+    /// answers for a badge it has not with a 404, so there a refusal is no answer.
+    /// </summary>
+    public async Task<bool?> ExistsAsync(string url, bool refusedIsNone, CancellationToken ct)
     {
         var http = httpClients.CreateClient(HTTP_CLIENT);
         var head = true;
@@ -279,7 +310,9 @@ public sealed class HabboGamedataClient(
                 }
 
                 if (!IsTransient(response.StatusCode))
-                    return response.StatusCode == HttpStatusCode.Forbidden ? false : null;
+                    return refusedIsNone && response.StatusCode == HttpStatusCode.Forbidden
+                        ? false
+                        : null;
             }
             catch (HttpRequestException) { }
             catch (TaskCanceledException) when (!ct.IsCancellationRequested) { }
