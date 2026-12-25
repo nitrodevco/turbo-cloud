@@ -250,6 +250,19 @@ subs.Add(OnChestCoins(c => Row("chestcoins", c.ChestId.ToString(), c.Coins, c.Is
 subs.Add(
     OnEarningsChanged(e => Row("earnings", System.Text.Json.JsonSerializer.Serialize((object)e)))
 );
+// Whether Habbo says so by itself, or answers the client.
+subs.Add(
+    OnIn<Qx.Model.Messages.Incoming.EarningNotification>(
+        "IncomeRewardNotification",
+        e => Row("earnings", "told", System.Text.Json.JsonSerializer.Serialize((object)e))
+    )
+);
+subs.Add(
+    OnOut<Qx.Model.Messages.Outgoing.EarningStatusRequest>(
+        "IncomeRewardStatus",
+        e => Row("earnings", "asked")
+    )
+);
 subs.Add(
     OnTransactionSuccess(t =>
         Row("tx", "success", System.Text.Json.JsonSerializer.Serialize((object)t))

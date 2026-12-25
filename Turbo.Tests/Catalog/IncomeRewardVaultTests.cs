@@ -204,6 +204,31 @@ public sealed class IncomeRewardVaultTests : IDisposable
         Assert.All(await db.PlayerIncomeRewards.ToListAsync(Ct), x => Assert.NotNull(x.ClaimedAt));
     }
 
+    // Official client capture 2026-12-25 (qlab-ctx69 and ctx70): the credits wired gives, and those
+    // a full chest passes on, wait in the earnings with no "new earnings" notice of their own.
+    [Fact]
+    public async Task A_quiet_deposit_waits_for_a_claim_and_tells_nobody()
+    {
+        for (var tries = 0; tries < 2; tries++)
+            Assert.True(
+                await _vault.DepositQuietlyAsync(
+                    PLAYER,
+                    VaultRewardCategoryType.WiredChest,
+                    VaultRewardType.Credits,
+                    2,
+                    "wiredchest:1",
+                    Ct
+                )
+            );
+
+        Assert.Equal(0, _timers.Fire());
+        Assert.Empty(Sent());
+        Assert.Equal(
+            [(VaultRewardCategoryType.WiredChest, VaultRewardType.Credits, 2)],
+            await WaitingAsync()
+        );
+    }
+
     [Fact]
     public async Task A_burst_of_earnings_is_followed_by_one_status_nobody_asked_for()
     {

@@ -18,6 +18,7 @@ using Turbo.Primitives.Rooms.Events;
 using Turbo.Primitives.Rooms.Events.Wired;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Snapshots;
+using Turbo.Primitives.Vault.Enums;
 using Turbo.Primitives.WiredTrading;
 using Turbo.Primitives.WiredTrading.Enums;
 using Turbo.Primitives.WiredTrading.Grains;
@@ -132,7 +133,8 @@ public class WiredContractTests
 
         WiredContractOffers.CanOffer(request, Item(1, CHAIR_SPRITE)).Should().BeTrue();
         WiredContractOffers.CanOffer(request, Item(2, LAMP_SPRITE)).Should().BeFalse();
-        WiredContractOffers.CanOffer(request, Item(3, 0, "CF_10_goldbar")).Should().BeFalse();
+        // One too many credits, which is refused as that (the test below).
+        WiredContractOffers.CanOffer(request, Item(3, 0, "CF_10_goldbar")).Should().BeTrue();
     }
 
     [Fact]
@@ -664,6 +666,58 @@ public class WiredContractTests
         LastItems(fakes).FirstItems.Should().HaveCount(2);
     }
 
+    // Official client capture 2026-12-25 (qlab-ctx69 and ctx70): a bronze coin counts as a credit
+    // and nothing else, so a payment of a duck, or of a bronze coin as furni, answered 5 to one,
+    // and 4 once the duck was in. Ours called it an invalid item, 0.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_coin_a_contract_asks_no_credits_for_is_one_credit_too_many(
+        bool askedAsFurni
+    )
+    {
+        const int COIN_SPRITE = 2064;
+        var fakes = new Fakes();
+        var trade = TradeGrain(fakes);
+        fakes.Handlers["GetItemSnapshotsAsync"] = call =>
+            Task.FromResult(
+                ((ImmutableArray<RoomObjectId>)call.Args[0]!)
+                    .Select(id =>
+                        id == 1 ? Item(1, CHAIR_SPRITE) : Item(2, COIN_SPRITE, "CF_1_coin_bronze")
+                    )
+                    .ToImmutableArray()
+            );
+        var asked = askedAsFurni
+            ? new ChestItemTypeSnapshot
+            {
+                IsWallItem = false,
+                TypeId = COIN_SPRITE,
+                LegacyPosterId = "",
+            }
+            : Chair;
+
+        await trade.StartContractAsync(
+            Request([Rule(Furni(asked, 1))], TradeRequirementRulesType.Single, 1),
+            Ct
+        );
+        await trade.AddItemsAsync([2], Ct);
+
+        Errors(fakes).Should().Equal(WiredTradeErrorType.ExceedsOfferRequirements);
+
+        if (askedAsFurni)
+            return;
+
+        await trade.AddItemsAsync([1], Ct);
+        await trade.AddItemsAsync([2], Ct);
+
+        Errors(fakes)
+            .Should()
+            .Equal(
+                WiredTradeErrorType.ExceedsOfferRequirements,
+                WiredTradeErrorType.RequirementsAlreadyMet
+            );
+    }
+
     // One for two, up to five times, out of a chest of three: the second furni stays in the
     // offer with error 6, the reward shown stays at what the chest covers, and it cannot be
     // accepted until one is taken back.
@@ -1115,6 +1169,68 @@ public class WiredContractTests
             .Select(x => (x.Args[0], x.Args[1]))
             .Should()
             .Equal(((PlayerId)OWNER, "wired_chests.earnings"));
+    }
+
+    // Official client capture 2026-12-25: two credits paid into a chest holding 1 at capacity 1
+    // left 1 in it and 2 in its owner's earnings under Wired chests (qlab-ctx69), and one paid at
+    // capacity 0 did the same (ctx70). Ours refused the trade with 11 at the last confirm.
+    [Theory]
+    [InlineData(1, 1, 2, 2)]
+    [InlineData(0, 0, 1, 1)]
+    public async Task Credits_paid_into_a_full_chest_complete_and_the_overflow_waits_in_the_owners_earnings(
+        int held,
+        int capacity,
+        int paid,
+        int passedOn
+    )
+    {
+        const int OWNER = 1;
+        var (room, _) = CreateRoomWithContract();
+        var chest = await AddChestAsync(room, COIN_CHEST, coins: true);
+        await chest.SetMapDataAsync(
+            new Dictionary<string, string> { [WiredChestData.CAPACITY] = capacity.ToString() },
+            refresh: false
+        );
+        typeof(FurnitureWiredChestLogic)
+            .GetProperty(nameof(FurnitureWiredChestLogic.Summary))!
+            .SetValue(chest, CreditsHeld(held));
+        EnterPlayer(room);
+        room.Fakes.Handlers[nameof(IWiredChestGrain.DepositAsync)] = _ =>
+            Task.FromResult(Moved(CreditsHeld(held + paid)));
+        room.Fakes.Handlers[nameof(IWiredChestGrain.WithdrawAsync)] = _ =>
+            Task.FromResult(Moved(CreditsHeld(capacity)));
+        var heard = new HeardEvents();
+        room.Module<RoomEventModule>().Register(heard);
+
+        var failure = await room.Room.WiredTransactionSystem.CompleteTradeAsync(
+            ActionContext.CreateForPlayer(PLAYER, 1),
+            Request([Rule(Coins(paid))], TradeRequirementRulesType.Single, 1) with
+            {
+                ChestIds = [COIN_CHEST],
+            },
+            [.. Enumerable.Range(0, paid).Select(i => Item(90 + i, 2064, "CF_1_coin_bronze"))],
+            times: 1,
+            Ct
+        );
+
+        failure.Should().BeNull();
+        heard.Events.OfType<WiredTransactionCompletedEvent>().Should().ContainSingle();
+        var overflow = (WiredChestWithdrawRequest)
+            room.Fakes.Log.Of(nameof(IWiredChestGrain.WithdrawAsync)).Single().Args[0]!;
+        overflow.ReceiverId.Should().Be((PlayerId)OWNER);
+        overflow.Amount.Should().Be(passedOn);
+        overflow.EarningsCategory.Should().Be(VaultRewardCategoryType.WiredChest);
+        room.Fakes.Log.Of("SendPersistentAsync")
+            .Select(x => (x.Args[0], x.Args[1]))
+            .Should()
+            .Equal(((PlayerId)OWNER, "wired_chests.earnings"));
+
+        static WiredChestSummarySnapshot CreditsHeld(int credits) =>
+            WiredChestSummarySnapshot.Empty with
+            {
+                Coins = credits,
+                MaxCapacity = 5000,
+            };
     }
 
     // The payment goes in chest by chest, each its own transaction. When the second half was

@@ -688,7 +688,14 @@ public sealed class WiredChestLabAnswersTests
         // Summary's setter is private to the chest base class.
         typeof(FurnitureWiredChestLogic)
             .GetProperty(nameof(FurnitureWiredChestLogic.Summary))!
-            .SetValue(chest, WiredChestSummarySnapshot.Empty with { Coins = coins });
+            .SetValue(
+                chest,
+                WiredChestSummarySnapshot.Empty with
+                {
+                    Coins = coins,
+                    MaxCapacity = 5000,
+                }
+            );
         _room.Harness.Fakes.Handlers[nameof(IWiredChestGrain.WithdrawAsync)] = call =>
         {
             var amount = ((WiredChestWithdrawRequest)call.Args[0]!).Amount;

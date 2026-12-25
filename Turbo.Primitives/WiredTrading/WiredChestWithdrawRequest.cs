@@ -1,5 +1,6 @@
 using Orleans;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Vault.Enums;
 using Turbo.Primitives.WiredTrading.Enums;
 using Turbo.Primitives.WiredTrading.Snapshots;
 
@@ -38,11 +39,12 @@ public sealed record WiredChestWithdrawRequest
     public required string DefinitionInfo { get; init; }
 
     /// <summary>
-    /// The earnings category credits wired gives are filed under: they wait in the receiver's
-    /// earnings window instead of the purse. Null pays the purse (the owner withdrawing).
+    /// The earnings category credits wired gives, or a full chest passes on, are filed under: they
+    /// wait in the receiver's earnings window instead of the purse. Null pays the purse (the owner
+    /// withdrawing, a contract trade).
     /// </summary>
     [Id(8)]
-    public WiredEarningsCategory? EarningsCategory { get; init; }
+    public VaultRewardCategoryType? EarningsCategory { get; init; }
 
     /// <summary>
     /// The receiver's own contract trade going through: it takes what was set aside for it

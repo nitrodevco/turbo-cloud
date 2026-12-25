@@ -160,13 +160,16 @@ A furni here does what Habbo's does and nothing more
   opened its window (`qlab-ctx64`).
 - A reward contract with a category that is not offered was saved as Games, and a withdrawal of 0
   got no answer (`qlab-ctx68`).
+- A payment of credits into a full credit chest failed, where a furni chest passed the overflow to
+  its owner; a deposit into a full chest opened a window that took nothing; and a coin offered to a
+  contract that asks for no credits was an invalid item (`qlab-ctx69`, `ctx70`).
+- Credits wired gave came with a "new earnings" notice beside the reward window (`qlab-ctx69`,
+  `ctx70`).
 
 Not known, because the client never sends it or the answer is the server's alone:
 
 - How many networks one player may have; here 500 (`WiredConfig.LinkNetworkLimit`), and Habbo's
   is above 264.
-- Whether a contract's trade takes the credit furni it asks for. The client's window lets none in,
-  and here one is refused.
 - Whether the wired menu's "lock mine" needs the right to modify wired; here it is taken from the
   chest's owner.
 - How many furni one chest trade may offer; the client stops at 1500 and here it is 500.

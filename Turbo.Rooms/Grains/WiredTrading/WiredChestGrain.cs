@@ -440,6 +440,9 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
             InsertAtRandom(stored.Item.ItemId);
     }
 
+    private static bool IsContractPayment(WiredChestDepositRequest request) =>
+        request.Type is WiredTransactionType.ContractPayment or WiredTransactionType.ContractTrade;
+
     private async Task<WiredChestMoveResultSnapshot> DepositFurniAsync(
         WiredChestDepositRequest request,
         CancellationToken ct
@@ -463,8 +466,7 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
         // capture 2026-10-25, wired matrix action.47.B6, 2/2; FurnitureWiredChestLogic
         // .OverflowToOwnerAsync).
         if (
-            request.Type
-                is not (WiredTransactionType.ContractPayment or WiredTransactionType.ContractTrade)
+            !IsContractPayment(request)
             && _state.Items.Count + items.Length > Capacity(request.Chest, request.Capacity)
         )
             return WiredChestMoveResultSnapshot.Failed(
@@ -591,7 +593,12 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
             coins = checked(coins + value);
         }
 
-        if ((long)_state.Coins + coins > Capacity(request.Chest, request.Capacity))
+        // As for furni: a contract payment goes in past the capacity (official client capture
+        // 2026-12-25, qlab-ctx69 and ctx70).
+        if (
+            !IsContractPayment(request)
+            && (long)_state.Coins + coins > Capacity(request.Chest, request.Capacity)
+        )
             return WiredChestMoveResultSnapshot.Failed(
                 WiredTransactionFailureType.ExceedsCapacity,
                 BuildSummary(request.Chest)
@@ -679,10 +686,10 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
 
     /// <summary>
     /// How much a withdrawal takes of what there is. A player who asks for more than the chest
-    /// holds gets all of it: five asked of two held gave the two, without an error (official
-    /// client capture 2026-12-25, qlab-ctx64; inferred for credits). None asked for is answered as
-    /// an empty chest is, whatever it holds (qlab-ctx68). Wired giving gets what it asks for or
-    /// nothing.
+    /// holds gets all of it: five ducks asked of two held gave the two, and fifty credits of one
+    /// the one, without an error (official client capture 2026-12-25, qlab-ctx64 and ctx69). None
+    /// asked for is answered as an empty chest is, whatever it holds (qlab-ctx68). Wired giving
+    /// gets what it asks for or nothing.
     /// </summary>
     private static int AmountToTake(WiredChestWithdrawRequest request, int available) =>
         request.Amount is not { } amount ? available
@@ -770,7 +777,10 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
         // wait in the receiver's earnings window instead, under the box's category: the official
         // server leaves the purse as it is and its client says "You can claim your credits in the
         // earnings window" (official client capture 2026-10-24, wired matrix action.45.R3;
-        // RewardNotificationView.as:41, WIN63-202610201032); the claim pays the purse.
+        // RewardNotificationView.as:41, WIN63-202610201032); the claim pays the purse. That window,
+        // or a full chest's own notice, is all the receiver is told: no IncomeRewardNotification
+        // came with an overflow, and no IncomeRewardStatus with five gives (2026-12-25, qlab-ctx69
+        // and ctx70).
         var credited = await PayOutAsync(request, amount, transactionId, cause);
 
         if (!credited)
@@ -1063,9 +1073,9 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
         MovementCause cause
     ) =>
         request.EarningsCategory is { } category
-            ? await _incomeRewards.DepositAsync(
+            ? await _incomeRewards.DepositQuietlyAsync(
                 request.ReceiverId,
-                (VaultRewardCategoryType)category,
+                category,
                 VaultRewardType.Credits,
                 amount,
                 CreditReference(transactionId),

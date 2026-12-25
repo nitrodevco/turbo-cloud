@@ -25,8 +25,11 @@ public static class WiredContractOffers
 
     /// <summary>
     /// Whether the player may put this item in: something tradeable that sits in no room, and
-    /// for a contract with requirements, credit furni when some option asks for credits and
-    /// furni of a type some option asks for.
+    /// for a contract with requirements, credit furni or furni of a type some option asks for.
+    /// Credit furni count as credits alone, and one too many of those is
+    /// <see cref="Refuses"/>'s to say, also where no option asks for any, or one asks for that very
+    /// furni (official client capture 2026-12-25, qlab-ctx69 and ctx70: a bronze coin offered for a
+    /// duck, and for a bronze coin as furni, answered 5).
     /// </summary>
     public static bool CanOffer(WiredContractTradeRequest request, FurnitureItemSnapshot item)
     {
@@ -41,14 +44,14 @@ public static class WiredContractOffers
                 _ => true,
             };
 
-        var nodes = GiveRules(request.Contract).SelectMany(x => x.Nodes).ToList();
-
         if (IsCredits(item))
-            return nodes.Any(x => x.Type == TradeRequirementNodeType.Coin);
+            return true;
 
         var type = ChestItemTypes.Of(item.Definition, item.StuffData);
 
-        return nodes.Any(x => x.Type == TradeRequirementNodeType.Furni && x.ItemType == type);
+        return GiveRules(request.Contract)
+            .SelectMany(x => x.Nodes)
+            .Any(x => x.Type == TradeRequirementNodeType.Furni && x.ItemType == type);
     }
 
     /// <summary>
@@ -115,7 +118,7 @@ public static class WiredContractOffers
     /// that uses all of it. Habbo takes the options in their order, each as often as what the ones
     /// before it left allows, and looks for no better split (official client capture 2026-12-25,
     /// qlab-ctx60 to ctx62: "two ducks or a plinth" was met twice by two ducks and a plinth, and
-    /// "two ducks or five" left one of five over). That credits count the same is inferred.
+    /// "two ducks or five" left one of five over). Credits count the same (qlab-ctx69).
     /// </summary>
     private static (int Times, bool UsesAll) Fit(
         WiredContractTradeRequest request,

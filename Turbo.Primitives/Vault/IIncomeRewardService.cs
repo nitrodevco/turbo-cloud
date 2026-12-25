@@ -40,4 +40,17 @@ public interface IIncomeRewardService
         string reference,
         CancellationToken ct
     );
+
+    /// <summary>
+    /// As <see cref="DepositAsync"/>, without telling the player: for a payer that tells them
+    /// itself, as wired does.
+    /// </summary>
+    public Task<bool> DepositQuietlyAsync(
+        PlayerId player,
+        VaultRewardCategoryType category,
+        VaultRewardType type,
+        int amount,
+        string reference,
+        CancellationToken ct
+    );
 }

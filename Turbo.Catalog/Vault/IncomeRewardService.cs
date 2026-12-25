@@ -109,17 +109,61 @@ public sealed class IncomeRewardService(
         CancellationToken ct
     )
     {
+        var (held, isNew) = await HoldAsync(player, category, type, amount, reference, ct)
+            .ConfigureAwait(false);
+
+        if (!isNew)
+            return held;
+
+        // Flash's VaultController.onIncomeRewardNotificationMessageEvent (catalog/vault/
+        // VaultController.as:139): "notification.earning.new" and the purse's dot.
+        await grainFactory
+            .TrySendComposerToPlayerAsync(
+                player,
+                new IncomeRewardNotificationMessageComposer { RewardCategory = category },
+                ct
+            )
+            .ConfigureAwait(false);
+
+        PushStatusSoon(player);
+
+        return true;
+    }
+
+    public async Task<bool> DepositQuietlyAsync(
+        PlayerId player,
+        VaultRewardCategoryType category,
+        VaultRewardType type,
+        int amount,
+        string reference,
+        CancellationToken ct
+    ) =>
+        (await HoldAsync(player, category, type, amount, reference, ct).ConfigureAwait(false)).Held;
+
+    /// <summary>
+    /// Whether the vault holds the earning, and whether it does since this call: a payer's retry
+    /// finds it there and tells nobody again.
+    /// </summary>
+    private async Task<(bool Held, bool IsNew)> HoldAsync(
+        PlayerId player,
+        VaultRewardCategoryType category,
+        VaultRewardType type,
+        int amount,
+        string reference,
+        CancellationToken ct
+    )
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(reference);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(reference.Length, 128);
 
         if (amount <= 0 || CurrencyOf(type) is null || category == VaultRewardCategoryType.All)
-            return false;
+            return (false, false);
 
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbScope = dbCtx.ConfigureAwait(false);
 
         if (await HeldAsync(dbCtx, player, reference, ct).ConfigureAwait(false))
-            return true;
+            return (true, false);
 
         dbCtx.PlayerIncomeRewards.Add(
             new PlayerIncomeRewardEntity
@@ -143,24 +187,12 @@ public sealed class IncomeRewardService(
 
             // Another payer's retry deposited it first.
             if (await HeldAsync(check, player, reference, ct).ConfigureAwait(false))
-                return true;
+                return (true, false);
 
             throw;
         }
 
-        // Flash's VaultController.onIncomeRewardNotificationMessageEvent (catalog/vault/
-        // VaultController.as:139): "notification.earning.new" and the purse's dot.
-        await grainFactory
-            .TrySendComposerToPlayerAsync(
-                player,
-                new IncomeRewardNotificationMessageComposer { RewardCategory = category },
-                ct
-            )
-            .ConfigureAwait(false);
-
-        PushStatusSoon(player);
-
-        return true;
+        return (true, true);
     }
 
     /// <summary>

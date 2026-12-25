@@ -42,7 +42,7 @@ whispers of a Show Message. The room held one Habbo and one bot (and, on 2026-12
 the replay leaves out).
 
 The game stacks (`qlab-ctx30` to `ctx51`), the Link between two rooms and the chest stacks
-(`qlab-ctx52` to `ctx62`, `ctx67`, `ctx68`) were built the same way on 2026-12-24 and 25.
+(`qlab-ctx52` to `ctx62`, `ctx67` to `ctx70`) were built the same way on 2026-12-24 and 25.
 
 Thirty-six scenarios are kept in `Turbo.Tests/Rooms/Fixtures/official-wired-stack-replay.json`,
 with every save as it was sent and every answer:
@@ -120,7 +120,7 @@ the replay's furni hold nothing, so what they answered is in `WiredChestItemType
 - `scenario_*.py`, which write the scenario, those from `ctx30` on with the helpers of `lab.py`.
   Each saves every box it relies on first, so a recording replays from an empty room; a scenario
   that leans on an earlier run's saves replays wrong. `ctx55` to `ctx62` need a wired furni chest,
-  and `ctx67` and `ctx68` a wired credit chest too; those with contracts share `lab_tx.py`, and
+  and `ctx67` to `ctx70` a wired credit chest too; those with contracts share `lab_tx.py`, and
   those with credits `lab_coin.py`. QX's `UpgradeChest` buys capacity for credits and diamonds: the
   wired chest is a setting (`SetChestPreferences`).
 - `convert.py <fixture> <name>...`, which writes the recordings into the fixture: furni ids
@@ -540,15 +540,15 @@ one; Give Furni and Initiate Transaction do, and refuse the save with
 ## Gives and transactions
 
 The furni chest as a wired chest, with Rubber Ducks, Corner Plinths and no credits (`qlab-ctx55`
-to `ctx62`, 2026-12-25), and an empty credit chest as one (`ctx67`, `ctx68`). What this section says
-of a credit chest that holds credits is inferred from the furni chest.
+to `ctx62`, 2026-12-25), and a credit chest as one, empty (`ctx67`, `ctx68`) and with bronze coins
+(`ctx69`, `ctx70`).
 
 What a failure says is a number: 0 the user cancelled, 1 the offer does not do, 2 timed out, 3
 wired cancelled it, 4 the user is trading already, 6 not enough in the chest, 7 the funds are gone,
 8 the user may not trade, 10 the chest is empty, 15 no chest or a locked one, 16 everything asked
-for several users. The room counts a "transaction failure" and shows its error for 6, 7, 10 and 15
-(here for 16 too), and not for the others. It counts one per 20 seconds, and writes each in its log
-([The room's log](#the-rooms-log)).
+for several users, 19 a deposit into a full chest. The room counts a "transaction failure" and
+shows its error for 6, 7, 10 and 15 (here for 16 too), and not for the others. It counts one per 20
+seconds, and writes each in its log ([The room's log](#the-rooms-log)).
 
 **Give Furni From Chest**
 
@@ -559,8 +559,11 @@ for several users. The room counts a "transaction failure" and shows its error f
 - First in first out and last in first out go by deposit. **Of one deposit, the furni with the
   newest id counts as the first in**, whichever way round they were offered.
 - A give is no transaction: Transaction Completed and Failed do not fire for it.
-- Give Currency From Chest answers the same: 15 locked, 6 for a credit of none, 10 for everything of
-  none and for an amount in a variable nobody holds.
+- Give Currency From Chest answers the same: 15 locked, 6 for a credit of none or five of one, 10
+  for everything of none and for an amount in a variable nobody holds.
+- **Credits a give or a reward contract hands out wait in the user's earnings**, under the box's or
+  the contract's category, one entry for each give. The purse is as it was until they claim them.
+  The reward window tells them so; there is no "new earnings" notice as well.
 
 **Initiate Transaction**
 
@@ -571,6 +574,10 @@ for several users. The room counts a "transaction failure" and shows its error f
   a credit" and a reward of a duck did, and with only the furni chest "a credit or a duck" and a
   reward of a credit. With both, "a credit and a duck" opened its window.
 - A trade the chest cannot cover opens its window and closes it at once with 6.
+- **A coin counts as a credit and as nothing else.** A payment of a duck, or of a bronze coin as
+  furni, answers one with 5, as one credit too many, and with 4 once the duck is in. A contract that
+  asks for a bronze coin as furni can be saved and never met.
+- The credits a trade gives go to the purse at once, not to the earnings.
 - **An open trade sets aside what it gives.** The window lists the very furni from the start. A
   give passes over them, and answers 6 or 10 when nothing else is left; `~chest.available_amount`
   still counts them. The chest's owner may withdraw them, which cancels the trade with 7. An
@@ -598,10 +605,20 @@ for several users. The room counts a "transaction failure" and shows its error f
   deposit three times of three, about 30 ms after they left), and keeps what they offered.
 - A deposit has the `@transaction` variables of a trade: `in_trade`, `state` and `can_accept`, and
   no `contract_id`.
-- A donation asks a furni chest's user for "any furni" and completes as x1. A deposit and a
+- A donation asks a furni chest's user for "any furni" and completes as x1. With the credit chest it
+  takes credits alone, with both chests both, and what it does not take answers 0. A deposit and a
   donation never count as met, so `@transaction.current_multiplier` stays 0.
 - `@transaction.can_accept` has no value until the offer can be accepted.
 - The user hears of the success before the window closes.
+
+**A full chest**
+
+- A deposit by hand into a chest with no room answers 19 at once and opens no window. With room for
+  one, a second furni or credit is refused with 9 and the first stays in the offer.
+- **A payment goes in all the same**, and what the chest then holds past its capacity goes to its
+  owner with the notice "You received some credits/items from a full Wired Chest!": furni to the
+  inventory, credits to the earnings under Wired chests. Two credits paid into a chest holding one
+  of one left one in it and two in the earnings; one paid at a capacity of 0 went there too.
 
 **Cancel Transaction** closes the window about 30 ms after the click, with 3. With an Initiate
 Transaction in the same stack the window stays and shows the new contract, and Transaction Failed
@@ -611,7 +628,7 @@ A timeout of 30 seconds closed the window after 31.7, with 2.
 
 **A withdrawal by hand** of more than the chest holds gives all of it: five of two gave two. From an
 empty chest it answers 10, and the room counts the failure. None asked for answers 10 as well, of a
-chest that holds a duck too.
+chest that holds a duck too. Fifty credits of one gave the one, into the purse at once.
 
 ## The room's log
 
@@ -741,6 +758,8 @@ room's own. A room's 144 lines, read on 2026-12-25:
   neither the values, the order the variable was given, the picks nor the ids, and no hash
   table we tried (Java's `HashMap`, fastutil's, Scala's) gives it. Ours prints them in the order
   the source lists them. (Furni Name printed its picks in pick order in the lab of 2026-10.)
+- Why an earnings status nobody asked for followed one of the two payments into a full credit chest
+  (`ctx69`, 150 ms after it) and not the other (`ctx70`). Ours sends none.
 - Whether the windows of an Execution Limit of several pulses start on a multiple of their
   length on the room's clock, as here. The bursts recorded fit it and do not prove it.
 - Where Move And Rotate turns a furni that faces a direction it does not have, which Habbo's

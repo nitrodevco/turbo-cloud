@@ -63,7 +63,11 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   tick had waited for every one of these writes. `LogAndForget` alone is for a call whose order
   does not matter, or that goes to an active grain.
 - Credits given by the give-currency box or a reward contract wait under its earnings category
-  until the player claims them (`IIncomeRewardService`); a trade's go to the wallet.
+  until the player claims them (`IIncomeRewardService.DepositQuietlyAsync`: the reward window tells
+  them, so no earnings notice does); a trade's go to the wallet.
+- A contract's payment goes into a full chest, whatever its kind, and the overflow to the chest's
+  owner (`FurnitureWiredChestLogic.OverflowToOwnerAsync`): what holds for one kind of chest holds
+  for the other, and the credit chest had been left out of three of these rules.
 - A contract (`wired_contract_payment` / `_trade` / `_reward`) is its furni's extra data
   (`WiredContractData`), checked against the editor's limits when saved. Initiate Transaction starts
   it only with a usable chest of each kind it uses, in any option and on either side

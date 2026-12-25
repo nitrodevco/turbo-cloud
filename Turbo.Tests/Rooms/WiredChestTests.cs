@@ -273,14 +273,13 @@ public sealed class WiredChestTests : IDisposable
         var chest = await ChestAsync();
         await chest.DepositAsync(Deposit(WiredChestKind.Coins, 20), Ct);
 
-        _fakes.Handlers["DepositAsync"] = call =>
-            call.Args[4] is string ? Task.FromResult(true) : Fakes.NotHandled;
+        _fakes.Handlers["DepositQuietlyAsync"] = _ => Task.FromResult(true);
 
         var withdrawal = await chest.WithdrawAsync(
             Withdraw(WiredChestKind.Coins, 4, WiredChestIterationMode.FirstInFirstOut) with
             {
                 Type = WiredTransactionType.Wired,
-                EarningsCategory = WiredEarningsCategory.Games,
+                EarningsCategory = VaultRewardCategoryType.Games,
             },
             Ct
         );
@@ -289,7 +288,7 @@ public sealed class WiredChestTests : IDisposable
         withdrawal.Summary.Coins.Should().Be(6);
         _fakes.Log.Of("CreditAsync").Should().BeEmpty();
         _fakes
-            .Log.Of("DepositAsync")
+            .Log.Of("DepositQuietlyAsync")
             .Single()
             .Args.Take(5)
             .Should()
@@ -427,6 +426,34 @@ public sealed class WiredChestTests : IDisposable
         result.Failure.Should().Be(failure);
         result.Summary.ItemCount.Should().Be(left);
         Rows(9, 10).Count(x => x.ChestItemEntityId == CHEST).Should().Be(left);
+    }
+
+    // Official client capture 2026-12-25 (qlab-ctx69 and ctx70): credits paid to a contract go into
+    // a chest without room for them, as furni do, and a deposit by hand does not. Ours refused both.
+    [Theory]
+    [InlineData(WiredTransactionType.ContractPayment, null, 10)]
+    [InlineData(WiredTransactionType.ContractTrade, null, 10)]
+    [InlineData(WiredTransactionType.Manual, WiredTransactionFailureType.ExceedsCapacity, 0)]
+    public async Task Credits_paid_to_a_contract_go_in_past_the_capacity(
+        WiredTransactionType type,
+        WiredTransactionFailureType? failure,
+        int held
+    )
+    {
+        _db.Insert(Furni(20, GOLD_DEFINITION, ALICE));
+        var chest = await ChestAsync();
+
+        var result = await chest.DepositAsync(
+            Deposit(WiredChestKind.Coins, 20) with
+            {
+                Capacity = 1,
+                Type = type,
+            },
+            Ct
+        );
+
+        result.Failure.Should().Be(failure);
+        result.Summary.Coins.Should().Be(held);
     }
 
     // No ducks asked of a chest of one, and no credits of an empty one, were answered 10 (official

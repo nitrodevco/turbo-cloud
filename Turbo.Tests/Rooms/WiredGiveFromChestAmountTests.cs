@@ -2,6 +2,7 @@ using FluentAssertions;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Messages.Outgoing.Userdefinedroomevents;
 using Turbo.Primitives.Rooms.Enums.Wired;
+using Turbo.Primitives.Vault.Enums;
 using Turbo.Primitives.WiredTrading;
 using Turbo.Primitives.WiredTrading.Enums;
 using Turbo.Primitives.WiredTrading.Grains;
@@ -31,7 +32,7 @@ public sealed class WiredGiveFromChestAmountTests
 
     private readonly WiredRoom _room = new(8, 8);
     private readonly List<int?> _withdrawn = [];
-    private readonly List<WiredEarningsCategory?> _categories = [];
+    private readonly List<VaultRewardCategoryType?> _categories = [];
 
     [Fact]
     public async Task A_number_amount_takes_that_many_credits_from_the_chest()
@@ -53,7 +54,7 @@ public sealed class WiredGiveFromChestAmountTests
 
         (await box.ExecuteAsync(ctx, Ct)).Should().BeTrue();
 
-        _categories.Should().Equal(WiredEarningsCategory.Agency);
+        _categories.Should().Equal(VaultRewardCategoryType.Agency);
     }
 
     [Fact]

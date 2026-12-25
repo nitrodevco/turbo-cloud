@@ -355,16 +355,14 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
         var creditValue = WiredContractOffers.Credits(credits);
         var coinChest = credits.IsEmpty
             ? null
-            : ChestWithRoom(chests, WiredChestKind.Coins, creditValue);
-        // A full furni chest still takes the payment and passes the overflow to its owner
-        // (OverflowToOwnerAsync, after the transaction completed).
+            : ChestToPayInto(chests, WiredChestKind.Coins, creditValue);
         var furniChest = furni.IsEmpty
             ? null
-            : ChestWithRoom(chests, WiredChestKind.Furni, furni.Length)
-                ?? chests.FirstOrDefault(x => x.Kind == WiredChestKind.Furni);
+            : ChestToPayInto(chests, WiredChestKind.Furni, furni.Length);
 
+        // Locked or taken away since the trade opened, which it does with a chest of each kind.
         if ((!credits.IsEmpty && coinChest is null) || (!furni.IsEmpty && furniChest is null))
-            return WiredTransactionFailureType.ChestFull;
+            return WiredTransactionFailureType.NoOrLockedChests;
 
         var type =
             request.Contract.Type == WiredContractType.Trade
@@ -406,8 +404,8 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
             taken.Add((chest, amount));
         }
 
-        // A trade contract has no earnings category (only RewardContract.as:45-47 offers one):
-        // credits it gives are paid to the purse (inference, not recorded).
+        // A trade contract has no earnings category: the credits it gives go to the purse at once
+        // (official client capture 2026-12-25, qlab-ctx69: a duck for a credit).
         if (failed is null && reward is not null)
             failed = await GiveAsync(player, chests, reward, type, info, null, fromHold: true, ct);
 
@@ -528,8 +526,8 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
     /// <summary>
     /// The earnings category a reward contract's credits wait under: the one its editor offers
     /// once the reward holds credits (RewardContract.as:45-47, WIN63-202610201032), as Give
-    /// Currency files them (action.45.R3; for a contract inferred, its credit payout is not
-    /// recorded).
+    /// Currency files them (action.45.R3; a contract's Agency credit: official client capture
+    /// 2026-12-25, qlab-ctx69).
     /// </summary>
     private static WiredEarningsCategory EarningsCategoryOf(WiredContractSnapshot contract) =>
         Enum.IsDefined((WiredEarningsCategory)contract.RewardCategory)
@@ -592,11 +590,19 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
                 ? count
                 : 0;
 
-    private static FurnitureWiredChestLogic? ChestWithRoom(
-        IEnumerable<FurnitureWiredChestLogic> chests,
+    /// <summary>
+    /// The chest a payment of this kind goes into: the first with room for it, or else the first.
+    /// A full one still takes it and passes the overflow to its owner
+    /// (<see cref="FurnitureWiredChestLogic.OverflowToOwnerAsync"/>, after the transaction
+    /// completed).
+    /// </summary>
+    private static FurnitureWiredChestLogic? ChestToPayInto(
+        IReadOnlyCollection<FurnitureWiredChestLogic> chests,
         WiredChestKind kind,
         int amount
-    ) => chests.FirstOrDefault(x => x.Kind == kind && x.FreeCapacity >= amount);
+    ) =>
+        chests.FirstOrDefault(x => x.Kind == kind && x.FreeCapacity >= amount)
+        ?? chests.FirstOrDefault(x => x.Kind == kind);
 
     /// <summary>
     /// What a transaction moved, as the <c>@event.transaction_complete.*</c> variables read it: the

@@ -318,6 +318,41 @@ public class WiredChestRoomTests
         room.Fakes.Log.Of(nameof(IWiredTradeGrain.StartChestDepositAsync)).Should().BeEmpty();
     }
 
+    // Official client capture 2026-12-25 (qlab-ctx69 and ctx70): "Start deposit" on a chest with no
+    // room answered 19, for a furni and a credit chest, and no window opened. Ours opened it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_deposit_into_a_full_chest_is_told_19_and_opens_no_window(bool coins)
+    {
+        var (room, chest) = CreateRoomWithChest(coins);
+        AddPlayer(room, OWNER);
+        await chest.SetMapDataAsync(
+            new Dictionary<string, string>
+            {
+                [WiredChestData.IS_WIRED_ENABLED] = WiredChestData.TRUE,
+                [WiredChestData.CAPACITY] = "0",
+            },
+            refresh: false
+        );
+        typeof(FurnitureWiredChestLogic)
+            .GetProperty(nameof(FurnitureWiredChestLogic.Summary))!
+            .SetValue(chest, WiredChestSummarySnapshot.Empty with { MaxCapacity = 1000 });
+
+        await room.Room.InteractWithItemAsync(
+            ActionContext.CreateForPlayer(OWNER, 1),
+            CHEST,
+            new StartChestDepositInteraction(),
+            Ct
+        );
+
+        room.Fakes.Sent<WiredTransactionFailMessageComposer>(SendRoute.Direct)
+            .Select(x => x.FailureType)
+            .Should()
+            .Equal(WiredTransactionFailureType.ExceedsCapacity);
+        room.Fakes.Log.Of(nameof(IWiredTradeGrain.StartChestDepositAsync)).Should().BeEmpty();
+    }
+
     // The visuals come and go with the state: "false,179;..." in the update that opens the chest,
     // "" in the one that closes it, and ~chest.is_open with them, whatever "everyone can open the
     // chest" says (official client capture 2026-12-25, qlab-ctx53 b0 to b6).

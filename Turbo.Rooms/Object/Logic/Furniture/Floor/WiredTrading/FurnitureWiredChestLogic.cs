@@ -18,6 +18,7 @@ using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Wired;
+using Turbo.Primitives.Vault.Enums;
 using Turbo.Primitives.WiredTrading;
 using Turbo.Primitives.WiredTrading.Enums;
 using Turbo.Primitives.WiredTrading.Grains;
@@ -218,6 +219,18 @@ public abstract class FurnitureWiredChestLogic(
                     return false;
                 }
 
+                // A chest with no room at all opens no window either, whatever its kind (official
+                // client capture 2026-12-25, qlab-ctx69 and ctx70).
+                if (FreeCapacity <= 0)
+                {
+                    WiredTransactionSystem.TellFailure(
+                        ctx.PlayerId,
+                        WiredTransactionFailureType.ExceedsCapacity
+                    );
+
+                    return false;
+                }
+
                 // A tell: the trade grain awaits this room when the deposit is confirmed.
                 GrainFactory
                     .GetWiredTradeGrain(ctx.PlayerId)
@@ -309,7 +322,7 @@ public abstract class FurnitureWiredChestLogic(
                         Order = order,
                         Type = type,
                         DefinitionInfo = definitionInfo,
-                        EarningsCategory = earningsCategory,
+                        EarningsCategory = (VaultRewardCategoryType?)earningsCategory,
                         FromHold = fromHold,
                     },
                     ct
@@ -452,13 +465,14 @@ public abstract class FurnitureWiredChestLogic(
     }
 
     /// <summary>
-    /// After a payment into a full furni chest went through, everything the chest holds past its
+    /// After a payment into a full chest went through, everything the chest holds past its
     /// capacity, newest first, goes to the chest's owner, who is told "You received some
     /// credits/items from a full Wired Chest!" (<c>wired_chests.earnings</c>). Items already in
     /// the chest count: one paid into a chest holding 2 at capacity 1 gave the owner the paid item
     /// and the newest earlier one, the oldest stayed; at capacity 0 holding 1, both came back;
     /// exactly full, the paid one (official client capture 2026-10-25, wired matrix action.47.B6
-    /// to B6d, 4/4).
+    /// to B6d, 4/4). Credits wait in the owner's earnings under Wired chests: two paid into a
+    /// chest holding 1 at capacity 1, and one at capacity 0 (2026-12-25, qlab-ctx69 and ctx70).
     /// </summary>
     public async Task<bool> OverflowToOwnerAsync(
         WiredTransactionType type,
@@ -468,7 +482,7 @@ public abstract class FurnitureWiredChestLogic(
     {
         var excess = AvailableAmount - Capacity;
 
-        if (Kind != WiredChestKind.Furni || excess <= 0)
+        if (excess <= 0)
             return false;
 
         var ownerId = _ctx.RoomObject.OwnerId;
@@ -485,6 +499,7 @@ public abstract class FurnitureWiredChestLogic(
                         Order = WiredChestIterationMode.LastInFirstOut,
                         Type = type,
                         DefinitionInfo = definitionInfo,
+                        EarningsCategory = VaultRewardCategoryType.WiredChest,
                     },
                     ct
                 ),
