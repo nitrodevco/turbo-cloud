@@ -483,10 +483,10 @@ longer publishes them.
     the external texts or the figure data). The client then loads exactly that build, cached for
     good, with no redirect. When the file is built anew (a catalog published, a text edited), the
     variables are too. Without `PublicUrl` the variable's own value is written instead.
-- **The client's four gamedata addresses follow their files** from the start: a new hotel
+- **The client's gamedata addresses follow their files** from the start: a new hotel
   has `furnituredata.url`, `productdata.url`, `figuredata.url` and `gamedata.urls.externalTexts`
   linked to theirs, with `/gamedata/<file>/0` as the value written while there is no `PublicUrl`
-  (`scripts/sql/fresh-start.sql`; `upgrade-old-rows.sql` links an old hotel's, keeping the value each
+  (`scripts/sql/fresh-start/client-addresses.sql`; `upgrade-old-rows.sql` links an old hotel's, keeping the value each
   had). To serve one from elsewhere (a CDN), give it a value of its own.
 - **A file's client setting can be changed** on **Sync & publish → Gamedata**, under **Files the
   client loads**, for a client that reads its address under another key: the key chosen follows

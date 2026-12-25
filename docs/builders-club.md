@@ -458,9 +458,8 @@ sibling to `RoomFurniModule.Temporary.cs`, in this order:
 
 1. **Subscriptions.** *Done.* Table, enum, snapshot, `PlayerSubscriptionGrain`, config. Real
    `UserRights` and `ScrSendUserInfo`. Habbo Club purchase routing in `CatalogPurchaseGrain`.
-   `HabboClubOffers`, `HabboClubExtendOffer` and the two membership-extension handlers.
-   `scripts/sql/fresh-start.sql` puts three memberships on a hidden page so a new hotel has
-   something to buy.
+   `HabboClubOffers`, `HabboClubExtendOffer` and the two membership-extension handlers. A new hotel
+   sells no membership until staff add one ([Catalog](admin-panel.md#catalog)).
 2. **The Builders Club catalog.** *Done.* First a `catalog_type` column and a second tree with its
    own seeded root; then (`ReplaceCatalogTypeWithPageDisplay`) one tree with a per-page `display`
    in its place, so a page can be in both catalogs. The Builders Club catalog is sent whenever the

@@ -648,7 +648,7 @@ In all three, a gate names a node constant. No code outside the projection compa
 ## 13. Schema
 
 Built as `AddPermissions` (entities in `Turbo.Database/Entities/Permissions/`) and filled for a
-new hotel by `scripts/sql/fresh-start.sql`. Every table is a `TurboEntity` like the rest of the schema — an `id` and the
+new hotel by `scripts/sql/fresh-start/permissions.sql`. Every table is a `TurboEntity` like the rest of the schema — an `id` and the
 timestamps — so the pairs below are unique indexes rather than composite keys.
 
 ```text

@@ -1,19 +1,29 @@
+using System.Text.RegularExpressions;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Turbo.Navigator;
+using Turbo.Navigator.Configuration;
 using Turbo.Players.Providers;
 using Turbo.Primitives.Catalog.Enums;
+using Turbo.Primitives.Navigator.Snapshots;
 using Turbo.Primitives.Players.Enums.Wallet;
 using Turbo.Primitives.Players.Providers;
 using Turbo.Primitives.Players.Wallet;
+using Turbo.Primitives.Rooms.Enums;
+using Turbo.Primitives.Rooms.Providers;
+using Turbo.Rooms.Providers;
 using Turbo.Tests.Support;
 using Xunit;
 
 namespace Turbo.Tests.Database;
 
 /// <summary>
-/// What <c>scripts/sql/fresh-start.sql</c> gives a hotel whose tables the migrations just made, and
-/// that it leaves a hotel that has rows of its own as it is.
+/// What the files of <c>scripts/sql/fresh-start</c> give a hotel whose tables the migrations just
+/// made, that each does so without the others, and that they leave a hotel with rows of its own as it
+/// is.
 /// </summary>
 public sealed class FreshStartSqlTests : IDisposable
 {
@@ -23,7 +33,119 @@ public sealed class FreshStartSqlTests : IDisposable
 
     public void Dispose() => _db.Dispose();
 
+    public static TheoryData<string> Files() => [.. SqlFiles.FreshStart()];
+
     private Task RunAsync() => SqlFiles.GiveWhatAHotelStartsWithAsync(_db, Ct);
+
+    /// <summary>A hotel takes the groups it wants, so none may need another or take anything away.</summary>
+    [Theory]
+    [MemberData(nameof(Files))]
+    public async Task Each_file_fills_its_tables_on_its_own_and_only_once(string file)
+    {
+        var before = await CountsAsync();
+
+        await SqlFiles.RunAsync(_db, file, Ct);
+
+        var filled = await CountsAsync();
+
+        filled.Should().NotEqual(before);
+        (await DanglingAsync()).Should().BeEmpty("a file brings every row its own rows belong to");
+
+        await SqlFiles.RunAsync(_db, file, Ct);
+
+        (await CountsAsync()).Should().Equal(filled);
+        SqlFiles
+            .Read(file)
+            .Split('\n')
+            .Should()
+            .NotContain(
+                x => Regex.IsMatch(x, "^\\s*(DELETE|TRUNCATE|UPDATE|DROP|ALTER|REPLACE)\\b"),
+                "filling a hotel never costs it anything"
+            );
+    }
+
+    /// <summary>
+    /// The client asks for a model by letter or number (<c>RoomCreateViewCtrl</c>), and a player walks
+    /// in over its door, so each must read and stand on a tile. The tile counts are the client's own,
+    /// for the plans it counts without the door.
+    /// </summary>
+    [Fact]
+    public async Task A_new_hotel_gets_every_room_model_the_client_offers_with_a_door_to_come_in_by()
+    {
+        await SqlFiles.RunAsync(_db, "fresh-start/room-models.sql", Ct);
+
+        var log = new CapturingLogger<IRoomModelProvider>();
+        var provider = new RoomModelProvider(_db, log);
+        await provider.ReloadAsync(Ct);
+        await using var db = await _db.CreateDbContextAsync(Ct);
+        var rows = await db.RoomModels.AsNoTracking().ToListAsync(Ct);
+        var models = rows.ToDictionary(x => x.Name, x => provider.GetModelById(x.Id));
+
+        rows.Should().OnlyContain(x => x.Enabled && !x.Custom);
+        log.AtLeast(LogLevel.Warning).Should().BeEmpty("every plan reads");
+        models
+            .Keys.Should()
+            .BeEquivalentTo("abcdefghijklmnopqrstuvwxyz0123456789".Select(x => $"model_{x}"));
+        models
+            .Values.Where(x => !IsTile(x.BaseFlags[(x.DoorY * x.Width) + x.DoorX]))
+            .Select(x => x.Name)
+            .Should()
+            .BeEmpty("a door is a tile");
+
+        Tiles("model_a").Should().Be(104);
+        Tiles("model_h").Should().Be(74);
+        Tiles("model_u").Should().Be(748);
+        Tiles("model_2").Should().Be(1044);
+
+        int Tiles(string name) => models[name].BaseFlags.Count(IsTile) - 1;
+
+        static bool IsTile(RoomTileFlags flags) => !flags.HasFlag(RoomTileFlags.Disabled);
+    }
+
+    /// <summary>
+    /// Habbo's own (hhus, 2026-12-25): 17 room categories, six of them hidden, in its order, and 11
+    /// event categories, whose ids the client titles them by.
+    /// </summary>
+    [Fact]
+    public async Task A_new_hotel_gets_habbos_navigator_tabs_and_categories_in_its_order()
+    {
+        await SqlFiles.RunAsync(_db, "fresh-start/navigator.sql", Ct);
+
+        using var navigator = new NavigatorProvider(
+            _db,
+            Options.Create(new NavigatorConfig()),
+            NullLogger<NavigatorProvider>.Instance
+        );
+        await navigator.ReloadAsync(Ct);
+
+        (await navigator.GetTopLevelContextsAsync())
+            .Select(x => x.SearchCode)
+            .Should()
+            .Equal("official_view", "hotel_view", "roomads_view", "myworld_view");
+
+        var rooms = navigator.GetFlatCategories();
+
+        rooms
+            .Select(x => x.Id)
+            .Should()
+            .Equal(12, 3, 10, 14, 11, 16, 17, 2, 5, 6, 15, 13, 1, 4, 7, 8, 9);
+        rooms.Where(x => !x.Visible).Select(x => x.Id).Should().Equal(15, 13, 1, 4, 7, 8);
+        rooms
+            .Single(x => x.Id == 11)
+            .Should()
+            .Match<NavigatorFlatCategorySnapshot>(x =>
+                x.GlobalCategoryKey == "BUILDING"
+                && x.AutomaticCategoryKey == "NONE"
+                && !x.Automatic
+                && !x.StaffOnly
+                && x.MinRank == 1
+            );
+
+        var events = navigator.GetEventCategories();
+
+        events.Select(x => x.Id).Should().Equal(Enumerable.Range(1, 11));
+        events.Where(x => !x.Visible).Select(x => x.Name).Should().Equal("Hottest Events");
+    }
 
     [Fact]
     public async Task A_new_hotel_gets_credits_duckets_and_diamonds_the_wallet_can_name()
@@ -159,35 +281,17 @@ public sealed class FreshStartSqlTests : IDisposable
     }
 
     [Fact]
-    public async Task A_new_hotel_gets_a_catalog_root_and_three_club_memberships_on_a_hidden_page()
+    public async Task A_new_hotel_gets_the_root_of_both_catalogs_and_nothing_to_sell()
     {
         await RunAsync();
 
         await using var db = await _db.CreateDbContextAsync(Ct);
-        var root = await db.CatalogPages.SingleAsync(x => x.ParentEntityId == null, Ct);
-        var club = await db.CatalogPages.SingleAsync(x => x.ParentEntityId == root.Id, Ct);
-        var offers = await db
-            .CatalogOffers.Where(x => x.CatalogPageEntityId == club.Id)
-            .OrderBy(x => x.SortOrder)
-            .Select(x => new
-            {
-                x.LocalizationId,
-                x.CostCredits,
-                x.Id,
-            })
-            .ToListAsync(Ct);
-        var products = await db.CatalogProducts.ToDictionaryAsync(x => x.CatalogOfferEntityId, Ct);
+        var root = await db.CatalogPages.SingleAsync(Ct);
 
+        root.ParentEntityId.Should().BeNull("every other page goes under it");
         root.Display.Should().Be(CatalogPageDisplay.Both);
-        club.Display.Should().Be(CatalogPageDisplay.Invisible);
-        offers
-            .Select(x => (x.LocalizationId, x.CostCredits, products[x.Id].SubscriptionDays))
-            .Should()
-            .Equal(
-                ("habbo_club_1_month", 25, 31),
-                ("habbo_club_3_months", 60, 93),
-                ("habbo_club_12_months", 200, 372)
-            );
+        (await db.CatalogOffers.AnyAsync(Ct)).Should().BeFalse();
+        (await db.CatalogProducts.AnyAsync(Ct)).Should().BeFalse();
     }
 
     [Fact]
@@ -195,17 +299,7 @@ public sealed class FreshStartSqlTests : IDisposable
     {
         await RunAsync();
 
-        await using var db = await _db.CreateDbContextAsync(Ct);
-
-        (
-            await db
-                .Database.SqlQueryRaw<string>(
-                    "SELECT \"table\" AS Value FROM pragma_foreign_key_check"
-                )
-                .ToListAsync(Ct)
-        )
-            .Should()
-            .BeEmpty("the keys are not checked while the rows go in");
+        (await DanglingAsync()).Should().BeEmpty("the keys are not checked while the rows go in");
     }
 
     [Fact]
@@ -233,7 +327,35 @@ public sealed class FreshStartSqlTests : IDisposable
         (await after.RewardTracks.Select(x => x.TrackId).ToListAsync(Ct))
             .Should()
             .Equal("habboween2026");
-        (await after.CatalogPages.CountAsync(Ct)).Should().Be(2);
+        (await after.CatalogPages.CountAsync(Ct)).Should().Be(1);
         (await after.PetSpeech.CountAsync(Ct)).Should().Be(99);
+    }
+
+    /// <summary>The tables with a row that belongs to one that is not there.</summary>
+    private async Task<List<string>> DanglingAsync()
+    {
+        await using var db = await _db.CreateDbContextAsync(Ct);
+
+        return await db
+            .Database.SqlQueryRaw<string>("SELECT \"table\" AS Value FROM pragma_foreign_key_check")
+            .ToListAsync(Ct);
+    }
+
+    /// <summary>How many rows each table holds, as <c>table: rows</c>.</summary>
+    private async Task<List<string>> CountsAsync()
+    {
+        await using var db = await _db.CreateDbContextAsync(Ct);
+        var tables = db
+            .Model.GetEntityTypes()
+            .Select(x => x.GetTableName())
+            .OfType<string>()
+            .Distinct()
+            .Order(StringComparer.Ordinal);
+        var sql = string.Join(
+            " UNION ALL ",
+            tables.Select(x => $"SELECT '{x}: ' || COUNT(*) AS Value FROM \"{x}\"")
+        );
+
+        return await db.Database.SqlQueryRaw<string>(sql).ToListAsync(Ct);
     }
 }

@@ -18,8 +18,8 @@ namespace Turbo.Import.Morningstar;
 /// <para>
 /// Morningstar's ids are kept, so the target must hold no players, rooms or furniture yet: a
 /// fresh database after <c>Turbo.Main migrate</c>, or one emptied with
-/// <c>scripts/sql/fresh-start.sql</c>. The setup it adds is merged with what is there, so a failed
-/// import is run again after <c>fresh-start.sql</c>.
+/// <c>scripts/sql/remove-all-players.sql</c>. The setup it adds is merged with what is there, so a
+/// failed import is run again after that file.
 /// </para>
 /// </summary>
 public sealed class MorningstarImporter(

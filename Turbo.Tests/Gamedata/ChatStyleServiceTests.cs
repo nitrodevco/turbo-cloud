@@ -517,6 +517,26 @@ public sealed class ChatStyleServiceTests : IDisposable
         JsonNode.Parse(list.RegPoints!)!["fontSize"]!.GetValue<int>().Should().Be(12);
     }
 
+    /// <summary>
+    /// What was taken is remembered beside the releases, on disk: a hotel begun again on a new
+    /// database had none of the client's bubbles until Habbo next changed its chat library.
+    /// </summary>
+    [Fact]
+    public async Task A_new_database_takes_the_styles_of_a_release_the_last_one_had_taken()
+    {
+        await ReleaseAsync(newer: false);
+        (await _styles.FollowClientAsync(STAFF, Ct)).Should().NotBeNull();
+
+        await using (var db = await _db.CreateDbContextAsync(Ct))
+        {
+            await db.PlayerChatStyleBitmaps.ExecuteDeleteAsync(Ct);
+            await db.PlayerChatStyles.ExecuteDeleteAsync(Ct);
+        }
+
+        (await _styles.FollowClientAsync(STAFF, Ct))!.Added.Should().Be(2);
+        (await _styles.FollowClientAsync(STAFF, Ct)).Should().BeNull("they are there now");
+    }
+
     [Fact]
     public async Task a_reset_puts_every_style_of_the_clients_back_to_the_clients_own_and_leaves_the_hotels()
     {

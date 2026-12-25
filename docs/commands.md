@@ -473,7 +473,7 @@ by name across the hotel, and a duration is a `CommandDuration` (`30m`, `12h`, `
 a bare number is refused). The few that need the room's live state (`:roomkickall`, `:roommute`,
 `:roomunmute`, `:unloadroom`, `:roomeffect`, `:wordquiz`) stay room commands.
 
-None is granted by the code. The groups a new hotel starts with (`scripts/sql/fresh-start.sql`) give
+None is granted by the code. The groups a new hotel starts with (`scripts/sql/fresh-start/permissions.sql`) give
 each rung of the staff ladder what suits it; `admin` holds `*`.
 
 | Area | Command | Node | Behind it |

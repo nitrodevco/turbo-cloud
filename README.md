@@ -45,13 +45,12 @@ DOTNET_ENVIRONMENT=Development dotnet run --project Turbo.Main/Turbo.Main.csproj
 ```
 
 ## From a Server to a Hotel
-The server makes and migrates its own database, but ships no dump. The rows a new hotel can't run
-without are in `scripts/sql/fresh-start.sql`, run once before the first start; it has none of the
-content. Habbo's furniture, texts, products and clothing are downloaded by the server
-and taken in from the admin panel; the catalog is imported from a capture of Habbo's; the navigator's tabs and
-categories, the room models and the first player are yours to add. Each step, what it fills and
-how to check it: [The First Hotel](docs/first-hotel.md). Without it the client opens on an empty
-shop, a navigator with no tabs and a "Create room" that refuses every layout.
+The server makes and migrates its own database, but ships no dump. What a new hotel starts with
+(permission groups, currencies, room models, the navigator, pets, quests...) is in
+`scripts/sql/fresh-start/`, a file per group of data, run once before the first start: all of them, or
+the ones you want. Habbo's furniture, texts, products and clothing are downloaded by the server
+and taken in from the admin panel; the catalog is imported from a capture of Habbo's; the first player is
+yours to add. Each step, what it fills and how to check it: [The First Hotel](docs/first-hotel.md).
 
 ## What This Repository Is
 `Turbo.Cloud.sln` is the main Turbo emulator solution.

@@ -315,7 +315,7 @@ public class MorningstarImportPlayersTests
         return ms;
     }
 
-    /// <summary>Some of the groups <c>fresh-start.sql</c> gives a hotel; SqliteDb starts with none.</summary>
+    /// <summary>Some of the groups <c>fresh-start/permissions.sql</c> gives a hotel; SqliteDb starts with none.</summary>
     internal static void SeedGroups(SqliteDb target)
     {
         foreach (
@@ -498,7 +498,7 @@ public class MorningstarImportPlayersTests
 
         var refused = await Assert.ThrowsAsync<ImportException>(() => ImportAsync(ms, target));
 
-        Assert.Contains("fresh-start.sql", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("remove-all-players.sql", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -509,7 +509,7 @@ public class MorningstarImportPlayersTests
 
         var refused = await Assert.ThrowsAsync<ImportException>(() => ImportAsync(ms, target));
 
-        Assert.Contains("fresh-start.sql", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("fresh-start/permissions.sql", refused.Message, StringComparison.Ordinal);
         await using var db = await target.CreateDbContextAsync(
             TestContext.Current.CancellationToken
         );

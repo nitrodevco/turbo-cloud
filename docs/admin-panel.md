@@ -1024,8 +1024,8 @@ key is never opened by those buttons. So, to sell memberships:
 2. Add a membership offer for each length. On a `club_buy` page, **New offer** starts as a
    membership.
    - **Days:** 31 is a month. The client sells it by its days, whatever its name key says.
-   - **Name key:** left empty, it is named by length, as the hotel's own are
-     (`habbo_club_3_months`). Typing a length name key (`habbo_club_3_months`,
+   - **Name key:** left empty, it is named by its length (`habbo_club_3_months`). Typing a length name
+     key (`habbo_club_3_months`,
      `habbo_club_45_days`) sets the days to match. When the two disagree, the editor says so, with
      a button to set the days, and the offer list marks it "name says ...".
    - **Price:** credits and an activity-point currency.
@@ -1033,7 +1033,7 @@ key is never opened by those buttons. So, to sell memberships:
 
 A membership can't ask for club (non-members couldn't buy it), is bought one at a time, and only
 lives in the normal catalog. **Can be gifted** puts the client's gift button on it: whoever opens
-the present gets the membership. It starts off, as on the hotel's own.
+the present gets the membership. It starts off.
 
 **Builders Club memberships and upgrades.** These are sold from pages of their own, not from the
 club window:
@@ -1077,7 +1077,7 @@ publish.
 **Currencies.** An offer's second price names a row of `currency_types`, and the hotel charges
 that row's activity-point type. A new hotel starts with `credits`, `duckets` (activity point type 0)
 and `diamonds` (type 5), the three the client always draws in the purse (from
-`scripts/sql/fresh-start.sql`); staff rename, disable or add others
+`scripts/sql/fresh-start/currencies.sql`); staff rename, disable or add others
 on the Content page. Duckets are row 4 but type 0: a row's number is not its type. The editor
 only offers activity-point currencies that are enabled.
 

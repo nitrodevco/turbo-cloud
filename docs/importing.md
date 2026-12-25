@@ -30,9 +30,12 @@ Morningstar's ids are kept. Player 42 is player 42 in Turbo, room 1003 is room 1
    read rows once, when they load.
 2. **Back up both databases.**
 3. **Give Turbo an empty hotel.** The target must have no players, rooms, furniture, pets, bots or
-   groups, and must have its permission groups, which ranks go in. Run `scripts/sql/fresh-start.sql`
-   on it: it gives a new database what a hotel starts with, and empties one that was used, keeping
-   its setup. The import refuses anything else before it writes a row.
+   groups, and must have its permission groups, which ranks go in. Run the files of
+   `scripts/sql/fresh-start/` on a new database ([A new hotel's rows](database.md#a-new-hotels-rows)):
+   `permissions.sql` at least, and `catalog.sql` for `--catalog`. One that was used is emptied with
+   `scripts/sql/remove-all-players.sql`, which keeps its setup. The import refuses anything else before
+   it writes a row. To have only Morningstar's room categories and not Habbo's beside them, run
+   `navigator.sql` after the import instead: it leaves the categories that are there and adds the tabs.
 4. **Import Habbo's furnidata into Turbo first** (admin panel, Sync & publish → From Habbo → Furniture data;
    [Gamedata](gamedata.md)). Every Morningstar item base whose classname Turbo then has uses
    Turbo's definition, with Turbo's behaviour for it. Only what is left (a hotel's own custom furni)
@@ -78,7 +81,7 @@ seconds, so a hotel of millions of items takes minutes.
 | `messenger_friendships`, `messenger_friendrequests`, `messenger_categories`, `users_ignored` | `messenger_*` | |
 | `users_saved_searches`, `users_favorite_rooms` | `player_navigator_saved_searches`, `player_favorite_rooms` | |
 | `rooms`, `room_models`, `room_models_custom` | `rooms`, `room_models` | A room's own floor plan becomes `room_<id>`, as Turbo's floor plan editor names one. A model neither hotel has falls back to `model_a`. Name, description, tags and visitor limit are held to this hotel's room limits (`Turbo:Rooms`). |
-| `navigator_flatcats` | `navigator_flatcats` | Matched by name; a category the target lacks is added. |
+| `navigator_flatcats` | `navigator_flatcats` | Matched by name, a category players can pick before a hidden one; a category the target lacks is added. |
 | `room_rights`, `room_bans` (running), `room_votes`, `room_wordfilter` | `room_rights`, `room_bans`, `room_ratings`, `room_filter_words` | |
 | `guilds`, `guilds_members`, `guilds_forums_*` | `guilds`, `guild_members`, `guild_forum*` | A group's favourite flag is the member's `users_settings.guild_id`. |
 | `items_base` | `furniture_definitions` | See [Furniture](#furniture-and-its-definitions). |
@@ -201,7 +204,7 @@ Nothing is left out silently. Read the dry run's report before the real run: a l
 
 The setup it adds (definitions, models, categories, currencies, songs) is merged with what is
 there, so a second run uses what the first added. The players and everything of theirs are not:
-run `scripts/sql/fresh-start.sql` on the target, then the import again.
+run `scripts/sql/remove-all-players.sql` on the target, then the import again.
 
 ## For people changing the importer
 

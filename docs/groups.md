@@ -441,7 +441,7 @@ grain.
   is `member_rank`, not `rank`: `rank` is reserved in MySQL 8, and raw SQL
   (migrations, `scripts/sql`) is where that would bite.
 - `guild_badge_parts` — base and symbol parts (`part_type`, `part_id`, `file_name`,
-  `mask_file_name`), from `scripts/sql/fresh-start.sql`. Feeds `GuildEditorData`. `part_id` is
+  `mask_file_name`), from `scripts/sql/fresh-start/guilds.sql`. Feeds `GuildEditorData`. `part_id` is
   not the row id: it is the
   number written into a badge code, so it must never be pointed at a different picture.
 - `guild_colors` — all three palettes in one table, told apart by a `slot` column, from the same file. The

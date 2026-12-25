@@ -52,7 +52,7 @@ internal sealed class CurrencyTypesStep : IImportStep
                 )
                 .ConfigureAwait(false);
 
-        // Duckets and diamonds every hotel has, held or not (scripts/sql/fresh-start.sql
+        // Duckets and diamonds every hotel has, held or not (scripts/sql/fresh-start/currencies.sql
         // gives a new hotel both); then whatever else players hold.
         var types = new SortedSet<int>
         {

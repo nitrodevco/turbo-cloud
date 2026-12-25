@@ -54,10 +54,10 @@ These scripts run Turbo on a Ploi-managed Ubuntu server:
    Then give the new hotel the rows it starts with, once, before the daemon exists:
 
    ```bash
-   mysql -u <database user> -p <database> < scripts/sql/fresh-start.sql
+   cat scripts/sql/fresh-start/*.sql | mysql -u <database user> -p <database>
    ```
 
-   Never again on a hotel with players: the file also empties a hotel to begin again ([A new hotel's rows](../../docs/database.md#a-new-hotels-rows)).
+   Or only the files you want: [A new hotel's rows](../../docs/database.md#a-new-hotels-rows) says what each holds.
 
 6. **Daemon** (Server > Daemons):
    - Command: `bash /home/ploi/<site>/scripts/ploi/start.sh`

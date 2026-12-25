@@ -9,8 +9,8 @@ namespace Turbo.Tests.Players.Permissions;
 
 /// <summary>
 /// The migrations make no permission groups: a hotel started without
-/// <c>scripts/sql/fresh-start.sql</c> has none, and its players could not even talk, with nothing
-/// saying why.
+/// <c>scripts/sql/fresh-start/permissions.sql</c> has none, and its players could not even talk, with
+/// nothing saying why.
 /// </summary>
 public sealed class PermissionGroupsMissingTests : IDisposable
 {
@@ -29,9 +29,9 @@ public sealed class PermissionGroupsMissingTests : IDisposable
 
         await directory.ReloadAsync(Ct);
 
-        Warnings().Should().ContainSingle().Which.Should().Contain("fresh-start.sql");
+        Warnings().Should().ContainSingle().Which.Should().Contain("fresh-start/permissions.sql");
 
-        await SqlFiles.GiveWhatAHotelStartsWithAsync(_db, Ct);
+        await SqlFiles.RunAsync(_db, "fresh-start/permissions.sql", Ct);
         await directory.ReloadAsync(Ct);
 
         Warnings().Should().ContainSingle("the groups are there now");

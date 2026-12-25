@@ -54,7 +54,7 @@ public sealed class PetSpeechProviderTests : IDisposable
     [Fact]
     public async Task TheShippedLines_GiveEachAnimalItsOwnSounds()
     {
-        await SqlFiles.GiveWhatAHotelStartsWithAsync(_db, Ct);
+        await SqlFiles.RunAsync(_db, "fresh-start/pets.sql", Ct);
         await using var db = await _db.CreateDbContextAsync(Ct);
         var lines = (await db.PetSpeech.AsNoTracking().ToListAsync(Ct))
             .Select(x => (Type: x.TypeId, x.Line))

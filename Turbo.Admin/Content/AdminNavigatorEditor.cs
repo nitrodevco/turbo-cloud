@@ -123,8 +123,19 @@ public sealed class AdminNavigatorEditor(
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
+        NavigatorFlatCategoryEntity? row = null;
+
+        if (id != 0)
+            row = await dbCtx
+                .NavigatorFlatCategories.FirstOrDefaultAsync(x => x.Id == id, ct)
+                .ConfigureAwait(false)
+                ?? throw new ArgumentException($"There is no category {id}.");
+
+        // Asked only of a new name: Habbo's own categories hold two pairs of one name (Trading and a
+        // hidden TRADING), and each can still be changed otherwise.
         if (
-            await dbCtx
+            row?.Name != name
+            && await dbCtx
                 .NavigatorFlatCategories.AnyAsync(x => x.Name == name && x.Id != id, ct)
                 .ConfigureAwait(false)
         )
@@ -132,9 +143,7 @@ public sealed class AdminNavigatorEditor(
                 $"There is a category {name}: its name is its search code, so it must be its own."
             );
 
-        NavigatorFlatCategoryEntity row;
-
-        if (id == 0)
+        if (row is null)
         {
             row = new NavigatorFlatCategoryEntity
             {
@@ -146,13 +155,6 @@ public sealed class AdminNavigatorEditor(
                 OrderNum = 0,
             };
             dbCtx.NavigatorFlatCategories.Add(row);
-        }
-        else
-        {
-            row = await dbCtx
-                .NavigatorFlatCategories.FirstOrDefaultAsync(x => x.Id == id, ct)
-                .ConfigureAwait(false)
-                ?? throw new ArgumentException($"There is no category {id}.");
         }
 
         row.Name = name;

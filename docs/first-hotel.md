@@ -16,11 +16,10 @@
 
 [Installation](installation.md) leaves you with a server that starts, migrates its own database
 and takes a client's connection. It does not leave you with a hotel: Turbo ships no database
-dump, by design. The schema comes from the migrations, the rows the code needs from
-`scripts/sql/fresh-start.sql`, and the content from two places you drive yourself: Habbo's own files,
-which the server downloads and you take in from the admin panel, and the panel's editors and importers. Until you do, the hotel view opens on an
-empty catalog, a navigator with no tabs, a purse at zero and a "Create room" that refuses every
-layout.
+dump, by design. The schema comes from the migrations, what a hotel starts with from the files in
+`scripts/sql/fresh-start/`, and the content from two places you drive yourself: Habbo's own files,
+which the server downloads and you take in from the admin panel, and the panel's editors and importers.
+Until you do, the shop is empty and there is no furniture, clothing or text of Habbo's.
 
 This page is the sequence from an empty database to a hotel you can play in, as installed from
 nothing on 2026-10-29 and checked against `main` since. Each step says what is missing, what
@@ -32,18 +31,16 @@ fills it and how to tell it worked. Most of the time goes to downloads from Habb
 
 ## What a New Hotel Has and Lacks
 
-`scripts/sql/fresh-start.sql`, run after the migrations and before the first start
-([A new hotel's rows](database.md#a-new-hotels-rows)), gives the hotel what the code needs to run:
-permission groups, chat styles, pet breeds, guild badge parts and colours, the CFH topics, the quest
-campaigns, the three currencies the purse draws and an empty catalog's root. It holds almost nothing a
-player sees:
+The files in `scripts/sql/fresh-start/`, run after the migrations and before the first start
+([A new hotel's rows](database.md#a-new-hotels-rows)), give the hotel its permission groups, currencies,
+room models, navigator, pet breeds, group badge parts, call for help topics and an empty catalog's root,
+and Habbo's quests, reward tracks and daily tasks if you want them. What is left:
 
 | Table | Fills | Without it |
 | --- | --- | --- |
 | `furniture_definitions`, `gamedata_texts`, `gamedata_products`, `gamedata_figure_records` | [Taking Habbo's data in](#taking-habbos-data-in) | One furni, no clothing, no texts of its own |
-| `room_models` | [Room models](#room-models) | Every room creation refused: `Rejected room creation by player 1: unknown model model_a` |
-| `navigator_top_level_contexts`, `navigator_flatcats` | [The navigator](#the-navigator) | A navigator with no tabs and no categories |
-| `catalog_pages`, `catalog_offers` | [The catalog](#the-catalog) | An empty shop: a root page and the club memberships, on a hidden page |
+| `player_chat_styles` | The server itself, once it has downloaded Habbo's client ([Asset bundles](asset-bundles.md)) | Everyone talks in the normal bubble |
+| `catalog_pages`, `catalog_offers` | [The catalog](#the-catalog) | An empty shop: a root page, with no furniture or club membership to buy |
 | `players`, `security_tickets` | [Getting in](#getting-in) | No one to log in as |
 
 ## Getting In
@@ -106,9 +103,10 @@ vending machines included ([Gamedata](gamedata.md#how-it-works)). What it cannot
 A room is created on a model: the floor plan the client offers in its room creation window,
 `model_a` to `model_z` and `model_0` to `model_9`, which it names by letter
 (`CreateFlatMessageComposer`'s `model_<name>`). The server looks the name up in `room_models`
-([NavigatorProvider.GetRoomModelIdByNameAsync](../Turbo.Navigator/NavigatorProvider.cs)), and the
-table starts empty: Habbo's gamedata has no room models, and Turbo ships none. The built-in
-starter room ([New user flow](onboarding.md#starter-rooms)) needs `model_h` as well.
+([NavigatorProvider.GetRoomModelIdByNameAsync](../Turbo.Navigator/NavigatorProvider.cs)), and
+`scripts/sql/fresh-start/room-models.sql` fills it with Habbo's 36. Without them every room creation is
+refused (`Rejected room creation by player 1: unknown model model_a`), and so is the built-in starter
+room ([New user flow](onboarding.md#starter-rooms)), which takes `model_h`.
 
 A model row is a name, a heightmap, the door and two flags:
 
@@ -132,8 +130,7 @@ xxx000000000
 xxxx00000000
 ```
 
-with the door at `3, 5` facing east. The classic plans are the same in every emulator that
-plays Habbo's client, and a hotel takes them from wherever it already has them. The panel's
+with the door at `3, 5` facing east. To add plans of your own, the panel's
 **Rooms** page has them on its **Room models** tab ([Content](admin-panel.md#content)): add them
 one by one, or **Import** a JSON file of them (`POST /api/admin/content/room-models/import`); a
 model is checked as a room reads it, one that does not read is refused with why, and a saved one
@@ -144,17 +141,22 @@ read is left out with an error that names it and the others load.
 ## The Navigator
 
 The navigator's tabs are rows of `navigator_top_level_contexts`, the room categories rows of
-`navigator_flatcats`, and both start empty, so the window opens with no tabs at all. In the panel,
-under **Content > Navigator** ([Content](admin-panel.md#content)), add the four tabs Habbo's
-client knows, by search code and in this order: `official_view`, `hotel_view`, `roomads_view`,
-`myworld_view`. Then the categories a room may be filed under; Habbo's own are Habbo Life,
-Trading, Games, Chat & Discussion, Fansites, Help & Support, Role Play, Builds & Art, Parties &
-Events, Agencies. From the API:
+`navigator_flatcats` and the event categories rows of `navigator_eventcats`.
+`scripts/sql/fresh-start/navigator.sql` fills them with Habbo's own: the four tabs its client knows
+(`official_view`, `hotel_view`, `roomads_view`, `myworld_view`), its 17 room categories, of which players
+see 11, and its 11 event categories. Without them the window opens with no tabs at all.
+
+Habbo names most room categories in lower case or capitals (`global games`): the client shows the
+text of their `global_category` (`navigator.flatcategory.global.GAMES`, "Habbo Games") instead. The hidden
+ones are no longer offered but still name the rooms filed under them. An event category's title goes by
+its id (`navigator.searchcode.title.eventcategory__2`), so keep the ids.
+
+Change, hide or add to them in the panel, under **Content > Navigator** ([Content](admin-panel.md#content)),
+or from the API:
 
 ```bash
 B=http://127.0.0.1:8090/api/admin/content/navigator; J="Content-Type: application/json"
-curl -s -X POST -H "$A" -H "$J" -d '{"searchCode":"hotel_view","visible":true,"orderNum":2}' $B/tabs
-curl -s -X POST -H "$A" -H "$J" -d '{"name":"Habbo Life","visible":true,"orderNum":1}' $B/categories
+curl -s -X POST -H "$A" -H "$J" -d '{"name":"Competitions","visible":true,"orderNum":18}' $B/categories
 ```
 
 The change reaches the navigator at once. The Public tab lists the rooms staff put in its
@@ -164,9 +166,8 @@ categories ([Public rooms](admin-panel.md#content)); a new hotel has none, which
 
 The catalog is a tree of pages under one root, and the editor makes every page under another
 (`POST /api/admin/catalog/pages` answers "Say which page to put it under" without a parent). The root
-itself comes from `fresh-start.sql`, in both catalogs, with the three Habbo Club memberships on a hidden
-page under it. Under **Catalog**, fill it one of two ways, both planned or
-checked before anything changes and both one step to undo:
+itself comes from `scripts/sql/fresh-start/catalog.sql`, in both catalogs. Under **Catalog**, fill it
+one of two ways, both planned or checked before anything changes and both one step to undo:
 
 - **Import** takes Habbo's catalogues in from a JSON capture of what its client was sent: the
   pages where Habbo has them, the offers for the furniture you took in, and the front page's
@@ -175,13 +176,16 @@ checked before anything changes and both one step to undo:
 - **Backups > Restore from a file** puts back a catalog another hotel with the same furniture
   downloaded as a backup ([Catalog](admin-panel.md#catalog), "Backups").
 
+A new hotel sells no Habbo Club membership. When neither way brought any, add them by hand
+([Catalog](admin-panel.md#catalog), "Habbo Club memberships").
+
 Then **Publish**: nothing goes live before it (`POST /api/admin/catalog/publish`). Furniture no
 page sells afterwards is under **Audit > Not sold**, to be put on pages by hand.
 
 ## Currencies and Credits
 
 Every wallet credit, every catalog price and `:give` name a row of `currency_types`.
-`fresh-start.sql` gives a hotel with none the three the client draws in the purse: `credits`
+`scripts/sql/fresh-start/currencies.sql` gives a hotel with none the three the client draws in the purse: `credits`
 (type Credits), `duckets` (activity points, type 0) and `diamonds` (activity points, type 5). Under **Content > Currencies** staff rename, disable or add others;
 the change reaches the wallets at once. Then give yourself something to spend, in the hotel:
 
@@ -221,9 +225,9 @@ new logic as they load again.
 
 ## Checking the Result
 
-- The server log at start: `Loaded room models: TotalModels=59, LeftOut=0`,
+- The server log at start: `Loaded room models: TotalModels=36, LeftOut=0`,
   `Loaded currency type mapping: Count=3`, `Loaded catalog snapshot: Type=Normal, TotalPages=...`,
-  `Loaded navigator snapshot: TotalTopLevelContexts=4, FlatCategories=10`.
+  `Loaded navigator snapshot: TotalTopLevelContexts=4, FlatCategories=17, EventCategories=11`.
 - In the client: the navigator has four tabs, **Create room** makes a room on `model_a`, the
   shop opens on its front page, a fridge bought and placed hands a drink out, and
   `:give` fills the purse.

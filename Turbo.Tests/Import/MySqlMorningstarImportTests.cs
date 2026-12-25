@@ -213,7 +213,7 @@ public sealed class MySqlMorningstarImportTests : IAsyncLifetime
             await migrator.MigrateAsync(db, "core", null, Ct);
             await db.Database.OpenConnectionAsync(Ct);
             await using var command = db.Database.GetDbConnection().CreateCommand();
-            command.CommandText = SqlFiles.Read(SqlFiles.FRESH_START);
+            command.CommandText = SqlFiles.Read("fresh-start/permissions.sql");
             await command.ExecuteNonQueryAsync(Ct);
         }
 

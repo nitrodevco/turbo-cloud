@@ -244,13 +244,23 @@ internal sealed partial class ChatStyleService
         var taken = await ReadClientLooksAsync(ct).ConfigureAwait(false);
 
         // Taken from this library already: a release that left the chat as it was changes nothing.
+        // What was taken is kept beside the releases, not in the database, so a new database on a
+        // server that has synced before has no styles and takes them whatever that says.
         if (
             !release.FileHashes.TryGetValue(CLIENT_LIBRARY, out var sha256)
-            || taken.Library == sha256
+            || (taken.Library == sha256 && await HasStylesAsync(ct).ConfigureAwait(false))
         )
             return null;
 
         return await ImportFromAsync(release, mode == "replace", player, ct).ConfigureAwait(false);
+    }
+
+    private async Task<bool> HasStylesAsync(CancellationToken ct)
+    {
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        return await dbCtx.PlayerChatStyles.AnyAsync(ct).ConfigureAwait(false);
     }
 
     private async Task<ChatStyleImportResult> ImportFromAsync(

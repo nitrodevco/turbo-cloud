@@ -3,6 +3,7 @@
 - [Introduction](#introduction)
 - [Getting a database](#getting-a-database)
 - [A new hotel's rows](#a-new-hotels-rows)
+- [Beginning again](#beginning-again)
 - [An old hotel's rows](#an-old-hotels-rows)
 - [The settings (Turbo:Database)](#the-settings-turbodatabase)
 - [What the server will not do](#what-the-server-will-not-do)
@@ -22,7 +23,7 @@ or one made by an older version, and it brings the database up to date, says wha
 carries on. Nothing needs the .NET SDK on the server.
 
 Migrations make and change tables; they put no rows in them. A new hotel gets what it starts with
-(permission groups, currencies, chat styles...) from `scripts/sql/fresh-start.sql`, run once by hand
+(permission groups, currencies, room models...) from `scripts/sql/fresh-start/`, run once by hand
 ([A new hotel's rows](#a-new-hotels-rows)).
 
 ```
@@ -54,28 +55,54 @@ That is the whole setup of the server; a new hotel then needs its rows.
 
 ## A new hotel's rows
 
-`scripts/sql/fresh-start.sql` gives a hotel what it starts with: the permission groups and what each
-holds, the three currencies of the purse, chat styles, pet breeds and speech, the group badge parts and
-colours, the call for help topics, the quest campaigns and reward tracks, the gamedata addresses, and a
-catalog root with the Habbo Club memberships. Nothing installs them on its own, on a new hotel either.
+`scripts/sql/fresh-start/` has what a hotel starts with, a file for each group of data. Run all of them, or
+the ones you want: no file needs another, and the order doesn't matter. Nothing installs them on its own,
+on a new hotel either.
+
+| File | Fills | Without it |
+| --- | --- | --- |
+| `permissions.sql` | The permission groups, what each holds and which inherits which | Players can't even talk |
+| `currencies.sql` | Credits, duckets and diamonds | The purse shows zero and nothing can be paid for |
+| `room-models.sql` | Habbo's 36 floor plans | No room can be created |
+| `navigator.sql` | The four tabs, and Habbo's room and event categories | A navigator with no tabs |
+| `catalog.sql` | The catalog's root page | The catalog can take no page |
+| `client-addresses.sql` | The addresses of the hotel's own gamedata files ([Gamedata](gamedata.md)) | A client that asks the hotel for them isn't told |
+| `pets.sql` | The breeds of each pet type, and what each says | No breed to sell, and silent pets |
+| `guilds.sql` | The parts and colours of the group badge editor | No group can be made |
+| `help-topics.sql` | The call for help topics | Nothing to pick when reporting |
+| `quests.sql` | Habbo's quest campaigns and their quests | Optional: an empty quest window |
+| `campaigns.sql` | The bonus rare in the hotel view | Optional: none is shown |
+| `reward-tracks.sql` | Habbo's reward tracks, with their tasks and prizes | Optional: none to follow |
+| `daily-tasks.sql` | Daily tasks | Optional: none are given |
+
 With the server stopped:
 
 ```bash
-dotnet Turbo.Main.dll migrate                             # the tables
-mysql -u root -p turbo < scripts/sql/fresh-start.sql      # the rows; PowerShell has no <, see below
+dotnet Turbo.Main.dll migrate                                       # the tables
+cat scripts/sql/fresh-start/*.sql | mysql -u root -p turbo          # every file
+mysql -u root -p turbo < scripts/sql/fresh-start/pets.sql           # or one of them
 ```
 
-In PowerShell: `Get-Content scripts/sql/fresh-start.sql | mysql -u root -p turbo`. Any other client that
-runs a file will do. Then start Turbo. Without this the log warns that the hotel has no `default`
-permission group, and players can't even talk.
+In PowerShell, `Get-Content scripts/sql/fresh-start/*.sql | mysql -u root -p turbo`, or name one file. Any
+other client that runs a file will do. Then start Turbo.
+
+Each file fills only tables with no rows at all, so it can be run again, on a hotel with players too,
+and never brings back a row staff removed. It also means a file does nothing for a table that already
+has a row of your own.
+
+Chat bubbles have no file: the server takes Habbo's in when it has downloaded Habbo's client, and until
+then everyone talks in the normal one ([Asset bundles](asset-bundles.md)).
+
+## Beginning again
+
+`scripts/sql/remove-all-players.sql` empties a hotel that was used, to begin it again.
 
 > [!WARNING]
-> The first part of the file removes every player and everything they own: it is also how a hotel
-> begins again. On a hotel with players run only its second part, from the line
-> `-- == Part 2: what a hotel starts with` to the end.
+> It removes every player and everything they own: rooms, furniture, pets, groups, friends, wallets.
+> There is no undo, so stop the server and back up first.
 
-The second part fills only tables with no rows at all, so it can be run again and never brings back a
-row staff removed.
+It keeps the hotel's setup (the catalog, definitions, permission groups, room models, navigator), so the
+files above have nothing to add afterwards. A new hotel never needs it.
 
 ## An old hotel's rows
 
@@ -186,8 +213,9 @@ The migrator's guarantees rest on how migrations are written:
 - **Prefer adding to taking away.** To rename or remove a column, add the new one in one release
   and remove the old one in a later one, once nothing reads it. A migration that drops anything
   makes every hotel with data stop and ask its operator; that should be a deliberate release.
-- **A migration writes no rows.** What a new hotel starts with goes in part 2 of
-  `scripts/sql/fresh-start.sql`, guarded so it fills only an empty table. A one-time change to rows
+- **A migration writes no rows.** What a new hotel starts with goes in the file of its group in
+  `scripts/sql/fresh-start/`, guarded so it fills only an empty table and needing no other file
+  (`FreshStartSqlTests` runs each on its own). A one-time change to rows
   hotels already have goes in `scripts/sql/upgrade-old-rows.sql` under its date, finds the old rows
   by what they still hold, and says who needs it. The exception is a change its own migration can't
   do without: moving rows out of a column it then drops, or making them unique for an index.
@@ -270,5 +298,5 @@ See `scripts/ploi/README.md`.
 | `... pending migrations would delete some of it` | A release drops a table or column. | Back up, then allow destructive migrations for one start. |
 | `Another process has been migrating this database` | A second Turbo or a deploy holds the lock. | Wait for it. The lock is freed the moment its holder's connection ends; if the holder died without closing it, MySQL frees it when it notices (see `SHOW PROCESSLIST`). |
 | `... migration X failed` | X could not run; earlier ones are applied. | Fix what the message says, or restore a backup, and start again. |
-| `The hotel has no default permission group` | A new hotel never got its rows. | Stop, run `scripts/sql/fresh-start.sql` ([A new hotel's rows](#a-new-hotels-rows)), start. |
+| `The hotel has no default permission group` | A new hotel never got its rows. | Stop, run `scripts/sql/fresh-start/permissions.sql` ([A new hotel's rows](#a-new-hotels-rows)), start. |
 | `... migration(s) behind` | `Migrate` is `Check` and the database is not current. | Run `Turbo.Main migrate`, or set `Migrate` to `Auto`. |

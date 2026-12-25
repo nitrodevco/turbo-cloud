@@ -293,23 +293,27 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// The whole of both files on a real server, which SQLite only runs in part: the player tables
-    /// they empty exist, a new hotel has its rows, and running them again changes nothing.
+    /// Every file on a real server, which SQLite can't run all of: a new hotel has its rows, the
+    /// player tables <c>remove-all-players.sql</c> empties exist, and neither it, the fresh-start files
+    /// again nor the upgrade changes what the hotel was set up with.
     /// </summary>
     [Fact]
-    public async Task ANewHotel_TakesFreshStart_AndRunningBothFilesAgainChangesNothing()
+    public async Task ANewHotel_TakesEveryFreshStartFile_AndTheOtherFilesKeepItsSetup()
     {
         RequireServer();
         await using var db = Context();
         await Migrator().MigrateAsync(db, "core", null, Ct);
 
-        await RunFileAsync(db, SqlFiles.FRESH_START);
+        foreach (var file in SqlFiles.FreshStart())
+            await RunFileAsync(db, file);
         var first = await CountsAsync();
-        await RunFileAsync(db, SqlFiles.FRESH_START);
+        await RunFileAsync(db, SqlFiles.REMOVE_ALL_PLAYERS);
+        foreach (var file in SqlFiles.FreshStart())
+            await RunFileAsync(db, file);
         await RunFileAsync(db, SqlFiles.UPGRADE_OLD_ROWS);
         await db.GamedataThemes.ExecuteDeleteAsync(Ct);
 
-        first.Should().Equal(11, 3, 27, 440, 188, 2, 2, 3, 6);
+        first.Should().Equal(11, 3, 27, 440, 188, 2, 1, 0, 6, 36, 4, 17, 11);
         (await CountsAsync()).Should().Equal(first);
 
         async Task<int[]> CountsAsync() =>
@@ -323,6 +327,10 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
                 await db.CatalogPages.CountAsync(Ct),
                 await db.CatalogOffers.CountAsync(Ct),
                 await db.GamedataVariables.CountAsync(Ct),
+                await db.RoomModels.CountAsync(Ct),
+                await db.NavigatorTopLevelContexts.CountAsync(Ct),
+                await db.NavigatorFlatCategories.CountAsync(Ct),
+                await db.NavigatorEventCategories.CountAsync(Ct),
             ];
     }
 

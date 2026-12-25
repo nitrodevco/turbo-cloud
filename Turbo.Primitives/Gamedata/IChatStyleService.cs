@@ -75,10 +75,10 @@ public interface IChatStyleService
     Task<ChatStyleClientPreview> PreviewClientAsync(CancellationToken ct);
 
     /// <summary>
-    /// The client's chat styles taken again when the release followed has a chat library the hotel
-    /// has not taken yet, as <c>Turbo:Gamedata:ClientChatStyles</c> says (<c>follow</c> keeps the
-    /// hotel's changes, <c>replace</c> replaces them, <c>off</c> takes nothing); null when nothing
-    /// was taken.
+    /// The client's chat styles taken when the hotel has none, and taken again when the release
+    /// followed has a chat library the hotel has not taken yet, as
+    /// <c>Turbo:Gamedata:ClientChatStyles</c> says (<c>follow</c> keeps the hotel's changes,
+    /// <c>replace</c> replaces them, <c>off</c> takes nothing); null when nothing was taken.
     /// </summary>
     Task<ChatStyleImportResult?> FollowClientAsync(PlayerId player, CancellationToken ct);
 

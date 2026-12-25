@@ -114,6 +114,42 @@ public sealed class AdminNavigatorEditorTests : IDisposable
             .ContainSingle(x => x.Contains(NavigatorListingKeys.Category(CATEGORY)));
     }
 
+    /// <summary>Habbo's own categories hold two pairs of one name, one of each hidden or automatic.</summary>
+    [Fact]
+    public async Task A_category_that_shares_its_name_can_be_changed_but_none_can_take_a_name_in_use()
+    {
+        _db.Insert(
+            new NavigatorFlatCategoryEntity
+            {
+                Id = CATEGORY + 1,
+                Name = "Chat",
+                Visible = false,
+                Automatic = false,
+                StaffOnly = false,
+                MinRank = 1,
+                OrderNum = 1,
+            }
+        );
+
+        await _editor.SaveFlatCategoryAsync(CATEGORY, Named("Chat", order: 7), Ct);
+
+        _navigator.GetFlatCategories().Single(x => x.Id == CATEGORY).OrderNum.Should().Be(7);
+
+        var added = await _editor.SaveFlatCategoryAsync(0, Named("Games", order: 2), Ct);
+
+        await FluentActions
+            .Awaiting(() => _editor.SaveFlatCategoryAsync(added, Named("Chat", order: 2), Ct))
+            .Should()
+            .ThrowAsync<ArgumentException>();
+        await FluentActions
+            .Awaiting(() => _editor.SaveFlatCategoryAsync(0, Named("Chat", order: 2), Ct))
+            .Should()
+            .ThrowAsync<ArgumentException>();
+
+        static NavigatorFlatCategoryRequest Named(string name, int order) =>
+            new(name, null, null, null, null, order, null, null, null);
+    }
+
     [Fact]
     public async Task A_category_rooms_are_in_is_kept_until_they_move()
     {

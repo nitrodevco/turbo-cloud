@@ -130,7 +130,7 @@ public sealed class CoreMigrationsTests
 
     /// <summary>
     /// A migration makes and changes tables. What a new hotel starts with is
-    /// <c>scripts/sql/fresh-start.sql</c>, and a one-time change to an old hotel's rows goes in
+    /// in <c>scripts/sql/fresh-start</c>, and a one-time change to an old hotel's rows goes in
     /// <c>upgrade-old-rows.sql</c>. The three here move rows out of a table or column they then drop,
     /// or make them unique before the index that asks it, so the rows can't wait for a file run later.
     /// </summary>

@@ -7,8 +7,8 @@
 -- then start. Each part finds the old rows by what they still hold, so it can be run twice, except the
 -- two that say to run them once only. Works on MariaDB and MySQL 8.
 --
--- What a newer version starts a new hotel with (topics, quests, chat styles...) is not here: part 2
--- of fresh-start.sql fills the tables that are still empty.
+-- What a newer version starts a new hotel with (topics, quests, room models...) is not here: the files
+-- in fresh-start/ fill the tables that are still empty.
 
 -- == 2026-09-28: perk flags become permission nodes
 --

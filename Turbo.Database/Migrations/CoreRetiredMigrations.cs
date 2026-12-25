@@ -5,7 +5,7 @@ namespace Turbo.Database.Migrations;
 /// <summary>
 /// The emulator's own migrations it shipped and took back (<see cref="IRetiredMigrations"/>). They
 /// only wrote rows, which a migration no longer does: what a new hotel starts with is
-/// <c>scripts/sql/fresh-start.sql</c>, what an old hotel's rows need is
+/// in <c>scripts/sql/fresh-start</c>, what an old hotel's rows need is
 /// <c>scripts/sql/upgrade-old-rows.sql</c>, and the logic a definition's classname stands for comes
 /// from the furni library (<c>StockFurnitureLogics</c>).
 /// </summary>

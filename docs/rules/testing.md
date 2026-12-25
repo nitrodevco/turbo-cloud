@@ -45,7 +45,8 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
   create them), and each makes and drops a database of its own. CI does not set it, so run them
   yourself when a change touches migrations, raw SQL, transactions or the provider: seven of them
   once broke unnoticed. A migrated database has tables and no rows; a test that needs what a hotel
-  starts with runs `SqlFiles.FRESH_START` (on SQLite `SqlFiles.GiveWhatAHotelStartsWithAsync`). A fixture that drives the real host `IHotel` builds it through
+  starts with runs the files of `SqlFiles.FreshStart()` (on SQLite `SqlFiles.RunAsync` for one,
+  `SqlFiles.GiveWhatAHotelStartsWithAsync` for all). A fixture that drives the real host `IHotel` builds it through
   `Turbo.Tests/Hotel/HostHotelServices.Build`.
 - A test that reads a hotel's own git-ignored file (`appsettings.Development.json`,
   `appsettings.Production.json`) skips with `Assert.SkipUnless(File.Exists(...))` when the checkout
