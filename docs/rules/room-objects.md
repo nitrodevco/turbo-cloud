@@ -282,7 +282,9 @@ plugin authors.
   the client draws (`TeleportStates`: closed, open, flashing): used from anywhere, it walks the
   player to the tile in front; opens; they step in; it shuts; it flashes; then the other half
   in this room flashes, opens and lets them walk out, or they are forwarded to the other half's
-  room. With no usable other half it opens again and lets them back out. The walk up, in and
+  room. With no usable other half it opens again and lets them back out. With the tile in front
+  taken it cannot let them out: it lets go of them inside, and using it from there sends them on
+  again without the door. The walk up, in and
   out, the hold and the forward are `FurnitureTransportLogic`'s, which the hoppers share; the
   teleporter says only what it does with a player inside (`OnInsideAsync`). Each step runs
   through one guard: a step that throws lets go of the player it held (logged by the room's
