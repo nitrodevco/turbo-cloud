@@ -1,7 +1,7 @@
 ---
 title: "A hotel's variables follow it to other addresses"
 date: 2026-12-25
-pr:
+pr: turbo-cloud@eac9c5bec
 breaks: no
 who: "plugins that keep a hotel's address in an external variable."
 ---
