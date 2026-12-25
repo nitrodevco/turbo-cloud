@@ -29,7 +29,6 @@ public sealed class GiftWrappingConfig
         "present_wrap*7",
         "present_wrap*8",
         "present_wrap*9",
-        "present_wrap*10",
     ];
 
     /// <summary>Box styles of a paid wrapping, as the client's <c>gift_wrapping_new.box.*</c> texts number them.</summary>
