@@ -37,6 +37,12 @@ internal sealed class PlayerPresenceLiveState
     public DateTime PendingEntrySetAtUtc { get; set; }
     public DateTime ActiveRoomSinceUtc { get; set; } = DateTime.UtcNow;
 
+    /// <summary>
+    /// When the chat flood mute a room gave the player ends, null with none given. Not the
+    /// session's: connecting again does not end it.
+    /// </summary>
+    public DateTime? ChatFloodMutedUntilUtc { get; set; }
+
     /// <summary>The rooms the player watches for a plugin, besides the one they are in.</summary>
     public Dictionary<RoomId, WatchedRoom> Watches { get; } = [];
 

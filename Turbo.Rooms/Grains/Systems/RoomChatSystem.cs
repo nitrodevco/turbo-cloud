@@ -42,7 +42,10 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
     private const int NO_TRACKING_ID = -1;
 
     private readonly Dictionary<PlayerId, Queue<long>> _chatTimestampsByPlayerId = [];
-    private readonly Dictionary<PlayerId, long> _floodMutedUntilByPlayerId = [];
+
+    // When each player's flood mute ends, null with none. It is the player's, not the room's: their
+    // presence keeps it between rooms and is asked once, at their first line here.
+    private readonly Dictionary<PlayerId, DateTime?> _floodMutedUntilByPlayerId = [];
 
     private enum FloodKind
     {
@@ -820,7 +823,7 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
     /// mute and tells the client (which locks the input), a command is only dropped. A fast
     /// <c>:commands</c> must not take a player's voice away. A speaker holding
     /// <c>chat.flood.bypass</c> is never counted, and a flood mute they were under when they were
-    /// given the node no longer holds them.
+    /// given the node no longer holds them. The mute goes with the player into the next room.
     /// </summary>
     private async Task<bool> IsFloodingAsync(
         IRoomPlayer speaker,
@@ -833,16 +836,11 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
 
         var playerId = speaker.PlayerId;
         var config = RoomConfig;
+
+        if (await IsFloodMutedAsync(playerId, ct))
+            return true;
+
         var now = NowMs();
-
-        if (_floodMutedUntilByPlayerId.TryGetValue(playerId, out var mutedUntil))
-        {
-            if (now < mutedUntil)
-                return true;
-
-            _floodMutedUntilByPlayerId.Remove(playerId);
-        }
-
         var maxMessages = GetFloodMaxMessages();
 
         if (maxMessages <= 0 || config.ChatFloodWindowMs <= 0)
@@ -862,17 +860,16 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
             if (kind == FloodKind.Command)
                 return true;
 
-            _floodMutedUntilByPlayerId[playerId] = now + config.ChatFloodMuteMs;
+            var mute = TimeSpan.FromMilliseconds(config.ChatFloodMuteMs);
+            var mutedUntil = UtcNow.UtcDateTime + mute;
+
+            _floodMutedUntilByPlayerId[playerId] = mutedUntil;
             timestamps.Clear();
 
-            await GrainFactory.SendComposerToPlayerAsync(
-                playerId,
-                new FloodControlMessageComposer
-                {
-                    Seconds = (int)Math.Ceiling(config.ChatFloodMuteMs / 1000d),
-                },
-                ct
-            );
+            await GrainFactory
+                .GetPlayerPresenceGrain(playerId)
+                .SetChatFloodMutedUntilAsync(mutedUntil, ct);
+            await SendFloodControlAsync(playerId, mute, ct);
 
             return true;
         }
@@ -881,6 +878,37 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
 
         return false;
     }
+
+    /// <summary>
+    /// Whether a flood mute holds the player, one given in this room or one they came in with. The
+    /// client counts the mute down through a change of rooms and sends no line meanwhile, so a line
+    /// from someone who came in muted is from a client that lost its count (they connected again):
+    /// it is told what is left.
+    /// </summary>
+    private async Task<bool> IsFloodMutedAsync(PlayerId playerId, CancellationToken ct)
+    {
+        var now = UtcNow.UtcDateTime;
+
+        if (!_floodMutedUntilByPlayerId.TryGetValue(playerId, out var mutedUntil))
+        {
+            mutedUntil = await GrainFactory
+                .GetPlayerPresenceGrain(playerId)
+                .GetChatFloodMutedUntilAsync(ct);
+            _floodMutedUntilByPlayerId[playerId] = mutedUntil;
+
+            if (mutedUntil - now is { } left && left > TimeSpan.Zero)
+                await SendFloodControlAsync(playerId, left, ct);
+        }
+
+        return now < mutedUntil;
+    }
+
+    private Task SendFloodControlAsync(PlayerId playerId, TimeSpan mute, CancellationToken ct) =>
+        GrainFactory.SendComposerToPlayerAsync(
+            playerId,
+            new FloodControlMessageComposer { Seconds = (int)Math.Ceiling(mute.TotalSeconds) },
+            ct
+        );
 
     /// <summary>
     /// The bubble a player's line goes out in: the one they picked when they may speak with it,
