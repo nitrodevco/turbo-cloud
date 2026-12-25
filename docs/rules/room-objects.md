@@ -164,7 +164,8 @@ plugin authors.
   with", and a dice as rolling, which refused every throw. `EndPassingState(passing, settled)`
   does it in both. Furni whose state means nothing outside a live room are `RoomActive` instead.
   Only the passing state goes: a landed dice (1 to 6) and a stopped wheel (1 to 10) still show it
-  when the room loads again, and are reset (closed, unspun) by a pickup and by being placed.
+  when the room loads again. A landed dice keeps its face through a pickup too, and shows it where
+  it is placed next; a wheel is reset (unspun) by both.
 
 ## Furni that gives, rents or plays something
 - **A crafting table's recipes are its definition's `crafting` section, and Habbo's are a stock

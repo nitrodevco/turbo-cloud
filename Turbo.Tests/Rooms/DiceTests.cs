@@ -7,15 +7,17 @@ using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Rooms.Grains.Modules;
+using Turbo.Rooms.Object.Furniture.Floor;
 using Turbo.Tests.Support;
 using Xunit;
 
 namespace Turbo.Tests.Rooms;
 
 /// <summary>
-/// A dice keeps its face while its room is unloaded, and is closed by being picked up or placed. It
-/// lands by a timer of its room: one still rolling as the room unloaded was stored rolling with
-/// nothing left to land it, and refused every throw because it was rolling. It is closed instead.
+/// A dice keeps its face while its room is unloaded, and when it is picked up and placed again. It
+/// lands by a timer of its room: one still rolling as the room unloaded, or as it was picked up,
+/// was stored rolling with nothing left to land it, and refused every throw because it was rolling.
+/// It is closed instead.
 /// </summary>
 public sealed class DiceTests
 {
@@ -90,12 +92,58 @@ public sealed class DiceTests
     }
 
     [Theory]
+    [InlineData(1)]
     [InlineData(4)]
-    [InlineData(DiceStates.ROLLING)]
-    public async Task A_dice_picked_up_is_closed(int state)
+    [InlineData(6)]
+    [InlineData(DiceStates.OFF)]
+    public async Task A_dice_picked_up_and_placed_again_shows_the_same_face(int face)
     {
-        await LoadAsync(state);
+        await LoadAsync(face);
 
+        var stored = await PickUpAsync();
+        var placed = await PlaceAsync(stored);
+
+        placed.Logic.StuffData.GetState().Should().Be(face);
+
+        await PassTimeAsync();
+
+        placed.Logic.StuffData.GetState().Should().Be(face, "nobody threw it");
+    }
+
+    [Fact]
+    public async Task A_dice_picked_up_mid_roll_is_closed_and_can_be_thrown_once_placed()
+    {
+        await LoadAsync(null);
+        await ThrowAsync();
+
+        var stored = await PickUpAsync();
+
+        stored.Should().Contain("\"0\"");
+
+        var placed = await PlaceAsync(stored);
+
+        await PassTimeAsync();
+
+        placed.Logic.StuffData.GetState().Should().Be(DiceStates.OFF, "the roll is over");
+        (await ThrowAsync()).Should().BeTrue();
+    }
+
+    // One in an inventory since before picking it up ended its roll.
+    [Fact]
+    public async Task A_dice_stored_rolling_is_closed_when_it_is_placed()
+    {
+        await LoadAsync(null);
+        await PickUpAsync();
+
+        var placed = await PlaceAsync(Stored(DiceStates.ROLLING));
+
+        placed.Logic.StuffData.GetState().Should().Be(DiceStates.OFF);
+        (await ThrowAsync()).Should().BeTrue();
+    }
+
+    /// <summary>Takes the dice out of the room; what is stored for it is what an inventory holds.</summary>
+    private async Task<string> PickUpAsync()
+    {
         var dice = Room.Harness.State.ItemsById[DICE];
 
         (
@@ -108,24 +156,13 @@ public sealed class DiceTests
             .Should()
             .BeTrue();
 
-        dice.ExtraData.GetJsonString().Should().Contain("\"0\"");
-
-        await PassTimeAsync();
-
-        dice.Logic.StuffData.GetState().Should().Be(DiceStates.OFF, "it is not there to land");
+        return dice.ExtraData.GetJsonString();
     }
 
-    // One in an inventory since before picking up closed it, or given with a state of its own.
-    [Theory]
-    [InlineData(4)]
-    [InlineData(DiceStates.ROLLING)]
-    public async Task A_dice_placed_is_closed(int state)
+    /// <summary>The dice as an inventory hands it over, a new item of the same id, beside the thrower.</summary>
+    private async Task<RoomFloorItem> PlaceAsync(string stored)
     {
-        const int PLACED = 11;
-
-        await LoadAsync(null);
-
-        var dice = WiredRoom.NewFloorItem(PLACED, 0, 0, "dice", extraData: Stored(state));
+        var dice = WiredRoom.NewFloorItem(DICE, 0, 0, "dice", extraData: stored);
 
         (
             await Room
@@ -133,8 +170,8 @@ public sealed class DiceTests
                 .PlaceFloorItemAsync(
                     ActionContext.CreateForSystem(1),
                     dice,
-                    5,
-                    5,
+                    3,
+                    3,
                     Rotation.North,
                     Ct
                 )
@@ -142,11 +179,7 @@ public sealed class DiceTests
             .Should()
             .BeTrue();
 
-        dice.Logic.StuffData.GetState().Should().Be(DiceStates.OFF);
-
-        await PassTimeAsync();
-
-        dice.Logic.StuffData.GetState().Should().Be(DiceStates.OFF, "nobody threw it");
+        return dice;
     }
 
     private static string Stored(int state) => $$$"""{"stuff":{"Data":"{{{state}}}"}}""";
