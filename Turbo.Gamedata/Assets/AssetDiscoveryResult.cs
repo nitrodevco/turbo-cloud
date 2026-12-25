@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using Turbo.Gamedata.Habbo.Client;
+using Turbo.Habbo.Client;
+using Turbo.Habbo.Libraries;
 
 namespace Turbo.Gamedata.Assets;
 

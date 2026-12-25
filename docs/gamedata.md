@@ -339,7 +339,7 @@ Each check of Habbo also downloads its `figuredata` (XML), and keeps a new versi
 
 The client finds the library a clothing part or an avatar effect is drawn from in its figure map
 (`figuremap.url`) and effect map (`effectmap.url`). Both are the hotel's own, built from its
-bundles (`Turbo.Gamedata/Assets/ClientMaps.cs`) rather than Habbo's files:
+bundles (`Turbo.Habbo/Libraries/ClientMaps.cs`) rather than Habbo's files:
 
 - **FigureMap.json:** every clothing bundle with a file, with its revision and its parts. A library
   Habbo's `figuremap.xml` lists has the parts it lists there, kept with its row
@@ -426,6 +426,17 @@ clothing), and on all 252 of Habbo's effect libraries: the asset data is byte fo
 every frame has the same name, trim and pixels (for the effects, the same name, trim and size). The
 room library's `room_visualization` is mapped too, as the studio's converter maps it
 (`AssetDataMapper.Room.cs`). The sheets pack differently, which the client does not see.
+
+## Reading Habbo (`Turbo.Habbo`)
+
+`Turbo.Habbo` is what reads Habbo and builds from it without a database: the lists of its libraries
+and their addresses (`Libraries/`), its gamedata files (`HabboGamedataClient`, `Files/`), the
+releases of its HTML client (`HabboClientService`) and what is built from one (`Client/`: the
+libraries, the window templates, the UI theme and the chat bubbles). nitro-studio's server builds
+with the same project, so both build the same files. It has no settings of its own: the addresses
+are `HabboUrls` and the client's folder `HabboClientOptions`, which `Turbo.Gamedata` fills from
+`Turbo:Gamedata` and `Turbo:Assets`. What the hotel keeps, and when it is built, stays in
+`Turbo.Gamedata`.
 
 ## Serving the files
 

@@ -25,6 +25,8 @@ using Turbo.Gamedata.Plugins;
 using Turbo.Gamedata.Products;
 using Turbo.Gamedata.Texts;
 using Turbo.Gamedata.Variables;
+using Turbo.Habbo.Files;
+using Turbo.Habbo.Libraries;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;

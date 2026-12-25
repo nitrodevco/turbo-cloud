@@ -21,6 +21,8 @@ using Turbo.Gamedata.Plugins;
 using Turbo.Gamedata.Products;
 using Turbo.Gamedata.Texts;
 using Turbo.Gamedata.Variables;
+using Turbo.Habbo;
+using Turbo.Habbo.Client;
 using Turbo.Primitives.ClientModules;
 using Turbo.Primitives.Figures;
 using Turbo.Primitives.Gamedata;
@@ -69,8 +71,7 @@ public sealed class GamedataModule : IHostPluginModule
         });
         services.AddCloudflarePurgeClient();
         services.AddSingleton<IGamedataHost, GamedataHost>();
-        services.AddSingleton<HabboGamedataClient>();
-        services.AddSingleton<HabboClientService>();
+        services.AddHabboClients();
         services.AddSingleton<IHabboClientService>(sp =>
             sp.GetRequiredService<HabboClientService>()
         );

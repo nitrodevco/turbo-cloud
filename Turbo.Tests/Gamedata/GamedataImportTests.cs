@@ -14,6 +14,7 @@ using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Furniture;
 using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.History;
+using Turbo.Habbo;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Catalog.Providers;

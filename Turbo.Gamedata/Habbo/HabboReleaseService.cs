@@ -19,6 +19,8 @@ using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Figures;
 using Turbo.Gamedata.Products;
 using Turbo.Gamedata.Texts;
+using Turbo.Habbo;
+using Turbo.Habbo.Files;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;

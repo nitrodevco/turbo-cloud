@@ -65,6 +65,7 @@
     "Turbo.Assets",
     "Turbo.Contracts",
     "Turbo.Database",
+    "Turbo.Habbo",
     "Turbo.Primitives",
     "Turbo.Runtime",
     "Turbo.WebApi"
@@ -73,6 +74,10 @@
     "Turbo.Contracts",
     "Turbo.Database",
     "Turbo.Players",
+    "Turbo.Primitives"
+  ],
+  "Turbo.Habbo": [
+    "Turbo.Assets",
     "Turbo.Primitives"
   ],
   "Turbo.Import": [
@@ -226,6 +231,7 @@
     "Turbo.Commands",
     "Turbo.Gamedata",
     "Turbo.Guilds",
+    "Turbo.Habbo",
     "Turbo.Import",
     "Turbo.Inventory",
     "Turbo.Main",

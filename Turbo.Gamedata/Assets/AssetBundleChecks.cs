@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Turbo.Database.Context;
 using Turbo.Gamedata.Configuration;
+using Turbo.Habbo.Libraries;
 using Turbo.Primitives.Catalog;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Gamedata;

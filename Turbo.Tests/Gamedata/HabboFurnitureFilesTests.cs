@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Habbo;
+using Turbo.Habbo;
 using Turbo.Tests.Support;
 using Xunit;
 

@@ -19,6 +19,9 @@ using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.Habbo.Client;
 using Turbo.Gamedata.HotelView;
 using Turbo.Gamedata.Variables;
+using Turbo.Habbo;
+using Turbo.Habbo.Client;
+using Turbo.Habbo.Libraries;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 
@@ -257,7 +260,12 @@ internal sealed class AssetDiscoveryService(
                 var answers = await Task.WhenAll(
                         batch.Select(n =>
                             habbo.ExistsAsync(
-                                HabboAssetUrls.File(config.Value, set.Kind, domain, set.FileOf(n)),
+                                HabboAssetUrls.File(
+                                    config.Value.Urls(),
+                                    set.Kind,
+                                    domain,
+                                    set.FileOf(n)
+                                ),
                                 ct
                             )
                         )
@@ -359,7 +367,7 @@ internal sealed class AssetDiscoveryService(
                             var there = await habbo
                                 .ExistsAsync(
                                     HabboAssetUrls.File(
-                                        config.Value,
+                                        config.Value.Urls(),
                                         AssetBundleKind.Badge,
                                         domain,
                                         HabboFileLists.BadgeFile(code)
@@ -426,7 +434,7 @@ internal sealed class AssetDiscoveryService(
         foreach (var casing in casings)
         {
             var url = HabboAssetUrls.File(
-                config.Value,
+                config.Value.Urls(),
                 AssetBundleKind.Badge,
                 domain,
                 HabboFileLists.BadgeFile(casing)
@@ -584,7 +592,7 @@ internal sealed class AssetDiscoveryService(
         CancellationToken ct
     )
     {
-        var url = HabboAssetUrls.Gordon(config.Value, domain, revision, map);
+        var url = HabboAssetUrls.Gordon(config.Value.Urls(), domain, revision, map);
 
         try
         {

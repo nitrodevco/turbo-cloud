@@ -19,6 +19,9 @@ using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.Texts;
 using Turbo.Gamedata.Variables;
+using Turbo.Habbo;
+using Turbo.Habbo.Files;
+using Turbo.Habbo.Libraries;
 using Turbo.Primitives.Competition;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
@@ -139,7 +142,9 @@ internal sealed class HotelViewService(
             StringComparer.Ordinal
         );
         var reception = theirs.Where(x => IsReceptionKey(x.Key));
-        var onLibrary = HotelViewPictures.OntoLibrary(HabboAssetUrls.Library(assets.Value, domain));
+        var onLibrary = HotelViewPictures.OntoLibrary(
+            HabboAssetUrls.Library(assets.Value.Urls(), domain)
+        );
 
         if (!everything)
             reception = CurrentView(theirs, reception, ours);

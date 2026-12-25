@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Habbo.Client;
+using Turbo.Habbo.Client;
 using Turbo.Tests.Assets;
 using Turbo.Tests.Support;
 using Xunit;
@@ -296,8 +297,7 @@ public sealed class HabboClientServiceTests : IDisposable
     private HabboClientService Client() =>
         new(
             _habbo,
-            _folder.Store,
-            _config,
+            _folder.Store.ClientOptions(_config),
             TimeProvider.System,
             NullLogger<HabboClientService>.Instance
         );

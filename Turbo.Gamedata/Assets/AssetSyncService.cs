@@ -18,6 +18,9 @@ using Turbo.Database.Entities.Assets;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.Habbo.Client;
+using Turbo.Habbo;
+using Turbo.Habbo.Client;
+using Turbo.Habbo.Libraries;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
@@ -293,7 +296,7 @@ internal sealed class AssetSyncService(
         CancellationToken ct
     )
     {
-        var url = HabboAssetUrls.Gordon(config.Value, domain, revision, AVATAR_ACTIONS);
+        var url = HabboAssetUrls.Gordon(config.Value.Urls(), domain, revision, AVATAR_ACTIONS);
 
         try
         {
@@ -411,18 +414,18 @@ internal sealed class AssetSyncService(
         var url = library.Kind switch
         {
             AssetBundleKind.Furniture => HabboAssetUrls.Furniture(
-                gamedataConfig.Value,
+                gamedataConfig.Value.Urls(),
                 context.Domain,
                 library
             ),
             _ when !library.Kind.IsBundle() => HabboAssetUrls.File(
-                config.Value,
+                config.Value.Urls(),
                 library.Kind,
                 context.Domain,
                 library.Name
             ),
             _ => HabboAssetUrls.Gordon(
-                config.Value,
+                config.Value.Urls(),
                 context.Domain,
                 context.Revision,
                 $"{library.Name}.swf"

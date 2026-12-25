@@ -16,6 +16,7 @@ using Turbo.Database.Entities.Gamedata;
 using Turbo.Database.Furniture;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Furniture;
+using Turbo.Habbo;
 
 namespace Turbo.Gamedata.Habbo;
 

@@ -1,3 +1,4 @@
+using Turbo.Habbo;
 using Turbo.Primitives.Settings;
 
 namespace Turbo.Gamedata.Configuration;
@@ -34,7 +35,7 @@ public sealed class GamedataConfig
     /// <c>hashes</c> as the file and no <c>/0</c> (<c>/gamedata/hashes</c>).
     /// </summary>
     [UrlSetting]
-    public string HabboGamedataUrl { get; init; } = "https://www.habbo.{domain}/gamedata/{file}/0";
+    public string HabboGamedataUrl { get; init; } = HabboUrls.GAMEDATA;
 
     /// <summary>
     /// Habbo's external variables the hotel never takes in from Habbo updates, besides those that
@@ -110,8 +111,7 @@ public sealed class GamedataConfig
     /// without its <c>*N</c> colour) are filled in.
     /// </summary>
     [UrlSetting]
-    public string FurnitureFileUrl { get; init; } =
-        "https://images.habbo.{domain}/dcr/hof_furni/{revision}/{name}.swf";
+    public string FurnitureFileUrl { get; init; } = HabboUrls.FURNITURE_FILE;
 
     /// <summary>Furniture files downloaded at once while an update is taken in.</summary>
     public int FurnitureFileConcurrency { get; init; } = 8;

@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 using FluentAssertions;
 using Turbo.Assets.Conversion;
 using Turbo.Assets.Hab;
-using Turbo.Gamedata.Habbo.Client.Theme;
+using Turbo.Habbo.Client.Theme;
 using Turbo.Tests.Assets;
 using Xunit;
 

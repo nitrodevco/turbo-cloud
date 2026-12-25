@@ -21,6 +21,7 @@ using Turbo.Database.Entities.Players;
 using Turbo.Database.Extensions;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Habbo.Client;
+using Turbo.Habbo.Client;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
@@ -47,51 +48,11 @@ internal sealed partial class ChatStyleService(
     ILogger<ChatStyleService> logger
 ) : IChatStyleService
 {
-    /// <summary>The library the client loads its chat bubbles from (<c>asset.bundles.templates</c>).</summary>
-    public const string LIBRARY = "habbo-free-flow-chat-com";
-
-    public const string DEFINITIONS_FILE = "chat-style-definitions.json";
-
-    /// <summary>The bitmaps every style the client draws has.</summary>
-    public static readonly ImmutableArray<string> REQUIRED_BITMAPS =
-    [
-        "chat_bubble_base",
-        "selector_preview",
-    ];
-
-    /// <summary>
-    /// The pointer under a bubble. Most styles have one, but the client draws a style without it
-    /// (<c>ChatStyleLibrary</c> asks for it by name, for a style that is not anonymous, and
-    /// <c>ChatStyle.pointerTexture</c> may be none): Habbo ships such styles, the bubble alone.
-    /// </summary>
-    public const string POINTER_BITMAP = "chat_bubble_pointer";
-
-    /// <summary>The bitmaps only some styles have, which the definitions list by name.</summary>
-    public static readonly ImmutableArray<string> OPTIONAL_BITMAPS =
-    [
-        "chat_bubble_color",
-        "icon",
-        "chat_bubble_emblem",
-        "chat_bubble_emblem_multiline",
-    ];
-
-    /// <summary>Every bitmap a style can have, in the client's order.</summary>
-    public static readonly ImmutableArray<string> BITMAPS =
-    [
-        REQUIRED_BITMAPS[0],
-        POINTER_BITMAP,
-        .. REQUIRED_BITMAPS[1..],
-        .. OPTIONAL_BITMAPS,
-    ];
-
     /// <summary>The longest side a style's bitmap may have; the client's are a few dozen pixels.</summary>
     public const int BITMAP_MAX_SIDE = 512;
 
     /// <summary>Static styles (the picker's) are numbered under this; 1000-9999 are NFT styles.</summary>
     public const int STATIC_ID_LIMIT = 1000;
-
-    private const int DEFAULT_STYLE_ID = 0;
-    private const string STYLE_PREFIX = LIBRARY + "-style_";
 
     private static readonly JsonSerializerOptions JSON = new()
     {
@@ -126,7 +87,10 @@ internal sealed partial class ChatStyleService(
             .ConfigureAwait(false);
         var bundle = await dbCtx
             .AssetBundles.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Kind == AssetBundleKind.Template && x.Name == LIBRARY, ct)
+            .FirstOrDefaultAsync(
+                x => x.Kind == AssetBundleKind.Template && x.Name == ChatStyleLibrary.LIBRARY,
+                ct
+            )
             .ConfigureAwait(false);
         var library = await dbCtx
             .ChatStyleLibraryBitmaps.AsNoTracking()
@@ -197,12 +161,14 @@ internal sealed partial class ChatStyleService(
         // Everything that can be checked without the database is, before anything is read.
         var assetId = edit.AssetId?.Trim();
 
-        if (assetId is not null && !AssetIdPattern().IsMatch(assetId))
+        if (assetId is not null && !ChatStyleLibrary.IsAssetId(assetId))
             throw new ArgumentException(
                 "A chat style's name is the client's asset id for it: letters, digits, _ and -, 64 at most."
             );
 
-        var regPoints = edit.RegPoints is null ? null : NormalizeRegPoints(edit.RegPoints);
+        var regPoints = edit.RegPoints is null
+            ? null
+            : ChatStyleLibrary.NormalizeRegPoints(edit.RegPoints);
         var files = (edit.Files ?? new Dictionary<string, byte[]?>()).ToDictionary(
             x => x.Key,
             x => x.Value is null ? null : NormalizeBitmap(x.Key, x.Value)
@@ -281,7 +247,7 @@ internal sealed partial class ChatStyleService(
             row.RegPoints = regPoints ?? row.RegPoints;
 
             if (
-                row.ClientStyleId == DEFAULT_STYLE_ID
+                row.ClientStyleId == ChatStyleLibrary.DEFAULT_STYLE_ID
                 && (
                     row.ClubOnly
                     || row.AmbassadorOnly
@@ -374,7 +340,7 @@ internal sealed partial class ChatStyleService(
             if (row is null)
                 return false;
 
-            if (row.ClientStyleId == DEFAULT_STYLE_ID)
+            if (row.ClientStyleId == ChatStyleLibrary.DEFAULT_STYLE_ID)
                 throw new ArgumentException(
                     "The normal bubble (0) can't be removed: lines fall back to it."
                 );
@@ -412,7 +378,15 @@ internal sealed partial class ChatStyleService(
         byte[] bundle,
         PlayerId player,
         CancellationToken ct
-    ) => ApplyImportAsync(ReadBundle(bundle), "a chat style bundle", null, false, player, ct);
+    ) =>
+        ApplyImportAsync(
+            ChatStyleLibrary.ReadBundle(bundle),
+            "a chat style bundle",
+            null,
+            false,
+            player,
+            ct
+        );
 
     /// <summary>
     /// Styles taken in: each style read gets its look, and one the hotel lacks is added with who may
@@ -422,7 +396,7 @@ internal sealed partial class ChatStyleService(
     /// unless <paramref name="replaceChanged"/>, and the looks taken now are written into it.
     /// </summary>
     private async Task<ChatStyleImportResult> ApplyImportAsync(
-        ReadBundleResult read,
+        Turbo.Habbo.Client.ChatStyles read,
         string source,
         Dictionary<int, string>? looks,
         bool replaceChanged,
@@ -557,7 +531,7 @@ internal sealed partial class ChatStyleService(
     }
 
     /// <summary>Who may speak with a style, as the client's chat library says.</summary>
-    private static void ClientAccess(PlayerChatStyleEntity row, ImportedStyle style)
+    private static void ClientAccess(PlayerChatStyleEntity row, ChatStyle style)
     {
         row.ClubOnly = style.Flag("hcOnly");
         row.AmbassadorOnly = style.Flag("ambassadorOnly");
@@ -614,52 +588,17 @@ internal sealed partial class ChatStyleService(
         if (drawn.Count == 0)
             return false;
 
-        var images = new ImageBundle();
-
-        void Add(string name, byte[] data)
-        {
-            images.Images[name] = RgbaImage.Decode(data);
-            images.Reference(name);
-        }
-
-        foreach (var row in drawn)
-        foreach (var bitmap in row.Bitmaps!)
-            Add($"{STYLE_PREFIX}{row.Name}_{bitmap.File}", bitmap.Data);
-
-        foreach (var bitmap in library)
-            Add(bitmap.Name, bitmap.Data);
-
-        var sheet = SpriteSheetPacker.Pack(images, LIBRARY, trim: false)
-            ?? throw new InvalidOperationException("The chat styles' bitmaps could not be packed.");
-        var definitions = new JsonObject
-        {
-            ["defaultId"] = DEFAULT_STYLE_ID,
-            ["styles"] = new JsonArray([.. drawn.Select(row => (JsonNode)Definition(row))]),
-        };
-        var files = new Dictionary<string, byte[]>(StringComparer.Ordinal)
-        {
-            [$"{LIBRARY}.json"] = Json(
-                new JsonObject
-                {
-                    ["type"] = LIBRARY,
-                    ["assets"] = new JsonArray([
-                        .. images
-                            .Referenced.Order(StringComparer.Ordinal)
-                            .Select(name => (JsonNode)new JsonObject { ["name"] = name }),
-                    ]),
-                }
-            ),
-            [$"{LIBRARY}_spritesheet.json"] = Json(sheet.Frames),
-            [$"{LIBRARY}.png"] = sheet.Sheet.EncodePng(),
-            [DEFINITIONS_FILE] = Json(definitions),
-        };
+        var files = ChatStyleLibrary.Build(
+            [.. drawn.Select(StyleOf)],
+            library.Select(x => (x.Name, x.Data))
+        );
         var data = NitroBundle.Create(files).Write();
         var hash = await store
-            .WriteAsync(AssetBundleKind.Template, LIBRARY, data, ct)
+            .WriteAsync(AssetBundleKind.Template, ChatStyleLibrary.LIBRARY, data, ct)
             .ConfigureAwait(false);
         var bundle = await dbCtx
             .AssetBundles.FirstOrDefaultAsync(
-                x => x.Kind == AssetBundleKind.Template && x.Name == LIBRARY,
+                x => x.Kind == AssetBundleKind.Template && x.Name == ChatStyleLibrary.LIBRARY,
                 ct
             )
             .ConfigureAwait(false);
@@ -669,7 +608,7 @@ internal sealed partial class ChatStyleService(
             bundle = new AssetBundleEntity
             {
                 Kind = AssetBundleKind.Template,
-                Name = LIBRARY,
+                Name = ChatStyleLibrary.LIBRARY,
                 Source = AssetBundleSource.Built,
             };
             dbCtx.AssetBundles.Add(bundle);
@@ -687,7 +626,7 @@ internal sealed partial class ChatStyleService(
 
         logger.LogInformation(
             "Built the {Library} bundle: {Styles} chat styles, {Bytes} bytes ({Hash})",
-            LIBRARY,
+            ChatStyleLibrary.LIBRARY,
             drawn.Count,
             data.LongLength,
             hash
@@ -696,50 +635,36 @@ internal sealed partial class ChatStyleService(
         return true;
     }
 
-    /// <summary>A style's entry of chat-style-definitions.json: only the flags that are on, as the client's file has them.</summary>
-    private static JsonObject Definition(PlayerChatStyleEntity row)
-    {
-        var flags = new JsonObject();
-
-        void Flag(string name, bool on)
-        {
-            if (on)
-                flags[name] = true;
-        }
-
-        Flag("systemStyle", row.System);
-        Flag("purchasable", row.Purchasable);
-        Flag("hcOnly", row.ClubOnly);
-        Flag("staffOverrideable", row.StaffOverrideable);
-        Flag("allowHTML", row.AllowHtml);
-        Flag("ambassadorOnly", row.AmbassadorOnly);
-        Flag("notification", row.Notification);
-
-        var files = (row.Bitmaps ?? []).Select(x => x.File).ToHashSet(StringComparer.Ordinal);
-
-        return new JsonObject
-        {
-            ["id"] = row.ClientStyleId,
-            ["assetId"] = row.Name,
-            ["flags"] = flags,
-            ["regPoints"] = JsonNode.Parse(row.RegPoints!),
-            ["bitmaps"] = new JsonArray([
-                .. OPTIONAL_BITMAPS.Where(files.Contains).Select(x => (JsonNode)x),
-            ]),
-        };
-    }
+    /// <summary>A row as the bundle is built from it.</summary>
+    private static ChatStyle StyleOf(PlayerChatStyleEntity row) =>
+        new(
+            row.ClientStyleId,
+            row.Name!,
+            new JsonObject
+            {
+                ["systemStyle"] = row.System,
+                ["purchasable"] = row.Purchasable,
+                ["hcOnly"] = row.ClubOnly,
+                ["staffOverrideable"] = row.StaffOverrideable,
+                ["allowHTML"] = row.AllowHtml,
+                ["ambassadorOnly"] = row.AmbassadorOnly,
+                ["notification"] = row.Notification,
+            },
+            row.RegPoints!,
+            (row.Bitmaps ?? []).ToDictionary(x => x.File, x => x.Data, StringComparer.Ordinal)
+        );
 
     private static bool IsDrawable(PlayerChatStyleEntity row, IReadOnlyCollection<string> files) =>
         !string.IsNullOrEmpty(row.Name)
         && row.RegPoints is not null
-        && REQUIRED_BITMAPS.All(files.Contains);
+        && ChatStyleLibrary.REQUIRED_BITMAPS.All(files.Contains);
 
     /// <summary>A bitmap as the bundle keeps it: an image of a style's own files, read and written again as PNG.</summary>
     private static byte[] NormalizeBitmap(string file, byte[] data)
     {
-        if (!BITMAPS.Contains(file))
+        if (!ChatStyleLibrary.BITMAPS.Contains(file))
             throw new ArgumentException(
-                $"{file} is not a chat style's bitmap: {string.Join(", ", BITMAPS)}."
+                $"{file} is not a chat style's bitmap: {string.Join(", ", ChatStyleLibrary.BITMAPS)}."
             );
 
         RgbaImage image;
@@ -760,252 +685,4 @@ internal sealed partial class ChatStyleService(
 
         return image.EncodePng();
     }
-
-    /// <summary>
-    /// Reg points as the client reads them (<c>ChatStyleRegPoints</c>), written compactly: the
-    /// nine-slice and the text's margins, and any of the others by their kind. A key the client
-    /// doesn't read, or a value of the wrong kind, is refused.
-    /// </summary>
-    internal static string NormalizeRegPoints(string json)
-    {
-        JsonObject points;
-
-        try
-        {
-            points =
-                JsonNode.Parse(json) as JsonObject
-                ?? throw new ArgumentException("Reg points are a JSON object.");
-        }
-        catch (JsonException ex)
-        {
-            throw new ArgumentException($"The reg points are not JSON: {ex.Message}", ex);
-        }
-
-        var normalized = new JsonObject();
-
-        foreach (var (key, value) in points)
-        {
-            if (value is null)
-                continue;
-
-            normalized[key] = RegPointKinds.TryGetValue(key, out var kind)
-                ? kind switch
-                {
-                    RegPointKind.Rect => Rect(key, value),
-                    RegPointKind.Point => Point(key, value),
-                    RegPointKind.Int => Int(key, value),
-                    RegPointKind.Ints => new JsonArray([
-                        .. (value as JsonArray ?? throw Wrong(key, "a list of numbers")).Select(x =>
-                            (JsonNode)Int(key, x!)
-                        ),
-                    ]),
-                    RegPointKind.Bool => value is JsonValue flag
-                    && flag.TryGetValue<bool>(out var on)
-                        ? JsonValue.Create(on)
-                        : throw Wrong(key, "true or false"),
-                    _ => value is JsonValue text
-                    && text.TryGetValue<string>(out var words)
-                    && words.Length <= 64
-                        ? JsonValue.Create(words)
-                        : throw Wrong(key, "a text of 64 at most"),
-                }
-                : throw new ArgumentException($"{key} is not a reg point the client reads.");
-        }
-
-        foreach (var required in (string[])["scale9", "textFieldMargins"])
-            if (!normalized.ContainsKey(required))
-                throw new ArgumentException($"A chat style's reg points need {required}.");
-
-        return normalized.ToJsonString(JSON);
-    }
-
-    private static JsonObject Rect(string key, JsonNode value) =>
-        value is JsonObject rect
-            ? new JsonObject
-            {
-                ["x"] = Int(key, rect["x"]),
-                ["y"] = Int(key, rect["y"]),
-                ["width"] = Int(key, rect["width"]),
-                ["height"] = Int(key, rect["height"]),
-            }
-            : throw Wrong(key, "a rectangle (x, y, width, height)");
-
-    private static JsonObject Point(string key, JsonNode value) =>
-        value is JsonObject point
-            ? new JsonObject { ["x"] = Int(key, point["x"]), ["y"] = Int(key, point["y"]) }
-            : throw Wrong(key, "a point (x, y)");
-
-    private static JsonValue Int(string key, JsonNode? value) =>
-        value is JsonValue number && number.TryGetValue<double>(out var x) && x == Math.Floor(x)
-            ? JsonValue.Create((long)x)
-            : throw Wrong(key, "whole numbers");
-
-    private static ArgumentException Wrong(string key, string what) =>
-        new($"{key} must be {what}.");
-
-    private enum RegPointKind
-    {
-        Rect,
-        Point,
-        Int,
-        Ints,
-        Bool,
-        Text,
-    }
-
-    private static readonly Dictionary<string, RegPointKind> RegPointKinds = new(
-        StringComparer.Ordinal
-    )
-    {
-        ["scale9"] = RegPointKind.Rect,
-        ["textFieldMargins"] = RegPointKind.Rect,
-        ["overlapRect"] = RegPointKind.Rect,
-        ["faceXY"] = RegPointKind.Point,
-        ["colorXY"] = RegPointKind.Point,
-        ["emblemXY"] = RegPointKind.Point,
-        ["emblemMultilineXY"] = RegPointKind.Point,
-        ["pointerY"] = RegPointKind.Int,
-        ["textColorRGB"] = RegPointKind.Int,
-        ["fontSize"] = RegPointKind.Int,
-        ["linkColorRGB"] = RegPointKind.Int,
-        ["linkHoverColorRGB"] = RegPointKind.Int,
-        ["linkActiveColorRGB"] = RegPointKind.Int,
-        ["pointerXMargins"] = RegPointKind.Ints,
-        ["anonymous"] = RegPointKind.Bool,
-        ["usePixelPerfectNineSlice"] = RegPointKind.Bool,
-        ["fontFace"] = RegPointKind.Text,
-    };
-
-    /// <summary>
-    /// A habbo-free-flow-chat-com bundle read back: each style its definitions name, with its reg
-    /// points and its bitmaps cut from the sheet (put back to their own size where the packer
-    /// trimmed them), and the library's other bitmaps.
-    /// </summary>
-    private static ReadBundleResult ReadBundle(byte[] data)
-    {
-        NitroBundle bundle;
-
-        try
-        {
-            bundle = NitroBundle.Read(data);
-        }
-        catch (AssetFormatException ex)
-        {
-            throw new ArgumentException($"The file is not a .nitro bundle: {ex.Message}", ex);
-        }
-
-        JsonNode? Read(string name) =>
-            bundle.Files.TryGetValue(name, out var file) ? JsonNode.Parse(file) : null;
-
-        var definitions =
-            Read(DEFINITIONS_FILE)?["styles"] as JsonArray
-            ?? throw new ArgumentException(
-                $"The bundle has no {DEFINITIONS_FILE}: it is not the chat styles' {LIBRARY}."
-            );
-        var sheetName = bundle.Files.Keys.FirstOrDefault(x =>
-            x.EndsWith("_spritesheet.json", StringComparison.Ordinal)
-        );
-        var frames = (sheetName is null ? null : Read(sheetName)?["frames"] as JsonObject)
-            ?? throw new ArgumentException("The bundle has no spritesheet.");
-        var imageName = Read(sheetName!)?["meta"]?["image"]?.GetValue<string>()
-            ?? sheetName![..^"_spritesheet.json".Length] + ".png";
-        var sheet = bundle.Files.TryGetValue(imageName, out var png)
-            ? RgbaImage.Decode(png)
-            : throw new ArgumentException($"The bundle has no {imageName}.");
-        var cut = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-
-        foreach (var (name, node) in frames)
-        {
-            if (node is not JsonObject frame || frame["rotated"]?.GetValue<bool>() == true)
-                continue;
-
-            var rect = frame["frame"]!;
-            var source = frame["spriteSourceSize"];
-            var size = frame["sourceSize"];
-            var w = rect["w"]!.GetValue<int>();
-            var h = rect["h"]!.GetValue<int>();
-
-            cut[name] = sheet
-                .Crop(
-                    rect["x"]!.GetValue<int>(),
-                    rect["y"]!.GetValue<int>(),
-                    w,
-                    h,
-                    size?["w"]?.GetValue<int>() ?? w,
-                    size?["h"]?.GetValue<int>() ?? h,
-                    source?["x"]?.GetValue<int>() ?? 0,
-                    source?["y"]?.GetValue<int>() ?? 0
-                )
-                .EncodePng();
-        }
-
-        var styles = new List<ImportedStyle>();
-        var claimed = new HashSet<string>(StringComparer.Ordinal);
-
-        foreach (var node in definitions.OfType<JsonObject>())
-        {
-            var id = node["id"]?.GetValue<int>();
-            var assetId = node["assetId"]?.GetValue<string>();
-
-            if (id is not >= 0 || assetId is null || !AssetIdPattern().IsMatch(assetId))
-                continue;
-
-            var bitmaps = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-
-            foreach (var file in BITMAPS)
-            {
-                var name = $"{STYLE_PREFIX}{assetId}_{file}";
-
-                if (cut.TryGetValue(name, out var bitmap))
-                {
-                    bitmaps[file] = bitmap;
-                    claimed.Add(name);
-                }
-            }
-
-            styles.Add(
-                new ImportedStyle(
-                    id.Value,
-                    assetId,
-                    node["flags"] as JsonObject ?? [],
-                    NormalizeRegPoints(node["regPoints"]?.ToJsonString() ?? "{}"),
-                    bitmaps
-                )
-            );
-        }
-
-        return new ReadBundleResult(
-            styles,
-            [
-                .. cut.Where(x =>
-                        !claimed.Contains(x.Key)
-                        && !x.Key.StartsWith(STYLE_PREFIX, StringComparison.Ordinal)
-                        && x.Key.Length <= ChatStyleLibraryBitmapEntity.NAME_MAX_LENGTH
-                    )
-                    .Select(x => (x.Key, x.Value)),
-            ]
-        );
-    }
-
-    private static byte[] Json(JsonNode node) => Encoding.UTF8.GetBytes(node.ToJsonString(JSON));
-
-    [GeneratedRegex("^[A-Za-z0-9_-]{1,64}$")]
-    private static partial Regex AssetIdPattern();
-
-    private sealed record ImportedStyle(
-        int Id,
-        string AssetId,
-        JsonObject Flags,
-        string RegPoints,
-        Dictionary<string, byte[]> Bitmaps
-    )
-    {
-        public bool Flag(string name) =>
-            Flags[name] is JsonValue value && value.TryGetValue<bool>(out var on) && on;
-    }
-
-    private sealed record ReadBundleResult(
-        List<ImportedStyle> Styles,
-        List<(string Name, byte[] Data)> Library
-    );
 }

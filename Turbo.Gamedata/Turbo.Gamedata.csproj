@@ -21,6 +21,7 @@
     <ProjectReference Include="..\Turbo.Assets\Turbo.Assets.csproj" />
     <ProjectReference Include="..\Turbo.Contracts\Turbo.Contracts.csproj" />
     <ProjectReference Include="..\Turbo.Database\Turbo.Database.csproj" />
+    <ProjectReference Include="..\Turbo.Habbo\Turbo.Habbo.csproj" />
     <ProjectReference Include="..\Turbo.Primitives\Turbo.Primitives.csproj" />
     <ProjectReference Include="..\Turbo.Runtime\Turbo.Runtime.csproj" />
     <ProjectReference Include="..\Turbo.WebApi\Turbo.WebApi.csproj" />
