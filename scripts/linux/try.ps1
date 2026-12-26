@@ -126,8 +126,9 @@ else {
         throw 'It could not start. If port 8080 is in use, close what has it first.'
     }
     Start-Sleep -Seconds 3
-    $answers.Replace("`r", '') | docker exec --interactive $name bash -c 'mkdir -p /etc/turbo && tr -d ''\r'' >/etc/turbo/answers'
 }
+# Not over what was answered there; `turbo remove` takes them away.
+$answers.Replace("`r", '') | docker exec --interactive $name bash -c '[ -e /etc/turbo/answers ] || { mkdir -p /etc/turbo && tr -d ''\r'' >/etc/turbo/answers; }'
 
 Write-Host @"
 

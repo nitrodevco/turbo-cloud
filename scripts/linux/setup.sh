@@ -3,7 +3,8 @@
 # after. The first time it asks everything on the terminal, step by step; from then on it shows the answers
 # there are, and asks only for what is to change (setup/review.sh). It sees that the answers work, writes
 # them down, builds what is missing and starts the hotel. At the end it hands out the link the hotel's owner
-# makes their account on. With the word urls it is `sudo turbo urls`, for the addresses alone (setup/urls.sh).
+# makes their account on. With the word urls it is `sudo turbo urls`, for the addresses alone (setup/urls.sh),
+# and with remove it is `sudo turbo remove`, which takes it all away again (setup/remove.sh).
 #
 # It runs as root, from root's own copy of this folder. What is the hotel's is done as its own user.
 set -euo pipefail
@@ -18,13 +19,14 @@ DIR=/srv/turbo
 RUN_AS=turbo
 
 # Everything asked for that is no secret: kept, so the next time it is proposed. The passwords are in
-# the hotel's own settings, or its database. SETUP_STATE has the QUESTIONS that were answered so far, and is
+# the hotel's own settings, or its database. DB_MADE_USER has every database the setup made, each with a user
+# of the same name. SETUP_STATE has the QUESTIONS that were answered so far, and is
 # done once the hotel is installed.
 ASKED="HOTEL_USER DB_WHERE DB_HOST DB_PORT DB_NAME DB_USER DB_MADE_USER AUTO_HOTEL CLIENT AUTO_CLIENT HOTEL_NAME HABBO
   DOMAIN SITE_URL PANEL_URL CLIENT_URL IMAGER_URL GAMEDATA_URL GAME_URL ASSETS ASSETS_URL ASSETS_HOST ASSETS_PORT
   ASSETS_USER ASSETS_FOLDER ASSETS_SELF_SIGNED DISCORD_ID DATA BOOT SETUP_STATE"
 
-for part in ask bar tools database choices addresses certs caddy assets build urls review; do
+for part in ask bar tools database choices addresses certs caddy assets build urls review remove; do
   # shellcheck source=/dev/null
   . "$HERE/setup/$part.sh"
 done
@@ -131,6 +133,7 @@ ask_everything() {
   heading "Turbo Cloud installer"
   if [ -n "$SETUP_STATE" ] && [ "$ASKS" = yes ]; then
     say "Welcome back. Your earlier answers are saved, and you can still change them before the hotel is built."
+    say "To start over instead, press Ctrl+C and run: sudo turbo remove"
   else
     say "This installs a hotel on this server: the game server, the admin panel and the website, and the game"
     say "client if you want it. You need a domain name whose DNS records you can change."
@@ -176,7 +179,9 @@ connect_domain() {
 stopped() {
   [ $? -eq 130 ] || return 0
   printf '\n\n'
-  if [ "$INSTALLED" = yes ]; then
+  if [ "$ONLY" = remove ]; then
+    say "Nothing was removed."
+  elif [ "$INSTALLED" = yes ]; then
     say "Stopped. To see or change the hotel's settings again: sudo turbo setup"
   else
     say "Stopped. Your answers are saved. To continue: sudo turbo setup"
@@ -225,11 +230,13 @@ main() {
   # The addresses of a hotel that is installed.
   local -A WAS=()
 
-  if [ "${1:-}" = urls ]; then
-    ONLY=urls
-    shift
-    [ $# -eq 0 ] || fail "turbo urls takes no options: it asks you for the addresses."
-  fi
+  case "${1:-}" in
+    urls | remove)
+      ONLY="$1"
+      shift
+      [ $# -eq 0 ] || fail "turbo $ONLY takes no options: it asks you what it needs to know."
+      ;;
+  esac
 
   ASKS=yes PARTS="server panel site" AUTO="" ALL_LATE=no CADDY=yes STEP=0 STEPS=0 INSTALLED=no TELL_ALL=yes CONNECTION=""
   for name in $ASKED; do printf -v "$name" ''; done
@@ -290,14 +297,17 @@ main() {
 
   SETTINGS="$DIR/server/appsettings.Production.json" HOTEL_FILE="$DIR/state/hotel.json"
 
-  if [ "$ONLY" = urls ]; then
-    change_urls
-    return
-  fi
+  case "$ONLY" in
+    urls) change_urls; return ;;
+  esac
 
   trap stopped EXIT
   # Without this the other can't tell a Ctrl+C from the end.
   trap 'exit 130' INT
+  if [ "$ONLY" = remove ]; then
+    remove_hotel
+    return
+  fi
   if [ "$ASKS" = yes ] && { [ "$INSTALLED" = yes ] || [ "$SETUP_STATE" = "$QUESTIONS" ]; }; then
     heading "Turbo Cloud setup"
     check_tools

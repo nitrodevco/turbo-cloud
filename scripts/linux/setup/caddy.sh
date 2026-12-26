@@ -8,6 +8,9 @@ WEB_HOST=127.0.0.1:8090
 GAME_HOST=127.0.0.1:9001
 IMAGER_HOST=127.0.0.1:3030
 
+# What the hotel has in the server's own Caddyfile, above the import of its folder.
+CADDY_NOTE="# The hotel: written by its setup (sudo turbo setup)."
+
 # Prints the file, or fails with the reason in PROBLEM: two parts want one address for themselves.
 # What is built is served when it is one of PARTS; the addresses of the rest are only allowed.
 caddy_file() {
@@ -265,7 +268,7 @@ put_caddy() {
 
   # Whatever else this Caddy serves stays.
   if ! grep -qF "import $DIR/caddy/" "$CADDYFILE"; then
-    printf '\n# The hotel: written by its setup (sudo turbo setup).\nimport %s/caddy/*.caddy\n' "$DIR" >>"$CADDYFILE"
+    printf '\n%s\nimport %s/caddy/*.caddy\n' "$CADDY_NOTE" "$DIR" >>"$CADDYFILE"
   fi
 
   if [ -f "$file" ]; then before="$(mktemp)"; cp "$file" "$before"; fi
@@ -280,6 +283,15 @@ put_caddy() {
   if [ -n "$before" ]; then cp "$before" "$file"; rm -f "$before"; else rm -f "$file"; fi
   systemctl reload-or-restart caddy >>"$LOG" 2>&1 || true
   return 1
+}
+
+# Caddy goes on with whatever else it serves.
+leave_caddy() {
+  local left
+  if ! grep -qF "import $DIR/caddy/" "$CADDYFILE" 2>/dev/null; then return 0; fi
+  left="$(grep -vxF -e "$CADDY_NOTE" -e "import $DIR/caddy/*.caddy" "$CADDYFILE" || true)"
+  printf '%s\n' "$left" >"$CADDYFILE"
+  systemctl try-reload-or-restart caddy >>"$LOG" 2>&1 || true
 }
 
 take_caddy() {

@@ -13,6 +13,8 @@ review() {
     show_answers
     say ""
     [ "$ASKS" = yes ] || return 0
+    answer r "Start over" "deletes everything first"
+    say ""
 
     if [ "$INSTALLED" = yes ]; then
       say "Enter a number to change that part, or press Enter to save this and restart the hotel."
@@ -22,11 +24,14 @@ review() {
     while :; do
       prompt "Your choice: "
       number="$ANSWER"
-      case "$number" in "" | [1-7]) break ;; esac
-      say "  Please enter a number from 1 to 7, or just press Enter."
+      case "$number" in "" | [1-7] | [rR]) break ;; esac
+      say "  Please enter a number from 1 to 7, or r, or just press Enter."
     done
-    [ -n "$number" ] || return 0
-    change "$number"
+    case "$number" in
+      "") return 0 ;;
+      [rR]) remove_hotel ;;
+      *) change "$number" ;;
+    esac
   done
 }
 

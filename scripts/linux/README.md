@@ -10,7 +10,7 @@ curl -fsSL https://get.nitrodev.co/install.sh | sudo bash
 | File | What it is | Runs as |
 | --- | --- | --- |
 | `install.sh` | What is downloaded: fetches this folder to `/usr/local/lib/turbo` and starts `setup.sh` | root |
-| `setup.sh`, `setup/` | Asks everything step by step, writes the hotel's settings, builds and starts it; also `turbo setup`, which shows the answers to change any of them, and `turbo urls` for the addresses alone | root, which hands the hotel's work to its user |
+| `setup.sh`, `setup/` | Asks everything step by step, writes the hotel's settings, builds and starts it; also `turbo setup`, which shows the answers to change any of them, `turbo urls` for the addresses alone, and `turbo remove`, which takes it all away | root, which hands the hotel's work to its user |
 | `answers.example` | Every question, for an install that asks nothing | |
 | `turbo` | The command for afterwards, linked from `/usr/local/bin` | root, which hands the hotel's work to its user |
 | `deploy.sh` | Builds the parts from their repositories and puts them live | the hotel's user |
@@ -39,6 +39,9 @@ work in a browser on the same computer. A hotel with the client needs 12 GB free
 
 - `-Push` gives it this folder again, as a push to GitHub would, to try the automatic deploy.
 - `-Remove` takes away everything it made.
+
+To try `sudo turbo remove` in there, choose to remove the installer too and run `try.ps1` again: that proposes its
+addresses again, which a hotel started over with doesn't have.
 
 The addresses are plain `http` ones, so this does not try a certificate, nor Cloudflare.
 
@@ -83,6 +86,8 @@ It was set up once:
   Enter accepts wherever there is a sensible one.
 - No build has an address of the hotel in it, so `turbo urls` builds nothing. What has one is written by
   `write_addresses`, `caddy_file` and `Turbo.Main setup --addresses`; a new place goes in one of those.
+- What the setup puts anywhere on the server, `setup/remove.sh` takes away again: a new folder, service, file or
+  database goes in there too.
 - `setup/caddy.sh` says the same as the nginx examples in `scripts/ploi` and in the panel's and the site's
   repositories: a path, limit or header that changes in one changes in the other.
 - Each script is one `main` called on its last line, so that it is read whole before any of it runs: a

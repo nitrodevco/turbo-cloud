@@ -21,6 +21,7 @@ turbo auto at 05:00 | any       update only at that time, or as soon as there is
 turbo cert                      show each certificate, and whether its address works
 turbo cert renew                renew the certificates now (they also renew by themselves)
 turbo boot on|off               start the hotel when this server starts, or not
+turbo remove                    delete the hotel from this server, to start over or for good
 turbo start|stop|restart [server|imager]
 turbo logs [server|imager|deploy|web]
 
@@ -188,7 +189,11 @@ main() {
   # A setup that was stopped at its first question has none yet.
   [ -r "$CONF" ] || [ "$command" = setup ] || fail "The hotel isn't installed on this server yet. To install it: sudo turbo setup"
   if [ "$(id -u)" -ne 0 ]; then exec sudo "$0" "$command" "$@"; fi
-  if [ "$command" = setup ]; then exec bash "$(dirname "$(readlink -f "$0")")/setup.sh" "$@"; fi
+  case "$command" in
+    setup) exec bash "$(dirname "$(readlink -f "$0")")/setup.sh" "$@" ;;
+    # Its folder or user may be gone already, when an earlier one was cut off.
+    urls | remove) exec bash "$(dirname "$(readlink -f "$0")")/setup.sh" "$command" "$@" ;;
+  esac
 
   # shellcheck disable=SC1090
   . "$CONF"
@@ -199,7 +204,6 @@ main() {
 
   case "$command" in
     status) status ;;
-    urls) exec bash "$(dirname "$(readlink -f "$0")")/setup.sh" urls "$@" ;;
     owner)
       local said
       said="$(as_turbo bash "$TURBO_DIR/server/scripts/ploi/setup.sh" --data none --owner 2>&1)" || fail "$said"

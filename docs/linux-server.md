@@ -53,7 +53,7 @@ shows all your answers on one screen, where you can change any of them before th
 five to fifteen minutes.
 
 You can stop at any time with Ctrl+C. Your answers are saved, and `sudo turbo setup` continues at the step you
-were at.
+were at. To begin again from the first question, run `sudo turbo remove` ([Starting over](#starting-over)).
 
 ### What It Asks
 
@@ -71,7 +71,8 @@ were at.
 
 After that come:
 
-- **Check your answers**: all of them, numbered. Enter a number to change that part, or press Enter to install.
+- **Check your answers**: all of them, numbered. Enter a number to change that part, `r` to start over, or press Enter
+  to install.
 - **Connect your domain**: the DNS records to make, whether each works ([below](#your-domain-and-cloudflare)), and
   the [certificates](#certificates).
 - **Installing your hotel**, and a check of every address.
@@ -232,6 +233,38 @@ It ends with what only you can do:
 
 What kind of asset host the hotel has is `sudo turbo setup`'s to change.
 
+## Starting Over
+
+```shell
+sudo turbo remove
+```
+
+It deletes the hotel from this server and then sets up a new one from the first question, or deletes the installer
+too and leaves it at that. You also get there with `r` on the screen of `sudo turbo setup`, and before the hotel is
+built. It first shows what it deletes, and only starts when you type `remove`.
+
+| Deleted | |
+| --- | --- |
+| Database | The one the setup made, and its user |
+| Files | What the hotel has in `/srv/turbo`: the code, .NET and Node.js, the settings, the artwork and everything uploaded |
+| Services, web server | The hotel's services, and its addresses in Caddy |
+| User | The one the hotel ran as |
+| Settings | `/etc/turbo`, with your answers |
+
+Nothing brings these back. To keep a copy of the database, make a [backup](admin-panel.md#database-backups) in the panel
+and download it first.
+
+These stay:
+
+- **A database of your own**, whose details you entered. A new hotel needs an empty one, so empty it yourself first.
+- **Artwork on another asset host.**
+- **Caddy, MariaDB, certbot and the other packages**, the swap file and the open ports, as something else on the
+  server may use them.
+- **The certificate, when you start over**, so that a new hotel at the same addresses has it at once. Let's Encrypt
+  gives the same names only five a week. Without a new hotel it is deleted.
+
+Your DNS records and your Discord application aren't on the server, and work for a new hotel at the same addresses.
+
 ## The Web Server
 
 Caddy serves every address. The setup writes `/srv/turbo/caddy/hotel.caddy` whole each time. Anything of your
@@ -390,6 +423,7 @@ replaces the setup's, and `sudo turbo logs deploy` says the hotel refuses the cl
 | `sudo turbo urls` | Other addresses, with their certificates |
 | `sudo turbo setup` | The hotel's settings, to see or change |
 | `sudo turbo owner` | A link for another owner, or for one who lost their passkey |
+| `sudo turbo remove` | Delete the hotel, to [start over](#starting-over) or for good |
 
 ## Where Everything Is
 

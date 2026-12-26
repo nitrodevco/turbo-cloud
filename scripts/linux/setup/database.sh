@@ -7,6 +7,12 @@ sql() { "$(database_client)" --batch --skip-column-names "$@"; }
 
 database_client() { command -v mariadb || command -v mysql; }
 
+# Whether the one on this server runs, and lets root in.
+start_database() {
+  systemctl start mariadb 2>/dev/null || systemctl start mysql 2>/dev/null || true
+  sql -e 'SELECT 1' >/dev/null 2>&1
+}
+
 # ask_database [another]: which of them, or straight away for another one than it has.
 ask_database() {
   step "Database"
@@ -38,8 +44,7 @@ make_database() {
   if ! command -v mariadbd >/dev/null && ! command -v mysqld >/dev/null; then
     with_bar install_packages 100 30 "Installing MariaDB" mariadb-server mariadb-client
   fi
-  systemctl start mariadb 2>/dev/null || systemctl start mysql 2>/dev/null || true
-  sql -e 'SELECT 1' >/dev/null 2>&1 \
+  start_database \
     || fail "This server's database asks root for a password, so a database can't be made for you. Make one yourself, with a user, then run sudo turbo setup and choose \"Enter details manually\"."
 
   DB_NAME=turbo
@@ -53,7 +58,8 @@ ALTER USER '$DB_USER'@'localhost' IDENTIFIED BY '$DB_PASSWORD', '$DB_USER'@'127.
 GRANT ALL PRIVILEGES ON \`$DB_NAME\`.* TO '$DB_USER'@'localhost';
 GRANT ALL PRIVILEGES ON \`$DB_NAME\`.* TO '$DB_USER'@'127.0.0.1';
 SQL
-  DB_MADE_USER="$DB_USER" DB_HOST=127.0.0.1 DB_PORT="$(sql -e 'SELECT @@port')"
+  has "$DB_USER" "$DB_MADE_USER" || DB_MADE_USER="${DB_MADE_USER:+$DB_MADE_USER }$DB_USER"
+  DB_HOST=127.0.0.1 DB_PORT="$(sql -e 'SELECT @@port')"
 
   try_database || fail "The database was made, but connecting to it failed: $PROBLEM"
   say ""
@@ -77,7 +83,7 @@ is_free_database() {
     (SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = '$1'),
     (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '$1'),
     (SELECT COUNT(*) FROM mysql.user WHERE User = '$1')")
-  [ "$databases$users" = 00 ] || { [ "$1" = "${DB_MADE_USER:-}" ] && [ "$tables" = 0 ]; }
+  [ "$databases$users" = 00 ] || { has "$1" "$DB_MADE_USER" && [ "$tables" = 0 ]; }
 }
 
 use_database() {
