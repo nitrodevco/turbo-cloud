@@ -23,7 +23,8 @@ ask_updates() {
   agree BOOT "Start the hotel automatically when this server starts?" yes || true
 }
 
-# The rows a new hotel starts with, a file for each group of them (docs/database.md).
+# The rows a new hotel starts with, a file for each group of them (docs/database.md), and whether the server
+# takes in Habbo's own by itself, which it does as it runs (Turbo:Gamedata:FillNewHotel).
 ask_data() {
   local file name about state each needed=() optional=() wanted out=""
 
@@ -42,8 +43,11 @@ ask_data() {
       needed+=("$name|${about%.}|always")
     fi
   done
-  tick wanted "${needed[@]}" "${optional[@]}"
+  # Not proposed for a hotel that runs already: whoever has it may have filled it another way.
+  if [ -z "$FILL" ]; then FILL="$([ "$INSTALLED" = yes ] && say no || say yes)"; fi
+  tick wanted "${needed[@]}" "${optional[@]}" "habbo|Habbo's furniture, clothing, texts and pictures, downloaded while the hotel runs|$FILL"
 
+  if has habbo "$wanted"; then FILL=yes; else FILL=no; fi
   for each in "${optional[@]}"; do
     name="${each%%|*}"
     has "$name" "$wanted" || out="$out,-$name"

@@ -55,6 +55,8 @@ ASSETS=here
 
 # --- What the hotel starts with: all, or the optional groups to leave out, such as '-quests,-campaigns'.
 DATA=all
+# Whether the hotel downloads Habbo's furniture, clothing, texts and pictures by itself while it runs.
+FILL=yes
 
 # --- Start the hotel whenever the server starts.
 BOOT=yes

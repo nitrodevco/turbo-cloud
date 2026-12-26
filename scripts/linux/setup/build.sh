@@ -50,7 +50,7 @@ write_settings() {
   # Nothing of it is on a command line, where a list of programs would show it.
   BEFORE="$before" CONNECTION="$CONNECTION" PUBLIC="$public" PRIVATE="$private" TOKEN="$token" \
     WEB_HOST="$WEB_HOST" GAME_HOST="$GAME_HOST" HOTEL_NAME="$HOTEL_NAME" HABBO="$HABBO" \
-    DISCORD_ID="$DISCORD_ID" DISCORD_SECRET="$DISCORD_SECRET" \
+    DISCORD_ID="$DISCORD_ID" DISCORD_SECRET="$DISCORD_SECRET" FILL="$FILL" \
     jq --null-input '
       (env.BEFORE | fromjson) * {
         serverOptions: { WebSocketServer: { listeners: [{
@@ -67,7 +67,7 @@ write_settings() {
             Enabled: true, HotelName: env.HOTEL_NAME,
             Discord: { ClientId: env.DISCORD_ID, ClientSecret: env.DISCORD_SECRET }
           },
-          Gamedata: { Enabled: true, HabboDomain: env.HABBO },
+          Gamedata: { Enabled: true, HabboDomain: env.HABBO, FillNewHotel: (env.FILL == "yes") },
           ClientUpdate: { BuildToken: env.TOKEN }
         }
       }' | write_addresses

@@ -24,7 +24,7 @@ RUN_AS=turbo
 # done once the hotel is installed.
 ASKED="HOTEL_USER DB_WHERE DB_HOST DB_PORT DB_NAME DB_USER DB_MADE_USER AUTO_HOTEL CLIENT AUTO_CLIENT HOTEL_NAME HABBO
   DOMAIN SITE_URL PANEL_URL CLIENT_URL IMAGER_URL GAMEDATA_URL GAME_URL ASSETS ASSETS_URL ASSETS_HOST ASSETS_PORT
-  ASSETS_USER ASSETS_FOLDER ASSETS_SELF_SIGNED DISCORD_ID DATA BOOT SETUP_STATE"
+  ASSETS_USER ASSETS_FOLDER ASSETS_SELF_SIGNED DISCORD_ID DATA FILL BOOT SETUP_STATE"
 
 for part in ask bar tools database choices addresses certs caddy assets build urls review remove; do
   # shellcheck source=/dev/null
@@ -116,6 +116,7 @@ read_settings() {
   name="$(setting '.Turbo.Web.HotelName')" HOTEL_NAME="${name:-$HOTEL_NAME}"
   name="$(setting '.Turbo.Gamedata.HabboDomain')" HABBO="${name:-$HABBO}"
   DISCORD_ID="$(setting '.Turbo.Web.Discord.ClientId')"
+  if [ "$(setting '.Turbo.Gamedata.FillNewHotel')" = true ]; then FILL=yes; else FILL=no; fi
 }
 
 # Each is an ask_ function, and a step.
@@ -214,8 +215,16 @@ hand_over() {
     say "  $number. Set up Discord, so players can sign in to the website: sudo turbo setup, then number 5."
     number=$((number + 1))
   fi
-  say "  $number. Fill the hotel with Habbo's furniture, clothing and texts, in the admin panel:"
-  say "     https://github.com/nitrodevco/turbo-cloud/blob/main/docs/first-hotel.md"
+  if [ "$FILL" = yes ]; then
+    say "  $number. Wait while the hotel downloads Habbo's furniture, clothing and texts. You can see how far it is"
+    say "     in the admin panel, under Sync & publish."
+    number=$((number + 1))
+    say "  $number. Then fill the shop:"
+    say "     https://github.com/nitrodevco/turbo-cloud/blob/main/docs/first-hotel.md#the-catalog"
+  else
+    say "  $number. Fill the hotel with Habbo's furniture, clothing and texts, in the admin panel:"
+    say "     https://github.com/nitrodevco/turbo-cloud/blob/main/docs/first-hotel.md"
+  fi
   say ""
   say "Useful commands:"
   say ""

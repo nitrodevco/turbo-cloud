@@ -6,6 +6,7 @@
     - [What It Asks](#what-it-asks)
     - [Your Domain and Cloudflare](#your-domain-and-cloudflare)
     - [The Asset Host](#the-asset-host)
+    - [Habbo's Data](#habbos-data)
     - [Your Account](#your-account)
     - [What It Does](#what-it-does)
     - [Options](#options)
@@ -66,7 +67,7 @@ were at. To begin again from the first question, run `sudo turbo remove` ([Start
 | 5. **Assets** | Where players load the furniture, clothing and pictures from: this server, or another one, which it tries right away ([below](#the-asset-host)). |
 | 6. **Addresses** | Your domain. It then shows an address under it for each part: Enter accepts them all, and `n` lets you change them one by one. |
 | 7. **Discord sign-in** | The application players sign in to the site with, and the redirect to give it. Enter skips it for now. |
-| 8. **Starting data** | [The hotel's first rows](database.md#a-new-hotels-rows). One list: the optional ones have a box, `[*]`. Tab goes to the next box, the space bar unchecks or checks it, and Enter continues. |
+| 8. **Starting data** | [The hotel's first rows](database.md#a-new-hotels-rows), and [Habbo's furniture, clothing, texts and pictures](#habbos-data). One list: the optional ones have a box, `[*]`. Tab goes to the next box, the space bar unchecks or checks it, and Enter continues. |
 | 9. **Automatic updates** | Whether updates of the server, the panel and the site are pulled and deployed by themselves, or wait for `sudo turbo deploy`, and the same for the client and its imager. Also whether the hotel starts by itself when the server does. |
 
 After that come:
@@ -127,7 +128,21 @@ address of their own, or another one it sends them to over SFTP, FTPS or FTP. An
 a small file is sent there, loaded from the address players will use, and removed again.
 
 Without one the client loads them from where its own configuration says. The admin panel can add an asset host
-later, and is where you start the download: [Asset bundles](asset-bundles.md).
+later: [Asset bundles](asset-bundles.md).
+
+### Habbo's Data
+
+With `habbo` checked in the starting data, the hotel fills itself while it runs: it takes in Habbo's texts, clothing
+and furniture, downloads the artwork and publishes it to the asset host. This starts as soon as the hotel does and
+goes on by itself, also after a restart. The texts and clothing are there within a minute or two. The furniture and the
+artwork are tens of thousands of files, which take from a few minutes to an hour with the server and its connection.
+The admin panel shows how far it is, under **Gamedata > Sync & publish**.
+
+The shop stays empty, as Habbo doesn't publish what it sells: [fill it](first-hotel.md#the-catalog) once the furniture
+is there. Whatever Habbo adds later waits for you in the panel.
+
+Without it you [do the same by hand](first-hotel.md#taking-habbos-data-in). For a hotel that runs already it is
+number 6 of `sudo turbo setup`; what the hotel has taken in before stays as it is.
 
 ### Your Account
 

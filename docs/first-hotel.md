@@ -34,7 +34,8 @@ fills it and how to tell it worked. Most of the time goes to downloads from Habb
 `setup`, run before the first start ([Set up the hotel](installation.md#3-set-up-the-hotel)), gives the
 hotel its permission groups, currencies, room models, navigator, pet breeds, group badge parts, call for
 help topics and an empty catalog's root, and Habbo's quests, reward tracks and daily tasks if you want them.
-Its link makes the owner: you. On a server the [install script](linux-server.md) set up, all of this is done.
+Its link makes the owner: you. On a server the [install script](linux-server.md) set up, all of this is done, and the
+first two of these come by themselves.
 What is left:
 
 | Table | Fills | Without it |
@@ -68,11 +69,17 @@ player's page, and the [public site](public-site.md)'s Play button, which needs 
 On every start, and every `Turbo:Gamedata:ReleaseCheckMinutes`, the server reads Habbo's public
 gamedata (`www.habbo.<HabboDomain>/gamedata/`) and keeps what it finds: the furniture data, the
 texts, the product data, the figure data and the external variables. It applies none of it until
-you do ([Gamedata](gamedata.md#how-it-works)). The asset sync, which downloads each furni's file
-and converts it to a bundle the client draws ([Asset bundles](asset-bundles.md#syncing-from-habbo)),
-starts on its own after the first check.
+you do ([Gamedata](gamedata.md#how-it-works)), unless `Turbo:Gamedata:FillNewHotel` is on. The asset
+sync, which downloads each furni's file and converts it to a bundle the client draws
+([Asset bundles](asset-bundles.md#syncing-from-habbo)), starts on its own after the first check.
 
-In the panel, under **Gamedata**, take in the furniture release, then the texts, the products
+With `FillNewHotel` on, which the [install script](linux-server.md#habbos-data) proposes, a new hotel does the rest of
+this section by itself: it takes in the first texts, product data, figure data and furniture it finds, and once the
+first sync has all the artwork, publishes it to each asset host. Each only happens while the hotel has none of it, so
+later updates wait for you, and it goes on after a restart. An import that failed is tried again after
+`ReleaseCheckMinutes`. Go on with [the catalog](#the-catalog) when the furniture is in.
+
+Without it, in the panel, under **Gamedata**, take in the furniture release, then the texts, the products
 and the figures, one after another: the server runs one import at a time and answers
 "Something of Habbo's is being taken in; wait for it to finish" to a second. The furniture import
 reads every furni's file for its states, about 14,000 files on the first run, and takes ten to

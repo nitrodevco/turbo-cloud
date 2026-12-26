@@ -12,7 +12,7 @@ namespace Turbo.Gamedata;
 /// </summary>
 internal static class GamedataChangeSets
 {
-    /// <param name="player">The staff member who made it; null for one the server made on its own.</param>
+    /// <param name="player">The staff member who made it; null or 0 for one the server made on its own.</param>
     public static GamedataChangeSetEntity Create(
         GamedataChangeKind kind,
         string summary,
@@ -23,7 +23,7 @@ internal static class GamedataChangeSets
         {
             Kind = kind,
             Summary = GamedataStrings.Truncate(summary, GamedataChangeSetEntity.SUMMARY_MAX_LENGTH),
-            PlayerEntityId = player?.Value,
+            PlayerEntityId = player is { Value: > 0 } ? player.Value.Value : null,
             Changes = changes,
         };
 

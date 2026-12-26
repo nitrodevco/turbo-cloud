@@ -138,7 +138,7 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   reads `www.habbo.<HabboDomain>/gamedata/external_variables/0` for the revision (the
   `flash-assets-<revision>` of `flash.client.url`). It then downloads `furnidata_json/0`. New
   furniture data is kept in `habbo_releases`, gzipped, by its SHA-1. Nothing is taken in until
-  staff do it.
+  staff do it, except the first time on a hotel with [`FillNewHotel`](first-hotel.md#taking-habbos-data-in) on.
 - **Habbo's hashes.** Each check first reads `www.habbo.<HabboDomain>/gamedata/hashes` (the same
   shape as the hotel's own, without the figure and effect maps the hotel builds itself), and each
   version it keeps of the furniture data, product data, texts, variables and figure data
@@ -708,6 +708,7 @@ loading the old build after a change.
 | `PublicUrl` | empty | Where clients find the files, whole: `https://example.com/gamedata` or `https://gamedata.example.com`. Every address the client is given starts with it, those `hashes` lists and those written into the external variables. Empty takes the address a request came to, and writes none into the variables. |
 | `HabboDomain` | `com` | The Habbo hotel updates come from. |
 | `ReleaseCheckMinutes` | `30` | How often Habbo is checked. `0` checks only when staff ask. |
+| `FillNewHotel` | `false` | Whether a hotel that never took in Habbo's furniture, texts, product data or figure data [takes in the first it finds by itself](first-hotel.md#taking-habbos-data-in). |
 | `HabboTimeoutSeconds` | `120` | How long a request to Habbo may take. |
 | `ClientEnvironment` | `auto` | Which environment's HTML client the client libraries are built from: `production`, `sandbox`, or `auto` (the first with a release). Live: the next build reads it. See `docs/asset-bundles.md`. |
 | `ClientKeepReleases` | `5` | Releases of Habbo's HTML client kept, besides any an environment is on. |

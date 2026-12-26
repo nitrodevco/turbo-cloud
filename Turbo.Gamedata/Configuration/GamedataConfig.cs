@@ -72,6 +72,13 @@ public sealed class GamedataConfig
     /// <summary>How often Habbo is asked for a new release, in minutes. Zero checks only when staff ask.</summary>
     public int ReleaseCheckMinutes { get; init; } = 30;
 
+    /// <summary>
+    /// Whether a hotel that never took in Habbo's furniture, texts, product data or figure data
+    /// takes in the first it finds by itself, and publishes the artwork once to each asset host.
+    /// Updates after that wait for staff either way.
+    /// </summary>
+    public bool FillNewHotel { get; init; }
+
     /// <summary>How long a request to Habbo may take, in seconds. Its furniture data is a large file.</summary>
     public int HabboTimeoutSeconds { get; init; } = 120;
 

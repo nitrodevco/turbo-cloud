@@ -106,6 +106,7 @@ public sealed class GamedataModule : IHostPluginModule
         services.AddSingleton<IChatStyleService, ChatStyleService>();
         services.AddAssetPublishingServices();
         services.AddHostedService<HabboReleaseWatcher>();
+        services.AddHostedService<NewHotelFill>();
         services.AddHostedService<ClientBuildAfterDownload>();
         services.AddSingleton<ClientModuleRegistry>();
         services.AddSingleton<IClientModuleDirectory>(sp =>

@@ -90,7 +90,7 @@ show_answers() {
   show_addresses | sed 's/^/   /'
   answer 5 Discord "$([ -n "$DISCORD_ID" ] && say "players can sign in to the website" || say "not set up yet, so nobody can sign in to the website")"
   without="${DATA//,-/, }" without="${without#-}"
-  answer 6 "Starting data" "$([ "$DATA" = all ] && say everything || say "everything but $without")"
+  answer 6 "Starting data" "$([ "$DATA" = all ] && say everything || say "everything but $without")$([ "$FILL" != yes ] || say ", and what the hotel downloads from Habbo")"
   case "$AUTO" in
     "") answer 7 Updates "manual, with: sudo turbo deploy" ;;
     "server panel site" | "server panel site client imager")
