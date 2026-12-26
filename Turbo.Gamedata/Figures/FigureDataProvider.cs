@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Turbo.Database.Context;
 using Turbo.Gamedata.Configuration;
+using Turbo.Habbo.Files;
 using Turbo.Primitives.Figures;
 using Turbo.Primitives.Gamedata.Enums;
 

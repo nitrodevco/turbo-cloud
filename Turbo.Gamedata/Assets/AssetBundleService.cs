@@ -20,6 +20,7 @@ using Turbo.Database.Entities.Assets;
 using Turbo.Database.Extensions;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Files;
+using Turbo.Habbo.Libraries;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;

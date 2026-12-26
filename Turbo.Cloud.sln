@@ -73,6 +73,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Turbo.Import", "Turbo.Impor
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Turbo.WebApi", "Turbo.WebApi\Turbo.WebApi.csproj", "{258EB0DA-39C9-4D67-B86B-E5EE28DFD629}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Turbo.Habbo", "Turbo.Habbo\Turbo.Habbo.csproj", "{CDF2E76D-F628-44A8-8BF1-815AEA3CE0F7}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -503,6 +505,18 @@ Global
 		{258EB0DA-39C9-4D67-B86B-E5EE28DFD629}.Release|x64.Build.0 = Release|Any CPU
 		{258EB0DA-39C9-4D67-B86B-E5EE28DFD629}.Release|x86.ActiveCfg = Release|Any CPU
 		{258EB0DA-39C9-4D67-B86B-E5EE28DFD629}.Release|x86.Build.0 = Release|Any CPU
+		{CDF2E76D-F628-44A8-8BF1-815AEA3CE0F7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CDF2E76D-F628-44A8-8BF1-815AEA3CE0F7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CDF2E76D-F628-44A8-8BF1-815AEA3CE0F7}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{CDF2E76D-F628-44A8-8BF1-815AEA3CE0F7}.Debug|x64.Build.0 = Debug|Any CPU
+		{CDF2E76D-F628-44A8-8BF1-815AEA3CE0F7}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{CDF2E76D-F628-44A8-8BF1-815AEA3CE0F7}.Debug|x86.Build.0 = Debug|Any CPU
+		{CDF2E76D-F628-44A8-8BF1-815AEA3CE0F7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CDF2E76D-F628-44A8-8BF1-815AEA3CE0F7}.Release|Any CPU.Build.0 = Release|Any CPU
+		{CDF2E76D-F628-44A8-8BF1-815AEA3CE0F7}.Release|x64.ActiveCfg = Release|Any CPU
+		{CDF2E76D-F628-44A8-8BF1-815AEA3CE0F7}.Release|x64.Build.0 = Release|Any CPU
+		{CDF2E76D-F628-44A8-8BF1-815AEA3CE0F7}.Release|x86.ActiveCfg = Release|Any CPU
+		{CDF2E76D-F628-44A8-8BF1-815AEA3CE0F7}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

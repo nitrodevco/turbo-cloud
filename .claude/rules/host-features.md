@@ -1,6 +1,7 @@
 ---
 paths:
   - "Turbo.Gamedata/**"
+  - "Turbo.Habbo/**"
   - "Turbo.Ai/**"
   - "Turbo.Admin/Assets/**"
   - "Turbo.WebApi/**"

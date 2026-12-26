@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Gamedata.ChatStyles;
+using Turbo.Habbo.Client;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Snapshots;
 using Turbo.Primitives.Players;
@@ -64,7 +65,7 @@ internal static class PluginChatStyles
                 );
 
             var assetId = entry["assetId"]!.GetValue<string>();
-            var files = ChatStyleService
+            var files = ChatStyleLibrary
                 .BITMAPS.Select(name =>
                     (name, file: Path.Combine(folder, FOLDER, assetId, $"{name}.png"))
                 )

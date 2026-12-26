@@ -185,7 +185,7 @@ GB.
 Habbo's own client (the Electron one) carries the libraries the UI is drawn from as `.hab` files:
 the window manager's skins and every window's layouts, the chat bubbles, the avatar and room
 renderers' extras, the room content. The hotel takes it as nitro-studio does
-(`Turbo.Gamedata/Habbo/Client/HabboClientService.cs`):
+(`Turbo.Habbo/Client/HabboClientSource.cs`, and `HabboClientService.cs`, which keeps the releases):
 
 1. Each environment - `production` (`www.habbo.com`), then `sandbox` (`sandbox.habbo.com`, which
    gets releases first) - is asked `/gamedata/clienturls`: `html-windows-version` is the release,
@@ -280,7 +280,7 @@ What the hotel takes from the followed release:
   the HTML client lacked - the window manager's `cursed_dragon_adoption_*` bitmaps, and the
   Progression menu's list named `menu_items` (`habbo-toolbar-com/prog_menu_view_xml`) - is in the
   HTML client's own libraries by release 116.
-- **The UI theme** (`Habbo/Client/Theme/`): built from the window manager library's element
+- **The UI theme** (`Turbo.Habbo/Client/Theme/`): built from the window manager library's element
   description, window layouts and skins, and put into `habbo-window-manager-com.nitro` beside its
   templates - `theme.png` (every sprite on one sheet, each edge extruded into a 1-pixel gutter),
   `theme_spritesheet.json` and `theme-variants.json` - with its `theme-*` sprites named in the asset

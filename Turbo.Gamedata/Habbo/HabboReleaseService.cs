@@ -19,6 +19,8 @@ using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Figures;
 using Turbo.Gamedata.Products;
 using Turbo.Gamedata.Texts;
+using Turbo.Habbo;
+using Turbo.Habbo.Files;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
@@ -40,9 +42,6 @@ internal sealed class HabboReleaseService(
     ILogger<HabboReleaseService> logger
 ) : IHabboReleaseService
 {
-    private const string CLIENT_URL_VARIABLE = "flash.client.url";
-    private const string REVISION_PREFIX = "flash-assets-";
-
     // The names Habbo's /gamedata/hashes lists its files under.
     private const string FURNITURE_DATA = "furnidata";
     private const string PRODUCT_DATA = "productdata";
@@ -60,9 +59,9 @@ internal sealed class HabboReleaseService(
             .GetExternalVariablesFileAsync(domain, ct)
             .ConfigureAwait(false);
         var variables = HabboGamedataClient.ParseVariables(variablesFile);
-        var revision = RevisionOf(variables)
+        var revision = HabboGamedataClient.RevisionOf(variables)
             ?? throw new HttpRequestException(
-                $"habbo.{domain}'s external variables name no {CLIENT_URL_VARIABLE}, so its revision is unknown."
+                $"habbo.{domain}'s external variables name no {HabboGamedataClient.CLIENT_URL_VARIABLE}, so its revision is unknown."
             );
         var data = await habbo.GetFurnitureDataAsync(domain, ct).ConfigureAwait(false);
         var texts = await habbo.GetExternalTextsAsync(domain, ct).ConfigureAwait(false);
@@ -508,25 +507,6 @@ internal sealed class HabboReleaseService(
             .ConfigureAwait(false);
 
         return release?.ToSnapshot();
-    }
-
-    /// <summary>The <c>&lt;revision&gt;</c> of <c>flash.client.url</c>'s <c>flash-assets-&lt;revision&gt;</c>.</summary>
-    internal static string? RevisionOf(IReadOnlyDictionary<string, string> variables)
-    {
-        if (!variables.TryGetValue(CLIENT_URL_VARIABLE, out var url))
-            return null;
-
-        var start = url.IndexOf(REVISION_PREFIX, StringComparison.Ordinal);
-
-        if (start < 0)
-            return null;
-
-        start += REVISION_PREFIX.Length;
-
-        var end = url.IndexOf('/', start);
-        var revision = end < 0 ? url[start..] : url[start..end];
-
-        return revision.Length > 0 ? revision : null;
     }
 
     private static int CountItems(byte[] data)

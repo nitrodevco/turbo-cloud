@@ -12,6 +12,7 @@ using Turbo.Database.Entities.Players;
 using Turbo.Gamedata.ChatStyles;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Habbo.Client;
+using Turbo.Habbo.Client;
 using Turbo.Players.Providers;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
@@ -50,8 +51,9 @@ public sealed class ChatStyleServiceTests : IDisposable
             _provider,
             new HabboClientService(
                 _host,
-                _folder.Store,
-                new TestOptionsMonitor<GamedataConfig>(new GamedataConfig()),
+                _folder.Store.ClientOptions(
+                    new TestOptionsMonitor<GamedataConfig>(new GamedataConfig())
+                ),
                 TimeProvider.System,
                 NullLogger<HabboClientService>.Instance
             ),
@@ -145,7 +147,7 @@ public sealed class ChatStyleServiceTests : IDisposable
 
         // Built again, untrimmed, with the hotel's flags, and kept as a template bundle.
         var built = BuiltBundle();
-        var definitions = JsonNode.Parse(built.Files[ChatStyleService.DEFINITIONS_FILE])![
+        var definitions = JsonNode.Parse(built.Files[ChatStyleLibrary.DEFINITIONS_FILE])![
             "styles"
         ]!.AsArray();
 
@@ -158,16 +160,16 @@ public sealed class ChatStyleServiceTests : IDisposable
             .Equal("chat_bubble_color");
         definitions[2]!["flags"]!["ambassadorOnly"]!.GetValue<bool>().Should().BeTrue();
 
-        var frames = JsonNode.Parse(built.Files[$"{ChatStyleService.LIBRARY}_spritesheet.json"])![
+        var frames = JsonNode.Parse(built.Files[$"{ChatStyleLibrary.LIBRARY}_spritesheet.json"])![
             "frames"
         ]!.AsObject();
-        var frame = frames[$"{ChatStyleService.LIBRARY}-style_bats_chat_bubble_base"]!;
+        var frame = frames[$"{ChatStyleLibrary.LIBRARY}-style_bats_chat_bubble_base"]!;
 
         frame["trimmed"]!.GetValue<bool>().Should().BeFalse();
         (frame["frame"]!["w"]!.GetValue<int>(), frame["frame"]!["h"]!.GetValue<int>())
             .Should()
             .Be((40, 30));
-        frames.Should().ContainKey($"{ChatStyleService.LIBRARY}-ui_arrow");
+        frames.Should().ContainKey($"{ChatStyleLibrary.LIBRARY}-ui_arrow");
 
         var row = await RowAsync();
 
@@ -201,16 +203,16 @@ public sealed class ChatStyleServiceTests : IDisposable
         );
 
         var built = BuiltBundle();
-        var entry = JsonNode.Parse(built.Files[ChatStyleService.DEFINITIONS_FILE])!["styles"]!
+        var entry = JsonNode.Parse(built.Files[ChatStyleLibrary.DEFINITIONS_FILE])!["styles"]!
             .AsArray()
             .Single(x => x!["id"]!.GetValue<int>() == 0)!;
 
         entry["regPoints"]!["fontSize"]!.GetValue<int>().Should().Be(10);
         entry["flags"]!["staffOverrideable"]!.GetValue<bool>().Should().BeTrue();
         built
-            .Files[$"{ChatStyleService.LIBRARY}.png"]
+            .Files[$"{ChatStyleLibrary.LIBRARY}.png"]
             .Should()
-            .NotEqual(before.Files[$"{ChatStyleService.LIBRARY}.png"]);
+            .NotEqual(before.Files[$"{ChatStyleLibrary.LIBRARY}.png"]);
 
         async Task Refused(int id, ChatStyleEdit edit, string why)
         {
@@ -269,9 +271,9 @@ public sealed class ChatStyleServiceTests : IDisposable
         await Refused(normal.Id, new ChatStyleEdit { ClubOnly = true }, "everyone's");
 
         BuiltBundle()
-            .Files[ChatStyleService.DEFINITIONS_FILE]
+            .Files[ChatStyleLibrary.DEFINITIONS_FILE]
             .Should()
-            .Equal(built.Files[ChatStyleService.DEFINITIONS_FILE]);
+            .Equal(built.Files[ChatStyleLibrary.DEFINITIONS_FILE]);
     }
 
     [Fact]
@@ -333,7 +335,7 @@ public sealed class ChatStyleServiceTests : IDisposable
 
         TestClientRelease.Serve(
             (url, data) => _host.Files[url] = data,
-            (ChatStyleService.CLIENT_LIBRARY, hab)
+            (ChatStyleLibrary.CLIENT_LIBRARY, hab)
         );
         await Client().CheckAsync(wait: true, Ct);
         await _styles.ImportFromClientAsync(STAFF, false, Ct);
@@ -345,14 +347,14 @@ public sealed class ChatStyleServiceTests : IDisposable
 
         // In the bundle the client loads, its definition listing the icon: the client asks for a pointer unprompted and finds none.
         var built = BuiltBundle();
-        var definition = JsonNode.Parse(built.Files[ChatStyleService.DEFINITIONS_FILE])!["styles"]!
+        var definition = JsonNode.Parse(built.Files[ChatStyleLibrary.DEFINITIONS_FILE])!["styles"]!
             .AsArray()
             .Single(x => x!["id"]!.GetValue<int>() == 253)!;
 
         definition["bitmaps"]!.AsArray().Select(x => x!.GetValue<string>()).Should().Equal("icon");
-        built.Files[$"{ChatStyleService.LIBRARY}.json"].Should().NotBeNull();
+        built.Files[$"{ChatStyleLibrary.LIBRARY}.json"].Should().NotBeNull();
         JsonNode
-            .Parse(built.Files[$"{ChatStyleService.LIBRARY}_spritesheet.json"])!
+            .Parse(built.Files[$"{ChatStyleLibrary.LIBRARY}_spritesheet.json"])!
             .ToJsonString()
             .Should()
             .Contain("style_nopointer_chat_bubble_base")
@@ -402,7 +404,7 @@ public sealed class ChatStyleServiceTests : IDisposable
 
         TestClientRelease.Serve(
             (url, data) => _host.Files[url] = data,
-            (ChatStyleService.CLIENT_LIBRARY, hab)
+            (ChatStyleLibrary.CLIENT_LIBRARY, hab)
         );
         await Client().CheckAsync(wait: true, Ct);
 
@@ -446,12 +448,12 @@ public sealed class ChatStyleServiceTests : IDisposable
             .Be(40);
 
         // Built with the library's own bitmap beside the styles.
-        JsonNode.Parse(BuiltBundle().Files[$"{ChatStyleService.LIBRARY}_spritesheet.json"])![
+        JsonNode.Parse(BuiltBundle().Files[$"{ChatStyleLibrary.LIBRARY}_spritesheet.json"])![
             "frames"
         ]!
             .AsObject()
             .Should()
-            .ContainKey($"{ChatStyleService.LIBRARY}-tray_bar");
+            .ContainKey($"{ChatStyleLibrary.LIBRARY}-tray_bar");
     }
 
     [Fact]
@@ -710,7 +712,7 @@ public sealed class ChatStyleServiceTests : IDisposable
     {
         await _styles.ImportBundleAsync(Bundle(), STAFF, Ct);
 
-        var path = _folder.Store.FullPathOf(AssetBundleKind.Template, ChatStyleService.LIBRARY);
+        var path = _folder.Store.FullPathOf(AssetBundleKind.Template, ChatStyleLibrary.LIBRARY);
 
         // Lost, or built by an older server: only a build can bring it back as the styles are now.
         File.Delete(path);
@@ -738,7 +740,7 @@ public sealed class ChatStyleServiceTests : IDisposable
         await builder.BuildAsync(null, STAFF, force: true, takeTemplates: false, log.Add, Ct);
 
         Ids(BuiltBundle()).Should().Equal(24, 0, 37);
-        log.Should().Contain(x => x.StartsWith($"Built {ChatStyleService.LIBRARY}"));
+        log.Should().Contain(x => x.StartsWith($"Built {ChatStyleLibrary.LIBRARY}"));
     }
 
     private async Task ReleaseAsync(bool newer)
@@ -746,7 +748,7 @@ public sealed class ChatStyleServiceTests : IDisposable
         await Client().ForgetAsync(TestClientRelease.VERSION, Ct);
         TestClientRelease.Serve(
             (url, data) => _host.Files[url] = data,
-            (ChatStyleService.CLIENT_LIBRARY, ChatLibrary(newer))
+            (ChatStyleLibrary.CLIENT_LIBRARY, ChatLibrary(newer))
         );
         await Client().CheckAsync(wait: true, Ct);
     }
@@ -754,15 +756,16 @@ public sealed class ChatStyleServiceTests : IDisposable
     private HabboClientService Client() =>
         new(
             _host,
-            _folder.Store,
-            new TestOptionsMonitor<GamedataConfig>(new GamedataConfig()),
+            _folder.Store.ClientOptions(
+                new TestOptionsMonitor<GamedataConfig>(new GamedataConfig())
+            ),
             TimeProvider.System,
             NullLogger<HabboClientService>.Instance
         );
 
     private static int[] Ids(NitroBundle bundle) =>
         [
-            .. JsonNode.Parse(bundle.Files[ChatStyleService.DEFINITIONS_FILE])!["styles"]!
+            .. JsonNode.Parse(bundle.Files[ChatStyleLibrary.DEFINITIONS_FILE])!["styles"]!
                 .AsArray()
                 .Select(x => x!["id"]!.GetValue<int>()),
         ];
@@ -770,7 +773,7 @@ public sealed class ChatStyleServiceTests : IDisposable
     private NitroBundle BuiltBundle() =>
         NitroBundle.Read(
             File.ReadAllBytes(
-                _folder.Store.FullPathOf(AssetBundleKind.Template, ChatStyleService.LIBRARY)
+                _folder.Store.FullPathOf(AssetBundleKind.Template, ChatStyleLibrary.LIBRARY)
             )
         );
 
@@ -801,17 +804,17 @@ public sealed class ChatStyleServiceTests : IDisposable
         )
         {
             // The base has a transparent border the trimming packer cuts away.
-            Add($"{ChatStyleService.LIBRARY}-style_{asset}_chat_bubble_base", Png(40, 30, 5));
-            Add($"{ChatStyleService.LIBRARY}-style_{asset}_chat_bubble_pointer", Png(9, 6, 0));
-            Add($"{ChatStyleService.LIBRARY}-style_{asset}_selector_preview", Png(30, 20, 0));
+            Add($"{ChatStyleLibrary.LIBRARY}-style_{asset}_chat_bubble_base", Png(40, 30, 5));
+            Add($"{ChatStyleLibrary.LIBRARY}-style_{asset}_chat_bubble_pointer", Png(9, 6, 0));
+            Add($"{ChatStyleLibrary.LIBRARY}-style_{asset}_selector_preview", Png(30, 20, 0));
 
             if (extra)
-                Add($"{ChatStyleService.LIBRARY}-style_{asset}_chat_bubble_color", Png(40, 30, 0));
+                Add($"{ChatStyleLibrary.LIBRARY}-style_{asset}_chat_bubble_color", Png(40, 30, 0));
         }
 
-        Add($"{ChatStyleService.LIBRARY}-ui_arrow", Png(4, 4, 0));
+        Add($"{ChatStyleLibrary.LIBRARY}-ui_arrow", Png(4, 4, 0));
 
-        var sheet = SpriteSheetPacker.Pack(images, ChatStyleService.LIBRARY)!;
+        var sheet = SpriteSheetPacker.Pack(images, ChatStyleLibrary.LIBRARY)!;
         var definitions = $$"""
             {"defaultId":0,"styles":[
               {"id":24,"assetId":"bats","flags":{"hcOnly":true},"regPoints":{{NORMAL_POINTS.Replace(
@@ -828,11 +831,11 @@ public sealed class ChatStyleServiceTests : IDisposable
             .Create(
                 new Dictionary<string, byte[]>
                 {
-                    [$"{ChatStyleService.LIBRARY}_spritesheet.json"] = Encoding.UTF8.GetBytes(
+                    [$"{ChatStyleLibrary.LIBRARY}_spritesheet.json"] = Encoding.UTF8.GetBytes(
                         sheet.Frames.ToJsonString()
                     ),
-                    [$"{ChatStyleService.LIBRARY}.png"] = sheet.Sheet.EncodePng(),
-                    [ChatStyleService.DEFINITIONS_FILE] = Encoding.UTF8.GetBytes(definitions),
+                    [$"{ChatStyleLibrary.LIBRARY}.png"] = sheet.Sheet.EncodePng(),
+                    [ChatStyleLibrary.DEFINITIONS_FILE] = Encoding.UTF8.GetBytes(definitions),
                 }
             )
             .Write();

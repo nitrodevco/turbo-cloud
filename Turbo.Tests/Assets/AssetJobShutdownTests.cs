@@ -12,6 +12,8 @@ using Turbo.Gamedata.Assets;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.Habbo.Client;
+using Turbo.Habbo;
+using Turbo.Habbo.Client;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Players;
@@ -42,8 +44,7 @@ public sealed class AssetJobShutdownTests
         builder.Services.Configure<GamedataConfig>(_ => { });
         builder.Services.AddSingleton(fakes.Create<IHttpClientFactory>());
         builder.Services.AddSingleton(fakes.Create<IChatStyleService>());
-        builder.Services.AddSingleton<HabboGamedataClient>();
-        builder.Services.AddSingleton<HabboClientService>();
+        builder.Services.AddHabboClients();
         builder.Services.AddSingleton<ClientBundleBuilder>();
         builder.Services.AddSingleton<AssetDiscoveryService>();
         builder.Services.AddSingleton(_ => pause);

@@ -15,6 +15,7 @@ using Turbo.Gamedata.History;
 using Turbo.Gamedata.Plugins;
 using Turbo.Gamedata.Texts;
 using Turbo.Gamedata.Variables;
+using Turbo.Habbo;
 using Turbo.Primitives.Figures;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
@@ -340,9 +341,7 @@ public sealed class HabboVariableUpdateTests : IDisposable
         var client = new HabboGamedataClient(
             host,
             NullLogger<HabboGamedataClient>.Instance,
-            Options.Create(
-                new GamedataConfig { HabboGamedataUrl = "http://127.0.0.1:1/{domain}/{file}" }
-            )
+            new GamedataConfig { HabboGamedataUrl = "http://127.0.0.1:1/{domain}/{file}" }.Urls()
         );
         var releases = Releases(client);
 

@@ -13,8 +13,8 @@ settles findings 1, 2, 4, 5 and 6. Finding 3 is open, and with it steps 7 and 8.
 
 ## Current dependency map
 
-[architecture-projects.json](architecture-projects.json) inventories the 35 root-level
-.NET projects and their 182 declared direct project references (regenerated 2026-12-21 with
+[architecture-projects.json](architecture-projects.json) inventories the 36 root-level
+.NET projects and their 186 declared direct project references (regenerated 2026-12-25 with
 `python scripts/architecture.py map`). Conditional references are included
 regardless of build condition. This is a source inventory, not an evaluated MSBuild graph;
 it excludes package dependencies, runtime DI edges and the separate admin frontend.
@@ -28,13 +28,16 @@ flowchart TD
   Main --> Plugins[Turbo.Plugins]
   Main --> Handlers[Turbo.PacketHandlers]
   Gamedata --> Assets[Turbo.Assets]
+  Gamedata --> Habbo[Turbo.Habbo]
+  Habbo --> Assets
+  Habbo --> Primitives[Turbo.Primitives]
   Gamedata --> Database[Turbo.Database]
   Gamedata --> Contracts[Turbo.Contracts]
   Admin --> Contracts
   Admin --> Database
   Plugins --> Contracts
   Handlers --> Database
-  Contracts --> Primitives[Turbo.Primitives]
+  Contracts --> Primitives
 ```
 
 Arrows are compile-time references, not permission to query another domain's tables.

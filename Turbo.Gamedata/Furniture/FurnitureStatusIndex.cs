@@ -14,6 +14,7 @@ using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Gamedata.Assets;
 using Turbo.Gamedata.Habbo;
+using Turbo.Habbo.Libraries;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.ExtraData;
@@ -354,7 +355,7 @@ internal sealed class FurnitureStatusIndex(
 
     /// <summary>
     /// The revision Habbo's newest release names for each asset: the highest of the classnames
-    /// drawn from it, as a sync takes it (<see cref="HabboAssetLists.Furniture"/>).
+    /// drawn from it, as a sync takes it (<see cref="HabboAssetLists"/>).
     /// </summary>
     private static Dictionary<string, string> AssetRevisions(HabboReleaseItems.Loaded? latest)
     {

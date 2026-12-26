@@ -24,6 +24,8 @@ using Turbo.Gamedata.Furniture;
 using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.Habbo.Client;
 using Turbo.Gamedata.Plugins;
+using Turbo.Habbo;
+using Turbo.Habbo.Client;
 using Turbo.Primitives.Catalog.Providers;
 using Turbo.Primitives.Catalog.Tags;
 using Turbo.Primitives.Gamedata;
@@ -671,8 +673,8 @@ public sealed class AssetSyncTests : IAsyncDisposable
 
         TestClientRelease.Serve(
             _habbo.Serve,
-            ($"generated/{ClientBundleBuilder.AVATAR_LIBRARY}.hab", avatar),
-            ($"generated/{ClientBundleBuilder.VISUALIZATION_LIBRARY}.hab", visualization)
+            ($"generated/{ClientLibraries.AVATAR}.hab", avatar),
+            ($"generated/{ClientLibraries.VISUALIZATION}.hab", visualization)
         );
         _habbo.Serve(
             $"{GORDON}/HabboAvatarActions.xml",
@@ -693,12 +695,12 @@ public sealed class AssetSyncTests : IAsyncDisposable
                 .Files;
         JsonNode Json(string library, string file) => JsonNode.Parse(Files(library)[file])!;
 
-        rows[(AssetBundleKind.Template, ClientBundleBuilder.AVATAR_LIBRARY)]
+        rows[(AssetBundleKind.Template, ClientLibraries.AVATAR)]
             .Source.Should()
             .Be(AssetBundleSource.Built);
 
         // The renderer's tables, and the additions under the names it asks for them by.
-        var library = ClientBundleBuilder.AVATAR_LIBRARY;
+        var library = ClientLibraries.AVATAR;
 
         Json(library, $"{library}.json")["assets"]!
             .AsArray()
@@ -749,13 +751,13 @@ public sealed class AssetSyncTests : IAsyncDisposable
         actions[1]!["params"]![0]!["value"]!.GetValue<string>().Should().Be("1");
 
         // The Variable FX bitmaps, and the tables they are drawn by.
-        library = ClientBundleBuilder.VISUALIZATION_LIBRARY;
+        library = ClientLibraries.VISUALIZATION;
         Json(library, $"{library}.json")["assets"]!
             .AsArray()
             .Select(x => x!["name"]!.GetValue<string>())
             .Should()
             .Equal("variablefx_icon_energy");
-        Json(library, ClientBundleBuilder.VARIABLE_FX_TABLES)
+        Json(library, ClientLibraries.VARIABLE_FX_TABLES)
             .ToJsonString()
             .Should()
             .Be(
@@ -763,15 +765,15 @@ public sealed class AssetSyncTests : IAsyncDisposable
             );
 
         // Built once while the release and the actions are the same; kept when the actions can't be read.
-        var built = rows[(AssetBundleKind.Template, ClientBundleBuilder.AVATAR_LIBRARY)].UpdatedAt;
+        var built = rows[(AssetBundleKind.Template, ClientLibraries.AVATAR)].UpdatedAt;
 
         _habbo.Serve($"{GORDON}/HabboAvatarActions.xml", "<html>filtered</html>");
         (await RunAsync()).Status.Should().Be(AssetJobStatus.Done);
 
-        (await RowsAsync())[(AssetBundleKind.Template, ClientBundleBuilder.AVATAR_LIBRARY)]
+        (await RowsAsync())[(AssetBundleKind.Template, ClientLibraries.AVATAR)]
             .UpdatedAt.Should()
             .Be(built);
-        Files(ClientBundleBuilder.AVATAR_LIBRARY).Should().ContainKey("actions.json");
+        Files(ClientLibraries.AVATAR).Should().ContainKey("actions.json");
     }
 
     [Fact]
@@ -1299,7 +1301,7 @@ public sealed class AssetSyncTests : IAsyncDisposable
 
         TestClientRelease.Serve(
             _habbo.Serve,
-            ($"generated/{ClientBundleBuilder.LOCALIZATION_LIBRARY}.hab", localization),
+            ($"generated/{ClientLibraries.LOCALIZATION}.hab", localization),
             ("generated/habbo-window-manager-com.hab", Gamedata.ClientThemeTests.WindowManagerHab())
         );
         await Client().CheckAsync(wait: true, Ct);
@@ -1310,7 +1312,7 @@ public sealed class AssetSyncTests : IAsyncDisposable
                 await File.ReadAllBytesAsync(
                     _folder.Store.FullPathOf(
                         AssetBundleKind.Template,
-                        ClientBundleBuilder.LOCALIZATION_LIBRARY
+                        ClientLibraries.LOCALIZATION
                     ),
                     Ct
                 )
@@ -1375,7 +1377,7 @@ public sealed class AssetSyncTests : IAsyncDisposable
         await after.StartAsync(Ct);
         TestClientRelease.Serve(
             _habbo.Serve,
-            ($"generated/{ClientBundleBuilder.LOCALIZATION_LIBRARY}.hab", localization)
+            ($"generated/{ClientLibraries.LOCALIZATION}.hab", localization)
         );
         await client.CheckAsync(wait: true, Ct);
 
@@ -1392,10 +1394,7 @@ public sealed class AssetSyncTests : IAsyncDisposable
             job.Kind.Should().Be(AssetJobKind.ClientBuild);
             job.Status.Should().Be(AssetJobStatus.Done, job.Error);
             File.Exists(
-                    _folder.Store.FullPathOf(
-                        AssetBundleKind.Template,
-                        ClientBundleBuilder.LOCALIZATION_LIBRARY
-                    )
+                    _folder.Store.FullPathOf(AssetBundleKind.Template, ClientLibraries.LOCALIZATION)
                 )
                 .Should()
                 .BeTrue();
@@ -1910,8 +1909,9 @@ public sealed class AssetSyncTests : IAsyncDisposable
     private HabboClientService Client() =>
         new(
             _fakes.Create<IHttpClientFactory>(),
-            _folder.Store,
-            new TestOptionsMonitor<GamedataConfig>(new GamedataConfig()),
+            _folder.Store.ClientOptions(
+                new TestOptionsMonitor<GamedataConfig>(new GamedataConfig())
+            ),
             TimeProvider.System,
             NullLogger<HabboClientService>.Instance
         );

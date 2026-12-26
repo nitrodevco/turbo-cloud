@@ -168,6 +168,52 @@ public static partial class FurnitureIcon
             ? [.. colors.OfType<JsonObject>().Select(x => Int(x["id"])).OfType<int>()]
             : [];
 
+    /// <summary>
+    /// The icon's layers as they are drawn, back to front - each with the sheet frame it draws, and its
+    /// tint for each colour that has one: none when the bundle has no icon visualization. Its JSON files
+    /// are enough.
+    /// </summary>
+    public static IReadOnlyList<FurnitureIconLayer> LayersOf(NitroBundle bundle, string name)
+    {
+        var data = AssetDataOf(bundle, name);
+        var visualization = IconVisualizationOf(data);
+
+        if (data is null || visualization is null)
+            return [];
+
+        var settings = LayerSettings(visualization);
+        var iconAsset = IconAssets(
+            Text(data["type"]) ?? name,
+            DefinedAssets(data["assets"] as JsonArray, FramesOf(bundle, name)),
+            settings.Count
+        );
+        var tints = ColorsOf(bundle, name)
+            .Distinct()
+            .Select(x => (Color: x, Tints: Tints(visualization, x)))
+            .ToList();
+
+        return
+        [
+            .. settings
+                .Select(
+                    (layer, id) =>
+                        new FurnitureIconLayer(
+                            id,
+                            LETTERS[id],
+                            iconAsset(id)?.Source,
+                            layer.Ink,
+                            layer.Alpha,
+                            layer.Z,
+                            layer.Tag,
+                            tints
+                                .Where(x => x.Tints.ContainsKey(id))
+                                .ToDictionary(x => x.Color, x => x.Tints[id])
+                        )
+                )
+                .OrderBy(x => x.Z + x.Id),
+        ];
+    }
+
     private static RgbaImage Compose(
         List<Part> parts,
         RgbaImage sheet,

@@ -18,6 +18,9 @@ using Turbo.Database.Entities.Assets;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.Habbo.Client;
+using Turbo.Habbo;
+using Turbo.Habbo.Client;
+using Turbo.Habbo.Libraries;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
@@ -49,8 +52,6 @@ internal sealed class AssetSyncService(
     // Rows are written in batches: a first sync converts every library Habbo has.
     private const int SAVE_BATCH = 200;
 
-    private const string AVATAR_ACTIONS = "HabboAvatarActions.xml";
-
     private const string NO_FILE = "Habbo has no file at its address.";
 
     public AssetJobSnapshot Start(PlayerId player) =>
@@ -77,7 +78,7 @@ internal sealed class AssetSyncService(
 
                 try
                 {
-                    revision = HabboReleaseService.RevisionOf(
+                    revision = HabboGamedataClient.RevisionOf(
                         await habbo.GetExternalVariablesAsync(domain, ct).ConfigureAwait(false)
                     );
                 }
@@ -293,7 +294,12 @@ internal sealed class AssetSyncService(
         CancellationToken ct
     )
     {
-        var url = HabboAssetUrls.Gordon(config.Value, domain, revision, AVATAR_ACTIONS);
+        var url = HabboAssetUrls.Gordon(
+            config.Value.Urls(),
+            domain,
+            revision,
+            HabboAssetLists.AVATAR_ACTIONS
+        );
 
         try
         {
@@ -305,12 +311,17 @@ internal sealed class AssetSyncService(
             )
                 return file;
 
-            log($"Habbo has no {AVATAR_ACTIONS} at {url}.");
+            log($"Habbo has no {HabboAssetLists.AVATAR_ACTIONS} at {url}.");
         }
         catch (HttpRequestException ex)
         {
-            logger.LogWarning(ex, "Habbo's {File} at {Url} could not be read", AVATAR_ACTIONS, url);
-            log($"{AVATAR_ACTIONS} could not be read ({ex.Message}).");
+            logger.LogWarning(
+                ex,
+                "Habbo's {File} at {Url} could not be read",
+                HabboAssetLists.AVATAR_ACTIONS,
+                url
+            );
+            log($"{HabboAssetLists.AVATAR_ACTIONS} could not be read ({ex.Message}).");
         }
 
         return null;
@@ -411,18 +422,18 @@ internal sealed class AssetSyncService(
         var url = library.Kind switch
         {
             AssetBundleKind.Furniture => HabboAssetUrls.Furniture(
-                gamedataConfig.Value,
+                gamedataConfig.Value.Urls(),
                 context.Domain,
                 library
             ),
             _ when !library.Kind.IsBundle() => HabboAssetUrls.File(
-                config.Value,
+                config.Value.Urls(),
                 library.Kind,
                 context.Domain,
                 library.Name
             ),
             _ => HabboAssetUrls.Gordon(
-                config.Value,
+                config.Value.Urls(),
                 context.Domain,
                 context.Revision,
                 $"{library.Name}.swf"
@@ -464,7 +475,7 @@ internal sealed class AssetSyncService(
         if (data is null)
             return Outcome.Failed(library, NO_FILE, retry: false);
 
-        if (IsPage(data))
+        if (HabboAssetUrls.IsPage(data))
             return Outcome.Failed(library, HabboAssetUrls.NOT_A_FILE, retry: true);
 
         // A picture or a sound is kept as Habbo serves it.
@@ -733,20 +744,6 @@ internal sealed class AssetSyncService(
             ),
             AssetSyncPlan.KEYS
         );
-    }
-
-    /// <summary>Whether Habbo answered with a page (its filter's refusal) rather than a library.</summary>
-    private static bool IsPage(byte[] data)
-    {
-        foreach (var b in data)
-        {
-            if (char.IsWhiteSpace((char)b))
-                continue;
-
-            return b == (byte)'<';
-        }
-
-        return false;
     }
 
     /// <summary>What became of a library: its file's hash and size, or why it has none.</summary>

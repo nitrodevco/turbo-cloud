@@ -14,6 +14,7 @@ using Turbo.Database.Extensions;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Figures;
 using Turbo.Gamedata.Furniture;
+using Turbo.Habbo.Files;
 using Turbo.Primitives.Figures;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Gamedata;

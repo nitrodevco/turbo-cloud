@@ -14,6 +14,9 @@ using Turbo.Gamedata.Assets;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.Habbo.Client;
+using Turbo.Habbo;
+using Turbo.Habbo.Client;
+using Turbo.Habbo.Libraries;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
@@ -47,8 +50,9 @@ public sealed class AssetDiscoveryLifecycleTests : IAsyncDisposable
         _fakes.Handlers["CreateClient"] = _ => new HttpClient(_remote, disposeHandler: false);
         _client = new HabboClientService(
             _fakes.Create<IHttpClientFactory>(),
-            _folder.Store,
-            new TestOptionsMonitor<GamedataConfig>(new GamedataConfig()),
+            _folder.Store.ClientOptions(
+                new TestOptionsMonitor<GamedataConfig>(new GamedataConfig())
+            ),
             TimeProvider.System,
             NullLogger<HabboClientService>.Instance
         );

@@ -18,7 +18,10 @@ namespace Turbo.Assets.Conversion;
 public static partial class LayoutTemplateMapper
 {
     /// <summary><c>WindowParam</c>'s names, as <c>WindowParser</c> reads a <c>&lt;param name&gt;</c>.</summary>
-    private static readonly Dictionary<string, uint> WINDOW_PARAMS = new(StringComparer.Ordinal)
+    public static readonly IReadOnlyDictionary<string, uint> WINDOW_PARAMS = new Dictionary<
+        string,
+        uint
+    >(StringComparer.Ordinal)
     {
         ["null"] = 0,
         ["bound_to_parent_rect"] = 32,
@@ -526,7 +529,7 @@ public static partial class LayoutTemplateMapper
     /// Flash's <c>uint("...")</c> as nitro-theme reads it: the low 32 bits of a whole number
     /// (decimal, <c>0x</c>, <c>0o</c>, <c>0b</c>), else JavaScript's <c>Number(value) &gt;&gt;&gt; 0</c>.
     /// </summary>
-    internal static uint FlashUint(string value)
+    public static uint FlashUint(string value)
     {
         var text = value.Trim();
         BigInteger? whole = null;

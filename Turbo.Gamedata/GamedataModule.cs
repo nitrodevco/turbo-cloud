@@ -21,6 +21,8 @@ using Turbo.Gamedata.Plugins;
 using Turbo.Gamedata.Products;
 using Turbo.Gamedata.Texts;
 using Turbo.Gamedata.Variables;
+using Turbo.Habbo;
+using Turbo.Habbo.Client;
 using Turbo.Primitives.ClientModules;
 using Turbo.Primitives.Figures;
 using Turbo.Primitives.Gamedata;
@@ -57,7 +59,7 @@ public sealed class GamedataModule : IHostPluginModule
             );
             http.DefaultRequestHeaders.UserAgent.ParseAdd(HabboGamedataClient.USER_AGENT);
         });
-        services.AddHttpClient(HabboClientService.HTTP_CLIENT, (sp, http) =>
+        services.AddHttpClient(HabboClientSource.HTTP_CLIENT, (sp, http) =>
         {
             http.Timeout = TimeSpan.FromMinutes(
                 Math.Max(
@@ -69,8 +71,7 @@ public sealed class GamedataModule : IHostPluginModule
         });
         services.AddCloudflarePurgeClient();
         services.AddSingleton<IGamedataHost, GamedataHost>();
-        services.AddSingleton<HabboGamedataClient>();
-        services.AddSingleton<HabboClientService>();
+        services.AddHabboClients();
         services.AddSingleton<IHabboClientService>(sp =>
             sp.GetRequiredService<HabboClientService>()
         );

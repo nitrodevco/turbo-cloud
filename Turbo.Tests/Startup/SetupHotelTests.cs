@@ -12,6 +12,7 @@ using Turbo.Gamedata;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.Variables;
+using Turbo.Habbo;
 using Turbo.Main.Startup;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
