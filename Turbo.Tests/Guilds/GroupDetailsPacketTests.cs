@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Orleans;
 using Turbo.Database.Entities.Guilds;
 using Turbo.Database.Entities.Players;
@@ -121,7 +122,7 @@ public sealed class GroupDetailsPacketTests : IDisposable
                 PrimaryColorId = 1,
                 SecondaryColorId = 1,
                 GuildType = GuildType.Regular,
-                RightsLevel = GuildRightsLevel.Owner,
+                RightsLevel = GuildRightsLevel.Admins,
                 PlayerEntityId = OWNER,
                 RoomEntityId = 9,
             }
@@ -172,8 +173,43 @@ public sealed class GroupDetailsPacketTests : IDisposable
         packet.PopInt().Should().Be(1234);
     }
 
-    /// <summary>The 19 fields of HabboGroupDetailsData, in its order.</summary>
-    private static void SkipTheFieldsTheClientReads(ClientPacket packet)
+    // The editor's member rights checkbox sends 0 ticked and 1 unticked. Turbo read 0 as "the owner
+    // only", so the setting did nothing and the client drew no icon beside the group's type.
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public async Task The_editors_checkbox_says_whether_members_can_decorate(
+        int sent,
+        bool membersCanDecorate
+    )
+    {
+        var group = await GroupAsync();
+
+        (await group.UpdateSettingsAsync(OWNER, GuildType.Regular, (GuildRightsLevel)sent, Ct))
+            .Should()
+            .BeTrue();
+
+        SkipTheFieldsTheClientReads(await DetailsAsync(group)).Should().Be(membersCanDecorate);
+    }
+
+    [Fact]
+    public async Task A_group_imported_under_the_old_number_lets_its_members_decorate()
+    {
+        await using (var db = await _db.CreateDbContextAsync(Ct))
+            await db.Guilds.ExecuteUpdateAsync(
+                x => x.SetProperty(y => y.RightsLevel, (GuildRightsLevel)2),
+                Ct
+            );
+
+        await SqlFiles.UpgradeAsync(_db, "2026-12-26: groups whose members may decorate", Ct);
+
+        SkipTheFieldsTheClientReads(await DetailsAsync(await GroupAsync())).Should().BeTrue();
+    }
+
+    /// <summary>
+    /// The 19 fields of HabboGroupDetailsData, in its order; returns <c>membersCanDecorate</c>.
+    /// </summary>
+    private static bool SkipTheFieldsTheClientReads(ClientPacket packet)
     {
         packet.PopInt().Should().Be(GROUP);
         packet.PopBoolean();
@@ -191,9 +227,11 @@ public sealed class GroupDetailsPacketTests : IDisposable
         packet.PopBoolean();
         packet.PopString().Should().Be("owner");
         packet.PopBoolean();
-        packet.PopBoolean();
+        var membersCanDecorate = packet.PopBoolean();
         packet.PopInt();
         packet.PopBoolean();
+
+        return membersCanDecorate;
     }
 
     private static async Task<ClientPacket> DetailsAsync(IGuildGrain group)

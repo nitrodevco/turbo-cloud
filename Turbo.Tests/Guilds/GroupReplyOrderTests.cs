@@ -122,7 +122,7 @@ public sealed class GroupReplyOrderTests : IDisposable
                 PrimaryColorId = 1,
                 SecondaryColorId = 1,
                 GuildType = GuildType.Regular,
-                RightsLevel = GuildRightsLevel.Owner,
+                RightsLevel = GuildRightsLevel.Admins,
                 PlayerEntityId = OWNER,
                 RoomEntityId = ROOM,
             }

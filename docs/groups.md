@@ -122,10 +122,11 @@ server must keep to the same rules or the client will show a button that fails:
 
 ### Decoration rights
 
-One setting, `rightsLevel`, decides who gets controller rights in the homeroom: `0` owner only,
-`1` admins, `2` all members (`group.edit.settings.decoration.*`). `HabboGroupDetails` reports it
-to the client as the `membersCanDecorate` boolean, which only draws an icon; the enforcement is
-entirely server-side in `RoomSecurityModule`.
+One setting, `rightsLevel`, decides who gets controller rights in the homeroom: `0` all members,
+`1` admins only. The editor's one checkbox sends `0` ticked and `1` unticked
+(`onMembersHaveRights` in habbo-js `groups/ObfClass_W1f.js`), and shows any other value unticked.
+`HabboGroupDetails` reports it to the client as the `membersCanDecorate` boolean, which only draws
+an icon; the enforcement is entirely server-side in `RoomSecurityModule`.
 
 ### Leaving, kicking and blocking
 
@@ -375,7 +376,7 @@ site.
 - `GuildMemberSearchType` — `All = 0`, `Admins = 1`, `Pending = 2`, `Blocked = 3`, `Invited = 4`.
   The client only offers Pending, Blocked and Invited when `allowedToManage`, and Blocked only when the hotel sets
   `group.blocking.enabled`; a client that asks for them anyway is answered as `All`.
-- `GuildRightsLevel` — `Owner = 0`, `Admins = 1`, `Members = 2`
+- `GuildRightsLevel` — `Members = 0`, `Admins = 1`
 
 The forum enums are in `Turbo.Primitives/Guilds/Forums/Enums/`:
 

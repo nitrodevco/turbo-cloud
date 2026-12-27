@@ -1,8 +1,9 @@
 namespace Turbo.Primitives.Guilds.Enums;
 
 /// <summary>
-/// How far down the group rights in its homeroom reach, as the editor's decoration setting
-/// numbers it (<c>group.edit.settings.decoration.*</c>).
+/// Who may decorate the group's homeroom, as the editor's member rights checkbox numbers it: ticked
+/// it sends 0 (the client's <c>RIGHTS_MEMBERS</c>), unticked 1 (<c>onMembersHaveRights</c> in
+/// habbo-js <c>groups/ObfClass_W1f.js</c>). The client knows no other value.
 ///
 /// The group details packet reduces this to one <c>membersCanDecorate</c> boolean, which only
 /// draws an icon. Nothing is enforced client-side: <c>RoomSecurityModule</c> is where this
@@ -10,12 +11,9 @@ namespace Turbo.Primitives.Guilds.Enums;
 /// </summary>
 public enum GuildRightsLevel
 {
-    /// <summary>Only the group owner, who is the room owner anyway.</summary>
-    Owner = 0,
+    /// <summary>Every member.</summary>
+    Members = 0,
 
     /// <summary>The owner and the group's admins.</summary>
     Admins = 1,
-
-    /// <summary>Every member.</summary>
-    Members = 2,
 }

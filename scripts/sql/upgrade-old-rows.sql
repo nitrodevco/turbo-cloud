@@ -203,3 +203,10 @@ SET `value` = CONCAT(SUBSTR(`value`, 1, LENGTH(`value`) - 1), '/gamedata"')
 WHERE `setting_path` = 'Turbo:Gamedata:PublicUrl'
     AND `value` <> '""'
     AND `value` NOT LIKE '%/gamedata"';
+
+-- == 2026-12-26: groups whose members may decorate
+--
+-- Needed if groups were imported from Morningstar before this date: the import stored 2 for a group
+-- whose members may decorate the homeroom, and the client's own number for that is 0. A group saved
+-- in the client with the setting on has 0 already.
+UPDATE `guilds` SET `rights_level` = 0 WHERE `rights_level` = 2;
