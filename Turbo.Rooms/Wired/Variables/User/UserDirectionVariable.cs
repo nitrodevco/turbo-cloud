@@ -32,8 +32,7 @@ public sealed class UserDirectionVariable(RoomGrain roomGrain) : UserPlacementVa
     protected override bool IsRotation => true;
 
     // Never reached: the base turns the avatar instead of moving it.
-    protected override (int X, int Y) ApplyTile(IRoomAvatar avatar, int value) =>
-        (avatar.X, avatar.Y);
+    protected override (int X, int Y) ApplyTile(int x, int y, int value) => (x, y);
 
     protected override Rotation? ApplyRotation(int value) =>
         Enum.IsDefined((Rotation)value) && (Rotation)value != Rotation.None

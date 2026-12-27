@@ -43,7 +43,7 @@ the replay leaves out).
 
 The game stacks (`qlab-ctx30` to `ctx51`), the Link between two rooms and the chest stacks
 (`qlab-ctx52` to `ctx62`, `ctx67` to `ctx70`) were built the same way on 2026-12-24 and 25. What
-the effects on a user do to one who is walking (`ctx71`, `ctx75` to `ctx78`), each step of User
+the effects on a user do to one who is walking (`ctx71`, `ctx75` to `ctx87`), each step of User
 Walks On Furni (`ctx72`), the owner-only keyword (`ctx73`) and what a controlled camera leaves its
 user (`ctx74`) came on 2026-12-27.
 
@@ -99,9 +99,9 @@ and `ctx63` to `ctx66` of 2026-12-25). So are the Freeze games whose blocks drew
 the replay's furni hold nothing, so what they answered is in `WiredChestItemTypeScannerTests`,
 `WiredChestRoomTests`, `WiredStateChangeTriggerTests`, `WiredSmartVariableTests`,
 `WiredChestTests`, `WiredChestLabAnswersTests` and `WiredContractTests`. So are the walks of
-2026-12-27 (`ctx71` to `ctx78`): the replay takes a user's steps from the recording, so what a box
-does to a walk is in `WiredMoveUserToFurniTests`, `WiredTeleportToFurniTests`,
-`WiredFreezeEffectTests` and `WiredCinematicTests`.
+2026-12-27 (`ctx71` to `ctx87`): the replay takes a user's steps from the recording, so what a box
+does to a walk is in `WiredMoveUserToFurniTests`, `WiredWalkingUserTests`,
+`WiredTeleportToFurniTests`, `WiredFreezeEffectTests` and `WiredCinematicTests`.
 
 ## Recording a new scenario
 
@@ -346,7 +346,8 @@ Toggle State on lamps of two states (`qlab-ctx9` t, c, a, x):
 - A Habbo using the lamp fires Furni State Changed as a wired toggle does.
 - Furni State Matches takes its snapshot when it is saved. "All" needs every furni as saved,
   "any" one of them.
-- Set Furni Altitude raises, lowers and sets; lowering below the floor leaves the furni at 0.
+- Set Furni Altitude raises, lowers and sets; lowering below the floor leaves the furni at 0. A
+  Battle Banzai and a Freeze tile stay on the floor (`ctx84`).
 - Toggle To Random State on four lamps changed one, two or three of them a click: each lamp
   draws its own state, which may be the one it has.
 
@@ -419,11 +420,12 @@ Lamps, a chair, game tiles and a floor switch moved by the movement effects (`ql
   not put back, onto that tile, and a lamp takes nothing on top.
 - **A furni with one direction does not turn.** Move And Rotate turned a chair 0, 2, 4, 6 and
   left a lamp and a game tile facing as they were.
-- **A walking user is moved as a walk, a standing one slides.** Move User To Furni sends a walker's
-  move as type 0 from the tile the step began on, whether or not the walk goes on after it
-  (`ctx71` x, `ctx75` w); [Wired Effects](wired-effects.md#a-user-who-is-walking) has the rest.
-- **Carry Users** moves the Habbo standing on the furni with it; without the add-on the Habbo
-  stays.
+- **A walking user is moved as a walk, a standing one slides.** Every box that moves a user sends a
+  walker's move as type 0 from the tile the step began on, whether or not the walk goes on after it
+  (`ctx71` x, `ctx75` w, `ctx79` to `ctx87`);
+  [Wired Effects](wired-effects.md#a-user-who-is-walking) has the rest.
+- **Carry Users** moves the Habbo on the furni with it, standing there or stepping onto it; without
+  the add-on the Habbo stays.
 - Relative Move, Move To Direction (it turns back on a block and keeps a heading per furni),
   Move Furni As Group, Movement Physics and the altitude a moved furni takes matched ours.
 

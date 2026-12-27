@@ -3,9 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Furniture.Providers;
-using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
-using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Primitives.Rooms.Wired;
@@ -52,36 +50,10 @@ public class WiredActionUserToFurni(IStuffDataFactory stuffDataFactory, IRoomFlo
         foreach (var player in players)
         {
             var target = items[Random.Shared.Next(items.Count)];
-            var tileIdx = map.ToIdx(target.X, target.Y);
 
-            // A walking user is moved as a walk, going on after it or not; a standing one slides
-            // (official client capture 2026-12-27, lab ctx71 x and ctx75 s, w).
-            moved |= KeepsWalking(player, tileIdx, mode)
-                ? await ctx.ProcessUserPushAsync(player, tileIdx)
-                : await ctx.ProcessUserMovementAsync(
-                    player,
-                    tileIdx,
-                    player.IsWalking ? SlideAvatarMoveType.Move : SlideAvatarMoveType.Slide
-                );
+            moved |= await ctx.ProcessUserPushAsync(player, map.ToIdx(target.X, target.Y), mode);
         }
 
         return moved;
     }
-
-    /// <summary>
-    /// Whether a walk goes on after the move. One on its last step ends whatever the option
-    /// (official client capture 2026-12-27, lab ctx76 last, 2/2).
-    /// </summary>
-    private bool KeepsWalking(IRoomAvatar avatar, int tileIdx, WiredUserWalkModeType mode) =>
-        avatar.IsWalking
-        && avatar.TilePath.Count > 0
-        && avatar.GoalTileId != tileIdx
-        && MapModule.TileOf(avatar) != tileIdx
-        && (
-            mode == WiredUserWalkModeType.KeepWalking
-            || (
-                mode == WiredUserWalkModeType.KeepWalkingIfCloser
-                && AvatarModule.IsCloserToGoal(avatar, tileIdx)
-            )
-        );
 }

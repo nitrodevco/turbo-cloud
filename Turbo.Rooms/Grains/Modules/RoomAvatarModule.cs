@@ -902,19 +902,47 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
     }
 
     /// <summary>
-    /// Whether <paramref name="tileIdx"/> counts as closer to the goal of the avatar's walk, for
-    /// "Keep walking if moved closer": the way from it is at most one straight step longer than what
-    /// is left of the walk after the step under way, both measured along the way and not across walls
-    /// (official client capture 2026-12-27, lab ctx75 to ctx78, 2/2 each).
+    /// Whether <paramref name="tileIdx"/> counts as closer to the goal of the avatar's walk: a walk
+    /// moved there by wired goes on, and one moved elsewhere ends.
     /// </summary>
     internal bool IsCloserToGoal(IRoomAvatar avatar, int tileIdx)
     {
         var way = new List<int>();
 
         return PathingSystem.TryFindPath(avatar, tileIdx, avatar.GoalTileId, way)
-            && PathingSystem.LengthOf(tileIdx, way)
-                <= PathingSystem.LengthOf(MapModule.TileOf(avatar), avatar.TilePath)
-                    + RoomPathingSystem.STRAIGHT_LENGTH;
+            && PathingSystem.LengthOf(tileIdx, way) <= LongestCloserWay(avatar);
+    }
+
+    /// <summary>
+    /// The longest way to the goal of the avatar's walk that still counts as closer, in
+    /// <see cref="RoomPathingSystem.LengthOf"/>'s half steps: one straight step more than what is
+    /// left after the step under way, both measured along the way and not across walls (official
+    /// client capture 2026-12-27, lab ctx75 to ctx78, 2/2 each).
+    /// </summary>
+    internal int LongestCloserWay(IRoomAvatar avatar) =>
+        PathingSystem.LengthOf(MapModule.TileOf(avatar), avatar.TilePath)
+        + RoomPathingSystem.STRAIGHT_LENGTH;
+
+    /// <summary>
+    /// Ends the walk of an avatar just put on <paramref name="tileIdx"/> with its next step when the
+    /// way left after that step is still longer than <paramref name="longestWay"/>.
+    /// </summary>
+    internal void EndWalkAfterNextStepIfFurther(IRoomAvatar avatar, int tileIdx, int longestWay)
+    {
+        if (avatar.TilePath.Count == 0)
+            return;
+
+        var nextTileId = avatar.TilePath[^1];
+        var left =
+            PathingSystem.LengthOf(tileIdx, avatar.TilePath)
+            - PathingSystem.LengthOf(tileIdx, [nextTileId]);
+
+        if (left <= longestWay)
+            return;
+
+        avatar.TilePath.Clear();
+        avatar.TilePath.Add(nextTileId);
+        avatar.SetGoalTileId(nextTileId);
     }
 
     /// <summary>

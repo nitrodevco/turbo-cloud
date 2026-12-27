@@ -671,6 +671,12 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   wrong cycle. Fire the box with `clickon`, which clicks at the same point of a step each time. When
   a scenario leaves something out (a walk, a bot, a second user), write it down in the docs as not
   recorded.
+- **Where a user is to wired is `MapModule.TileXYOf(avatar)`**, never `avatar.X`/`Y`: in the middle
+  of a step that is the tile they step onto. The area and neighbourhood selectors and `@position` read
+  the tile being left, so an area picked a user who had stepped out of it (`qlab-ctx82`, `ctx85`).
+- **A box that moves a user moves them through `ProcessUserPushAsync`**, which knows a walker from a
+  standing user and says whether the walk goes on. `@position` and Carry Users called
+  `ProcessUserMovementAsync` themselves, and each ended the walk Habbo lets go on.
 - **A refusal is asked of Habbo's room, not read off the client.** An editor's "allow" switch may be
   the client's alone: the room refused walking and using furni under a controlled camera, and
   answered the clicks on users and furni its client does not let through (`qlab-ctx74`).

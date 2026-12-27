@@ -25,8 +25,11 @@ public abstract class UserPlacementVariable(RoomGrain roomGrain)
         | WiredVariableFlags.CanWriteValue
         | WiredVariableFlags.AlwaysAvailable;
 
-    /// <summary>Where the avatar should end up with this part replaced by the value.</summary>
-    protected abstract (int X, int Y) ApplyTile(IRoomAvatar avatar, int value);
+    /// <summary>
+    /// Where an avatar on <paramref name="x"/>, <paramref name="y"/> should end up with this part
+    /// replaced by the value.
+    /// </summary>
+    protected abstract (int X, int Y) ApplyTile(int x, int y, int value);
 
     /// <summary>True for the part that turns the avatar rather than moving it.</summary>
     protected virtual bool IsRotation => false;
@@ -53,15 +56,14 @@ public abstract class UserPlacementVariable(RoomGrain roomGrain)
             return true;
         }
 
-        var (x, y) = ApplyTile(avatar, value.ClampToInt());
+        var (fromX, fromY) = MapModule.TileXYOf(avatar);
+        var (x, y) = ApplyTile(fromX, fromY, value.ClampToInt());
 
         if (!MapModule.InBounds(x, y))
             return false;
 
-        return await ctx.ProcessUserMovementAsync(
-            avatar,
-            MapModule.ToIdx(x, y),
-            SlideAvatarMoveType.Move
-        );
+        // Written while they walk, it moves them from the tile they step onto and the walk goes on;
+        // a standing user slides (official client capture 2026-12-27, lab ctx81, 2/2 each).
+        return await ctx.ProcessUserPushAsync(avatar, MapModule.ToIdx(x, y));
     }
 }

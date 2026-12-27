@@ -46,6 +46,15 @@ public class WiredActionSetAltitude(IStuffDataFactory stuffDataFactory, IRoomFlo
 
         foreach (var item in GetFloorItems(ctx.GetSelection(this)))
         {
+            // A Freeze or a Battle Banzai tile stays on the floor (official client capture
+            // 2026-12-27, lab ctx84: set to 0.50, 2/2 each, a pitch beside them went up).
+            if (item.Logic.StandsOnFloorOnly())
+            {
+                plan.Block();
+
+                continue;
+            }
+
             // The furni's top stays within the room's stack height: set 80.00 put a block 1.00
             // high at 79.00 and a box 0.65 high at 79.35 (official client capture 2026-10-24, W1
             // lab action.29.L1, 3/3).

@@ -148,7 +148,8 @@ To User (35), Teleport to Room (44) and Remove Temporary Furni (56). None of the
 
 Match to Snapshot (3) and Move and Rotate (4) open with a hidden last int of 1 that their editors
 neither show nor write; a save stores it as 0, as Habbo's does. Set Furni Altitude clamps an
-altitude past 8000, as Habbo's does.
+altitude past 8000, as Habbo's does. It leaves a Battle Banzai and a Freeze tile on the floor
+(`qlab-ctx84`).
 
 Toggle Furni State starts a counter that does not run and leaves one that runs alone. It does
 nothing to an antenna or to the furni of the room's game
@@ -183,24 +184,36 @@ placeholders of the stack. No more than 10 of its bubbles come over one player i
 
 #### A user who is walking
 
-Recorded on 2026-12-27 (`qlab-ctx71`, `ctx75` to `ctx78`), a click firing the box while the user was
-between two tiles, two to four runs of each:
+Recorded on 2026-12-27 (`qlab-ctx71`, `ctx75` to `ctx87`), a click firing the box while the user was
+between two tiles. Most cases were run two to four times; those only one run of a scenario covers are
+the distances of `ctx83`, `ctx86` and `ctx87`, which all fit the one rule below.
 
+- **A user in the middle of a step is on the tile they are stepping onto**, to every box that asks:
+  Carry Users, the area and neighbourhood selectors, and `@position` with its parts, read or written.
+- **A move sends a walker as a walk**, from the tile the step began on, and slides a standing user.
+- **The walk goes on when the move took them "closer"** and ends where they are put when it did not.
+  "Closer" is measured along the way to where the walk was going, around what is in it, a diagonal
+  step counting one and a half. The way from the new tile may be up to one straight step longer than
+  what is left after the step under way. Moved on its last step a walk always ends.
 - **Freeze and Control User Camera** without "Allow walking" end the walk on the tile the user is
   stepping onto.
-- **Move User To Furni** moves a walker as a walk, from the tile the step began on, and slides a
-  standing user.
-  - A user stepping onto the furni's tile is not moved, and walks on with any option.
-  - One whose walk is on its last step ends it where they are moved, also with "keep walking".
-  - "Closer" is measured along the way to where the walk was going, around what is in it, a diagonal
-    step counting one and a half. The way from the new tile may be up to one straight step longer
-    than what is left after the step under way.
+- **Move User To Furni** follows its option: walk on if closer, walk on, or stop. A user stepping
+  onto the furni's tile is not moved, and walks on with any option.
+- **Move/Rotate User and a write to `@position`, `@position.x` or `@position.y`** always go by
+  "closer". The part of the position not written is that of the tile being stepped onto, and writing
+  that tile itself moves nobody. A write to `@direction` turns them and the walk goes on.
+- **Carry Users** takes along whoever is stepping onto the furni and leaves whoever is stepping off
+  it. The walk takes one step from where they were carried before it is asked whether they are
+  "closer", and ends after that step when they are not.
+- **Set Furni Altitude** under a user stepping onto the furni takes the step to its new height, with
+  or without Carry Users, and the walk goes on.
 - **Teleport To** shows the user standing where they are on the cycle before they land. Until then
   they walk on, or set out; the walk ends there and does not go on after the landing. A walk asked for
   just before that cycle is dropped, and one asked for after it starts where they land. With "Fast
   teleportation" that cycle is the next one, so the walk ends as the box fires.
 
-Not recorded on a walker: Carry Users, and a write to a user's `@position` variables.
+Not recorded on a walker: a furni raised on the walk's last step onto it, and `@altitude` read in the
+middle of a step.
 
 ### Bots
 
