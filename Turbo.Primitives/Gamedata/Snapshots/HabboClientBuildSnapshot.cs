@@ -30,7 +30,7 @@ public sealed record HabboClientBuildSnapshot
     public required ImmutableArray<string> Notes { get; init; }
 }
 
-/// <summary>One bundle built from the client: <c>avatar</c>, <c>variable-fx</c>, <c>texts</c>, <c>chat</c>, <c>template</c> or <c>window-manager</c> (its templates and the theme).</summary>
+/// <summary>One bundle built from the client: <c>avatar</c>, <c>variable-fx</c>, <c>texts</c>, <c>sounds</c>, <c>chat</c>, <c>template</c> or <c>window-manager</c> (its templates and the theme).</summary>
 [GenerateSerializer, Immutable]
 public sealed record HabboClientBuiltLibrary
 {

@@ -15,18 +15,20 @@ namespace Turbo.Habbo.Client;
 
 /// <summary>
 /// The files of the bundles made from the libraries of Habbo's HTML client that are not converted
-/// as they are: the avatar renderer's additions and tables, the client's embedded texts and the
-/// Variable FX. Nothing here is kept: what holds the bundles writes them.
+/// as they are: the avatar renderer's additions and tables, the client's embedded texts, its own
+/// sounds and the Variable FX. Nothing here is kept: what holds the bundles writes them.
 /// </summary>
 public static partial class ClientLibraries
 {
     public const string AVATAR = "habbo-avatar-render-lib";
     public const string VISUALIZATION = "habbo-room-object-visualization-lib";
     public const string LOCALIZATION = "habbo-localization-com";
+    public const string SOUNDS = "habbo-sound-manager-flash10-com";
     public const string CHAT = "habbo-free-flow-chat-com";
     public const string VARIABLE_FX_TABLES = "variable-fx-tables.json";
 
     private const string VARIABLE_FX_PREFIX = "variablefx_";
+    private const string SOUND_TYPE = "sound/mp3";
 
     /// <summary>The built-in animations, by their asset in the avatar render library.</summary>
     private static readonly string[] BUILT_IN_ANIMATIONS = ["dance_sixseven_animation"];
@@ -148,6 +150,32 @@ public static partial class ClientLibraries
 
         foreach (var (language, texts) in languages.OrderBy(x => x.Key, StringComparer.Ordinal))
             files[$"DefaultLocalizations_{language}.json"] = Json(texts);
+
+        return files;
+    }
+
+    /// <summary>
+    /// The sound library's bundle: the client's own sounds (the UI's, the games' and the cuckoo
+    /// clock's) as the library has them, each <c>&lt;asset&gt;.mp3</c>, the name the client plays it by.
+    /// </summary>
+    public static Dictionary<string, byte[]> Sounds(HabLibrary hab)
+    {
+        var files = new Dictionary<string, byte[]>(StringComparer.Ordinal)
+        {
+            [$"{SOUNDS}.json"] = Json(
+                new JsonObject { ["type"] = SOUNDS, ["assets"] = new JsonArray() }
+            ),
+        };
+        var sounds = hab
+            .Entries.Where(x => x.MimeType == SOUND_TYPE)
+            .OrderBy(x => x.Name, StringComparer.Ordinal)
+            .ToList();
+
+        if (sounds.Count == 0)
+            throw new FormatException("The sound library has no sounds.");
+
+        foreach (var sound in sounds)
+            files[$"{sound.Name}.mp3"] = hab.Get(sound);
 
         return files;
     }

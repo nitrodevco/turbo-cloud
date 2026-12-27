@@ -237,6 +237,9 @@ What the hotel takes from the followed release:
 - **Texts.** `habbo-localization-com`: the client's embedded texts, `default_localizations` with
   each language's `default_localizations_<lang>` over it, as `DefaultLocalizations_<lang>.json`
   (13 languages in a current release).
+- **Sounds.** `habbo-sound-manager-flash10-com`: the client's own sounds (the UI's, the games' and
+  the cuckoo clock's), each as the library has it, `<asset>.mp3` (21 in a current release). The
+  client has no copy of its own, so a hotel that has not published this bundle plays none of them.
 - **The renderers' own libraries**, built as nitro-studio builds them
   (`Turbo.Gamedata/Habbo/Client/ClientBundleBuilder.cs`) at the end of every asset sync and kept as
   templates with the source *built*:

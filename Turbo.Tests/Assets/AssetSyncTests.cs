@@ -1355,6 +1355,86 @@ public sealed class AssetSyncTests : IAsyncDisposable
         job.Log.Should().Contain(x => x.StartsWith("Built habbo-localization-com"));
     }
 
+    [Fact]
+    public async Task The_clients_own_sounds_are_bundled_as_the_library_has_them()
+    {
+        byte[] respect = [0x49, 0x44, 0x33, 1, 2, 3];
+        byte[] cuckoo = [0xff, 0xfb, 4, 5];
+        const string PATH = $"generated/{ClientLibraries.SOUNDS}.hab";
+
+        TestClientRelease.Serve(
+            _habbo.Serve,
+            (
+                PATH,
+                NitroConverterTests.Hab(
+                    ("sound_respect_received", "sound/mp3", respect),
+                    ("FURNITURE_cuckoo_clock", "sound/mp3", cuckoo),
+                    ("notes_xml", "text/xml", Encoding.UTF8.GetBytes("<notes/>"))
+                )
+            ),
+            ("generated/habbo-window-manager-com.hab", Gamedata.ClientThemeTests.WindowManagerHab())
+        );
+        await Client().CheckAsync(wait: true, Ct);
+
+        var job = await RunAsync();
+
+        job.Status.Should().Be(AssetJobStatus.Done, job.Error);
+
+        // Only the sounds, by the names the client plays them by, and the data its loader reads.
+        var files = NitroBundle
+            .Read(
+                await File.ReadAllBytesAsync(
+                    _folder.Store.FullPathOf(AssetBundleKind.Template, ClientLibraries.SOUNDS),
+                    Ct
+                )
+            )
+            .Files;
+
+        files
+            .Keys.Should()
+            .BeEquivalentTo(
+                "habbo-sound-manager-flash10-com.json",
+                "sound_respect_received.mp3",
+                "FURNITURE_cuckoo_clock.mp3"
+            );
+        files["sound_respect_received.mp3"].Should().Equal(respect);
+        files["FURNITURE_cuckoo_clock.mp3"].Should().Equal(cuckoo);
+        Encoding
+            .UTF8.GetString(files["habbo-sound-manager-flash10-com.json"])
+            .Should()
+            .Be("""{"type":"habbo-sound-manager-flash10-com","assets":[]}""");
+        (await Builder().GetAsync(Ct))
+            .Libraries.Select(x => (x.Library, x.Kind))
+            .Should()
+            .Contain(("habbo-sound-manager-flash10-com", "sounds"));
+
+        // A release that leaves the library as it was builds nothing again.
+        (await RunAsync())
+            .Log.Should()
+            .NotContain(x => x.StartsWith("Built habbo-sound-manager-flash10-com"));
+
+        // One without a sound in it is said so, and the bundle players have is kept.
+        await Client().ForgetAsync(TestClientRelease.VERSION, Ct);
+        TestClientRelease.Serve(
+            _habbo.Serve,
+            (
+                PATH,
+                NitroConverterTests.Hab(
+                    ("notes_xml", "text/xml", Encoding.UTF8.GetBytes("<notes/>"))
+                )
+            ),
+            ("generated/habbo-window-manager-com.hab", Gamedata.ClientThemeTests.WindowManagerHab())
+        );
+        await Client().CheckAsync(wait: true, Ct);
+        await RunAsync();
+        (await Builder().GetAsync(Ct))
+            .Notes.Should()
+            .Contain(x => x.EndsWith("The sound library has no sounds."));
+        File.Exists(_folder.Store.FullPathOf(AssetBundleKind.Template, ClientLibraries.SOUNDS))
+            .Should()
+            .BeTrue();
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

@@ -44,6 +44,7 @@ namespace Turbo.Gamedata.Habbo.Client;
 /// each id draws with.</item>
 /// <item><c>habbo-localization-com</c>: the client's embedded texts, a
 /// <c>DefaultLocalizations_&lt;lang&gt;.json</c> per language;</item>
+/// <item><c>habbo-sound-manager-flash10-com</c>: the client's own sounds, an mp3 each;</item>
 /// <item>a window template bundle for each library with a layout, the UI theme in the window
 /// manager's (<see cref="ClientTemplates"/>, <see cref="ClientTheme"/>).</item>
 /// </list>
@@ -125,6 +126,7 @@ internal sealed class ClientBundleBuilder(
             ),
             (ClientLibraries.VISUALIZATION, string.Empty, ClientLibraries.Visualization),
             (ClientLibraries.LOCALIZATION, string.Empty, ClientLibraries.Localization),
+            (ClientLibraries.SOUNDS, string.Empty, ClientLibraries.Sounds),
         };
 
         var release = await client.OpenFollowedAsync(ct).ConfigureAwait(false);
@@ -310,6 +312,7 @@ internal sealed class ClientBundleBuilder(
             ClientLibraries.AVATAR => "avatar",
             ClientLibraries.VISUALIZATION => "variable-fx",
             ClientLibraries.LOCALIZATION => "texts",
+            ClientLibraries.SOUNDS => "sounds",
             ClientLibraries.CHAT => "chat",
             ClientTemplates.WINDOW_MANAGER => "window-manager",
             _ => "template",

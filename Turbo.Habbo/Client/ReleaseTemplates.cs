@@ -24,6 +24,7 @@ public static partial class ReleaseTemplates
         ClientLibraries.AVATAR,
         ClientLibraries.VISUALIZATION,
         ClientLibraries.LOCALIZATION,
+        ClientLibraries.SOUNDS,
         ClientLibraries.CHAT,
     ];
 
