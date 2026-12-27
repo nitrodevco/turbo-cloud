@@ -2,10 +2,14 @@ using FluentAssertions;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Players.Permissions;
+using Turbo.Primitives.Players.Providers;
+using Turbo.Primitives.Players.Snapshots.Permissions;
 using Turbo.Primitives.Quests.Grains;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Events.Wired;
 using Turbo.Rooms.Grains.Systems;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 using Turbo.Tests.Support;
@@ -80,6 +84,54 @@ public sealed class WiredRewardTrackTests
             .Subject;
         call.Key.Should().Be((long)PLAYER);
         call.Args[0].Should().Be("introduction");
+    }
+
+    // The two together claim a track's prizes over and over, so building wired is not enough.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Only_staff_save_the_reward_track_boxes(bool isStaff)
+    {
+        const int OWNER = 1;
+        const int RESET = 4;
+        var registry = new PermissionRegistry([new CorePermissionNodeSource()]);
+
+        _room.Harness.Fakes.Handlers["get_Current"] = call =>
+            call.Interface == typeof(IPermissionRegistryProvider) ? registry : Fakes.NotHandled;
+        _room
+            .Enter(1, 1, 1, playerId: OWNER)
+            .SetPermissions(
+                ResolvedPermissionsSnapshot.EMPTY with
+                {
+                    Granted = isStaff ? [PermissionNodes.Room.CONTROL_ANY] : [],
+                }
+            );
+        _room.AddBox<WiredActionProgressRewardTrack>(EFFECT, 0, 0, "wf_act_progress_reward_track");
+        _room.AddBox<WiredActionResetRewardTrack>(RESET, 0, 0, "wf_act_reset_reward_track");
+
+        foreach (var id in new[] { EFFECT, RESET })
+            await ((FurnitureWiredLogic)_room.FloorItem(id).Logic).LoadWiredAsync(Ct);
+
+        await SaveAsOwnerAsync(EFFECT, "introduction\tvisit_rooms", [1, 0, 5, 1]);
+        await SaveAsOwnerAsync(RESET, "introduction", []);
+
+        TextOf(EFFECT).Should().Be(isStaff ? "introduction\tvisit_rooms" : string.Empty);
+        TextOf(RESET).Should().Be(isStaff ? "introduction" : string.Empty);
+
+        async Task SaveAsOwnerAsync(int id, string text, int[] intParams)
+        {
+            var result = await _room.SaveWithResultAsync<UpdateActionMessage>(
+                id,
+                intParams: intParams,
+                stringParam: text,
+                actor: ActionContext.CreateForPlayer((PlayerId)OWNER, (RoomId)1)
+            );
+
+            result.IsSaved.Should().Be(isStaff);
+        }
+
+        string TextOf(int id) =>
+            ((FurnitureWiredLogic)_room.FloorItem(id).Logic).GetSnapshot().StringParam;
     }
 
     private async Task ClickAsync()

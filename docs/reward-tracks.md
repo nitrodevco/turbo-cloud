@@ -155,4 +155,7 @@ counted.
   the tracks are sent again with `reload` set, which rebuilds the client's window and shows
   "Reward Track updated" if it is open (AS3 `RewardTrackController.onRewardTracks`).
 
+Only staff may save either box (`room.control.any`), as with Give Reward: the two together give a
+track's prizes again and again. A copied room has them unset.
+
 Habbo's furnidata has no furni for either box yet, so their class names are Turbo's.

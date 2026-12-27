@@ -476,9 +476,10 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
     room load after a save. Sources are read through `ResolvedSources` for the same reason.
     A new kind of stored list gets its normaliser in the base class, not a `try` at each
     reader.
-- A box that creates value outside the room (`wf_act_give_reward`: badges, furniture) raises
+- A box that creates value outside the room (`wf_act_give_reward`: badges, furniture; the two
+  reward track boxes: a track's prizes) raises
   `MinimumControllerLevelToSave`, so holding the room's wired permission is not enough to
-  configure it.
+  configure it. A box only staff may save is also listed in `RoomCopyWiring.STAFF_BOXES`.
 - The wired menu changes variables through two packets. `WiredSetObjectVariableValue` works on
   one furni or user that is in the room right now, and its last field says what to do
   (`WiredVariableMenuOperationType`: edit a value, give the variable, take it away); each

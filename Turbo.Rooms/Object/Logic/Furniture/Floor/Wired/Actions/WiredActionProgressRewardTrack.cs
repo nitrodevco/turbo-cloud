@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
@@ -31,12 +32,14 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// (inferred from the reward track's rules: no official word on a lower "set"; Reset Reward Track
 /// takes a track back).
 /// </summary>
-[RoomObjectLogic("wf_act_progress_reward_track")]
+[RoomObjectLogic(LOGIC_NAME)]
 public class WiredActionProgressRewardTrack(
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
 ) : FurnitureWiredActionLogic(stuffDataFactory, ctx)
 {
+    public const string LOGIC_NAME = "wf_act_progress_reward_track";
+
     private const int PARAM_ADD = 0;
     private const int PARAM_IS_VARIABLE = 1;
     private const int PARAM_VALUE = 2;
@@ -55,6 +58,12 @@ public class WiredActionProgressRewardTrack(
     internal static readonly WiredTextField IdField = new(100);
 
     public override int WiredCode => (int)WiredActionType.PROGRESS_REWARD_TRACK;
+
+    /// <summary>
+    /// Progress on a track is prizes, so a room owner must never be able to give it: only hotel
+    /// staff acting in the room may save this box, as with <see cref="WiredActionGiveReward"/>.
+    /// </summary>
+    public override RoomControllerType MinimumControllerLevelToSave => RoomControllerType.Moderator;
 
     protected override IReadOnlyList<WiredTextField> GetTextFields() => [IdField, IdField];
 

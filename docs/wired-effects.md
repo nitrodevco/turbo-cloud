@@ -273,8 +273,8 @@ the room, and no recording has them either. Their options are read from the edit
 - **Override Height (53):** a height 0 to 8000 and a type 0 or 1; no text and no recording, and
   here the box does nothing.
 - **Progress Reward Track (58):** "Add to existing score", the score (1 and up) as a number or a
-  variable, and the text "Track id:", a tab and "Task id:", each 100 letters, digits or `_`.
-- **Reset Reward Track (59):** the text "Track id:", 100 characters.
+  variable, and the text "Track id:", a tab and "Task id:", each 100 letters, digits or `_`. Only staff may save it here.
+- **Reset Reward Track (59):** the text "Track id:", 100 characters. Only staff may save it here.
 
 ## Where ours differs
 
