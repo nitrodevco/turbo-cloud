@@ -1,7 +1,22 @@
 {
   "version": 1,
   "forbidden_dependencies": [
-    {"source": "Turbo.PacketHandlers", "target": "Turbo.Database", "rule": "handler-persistence", "reference": "CONTEXT.md#hard-boundaries"}
+    {"source": "Turbo.PacketHandlers", "target": "Turbo.Database", "rule": "handler-persistence", "reference": "CONTEXT.md#hard-boundaries"},
+    {"source": "Turbo.Achievements", "target": "Turbo.Logging", "rule": "unused-reference", "reference": "docs/architecture-consolidation.md#deterministic-review-and-baseline"},
+    {"source": "Turbo.Ai", "target": "Turbo.Events", "rule": "unused-reference", "reference": "docs/architecture-consolidation.md#deterministic-review-and-baseline"},
+    {"source": "Turbo.Authentication", "target": "Turbo.Players", "rule": "unused-reference", "reference": "docs/architecture-consolidation.md#deterministic-review-and-baseline"},
+    {"source": "Turbo.Catalog", "target": "Turbo.Logging", "rule": "unused-reference", "reference": "docs/architecture-consolidation.md#deterministic-review-and-baseline"},
+    {"source": "Turbo.Furniture", "target": "Turbo.Players", "rule": "unused-reference", "reference": "docs/architecture-consolidation.md#deterministic-review-and-baseline"},
+    {"source": "Turbo.Guilds", "target": "Turbo.Players", "rule": "unused-reference", "reference": "docs/architecture-consolidation.md#deterministic-review-and-baseline"},
+    {"source": "Turbo.Inventory", "target": "Turbo.Players", "rule": "unused-reference", "reference": "docs/architecture-consolidation.md#deterministic-review-and-baseline"},
+    {"source": "Turbo.PacketHandlers", "target": "Turbo.Authentication", "rule": "unused-reference", "reference": "docs/architecture-consolidation.md#deterministic-review-and-baseline"},
+    {"source": "Turbo.PacketHandlers", "target": "Turbo.Messages", "rule": "unused-reference", "reference": "docs/architecture-consolidation.md#deterministic-review-and-baseline"},
+    {"source": "Turbo.Players", "target": "Turbo.Crypto", "rule": "unused-reference", "reference": "docs/architecture-consolidation.md#deterministic-review-and-baseline"},
+    {"source": "Turbo.Players", "target": "Turbo.Messages", "rule": "unused-reference", "reference": "docs/architecture-consolidation.md#deterministic-review-and-baseline"},
+    {"source": "Turbo.Protocol", "target": "Turbo.Furniture", "rule": "unused-reference", "reference": "docs/architecture-consolidation.md#deterministic-review-and-baseline"},
+    {"source": "Turbo.Protocol", "target": "Turbo.Logging", "rule": "unused-reference", "reference": "docs/architecture-consolidation.md#deterministic-review-and-baseline"},
+    {"source": "Turbo.Protocol", "target": "Turbo.Messages", "rule": "unused-reference", "reference": "docs/architecture-consolidation.md#deterministic-review-and-baseline"},
+    {"source": "Turbo.Protocol", "target": "Turbo.Players", "rule": "unused-reference", "reference": "docs/architecture-consolidation.md#deterministic-review-and-baseline"}
   ],
   "contract_projects": ["Turbo.Contracts", "Turbo.Primitives"],
   "allowed_contract_dependencies": [["Turbo.Contracts", "Turbo.Primitives"]],
