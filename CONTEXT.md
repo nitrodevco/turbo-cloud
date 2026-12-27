@@ -31,6 +31,9 @@
 - Keep packet handlers focused on request/response orchestration, not persistence infrastructure wiring.
 - Keep database querying and persistence access out of packet handlers.
 - `Turbo.PacketHandlers` has no direct `Turbo.Database` project reference; the architecture check rejects reintroducing it.
+- A project references only the projects it uses. The references removed as unused are listed in
+  `scripts/architecture_policy.json` and the same check rejects them; code that comes to need one
+  removes its entry in the same change.
 - Keep grain lifecycle/state logic within grain modules; do not bypass grain boundaries with direct cross-layer shortcuts.
 - Keep plugin lifecycle operations inside `Turbo.Plugins`; do not duplicate plugin loading logic in unrelated modules.
 - One web host serves every HTTP route (`WebApiHost`, `Turbo:WebApi:Url`): the panel's under
