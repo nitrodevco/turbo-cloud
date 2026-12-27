@@ -28,6 +28,8 @@ public sealed class WiredCinematicTests
 
     private readonly WiredStacks _stacks = new();
 
+    private long _avatarNow;
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private RoomWiredCinematicSystem Cinematic => _stacks.Room.Harness.Room.CinematicSystem;
@@ -277,6 +279,34 @@ public sealed class WiredCinematicTests
             .BeTrue();
     }
 
+    [Theory]
+    [InlineData(0, 2)]
+    [InlineData(1, 6)]
+    public async Task Taking_the_camera_stops_a_walk_under_way_unless_the_box_leaves_walking(
+        int walk,
+        int endsAtX
+    )
+    {
+        var room = _stacks.Room;
+        var user = room.Avatars[USER];
+
+        (await room.Harness.Room.WalkAvatarToAsync(room.ContextFor(USER), 6, 1, Ct))
+            .Should()
+            .BeTrue();
+        // The first tick begins the step onto (2, 1).
+        await TickAvatarsAsync(1);
+        user.HasStatus(AvatarStatusType.Move).Should().BeTrue();
+
+        await ControlAsync([walk, 0, 0, 200, 800, 0, 0, 0, 0, 0]);
+
+        user.IsWalking.Should().Be(walk == 1);
+        user.HasStatus(AvatarStatusType.Move).Should().Be(walk == 1);
+
+        await TickAvatarsAsync(10);
+
+        (user.X, user.Y).Should().Be((endsAtX, 1));
+    }
+
     // Official client capture 2026-12-21: with Habbo's camera controlled by a box that left no
     // walking, User Walks to Furni walked the user onto the picked plate.
     [Fact]
@@ -420,6 +450,15 @@ public sealed class WiredCinematicTests
         );
 
         Cinematic.IsControlled(player.PlayerId).Should().BeFalse();
+    }
+
+    private async Task TickAvatarsAsync(int ticks)
+    {
+        for (var tick = 0; tick < ticks; tick++)
+        {
+            _avatarNow += 10_000;
+            await _stacks.Room.Harness.Room.AvatarTickSystem.ProcessAvatarsAsync(_avatarNow, Ct);
+        }
     }
 
     private async Task AddAsync<T>(string logic, int[] intParams)

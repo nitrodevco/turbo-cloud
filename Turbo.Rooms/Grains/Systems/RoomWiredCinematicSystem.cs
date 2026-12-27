@@ -78,8 +78,11 @@ public sealed class RoomWiredCinematicSystem(RoomGrain roomGrain)
         || viewer.Control is not { } control
         || control.HasFlag(freedom);
 
-    /// <summary>Takes the user's camera, or changes what they may do when it is taken already.</summary>
-    public Task ControlAsync(
+    /// <summary>
+    /// Takes the user's camera, or changes what they may do when it is taken already. A user who
+    /// is not left walking stops at once; a walk wired sends them on afterwards is not theirs.
+    /// </summary>
+    public async Task ControlAsync(
         IRoomPlayer player,
         WiredCameraFreedoms freedoms,
         ImmutableArray<int> operation,
@@ -88,7 +91,10 @@ public sealed class RoomWiredCinematicSystem(RoomGrain roomGrain)
     {
         GetOrAdd(player.PlayerId).Control = freedoms;
 
-        return SendAsync(
+        if (!freedoms.HasFlag(WiredCameraFreedoms.Walk))
+            await AvatarModule.StopWalkingAsync(player, ct);
+
+        await SendAsync(
             player.PlayerId,
             WiredActionType.CINEMATIC_CONTROL_CAMERA,
             operation,

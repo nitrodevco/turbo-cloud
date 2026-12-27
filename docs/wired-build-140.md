@@ -148,6 +148,9 @@ what they may still do, and the speech cards they have open.
   leave them to the user. So is talking without the chat bar, which shows only while room speech
   stays visible: Habbo dropped what the user said, and "User Says Keyword" did not hear it
   (2026-12-21). The zoom is the client's alone.
+- A user who is walking when Control User Camera runs without "Allow walking" stops at once (reported
+  2026-12-27, not recorded); here that is on the tile they were stepping onto. User Walks to Furni
+  still walks them after it (2026-12-21).
 - An effect that needs control tells the room's owner `camera_not_controlled` with the image
   `album1584/WIRD0.png` (`WiredConfig.ErrorNoticeImages`); the other wired errors carry WIRD2.
 - "Skip" is taken from a user the box lets skip, and from anyone who may modify wired.
