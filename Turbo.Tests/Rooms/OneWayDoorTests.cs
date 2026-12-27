@@ -177,6 +177,40 @@ public sealed class OneWayDoorTests
         Statuses().Should().Equal(1, 0);
     }
 
+    // Nobody else may walk into the gate meanwhile, which used to refuse the turn as if the one in
+    // it had nothing to stand on.
+    [Fact]
+    public async Task Turned_with_someone_waiting_in_it_the_gate_lets_them_out_the_new_way()
+    {
+        var avatar = _room.Enter(OWNER_AVATAR, 6, 5);
+        _room.Enter(2, 4, 5);
+        var gate = AddGate(5, 5, Rotation.East);
+
+        (await EnterAsync()).Should().BeTrue();
+        await RunAsync(20);
+        (avatar.X, avatar.Y).Should().Be((5, 5));
+
+        (
+            await _room.Harness.Room.MoveFloorItemByIdAsync(
+                ActionContext.CreateForPlayer(OWNER, 1),
+                GATE,
+                5,
+                5,
+                Rotation.South,
+                Ct
+            )
+        )
+            .Should()
+            .Be(FurniturePlacementResultType.Done);
+
+        gate.Rotation.Should().Be(Rotation.South);
+
+        await RunAsync(20);
+
+        (avatar.X, avatar.Y).Should().Be((5, 4));
+        Statuses().Should().Equal(1, 0);
+    }
+
     // Official client, live, 2026-12-25: status 0 came with the walk order, before the first step.
     [Fact]
     public async Task An_avatar_waiting_in_the_gate_may_walk_back_and_it_shuts_as_they_set_off()

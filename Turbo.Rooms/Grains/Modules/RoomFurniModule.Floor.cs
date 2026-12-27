@@ -218,8 +218,10 @@ public sealed partial class RoomFurniModule
                 // The avatars there end up on the item being placed, so it is that item which
                 // has to hold them, not whatever they stand on now. The move check used to ask
                 // the tile and the new-item check the item, so the same spot could be refused
-                // for one and allowed for the other.
-                if (!CanHoldAvatar(item))
+                // for one and allowed for the other. An item turning in place holds them
+                // already: a one-way gate with someone waiting in it can still be turned, though
+                // nobody else may walk into it.
+                if (!turningInPlace && !CanHoldAvatar(item))
                     return false;
             }
 
