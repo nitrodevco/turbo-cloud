@@ -80,7 +80,7 @@ dotnet --version
 - Full quality gate (pre-push + CI):
   - `dotnet build Turbo.Main/Turbo.Main.csproj -t:TurboCloudQualityGate`
 - AI policy rollout phase:
-  - Default is `TurboAIPolicyPhase=1` (warn-first).
+  - Default is `TurboAIPolicyPhase=1`: every warning fails the build.
   - Preview strict mode with `-p:TurboAIPolicyPhase=2`.
 
 Hooks are repository-managed in `.githooks`:
@@ -158,9 +158,8 @@ If you see `Unable to connect to any of the specified MySQL hosts`, or `Cannot u
 ### Quality check failures
 1. Run `dotnet tool restore`.
 2. Run `dotnet csharpier format .`.
-3. Run `dotnet format style`.
-4. Run `dotnet format analyzers`.
-5. Re-run `dotnet build Turbo.Main/Turbo.Main.csproj -t:TurboCloudQualityGate`.
+3. Fix each warning the build names: a warning fails it.
+4. Re-run `dotnet build Turbo.Main/Turbo.Main.csproj -t:TurboCloudQualityGate`.
 
 ## AI-Assisted Development
 Canonical AI context files:

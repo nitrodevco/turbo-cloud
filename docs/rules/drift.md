@@ -218,16 +218,18 @@ finishing a change, check it against this list; each line is a mistake that was 
   client took the list and then dropped its first entry again, so two players left its copy for
   one. Read what the client's handler does with each packet before sending both a snapshot and a
   delta, and keep the server's copy in the order the client assumes (oldest first there).
-- **Zero warnings is the baseline, and an incremental build hides them.** A clean tree builds
-  `Turbo.Tests`, and with it `Turbo.Main`, with no warnings at all, so any warning belongs to the
+- **A warning fails the build, because an incremental build hides them.** `Directory.Build.props`
+  makes every warning an error outside Release, so any warning belongs to the
   change in front of you. Build the tests, not only the host: `Turbo.Main` does not compile them,
   and the test project carried four analyzer warnings (`VSTHRD003`, `VSTHRD103`, two `xUnit1051`)
   that no host build showed. Grep the log for `warning [A-Za-z]+[0-9]+`; xUnit's ids start in
   lower case.
   MSBuild only reports warnings for projects it actually recompiles, so a project that was
   already up to date stays silent about its own: `RoomSnapshot`'s uninitialised `ModSettings`
-  went unreported for as long as `Turbo.Primitives` was not rebuilt. Build to a scratch
-  `-p:OutDir` (which also keeps clear of a running debugger) to see the whole tree's output.
+  went unreported for as long as `Turbo.Primitives` was not rebuilt. A project that fails is not up
+  to date, so an error is reported until it is fixed. The gate's `dotnet format` passes, since
+  removed, saw none of this: given a project, they check its own files and skip those it references
+  (50 of 8,750).
 - **A reference sample nothing compiles is a rule that rots silently.** `docs/patterns/*.cs` is
   what the load order tells every tool to start from, and no project builds it:
   `TurboCloudAiGovernanceCheck` asserts only that the three files exist. All three had drifted —
@@ -351,7 +353,7 @@ finishing a change, check it against this list; each line is a mistake that was 
   check what the reader sees for a room, player or item that no grain has loaded.
 - **The unused-using sweep, and why it has to be a sweep.** Nothing in either gate sees an unused
   `using`: IDE0005 needs a documentation file and the repository sets no severity for it, so
-  `csharpier`, `dotnet format` and the build are all silent. The recipe is above; run it over the
+  `csharpier` and the build are both silent. The recipe is above; run it over the
   whole tree rather than the files you touched, because removing one `using` can make another
   unnecessary, and the build reports only the first `using` of an unbroken run of dead ones, so
   a long run sheds one a round. A full pass took four rounds once (107, 7, 2, none) and eleven

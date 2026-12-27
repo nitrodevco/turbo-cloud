@@ -52,18 +52,10 @@
     />
   </Target>
 
+  <!-- Style and analyzers are the build's: it reports them for every project, and a warning fails it. -->
   <Target
     Name="TurboCloudQualityGate"
     Condition="'$(MSBuildProjectName)' == 'Turbo.Main'"
     DependsOnTargets="TurboCloudFastCheck;TurboCloudAiGovernanceCheck"
-  >
-    <Exec
-      Command="dotnet format Turbo.Main/Turbo.Main.csproj style --verify-no-changes --no-restore"
-      WorkingDirectory="$(MSBuildThisFileDirectory)"
-    />
-    <Exec
-      Command="dotnet format Turbo.Main/Turbo.Main.csproj analyzers --verify-no-changes --no-restore"
-      WorkingDirectory="$(MSBuildThisFileDirectory)"
-    />
-  </Target>
+  />
 </Project>

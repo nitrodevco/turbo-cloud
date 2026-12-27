@@ -61,7 +61,13 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
 - `Turbo.Tests` runs on the server garbage collector (its csproj): under the workstation one the
   parallel suite waited on a single collecting thread, 10-20% of 24 cores busy, and a class of 2 s
   alone took 167 s in the run. A test that is quick alone and slow in the suite waits on something
-  shared; time it alone (`--filter`) first. A collection with `DisableParallelization` runs after
+  shared; time it alone (`--filter`) first. Mostly it was the plugin tests: each wait for a plugin
+  to unload forces full collections that stop the whole process, so `scripts/run_tests.py` gives them
+  processes of their own, on the workstation collector. A test that loads plugins belongs under
+  `Turbo.Tests/Plugins` or `Turbo.Tests/Web`, where it runs in those.
+- `BeEquivalentTo` on a long list compares every item with every other (2,000 numbers: 9 s alone, 130 s
+  in the suite). When order does not matter, sort both sides and use `Equal`.
+- A collection with `DisableParallelization` runs after
   every parallel test, alone, except under `scripts/run_tests.py`, which gives it a process of its
   own: keep such collections few, and only for what another test's work would disturb.
 - `Fakes`: an unconfigured call returns a completed task, `default`, or another fake for an

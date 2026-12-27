@@ -49,7 +49,7 @@ reading it whole.
 
 ## Required standards
 - Target framework/tooling: `.NET 11` pinned via `global.json`.
-- Keep C# formatting compatible with repo quality gates (`dotnet csharpier check`, `dotnet format`).
+- Keep C# formatting compatible with the quality gate (`dotnet csharpier check`).
 - Follow `.editorconfig` naming/style preferences.
 - Keep diffs focused and minimal; avoid unrelated refactors.
 - Grain contract changes must pass the Orleans compatibility analyzer. Follow
@@ -248,8 +248,8 @@ taught it, and many more.
 - **A count the client sends is read with `PopList` / `PopCount`, never `PopInt`.**
 - **The room tick never waits on a database write**, and room code reads time from the room's
   clock (`NowMs()`), never the machine's.
-- **Zero warnings is the baseline, and an incremental build hides them.** Build to a scratch
-  `-p:OutDir` to see the whole tree's output; unused usings show up only in a real build.
+- **A warning fails the build**, in every project (not in Release, which servers build). Fix it;
+  don't silence it. Unused usings are not reported at all (`docs/rules/drift.md` has the sweep).
 - **A rule has one home**: this file, `CONTEXT.md`, or the `docs/rules/` page for its area. When a
   rule changes, grep all three for the old wording; when two disagree, find which one the code
   follows and delete the other.
@@ -264,7 +264,7 @@ python scripts/run_tests.py
 
 ## Definition of done for AI changes
 - All modified files match nearby patterns and contract rules.
-- The build passes with no new warnings introduced by the change; the quality gate and the whole
+- The build passes, which a warning alone prevents; the quality gate and the whole
   suite pass before a commit or push.
 - Architecture invariants for touched areas are explicitly confirmed in PR.
 - Edge/failure behavior is addressed for logic changes.

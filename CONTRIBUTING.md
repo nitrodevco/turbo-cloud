@@ -37,10 +37,12 @@ This is the default local commit gate and should stay fast.
 dotnet build Turbo.Main/Turbo.Main.csproj -t:TurboCloudQualityGate
 ```
 
-This includes formatting/style/analyzer enforcement plus build and is required before pushing.
+This checks formatting and the governance files and builds, and is required before pushing. The build
+reports code style and analyzers for every project, and a warning fails it (not in Release, which
+servers build). To build past one for a moment, pass `-p:TreatWarningsAsErrors=false`.
 
 Policy phase controls:
-- Current default: `TurboAIPolicyPhase=1` (warn-first rollout).
+- Current default: `TurboAIPolicyPhase=1`. Phase 2 makes errors of more rules, those the build does not report on its own.
 - Preview strict phase locally:
 
 ```bash

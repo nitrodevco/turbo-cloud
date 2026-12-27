@@ -1144,7 +1144,9 @@ public sealed class AssetSyncTests : IAsyncDisposable
         var taken = await WaitAsync();
 
         taken.Status.Should().Be(AssetJobStatus.Done, taken.Error);
-        File.ReadAllBytes(PathOf("habbo-navigator-com")).Should().NotEqual(navigator);
+        (await File.ReadAllBytesAsync(PathOf("habbo-navigator-com"), Ct))
+            .Should()
+            .NotEqual(navigator);
         File.Exists(PathOf("habbo-new-com")).Should().BeTrue();
         File.Exists(PathOf("habbo-old-com")).Should().BeFalse();
 

@@ -376,12 +376,14 @@ public class PacketManifestTests
         manifest.Outgoing.Values.Should().OnlyHaveUniqueItems();
         manifest
             .Incoming.Keys.Select(PacketNames.FromClientIncoming)
+            .Order(StringComparer.Ordinal)
             .Should()
-            .BeEquivalentTo(PacketNames.Outgoing);
+            .Equal(PacketNames.Outgoing.Order(StringComparer.Ordinal));
         manifest
             .Outgoing.Keys.Select(PacketNames.FromClientOutgoing)
+            .Order(StringComparer.Ordinal)
             .Should()
-            .BeEquivalentTo(PacketNames.Incoming);
+            .Equal(PacketNames.Incoming.Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -403,7 +405,7 @@ public class PacketManifestTests
         read.Outgoing.Should().BeEquivalentTo(moved.Outgoing);
         read.Incoming.Should().BeEquivalentTo(moved.Incoming);
 
-        await using var dbCtx = db.CreateDbContext();
+        await using var dbCtx = await db.CreateDbContextAsync(Ct);
 
         dbCtx.PacketManifests.Should().ContainSingle().Which.Revision.Should().Be("TURBO-1");
     }
@@ -417,7 +419,7 @@ public class PacketManifestTests
     {
         var db = new InMemoryDb();
 
-        await using (var dbCtx = db.CreateDbContext())
+        await using (var dbCtx = await db.CreateDbContextAsync(Ct))
         {
             dbCtx.PacketManifests.Add(
                 new PacketManifestEntity
