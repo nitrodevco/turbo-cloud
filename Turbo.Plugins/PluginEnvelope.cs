@@ -13,6 +13,7 @@ internal sealed class PluginEnvelope : AssemblyDescriptor
 
     /// <summary>Its code files when it was loaded: <see cref="PluginHelpers.CodeFingerprint"/>.</summary>
     public required string Fingerprint { get; init; }
+    public required DateTime LoadedAtUtc { get; init; }
     public required ITurboPlugin Instance { get; init; }
     public required IServiceProvider ServiceProvider { get; init; }
     public required List<object> Disposables { get; init; }

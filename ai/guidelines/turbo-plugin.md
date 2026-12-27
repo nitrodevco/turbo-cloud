@@ -24,7 +24,10 @@ when the plugin unloads. Write against the plugin surface only; never against th
   `Turbo.Contracts`, `Turbo.Primitives`, `Turbo.Database`, EF Core (MySQL), Orleans abstractions.
   `using Turbo.Rooms`, `Turbo.Players`, `Turbo.Catalog`... fails with CS0234: use the contracts.
 - **Refused calls** (`TPP` errors, file and line): TPP001 loading assemblies, TPP002 native code,
-  TPP003 `unsafe`/pointers, TPP004 `Reflection.Emit`, TPP005 `Process.Start`, TPP006 Roslyn.
+  TPP003 `unsafe`/pointers, TPP004 `Reflection.Emit`, TPP005 `Process.Start`, TPP006 Roslyn,
+  TPP007 a grain without `"Grains": true` in `manifest.json`, TPP008 implementing a hotel grain interface.
+- **Grains of its own** need `"Grains": true`, and then changed C# waits for a server restart: use one
+  only for keyed state many calls change at once; else a singleton service or a table (`docs/grains.md`).
 - C# 15, nullable on, no unsafe. Generators available: `[GenerateSerializer]`, `[LoggerMessage]`,
   `[JsonSerializable]`, `[GeneratedRegex]`.
 - **Found, not registered.** Public, concrete, top-level classes are found as the plugin loads:

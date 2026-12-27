@@ -64,9 +64,14 @@ public sealed class ReloadCommand(
 ) : IOperatorCommand<ReloadArguments>
 {
     private const string RELOADED = "reloaded";
+    private const string PLUGINS_WAITING = "plugins_waiting";
 
     public IReadOnlyDictionary<string, string> DefaultTexts { get; } =
-        new Dictionary<string, string> { [RELOADED] = "Reloaded %0%." };
+        new Dictionary<string, string>
+        {
+            [RELOADED] = "Reloaded %0%.",
+            [PLUGINS_WAITING] = "Reloaded plugins. These start when the server restarts: %0%.",
+        };
 
     public async ValueTask<CommandResult> ExecuteAsync(
         IOperatorCommandContext ctx,
@@ -116,6 +121,9 @@ public sealed class ReloadCommand(
                 break;
             case ReloadSubject.Plugins:
                 await pluginManager.LoadAllAsync(true, ct);
+
+                if (pluginManager.WaitingForRestart is { Count: > 0 } waiting)
+                    return CommandResult.Done(PLUGINS_WAITING, string.Join(", ", waiting));
 
                 break;
             case ReloadSubject.Achievements:

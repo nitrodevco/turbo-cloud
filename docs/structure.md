@@ -78,7 +78,8 @@ The **key** is the plugin's identity everywhere: its folder, its permission node
 (`skills.command.skills`), its texts (`skills.window.title`), its messages (`skills.state`), its
 web routes (`/api/plugins/skills/...`) and its client module. `Dependencies` lists the keys of
 plugins it needs loaded first. `Sources` (optional) lists which C# files to compile; it defaults to
-`server/**/*.cs`. [Plugin Lifecycle](plugin-loading.md) has every field.
+`server/**/*.cs`. `Grains` (optional) is `true` for a plugin that declares
+[grains of its own](grains.md#grains-of-a-plugin). [Plugin Lifecycle](plugin-loading.md) has every field.
 
 ### The Server Half
 

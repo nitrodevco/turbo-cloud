@@ -42,6 +42,9 @@ folder are all the same sources.
   or a `.csproj` outside those build folders, the plugin is **Rejected** with `no sources found`:
   the reason names the globs and the code they missed. Move it under `server/` or set `Sources`.
   A folder with no code is a data plugin (`docs/plugin-data.md`): it runs no code.
+- **Grains**: `true` when the code declares Orleans grains of its own. Its server code then loads as
+  the server starts, and changed code waits for a restart
+  ([Grains of a Plugin](grains.md#grains-of-a-plugin)).
 - **Compiled against** the framework (.NET and ASP.NET Core, with `Microsoft.Extensions.*`) and the
   server's plugin surface: `Turbo.Contracts`, `Turbo.Primitives`, `Turbo.Database` (a plugin's own
   tables, `docs/database.md`), EF Core with the MySQL provider, Orleans' serialization and
@@ -83,6 +86,8 @@ and line):
 | `TPP004` | generate code at run time: `System.Reflection.Emit` | code that is not in the sources |
 | `TPP005` | start processes: `Process.Start` | another program, outside the server |
 | `TPP006` | use the compiler: `Microsoft.CodeAnalysis` | compiling code that is not in the sources |
+| `TPP007` | declare a grain without `"Grains": true` in the manifest | the server registers grains only as it starts, so it has to know ([Grains of a Plugin](grains.md#grains-of-a-plugin)) |
+| `TPP008` | implement one of the hotel's grain interfaces | the hotel's calls would reach the plugin's grain or its own, whichever Orleans took |
 
 A plugin folder that holds an executable file (an assembly or Windows executable, a Linux or macOS
 binary, WebAssembly: `.dll`, `.exe`, `.so`, `.dylib`, `.wasm`, `.nupkg`, or any file whose first
@@ -106,6 +111,8 @@ allowed. A refused plugin is not tried again until a file in its folder changes.
 | **Rejected**: `The manifest's Sources glob "../x" leaves the plugin's folder` | name files inside the plugin's folder |
 | **Failed**: `server/X.cs(42,9): CS0103 The name 'y' does not exist ...` | fix the code; `npm run check` shows the same errors locally |
 | **Failed**: `CS0234 The type or namespace name 'Rooms' does not exist in the namespace 'Turbo'` | the plugin uses the server's internals: use the contracts (`Turbo.Contracts`, `Turbo.Primitives`) instead (below) |
+| **Failed**: `Orleans cannot start with its grains: ...` | a type of the plugin has an `[Alias]` or id that the hotel or another plugin has: change it and restart |
+| **Not loaded**, waits for a restart | nothing is wrong: it has grains, which start with the server |
 | **Failed** with an exception | it compiled and threw as it started: the log has the stack trace with the plugin's file and line |
 
 ### From the Server's Internals to the Contracts
@@ -223,6 +230,10 @@ runs, in this order:
 
 The plugin is **Loaded** once all five are done.
 
+A plugin with grains (`"Grains": true`) has its sources compiled and loaded before that, as the
+server is being built, because Orleans takes grain types only then; step 2 uses that code. Its grains
+can activate from the end of step 2, over the plugin's services. One turned off is not registered.
+
 ## A Plugin That Fails to Load
 
 One plugin that fails does not stop the server or the other plugins. Whatever the step, the plugin
@@ -248,6 +259,10 @@ A reload replaces the plugins it is about and leaves every other plugin running:
 | The panel's **Reload**, an upload, turning a plugin on, the console's `reload-plugin <key>` | that plugin, whether it changed or not |
 | The console's `reload-plugins`, `:reload plugins` | every plugin |
 
+A plugin with grains is reloaded the same way, except when its code changed: the new code is compiled
+and checked, and waits for the server to restart while the version running goes on
+([What Waits for a Restart](grains.md#what-waits-for-a-restart)).
+
 A plugin's other files (texts, client module files) are read by reloading it. Whenever a plugin is
 replaced, the plugins that depend on it, directly or through another, are unloaded first
 (dependents of dependents before them) and loaded again after it, bound to its new exports. A
@@ -256,5 +271,6 @@ dependent that fails to load again is marked Failed; the plugin asked for keeps 
 ## Stopping
 
 A plugin stops in the reverse of its start: its hosted services, its `StopAsync`, then everything
-it registered is taken back and its assembly context unloaded. When the server stops, every plugin
+it registered is taken back and its assembly context unloaded. Its own grains, when it has any, are
+deactivated before its services go, and their code stays loaded. When the server stops, every plugin
 is stopped after the plugins that depend on it, so each stops while what it depends on still runs.

@@ -164,6 +164,12 @@ internal class Program
             bootstrapLogger.LogInformation("===============================");
         }
 
+        // Plugins' grains, before the silo they are part of; a command starts neither.
+        if (!command)
+            await builder
+                .AddTurboPluginGrainsAsync(bootstrapLogger, CancellationToken.None)
+                .ConfigureAwait(false);
+
         builder.AddOrleans();
 
         builder.Services.AddTurboLogging(builder);

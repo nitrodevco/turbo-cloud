@@ -16,6 +16,8 @@ namespace Turbo.Plugins.Policy;
 /// It is a norm a plugin is held to, not a sandbox: a plugin runs with the server's own access
 /// (reflection reaches anything), so a plugin is read before it is installed
 /// (docs/plugin-loading.md).
+/// And what a plugin's grains must be for the server to register them: said in its manifest, and
+/// its own (docs/grains.md).
 /// Only the plugin's own files are read: code the server's pinned source generators add has no
 /// path on disk, and is the host's.
 /// </summary>
@@ -23,7 +25,14 @@ namespace Turbo.Plugins.Policy;
 public sealed class PluginPolicyAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Goes up when the rules change, so a plugin compiled under the old ones is compiled again.</summary>
-    public const int VERSION = 1;
+    public const int VERSION = 2;
+
+    /// <summary>
+    /// The build property saying whether the plugin's manifest has <c>"Grains": true</c>: the server
+    /// gives it from the manifest, a plugin's own project from <c>Turbo.Plugin.props</c>. A build
+    /// that does not say is not held to <see cref="UNDECLARED_GRAIN"/>.
+    /// </summary>
+    public const string GRAINS_PROPERTY = "build_property.TurboPluginGrains";
 
     private const string CATEGORY = "TurboPluginPolicy";
 
@@ -63,8 +72,29 @@ public sealed class PluginPolicyAnalyzer : DiagnosticAnalyzer
         "Plugins may not use the compiler ({0}, Microsoft.CodeAnalysis)"
     );
 
+    public static readonly DiagnosticDescriptor UNDECLARED_GRAIN = Rule(
+        "TPP007",
+        "A plugin with grains says so in its manifest",
+        "{0} is a grain, and the plugin's manifest.json does not say \"Grains\": true: grains are registered only as the server starts"
+    );
+
+    public static readonly DiagnosticDescriptor SERVER_GRAIN = Rule(
+        "TPP008",
+        "A plugin's grains have interfaces of their own",
+        "{0} implements {1}, a grain interface of the server's: a plugin's grain implements an interface the plugin declares"
+    );
+
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
-    [LOADS_ASSEMBLIES, NATIVE_CODE, UNSAFE_CODE, EMITS_CODE, STARTS_PROCESSES, USES_COMPILER];
+    [
+        LOADS_ASSEMBLIES,
+        NATIVE_CODE,
+        UNSAFE_CODE,
+        EMITS_CODE,
+        STARTS_PROCESSES,
+        USES_COMPILER,
+        UNDECLARED_GRAIN,
+        SERVER_GRAIN,
+    ];
 
     public override void Initialize(AnalysisContext context)
     {
@@ -81,6 +111,7 @@ public sealed class PluginPolicyAnalyzer : DiagnosticAnalyzer
             SyntaxKind.FunctionPointerType
         );
         context.RegisterSyntaxTreeAction(OnModifiers);
+        context.RegisterSymbolAction(OnType, SymbolKind.NamedType);
     }
 
     private static DiagnosticDescriptor Rule(string id, string title, string message) =>
@@ -232,6 +263,74 @@ public sealed class PluginPolicyAnalyzer : DiagnosticAnalyzer
                     Diagnostic.Create(NATIVE_CODE, token.GetLocation(), "an extern method")
                 );
         }
+    }
+
+    /// <summary>
+    /// A grain class or grain interface of the plugin's. Two classes for one of the server's grain
+    /// interfaces would leave the server unable to tell which grain a call is for.
+    /// </summary>
+    private static void OnType(SymbolAnalysisContext context)
+    {
+        var type = (INamedTypeSymbol)context.Symbol;
+        Location? location = null;
+
+        foreach (var at in type.Locations)
+            if (at.SourceTree is { } tree && IsPluginFile(tree))
+                location ??= at;
+
+        if (location is null || !IsGrain(type))
+            return;
+
+        if (
+            context.Options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue(
+                GRAINS_PROPERTY,
+                out var declared
+            ) && declared.Equals("false", StringComparison.OrdinalIgnoreCase)
+        )
+            context.ReportDiagnostic(Diagnostic.Create(UNDECLARED_GRAIN, location, type.Name));
+
+        if (type.TypeKind != TypeKind.Class)
+            return;
+
+        foreach (var contract in type.AllInterfaces)
+        {
+            if (
+                IsGrainInterface(contract)
+                && !InNamespace(contract, "Orleans")
+                && !SymbolEqualityComparer.Default.Equals(
+                    contract.ContainingAssembly,
+                    context.Compilation.Assembly
+                )
+            )
+                context.ReportDiagnostic(
+                    Diagnostic.Create(SERVER_GRAIN, location, type.Name, contract.Name)
+                );
+        }
+    }
+
+    /// <summary>A grain interface, or a class Orleans can activate as a grain.</summary>
+    private static bool IsGrain(INamedTypeSymbol type)
+    {
+        if (IsGrainInterface(type))
+            return true;
+
+        foreach (var contract in type.AllInterfaces)
+            if (IsGrainInterface(contract) || Name(contract) == "Orleans.IGrainBase")
+                return true;
+
+        return false;
+    }
+
+    private static bool IsGrainInterface(INamedTypeSymbol type)
+    {
+        if (type.TypeKind != TypeKind.Interface)
+            return false;
+
+        foreach (var contract in type.AllInterfaces)
+            if (Name(contract) == "Orleans.IGrain")
+                return true;
+
+        return false;
     }
 
     private static void Report(

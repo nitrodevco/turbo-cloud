@@ -36,6 +36,8 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
   `Outgoing(name)` default header ids (`.Protocol` speaks the default manifest; `NewProtocol(store)`
   with a `MemoryPacketManifestStore` is one that reads a manifest a test stored), `Payload(w => ...)`, `await SendAsync(header, payload)` returns the
   replies as readable packets.
+- `PluginGrainServer.StartAsync(folder, saved)`: a real silo and plugin manager over a plugin folder,
+  started in the server's own order, for plugins with grains (`PluginBuilder.WriteWithGrains`).
 - `SettingsHarness(db, appSettingsJson, (services, config) => services.Configure<T>(...))`: the real
   server settings (an appsettings.json, the panel's overrides, the environment under `.EnvironmentPrefix`);
   `.Settings`, `.Running<T>()` (what the server took at start), `.Restart()`. `TestHotelConfig` has every kind.

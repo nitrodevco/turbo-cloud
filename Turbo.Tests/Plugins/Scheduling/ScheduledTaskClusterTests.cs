@@ -5,11 +5,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Orleans;
 using Orleans.Hosting;
 using Turbo.Contracts.Plugins.Scheduling;
 using Turbo.Database.Context;
 using Turbo.Operations.Scheduling;
+using Turbo.Plugins.Grains;
 using Turbo.Primitives.Orleans;
 using Turbo.Tests.Support;
 using Xunit;
@@ -73,6 +75,11 @@ public sealed class ScheduledTaskClusterTests : IAsyncDisposable
     private async Task StartSiloAsync(int number, int siloPort, IPEndPoint? primary, string cluster)
     {
         var silo = new HostBuilder()
+            // Orleans takes the grains of every assembly loaded: not those of the plugins other
+            // tests have loaded by now, two of which may share a name.
+            .ConfigureServices(services =>
+                services.AddPluginGrains(new PluginGrainHost(), [], NullLogger.Instance)
+            )
             .UseOrleans(builder =>
                 builder.UseLocalhostClustering(
                     siloPort,

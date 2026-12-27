@@ -1909,6 +1909,11 @@ With `admin.plugins.manage`:
   `plugins.json` in the plugin folder (`{"Disabled": ["key"]}`), so it travels with the folder and
   can be edited by hand; the next scan or restart reads it.
 
+A plugin with grains of its own starts with the server (`docs/grains.md`, "Grains of a Plugin"). When
+it is installed, updated or turned on while the server runs, its code is checked at once and tagged
+**waits for a restart**; the version running, if any, goes on until then. The top of the page names
+what waits, with **Restart** for staff with `admin.server.restart`.
+
 **Schedule** lists the plugins' scheduled tasks (`docs/plugin-scheduler.md`): each task's
 schedule in words, its last run (when, how long, how it ended and the error), its next run, how
 many runs were skipped because the one before was still going, and how many servers have it

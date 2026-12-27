@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading;
+using Microsoft.Extensions.Logging;
 
 namespace Turbo.Plugins;
 
@@ -40,6 +41,22 @@ internal sealed class PluginStateFile(string pluginFolderPath)
                     StringComparer.OrdinalIgnoreCase,
                     Read().Disabled
                 );
+        }
+    }
+
+    /// <summary><see cref="Disabled"/>, or none when the file cannot be read.</summary>
+    public ImmutableHashSet<string> ReadDisabled(ILogger logger)
+    {
+        try
+        {
+            return Disabled;
+        }
+        catch (Exception ex)
+        {
+            // A broken file turns nothing off rather than stopping every plugin from loading.
+            logger.LogError(ex, "Could not read {File}; no plugin is turned off", Path);
+
+            return [];
         }
     }
 

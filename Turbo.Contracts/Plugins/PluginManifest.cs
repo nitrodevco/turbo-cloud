@@ -28,6 +28,15 @@ public sealed class PluginManifest
     public int? ApiVersion { get; init; }
 
     /// <summary>
+    /// That its code declares Orleans grains of its own (<c>docs/grains.md</c>, "Grains of a
+    /// plugin"). Orleans fixes its grain types as the server starts, so such a plugin's server code
+    /// is loaded once, then: a new plugin or changed code starts as the server restarts, while the
+    /// rest (its client half, texts, settings, turning it off and on) applies at once as any
+    /// plugin's does. Code that declares a grain without it is refused.
+    /// </summary>
+    public bool Grains { get; init; }
+
+    /// <summary>
     /// That it asks language models (<c>Turbo.Contracts.Ai.IAi</c>) and what for, as the hotel's
     /// owner reads it before allowing it (<c>Turbo:Ai:Plugins</c>, <c>docs/ai-sdk.md</c>). A plugin
     /// without it can't use models.

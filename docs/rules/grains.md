@@ -26,7 +26,10 @@ How an Orleans grain is written in Turbo, and how grains call each other without
 Every one of these mistakes has shipped and caused real issues. [`CONTEXT.md`](../../CONTEXT.md)
 lists the runtime patterns as one-liners (*Grain runtime patterns*) and
 [`AGENTS.md`](../../AGENTS.md) keeps the short form; this page is the full rule and the reason
-behind it. [Grains & Orleans](../grains.md) is the tour for plugin authors.
+behind it. [Grains & Orleans](../grains.md) is the tour for plugin authors, whose plugins may have
+grains too: anything that adds to or reads the silo's grain types (a type provider, an activator, a
+serializer registration) must hold for theirs (`Turbo.Plugins/Grains`), and a silo built in a test
+calls `AddPluginGrains` first, or it takes the grains of every plugin other tests have loaded.
 
 ## Writing a grain
 

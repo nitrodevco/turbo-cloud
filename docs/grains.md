@@ -8,6 +8,11 @@
 - [Where Each Hotel Call May Be Made](#where-each-hotel-call-may-be-made)
 - [Reaching a Grain Directly](#reaching-a-grain-directly)
 - [Keeping State in a Plugin](#keeping-state-in-a-plugin)
+- [Grains of a Plugin](#grains-of-a-plugin)
+    - [What Waits for a Restart](#what-waits-for-a-restart)
+    - [What a Plugin's Grain Can Take](#what-a-plugins-grain-can-take)
+    - [When the Plugin Stops](#when-the-plugin-stops)
+    - [What to Know Before You Ship One](#what-to-know-before-you-ship-one)
 
 ## Introduction
 
@@ -95,8 +100,7 @@ neither, and changes with core.
 
 ## Keeping State in a Plugin
 
-A plugin declares no grains of its own. Orleans registers grain types once, as the server starts,
-and a plugin is loaded, reloaded and unloaded while the server runs. Keep a plugin's state:
+Most plugins need no grain of their own. Keep a plugin's state:
 
 - in memory, in a singleton service the plugin registers, for what can be rebuilt (a cache, a
   leaderboard read at start);
@@ -105,3 +109,103 @@ and a plugin is loaded, reloaded and unloaded while the server runs. Keep a plug
 
 A singleton is shared by every call that reaches it at once (handlers run side by side), so guard
 its state as you would any shared object.
+
+## Grains of a Plugin
+
+A plugin may declare grains when its state belongs to one thing at a time (a match, an auction, a
+player's progress) and many calls change it at once. It says so in its `manifest.json`:
+
+```json
+{ "Name": "Auctions", "Key": "auctions", "Version": "1.0.0", "Author": "you", "Grains": true }
+```
+
+```csharp
+public interface IAuctionGrain : IGrainWithIntegerKey
+{
+    Task<bool> BidAsync(PlayerId player, int amount, CancellationToken ct);
+}
+
+internal sealed class AuctionGrain(AuctionBook book, IGrainContext context)
+    : Grain,
+        IAuctionGrain
+{
+    private readonly long _id = context.GrainId.GetIntegerKey();
+    private int _highest;
+
+    public override async Task OnActivateAsync(CancellationToken ct) =>
+        _highest = await book.HighestBidAsync(_id, ct);
+
+    public async Task<bool> BidAsync(PlayerId player, int amount, CancellationToken ct)
+    {
+        if (amount <= _highest)
+            return false;
+
+        await book.SaveBidAsync(_id, player, amount, ct);
+        _highest = amount;
+
+        return true;
+    }
+}
+```
+
+`AuctionBook` is a service the plugin registers. The plugin's other classes reach the grain as they
+reach core's, through `IGrainFactory`: `grains.GetGrain<IAuctionGrain>(id)`. Its interface and class
+are in the plugin's own sources; a type a call carries has `[GenerateSerializer]` and an `[Id(n)]` on
+each member, as core's do.
+
+Code that declares a grain without `"Grains": true` is refused (`TPP007`), and so is a class that
+implements one of the hotel's own grain interfaces (`TPP008`).
+
+### What Waits for a Restart
+
+Orleans takes its grain types once, as the server starts. So the server code of a plugin with grains
+is loaded then, and stays until the server stops:
+
+| What you do | When it applies |
+| --- | --- |
+| install the plugin, or turn on one that was off as the server started | at the next restart |
+| change its C# sources, or update to a version that does | at the next restart; the version running goes on until then |
+| change its texts, settings, client module, theme or only its version | at once |
+| turn off and on again, or uninstall, one the server started with | at once |
+| reload a plugin it depends on | at once, unless changed code of its own waits: then it stops until the restart |
+
+The new code is compiled as it arrives, so a mistake in it is reported then, not at the restart. What
+waits is said by the panel's Plugins page, the console and `:reload plugins`. Putting the old sources
+back takes the wait away. While a version waits, the files in `wwwroot/src/` are already the new
+version's.
+
+A plugin without grains keeps loading and reloading as it always has.
+
+### What a Plugin's Grain Can Take
+
+A grain takes by constructor what the plugin's other classes take: the plugin's services, then the
+host's (`IHotel`, `IGrainFactory`, `TimeProvider`, `ILogger<T>`), and its own `IGrainContext`. Each
+activation has a scope of its own, so a scoped service lives as long as the grain does. For a
+database context, take `IServiceScopeFactory` and open a scope for each piece of work.
+
+Grain timers (`this.RegisterGrainTimer`) work. `[PersistentState]`, reminders and streams do not:
+save to the plugin's tables, and use a [scheduled task](plugin-scheduler.md) for what must run
+whether or not a grain is active.
+
+### When the Plugin Stops
+
+As the plugin is turned off, reloaded or uninstalled, or the server stops, its active grains are
+deactivated before its services go: `OnDeactivateAsync` runs with the services and tables still
+there, so save there what is only in memory. The plugin waits for them
+`Turbo:Plugin:GrainStopWaitMs` (10 seconds) at most, then goes on without them.
+
+While the plugin is off, a call to one of its grains fails with `The plugin auctions is not running,
+so its grain AuctionGrain cannot activate.` The same holds for a grain that calls another of the
+plugin's from its `OnDeactivateAsync`.
+
+### What to Know Before You Ship One
+
+- **Static fields outlive the plugin.** Its code stays loaded, so a static keeps its value when the
+  plugin is turned off and on. Keep state in a service or a grain.
+- **Names are yours alone.** The hotel registers a grain as `plugin.<key>.<type name>`, so it may be
+  called what a grain of the hotel's or another plugin's is. An `[Alias]` is shared by the whole
+  hotel: start it with your key. A plugin whose alias is taken is left out as the server starts, and
+  its error says so.
+- **A plugin that keeps the server from starting** is kept out by adding its key to `Disabled` in
+  `plugins.json` in the plugin folder: one that is off is not registered at all.
+- **In tests**, `TestHotel` runs the grains for you ([Testing](plugin-testing.md#grains)).

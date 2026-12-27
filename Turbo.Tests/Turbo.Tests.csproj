@@ -19,6 +19,8 @@
     <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
+    <!-- In the plugin test kit, whose grain silo takes its port there too. -->
+    <Using Include="Turbo.Testing.TestPorts" Alias="TestPorts" />
     <EmbeddedResource Include="Protocol\Fixtures\achievements.json" />
     <!-- Why each wired and room setting exists (ConfigAllowlistTests). -->
     <EmbeddedResource

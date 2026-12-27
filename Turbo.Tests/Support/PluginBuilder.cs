@@ -31,6 +31,34 @@ internal static class PluginBuilder
     {
         var folder = Path.Combine(pluginsFolder, key);
 
+        WriteManifest(folder, key, "1.0.0", apiVersion, grains: null, dependsOn);
+        WriteSources(folder, sources);
+    }
+
+    /// <summary>A plugin with grains of its own (docs/grains.md): its manifest says so.</summary>
+    public static void WriteWithGrains(
+        string pluginsFolder,
+        string key,
+        string source,
+        string version = "1.0.0",
+        params string[] dependsOn
+    )
+    {
+        var folder = Path.Combine(pluginsFolder, key);
+
+        WriteManifest(folder, key, version, apiVersion: null, grains: true, dependsOn);
+        WriteSources(folder, [source]);
+    }
+
+    private static void WriteManifest(
+        string folder,
+        string key,
+        string version,
+        int? apiVersion,
+        bool? grains,
+        string[] dependsOn
+    )
+    {
         Directory.CreateDirectory(folder);
         File.WriteAllText(
             Path.Combine(folder, "manifest.json"),
@@ -39,14 +67,14 @@ internal static class PluginBuilder
                 {
                     Name = key,
                     Key = key,
-                    Version = "1.0.0",
+                    Version = version,
                     Author = "Staff",
                     ApiVersion = apiVersion ?? PluginApi.VERSION,
                     Dependencies = dependsOn.Select(k => new { Key = k }).ToArray(),
+                    Grains = grains ?? false,
                 }
             )
         );
-        WriteSources(folder, sources);
     }
 
     /// <summary>

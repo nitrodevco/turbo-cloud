@@ -10,6 +10,7 @@ using Turbo.Plugins;
 using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Commands;
 using Turbo.Primitives.Players.Providers;
+using Turbo.Primitives.Plugins;
 using Turbo.Primitives.Texts;
 
 namespace Turbo.Main.Console;
@@ -135,6 +136,11 @@ public class ConsoleCommandService(IServiceProvider services)
                     var pluginMgr = _services.GetRequiredService<PluginManager>();
                     await pluginMgr.LoadAllAsync(true, ct).ConfigureAwait(false);
                     System.Console.WriteLine("Plugins reloaded.");
+
+                    if (pluginMgr.WaitingForRestart is { Count: > 0 } waiting)
+                        System.Console.WriteLine(
+                            $"These start when the server restarts: {string.Join(", ", waiting)}."
+                        );
                 }
                 catch (Exception ex)
                 {
@@ -152,9 +158,14 @@ public class ConsoleCommandService(IServiceProvider services)
 
                 try
                 {
-                    var pluginMgr = _services.GetRequiredService<PluginManager>();
-                    await pluginMgr.ReloadAsync(args[0], ct).ConfigureAwait(false);
-                    System.Console.WriteLine($"Plugin '{args[0]}' reloaded.");
+                    var result = await _services
+                        .GetRequiredService<IPluginAdministration>()
+                        .ReloadAsync(args[0], ct)
+                        .ConfigureAwait(false);
+
+                    System.Console.WriteLine(
+                        result?.Message ?? $"No plugin has the key '{args[0]}'."
+                    );
                 }
                 catch (Exception ex)
                 {

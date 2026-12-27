@@ -162,6 +162,14 @@ Plugin lifecycle note:
 2. Plugin DB migration hook (`IPluginDbModule`) runs.
 3. Hosted services + plugin start methods execute.
 
+A plugin may declare grains of its own (`docs/grains.md`, "Grains of a Plugin"). Orleans fixes its
+grain types as the silo is built, so `AddTurboPluginGrainsAsync` loads the code of every enabled
+plugin whose manifest says `"Grains": true` before `AddOrleans`, and `Turbo.Plugins/Grains` registers it:
+`PluginGrainRegistration` (which types, and refusing a plugin the silo could not start with),
+`PluginGrainNames` (`plugin.<key>.<type>`) and `PluginGrainActivation` (building them over the
+plugin's services). `PluginManager` opens and closes a plugin's grains as it starts and stops, and
+keeps changed code waiting for a restart.
+
 Orleans remains the core domain runtime for shared emulator state and cross-feature coordination.
 
 ## Extension Guide
@@ -200,3 +208,4 @@ When changing sessions, authentication, player presence, or room presence, test 
 - Player presence grain: `Turbo.Players/Grains/PlayerPresenceGrain.cs`
 - Catalog handler grain usage: `Turbo.PacketHandlers/Catalog/PurchaseFromCatalogMessageHandler.cs`
 - Plugin lifecycle integration: `Turbo.Plugins/PluginManager.cs`
+- Plugins' own grains: `Turbo.Plugins/Grains/*.cs`
