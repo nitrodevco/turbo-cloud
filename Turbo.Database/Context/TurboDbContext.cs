@@ -9,6 +9,7 @@ using Turbo.Database.Entities.Badges;
 using Turbo.Database.Entities.Bots;
 using Turbo.Database.Entities.Campaigns;
 using Turbo.Database.Entities.Catalog;
+using Turbo.Database.Entities.ClientReleases;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Database.Entities.Games;
@@ -236,6 +237,10 @@ public class TurboDbContext(DbContextOptions<TurboDbContext> options)
     public DbSet<WebSessionEntity> WebSessions { get; init; }
     public DbSet<HotelSettingEntity> HotelSettings { get; init; }
     public DbSet<PacketManifestEntity> PacketManifests { get; init; }
+
+    public DbSet<ClientReleaseEntity> ClientReleases { get; init; }
+    public DbSet<ClientPublishTargetEntity> ClientPublishTargets { get; init; }
+    public DbSet<ClientPublishedFileEntity> ClientPublishedFiles { get; init; }
 
     public DbSet<PromoArticleEntity> PromoArticles { get; init; }
 

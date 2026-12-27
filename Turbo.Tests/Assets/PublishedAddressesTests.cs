@@ -195,10 +195,10 @@ public sealed class PublishedAddressesTests : IDisposable
 
     private Task<AssetPublishTargetSnapshot> AddTargetAsync(string publicUrl) =>
         _hotel.Publishing.CreateTargetAsync(
-            new AssetPublishTargetEdit
+            new PublishTargetEdit
             {
                 Name = "Asset host",
-                Protocol = AssetPublishProtocol.Folder,
+                Protocol = PublishProtocol.Folder,
                 RemotePath = _hotel.TargetFolder,
                 PublicUrl = publicUrl,
             },

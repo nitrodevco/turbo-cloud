@@ -35,6 +35,7 @@ turbo_load_env() {
   TURBO_PLUGIN_PATH="${TURBO_PLUGIN_PATH:-$TURBO_DEPLOY_ROOT/shared/plugins}"
   TURBO_ASSETS_PATH="${TURBO_ASSETS_PATH:-$TURBO_DEPLOY_ROOT/shared/assets}"
   TURBO_CAMERA_PATH="${TURBO_CAMERA_PATH:-$TURBO_DEPLOY_ROOT/shared/camera}"
+  TURBO_CLIENT_RELEASES_PATH="${TURBO_CLIENT_RELEASES_PATH:-$TURBO_DEPLOY_ROOT/shared/client-releases}"
 }
 
 # Moves the asset bundles a release kept in its own folder (before TURBO_ASSETS_PATH existed)
@@ -221,6 +222,9 @@ turbo_export_app_env() {
   # And what the camera made: photos players bought, room thumbnails, starter room pictures.
   export "TURBO__Turbo__Camera__StoragePath=$TURBO_CAMERA_PATH"
   export "TURBO__Turbo__Onboarding__PictureDirectory=$TURBO_CAMERA_PATH/starter-rooms"
+
+  # And the client's releases, to go back to.
+  export "TURBO__Turbo__ClientUpdate__Directory=$TURBO_CLIENT_RELEASES_PATH"
 
   # Daemon output goes to a log file, where colour codes are noise.
   export "TURBO__Logging__Console__FormatterOptions__UseAnsiColor=${TURBO_LOG_COLOR:-false}"

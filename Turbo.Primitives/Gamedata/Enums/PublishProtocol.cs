@@ -1,7 +1,7 @@
 namespace Turbo.Primitives.Gamedata.Enums;
 
 /// <summary>How bundles reach where the client loads them from.</summary>
-public enum AssetPublishProtocol
+public enum PublishProtocol
 {
     /// <summary>A folder on this server, such as the web root the asset host serves.</summary>
     Folder = 0,

@@ -49,6 +49,7 @@ plugins-shadow/*
 postman
 
 assets/*
+/client-releases/
 # Documentation site (docs-site/): its build, the plugin changelog it assembles, and nitro-next's docs copied in at build time
 docs-site/dist/
 docs-site/generated/

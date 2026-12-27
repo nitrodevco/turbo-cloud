@@ -6,8 +6,8 @@ using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Utilities.Encoders;
 using Turbo.Crypto;
-using Turbo.Crypto.Configuration;
 using Turbo.Primitives.Crypto;
+using Turbo.Primitives.Networking.Protocol;
 using Turbo.Primitives.Packets;
 using Turbo.Tests.Support;
 using Xunit;
@@ -37,17 +37,15 @@ public class DiffieHandshakeTests
     private const int NO_PLAYER = -1;
 
     private static readonly RsaKeyParameters PublicKey;
-    private static readonly CryptoConfig Config;
+    private static readonly string KeyPair;
 
     static DiffieHandshakeTests()
     {
-        Config = new CryptoConfig { KeyPair = RsaKeyPair.Create() };
-        PublicKey = RsaKeyPair.Read(Config.KeyPair, CryptoConfig.KEY_PAIR_PATH).Public;
+        KeyPair = RsaKeyPair.Create();
+        PublicKey = RsaKeyPair.Read(KeyPair).Public;
     }
 
-    private readonly CountingRsa _rsa = new(
-        new RsaService(new TestOptionsMonitor<CryptoConfig>(Config))
-    );
+    private readonly CountingRsa _rsa = new(new RsaService(ProtocolWith(KeyPair)));
     private readonly DiffieService _diffie;
 
     public DiffieHandshakeTests()
@@ -123,17 +121,22 @@ public class DiffieHandshakeTests
     [Fact]
     public async Task A_hotel_without_a_key_pair_closes_a_connection_that_starts_the_exchange()
     {
-        var (harness, keys) = Connection(
-            new DiffieService(
-                new RsaService(new TestOptionsMonitor<CryptoConfig>(new CryptoConfig()))
-            )
-        );
+        var (harness, keys) = Connection(new DiffieService(new RsaService(ProtocolWith(null))));
 
         (await harness.SendAsync(INIT, [], NO_PLAYER)).Should().BeEmpty();
         (await harness.SendAsync(COMPLETE, ClientKey(1234567), NO_PLAYER)).Should().BeEmpty();
 
         keys.Should().BeEmpty();
         harness.Fakes.Log.Of("CloseSessionAsync").Should().HaveCount(2);
+    }
+
+    /// <summary>A protocol whose ids are kept with this key pair, or with none.</summary>
+    private static IPacketProtocol ProtocolWith(string? keyPair)
+    {
+        var fakes = new Fakes();
+        fakes.Handlers["get_KeyPair"] = _ => keyPair;
+
+        return fakes.Create<IPacketProtocol>();
     }
 
     /// <summary>

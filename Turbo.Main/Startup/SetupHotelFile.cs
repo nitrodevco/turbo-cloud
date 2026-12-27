@@ -36,10 +36,10 @@ internal sealed record SetupHotelFile
     public IReadOnlyDictionary<string, string> Moved { get; init; } =
         ReadOnlyDictionary<string, string>.Empty;
 
-    /// <summary>One of the panel's publish targets, which <see cref="AssetPublishTargetEdit"/> explains.</summary>
+    /// <summary>One of the panel's publish targets, which <see cref="PublishTargetEdit"/> explains.</summary>
     internal sealed record AssetHost
     {
-        public required AssetPublishProtocol Protocol { get; init; }
+        public required PublishProtocol Protocol { get; init; }
 
         public string Host { get; init; } = "";
 

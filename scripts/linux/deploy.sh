@@ -218,7 +218,7 @@ deploy_part() {
 
   newest="$(git -C "$tree" rev-parse "$([ "$only" = build ] && echo HEAD || echo "origin/$branch")")" build="$newest"
 
-  # The same client is another build once the hotel has other packet ids for it: they were rotated in
+  # The same client is another build once the hotel has other packet ids for it: they were shuffled in
   # the panel, or the server's update brought some.
   if [ "$part" = client ]; then
     if ! revision="$(packet_revision "$tree")"; then

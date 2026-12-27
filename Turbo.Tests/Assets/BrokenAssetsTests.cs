@@ -70,10 +70,10 @@ public sealed class BrokenAssetsTests : IDisposable
     {
         await _hotel.PutBundleAsync("chair", [1, 2, 3], Ct);
         await _hotel.Publishing.CreateTargetAsync(
-            new AssetPublishTargetEdit
+            new PublishTargetEdit
             {
                 Name = "Web root",
-                Protocol = AssetPublishProtocol.Folder,
+                Protocol = PublishProtocol.Folder,
                 RemotePath = _hotel.TargetFolder,
                 PublicUrl = ASSETS + "/",
             },

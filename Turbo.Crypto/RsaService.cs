@@ -1,20 +1,19 @@
 using System;
 using System.IO;
 using System.Threading;
-using Microsoft.Extensions.Options;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Digests;
 using Org.BouncyCastle.Crypto.Encodings;
 using Org.BouncyCastle.Crypto.Engines;
 using Org.BouncyCastle.Crypto.Signers;
-using Turbo.Crypto.Configuration;
 using Turbo.Primitives.Crypto;
+using Turbo.Primitives.Networking.Protocol;
 
 namespace Turbo.Crypto;
 
-public sealed class RsaService(IOptionsMonitor<CryptoConfig> config) : IRsaService
+public sealed class RsaService(IPacketProtocol protocol) : IRsaService
 {
-    private readonly IOptionsMonitor<CryptoConfig> _config = config;
+    private readonly IPacketProtocol _protocol = protocol;
     private RsaKeyPair? _pair;
 
     public RsaPublicKey? PublicKey => Pair()?.ClientKey;
@@ -57,21 +56,19 @@ public sealed class RsaService(IOptionsMonitor<CryptoConfig> config) : IRsaServi
     }
 
     private RsaKeyPair RequiredPair() =>
-        Pair() ?? throw new InvalidOperationException($"{CryptoConfig.KEY_PAIR_PATH} is not set.");
+        Pair() ?? throw new InvalidOperationException("The hotel has no encryption key pair.");
 
-    // Read once for each value of the setting, which changes when the server makes its pair.
+    // Read once for each pair, which changes with the ids it is kept with.
     private RsaKeyPair? Pair()
     {
-        var text = _config.CurrentValue.KeyPair;
-
-        if (text.Length == 0)
+        if (_protocol.KeyPair is not { } text)
             return null;
 
         var pair = Volatile.Read(ref _pair);
 
         if (pair?.Text != text)
         {
-            pair = RsaKeyPair.Read(text, CryptoConfig.KEY_PAIR_PATH);
+            pair = RsaKeyPair.Read(text);
             Volatile.Write(ref _pair, pair);
         }
 

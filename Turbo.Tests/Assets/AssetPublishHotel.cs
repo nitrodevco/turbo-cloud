@@ -180,12 +180,24 @@ internal sealed class AssetPublishHotel : IDisposable
             TimeProvider.System,
             NullLogger<IAssetJobs>.Instance
         );
+        Sealer = new AssetPasswordSealer(config, Store, NullLogger<AssetPasswordSealer>.Instance);
+        Connections = new PublishConnections(config, NullLogger<PublishConnections>.Instance);
+        Purger = new CloudflarePurge(
+            Fakes.Create<IHttpClientFactory>(),
+            config,
+            NullLogger<CloudflarePurge>.Instance
+        );
         Publishing = new AssetPublishService(
             Db,
             Store,
             Jobs,
-            new AssetPasswordSealer(config, Store, NullLogger<AssetPasswordSealer>.Instance),
-            new PublishConnections(config, NullLogger<PublishConnections>.Instance),
+            new PublishTargetAccess(
+                Db,
+                Sealer,
+                Connections,
+                Purger,
+                NullLogger<PublishTargetAccess>.Instance
+            ),
             new PublishedPets(
                 Db,
                 Store,
@@ -208,11 +220,6 @@ internal sealed class AssetPublishHotel : IDisposable
                 Db,
                 Fakes.Create<IGamedataVariableService>(),
                 Fakes.Create<IAssetSyncService>()
-            ),
-            new CloudflarePurge(
-                Fakes.Create<IHttpClientFactory>(),
-                config,
-                NullLogger<CloudflarePurge>.Instance
             ),
             config,
             TimeProvider.System,
@@ -238,6 +245,12 @@ internal sealed class AssetPublishHotel : IDisposable
     public ConcurrentDictionary<string, byte[]> Habbo { get; } = new();
 
     public AssetBundleStore Store { get; }
+
+    public AssetPasswordSealer Sealer { get; }
+
+    public PublishConnections Connections { get; }
+
+    public CloudflarePurge Purger { get; }
 
     public AssetJobs Jobs { get; }
 
@@ -324,10 +337,10 @@ internal sealed class AssetPublishHotel : IDisposable
         string? folder = null
     ) =>
         Publishing.CreateTargetAsync(
-            new AssetPublishTargetEdit
+            new PublishTargetEdit
             {
                 Name = "Web root",
-                Protocol = AssetPublishProtocol.Folder,
+                Protocol = PublishProtocol.Folder,
                 RemotePath = folder ?? TargetFolder,
             },
             ct
@@ -448,7 +461,7 @@ internal sealed class AssetPublishHotel : IDisposable
             );
     }
 
-    private sealed class TestEnvironment(string root) : IHostEnvironment
+    internal sealed class TestEnvironment(string root) : IHostEnvironment
     {
         public string EnvironmentName { get; set; } = "Test";
         public string ApplicationName { get; set; } = "Turbo.Tests";

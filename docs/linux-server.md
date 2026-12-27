@@ -415,9 +415,9 @@ TURBO_BUILD_REPORT=off
 
 The address is the admin panel's API on this server itself, so a build needs no certificate or DNS record. Every
 build of the client asks it for the ids, and the deploy tells the hotel once players load the new client. So
-to rotate them:
+to shuffle them:
 
-1. In the panel, **Server → Packet ids → Rotate ids**.
+1. In the panel, **Server → Client → Packet ids → Shuffle now**.
 2. Wait. With automatic updates on for the client, it is built with the new ids in the next round, within five
    minutes or at the hour you chose. Or run `sudo turbo build client`.
 3. The hotel warns everyone online, and goes on with the new ids.

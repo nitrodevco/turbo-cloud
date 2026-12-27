@@ -80,7 +80,7 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
             {
                 Id = 1,
                 Name = "Live",
-                Protocol = AssetPublishProtocol.Folder,
+                Protocol = PublishProtocol.Folder,
                 RemotePath = "/srv/assets",
             }
         );

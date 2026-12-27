@@ -210,3 +210,17 @@ WHERE `setting_path` = 'Turbo:Gamedata:PublicUrl'
 -- whose members may decorate the homeroom, and the client's own number for that is 0. A group saved
 -- in the client with the setting on has 0 already.
 UPDATE `guilds` SET `rights_level` = 0 WHERE `rights_level` = 2;
+
+-- == 2026-12-27: the encryption key is kept with the packet ids
+--
+-- Needed only if encryption was on (Turbo:Crypto:Enabled) in a version from 2026-12-27 itself, which
+-- kept the key pair as a setting. Without this part the server makes a new pair, and players can't
+-- enter until the client is published again. CHAR(92) is the backslash of a + as JSON has it.
+UPDATE `packet_manifests`
+SET `key_pair` = (
+    SELECT REPLACE(REPLACE(`value`, '"', ''), CONCAT(CHAR(92), 'u002B'), '+')
+    FROM `server_settings`
+    WHERE `setting_path` = 'Turbo:Crypto:KeyPair' AND `value` <> '""'
+)
+WHERE `slot` = 0 AND `key_pair` IS NULL;
+DELETE FROM `server_settings` WHERE `setting_path` = 'Turbo:Crypto:KeyPair';

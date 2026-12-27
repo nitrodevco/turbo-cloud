@@ -1,11 +1,14 @@
+using System.Text.Json;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Turbo.Database.Entities.Assets;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Entities.Gamedata;
+using Turbo.Database.Entities.Protocol;
 using Turbo.Database.Entities.Settings;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Gamedata.Enums;
+using Turbo.Primitives.Networking.Enums;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Tests.Support;
 using Xunit;
@@ -23,6 +26,8 @@ public sealed class UpgradeOldRowsSqlTests : IDisposable
     private const string FLAT = "2026-10-21: room backgrounds and the 300 billboard stack flat";
     private const string CANADIAN = "2026-12-16: badges of the closed Canadian hotel";
     private const string ADDRESS = "2026-12-25: the gamedata's public address is the whole one";
+
+    private const string KEY_PAIR = "2026-12-27: the encryption key is kept with the packet ids";
 
     private readonly SqliteDb _db = new();
     private int _nextId;
@@ -184,6 +189,54 @@ public sealed class UpgradeOldRowsSqlTests : IDisposable
                     ["Turbo:Web:SiteUrl"] = before,
                 }
             );
+    }
+
+    [Fact]
+    public async Task The_encryption_key_kept_as_a_setting_moves_to_the_ids_spoken()
+    {
+        const string pair = "MIIE+vgIB/ADAN+Bg==";
+
+        await using (var db = await _db.CreateDbContextAsync(Ct))
+        {
+            db.PacketManifests.AddRange(
+                new PacketManifestEntity
+                {
+                    Slot = PacketManifestSlot.Current,
+                    Revision = "TURBO-1",
+                    Manifest = "{}",
+                },
+                new PacketManifestEntity
+                {
+                    Slot = PacketManifestSlot.Pending,
+                    Revision = "TURBO-2",
+                    Manifest = "{}",
+                }
+            );
+            // As the settings page saved it: JSON, in which .NET writes a + as an escape.
+            db.ServerSettings.Add(
+                new ServerSettingEntity
+                {
+                    Path = "Turbo:Crypto:KeyPair",
+                    Value = JsonSerializer.Serialize(pair),
+                }
+            );
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await SqlFiles.UpgradeAsync(_db, KEY_PAIR, Ct);
+        await SqlFiles.UpgradeAsync(_db, KEY_PAIR, Ct);
+
+        await using var now = await _db.CreateDbContextAsync(Ct);
+        (await now.PacketManifests.ToDictionaryAsync(x => x.Slot, x => x.KeyPair, Ct))
+            .Should()
+            .Equal(
+                new Dictionary<PacketManifestSlot, string?>
+                {
+                    [PacketManifestSlot.Current] = pair,
+                    [PacketManifestSlot.Pending] = null,
+                }
+            );
+        now.ServerSettings.Should().BeEmpty();
     }
 
     private void Furni(

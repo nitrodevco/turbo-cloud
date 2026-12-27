@@ -6,11 +6,11 @@ namespace Turbo.Primitives.Gamedata.Snapshots;
 /// A publish target as staff enter it. <see cref="Password"/> null keeps the saved one (none, for
 /// a new target), and empty removes it; <see cref="CloudflareToken"/> likewise.
 /// </summary>
-public sealed record AssetPublishTargetEdit
+public sealed record PublishTargetEdit
 {
     public required string Name { get; init; }
 
-    public required AssetPublishProtocol Protocol { get; init; }
+    public required PublishProtocol Protocol { get; init; }
 
     public string Host { get; init; } = "";
 

@@ -51,8 +51,8 @@ Nothing in Turbo depends on either: any host that can run .NET 11 and restart a 
    connects to `wss://`.
 
 Each deploy publishes a new release into `.deploy/releases/`, migrates the database, points
-`.deploy/current` at it and restarts the daemon. Plugins, asset bundles and camera pictures live in
-`.deploy/shared/` and are kept across releases.
+`.deploy/current` at it and restarts the daemon. Plugins, asset bundles, camera pictures and
+the [client's releases](client-releases.md) live in `.deploy/shared/` and are kept across releases.
 
 ### Settings in the Environment
 

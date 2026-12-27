@@ -382,7 +382,12 @@ public class ClientFeaturesTests
         public Task<PacketManifest?> ReadPendingAsync(CancellationToken ct) =>
             throw new NotSupportedException();
 
-        public Task<PacketManifest> RotateAsync(CancellationToken ct) =>
+        public string? KeyPair => null;
+
+        public Task<ClientManifest> ReadForClientAsync(bool waiting, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<PacketManifest> ShuffleAsync(CancellationToken ct) =>
             throw new NotSupportedException();
 
         public Task<bool> DiscardPendingAsync(CancellationToken ct) =>

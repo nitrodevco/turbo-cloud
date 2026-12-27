@@ -17,27 +17,31 @@ internal sealed class PacketManifestStore(IDbContextFactory<TurboDbContext> dbCt
 {
     private readonly IDbContextFactory<TurboDbContext> _dbCtxFactory = dbCtxFactory;
 
-    public async Task<PacketManifest?> ReadAsync(PacketManifestSlot slot, CancellationToken ct)
+    public async Task<StoredPacketManifest?> ReadAsync(
+        PacketManifestSlot slot,
+        CancellationToken ct
+    )
     {
         var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        var json = await dbCtx
+        var row = await dbCtx
             .PacketManifests.AsNoTracking()
-            .Where(x => x.Slot == slot)
-            .Select(x => x.Manifest)
-            .FirstOrDefaultAsync(ct)
+            .FirstOrDefaultAsync(x => x.Slot == slot, ct)
             .ConfigureAwait(false);
 
-        if (json is null)
+        if (row is null)
             return null;
 
         // An unreadable row is not "no row": drawing new ids over a hotel's own would cut off
         // every client built with them. Starting stops here until someone has looked at it.
         try
         {
-            return JsonSerializer.Deserialize<PacketManifest>(json, PacketIdMap.JSON)
-                ?? throw new JsonException("The manifest is null.");
+            return new StoredPacketManifest(
+                JsonSerializer.Deserialize<PacketManifest>(row.Manifest, PacketIdMap.JSON)
+                    ?? throw new JsonException("The manifest is null."),
+                row.KeyPair
+            );
         }
         catch (JsonException ex)
         {
@@ -51,14 +55,14 @@ internal sealed class PacketManifestStore(IDbContextFactory<TurboDbContext> dbCt
 
     public async Task WriteAsync(
         PacketManifestSlot slot,
-        PacketManifest manifest,
+        StoredPacketManifest manifest,
         CancellationToken ct
     )
     {
         var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        var json = JsonSerializer.Serialize(manifest, PacketIdMap.JSON);
+        var json = JsonSerializer.Serialize(manifest.Manifest, PacketIdMap.JSON);
         var row = await dbCtx
             .PacketManifests.FirstOrDefaultAsync(x => x.Slot == slot, ct)
             .ConfigureAwait(false);
@@ -69,15 +73,17 @@ internal sealed class PacketManifestStore(IDbContextFactory<TurboDbContext> dbCt
                 new PacketManifestEntity
                 {
                     Slot = slot,
-                    Revision = manifest.Revision,
+                    Revision = manifest.Manifest.Revision,
                     Manifest = json,
+                    KeyPair = manifest.KeyPair,
                 }
             );
         }
         else
         {
-            row.Revision = manifest.Revision;
+            row.Revision = manifest.Manifest.Revision;
             row.Manifest = json;
+            row.KeyPair = manifest.KeyPair;
         }
 
         await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
@@ -123,6 +129,7 @@ internal sealed class PacketManifestStore(IDbContextFactory<TurboDbContext> dbCt
                     Slot = PacketManifestSlot.Current,
                     Revision = pending.Revision,
                     Manifest = pending.Manifest,
+                    KeyPair = pending.KeyPair,
                 }
             );
         }
@@ -130,6 +137,7 @@ internal sealed class PacketManifestStore(IDbContextFactory<TurboDbContext> dbCt
         {
             current.Revision = pending.Revision;
             current.Manifest = pending.Manifest;
+            current.KeyPair = pending.KeyPair;
         }
 
         dbCtx.PacketManifests.Remove(pending);

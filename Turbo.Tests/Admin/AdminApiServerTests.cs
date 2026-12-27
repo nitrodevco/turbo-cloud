@@ -331,7 +331,7 @@ public sealed class AdminApiServerTests : IDisposable
                 typeof(Turbo.Primitives.Players.Providers.IChatStyleProvider),
                 typeof(IChatStyleService),
                 typeof(Turbo.Primitives.Settings.IServerSettings),
-                typeof(Turbo.Primitives.Crypto.IEncryptionKeys),
+                typeof(Turbo.Primitives.ClientReleases.IClientReleaseService),
                 typeof(IPlayerAccountService),
                 typeof(ILoginTicketService),
                 typeof(Turbo.Primitives.Plugins.IPluginAdministration),
@@ -413,13 +413,6 @@ public sealed class AdminApiServerTests : IDisposable
         services.AddSingleton<Turbo.Admin.Commands.AdminActionLog>();
         services.AddSingleton(pluginRoutes ?? new Turbo.Plugins.PluginAdminRoutes());
         services.AddSingleton(PacketHarness.NewProtocol(new MemoryPacketManifestStore()));
-        services.AddSingleton<IOptionsMonitor<Turbo.Admin.Configuration.ClientUpdateConfig>>(
-            new TestOptionsMonitor<Turbo.Admin.Configuration.ClientUpdateConfig>(new())
-        );
-        services.AddSingleton<IOptions<Turbo.Admin.Configuration.ClientUpdateConfig>>(
-            Options.Create(new Turbo.Admin.Configuration.ClientUpdateConfig())
-        );
-        services.AddSingleton<Turbo.Admin.ClientUpdates.ClientUpdateService>();
         configure?.Invoke(services);
 
         var logger = new CapturingLogger<Turbo.WebApi.WebApiHost>();

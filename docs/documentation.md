@@ -28,6 +28,7 @@
     - [Web Routes](plugin-web-routes.md)
     - [Admin Panel](admin-panel.md)
     - [Settings](settings.md)
+    - [Client Releases](client-releases.md)
     - [Packet Ids](packet-ids.md)
     - [Permissions](permissions.md)
     - [Client Modules](client-modules.md)

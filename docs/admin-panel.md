@@ -49,7 +49,7 @@
 - [Hotel view](#hotel-view)
 - [Plugins](#plugins)
 - [Server settings](#server-settings)
-- [Packet ids](#packet-ids)
+- [The client](#the-client)
 - [Database backups](#database-backups)
 - [Commands](#commands)
 - [Configuration](#configuration)
@@ -114,7 +114,7 @@ and show as tabs along its header:
 | Staff | **Access** | Groups, Players, Who has a node, Nodes, Staff passkeys |
 | Staff | **Approvals** | |
 | Staff | **Logs** | Command log, Chat log, Messages, Currency, Room visits, Sanctions, Permission log |
-| Server | **Settings**, **Packet ids**, **Database**, **Plugins**, **Console** | Plugins: Plugins, Schedule, AI |
+| Server | **Settings**, **Client**, **Database**, **Plugins**, **Console** | Plugins: Plugins, Schedule, AI |
 
 You only see the places and tabs you may open. The hotel's state (open, maintenance, shutting
 down) and who is online sit at the top of the sidebar; click it for the hotel controls.
@@ -1623,7 +1623,7 @@ passkey; they add more while signed in instead.
 | `admin.permissions.view` | The Permissions page under Access: seeing groups, any player's permissions and who has a node; and the Permission log under Logs. |
 | `permissions.manage` | Changing permissions on that page, within the rule in [Permission editor](#permission-editor). The in-game `:group` command needs it too, and follows the same rule. |
 | `permissions.superuser` | With `permissions.manage`: lifts the weight and held-node limits of the permission editor (see [Permission editor](#permission-editor)). No wildcard grants it. |
-| `admin.settings.view` | The Settings page: every server setting, where its value comes from and what waits on a restart. Secrets are never shown. Also the Packet ids page, and the Bundle discounts and Online rewards pages, which edit settings. |
+| `admin.settings.view` | The Settings page: every server setting, where its value comes from and what waits on a restart. Secrets are never shown. Also the Client page, and the Bundle discounts and Online rewards pages, which edit settings. |
 | `admin.database.backup` | The Database page: building a backup of the tables chosen, downloading it as SQL and deleting it from the server. A backup holds everything in its tables, so no wildcard grants it. |
 | `settings.manage` | Changing settings on that page: overriding appsettings.json, replacing a secret, putting a setting back (see `docs/settings.md`). Also rotating the packet ids, calling the deploy address and bringing a client build into use (`docs/packet-ids.md`). |
 | `admin.content.view` | The Content page: achievements, badges, the navigator's categories, currencies, daily tasks and quests; the Groups page; the Rooms page's Room models and Room polls tabs; Appearance > Chat bubbles; and a pet type's palettes and lines in the Library's Pets tab. |
@@ -2007,14 +2007,15 @@ those marked **applies now** at once; the environment always wins over the panel
 replaced but are never shown; what the panel stands on (its own address, the database) is changed
 only in the files and the environment. `docs/settings.md` has the details.
 
-## Packet ids
+## The client
 
-The **Packet ids** page (Server → Packet ids) shows the revision the hotel speaks and gives every
-packet a new random id: **Rotate**, have the client built with the new ids (**Deploy** calls the
-hotel's deploy address), and the server switches to them once that build reports it is published,
-after warning everyone online. **Generate a build token** makes the token a client build reads
-the ids with, saves it and shows it once. `admin.settings.view` to see it, `settings.manage` to change
-anything. `docs/packet-ids.md` has the steps, the settings and the routes.
+The **Client** page (Server → Client) publishes the hotel's client. **Releases** has the builds that
+were uploaded or sent, and deploys one or goes back to an earlier one. **Targets** is where they go: a folder on this server, or
+a web host over SFTP, FTPS or FTP, and the hook and build token of a client that is built somewhere
+else. **Packet ids** shows the revision the hotel speaks, and **Shuffle** gives every packet a new
+random id and makes a new encryption key, now or with every release. `admin.settings.view` to see it,
+`settings.manage` to change anything. [Client Releases](client-releases.md) has the steps, the settings
+and the routes; [Packet Ids](packet-ids.md) what the ids are.
 
 ## Database backups
 

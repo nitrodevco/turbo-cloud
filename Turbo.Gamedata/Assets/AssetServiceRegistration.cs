@@ -57,6 +57,7 @@ internal static class AssetServiceRegistration
         services.AddSingleton<AssetPasswordSealer>();
         services.AddSingleton<PublishConnections>();
         services.AddSingleton<CloudflarePurge>();
+        services.AddSingleton<PublishTargetAccess>();
         services.AddSingleton<PublishedPets>();
         services.AddSingleton<PublishedFurnitureIcons>();
         services.AddSingleton<PublishedAddresses>();

@@ -163,11 +163,11 @@ public sealed class AssetPublishCloudflareTests : IDisposable
         string? folder = null
     ) => _hotel.Publishing.CreateTargetAsync(Edit(zone, token, folder), Ct);
 
-    private AssetPublishTargetEdit Edit(string zone, string? token, string? folder = null) =>
+    private PublishTargetEdit Edit(string zone, string? token, string? folder = null) =>
         new()
         {
             Name = "Web root",
-            Protocol = AssetPublishProtocol.Folder,
+            Protocol = PublishProtocol.Folder,
             RemotePath = folder ?? _hotel.TargetFolder,
             PublicUrl = PUBLIC_URL,
             CloudflareZoneId = zone,

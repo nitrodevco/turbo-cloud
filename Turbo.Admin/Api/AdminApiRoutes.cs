@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Orleans;
 using Turbo.Admin.Configuration;
+using Turbo.Primitives.ClientReleases;
 using Turbo.WebApi;
 
 namespace Turbo.Admin.Api;
@@ -56,15 +57,15 @@ internal sealed class AdminApiRoutes(IServiceProvider services, IOptions<AdminCo
                     }
                 )
             );
-            // A client build holds a token, but the two routes it calls are open to guessing.
+            // A client build holds a token, but the routes it calls are open to guessing.
             limiter.AddPolicy(AdminResults.CLIENT_BUILD_POLICY, http =>
                 RateLimitPartition.GetFixedWindowLimiter(
                     http.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
                     _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = services
-                            .GetRequiredService<IOptions<ClientUpdateConfig>>()
-                            .Value.BuildRequestsPerMinute,
+                            .GetRequiredService<IClientReleaseService>()
+                            .BuildRequestsPerMinute,
                         Window = TimeSpan.FromMinutes(1),
                         QueueLimit = 0,
                     }
@@ -131,7 +132,7 @@ internal sealed class AdminApiRoutes(IServiceProvider services, IOptions<AdminCo
         ActivatorUtilities.CreateInstance<RewardTrackEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<CampaignCalendarEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<SettingsEndpoints>(services).Map(secured);
-        ActivatorUtilities.CreateInstance<ClientUpdateEndpoints>(services).Map(secured, open);
+        ActivatorUtilities.CreateInstance<ClientReleaseEndpoints>(services).Map(secured, open);
         ActivatorUtilities.CreateInstance<SongEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<ClientAssetEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<ClientWindowEndpoints>(services).Map(secured);

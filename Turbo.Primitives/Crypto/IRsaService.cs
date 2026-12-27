@@ -1,6 +1,6 @@
 namespace Turbo.Primitives.Crypto;
 
-/// <summary>RSA with the hotel's own key pair, read again whenever the setting that holds it changes.</summary>
+/// <summary>RSA with the key pair kept with the packet ids the server speaks now.</summary>
 public interface IRsaService
 {
     /// <summary>The public half of the pair; null while the hotel has none, when nothing else here can be called.</summary>

@@ -4,6 +4,8 @@ using System.Reflection;
 using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Turbo.Crypto;
+using Turbo.Crypto.Configuration;
 using Turbo.Messages.Registry;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Networking.Protocol;
@@ -22,7 +24,7 @@ public sealed class PacketHarness
 {
     /// <summary>
     /// The protocol with the default ids (<c>default-manifest.json</c>): what a hotel that has
-    /// never rotated its ids speaks.
+    /// never shuffled its ids speaks.
     /// </summary>
     public static readonly IPacketProtocol Protocol = NewProtocol(new MemoryPacketManifestStore());
 
@@ -78,10 +80,12 @@ public sealed class PacketHarness
     /// </summary>
     internal static IPacketProtocol NewProtocol(
         IPacketManifestStore store,
-        TimeProvider? timeProvider = null
+        TimeProvider? timeProvider = null,
+        IOptionsMonitor<CryptoConfig>? crypto = null
     ) =>
         new PacketProtocol(
             store,
+            new RsaKeyPairs(crypto ?? new TestOptionsMonitor<CryptoConfig>(new CryptoConfig())),
             timeProvider ?? TimeProvider.System,
             NullLogger<IPacketProtocol>.Instance
         );

@@ -83,12 +83,12 @@ internal sealed class AssetPublishEndpoints(
     }
 
     private async Task<IResult> CreateAsync(
-        AssetPublishTargetInput input,
+        PublishTargetInput input,
         HttpContext http,
         CancellationToken ct
     )
     {
-        if (EditOf(input) is not { } edit)
+        if (input.ToEdit() is not { } edit)
             return AdminResults.Error(StatusCodes.Status400BadRequest, UNKNOWN_PROTOCOL);
 
         try
@@ -105,12 +105,12 @@ internal sealed class AssetPublishEndpoints(
 
     private async Task<IResult> UpdateAsync(
         int id,
-        AssetPublishTargetInput input,
+        PublishTargetInput input,
         HttpContext http,
         CancellationToken ct
     )
     {
-        if (EditOf(input) is not { } edit)
+        if (input.ToEdit() is not { } edit)
             return AdminResults.Error(StatusCodes.Status400BadRequest, UNKNOWN_PROTOCOL);
 
         try
@@ -142,7 +142,7 @@ internal sealed class AssetPublishEndpoints(
 
     private async Task<IResult> TestAsync(int id, HttpContext http, CancellationToken ct) =>
         await publishing.TestAsync(id, ct).ConfigureAwait(false) is { } result
-            ? Results.Ok(new AssetPublishTestResponse(result.Ok, result.Message))
+            ? Results.Ok(new PublishTestResponse(result.Ok, result.Message))
             : AdminResults.Error(StatusCodes.Status404NotFound, NO_TARGET);
 
     private async Task<IResult> PublishAsync(
@@ -221,25 +221,6 @@ internal sealed class AssetPublishEndpoints(
                 .ConfigureAwait(false),
             entry ?? path
         );
-
-    /// <summary>The edit the input asks for; null when its protocol isn't one.</summary>
-    private static AssetPublishTargetEdit? EditOf(AssetPublishTargetInput input) =>
-        AssetPublishProtocols.TryParse(input.Protocol, out var protocol)
-            ? new AssetPublishTargetEdit
-            {
-                Name = input.Name ?? "",
-                Protocol = protocol,
-                Host = input.Host ?? "",
-                Port = input.Port,
-                User = input.User ?? "",
-                Password = input.Password,
-                RemotePath = input.RemotePath ?? "",
-                PublicUrl = input.PublicUrl ?? "",
-                AllowSelfSigned = input.AllowSelfSigned,
-                CloudflareZoneId = input.CloudflareZoneId ?? "",
-                CloudflareToken = input.CloudflareToken,
-            }
-            : null;
 
     private async Task<AssetPublishTargetResponse> ResponseAsync(
         AssetPublishTargetSnapshot target,

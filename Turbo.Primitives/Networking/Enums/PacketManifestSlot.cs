@@ -7,7 +7,7 @@ public enum PacketManifestSlot
     Current = 0,
 
     /// <summary>
-    /// Rotated ids the server does not speak yet: what the next client build is given, and what
+    /// Shuffled ids the server does not speak yet: what the next client build is given, and what
     /// becomes <see cref="Current"/> once that build is live.
     /// </summary>
     Pending = 1,

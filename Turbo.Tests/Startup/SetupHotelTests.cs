@@ -147,10 +147,10 @@ public sealed class SetupHotelTests : IDisposable
     public async Task AHotelThatMoved_TakesItsClientsAddressesAndItsAssetHostAlong()
     {
         await _assets.Publishing.CreateTargetAsync(
-            new AssetPublishTargetEdit
+            new PublishTargetEdit
             {
                 Name = "Live",
-                Protocol = AssetPublishProtocol.Folder,
+                Protocol = PublishProtocol.Folder,
                 RemotePath = _assets.TargetFolder,
                 PublicUrl = "https://assets.old.example",
                 CloudflareZoneId = new string('a', 32),
@@ -247,7 +247,7 @@ public sealed class SetupHotelTests : IDisposable
 
         said.Should().Contain("The artwork is published to https://assets.example.com");
         var target = await TargetAsync();
-        target.Protocol.Should().Be(AssetPublishProtocol.Folder);
+        target.Protocol.Should().Be(PublishProtocol.Folder);
         target.RemotePath.Should().Be(_assets.TargetFolder);
     }
 
@@ -255,10 +255,10 @@ public sealed class SetupHotelTests : IDisposable
     public async Task AskedAgain_TheAssetHostKeepsWhatTheScriptDoesNotAsk()
     {
         await _assets.Publishing.CreateTargetAsync(
-            new AssetPublishTargetEdit
+            new PublishTargetEdit
             {
                 Name = "Live",
-                Protocol = AssetPublishProtocol.Sftp,
+                Protocol = PublishProtocol.Sftp,
                 Host = "127.0.0.1",
                 Port = TestPorts.Free(),
                 User = "turbo",

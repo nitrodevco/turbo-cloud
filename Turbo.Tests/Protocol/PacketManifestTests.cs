@@ -92,7 +92,7 @@ public class PacketManifestTests
     }
 
     [Fact]
-    public async Task A_rotation_is_named_for_when_it_was_made_and_keeps_that_name()
+    public async Task A_shuffle_is_named_for_when_it_was_made_and_keeps_that_name()
     {
         var clock = new ManualTimeProvider(
             new DateTimeOffset(2026, 12, 11, 15, 4, 59, TimeSpan.Zero)
@@ -100,7 +100,7 @@ public class PacketManifestTests
         var protocol = PacketHarness.NewProtocol(_store, clock);
 
         await protocol.ReloadAsync(Ct);
-        var pending = await protocol.RotateAsync(Ct);
+        var pending = await protocol.ShuffleAsync(Ct);
 
         pending.Revision.Should().MatchRegex("^TURBO-2612111504-[0-9a-f]{8}$");
 
@@ -115,8 +115,8 @@ public class PacketManifestTests
 
         restarted.Revision.Should().Be(pending.Revision);
 
-        // The next rotation has other ids and a later stamp.
-        var next = await protocol.RotateAsync(Ct);
+        // The next shuffle has other ids and a later stamp.
+        var next = await protocol.ShuffleAsync(Ct);
 
         next.Revision.Should().StartWith("TURBO-2612141504-");
         next.Revision[^8..].Should().NotBe(pending.Revision[^8..]);
@@ -143,7 +143,7 @@ public class PacketManifestTests
     [Fact]
     public async Task A_revision_from_before_the_stamp_stays_while_its_ids_do()
     {
-        // What a hotel that rotated earlier holds: the prefix and sixteen digits of the ids' hash.
+        // What a hotel that shuffled earlier holds: the prefix and sixteen digits of the ids' hash.
         var ids = Changed(PacketIdMap.Default.ToManifest(), outgoing: x => x[PONG] = 19000);
         var hash = PacketIdMap.Reconcile(ids, DateTimeOffset.UtcNow).Revision[^8..];
         var canonical = new System.Text.StringBuilder();
@@ -235,7 +235,7 @@ public class PacketManifestTests
     }
 
     [Fact]
-    public async Task A_packet_the_rotated_manifest_lacks_is_drawn_a_free_id_and_keeps_it()
+    public async Task A_packet_the_shuffled_manifest_lacks_is_drawn_a_free_id_and_keeps_it()
     {
         var stock = PacketIdMap.Default.ToManifest();
         Store(stock, incoming: x =>
@@ -396,14 +396,15 @@ public class PacketManifestTests
 
         (await store.ReadAsync(PacketManifestSlot.Current, Ct)).Should().BeNull();
 
-        await store.WriteAsync(PacketManifestSlot.Current, stock, Ct);
-        await store.WriteAsync(PacketManifestSlot.Current, moved, Ct);
+        await store.WriteAsync(PacketManifestSlot.Current, new(stock, "a pair"), Ct);
+        await store.WriteAsync(PacketManifestSlot.Current, new(moved, "another"), Ct);
 
         var read = await store.ReadAsync(PacketManifestSlot.Current, Ct);
 
-        read!.Revision.Should().Be("TURBO-1");
-        read.Outgoing.Should().BeEquivalentTo(moved.Outgoing);
-        read.Incoming.Should().BeEquivalentTo(moved.Incoming);
+        read!.KeyPair.Should().Be("another");
+        read.Manifest.Revision.Should().Be("TURBO-1");
+        read.Manifest.Outgoing.Should().BeEquivalentTo(moved.Outgoing);
+        read.Manifest.Incoming.Should().BeEquivalentTo(moved.Incoming);
 
         await using var dbCtx = await db.CreateDbContextAsync(Ct);
 

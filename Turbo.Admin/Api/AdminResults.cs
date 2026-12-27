@@ -13,7 +13,7 @@ internal static class AdminResults
 {
     public const string SIGN_IN_POLICY = "sign-in";
 
-    /// <summary>The rate limit of the two routes a client build calls with the build token.</summary>
+    /// <summary>The rate limit of the routes a client build calls with the build token.</summary>
     public const string CLIENT_BUILD_POLICY = "client-build";
 
     /// <summary>

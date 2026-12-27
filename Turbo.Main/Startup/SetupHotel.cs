@@ -232,7 +232,7 @@ internal static class SetupHotel
         CancellationToken ct
     )
     {
-        var edit = new AssetPublishTargetEdit
+        var edit = new PublishTargetEdit
         {
             Name = before?.Name ?? ASSET_HOST,
             Protocol = assets.Protocol,
@@ -272,7 +272,7 @@ internal static class SetupHotel
         await publishing
             .UpdateTargetAsync(
                 host.Id,
-                new AssetPublishTargetEdit
+                new PublishTargetEdit
                 {
                     Name = host.Name,
                     Protocol = host.Protocol,

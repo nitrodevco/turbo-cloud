@@ -383,7 +383,7 @@ public sealed class NewHotelFillTests : IDisposable
         {
             Id = TARGET,
             Name = "Asset host",
-            Protocol = AssetPublishProtocol.Folder,
+            Protocol = PublishProtocol.Folder,
             Host = "",
             Port = 0,
             User = "",

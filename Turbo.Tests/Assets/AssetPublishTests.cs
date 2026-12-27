@@ -301,26 +301,26 @@ public sealed class AssetPublishTests : IDisposable
     }
 
     [Theory]
-    [InlineData("", AssetPublishProtocol.Folder, "", "C:/web")]
+    [InlineData("", PublishProtocol.Folder, "", "C:/web")]
     [InlineData(
         "A name far too long for a publish target to have, it keeps going on and on",
-        AssetPublishProtocol.Folder,
+        PublishProtocol.Folder,
         "",
         "C:/web"
     )]
-    [InlineData("Live", AssetPublishProtocol.Ftp, "", "/web")]
-    [InlineData("Live", AssetPublishProtocol.Folder, "", "relative/web")]
-    [InlineData("Live", (AssetPublishProtocol)9, "host", "/web")]
+    [InlineData("Live", PublishProtocol.Ftp, "", "/web")]
+    [InlineData("Live", PublishProtocol.Folder, "", "relative/web")]
+    [InlineData("Live", (PublishProtocol)9, "host", "/web")]
     public async Task A_target_that_could_not_work_is_refused_with_why(
         string name,
-        AssetPublishProtocol protocol,
+        PublishProtocol protocol,
         string host,
         string remotePath
     )
     {
         var create = () =>
             _hotel.Publishing.CreateTargetAsync(
-                new AssetPublishTargetEdit
+                new PublishTargetEdit
                 {
                     Name = name,
                     Protocol = protocol,
@@ -386,11 +386,11 @@ public sealed class AssetPublishTests : IDisposable
         RemotePaths.Ancestry("www/bundled").Should().Equal("www", "www/bundled");
     }
 
-    private static AssetPublishTargetEdit Ftp(string? password) =>
+    private static PublishTargetEdit Ftp(string? password) =>
         new()
         {
             Name = "Live",
-            Protocol = AssetPublishProtocol.Ftp,
+            Protocol = PublishProtocol.Ftp,
             Host = "ftp.example.com",
             User = "assets",
             Password = password,
