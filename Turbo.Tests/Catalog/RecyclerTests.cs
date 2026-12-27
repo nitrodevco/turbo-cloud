@@ -227,12 +227,12 @@ public sealed class RecyclerTests
     }
 
     [Fact]
-    public async Task The_prize_table_is_the_levels_this_hotel_has_furni_for_lowest_first()
+    public async Task The_prize_table_is_the_levels_this_hotel_has_furni_for_highest_first()
     {
         var levels = await Grain().GetPrizesAsync(Ct);
 
-        levels.Select(x => (x.Level, x.Odds)).Should().Equal((1, 1), (2, 40));
-        levels[1].Prizes.Should().ContainSingle().Which.DefinitionId.Should().Be(RARE);
+        levels.Select(x => (x.Level, x.Odds)).Should().Equal((2, 40), (1, 1));
+        levels[0].Prizes.Should().ContainSingle().Which.DefinitionId.Should().Be(RARE);
     }
 
     [Fact]
@@ -397,7 +397,7 @@ public sealed class RecyclerTests
         levels
             .Select(x => (x.Level, x.Odds))
             .Should()
-            .Equal((1, 1), (2, 5), (3, 40), (4, 200), (5, 2000));
+            .Equal((5, 2000), (4, 200), (3, 40), (2, 5), (1, 1));
         levels.Should().OnlyContain(x => !x.Prizes.IsEmpty);
     }
 

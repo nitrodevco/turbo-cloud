@@ -16,7 +16,10 @@ public interface IPlayerRecyclerGrain : IGrainWithIntegerKey
     /// <summary>Whether the recycler is open to the player, closed, or cooling down.</summary>
     Task<RecyclerStatusSnapshot> GetStatusAsync(CancellationToken ct);
 
-    /// <summary>The prize table: every level that has a prize this hotel's furni can give.</summary>
+    /// <summary>
+    /// The prize table: every level that has a prize this hotel's furni can give, highest level
+    /// first as Habbo sends it. The client lists them in this order and shows the first prize.
+    /// </summary>
     Task<ImmutableArray<RecyclerPrizeLevelSnapshot>> GetPrizesAsync(CancellationToken ct);
 
     /// <summary>

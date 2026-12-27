@@ -65,7 +65,7 @@ internal sealed class PlayerRecyclerGrain : Grain, IPlayerRecyclerGrain
         Task.FromResult(Status());
 
     public Task<ImmutableArray<RecyclerPrizeLevelSnapshot>> GetPrizesAsync(CancellationToken ct) =>
-        Task.FromResult(PrizeLevels());
+        Task.FromResult<ImmutableArray<RecyclerPrizeLevelSnapshot>>([.. PrizeLevels().Reverse()]);
 
     public async Task<RecyclerResultSnapshot> RecycleAsync(
         ImmutableArray<RoomObjectId> itemIds,
