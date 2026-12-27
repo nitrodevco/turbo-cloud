@@ -279,7 +279,7 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
     /// to 15.6 s after, 11 fires). What its log names each of these is not recorded.
     /// </summary>
     public void ReportMisconfigured() =>
-        WiredSystem.RecordError(WiredErrorKind.TransactionFailure, NowMs());
+        WiredMonitorSystem.RecordError(WiredErrorKind.TransactionFailure, NowMs());
 
     /// <summary>
     /// Initiate Transaction with no contract, or more than one: as
@@ -305,7 +305,7 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
                 ? player.Name
                 : "null";
 
-        WiredSystem.RecordSystemLog(
+        WiredMonitorSystem.RecordSystemLog(
             WiredLogLevelType.Debug,
             $"Transaction failure: {name}. (userId={playerId?.Value ?? -1}, userName={userName})"
         );

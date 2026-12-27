@@ -371,7 +371,7 @@ public sealed partial class RoomGrain
         if (!await CanReadWiredAsync(ctx, ct))
             return null;
 
-        return WiredSystem.GetErrorLogs(NowMs());
+        return WiredMonitorSystem.GetErrorLogs(NowMs());
     }
 
     public async Task<WiredRoomLogPageSnapshot?> GetWiredRoomLogsAsync(
@@ -387,7 +387,7 @@ public sealed partial class RoomGrain
         if (!await CanReadWiredAsync(ctx, ct))
             return null;
 
-        return WiredSystem.GetRoomLogPage(page, pageSize, levelFilter, sourceFilter, query);
+        return WiredMonitorSystem.GetRoomLogPage(page, pageSize, levelFilter, sourceFilter, query);
     }
 
     public async Task<bool> ClearWiredErrorLogsAsync(ActionContext ctx, CancellationToken ct)
@@ -395,7 +395,7 @@ public sealed partial class RoomGrain
         if (!await CanModifyWiredAsync(ctx, ct))
             return false;
 
-        WiredSystem.ClearErrorLogs();
+        WiredMonitorSystem.ClearErrorLogs();
 
         return true;
     }
@@ -425,7 +425,7 @@ public sealed partial class RoomGrain
         if (!await CanReadWiredAsync(ctx, ct))
             return null;
 
-        return await WiredSystem.GetVariableOwnersPageAsync(
+        return await WiredVariableAccessSystem.GetVariableOwnersPageAsync(
             variableId,
             page,
             pageSize,
@@ -445,7 +445,11 @@ public sealed partial class RoomGrain
         if (!await CanReadWiredAsync(ctx, ct))
             return null;
 
-        return await WiredSystem.GetEntityPermanentVariablesAsync(entityType, entityId, ct);
+        return await WiredVariableAccessSystem.GetEntityPermanentVariablesAsync(
+            entityType,
+            entityId,
+            ct
+        );
     }
 
     public async Task<bool> ApplyWiredVariableManagementChangeAsync(
@@ -463,7 +467,7 @@ public sealed partial class RoomGrain
             if (!await CanModifyWiredAsync(ctx, ct))
                 return false;
 
-            return await WiredSystem.ApplyVariableManagementChangeAsync(
+            return await WiredVariableAccessSystem.ApplyVariableManagementChangeAsync(
                 entityType,
                 entityId,
                 variableId,

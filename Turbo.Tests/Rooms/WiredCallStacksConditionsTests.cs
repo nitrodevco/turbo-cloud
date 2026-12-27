@@ -39,6 +39,7 @@ public sealed class WiredCallStacksConditionsTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private RoomWiredSystem Wired => _room.Harness.Module<RoomWiredSystem>();
+    private RoomWiredMonitorSystem Monitor => _room.Harness.Module<RoomWiredMonitorSystem>();
 
     public WiredCallStacksConditionsTests()
     {
@@ -215,7 +216,7 @@ public sealed class WiredCallStacksConditionsTests
             .FloorItem(CLICK_ME)
             .Logic.OnClickAsync(ActionContext.CreateForPlayer((PlayerId)105, (RoomId)1), 0, Ct);
 
-    private int Logged(string text) => Wired.GetRoomLogPage(1, 10_000, -1, -1, text).TotalEntries;
+    private int Logged(string text) => Monitor.GetRoomLogPage(1, 10_000, -1, -1, text).TotalEntries;
 
     private async Task TickAsync(int ticks)
     {

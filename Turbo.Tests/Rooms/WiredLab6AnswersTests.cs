@@ -36,6 +36,7 @@ public sealed class WiredLab6AnswersTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private RoomWiredSystem Wired => _room.Harness.Module<RoomWiredSystem>();
+    private RoomWiredMonitorSystem Monitor => _room.Harness.Module<RoomWiredMonitorSystem>();
 
     // E8 (every family; measured on action.7 / action.49): a save while a delayed run is pending
     // is accepted at once, the pending run keeps the text and delay it had when the trigger fired
@@ -164,7 +165,7 @@ public sealed class WiredLab6AnswersTests
             definitionSpecifics: [delayPulses]
         );
 
-    private List<string> Logs() => [.. Wired.GetRoomLogs().Select(x => x.Message)];
+    private List<string> Logs() => [.. Monitor.GetRoomLogs().Select(x => x.Message)];
 
     private Task ClickAsync() =>
         _room

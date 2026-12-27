@@ -39,6 +39,7 @@ public sealed class WiredSignalActivationsTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private RoomWiredSystem Wired => _room.Harness.Module<RoomWiredSystem>();
+    private RoomWiredMonitorSystem Monitor => _room.Harness.Module<RoomWiredMonitorSystem>();
 
     public WiredSignalActivationsTests()
     {
@@ -193,7 +194,7 @@ public sealed class WiredSignalActivationsTests
         await TickAsync(6);
     }
 
-    private int Logged() => Wired.GetRoomLogPage(1, 10_000, -1, -1, "received").TotalEntries;
+    private int Logged() => Monitor.GetRoomLogPage(1, 10_000, -1, -1, "received").TotalEntries;
 
     private async Task TickAsync(int ticks)
     {

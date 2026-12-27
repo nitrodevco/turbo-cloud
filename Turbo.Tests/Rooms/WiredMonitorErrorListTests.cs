@@ -27,11 +27,12 @@ public sealed class WiredMonitorErrorListTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private RoomWiredSystem Wired => _room.Harness.Module<RoomWiredSystem>();
+    private RoomWiredMonitorSystem Monitor => _room.Harness.Module<RoomWiredMonitorSystem>();
 
     [Fact]
     public void A_quiet_room_lists_every_error_unused()
     {
-        var errors = Wired.GetErrorLogs(_now);
+        var errors = Monitor.GetErrorLogs(_now);
 
         errors
             .Select(x => (x.ErrorId, x.ErrorName, x.Category))
@@ -83,7 +84,7 @@ public sealed class WiredMonitorErrorListTests
         await CallAsync();
         _now += 3_000;
 
-        var errors = Wired.GetErrorLogs(_now);
+        var errors = Monitor.GetErrorLogs(_now);
 
         errors.Should().HaveCount(WiredErrors.All.Length);
         errors[0].ErrorName.Should().Be("EXECUTION_CAP");
@@ -93,9 +94,9 @@ public sealed class WiredMonitorErrorListTests
         errors[0].MsSinceLastOccurrence.Should().Be(4_000, "the counted one is the first");
         errors.Where((_, i) => i != 0).Should().OnlyContain(x => x.ThrowCount == 0);
 
-        Wired.ClearErrorLogs();
+        Monitor.ClearErrorLogs();
 
-        Wired
+        Monitor
             .GetErrorLogs(_now)
             .Should()
             .HaveCount(WiredErrors.All.Length)
@@ -125,17 +126,17 @@ public sealed class WiredMonitorErrorListTests
     {
         _room.Enter(1, 1, 1);
 
-        Wired.RecordError(kind, _now);
-        Wired.RecordError(kind, _now + 19_999);
-        Lines().Should().Equal((message, (int)level, RoomWiredSystem.LOG_SOURCE_SYSTEM));
+        Monitor.RecordError(kind, _now);
+        Monitor.RecordError(kind, _now + 19_999);
+        Lines().Should().Equal((message, (int)level, RoomWiredMonitorSystem.LOG_SOURCE_SYSTEM));
 
-        Wired.RecordError(kind, _now + 20_000);
+        Monitor.RecordError(kind, _now + 20_000);
         Lines().Should().HaveCount(2);
-        Wired.GetErrorLogs(_now + 20_000)[(int)kind].ThrowCount.Should().Be(2);
+        Monitor.GetErrorLogs(_now + 20_000)[(int)kind].ThrowCount.Should().Be(2);
     }
 
     private IEnumerable<(string, int, int)> Lines() =>
-        Wired
+        Monitor
             .GetRoomLogPage(1, 20, -1, -1, string.Empty)
             .Entries.Select(x => (x.Message, x.Level, x.Source));
 

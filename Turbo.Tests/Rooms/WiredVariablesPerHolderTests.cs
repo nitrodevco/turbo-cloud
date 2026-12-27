@@ -27,6 +27,7 @@ public sealed class WiredVariablesPerHolderTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private RoomWiredSystem Wired => _room.Harness.Module<RoomWiredSystem>();
+    private RoomWiredMonitorSystem Monitor => _room.Harness.Module<RoomWiredMonitorSystem>();
 
     public WiredVariablesPerHolderTests() =>
         _room.Harness.Room.UseWiredConfig(new WiredConfig { MaxVariablesPerHolder = 2 });
@@ -49,23 +50,51 @@ public sealed class WiredVariablesPerHolderTests
             .Should()
             .BeTrue();
 
-        var errors = Wired.GetErrorLogs(0);
+        var errors = Monitor.GetErrorLogs(0);
 
         errors[6].ErrorName.Should().Be("TOO_MANY_VARIABLES");
         errors[6].ThrowCount.Should().Be(1);
     }
 
+    // The Web API gives to a player who is not in the room; that asked no limit.
+    [Fact]
+    public async Task An_absent_player_holds_no_more_than_one_who_is_here()
+    {
+        const int ABSENT = 900;
+        var first = await PlaceAsync(20, 4, 4, "first", WiredAvailabilityType.Persistent);
+        var second = await PlaceAsync(21, 5, 5, "second", WiredAvailabilityType.Persistent);
+        var third = await PlaceAsync(22, 6, 6, "third", WiredAvailabilityType.Persistent);
+
+        (await first.WriteAbsentPlayerValueAsync(ABSENT, 1, create: true, null!)).Should().BeTrue();
+        (await second.WriteAbsentPlayerValueAsync(ABSENT, 1, create: true, null!))
+            .Should()
+            .BeTrue();
+        (await third.WriteAbsentPlayerValueAsync(ABSENT, 1, create: true, null!))
+            .Should()
+            .BeFalse();
+        (await first.WriteAbsentPlayerValueAsync(ABSENT, 2, create: true, null!)).Should().BeTrue();
+
+        third.TryGetAbsentPlayerValue(ABSENT, out _, out _, out _).Should().BeFalse();
+        Monitor.GetErrorLogs(0)[6].ThrowCount.Should().Be(1);
+    }
+
     private static WiredVariableKey Key(WiredVariableUser variable) =>
         new(variable.GetVarSnapshot().VariableId, WiredVariableTargetType.User, PLAYER_INDEX);
 
-    private async Task<WiredVariableUser> PlaceAsync(int id, int x, int y, string name)
+    private async Task<WiredVariableUser> PlaceAsync(
+        int id,
+        int x,
+        int y,
+        string name,
+        WiredAvailabilityType availability = WiredAvailabilityType.UserActive
+    )
     {
         var variable = _room.AddBox<WiredVariableUser>(id, x, y, "wf_var_user");
 
         (
             await _room.SaveAsync<UpdateVariableMessage>(
                 id,
-                intParams: [(int)WiredAvailabilityType.UserActive, 1],
+                intParams: [(int)availability, 1],
                 stringParam: name
             )
         )

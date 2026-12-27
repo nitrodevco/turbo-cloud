@@ -30,7 +30,8 @@ namespace Turbo.Rooms.Grains.Systems;
 /// changes come from outside the room, as Variable Management's do (<c>trigger_origin.3</c>:
 /// "Variable Management or Variable Web API").
 /// </summary>
-public sealed partial class RoomWiredSystem
+public sealed partial class RoomWiredVariableAccessSystem(RoomGrain roomGrain)
+    : RoomGrainComponent(roomGrain)
 {
     private const int MAX_BATCH_OPERATIONS = 50;
     private const int DEFAULT_PAGE_SIZE = 50;
@@ -59,7 +60,7 @@ public sealed partial class RoomWiredSystem
         if (refusal is not null)
             return WiredWebApiJson.Error(WiredWebApiErrors.StatusOf(refusal), refusal);
 
-        ChangeOrigin = WiredVariableChangeOriginType.External;
+        WiredSystem.ChangeOrigin = WiredVariableChangeOriginType.External;
 
         try
         {
@@ -71,7 +72,7 @@ public sealed partial class RoomWiredSystem
         }
         finally
         {
-            ChangeOrigin = WiredVariableChangeOriginType.ThisRoom;
+            WiredSystem.ChangeOrigin = WiredVariableChangeOriginType.ThisRoom;
         }
     }
 
@@ -131,7 +132,7 @@ public sealed partial class RoomWiredSystem
         await FurniModule.EnsureFurniLoadedAsync(ct);
         await PetModule.EnsurePetsLoadedAsync(ct);
         await BotModule.EnsureBotsLoadedAsync(ct);
-        await ProcessVariableBoxesAsync(NowMs(), ct);
+        await WiredSystem.ProcessVariableBoxesAsync(NowMs(), ct);
     }
 
     private static string? KeyRefusal(string? sent, string key)
@@ -245,7 +246,8 @@ public sealed partial class RoomWiredSystem
     private IEnumerable<FurnitureWiredVariableLogic> WebApiVariables(
         WiredVariableTargetType targetType
     ) =>
-        GetAllVariables()
+        WiredSystem
+            .GetAllVariables()
             .OfType<FurnitureWiredVariableLogic>()
             .Where(variable =>
                 variable.GetVarSnapshot() is var snapshot
@@ -581,7 +583,7 @@ public sealed partial class RoomWiredSystem
         if (!await variable.SetValueAsync(ctx, key, value))
             return WiredWebApiErrors.OPERATION_NOT_ALLOWED;
 
-        FlushWiredContext(ctx);
+        WiredSystem.FlushWiredContext(ctx);
 
         return null;
     }
@@ -814,7 +816,7 @@ public sealed partial class RoomWiredSystem
         {
             var snapshot = variable.GetVarSnapshot();
 
-            foreach (var targetId in GetLiveTargetIds(snapshot.TargetType).ToList())
+            foreach (var targetId in WiredSystem.GetLiveTargetIds(snapshot.TargetType).ToList())
                 variable.RemoveValue(
                     new WiredVariableKey(snapshot.VariableId, snapshot.TargetType, targetId)
                 );

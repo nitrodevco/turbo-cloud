@@ -17,6 +17,7 @@ using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events;
 using Turbo.Primitives.Rooms.Events.Avatar;
 using Turbo.Primitives.Rooms.Events.Bot;
+using Turbo.Primitives.Rooms.Events.Game;
 using Turbo.Primitives.Rooms.Events.Pet;
 using Turbo.Primitives.Rooms.Events.Player;
 using Turbo.Primitives.Rooms.Events.RoomItem;
@@ -285,6 +286,9 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
     /// <summary>Whether an execution is running: what it sends may wait for its end.</summary>
     internal bool IsExecuting => _execution is not null;
 
+    /// <summary>Whether the execution running was cancelled: nothing more it starts is run.</summary>
+    internal bool IsExecutionStopped => _execution is { IsStopped: true };
+
     /// <summary>
     /// Runs one execution: <paramref name="start"/> fires the stacks it starts with, then every
     /// action chain they and the signals and stack calls they make choose runs, in the order
@@ -362,7 +366,7 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
         if (timeoutMs > 0 && _wallClockMs() - execution.StartedAtWallMs > timeoutMs)
         {
             if (execution.Stop())
-                RecordError(WiredErrorKind.RecursionTimeout, execution.Now);
+                WiredMonitorSystem.RecordError(WiredErrorKind.RecursionTimeout, execution.Now);
 
             return Task.CompletedTask;
         }
@@ -484,13 +488,13 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
             // A pet fires no trigger by leaving, so nothing waits to read it.
             case PetRemovedEvent petRemovedEvt:
                 _playerActiveStore.RemoveAvatarStore(petRemovedEvt.ObjectId);
-                ForgetUserVisualization(petRemovedEvt.ObjectId);
+                WiredVisualizationSystem.ForgetUserVisualization(petRemovedEvt.ObjectId);
                 break;
             case RoomItemDetachedEvent detatchedEvt:
                 _furnitureActiveStore.RemoveFurnitureStore(detatchedEvt.ObjectId);
                 ForgetProjectileFlight(detatchedEvt.ObjectId);
                 ForgetTimedTrigger(detatchedEvt.ObjectId);
-                ForgetFurniVisualization(detatchedEvt.ObjectId);
+                WiredVisualizationSystem.ForgetFurniVisualization(detatchedEvt.ObjectId);
                 break;
             // A furni state or variable value an effect changed is delivered inside the
             // execution that changed it, where the stacks it fires count their visits.
@@ -526,7 +530,7 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
         if (_eventQueue.Count >= WiredConfig.MaxQueuedEvents)
         {
             _droppedEvents++;
-            RecordError(WiredErrorKind.ExecutorOverload, NowMs());
+            WiredMonitorSystem.RecordError(WiredErrorKind.ExecutorOverload, NowMs());
 
             return false;
         }
@@ -559,38 +563,46 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
             // A stack runs once per event, fired by its lowest trigger that hears it: two Click
             // Furni triggers with the same pick ran their stack once per click and only the
             // bottom one flashed (official client capture 2026-10-25T09-00-44, wired matrix
-            // trigger.18.L4, 4/4). The same for other triggers is inferred.
-            foreach (var trigger in stack.Triggers)
-            {
-                if (await FireTriggerWithEventAsync(trigger, evt, stack, now, ct))
-                    break;
-            }
+            // trigger.18.L4, 4/4). The same for other triggers is inferred, and so is that one
+            // turning the event down (only the owner may say its keyword) leaves it to the next.
+            await FireTriggersWithEventAsync(stack.Triggers, evt, stack, now, ct);
         }
     }
 
-    /// <summary>Runs the stack when <paramref name="trigger"/> hears <paramref name="evt"/>; whether it did.</summary>
-    private async Task<bool> FireTriggerWithEventAsync(
-        IWiredTrigger trigger,
+    /// <summary>
+    /// Runs the stack for the first of <paramref name="triggers"/> that hears
+    /// <paramref name="evt"/> and takes it. However many turn it down, the event is one visit of
+    /// the stack, paid for once.
+    /// </summary>
+    private async Task FireTriggersWithEventAsync(
+        IReadOnlyList<IWiredTrigger> triggers,
         RoomEvent evt,
         IWiredStack stack,
         long now,
         CancellationToken ct
     )
     {
-        if (
-            trigger is null
-            || evt is null
-            || stack is null
-            || _disabledBy.Count > 0
-            || !await trigger.MatchesEventAsync(evt, ct)
-        )
-            return false;
+        var isAdmitted = false;
 
-        var ctx = await CreateFiringContextAsync(trigger, evt, stack, dryRun: false, ct);
+        foreach (var trigger in triggers)
+        {
+            if (_disabledBy.Count > 0 || !await trigger.MatchesEventAsync(evt, ct))
+                continue;
 
-        await RunStackAsync(ctx, now, calledByStack: false, ct);
+            if (!isAdmitted && !TryAdmitStack(stack.StackId, evt, now))
+                return;
 
-        return true;
+            var ctx = await CreateFiringContextAsync(trigger, evt, stack, dryRun: false, ct);
+
+            // The selectors flashed for the trigger that turned the event down.
+            ctx.HasFlashedSelectors = isAdmitted;
+            isAdmitted = true;
+
+            await RunStackAsync(ctx, now, calledByStack: false, ct);
+
+            if (!ctx.IsTurnedDownByTrigger)
+                return;
+        }
     }
 
     /// <summary>
@@ -711,36 +723,6 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
         CancellationToken ct
     )
     {
-        // A call back into a stack that already ran in this execution is dropped without an
-        // error, as Habbo does (official client capture 2026-10-24, WIN63-202610201032: two
-        // stacks calling each other ran once each per click, 2/2; a stack calling its own trigger
-        // ran once); signals are not (a signal ring runs each receiver up to its visit limit).
-        if (
-            ctx.Event is WiredStackCalledEvent
-            && _execution is { } caller
-            && caller.RanStackIds.Contains(ctx.Stack.StackId)
-        )
-            return;
-
-        // Every run counts as a visit of its stack; a signal, a call or a change an effect of
-        // this execution made is dropped past the limit. The run that started it counts too: a
-        // stack toggling the furni its own trigger watches ran 100 times in all, the hand's use
-        // that started it included (official client capture 2026-10-24, WIN63-202610201032).
-        var reentry =
-            ctx.Event is WiredSignalEvent or WiredStackCalledEvent
-            || _execution?.WasRaisedInIt(ctx.Event) == true;
-
-        if (!TryVisitStack(ctx.Stack.StackId, now, reentry))
-            return;
-
-        if (_execution is { } execution)
-        {
-            if (!ChargeExecution(execution, WiredConfig.ExecutionCostPerStack))
-                return;
-
-            execution.RanStackIds.Add(ctx.Stack.StackId);
-        }
-
         var outer = _contextValues;
         var outerRunning = _running;
 
@@ -756,6 +738,44 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
             _contextValues = outer;
             _running = outerRunning;
         }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="evt"/> may run the stack: counts the visit and charges for the run.
+    /// </summary>
+    private bool TryAdmitStack(int stackId, RoomEvent evt, long now)
+    {
+        // A call back into a stack that already ran in this execution is dropped without an
+        // error, as Habbo does (official client capture 2026-10-24, WIN63-202610201032: two
+        // stacks calling each other ran once each per click, 2/2; a stack calling its own trigger
+        // ran once); signals are not (a signal ring runs each receiver up to its visit limit).
+        if (
+            evt is WiredStackCalledEvent
+            && _execution is { } caller
+            && caller.RanStackIds.Contains(stackId)
+        )
+            return false;
+
+        // Every run counts as a visit of its stack; a signal, a call or a change an effect of
+        // this execution made is dropped past the limit. The run that started it counts too: a
+        // stack toggling the furni its own trigger watches ran 100 times in all, the hand's use
+        // that started it included (official client capture 2026-10-24, WIN63-202610201032).
+        var reentry =
+            evt is WiredSignalEvent or WiredStackCalledEvent
+            || _execution?.WasRaisedInIt(evt) == true;
+
+        if (!TryVisitStack(stackId, now, reentry))
+            return false;
+
+        if (_execution is { } execution)
+        {
+            if (!ChargeExecution(execution, WiredConfig.ExecutionCostPerStack))
+                return false;
+
+            execution.RanStackIds.Add(stackId);
+        }
+
+        return true;
     }
 
     private async Task RunStackCoreAsync(
@@ -840,7 +860,7 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
                 ctx.SelectorPool,
                 FurniModule.Items,
                 AvatarModule.Avatars,
-                ctx.IsDryRun ? null : Flash,
+                ctx.IsDryRun || ctx.HasFlashedSelectors ? null : Flash,
                 ct
             );
 
@@ -853,11 +873,13 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
         // The trigger is asked before anything is spent or weighed: an event it turns down used
         // to use up one execution of the stack's Execution Limit and have every condition
         // evaluated and every move planned first. It is asked after the selectors and add-ons
-        // because some triggers listen on what a selector picked (the pool is filled by then),
-        // and before the conditions because some name their triggerer here (Score Achieved,
-        // Variable Changed), which the conditions are then asked about.
+        // because some triggers listen on what a selector picked (the pool is filled by then).
         if (ctx.Trigger is not null && !await ctx.Trigger.CanTriggerAsync(ctx, ct))
+        {
+            ctx.IsTurnedDownByTrigger = true;
+
             return null;
+        }
 
         if (!SpendExecutionBudget(ctx))
             return null;
@@ -1080,6 +1102,22 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
                 ctx.Selected.SelectedFurniIds.Add(botItemEvt.FurniId);
                 AddAvatarByObjectId(ctx, botItemEvt.BotObjectId);
                 break;
+            // The scorer is the triggerer, not the team: Give Score by results! with Hutch. in red
+            // too rotated and whispered results! alone (Hutch. 0/2), a bot scoring is the triggerer
+            // (trigger.10.R2), and Give Score To Team fired it with no triggerer (nobody whispered
+            // or rotated, 1/1; official client capture 2026-10-25T01-06, wired matrix
+            // trigger.10.R1).
+            case GameScoreChangedEvent scoreEvt:
+                if (scoreEvt.ScoredBy != default)
+                    AddAvatarByObjectId(ctx, scoreEvt.ScoredBy);
+
+                break;
+            case WiredVariableChangedEvent { TargetType: WiredVariableTargetType.Furni } changeEvt:
+                ctx.Selected.SelectedFurniIds.Add(changeEvt.TargetId);
+                break;
+            case WiredVariableChangedEvent { TargetType: WiredVariableTargetType.User } changeEvt:
+                AddAvatarByObjectId(ctx, RoomObjectId.Parse(changeEvt.TargetId));
+                break;
             case WiredClockTickEvent clockEvt:
                 ctx.Selected.SelectedFurniIds.Add(clockEvt.ObjectId);
                 break;
@@ -1124,6 +1162,9 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
             if (!_stacksById.TryGetValue(stackId, out var stack) || stack is null)
                 continue;
 
+            if (!TryAdmitStack(stackId, evt, now))
+                continue;
+
             var ctx = new WiredProcessingContext(_roomGrain)
             {
                 Event = evt,
@@ -1159,24 +1200,26 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
         CancellationToken ct
     )
     {
-        // When each effect would run: the chain waits each one's delay after the one before it.
+        // When each effect would run, as the chain waits for them: in order, each one's delay
+        // after the one before it, and otherwise its own delay from the firing.
         var dueAtMs = pending.DueAtMs;
 
         foreach (var action in pending.Actions)
         {
             var delayMs = Math.Max(0, action.GetDelayMs());
 
-            dueAtMs += delayMs;
+            dueAtMs = delayMs + (pending.Policy.ExecuteInOrder ? dueAtMs : pending.DueAtMs);
 
             if (delayMs == 0 || action is not WiredActionCallStacks call)
                 continue;
-
-            (pending.MadeCalls ??= []).Add(action);
 
             var ctx = ExecutionContextFor(pending, ct);
 
             if (_execution is { } execution && !ChargeExecution(execution, ActionCost(action, ctx)))
                 return;
+
+            // Not before it is paid for: a run that waits is still to make a call refused here.
+            (pending.MadeCalls ??= []).Add(action);
 
             try
             {
@@ -1294,7 +1337,7 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
             && _pendingStackExecutions.Count >= cap
         )
         {
-            RecordError(WiredErrorKind.DelayedEventsCap, now);
+            WiredMonitorSystem.RecordError(WiredErrorKind.DelayedEventsCap, now);
 
             return false;
         }
@@ -1361,7 +1404,7 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
     /// </summary>
     private void HoldConfigForPendingRuns(IWiredAction action, FurnitureWiredLogic box)
     {
-        IWiredData? held = null;
+        WiredHeldConfig? held = null;
 
         foreach (var pending in _pendingStackExecutions.Values)
         {
@@ -1655,7 +1698,7 @@ public sealed partial class RoomWiredSystem(RoomGrain roomGrain)
     /// a stack's effects are the exception: they go into <paramref name="heldMoves"/> and out
     /// together once the effects have run (<see cref="WiredHeldMoves"/>).
     /// </summary>
-    private void FlushWiredContext(WiredExecutionContext ctx, WiredHeldMoves? heldMoves = null)
+    internal void FlushWiredContext(WiredExecutionContext ctx, WiredHeldMoves? heldMoves = null)
     {
         var composers = ImmutableArray.CreateBuilder<IComposer>(3);
         var shownOrHidden =

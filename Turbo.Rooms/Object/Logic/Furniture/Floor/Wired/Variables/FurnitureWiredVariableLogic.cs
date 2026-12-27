@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -45,6 +46,12 @@ public abstract class FurnitureWiredVariableLogic
     /// fixed availability the player cannot change.
     /// </summary>
     protected virtual int? AvailabilityParamIndex => null;
+
+    /// <summary>
+    /// Whether a permanent variable's values are kept in this box; false for one that only passes
+    /// on what another variable holds.
+    /// </summary>
+    protected virtual bool KeepsOwnValues => true;
 
     /// <summary>
     /// The name is the variable's, stored trimmed, in lower case and with "_" for a space, then
@@ -254,10 +261,27 @@ public abstract class FurnitureWiredVariableLogic
     /// </summary>
     protected bool RefusesAsFull(in WiredVariableKey key)
     {
-        if (!IsHolderFull(key))
+        var (targetType, targetId) = (key.TargetType, key.TargetId);
+
+        return targetType is WiredVariableTargetType.User or WiredVariableTargetType.Furni
+            && RefusesAsFull(box =>
+            {
+                var snapshot = box.GetVarSnapshot();
+
+                return snapshot.TargetType == targetType
+                    && box.TryGetValue(
+                        new WiredVariableKey(snapshot.VariableId, targetType, targetId),
+                        out _
+                    );
+            });
+    }
+
+    private bool RefusesAsFull(Func<FurnitureWiredVariableLogic, bool> isHeld)
+    {
+        if (!IsHolderFull(isHeld))
             return false;
 
-        WiredSystem.RecordError(WiredErrorKind.TooManyVariables, NowMs());
+        WiredMonitorSystem.RecordError(WiredErrorKind.TooManyVariables, NowMs());
 
         return true;
     }
@@ -266,32 +290,21 @@ public abstract class FurnitureWiredVariableLogic
     /// Whether the user or furni already holds as many created variables as one may
     /// (TOO_MANY_VARIABLES: "The limit for variables per furni/user was reached!").
     /// </summary>
-    private bool IsHolderFull(in WiredVariableKey key)
+    private bool IsHolderFull(Func<FurnitureWiredVariableLogic, bool> isHeld)
     {
         var max = WiredConfig.MaxVariablesPerHolder;
 
-        if (
-            max <= 0
-            || key.TargetType is not (WiredVariableTargetType.User or WiredVariableTargetType.Furni)
-        )
+        if (max <= 0)
             return false;
 
         var held = 0;
 
         foreach (var variable in WiredSystem.GetAllVariables())
         {
-            if (variable is not FurnitureWiredVariableLogic created)
-                continue;
-
-            var snapshot = created.GetVarSnapshot();
-
             if (
-                snapshot.TargetType == key.TargetType
-                && snapshot.Flags.Has(WiredVariableFlags.CanCreateAndDelete)
-                && created.TryGetValue(
-                    new WiredVariableKey(snapshot.VariableId, key.TargetType, key.TargetId),
-                    out _
-                )
+                variable is FurnitureWiredVariableLogic created
+                && created.GetVarSnapshot().Flags.Has(WiredVariableFlags.CanCreateAndDelete)
+                && isHeld(created)
                 && ++held >= max
             )
                 return true;
@@ -422,6 +435,12 @@ public abstract class FurnitureWiredVariableLogic
 
         if (create)
         {
+            if (
+                !existed
+                && RefusesAsFull(box => box.TryGetAbsentPlayerValue(playerId, out _, out _, out _))
+            )
+                return false;
+
             value = Given(value);
 
             if (!await _storage.GiveValueAsync(storedKey, value, replace: true))
@@ -521,7 +540,7 @@ public abstract class FurnitureWiredVariableLogic
     /// Habbo a user variable saved without "Has value" reads -1 once Give Variable has given it
     /// 1 or 0 (official lab replay wlab6/1, wlab6/4).
     /// </summary>
-    private WiredVariableValue Given(WiredVariableValue value) =>
+    protected WiredVariableValue Given(WiredVariableValue value) =>
         GetVarSnapshot().Flags.Has(WiredVariableFlags.HasValue)
             ? value
             : WiredVariableValue.NoNumber;
@@ -846,7 +865,7 @@ public abstract class FurnitureWiredVariableLogic
         if (!IsShared || Referrers.Count == 0)
             return;
 
-        WiredSystem.ShareVariableChange(
+        WiredSharedVariableSystem.ShareVariableChange(
             _variableId,
             new SharedWiredVariableChange
             {
@@ -922,7 +941,7 @@ public abstract class FurnitureWiredVariableLogic
 
         var snapshot = GetVarSnapshot();
 
-        if (snapshot.AvailabilityType.IsPermanent())
+        if (KeepsOwnValues && snapshot.AvailabilityType.IsPermanent())
         {
             if (_storage == null)
             {

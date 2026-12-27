@@ -46,6 +46,8 @@ public sealed class WiredSetHighlightTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private RoomWiredSystem Wired => _room.Harness.Module<RoomWiredSystem>();
+    private RoomWiredVisualizationSystem Visualization =>
+        _room.Harness.Module<RoomWiredVisualizationSystem>();
 
     [Fact]
     public void The_box_is_action_code_62()
@@ -115,7 +117,7 @@ public sealed class WiredSetHighlightTests
     public async Task The_kept_state_rides_in_the_entry_view_not_the_wired_entry_tail()
     {
         // Official client capture (lab60, 3/3): right after the first Users, before Objects.
-        Wired.KeepFurniHighlight([LAMP], new WiredHighlightSnapshot { Strength = 50 });
+        Visualization.KeepFurniHighlight([LAMP], new WiredHighlightSnapshot { Strength = 50 });
 
         (await _room.Harness.Room.GetEntryViewAsync((PlayerId)999, Ct))
             .WiredVisualization.Should()
@@ -190,8 +192,8 @@ public sealed class WiredSetHighlightTests
     {
         // Official client capture (lab60): a strength-0 fire stays in the entry state as an entry;
         // picking up the target drops its entry.
-        Wired.KeepFurniHighlight([LAMP, 21], new WiredHighlightSnapshot { Strength = 50 });
-        Wired.KeepFurniHighlight([21], new WiredHighlightSnapshot { Strength = 0 });
+        Visualization.KeepFurniHighlight([LAMP, 21], new WiredHighlightSnapshot { Strength = 50 });
+        Visualization.KeepFurniHighlight([21], new WiredHighlightSnapshot { Strength = 0 });
 
         await Wired.OnRoomEventAsync(
             new RoomItemDetachedEvent
@@ -453,5 +455,5 @@ public sealed class WiredSetHighlightTests
     }
 
     /// <summary>What a player walking in is sent of the kept effects, right after Users (RoomService).</summary>
-    private List<IComposer> EntryView() => [.. Wired.GetVisualizationEntryState()];
+    private List<IComposer> EntryView() => [.. Visualization.GetVisualizationEntryState()];
 }

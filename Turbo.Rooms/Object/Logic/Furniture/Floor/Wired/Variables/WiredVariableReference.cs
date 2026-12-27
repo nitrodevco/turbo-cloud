@@ -112,7 +112,7 @@ public class WiredVariableReference(IStuffDataFactory stuffDataFactory, IRoomFlo
 
     public override async Task<bool> RefreshEditorContextAsync(CancellationToken ct)
     {
-        _sharedVariables = await WiredSystem.GetOwnerSharedVariablesAsync(
+        _sharedVariables = await WiredSharedVariableSystem.GetOwnerSharedVariablesAsync(
             _ctx.RoomObject.OwnerId,
             ct
         );
@@ -148,7 +148,10 @@ public class WiredVariableReference(IStuffDataFactory stuffDataFactory, IRoomFlo
             throw new WiredSaveRefusedException(WiredSaveErrors.VARIABLE_REFERENCE_INVALID);
 
         var shared = (
-            await WiredSystem.GetOwnerSharedVariablesAsync(_ctx.RoomObject.OwnerId, ct)
+            await WiredSharedVariableSystem.GetOwnerSharedVariablesAsync(
+                _ctx.RoomObject.OwnerId,
+                ct
+            )
         ).FirstOrDefault(x => x.Variable.VariableId == id);
 
         if (shared is null)
@@ -421,6 +424,9 @@ public class WiredVariableReference(IStuffDataFactory stuffDataFactory, IRoomFlo
 
         if (!existed && RefusesAsFull(key))
             return Task.FromResult(false);
+
+        // What the variable's own room will hold: -1 where it has no value.
+        value = Given(value);
 
         _values[holderId] = value.Value;
 

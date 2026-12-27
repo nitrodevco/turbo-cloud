@@ -38,6 +38,8 @@ public sealed class WiredSetVisibilityTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private RoomWiredSystem Wired => _room.Harness.Module<RoomWiredSystem>();
+    private RoomWiredVisualizationSystem Visualization =>
+        _room.Harness.Module<RoomWiredVisualizationSystem>();
 
     /// <summary>Official client capture 2026-10-20: a fresh box opens with [0, 100, 0, 4, 0].</summary>
     [Fact]
@@ -376,7 +378,7 @@ public sealed class WiredSetVisibilityTests
     /// <summary>What a player walking in is told of the room's wired (the entry tail).</summary>
     // The kept state rides in the room entry view (right after the first Users), not the wired entry tail.
     private Task<ImmutableArray<IComposer>> EntryStateAsync() =>
-        Task.FromResult(Wired.GetVisualizationEntryState().ToImmutableArray());
+        Task.FromResult(Visualization.GetVisualizationEntryState().ToImmutableArray());
 
     private static (int Id, int Transparency, bool ClickThrough, int Easing) Entry(
         WiredTransparencyStateEntry x

@@ -163,12 +163,12 @@ public class WiredActionSetHighlight(IStuffDataFactory stuffDataFactory, IRoomFl
     protected override void KeepForFurni(
         ImmutableArray<int> furniIds,
         WiredHighlightSnapshot appearance
-    ) => WiredSystem.KeepFurniHighlight(furniIds, appearance);
+    ) => WiredVisualizationSystem.KeepFurniHighlight(furniIds, appearance);
 
     protected override void KeepForUsers(
         ImmutableArray<int> roomIndices,
         WiredHighlightSnapshot appearance
-    ) => WiredSystem.KeepUserHighlight(roomIndices, appearance);
+    ) => WiredVisualizationSystem.KeepUserHighlight(roomIndices, appearance);
 
     private bool IsSteadyTint(
         WiredHighlightType type,

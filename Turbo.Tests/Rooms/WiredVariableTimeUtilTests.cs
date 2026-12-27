@@ -33,6 +33,51 @@ public sealed class WiredVariableTimeUtilTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    // A value no date has read as none: it threw, and out of a condition that ends the room tick.
+    [Theory]
+    [InlineData(300_000_000_000_000)]
+    [InlineData(253_402_300_799_999)]
+    [InlineData(long.MaxValue)]
+    public async Task A_value_past_the_last_date_reads_as_no_value(long stored)
+    {
+        var global = _room.AddBox<WiredVariableRoom>(10, 4, 4, "wf_var_room");
+        var addon = _room.AddBox<WiredAddonVariableTimeUtil>(11, 4, 4, "wf_xtra_var_time_util");
+
+        (
+            await _room.SaveAsync<UpdateVariableMessage>(
+                10,
+                intParams: [(int)WiredAvailabilityType.RoomActive],
+                stringParam: "stamp"
+            )
+        )
+            .Should()
+            .BeTrue();
+        (await _room.SaveAsync<UpdateAddonMessage>(11, intParams: [(1 << 10) | (1 << 21), 0]))
+            .Should()
+            .BeTrue();
+        await global.LoadWiredAsync(Ct);
+
+        var key = new WiredVariableKey(
+            global.GetVarSnapshot().VariableId,
+            WiredVariableTargetType.Global,
+            0
+        );
+        (
+            await global.SetValueAsync(
+                _room.Harness.Fakes.Create<IWiredExecutionContext>(),
+                key,
+                stored
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        foreach (var sub in addon.GetSubVariables())
+            sub.TryGetValue(key with { VariableId = sub.GetVarSnapshot().VariableId }, out _)
+                .Should()
+                .BeFalse();
+    }
+
     [Theory]
     [InlineData(1, "milliseconds_of_seconds", 61)]
     [InlineData(2, "seconds_of_minute", 30)]

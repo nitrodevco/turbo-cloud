@@ -81,7 +81,7 @@ public abstract partial class FurnitureWiredLogic(
     /// The box as it is saved now, for a run that has to keep it through a later save. A save
     /// stores new lists rather than changing the stored ones; the copy takes its own anyway.
     /// </summary>
-    internal IWiredData CaptureConfig()
+    internal WiredHeldConfig CaptureConfig()
     {
         var held = new WiredData
         {
@@ -98,7 +98,11 @@ public abstract partial class FurnitureWiredLogic(
 
         held.AttatchRules(GetIntParamRules(), GetIntParamTailRule());
 
-        return held;
+        return new WiredHeldConfig(
+            held,
+            KeepsFurniSnapshot ? GetFurniSnapshot() : null,
+            KeepsWallSnapshot ? GetWallSnapshot() : null
+        );
     }
 
     /// <summary>
@@ -106,19 +110,20 @@ public abstract partial class FurnitureWiredLogic(
     /// the box's saved configuration back. Nothing the run changes on the held copy is stored.
     /// </summary>
     internal async Task<T> RunWithConfigAsync<T>(
-        IWiredData held,
+        WiredHeldConfig held,
         Func<Task<T>> run,
         CancellationToken ct
     )
     {
         var saved = _wiredData;
 
-        _wiredData = held;
+        _wiredData = held.Data;
         _runsHeldConfig = true;
 
         try
         {
             await FillInternalDataAsync(ct);
+            UseHeldSnapshots(held);
 
             return await run();
         }
@@ -897,6 +902,25 @@ public abstract partial class FurnitureWiredLogic(
         rule.ErrorKey is { } errorKey ? throw new WiredSaveRefusedException(errorKey) : false;
 
     /// <summary>
+    /// <see cref="TryNormalizeIntParams"/> for what the box has stored: a rule that names its
+    /// refusal for a save has nobody to tell here, and the box starts over from its defaults as
+    /// for any other rule. The refusal left the box half loaded, and saving it again stored nothing.
+    /// </summary>
+    private bool TryNormalizeStoredIntParams(out List<int> normalized)
+    {
+        try
+        {
+            return TryNormalizeIntParams(_wiredData.IntParams, out normalized);
+        }
+        catch (WiredSaveRefusedException)
+        {
+            normalized = [];
+
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Whether this box may pick the furni at all, whatever its source is. Only for a box Habbo
     /// refuses the pick on under every source (Condition Evaluation, official client capture
     /// 2026-12-14) or that has no furni source (Link Speaker); it names the hotel's refusal in
@@ -1157,7 +1181,7 @@ public abstract partial class FurnitureWiredLogic(
             _wiredData.AttatchRules(GetIntParamRules(), GetIntParamTailRule());
         }
 
-        if (TryNormalizeIntParams(_wiredData.IntParams, out var normalizedIntParams))
+        if (TryNormalizeStoredIntParams(out var normalizedIntParams))
         {
             if (!_wiredData.IntParams.SequenceEqual(normalizedIntParams))
             {

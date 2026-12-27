@@ -95,7 +95,7 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   player and fires Transaction Failed. A give or a withdrawal is no transaction: it calls
   `TellFailure`. Both count the room's error and write its log line for the reasons the chests are
   to blame for, so do not call `ReportMisconfigured` with them; it is for a box that tells nobody.
-- **Every monitor error goes through `RoomWiredSystem.RecordError`**, which counts, logs and shows
+- **Every monitor error goes through `RoomWiredMonitorSystem.RecordError`**, which counts, logs and shows
   one per `WiredConfig.ErrorNoticeCooldownMs` for each kind. Only the execution cap had waited; the
   others counted every time, where Habbo counted the one its bubble showed.
 - A custom contract addon puts itself on the policy (`IWiredPolicy.CustomContract`); the
@@ -587,7 +587,20 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   rebuilds the boxes that changed and then `DependentBoxIds`: the sub-variable add-ons whose
   variables hang on one of them or that stand on its tile, and the echoes of it. A box that
   describes itself from another box's variable is added there; rebuilt alone, a renamed box
-  left `old.year` in the room's list.
+  left `old.year` in the room's list. Within one pass an echo comes after every other box, and
+  a box that throws is logged and skipped: one lost reference had taken a room's variables.
+- **`RoomWiredSystem` is the engine**: stacks, triggers, timers, delays and the variable boxes.
+  What only reads or serves it is a system of its own: `RoomWiredMonitorSystem` (errors, notices,
+  logs), `RoomWiredVariableAccessSystem` (Web API, Variable Management),
+  `RoomWiredSharedVariableSystem` and `RoomWiredVisualizationSystem`. A new feature of that kind
+  gets its own, not another partial of the engine.
+- **An event is one visit of a stack.** Its triggers are asked in turn until one takes the event,
+  and it is counted and charged once. Whom the event is about is seeded in
+  `SeedSelectionFromEvent`, before the selectors run, never in a trigger's `CanTriggerAsync`.
+- **A delayed run holds its box as it was fired**, snapshots included (`WiredHeldConfig`), and
+  never cleans up or writes what the box has saved since.
+- A write to a user goes through `UserVariable.TryGetAvatarToChange`, which finds only who is in the
+  room. Reading a leaver is fine; writing one put a ghost on a tile.
 - An add-on that stores a value before its stack's effects run (the capturer, the chest
   scanner) calls `RoomWiredSystem.StoreValueAsync`, which asks the variable's flags and flushes
   what the write moved. It does not call `SetValueAsync` / `GiveValueAsync` on a context of its
@@ -760,7 +773,7 @@ Wired touches everything, so it is where systems bleed into each other first. Th
 out of pulling it apart; they hold for any system that grows the same way.
 - **Wired lives in its own tree.** `Turbo.Rooms/Wired/**` (runtime, rules, variable storage),
   `Turbo.Rooms/Object/Logic/Furniture/Floor/Wired/**` (every `wf_*` furni, the counters
-  included), `RoomWiredSystem*.cs`, `RoomGrain.Wired.cs` / `IRoomGrain.Wired.cs`, and the
+  included), `RoomWired*System*.cs`, `RoomGrain.Wired.cs` / `IRoomGrain.Wired.cs`, and the
   `.../Wired/` folders in `Turbo.Primitives`. A wired-only type anywhere else is misplaced,
   however neutral its name: the variable stores sat in `Grains/Storage`, two wired events in
   the events root, the wired grain methods in the floor-furniture partials.

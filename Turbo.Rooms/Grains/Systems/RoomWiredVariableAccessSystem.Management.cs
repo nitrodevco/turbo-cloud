@@ -28,7 +28,7 @@ namespace Turbo.Rooms.Grains.Systems;
 /// as the Web API's do (<c>trigger_origin.3</c>: "Variable Management or Variable Web API"), so
 /// both go through the same reads and writes.
 /// </summary>
-public sealed partial class RoomWiredSystem
+public sealed partial class RoomWiredVariableAccessSystem
 {
     /// <summary>
     /// The holder kinds by the client's user type (<c>wiredfurni.params.usertype.&lt;n&gt;</c>: 1
@@ -81,7 +81,7 @@ public sealed partial class RoomWiredSystem
         CancellationToken ct
     )
     {
-        var found = GetVariableById(variableId);
+        var found = WiredSystem.GetVariableById(variableId);
 
         if (!IsManaged(found))
             return null;
@@ -177,7 +177,7 @@ public sealed partial class RoomWiredSystem
 
         var variables = new List<WiredStoredVariableValueSnapshot>();
 
-        foreach (var variable in GetAllVariables())
+        foreach (var variable in WiredSystem.GetAllVariables())
         {
             if (
                 !IsManaged(variable)
@@ -265,7 +265,7 @@ public sealed partial class RoomWiredSystem
         CancellationToken ct
     )
     {
-        var found = GetVariableById(variableId);
+        var found = WiredSystem.GetVariableById(variableId);
 
         if (
             !IsManaged(found)
@@ -277,7 +277,7 @@ public sealed partial class RoomWiredSystem
 
         var variable = (FurnitureWiredVariableLogic)found!;
 
-        ChangeOrigin = WiredVariableChangeOriginType.External;
+        WiredSystem.ChangeOrigin = WiredVariableChangeOriginType.External;
 
         try
         {
@@ -310,7 +310,7 @@ public sealed partial class RoomWiredSystem
         }
         finally
         {
-            ChangeOrigin = WiredVariableChangeOriginType.ThisRoom;
+            WiredSystem.ChangeOrigin = WiredVariableChangeOriginType.ThisRoom;
         }
     }
 
@@ -376,6 +376,9 @@ public sealed partial class RoomWiredSystem
         epochMs <= 0
             ? string.Empty
             : TimeZoneInfo
-                .ConvertTime(DateTimeOffset.FromUnixTimeMilliseconds(epochMs), GetRoomTimeZone())
+                .ConvertTime(
+                    DateTimeOffset.FromUnixTimeMilliseconds(epochMs),
+                    WiredSystem.GetRoomTimeZone()
+                )
                 .ToString("dd-MM-yyyy HH:mm:ss", CultureInfo.InvariantCulture);
 }

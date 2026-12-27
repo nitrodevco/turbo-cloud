@@ -25,7 +25,7 @@ public sealed class UserTeamScoreVariable(RoomGrain roomGrain) : UserTeamVariabl
         WiredVariableValue value
     )
     {
-        if (!CanBind(key) || !TryGetAvatarForKey(key, out var avatar))
+        if (!CanBind(key) || !TryGetAvatarToChange(key, out var avatar))
             return false;
 
         var team = GameSystem.GetTeam(avatar.ObjectId);

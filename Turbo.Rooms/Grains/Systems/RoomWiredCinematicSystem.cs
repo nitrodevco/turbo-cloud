@@ -155,7 +155,7 @@ public sealed class RoomWiredCinematicSystem(RoomGrain roomGrain)
         if (IsControlled(player.PlayerId))
             return true;
 
-        WiredSystem.RecordError(WiredErrorKind.CameraNotControlled, NowMs());
+        WiredMonitorSystem.RecordError(WiredErrorKind.CameraNotControlled, NowMs());
 
         return false;
     }
@@ -179,7 +179,7 @@ public sealed class RoomWiredCinematicSystem(RoomGrain roomGrain)
 
         if (!replaces && cards.Count >= MAX_SPEECH_CARDS)
         {
-            WiredSystem.RecordError(WiredErrorKind.CinematicSpeechLimit, NowMs());
+            WiredMonitorSystem.RecordError(WiredErrorKind.CinematicSpeechLimit, NowMs());
 
             return false;
         }

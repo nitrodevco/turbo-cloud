@@ -270,6 +270,95 @@ public sealed class WiredMatchToSnapshotTests
         }
     }
 
+    // The waiting run restores what the box held when it was fired, and leaves the new save alone:
+    // it dropped the new picks' entries for good.
+    [Fact]
+    public async Task A_box_saved_while_a_run_waits_keeps_both_snapshots()
+    {
+        _room.AddFloorItem(TILE_A, 2, 2);
+        _room.AddFloorItem(TILE_B, 3, 2);
+        _room.Enter(5, 7, 7);
+        _room.AddFloorItem(CLICK_ME, 7, 4);
+        _room.AddBox<WiredTriggerClickFurni>(1, 0, 0, "wf_trg_click_furni");
+        _room.AddBox<WiredActionMatchToSnapshot>(2, 0, 0, "wf_act_match_to_sshot");
+        (
+            await _room.SaveAsync<UpdateTriggerMessage>(
+                1,
+                stuffIds: [CLICK_ME],
+                furniSources:
+                [
+                    [WiredFurniSourceType.SelectedItems],
+                ]
+            )
+        )
+            .Should()
+            .BeTrue();
+        await PickAsync(TILE_A);
+        await Wired.OnRoomEventAsync(
+            new RoomWiredStackChangedEvent
+            {
+                RoomId = 1,
+                CausedBy = ActionContext.CreateForSystem(1),
+                StackIds = [_room.Map.ToIdx(0, 0)],
+            },
+            Ct
+        );
+        await RunAsync(1);
+        await SetStatesAsync(1);
+
+        await PressAsync();
+        await RunAsync(1);
+        await PickAsync(TILE_B);
+        await SetStatesAsync(0);
+        await RunAsync(10);
+
+        States().Should().Be((0, 0), "the run that waited puts the first tile back to 0");
+
+        await PressAsync();
+        await RunAsync(10);
+
+        States().Should().Be((0, 1), "the box saved since puts its own tile back to 1");
+
+        async Task PickAsync(int tile) =>
+            (
+                await _room.SaveAsync<UpdateActionMessage>(
+                    2,
+                    intParams: [1, 0, 0, 0],
+                    stuffIds: [tile],
+                    furniSources:
+                    [
+                        [WiredFurniSourceType.SelectedItems],
+                    ],
+                    definitionSpecifics: [6]
+                )
+            )
+                .Should()
+                .BeTrue();
+
+        Task PressAsync() =>
+            _room
+                .FloorItem(CLICK_ME)
+                .Logic.OnClickAsync(ActionContext.CreateForPlayer((PlayerId)105, (RoomId)1), 0, Ct);
+
+        async Task SetStatesAsync(int second)
+        {
+            await _room.FloorItem(TILE_A).Logic.SetStateAsync(1);
+            await _room.FloorItem(TILE_B).Logic.SetStateAsync(second);
+        }
+
+        (int, int) States() =>
+            (_room.FloorItem(TILE_A).Logic.GetState(), _room.FloorItem(TILE_B).Logic.GetState());
+
+        async Task RunAsync(int ticks)
+        {
+            for (var i = 0; i < ticks; i++)
+            {
+                _now += 500;
+                await Wired.ProcessWiredAsync(_now, dormant: false, Ct);
+            }
+        }
+    }
+
     [Fact]
     public async Task A_wall_item_a_selector_picks_takes_the_state_of_a_picked_one_of_its_type()
     {

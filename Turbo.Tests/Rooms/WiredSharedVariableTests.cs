@@ -59,13 +59,18 @@ public sealed class WiredSharedVariableTests
             room.Enter(PLAYER_INDEX, 1, 1);
         }
 
+        AddRoomRow(1, "Shop");
+    }
+
+    private void AddRoomRow(int id, string name)
+    {
         using var db = _other.Harness.Room._dbCtxFactory.CreateDbContext();
 
         db.Rooms.Add(
             new RoomEntity
             {
-                Id = 1,
-                Name = "Shop",
+                Id = id,
+                Name = name,
                 PlayerEntityId = 1,
                 RoomModelEntityId = 1,
                 DoorMode = RoomDoorModeType.Open,
@@ -276,6 +281,84 @@ public sealed class WiredSharedVariableTests
             .Equal(WiredVariableChangeType.Created, WiredVariableChangeType.Created);
     }
 
+    // A flag holds -1 in its own room whatever it was given; the giving room kept the number.
+    [Fact]
+    public async Task A_give_through_a_reference_to_a_variable_without_a_value_holds_no_number()
+    {
+        var flag = _shop.AddBox<WiredVariableUser>(HP, 6, 5, "wf_var_user");
+        (
+            await _shop.SaveAsync<UpdateVariableMessage>(
+                HP,
+                intParams: [(int)WiredAvailabilityType.Shared, 0],
+                stringParam: "flag"
+            )
+        )
+            .Should()
+            .BeTrue();
+        await flag.LoadWiredAsync(Ct);
+        var reference = await AddReferenceAsync(flag.GetVarSnapshot().VariableId, readOnly: false);
+        var key = Key(reference, WiredVariableTargetType.User, PLAYER_INDEX);
+
+        (await reference.GiveValueAsync(key, new WiredVariableValue(5))).Should().BeTrue();
+
+        Read(reference, key).Should().Be(-1);
+        Read(flag, Key(flag, WiredVariableTargetType.User, PLAYER_INDEX)).Should().Be(-1);
+    }
+
+    [Fact]
+    public async Task An_echo_of_a_shared_variable_is_not_a_shared_variable_itself()
+    {
+        const int ECHO = 13;
+        await BuildShopAsync();
+        _shop.Harness.Room.WiredSystem.VariablesById()[_coins.GetVarSnapshot().VariableId] = _coins;
+        var echo = _shop.AddBox<WiredVariableEcho>(ECHO, 5, 5, "wf_var_echo");
+        (
+            await _shop.SaveAsync<UpdateVariableMessage>(
+                ECHO,
+                stringParam: "mirror",
+                variableIds: [_coins.GetVarSnapshot().VariableId.ToString()]
+            )
+        )
+            .Should()
+            .BeTrue();
+        await echo.LoadWiredAsync(Ct);
+        await SetCoinsAsync(5);
+
+        Read(echo, Key(echo, WiredVariableTargetType.Global, 0)).Should().Be(5);
+        (await _shop.Harness.Room.GetSharedWiredVariablesAsync(Ct))
+            .Select(x => x.VariableName)
+            .Should()
+            .BeEquivalentTo("coins", "hp");
+    }
+
+    [Fact]
+    public async Task The_owners_other_rooms_are_asked_side_by_side()
+    {
+        AddRoomRow(3, "Attic");
+        AddRoomRow(4, "Cellar");
+        var asked = 0;
+        using var bothAsked = new SemaphoreSlim(0);
+        _other.Harness.Fakes.Handlers[nameof(IRoomGrain.GetSharedWiredVariablesAsync)] = _ =>
+            AnswerOnceBothAreAskedAsync();
+
+        await _other
+            .Harness.Module<RoomWiredSharedVariableSystem>()
+            .GetOwnerSharedVariablesAsync(1, Ct)
+            .WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        asked.Should().Be(2);
+
+        async Task<ImmutableArray<WiredVariableSnapshot>> AnswerOnceBothAreAskedAsync()
+        {
+            if (Interlocked.Increment(ref asked) == 2)
+                bothAsked.Release(2);
+
+            await bothAsked.WaitAsync(Ct);
+
+            return [];
+        }
+    }
+
     // TOO_MANY_VARIABLES: the reference gave to a user who already held as many as one may.
     [Fact]
     public async Task A_give_through_a_reference_counts_toward_the_holders_limit()
@@ -325,7 +408,11 @@ public sealed class WiredSharedVariableTests
 
         (await reference.GiveValueAsync(key, new WiredVariableValue(1))).Should().BeFalse();
         reference.TryGetValue(key, out _).Should().BeFalse();
-        wired.GetErrorLogs(0)[6].ThrowCount.Should().Be(1);
+        _other
+            .Harness.Module<RoomWiredMonitorSystem>()
+            .GetErrorLogs(0)[6]
+            .ThrowCount.Should()
+            .Be(1);
     }
 
     [Fact]

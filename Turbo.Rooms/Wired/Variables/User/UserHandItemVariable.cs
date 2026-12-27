@@ -49,7 +49,7 @@ public sealed class UserHandItemVariable(RoomGrain roomGrain) : UserVariable<IRo
         WiredVariableKey key,
         WiredVariableValue value
     ) =>
-        CanBind(key) && TryGetAvatarForKey(key, out var avatar) && avatar.HandItemId != 0
+        CanBind(key) && TryGetAvatarToChange(key, out var avatar) && avatar.HandItemId != 0
             ? PutInHandAsync(avatar, value)
             : Task.FromResult(false);
 
@@ -64,7 +64,7 @@ public sealed class UserHandItemVariable(RoomGrain roomGrain) : UserVariable<IRo
         bool replace = false
     ) =>
         CanBind(key)
-        && TryGetAvatarForKey(key, out var avatar)
+        && TryGetAvatarToChange(key, out var avatar)
         && (avatar.HandItemId == 0 || replace)
             ? PutInHandAsync(avatar, value)
             : Task.FromResult(false);
@@ -72,7 +72,7 @@ public sealed class UserHandItemVariable(RoomGrain roomGrain) : UserVariable<IRo
     /// <summary>Removing it empties the hand.</summary>
     public override bool RemoveValue(WiredVariableKey key)
     {
-        if (!CanBind(key) || !TryGetAvatarForKey(key, out var avatar) || avatar.HandItemId == 0)
+        if (!CanBind(key) || !TryGetAvatarToChange(key, out var avatar) || avatar.HandItemId == 0)
             return false;
 
         AvatarModule

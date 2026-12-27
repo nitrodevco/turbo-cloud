@@ -171,7 +171,7 @@ public class WiredActionPlayTraxSound(IStuffDataFactory stuffDataFactory, IRoomF
         if (IsPackInRoom(pack))
             return pack;
 
-        WiredSystem.RecordError(WiredErrorKind.TraxPackNotInRoom, NowMs());
+        WiredMonitorSystem.RecordError(WiredErrorKind.TraxPackNotInRoom, NowMs());
 
         return null;
     }

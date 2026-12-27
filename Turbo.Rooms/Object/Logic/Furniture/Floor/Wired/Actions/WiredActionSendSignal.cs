@@ -73,6 +73,10 @@ public class WiredActionSendSignal(IStuffDataFactory stuffDataFactory, IRoomFloo
         {
             foreach (var userBatch in userBatches)
             {
+                // Cancelled, by the usage cap or the recursion timeout: no later signal is heard.
+                if (WiredSystem.IsExecutionStopped)
+                    return true;
+
                 var signal = new WiredSignalEvent
                 {
                     RoomId = _roomGrain.RoomId,

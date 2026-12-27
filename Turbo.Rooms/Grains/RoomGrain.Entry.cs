@@ -120,7 +120,7 @@ public sealed partial class RoomGrain
                     .Select(x => x.GetActiveArea())
                     .OfType<AreaHideDataSnapshot>(),
             ],
-            WiredVisualization = [.. WiredSystem.GetVisualizationEntryState()],
+            WiredVisualization = [.. WiredVisualizationSystem.GetVisualizationEntryState()],
         };
 
     /// <summary>

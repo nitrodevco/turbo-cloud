@@ -30,6 +30,7 @@ public sealed class WiredRoomLogsTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private RoomWiredSystem Wired => _room.Harness.Module<RoomWiredSystem>();
+    private RoomWiredMonitorSystem Monitor => _room.Harness.Module<RoomWiredMonitorSystem>();
 
     public WiredRoomLogsTests()
     {
@@ -113,7 +114,7 @@ public sealed class WiredRoomLogsTests
         packet.PopBoolean().Should().BeFalse();
         packet.End.Should().BeTrue();
 
-        var filtered = Wired.GetRoomLogPage(1, 50, 1, 1, "FIR");
+        var filtered = Monitor.GetRoomLogPage(1, 50, 1, 1, "FIR");
 
         filtered.Entries.Select(x => x.Message).Should().Equal("first");
         filtered.TotalEntries.Should().Be(1);
@@ -136,12 +137,12 @@ public sealed class WiredRoomLogsTests
             await _room.FloorItem(CLICK_ME).Logic.OnClickAsync(_room.ContextFor(5), 0, Ct);
             await TickAsync(1);
 
-            Wired.GetRoomLogs().Count(x => x.Message == "N").Should().Be(i);
+            Monitor.GetRoomLogs().Count(x => x.Message == "N").Should().Be(i);
         }
 
         await TickAsync(5);
 
-        Wired.GetRoomLogs().Count(x => x.Message == "D").Should().Be(12);
+        Monitor.GetRoomLogs().Count(x => x.Message == "D").Should().Be(12);
     }
 
     // A delayed effect prints the name of a user who left before it ran (official client capture
@@ -177,7 +178,7 @@ public sealed class WiredRoomLogsTests
         );
         await TickAsync(4);
 
-        Wired.GetRoomLogs().Select(x => x.Message).Should().Equal("D U=a1");
+        Monitor.GetRoomLogs().Select(x => x.Message).Should().Equal("D U=a1");
     }
 
     private async Task BuildAsync(string text)

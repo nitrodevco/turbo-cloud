@@ -11,6 +11,7 @@ using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
+using Turbo.Primitives.Rooms.Wired;
 using Turbo.Primitives.Rooms.Wired.Link;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired;
 
@@ -56,8 +57,8 @@ public static class WiredLinkBoxes
 
     /// <summary>
     /// Whether a receive trigger hears what arrived: through one of the Links it picked or, when
-    /// its Links come from a selector, through any Link of the room (the selector runs only once
-    /// the stack fires; inference).
+    /// its Links come from a selector, possibly: the selector runs only once the stack is asked, and
+    /// <see cref="IsReceivedBy"/> then says whether it picked one of them.
     /// </summary>
     public static bool ListensTo(FurnitureWiredLogic box, WiredLinkReceivedEvent received)
     {
@@ -72,6 +73,11 @@ public static class WiredLinkBoxes
 
         return box.GetStuffIds().Any(received.LinkIds.Contains);
     }
+
+    /// <summary>Whether what arrived came through a Link of the trigger's source, a selector's included.</summary>
+    public static bool IsReceivedBy(FurnitureWiredLogic box, IWiredProcessingContext ctx) =>
+        ctx.Event is WiredLinkReceivedEvent received
+        && ctx.GetSelection(box).SelectedFurniIds.Any(received.LinkIds.Contains);
 
     public static int Utf8Length(string text) => Encoding.UTF8.GetByteCount(text);
 

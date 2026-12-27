@@ -142,6 +142,10 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
     public readonly RoomTimerSystem TimerSystem;
     public readonly RoomWordQuizSystem WordQuizSystem;
     public readonly RoomWaterAreaSystem WaterAreaSystem;
+    public readonly RoomWiredSharedVariableSystem WiredSharedVariableSystem;
+    public readonly RoomWiredVariableAccessSystem WiredVariableAccessSystem;
+    public readonly RoomWiredMonitorSystem WiredMonitorSystem;
+    public readonly RoomWiredVisualizationSystem WiredVisualizationSystem;
     public readonly RoomWiredChestSystem WiredChestSystem;
     public readonly RoomWiredTransactionSystem WiredTransactionSystem;
     public readonly RoomWiredUiSystem WiredUiSystem;
@@ -292,6 +296,10 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
         TimerSystem = new(this);
         WordQuizSystem = new(this);
         WaterAreaSystem = new(this);
+        WiredSharedVariableSystem = new(this);
+        WiredVariableAccessSystem = new(this);
+        WiredMonitorSystem = new(this);
+        WiredVisualizationSystem = new(this);
         WiredChestSystem = new(this);
         WiredTransactionSystem = new(this);
         WiredUiSystem = new(this);
@@ -1067,7 +1075,7 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
     {
         try
         {
-            WiredSystem.LoadRoomLogs(
+            WiredMonitorSystem.LoadRoomLogs(
                 await _grainFactory
                     .GetRoomPersistenceGrain(_state.RoomId)
                     .LoadWiredLogsAsync(_wiredConfig.MaxRoomLogEntries, ct)

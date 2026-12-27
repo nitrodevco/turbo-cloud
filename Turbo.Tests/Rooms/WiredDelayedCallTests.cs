@@ -45,6 +45,7 @@ public sealed class WiredDelayedCallTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private RoomWiredSystem Wired => _room.Harness.Module<RoomWiredSystem>();
+    private RoomWiredMonitorSystem Monitor => _room.Harness.Module<RoomWiredMonitorSystem>();
 
     private long Now => _room.Harness.NowMs();
 
@@ -128,6 +129,101 @@ public sealed class WiredDelayedCallTests
             .Count(x => x.Text == "CALL")
             .Should()
             .Be(whispers);
+    }
+
+    // Without Execute In Order each delay counts from the firing: the call waited for the other
+    // effect's delay as well, and the called stack ran 2 s late.
+    [Fact]
+    public async Task A_delayed_call_beside_another_delayed_effect_waits_its_own_delay()
+    {
+        await TargetStackAsync(receivesSignal: false, selectsArea: false);
+        await LogAsync(TARGET_ACTION, 2, 0, "T");
+        await CallerStackAsync(signal: false, delayPulses: 6);
+        await LogAsync(6, 0, 0, "own", delayPulses: 4);
+        await StartAsync();
+
+        var clickedAt = await ClickAsync();
+
+        (await RunUntilLoggedAsync("own", 6_000))
+            .Should()
+            .BeInRange(clickedAt + 2_000, clickedAt + 2_100);
+        (await RunUntilLoggedAsync("T", 6_000))
+            .Should()
+            .BeInRange(clickedAt + 3_000, clickedAt + 3_100);
+    }
+
+    // The called stack waits the caller's 4 s before its effects, one of them a delayed call the
+    // room could not pay for at the click: it is made when it is due instead of being skipped.
+    [Fact]
+    public async Task A_delayed_call_refused_at_the_usage_cap_is_made_when_it_is_due()
+    {
+        const int LAST_TRIGGER = 7;
+
+        _room.Harness.Room.UseWiredConfig(
+            new Turbo.Rooms.Configuration.WiredConfig
+            {
+                ExecutionCostPerStack = 0,
+                ExecutionCostPerAction = 1,
+                ExecutionCostPerTarget = 0,
+                ExecutionCostDecayFactor = 0,
+                ExecutionCostCap = 1.5,
+            }
+        );
+        await TargetStackAsync(receivesSignal: false, selectsArea: false);
+        _room.AddBox<WiredTriggerClickFurni>(LAST_TRIGGER, 4, 0, "wf_trg_click_furni");
+        (
+            await _room.SaveAsync<UpdateTriggerMessage>(
+                LAST_TRIGGER,
+                stuffIds: [OTHER],
+                furniSources:
+                [
+                    [WiredFurniSourceType.SelectedItems],
+                ]
+            )
+        )
+            .Should()
+            .BeTrue();
+        await CallAsync(TARGET_ACTION, 2, 0, LAST_TRIGGER, delayPulses: 1);
+        await CallerStackAsync(signal: false, delayPulses: 8);
+        await LogAsync(8, 4, 0, "last", delayPulses: 2);
+        await StartAsync(_room.Map.ToIdx(4, 0));
+
+        await ClickAsync();
+
+        (await RunUntilLoggedAsync("last", 10_000)).Should().BePositive();
+    }
+
+    private async Task LogAsync(int id, int x, int y, string text, int delayPulses = 0)
+    {
+        _room.AddBox<WiredActionWriteToLogs>(id, x, y, "wf_act_log");
+        (
+            await _room.SaveAsync<UpdateActionMessage>(
+                id,
+                intParams: [(int)WiredLogLevelType.Warning],
+                stringParam: text,
+                definitionSpecifics: [delayPulses]
+            )
+        )
+            .Should()
+            .BeTrue();
+    }
+
+    private async Task CallAsync(int id, int x, int y, int calledBoxId, int delayPulses)
+    {
+        _room.AddBox<WiredActionCallStacks>(id, x, y, "wf_act_call_stacks");
+        (
+            await _room.SaveAsync<UpdateActionMessage>(
+                id,
+                stuffIds: [calledBoxId],
+                furniSources:
+                [
+                    [WiredFurniSourceType.SelectedItems],
+                ],
+                definitionSpecifics: [delayPulses]
+            )
+        )
+            .Should()
+            .BeTrue();
     }
 
     /// <summary>A stack nobody fires itself: a click on furni nobody clicks, or a receiver.</summary>
@@ -218,30 +314,17 @@ public sealed class WiredDelayedCallTests
             return;
         }
 
-        _room.AddBox<WiredActionCallStacks>(CALLER_ACTION, 0, 0, "wf_act_call_stacks");
-        (
-            await _room.SaveAsync<UpdateActionMessage>(
-                CALLER_ACTION,
-                stuffIds: [TARGET_TRIGGER],
-                furniSources:
-                [
-                    [WiredFurniSourceType.SelectedItems],
-                ],
-                definitionSpecifics: [delayPulses]
-            )
-        )
-            .Should()
-            .BeTrue();
+        await CallAsync(CALLER_ACTION, 0, 0, TARGET_TRIGGER, delayPulses);
     }
 
-    private async Task StartAsync()
+    private async Task StartAsync(params int[] otherStackIds)
     {
         await Wired.OnRoomEventAsync(
             new RoomWiredStackChangedEvent
             {
                 RoomId = 1,
                 CausedBy = ActionContext.CreateForSystem(1),
-                StackIds = [_room.Map.ToIdx(0, 0), _room.Map.ToIdx(2, 0)],
+                StackIds = [_room.Map.ToIdx(0, 0), _room.Map.ToIdx(2, 0), .. otherStackIds],
             },
             Ct
         );
@@ -272,7 +355,7 @@ public sealed class WiredDelayedCallTests
         {
             await StepAsync();
 
-            if (Wired.GetRoomLogPage(1, 10_000, -1, -1, text).TotalEntries > 0)
+            if (Monitor.GetRoomLogPage(1, 10_000, -1, -1, text).TotalEntries > 0)
                 return Now;
         }
 

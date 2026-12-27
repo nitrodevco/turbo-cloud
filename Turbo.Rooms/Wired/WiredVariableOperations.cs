@@ -33,9 +33,10 @@ public static class WiredVariableOperations
             // "Set minimum" makes the operand a floor, "Set maximum" a ceiling (official client capture).
             WiredVariableOperationType.SetMinimum => Math.Max(current, operand),
             WiredVariableOperationType.SetMaximum => Math.Min(current, operand),
+            // The largest operand has no number above it to bound the draw with: it wrapped and threw.
             WiredVariableOperationType.Random => operand <= 0
                 ? 0
-                : Random.Shared.NextInt64(0, operand + 1),
+                : Random.Shared.NextInt64(0, Math.Min(operand, long.MaxValue - 1) + 1),
             // The absolute value of MIN is MIN (official client capture 2026-10-25T01-28-59, wired
             // matrix action.41.B4, op 60); Math.Abs throws for it.
             WiredVariableOperationType.Absolute => current < 0 ? unchecked(-current) : current,

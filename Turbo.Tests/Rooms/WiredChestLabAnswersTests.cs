@@ -757,7 +757,7 @@ public sealed class WiredChestLabAnswersTests
         system.ReportNoContract();
 
         _room
-            .Harness.Module<RoomWiredSystem>()
+            .Harness.Module<RoomWiredMonitorSystem>()
             .GetRoomLogs()
             .Select(x => x.Message)
             .Should()

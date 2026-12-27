@@ -50,6 +50,7 @@ public sealed class WiredNoTriggererTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private RoomWiredSystem Wired => _room.Harness.Module<RoomWiredSystem>();
+    private RoomWiredMonitorSystem Monitor => _room.Harness.Module<RoomWiredMonitorSystem>();
 
     private RoomGameSystem Game => _room.Harness.Module<RoomGameSystem>();
 
@@ -264,7 +265,7 @@ public sealed class WiredNoTriggererTests
             await TickAsync(1);
         }
 
-        var said = Wired
+        var said = Monitor
             .GetRoomLogPage(1, 10_000, -1, -1, "say ")
             .Entries.Reverse()
             .Select(x => x.Message.Contains("say B") ? "B" : "A");
@@ -701,7 +702,7 @@ public sealed class WiredNoTriggererTests
             .FloorItem(CLICK_ME)
             .Logic.OnClickAsync(ActionContext.CreateForPlayer((PlayerId)PLAYER, (RoomId)1), 0, Ct);
 
-    private int Logged(string text) => Wired.GetRoomLogPage(1, 10_000, -1, -1, text).TotalEntries;
+    private int Logged(string text) => Monitor.GetRoomLogPage(1, 10_000, -1, -1, text).TotalEntries;
 
     private async Task TickAsync(int ticks)
     {

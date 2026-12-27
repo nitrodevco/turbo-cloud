@@ -35,6 +35,7 @@ public sealed class WiredLeaveRoomVariablesTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private RoomWiredSystem Wired => _room.Harness.Module<RoomWiredSystem>();
+    private RoomWiredMonitorSystem Monitor => _room.Harness.Module<RoomWiredMonitorSystem>();
 
     public WiredLeaveRoomVariablesTests()
     {
@@ -58,7 +59,7 @@ public sealed class WiredLeaveRoomVariablesTests
         await LeaveAsync();
         await TickAsync(1);
 
-        Wired.GetRoomLogs().Select(x => x.Message).Should().Equal("L U=a1 V=7");
+        Monitor.GetRoomLogs().Select(x => x.Message).Should().Equal("L U=a1 V=7");
     }
 
     [Fact]
@@ -99,7 +100,7 @@ public sealed class WiredLeaveRoomVariablesTests
             .RemoveAvatarFromPlayerAsync(ActionContext.CreateForSystem(1), LEAVER_PLAYER, Ct);
         await TickAsync(1);
 
-        Wired.GetRoomLogs().Select(x => x.Message).Should().Equal("L U=a1 V=7");
+        Monitor.GetRoomLogs().Select(x => x.Message).Should().Equal("L U=a1 V=7");
     }
 
     private static WiredVariableKey Key(WiredVariableUser mark) =>

@@ -32,7 +32,7 @@ public sealed class WiredRoomLogPersistenceTests
     private static WiredRoomLogEntrySnapshot Line(
         string message,
         long at,
-        int source = RoomWiredSystem.LOG_SOURCE_WIRED
+        int source = RoomWiredMonitorSystem.LOG_SOURCE_WIRED
     ) =>
         new()
         {
@@ -70,12 +70,12 @@ public sealed class WiredRoomLogPersistenceTests
             .Equal(("W8L-old", OLD), ("W8L-click", NOW), ("W8NEG-click", NOW + 3_000));
 
         var room = new WiredRoom(4, 4);
-        var wired = room.Harness.Module<RoomWiredSystem>();
+        var monitor = room.Harness.Module<RoomWiredMonitorSystem>();
 
-        wired.LoadRoomLogs(reloaded);
-        wired.RecordLog(WiredLogLevelType.Info, "W8NEG-after");
+        monitor.LoadRoomLogs(reloaded);
+        monitor.RecordLog(WiredLogLevelType.Info, "W8NEG-after");
 
-        var page = wired.GetRoomLogPage(1, 20, -1, -1, string.Empty);
+        var page = monitor.GetRoomLogPage(1, 20, -1, -1, string.Empty);
 
         page.TotalEntries.Should().Be(4);
         page.Entries.Select(x => x.Message)
@@ -114,7 +114,7 @@ public sealed class WiredRoomLogPersistenceTests
     [Fact]
     public async Task The_newest_lines_are_kept_of_each_source()
     {
-        const int SYSTEM = RoomWiredSystem.LOG_SOURCE_SYSTEM;
+        const int SYSTEM = RoomWiredMonitorSystem.LOG_SOURCE_SYSTEM;
         using var db = new SqliteDb();
         var persistence = NewPersistence(db);
 
@@ -134,11 +134,11 @@ public sealed class WiredRoomLogPersistenceTests
 
         var room = new WiredRoom(4, 4);
         room.Harness.Room.UseWiredConfig(new WiredConfig { MaxRoomLogEntries = 2 });
-        var wired = room.Harness.Module<RoomWiredSystem>();
-        wired.LoadRoomLogs([Line("error", 1, SYSTEM), Line("c", 4), Line("d", 5)]);
-        wired.RecordLog(WiredLogLevelType.Info, "e");
+        var monitor = room.Harness.Module<RoomWiredMonitorSystem>();
+        monitor.LoadRoomLogs([Line("error", 1, SYSTEM), Line("c", 4), Line("d", 5)]);
+        monitor.RecordLog(WiredLogLevelType.Info, "e");
 
-        wired
+        monitor
             .GetRoomLogPage(1, 20, -1, -1, string.Empty)
             .Entries.Select(x => x.Message)
             .Should()

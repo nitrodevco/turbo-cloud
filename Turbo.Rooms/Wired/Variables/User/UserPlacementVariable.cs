@@ -40,7 +40,7 @@ public abstract class UserPlacementVariable(RoomGrain roomGrain)
         WiredVariableValue value
     )
     {
-        if (!CanBind(key) || !TryGetAvatarForKey(key, out var avatar))
+        if (!CanBind(key) || !TryGetAvatarToChange(key, out var avatar))
             return false;
 
         if (IsRotation)

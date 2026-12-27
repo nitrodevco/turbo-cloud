@@ -27,7 +27,8 @@ namespace Turbo.Rooms.Grains.Systems;
 /// other rooms using it. Only rooms loaded at the time hear of a change; a room that loads later
 /// reads the values afresh.
 /// </summary>
-public sealed partial class RoomWiredSystem
+public sealed class RoomWiredSharedVariableSystem(RoomGrain roomGrain)
+    : RoomGrainComponent(roomGrain)
 {
     /// <summary>The classnames of the boxes that can make a shared variable.</summary>
     private static readonly string[] SHARED_VARIABLE_BOXES = ["wf_var_user", "wf_var_room"];
@@ -275,12 +276,22 @@ public sealed partial class RoomWiredSystem
 
         var result = ImmutableArray.CreateBuilder<WiredVariableSharedSnapshot>();
 
-        foreach (var roomId in candidates.OrderBy(x => x))
-        {
-            var variables = await _roomGrain
-                ._grainFactory.GetRoomGrain((RoomId)roomId)
-                .GetSharedWiredVariablesAsync(ct);
+        // Side by side: each may have its furni to read first.
+        var shared = await Task.WhenAll(
+            candidates
+                .OrderBy(x => x)
+                .Select(async roomId =>
+                    (
+                        RoomId: roomId,
+                        Variables: await _roomGrain
+                            ._grainFactory.GetRoomGrain((RoomId)roomId)
+                            .GetSharedWiredVariablesAsync(ct)
+                    )
+                )
+        );
 
+        foreach (var (roomId, variables) in shared)
+        {
             foreach (var variable in variables)
                 result.Add(
                     new WiredVariableSharedSnapshot

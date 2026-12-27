@@ -28,6 +28,7 @@ public sealed class WiredStacks(int width = 10, int height = 10)
     public WiredRoom Room { get; } = new(width, height);
 
     public RoomWiredSystem Wired => Room.Harness.Module<RoomWiredSystem>();
+    private RoomWiredMonitorSystem Monitor => Room.Harness.Module<RoomWiredMonitorSystem>();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -158,7 +159,7 @@ public sealed class WiredStacks(int width = 10, int height = 10)
 
     /// <summary>How often the room's monitor has counted an error.</summary>
     public int ErrorCount(string name) =>
-        Wired.GetErrorLogs(_now).Single(x => x.ErrorName == name).ThrowCount;
+        Monitor.GetErrorLogs(_now).Single(x => x.ErrorName == name).ThrowCount;
 
     private async Task Saved<TMessage>(int id, int[]? intParams = null, string text = "")
         where TMessage : UpdateWiredMessage =>

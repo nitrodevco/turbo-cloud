@@ -10,7 +10,7 @@ using Turbo.Rooms.Wired;
 
 namespace Turbo.Rooms.Grains.Systems;
 
-public sealed partial class RoomWiredSystem
+public sealed partial class RoomWiredMonitorSystem
 {
     /// <summary><c>wiredmenu.logs_overview.log_source.0</c>: a line the room wrote itself.</summary>
     public const int LOG_SOURCE_SYSTEM = 0;
@@ -89,7 +89,7 @@ public sealed partial class RoomWiredSystem
         if (stored.Count == 0)
             return;
 
-        var zone = GetRoomTimeZone();
+        var zone = WiredSystem.GetRoomTimeZone();
         var since = _roomLogs.TakeAll();
 
         _roomLogs.AddRange(
@@ -115,7 +115,7 @@ public sealed partial class RoomWiredSystem
     // 2026-10-25T01-37-31, W4 lab action.49.R3).
     private string FormatLogTime(DateTimeOffset at, TimeZoneInfo? zone = null) =>
         TimeZoneInfo
-            .ConvertTime(at, zone ?? GetRoomTimeZone())
+            .ConvertTime(at, zone ?? WiredSystem.GetRoomTimeZone())
             .ToString("dd-MM-yyyy HH:mm:ss", CultureInfo.InvariantCulture);
 
     /// <summary>The room's log lines, oldest first.</summary>

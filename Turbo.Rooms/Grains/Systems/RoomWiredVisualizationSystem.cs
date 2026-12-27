@@ -19,7 +19,8 @@ namespace Turbo.Rooms.Grains.Systems;
 /// Furni are keyed by the id wired names them with to the client (a wall item negative), users,
 /// pets and bots by their room index.
 /// </summary>
-public sealed partial class RoomWiredSystem
+public sealed class RoomWiredVisualizationSystem(RoomGrain roomGrain)
+    : RoomGrainComponent(roomGrain)
 {
     private readonly Dictionary<int, WiredHighlightSnapshot> _furniHighlights = [];
     private readonly Dictionary<int, WiredTransparencySnapshot> _furniTransparencies = [];
@@ -69,7 +70,7 @@ public sealed partial class RoomWiredSystem
     }
 
     /// <summary>A furni that left the room takes its states along, whether it was on the floor or the wall.</summary>
-    private void ForgetFurniVisualization(int objectId)
+    internal void ForgetFurniVisualization(int objectId)
     {
         foreach (var id in new[] { objectId, -objectId })
         {
@@ -78,7 +79,7 @@ public sealed partial class RoomWiredSystem
         }
     }
 
-    private void ForgetUserVisualization(int roomIndex)
+    internal void ForgetUserVisualization(int roomIndex)
     {
         _userHighlights.Remove(roomIndex);
         _userTransparencies.Remove(roomIndex);

@@ -56,10 +56,10 @@ public sealed partial class RoomGrain
         string? readKey,
         string? writeKey,
         CancellationToken ct
-    ) => WiredSystem.CheckWebApiKeysAsync(operation, readKey, writeKey, ct);
+    ) => WiredVariableAccessSystem.CheckWebApiKeysAsync(operation, readKey, writeKey, ct);
 
     public Task<WiredWebApiResponse> HandleWiredWebApiAsync(
         WiredWebApiRequest request,
         CancellationToken ct
-    ) => WiredSystem.HandleWebApiAsync(request, ct);
+    ) => WiredVariableAccessSystem.HandleWebApiAsync(request, ct);
 }

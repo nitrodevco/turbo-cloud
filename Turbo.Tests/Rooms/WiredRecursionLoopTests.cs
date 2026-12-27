@@ -38,6 +38,7 @@ public sealed class WiredRecursionLoopTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private RoomWiredSystem Wired => _room.Harness.Module<RoomWiredSystem>();
+    private RoomWiredMonitorSystem Monitor => _room.Harness.Module<RoomWiredMonitorSystem>();
 
     public WiredRecursionLoopTests()
     {
@@ -95,7 +96,7 @@ public sealed class WiredRecursionLoopTests
         await TickAsync(4);
 
         Runs().Should().Be(100, "the loop stops; it does not carry on in later ticks");
-        Wired.GetErrorLogs(_now).Should().OnlyContain(x => x.ThrowCount == 0);
+        Monitor.GetErrorLogs(_now).Should().OnlyContain(x => x.ThrowCount == 0);
     }
 
     // trigger.22.X2 / action.41.X2: Variable Changed on "lp" + Change Variable "lp + 1" in one
@@ -170,7 +171,7 @@ public sealed class WiredRecursionLoopTests
 
         (await KickAsync(1)).Should().Be(101);
         (await KickAsync(1000)).Should().Be(1100);
-        Wired.GetErrorLogs(_now).Should().OnlyContain(x => x.ThrowCount == 0);
+        Monitor.GetErrorLogs(_now).Should().OnlyContain(x => x.ThrowCount == 0);
     }
 
     private async Task AddLogAsync(int x, int y)
@@ -188,7 +189,7 @@ public sealed class WiredRecursionLoopTests
             .BeTrue();
     }
 
-    private int Runs() => Wired.GetRoomLogPage(1, 10_000, -1, -1, "run").TotalEntries;
+    private int Runs() => Monitor.GetRoomLogPage(1, 10_000, -1, -1, "run").TotalEntries;
 
     /// <summary>The room builds the stack on (x, y) on the next tick after its box says it changed.</summary>
     private async Task StartAsync(int x = 0, int y = 0)

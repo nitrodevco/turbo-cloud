@@ -7,7 +7,7 @@ using Turbo.Rooms.Wired;
 
 namespace Turbo.Rooms.Grains.Systems;
 
-public sealed partial class RoomWiredSystem
+public sealed partial class RoomWiredMonitorSystem
 {
     private const string ERROR_NOTICE_TYPE = "wired.error";
 

@@ -36,6 +36,7 @@ public sealed class WiredTimersLabTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private RoomWiredSystem Wired => _room.Harness.Module<RoomWiredSystem>();
+    private RoomWiredMonitorSystem Monitor => _room.Harness.Module<RoomWiredMonitorSystem>();
 
     public WiredTimersLabTests()
     {
@@ -116,6 +117,31 @@ public sealed class WiredTimersLabTests
                 .Which.Should()
                 .BeLessThanOrEqualTo(resetAt + 500);
         }
+    }
+
+    /// <summary>
+    /// A box placed in a loaded room takes its default time, which has passed, on the next tick;
+    /// saved then with one still to come it was taken for a box that had missed it and never fired.
+    /// </summary>
+    [Fact]
+    public async Task AtGivenTimeSavedWithATimeStillToComeFiresAtItOnce()
+    {
+        await AtGivenTimeStackAsync(2, 2, units: 1, Log("at time"));
+        await StartAsync();
+        var startedAt = Now;
+        (await RunAsync(2_000, "at time")).Should().HaveCount(1, "it was placed before it was due");
+
+        (await _room.SaveAsync<UpdateTriggerMessage>(1, intParams: [10])).Should().BeTrue();
+
+        (await RunAsync(8_000, "at time"))
+            .Should()
+            .ContainSingle()
+            .Which.Should()
+            .BeInRange(startedAt + 5_000, startedAt + 5_100);
+
+        // A time already past is missed (trigger.3.R5).
+        (await _room.SaveAsync<UpdateTriggerMessage>(1, intParams: [2])).Should().BeTrue();
+        (await RunAsync(4_000, "at time")).Should().BeEmpty();
     }
 
     [Theory]
@@ -389,7 +415,7 @@ public sealed class WiredTimersLabTests
 
     private static List<long> Gaps(List<long> at) => [.. at.Zip(at.Skip(1), (a, b) => b - a)];
 
-    private int Logged(string text) => Wired.GetRoomLogPage(1, 10_000, -1, -1, text).TotalEntries;
+    private int Logged(string text) => Monitor.GetRoomLogPage(1, 10_000, -1, -1, text).TotalEntries;
 
     private int Flashes(int boxId) =>
         _room

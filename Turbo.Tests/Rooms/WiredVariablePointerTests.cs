@@ -103,6 +103,28 @@ public sealed class WiredVariablePointerTests
     }
 
     /// <summary>
+    /// A save refuses an echo of a pointer, but a stored or imported box may still be one: the
+    /// pointer at that echo read it, it read the pointer, and the server's stack overflowed.
+    /// </summary>
+    [Fact]
+    public async Task A_pointer_at_an_echo_of_itself_reads_nothing()
+    {
+        await BuildAsync(pointsAt: ECHO, readIntoGems: true);
+        _room.AddBox<WiredVariableEcho>(ECHO, 6, 5, "wf_var_echo");
+        _room
+            .FloorItem(ECHO)
+            .SetExtraData(
+                $$$"""{"wired":{"StringParam":"ze","VariableIds":["{{{_pointer.GetVarSnapshot().VariableId}}}"]}}"""
+            );
+        await StartAsync(6, 5);
+
+        await ClickAsync();
+        await TickAsync(6);
+
+        Read(_gems).Should().Be(0);
+    }
+
+    /// <summary>
     /// A context variable nobody gave holds no value, so Change Variable cannot fill it and the
     /// pointer reads nothing: on Habbo, with the context variable set by Change Variable instead of
     /// Give Variable, it read "null" and the pointer's placeholder stayed literal (official client

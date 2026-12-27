@@ -61,4 +61,13 @@ public abstract class UserVariable<TAvatar>(RoomGrain roomGrain) : WiredInternal
 
         return true;
     }
+
+    /// <summary>
+    /// The avatar a write changes: <see cref="TryGetAvatarForKey"/>'s while it is in the room. A
+    /// leaver is read, never acted on; moved, it stayed on its tile for good.
+    /// </summary>
+    protected bool TryGetAvatarToChange(
+        in WiredVariableKey key,
+        [NotNullWhen(true)] out TAvatar? avatar
+    ) => TryGetAvatarForKey(key, out avatar) && AvatarModule.TryGetAvatar(avatar.ObjectId, out _);
 }

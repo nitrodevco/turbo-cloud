@@ -7,7 +7,13 @@ using Turbo.Rooms.Wired;
 
 namespace Turbo.Rooms.Grains.Systems;
 
-public sealed partial class RoomWiredSystem
+/// <summary>
+/// The wired menu's monitor: how often each error was counted and when, the bubble one shows
+/// (<c>.Notices</c>) and the room's log (<c>.Logs</c>). What a room may spend, and what stops an
+/// execution that spends more, is <see cref="RoomWiredSystem"/>'s, which reports here.
+/// </summary>
+public sealed partial class RoomWiredMonitorSystem(RoomGrain roomGrain)
+    : RoomGrainComponent(roomGrain)
 {
     private readonly int[] _errorCounts = new int[WiredErrors.All.Length];
     private readonly long[] _errorLastMs = new long[WiredErrors.All.Length];
@@ -52,7 +58,7 @@ public sealed partial class RoomWiredSystem
 
         RecordSystemLog(
             level,
-            $"Wired {kind}: {error.Name}. (usage={(long)GetExecutionCost(now)}, users={AvatarModule.Players.Count()})"
+            $"Wired {kind}: {error.Name}. (usage={(long)WiredSystem.GetExecutionCost(now)}, users={AvatarModule.Players.Count()})"
         );
     }
 

@@ -94,10 +94,10 @@ public class WiredActionSetFurniTransparency(
     protected override void KeepForFurni(
         ImmutableArray<int> furniIds,
         WiredTransparencySnapshot appearance
-    ) => WiredSystem.KeepFurniTransparency(furniIds, appearance);
+    ) => WiredVisualizationSystem.KeepFurniTransparency(furniIds, appearance);
 
     protected override void KeepForUsers(
         ImmutableArray<int> roomIndices,
         WiredTransparencySnapshot appearance
-    ) => WiredSystem.KeepUserTransparency(roomIndices, appearance);
+    ) => WiredVisualizationSystem.KeepUserTransparency(roomIndices, appearance);
 }

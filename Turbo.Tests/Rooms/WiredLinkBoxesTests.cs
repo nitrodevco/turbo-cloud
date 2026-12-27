@@ -36,6 +36,7 @@ public sealed class WiredLinkBoxesTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private RoomWiredSystem Wired => _room.Harness.Module<RoomWiredSystem>();
+    private RoomWiredMonitorSystem Monitor => _room.Harness.Module<RoomWiredMonitorSystem>();
 
     public WiredLinkBoxesTests()
     {
@@ -322,7 +323,7 @@ public sealed class WiredLinkBoxesTests
 
         await ReceiveAsync(new WiredLinkPayload { SourceRoomId = 2, Message = "lab hello" });
 
-        Wired.GetRoomLogs().Select(x => x.Message).Should().Contain("relay: lab hello");
+        Monitor.GetRoomLogs().Select(x => x.Message).Should().Contain("relay: lab hello");
     }
 
     [Fact]
@@ -338,7 +339,7 @@ public sealed class WiredLinkBoxesTests
         await ReceiveAsync(new WiredLinkPayload { SourceRoomId = 2, Message = "x" }, LINK + 10);
         await ReceiveAsync(new WiredLinkPayload { SourceRoomId = 2, Rows = [new("a", "1")] });
 
-        Wired.GetRoomLogs().Should().BeEmpty();
+        Monitor.GetRoomLogs().Should().BeEmpty();
     }
 
     [Fact]
@@ -368,7 +369,7 @@ public sealed class WiredLinkBoxesTests
             }
         );
 
-        Wired.GetRoomLogs().Select(x => x.Message).Should().Contain("df: 42 / hi_there");
+        Monitor.GetRoomLogs().Select(x => x.Message).Should().Contain("df: 42 / hi_there");
     }
 
     /// <summary>
@@ -452,7 +453,7 @@ public sealed class WiredLinkBoxesTests
             new WiredLinkPayload { SourceRoomId = 2, Rows = [new("a", ""), new("c", sent)] }
         );
 
-        Wired.GetRoomLogs().Select(x => x.Message).Should().Equal($"R a= b=null cv={held}");
+        Monitor.GetRoomLogs().Select(x => x.Message).Should().Equal($"R a= b=null cv={held}");
     }
 
     /// <summary>A dataframe with no rows fires the receiver, every row empty-handed (ctx25 d15).</summary>
@@ -463,7 +464,7 @@ public sealed class WiredLinkBoxesTests
 
         await ReceiveAsync(new WiredLinkPayload { SourceRoomId = 2, Rows = [] });
 
-        Wired.GetRoomLogs().Select(x => x.Message).Should().Equal("R a=null b=null cv=-1");
+        Monitor.GetRoomLogs().Select(x => x.Message).Should().Equal("R a=null b=null cv=-1");
     }
 
     /// <summary>

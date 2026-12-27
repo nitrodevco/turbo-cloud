@@ -58,7 +58,7 @@ public sealed partial class RoomWiredSystem
     /// </summary>
     private void OnAvatarLeft(RoomEvent evt, RoomObjectId objectId)
     {
-        ForgetUserVisualization(objectId);
+        WiredVisualizationSystem.ForgetUserVisualization(objectId);
 
         if (!QueueEvent(evt))
             _playerActiveStore.RemoveAvatarStore(objectId);

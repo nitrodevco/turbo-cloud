@@ -117,11 +117,17 @@ public class WiredVariableEcho(IStuffDataFactory stuffDataFactory, IRoomFloorIte
             ? id
             : null;
 
+    // The source keeps the values: a store of the echo's own took writes nobody reads, and had an
+    // echo of a shared variable offered to other rooms as a shared variable itself.
+    protected override bool KeepsOwnValues => false;
+
+    // Nor a pointer, which a save refuses (RefusePickedVariable) but a stored or imported box may
+    // still name: one pointing back at this echo would read the other without end.
     private IWiredVariable? GetSource()
     {
         var source = GetVariable(0);
 
-        return source is WiredVariableEcho ? null : source;
+        return source is WiredVariableEcho or WiredVariablePointer ? null : source;
     }
 
     private static WiredVariableKey Forward(IWiredVariable source, WiredVariableKey key) =>

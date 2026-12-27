@@ -37,7 +37,7 @@ public class WiredActionUserWalkToFurni(
         {
             if (!CinematicSystem.IsControlled(player.PlayerId))
             {
-                WiredSystem.RecordError(WiredErrorKind.CameraNotControlled, NowMs());
+                WiredMonitorSystem.RecordError(WiredErrorKind.CameraNotControlled, NowMs());
 
                 continue;
             }
