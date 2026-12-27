@@ -8,13 +8,7 @@ using Turbo.Database.Entities.Players;
 using Turbo.Database.Entities.Room;
 using Turbo.Database.Extensions;
 using Turbo.Database.Movements;
-using Turbo.Furniture.Providers;
-using Turbo.Inventory.Factories;
-using Turbo.Inventory.Grains;
-using Turbo.Inventory.Grains.Modules;
 using Turbo.Primitives.Furniture.Enums;
-using Turbo.Primitives.Furniture.Providers;
-using Turbo.Primitives.Inventory.Factories;
 using Turbo.Primitives.Inventory.Grains;
 using Turbo.Primitives.Movements;
 using Turbo.Primitives.Navigator.Enums;
@@ -61,36 +55,10 @@ public sealed class FurnitureWorld : IDisposable
     }
 
     /// <summary>
-    /// A player's inventory grain, freshly activated, with its real furniture section and the
-    /// custody over this database, recording through the real recorder.
+    /// A player's inventory grain (<see cref="TestInventory"/>), recording through the real recorder.
     /// </summary>
-    public async Task<IInventoryGrain> NewInventoryAsync(int playerId, CancellationToken ct)
-    {
-        var recorder = await NewRecorderAsync(ct);
-
-        var grain = GrainHarness.Create<InventoryGrain>(Fakes, Db, playerId);
-        var definitions = Fakes.Create<IFurnitureDefinitionProvider>();
-        var loader = new InventoryFurnitureLoader(
-            Db,
-            definitions,
-            new StuffDataFactory(NullLogger<IStuffDataFactory>.Instance),
-            NullLogger<IInventoryFurnitureLoader>.Instance
-        );
-        var module = new InventoryFurniModule(
-            grain,
-            GrainHarness.Get<InventoryLiveState>(grain),
-            Db,
-            TestCustody.Over(Db, recorder),
-            loader,
-            definitions,
-            Fakes.Create<Turbo.Primitives.Catalog.ICatalogService>(),
-            NullLogger.Instance
-        );
-
-        GrainHarness.Replace(grain, module);
-
-        return grain;
-    }
+    public async Task<IInventoryGrain> NewInventoryAsync(int playerId, CancellationToken ct) =>
+        TestInventory.Create(Fakes, Db, playerId, await NewRecorderAsync(ct));
 
     public void AddPlayer(int id, string name) =>
         Db.Insert(

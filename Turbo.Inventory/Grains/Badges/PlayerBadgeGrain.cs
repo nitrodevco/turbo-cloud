@@ -12,6 +12,7 @@ using Turbo.Database.Achievements;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Badges;
 using Turbo.Database.Entities.Players;
+using Turbo.Database.Extensions;
 using Turbo.Inventory.Configuration;
 using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Badges;
@@ -20,6 +21,7 @@ using Turbo.Primitives.Badges.Snapshots;
 using Turbo.Primitives.Inventory;
 using Turbo.Primitives.Messages.Outgoing.Inventory.Badges;
 using Turbo.Primitives.Messages.Outgoing.Users;
+using Turbo.Primitives.Movements;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players.Grains;
@@ -116,7 +118,21 @@ internal sealed partial class PlayerBadgeGrain : Grain, IPlayerBadgeGrain
     public Task<int> GetBadgeCountAsync(CancellationToken ct) =>
         Task.FromResult(_state.BadgesByCode.Count);
 
-    public async Task<bool> GiveBadgeAsync(string badgeCode, CancellationToken ct)
+    public Task<bool> GiveBadgeAsync(string badgeCode, CancellationToken ct) =>
+        GiveCoreAsync(badgeCode, null, ct);
+
+    public Task<bool> GivePurchasedBadgeAsync(
+        string badgeCode,
+        MovementCause cause,
+        CancellationToken ct
+    ) => GiveCoreAsync(badgeCode, cause, ct);
+
+    /// <param name="purchase">What paid for it, closed by the write that gives it; null for one that is given.</param>
+    private async Task<bool> GiveCoreAsync(
+        string badgeCode,
+        MovementCause? purchase,
+        CancellationToken ct
+    )
     {
         if (!TryNormalizeCode(badgeCode, out var code))
             return false;
@@ -136,6 +152,9 @@ internal sealed partial class PlayerBadgeGrain : Grain, IPlayerBadgeGrain
         {
             dbCtx.PlayerBadges.Add(entity);
 
+            if (purchase is not null)
+                dbCtx.HandOverPaid(purchase);
+
             await dbCtx.SaveChangesAsync(ct);
         }
 
@@ -143,7 +162,28 @@ internal sealed partial class PlayerBadgeGrain : Grain, IPlayerBadgeGrain
 
         _state.BadgesByCode[code] = badge;
 
-        var info = await BadgeDirectory.OnBadgeGrantedAsync(code, ct);
+        // The badge is the player's: a failure to tell of it is logged and not thrown, or the
+        // caller would take it for a badge that was not given.
+        try
+        {
+            await AnnounceGivenAsync(badge, ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Failed to tell of the new badge {BadgeCode} of player {PlayerId}",
+                code,
+                _state.PlayerId
+            );
+        }
+
+        return true;
+    }
+
+    private async Task AnnounceGivenAsync(OwnedBadge badge, CancellationToken ct)
+    {
+        var info = await BadgeDirectory.OnBadgeGrantedAsync(badge.BadgeCode, ct);
 
         // New until the player opens the badges tab - and said to be new before the badge itself
         // arrives: the client fixes a badge's mark when it makes the badge (Flash
@@ -173,8 +213,6 @@ internal sealed partial class PlayerBadgeGrain : Grain, IPlayerBadgeGrain
         );
 
         await RefreshBadgesRankAsync(ct);
-
-        return true;
     }
 
     public async Task<bool> RemoveBadgeAsync(string badgeCode, CancellationToken ct)

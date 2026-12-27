@@ -5,7 +5,14 @@ using System.Globalization;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Turbo.Database.Context;
+using Turbo.Database.Entities.Bots;
+using Turbo.Database.Entities.Pets;
+using Turbo.Database.Extensions;
 using Turbo.Inventory.Configuration;
+using Turbo.Inventory.Grains.Modules;
+using Turbo.Logging;
+using Turbo.Primitives;
 using Turbo.Primitives.Catalog;
 using Turbo.Primitives.Catalog.Snapshots;
 using Turbo.Primitives.Furniture;
@@ -23,9 +30,11 @@ namespace Turbo.Inventory.Grains;
 internal sealed partial class InventoryGrain
 {
     /// <summary>
-    /// Hands a bought offer to the sections its products belong to. Everything that can refuse
-    /// the purchase (a missing definition, a bad pet name) is checked before anything is
-    /// created, so a refusal leaves nothing behind. Returns the furni created.
+    /// Hands a bought offer's furni, pets and bots to the sections they belong to: all of them or
+    /// none, in one transaction, which also closes the charge that paid for them. Everything that
+    /// can refuse the purchase (a missing definition, a bad pet name) is checked before it. What
+    /// is not inventory (effects, badges, memberships) is the catalog's to give. Returns the furni
+    /// created.
     /// </summary>
     public async Task<ImmutableArray<FurnitureItemSnapshot>> GrantCatalogOfferAsync(
         CatalogOfferSnapshot offer,
@@ -39,9 +48,8 @@ internal sealed partial class InventoryGrain
 
         var furniture = new List<(FurnitureDefinitionSnapshot, string?)>();
         var teleportPairs = new List<FurnitureDefinitionSnapshot>();
-        var pets = new List<Modules.PetProductGrant>();
-        var bots = new List<Modules.BotProductGrant>();
-        var effects = new Dictionary<int, long>();
+        var pets = new List<PetProductGrant>();
+        var bots = new List<BotProductGrant>();
 
         foreach (var product in offer.Products)
         {
@@ -80,59 +88,64 @@ internal sealed partial class InventoryGrain
                 case ProductType.Robot:
                     bots.Add(BotModule.ValidateProduct(offer, product));
                     break;
-                case ProductType.Effect:
-                    // The id is the extra parameter and the quantity the copies. A product that
-                    // names none was refused before the buyer was charged; failing here as well
-                    // leaves the purchase refunded rather than silently giving nothing.
-                    if (!EffectProducts.TryGetEffectId(product.ExtraParam, out var effectId))
-                        throw new InvalidOperationException(
-                            $"Effect product {product.Id} of offer {offer.Id} names no effect."
-                        );
-
-                    effects[effectId] =
-                        effects.GetValueOrDefault(effectId) + ((long)product.Quantity * quantity);
-                    break;
             }
         }
 
-        // One operation: the pets, then the bots, then the furni, each numbered after the last.
-        for (var i = 0; i < pets.Count; i++)
-            await PetModule.GrantProductAsync(pets[i], cause.StartingAt(cause.FirstSeq + i), ct);
+        var made = await _dbContextFactory.InTransactionAsync(
+            async dbCtx =>
+            {
+                // One operation: the pets, then the bots, then the furni, each numbered after the last.
+                var petRows = await PetModule.InsertBoughtAsync(dbCtx, pets, cause, ct);
 
-        for (var i = 0; i < bots.Count; i++)
-            await BotModule.GrantProductAsync(
-                bots[i],
-                cause.StartingAt(cause.FirstSeq + pets.Count + i),
-                ct
-            );
+                if (petRows is null)
+                    return UnitOfWork.Rollback<BoughtGoods?>(null);
 
-        var granted = await FurniModule.GrantAsync(
-            furniture,
-            cause.StartingAt(cause.FirstSeq + pets.Count + bots.Count),
-            ct
-        );
-        var pairs = await FurniModule.GrantTeleportPairsAsync(
-            teleportPairs,
-            cause.StartingAt(cause.FirstSeq + pets.Count + bots.Count + granted.Length),
-            ct
-        );
-
-        // The check before the charge makes a refusal here a race (a second purchase in flight);
-        // it still throws, so the buyer is refunded instead of charged for nothing.
-        foreach (var (effectId, copies) in effects)
-        {
-            var result = await _grainFactory
-                .GetPlayerEffectGrain(PlayerId)
-                .GiveEffectAsync(effectId, 0, (int)Math.Min(copies, int.MaxValue), false, ct);
-
-            if (result != EffectGrantResult.Granted)
-                throw new InvalidOperationException(
-                    $"Effect {effectId} could not be given to player {PlayerId}: {result}."
+                var botRows = await BotModule.InsertBoughtAsync(
+                    dbCtx,
+                    bots,
+                    cause.StartingAt(cause.FirstSeq + pets.Count),
+                    ct
                 );
-        }
 
-        return [.. granted, .. pairs];
+                if (botRows is null)
+                    return UnitOfWork.Rollback<BoughtGoods?>(null);
+
+                var furni = await FurniModule.InsertBoughtAsync(
+                    dbCtx,
+                    furniture,
+                    teleportPairs,
+                    cause.StartingAt(cause.FirstSeq + pets.Count + bots.Count),
+                    ct
+                );
+
+                dbCtx.HandOverPaid(cause);
+
+                return UnitOfWork.Commit<BoughtGoods?>(new(petRows, botRows, furni));
+            },
+            ct
+        );
+
+        // The inventory module that was full has said so.
+        if (made is null)
+            throw new TurboException(TurboErrorCodeEnum.CatalogProductNotFound);
+
+        foreach (var pet in made.Pets)
+            await PetModule.ListBoughtAsync(pet, ct);
+
+        foreach (var bot in made.Bots)
+            await BotModule.ListCreatedAsync(bot, ct);
+
+        return made.Furni.Rows.Count == 0
+            ? []
+            : await FurniModule.ListGrantedAsync(made.Furni.Rows, made.Furni.Definitions, ct);
     }
+
+    /// <summary>The committed rows of a bought offer, still to be listed.</summary>
+    private sealed record BoughtGoods(
+        IReadOnlyList<PetEntity> Pets,
+        IReadOnlyList<BotEntity> Bots,
+        BoughtFurni Furni
+    );
 
     /// <summary>
     /// The extra data a bought piece of furni starts with, or null for none.

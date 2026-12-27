@@ -69,7 +69,7 @@ public sealed class ProductParamPurchaseTests : IDisposable
 
         await BuyAsync(DISPLAY_OFFER, " ADM ");
 
-        _catalog.Fakes.Log.Of("TryDebitAsync").Should().ContainSingle();
+        _catalog.Fakes.Log.Of("ChargeAsync").Should().ContainSingle();
         _catalog
             .Fakes.Log.Of("GrantCatalogOfferAsync")
             .Should()
@@ -122,7 +122,7 @@ public sealed class ProductParamPurchaseTests : IDisposable
         (await buy.Should().ThrowAsync<CatalogPurchaseException>())
             .Which.ErrorType.Should()
             .Be(CatalogPurchaseErrorType.SafetyLocked);
-        _catalog.Fakes.Log.Of("TryDebitAsync").Should().BeEmpty("nothing is charged");
+        _catalog.Fakes.Log.Of("ChargeAsync").Should().BeEmpty("nothing is charged");
         _catalog.Fakes.Log.Of("GrantCatalogOfferAsync").Should().BeEmpty();
     }
 
@@ -133,7 +133,7 @@ public sealed class ProductParamPurchaseTests : IDisposable
         (await buy.Should().ThrowAsync<CatalogPurchaseException>())
             .Which.ErrorType.Should()
             .Be(CatalogPurchaseErrorType.PurchaseFailed);
-        _catalog.Fakes.Log.Of("TryDebitAsync").Should().BeEmpty("nothing is charged");
+        _catalog.Fakes.Log.Of("ChargeAsync").Should().BeEmpty("nothing is charged");
         _catalog.Fakes.Log.Of("GrantCatalogOfferAsync").Should().BeEmpty();
     }
 
@@ -178,7 +178,7 @@ public sealed class ProductParamPurchaseTests : IDisposable
         var fakes = _catalog.Fakes;
 
         fakes.Handlers["GetCatalogSnapshot"] = _ => provider.Current;
-        fakes.Handlers["TryDebitAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
+        fakes.Handlers["ChargeAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
 
         var grain = GrainHarness.Create(
             typeof(CatalogModule).Assembly,

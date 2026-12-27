@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -122,18 +123,20 @@ internal sealed partial class InventoryGrain
         );
     }
 
-    public Task<FurnitureItemSnapshot> ReceiveEcotronBoxAsync(
-        int boxDefinitionId,
+    public Task<FurnitureItemSnapshot?> RecycleFurnitureAsync(
+        ImmutableArray<RoomObjectId> itemIds,
         int prizeDefinitionId,
-        DateTime wrappedAt,
+        int? boxDefinitionId,
+        DateTime recycledAt,
         MovementCause cause,
         CancellationToken ct
     ) =>
-        FurniModule.GrantPresentAsync(
-            FurniModule.GetDefinitionOrThrow(boxDefinitionId),
-            EcotronBox.ExtraData(wrappedAt),
+        FurniModule.RecycleAsync(
+            itemIds,
             FurniModule.GetDefinitionOrThrow(prizeDefinitionId),
-            null,
+            boxDefinitionId is { } boxId
+                ? (FurniModule.GetDefinitionOrThrow(boxId), EcotronBox.ExtraData(recycledAt))
+                : null,
             cause,
             ct
         );

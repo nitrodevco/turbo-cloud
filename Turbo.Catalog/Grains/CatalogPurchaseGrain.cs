@@ -12,6 +12,7 @@ using Orleans;
 using Turbo.Catalog.Configuration;
 using Turbo.Catalog.Exceptions;
 using Turbo.Database.Context;
+using Turbo.Database.Extensions;
 using Turbo.Events;
 using Turbo.Players.Configuration;
 using Turbo.Primitives.Catalog;
@@ -248,40 +249,25 @@ internal sealed partial class CatalogPurchaseGrain : Grain, ICatalogPurchaseGrai
             offerId
         );
 
-        await DebitAsync(debitRequests, cause, ct);
-
-        ImmutableArray<FurnitureItemSnapshot> granted;
-
-        try
-        {
-            granted = await _grainFactory
-                .GetInventoryGrain(this.GetPlayerId())
-                .GrantCatalogOfferAsync(
+        var parts = OfferDelivery.PartsOf(offer, units);
+        var granted = await BuyAsync(
+            debitRequests,
+            parts,
+            cause,
+            goodsCause =>
+                _grainFactory.HandOverOfferAsync(
+                    this.GetPlayerId(),
                     offer,
+                    parts,
                     extraParam,
                     units,
-                    cause.StartingAt(debitRequests.Count),
+                    goodsCause,
+                    _logger,
                     ct
-                );
-            await GrantBadgesAsync(offer, ct);
-            await RaiseFurniLimitAsync(offer, units, ct);
-        }
-        catch
-        {
-            await _grainFactory.RefundAsync(
-                this.GetPlayerId(),
-                debitRequests,
-                cause,
-                _logger,
-                $"catalog offer {offerId}"
-            );
+                ),
+            ct
+        ) ?? [];
 
-            throw;
-        }
-
-        // Last, because extending a membership tells the buyer it happened: a grant that threw
-        // above must not leave them holding a notification for a purchase that did not land.
-        await GrantSubscriptionsAsync(offer, units, ct);
         await OpenGuildForumAsync(offer, extraParam, ct);
 
         CountForRewardTracks();
@@ -424,44 +410,14 @@ internal sealed partial class CatalogPurchaseGrain : Grain, ICatalogPurchaseGrai
     /// </summary>
     private async Task ValidateBadgeProductsAsync(CatalogOfferSnapshot offer, CancellationToken ct)
     {
-        var codes = BadgeCodesOf(offer);
-
-        if (codes.Count == 0)
-            return;
-
         var badges = _grainFactory.GetPlayerBadgeGrain(this.GetPlayerId());
-        var owned = await Task.WhenAll(codes.Select(code => badges.HasBadgeAsync(code, ct)));
+        var owned = await Task.WhenAll(
+            OfferDelivery.BadgePartsOf(offer).Select(x => badges.HasBadgeAsync(x.Code, ct))
+        );
 
         if (owned.Any(x => x))
             throw new CatalogPurchaseException(CatalogPurchaseErrorType.BadgeOwned);
     }
-
-    /// <summary>
-    /// Gives the offer's badges; the badge grain tells the buyer. A badge given meanwhile by
-    /// something else is had all the same, so a refusal here is not a failed purchase.
-    /// </summary>
-    private async Task GrantBadgesAsync(CatalogOfferSnapshot offer, CancellationToken ct)
-    {
-        var codes = BadgeCodesOf(offer);
-
-        if (codes.Count == 0)
-            return;
-
-        var badges = _grainFactory.GetPlayerBadgeGrain(this.GetPlayerId());
-
-        foreach (var code in codes)
-            await badges.GiveBadgeAsync(code, ct);
-    }
-
-    private static List<string> BadgeCodesOf(CatalogOfferSnapshot offer) =>
-        [
-            .. offer
-                .Products.Where(x =>
-                    x.ProductType == ProductType.Badge && !string.IsNullOrWhiteSpace(x.ExtraParam)
-                )
-                .Select(x => x.ExtraParam!.Trim())
-                .Distinct(StringComparer.OrdinalIgnoreCase),
-        ];
 
     /// <summary>
     /// A product that sells membership has to say how much of it. Refuse the offer before any
@@ -493,7 +449,7 @@ internal sealed partial class CatalogPurchaseGrain : Grain, ICatalogPurchaseGrai
             throw new CatalogPurchaseException(CatalogPurchaseErrorType.PurchaseFailed);
         }
 
-        var furni = FurniLimitIncreaseOf(offer, quantity);
+        var furni = OfferDelivery.FurniLimitIncreaseOf(offer, quantity);
 
         if (furni == 0)
             return;
@@ -524,66 +480,6 @@ internal sealed partial class CatalogPurchaseGrain : Grain, ICatalogPurchaseGrai
     private static bool GivesMembership(CatalogProductSnapshot product) =>
         product.SubscriptionDays > 0
         || product is { SubscriptionType: SubscriptionType.BuildersClub, FurniLimitIncrease: > 0 };
-
-    /// <summary>What the offer adds to the buyer's Builders Club furni limit; zero for most.</summary>
-    private static long FurniLimitIncreaseOf(CatalogOfferSnapshot offer, int quantity) =>
-        offer
-            .Products.Where(x => x.SubscriptionType == SubscriptionType.BuildersClub)
-            .Sum(x => (long)x.FurniLimitIncrease) * quantity;
-
-    /// <summary>
-    /// Raises the buyer's Builders Club furni limit by what the offer adds. Refused here only when
-    /// their limit rose since it was checked, which the caller refunds.
-    /// </summary>
-    private async Task RaiseFurniLimitAsync(
-        CatalogOfferSnapshot offer,
-        int quantity,
-        CancellationToken ct
-    )
-    {
-        var furni = FurniLimitIncreaseOf(offer, quantity);
-
-        if (furni == 0)
-            return;
-
-        if (
-            !await _grainFactory
-                .GetPlayerSubscriptionGrain(this.GetPlayerId())
-                .RaiseFurniLimitAsync((int)furni, ct)
-        )
-            throw new CatalogPurchaseException(CatalogPurchaseErrorType.PurchaseFailed);
-    }
-
-    /// <summary>
-    /// Hands the subscription days in an offer to the player's subscriptions. A membership is
-    /// not inventory, so it does not go through <c>InventoryGrain</c>, which ignores the
-    /// products it does not know. Every product here was checked by
-    /// <see cref="ValidateSubscriptionProductsAsync"/> before the buyer was charged. A furni limit
-    /// upgrade gives no days and is <see cref="RaiseFurniLimitAsync"/>'s.
-    /// </summary>
-    private async Task GrantSubscriptionsAsync(
-        CatalogOfferSnapshot offer,
-        int quantity,
-        CancellationToken ct
-    )
-    {
-        var days = new Dictionary<SubscriptionType, int>();
-
-        foreach (var product in offer.Products)
-        {
-            if (product is not { SubscriptionType: { } subscriptionType, SubscriptionDays: > 0 })
-                continue;
-
-            days[subscriptionType] =
-                days.GetValueOrDefault(subscriptionType) + product.SubscriptionDays * quantity;
-        }
-
-        var subscriptions = _grainFactory.GetPlayerSubscriptionGrain(this.GetPlayerId());
-
-        // One call per type, not per product, so a buyer is told once about each membership.
-        foreach (var (subscriptionType, granted) in days)
-            await subscriptions.ExtendPurchasedAsync(subscriptionType, granted, ct);
-    }
 
     /// <summary>
     /// Guild furni is bought for a group, and the group travels in the purchase's extra param.
@@ -889,49 +785,38 @@ internal sealed partial class CatalogPurchaseGrain : Grain, ICatalogPurchaseGrai
 
         var debitRequests = ToDebitRequests(decision, offer);
 
-        await DebitAsync(debitRequests, cause, ct);
-
-        RoomEventSnapshot? created = null;
-
-        try
-        {
-            created = await roomGrain.CreateEventAsync(
-                playerId,
-                categoryId,
-                name,
-                description,
-                duration,
-                ct
-            );
-        }
-        finally
-        {
-            // Covers both a refused event and a throwing room: either way nothing was bought.
-            if (created is null)
-            {
-                _logger.LogError(
-                    "Room ad offer {OfferId} was charged to player {PlayerId} but the event in room {RoomId} could not be created; refunding",
-                    offerId,
-                    playerId,
-                    roomId
-                );
-
-                await _grainFactory.RefundAsync(
-                    playerId,
-                    debitRequests,
-                    cause,
-                    _logger,
-                    $"room ad offer {offerId}"
-                );
-            }
-        }
-
-        if (created is null)
-            throw new CatalogPurchaseException(CatalogPurchaseErrorType.PurchaseFailed);
-
         // Habbo's room ad offer is "room_ad_plus_badge": the ad and a badge product (RADZZ in the
         // official catalogue page). Every ad bought carries it, so one already owned is no refusal.
-        await GrantBadgesAsync(offer, ct);
+        ImmutableArray<OwedPart> parts =
+        [
+            new OwedPart { Type = OwedPartType.Goods },
+            .. OfferDelivery.BadgePartsOf(offer),
+        ];
+        var created = await BuyAsync(
+            debitRequests,
+            parts,
+            cause,
+            adCause =>
+                _grainFactory.HandOverAsync(
+                    playerId,
+                    parts,
+                    eventCause =>
+                        roomGrain.CreateEventAsync(
+                            playerId,
+                            categoryId,
+                            name,
+                            description,
+                            duration,
+                            eventCause,
+                            ct
+                        ),
+                    null,
+                    adCause,
+                    _logger,
+                    ct
+                ),
+            ct
+        );
 
         _events.PublishCommitted(
             Completed(request, decision, 1, []) with
@@ -955,7 +840,6 @@ internal sealed partial class CatalogPurchaseGrain : Grain, ICatalogPurchaseGrai
             throw new CatalogPurchaseException(CatalogPurchaseErrorType.RequiresHabboClub);
     }
 
-    /// <summary>Takes the price, or throws the refusal the client shows for a short balance.</summary>
     /// <summary>
     /// The purchase as the purchase policies leave it, from <paramref name="proposed"/>; a refusal
     /// is thrown with its error and reason, before any money moves.
@@ -998,37 +882,39 @@ internal sealed partial class CatalogPurchaseGrain : Grain, ICatalogPurchaseGrai
         CancellationToken ct
     )
     {
-        var debitRequests = ToDebitRequests(decision, offer);
-
-        await DebitAsync(debitRequests, cause, ct);
-
-        try
-        {
-            await fulfilment.FulfilAsync(request, decision, ct);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(
-                ex,
-                "Offer {OfferId} was charged to player {PlayerId} but {Fulfilment} could not hand it over; refunding",
-                offer.Id,
+        ThrowUnlessBought(
+            await _grainFactory.BuyUnrecordedAsync(
                 request.PlayerId,
-                fulfilment.GetType().Name
-            );
-
-            await _grainFactory.RefundAsync(
-                request.PlayerId,
-                debitRequests,
+                ToDebitRequests(decision, offer),
                 cause,
+                async _ =>
+                {
+                    try
+                    {
+                        await fulfilment.FulfilAsync(request, decision, ct);
+
+                        return offer;
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(
+                            ex,
+                            "Offer {OfferId} was charged to player {PlayerId} but {Fulfilment} could not hand it over; refunding",
+                            offer.Id,
+                            request.PlayerId,
+                            fulfilment.GetType().Name
+                        );
+
+                        if (ex is CatalogPurchaseException or OperationCanceledException)
+                            throw;
+
+                        throw new CatalogPurchaseException(CatalogPurchaseErrorType.PurchaseFailed);
+                    }
+                },
                 _logger,
-                $"catalog offer {offer.Id}"
-            );
-
-            if (ex is CatalogPurchaseException or OperationCanceledException)
-                throw;
-
-            throw new CatalogPurchaseException(CatalogPurchaseErrorType.PurchaseFailed);
-        }
+                ct
+            )
+        );
     }
 
     /// <summary>What the purchase takes out of the wallet, one request per currency it costs.</summary>
@@ -1070,21 +956,68 @@ internal sealed partial class CatalogPurchaseGrain : Grain, ICatalogPurchaseGrai
             ItemIds = itemIds,
         };
 
-    private async Task DebitAsync(
-        List<WalletDebitRequest> debitRequests,
+    /// <summary>
+    /// Takes the price and hands over what it buys, or throws the refusal the client shows. Null
+    /// for a purchase that landed without its answer.
+    /// </summary>
+    private async Task<T?> BuyAsync<T>(
+        List<WalletDebitRequest> price,
+        ImmutableArray<OwedPart> parts,
         MovementCause cause,
+        Func<MovementCause, Task<T?>> handOver,
         CancellationToken ct
     )
+        where T : class
     {
-        if (debitRequests.Count == 0)
+        var purchase = await _grainFactory.BuyAsync(
+            this.GetPlayerId(),
+            price,
+            parts,
+            cause,
+            handOver,
+            _logger,
+            ct
+        );
+
+        ThrowUnlessBought(purchase);
+
+        return purchase.Goods;
+    }
+
+    private static void ThrowUnlessBought<T>(PurchaseResult<T> purchase)
+        where T : class
+    {
+        if (!purchase.IsBought)
+            throw purchase.Debit.Succeeded
+                ? new CatalogPurchaseException(CatalogPurchaseErrorType.PurchaseFailed)
+                : CreateInsufficientBalanceException(purchase.Debit);
+    }
+
+    public async Task ResumePurchaseAsync(string operationId, CancellationToken ct)
+    {
+        await using var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct);
+
+        var playerId = this.GetPlayerId();
+        var charge = await dbCtx
+            .OpenCharges.AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.OperationId == operationId && x.PlayerEntityId == playerId.Value,
+                ct
+            );
+
+        // Closed since, or nothing of it handed over yet: that one is refunded, not resumed.
+        if (charge is null || charge.HandedOver == 0)
             return;
 
-        var result = await _grainFactory
-            .GetPlayerWalletGrain(this.GetPlayerId())
-            .TryDebitAsync(debitRequests, cause, ct);
+        await _grainFactory.HandOverRestAsync(charge.ToSnapshot(), ct);
 
-        if (!result.Succeeded)
-            throw CreateInsufficientBalanceException(result);
+        _logger.LogInformation(
+            "Player {PlayerId} was given what was still owed for {Cause} {CauseRef} (operation {OperationId})",
+            playerId,
+            charge.Cause,
+            charge.CauseRef,
+            operationId
+        );
     }
 
     private static CatalogPurchaseException CreateInsufficientBalanceException(

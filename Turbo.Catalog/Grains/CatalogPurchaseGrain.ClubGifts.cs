@@ -125,15 +125,16 @@ internal sealed partial class CatalogPurchaseGrain
             await dbCtx.SaveChangesAsync(ct);
         }
 
-        var granted = await _grainFactory
-            .GetInventoryGrain(playerId)
-            .GrantCatalogOfferAsync(
-                offer,
-                string.Empty,
-                1,
-                MovementCause.New(MovementCauses.CATALOG_CLUB_GIFT, playerId.Value, offer.Id),
-                ct
-            );
+        var granted = await _grainFactory.HandOverOfferAsync(
+            playerId,
+            offer,
+            OfferDelivery.PartsOf(offer, 1),
+            string.Empty,
+            1,
+            MovementCause.New(MovementCauses.CATALOG_CLUB_GIFT, playerId.Value, offer.Id),
+            _logger,
+            ct
+        ) ?? [];
 
         _logger.LogInformation(
             "Player {PlayerId} claimed club gift {OfferId} ({ProductCode})",

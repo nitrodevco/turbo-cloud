@@ -160,7 +160,8 @@ table).
 ## The wallet
 
 Every `IPlayerWalletGrain` method that moves a balance takes the caller's `MovementCause`:
-`TryDebitAsync`, both `CreditAsync`, `CreditRewardAsync` and `CreditAchievementAsync`. While
+`TryDebitAsync`, `ChargeAsync`, `RefundChargeAsync`, both `CreditAsync`, `CreditRewardAsync` and
+`CreditAchievementAsync`. While
 recording, each currency it moves is one movement (`Wallet` -> `None` for a debit, `None` ->
 `Wallet` for a credit; asset id 0 and its `CurrencyKind`), written in the same transaction as the
 balance. Every call is one transaction (`InTransactionAsync`) with a receipt in
@@ -174,8 +175,9 @@ referenced debit (`TryDebitAsync(requests, reference, cause, ct)`) keeps the plu
 behind `#debit:` as its receipt, in the same table as the referenced credits, and answers a repeat as succeeded
 with `AlreadyApplied` set.
 
-A refund (`GrainFactoryExtensions.RefundAsync`) is given the charge's cause and credits under
-`cause.ForRefund()`: the same cause code and actor, an operation of its own whose id is the
+A purchase's price is taken with `ChargeAsync`, a debit that also opens the charge
+[Purchases](purchases.md) describes. Its refund (`RefundChargeAsync`) is given the charge's cause
+and credits under `cause.ForRefund()`: the same cause code and actor, an operation of its own whose id is the
 charge's with `-refund` added, and the charge's operation id as its cause ref, so a debit and its
 refund pair up. The i-th currency is refunded at the charge's i-th seq, so a refund given again for
 the same charge pays nothing twice.
@@ -208,11 +210,11 @@ caller's `MovementCause`.
 
 | Transition | Movement | Called by |
 | --- | --- | --- |
-| `CreateInInventoryAsync` | `None` -> `Inventory`, with a snapshot | `GrantFurnitureAsync`, `GrantLtdFurnitureAsync`, `GrantCatalogOfferAsync` |
+| `CreateInInventoryAsync` | `None` -> `Inventory`, with a snapshot | `GrantFurnitureAsync`, `GrantCatalogOfferAsync`, `RecycleFurnitureAsync`, the limited edition raffle, a marketplace purchase |
 | `CreateTeleportPairsInInventoryAsync` | `None` -> `Inventory` per half, linked, with a snapshot | `GrantCatalogOfferAsync` (after the plain furni of the offer) |
-| `CreatePresentInInventoryAsync` | the present `None` -> `Inventory`, then its content `None` -> `Holder` (the present) | `ReceivePresentAsync`, `ReceiveStaffPresentAsync` |
+| `CreatePresentInInventoryAsync` | the present `None` -> `Inventory`, then its content `None` -> `Holder` (the present) | `ReceivePresentAsync`, `ReceiveStaffPresentAsync`, `RecycleFurnitureAsync` (the recycler's box) |
 | `TakeOutOfPresentAsync` | `Holder` (whom it was wrapped for) -> `Inventory` (the opener) | `UnwrapPresentAsync` |
-| `DestroyInInventoryAsync` | `Inventory` -> `None`, with a snapshot | `ConsumeFurnitureAsync`, `TakePostItSheetAsync` (a pad's last sheet) |
+| `DestroyInInventoryAsync` | `Inventory` -> `None`, with a snapshot | `ConsumeFurnitureAsync`, `TakePostItSheetAsync` (a pad's last sheet), `RecycleFurnitureAsync` (what is recycled) |
 | `TransferBetweenInventoriesAsync` | `Inventory` -> `Inventory`, all or none | `TransferFurnitureAsync` |
 | `SetExtraDataInInventoryAsync` | none: nothing changes hands; the row is written only while the inventory holds it | `TakePostItSheetAsync`, `ReturnPostItSheetAsync` (a pad's sheets left) |
 
@@ -335,7 +337,7 @@ This can make the client fetch a fresh list after an exchange instead of applyin
 so one unavailable player does not starve later trades. `Inventory.TradeRecoveryIntervalSeconds`
 defaults to 5 and `Inventory.TradeRecoveryBatchSize` to 100. Receipts survive restart and are not
 pruned by movement-history retention. This adds an indexed pending-receipt read to furniture
-accesses; it does not make mixed catalog purchases or other economic workflows atomic.
+accesses. What a player pays for is kept whole in another way: [Purchases](purchases.md).
 
 ## Gifts
 

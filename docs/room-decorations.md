@@ -54,4 +54,4 @@ server keeps what each item is, how a room paper changes a room, and what a hote
 - Achievements for decorating (`RoomDecoWallpaper`, `RoomDecoFloor`, `RoomDecoLandscape`) are not
   fed yet.
 - A limited edition poster or paper is granted without its product's id
-  (`InventoryFurniModule.GrantLimitedAsync` writes only the serial).
+  (`LimitedFurniture` writes only the serial).

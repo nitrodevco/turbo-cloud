@@ -145,7 +145,7 @@ public sealed class GamePolicyTests : IAsyncDisposable
         (await buy.Should().ThrowAsync<CatalogPurchaseException>())
             .Which.Refusal.Should()
             .Be("Members only.");
-        _catalog.Fakes.Log.Of("TryDebitAsync").Should().BeEmpty();
+        _catalog.Fakes.Log.Of("ChargeAsync").Should().BeEmpty();
         _catalog.Fakes.Log.Of("GrantCatalogOfferAsync").Should().BeEmpty();
 
         await _events.WhenPublishedAsync<PurchaseCompletedEvent>(0);
@@ -179,7 +179,7 @@ public sealed class GamePolicyTests : IAsyncDisposable
 
         Charged().Should().Be(10);
         _catalog.Fakes.Log.Of("GrantCatalogOfferAsync").Should().BeEmpty();
-        _catalog.Fakes.Log.Of("CreditAsync").Should().BeEmpty("nothing is refunded");
+        _catalog.Fakes.Log.Of("RefundChargeAsync").Should().BeEmpty("nothing is refunded");
         await _events.WhenPublishedAsync<PurchaseCompletedEvent>(1);
         _events
             .Of<PurchaseCompletedEvent>()
@@ -215,7 +215,7 @@ public sealed class GamePolicyTests : IAsyncDisposable
 
         await buy.Should().ThrowAsync<CatalogPurchaseException>();
         Charged().Should().Be(5);
-        _catalog.Fakes.Log.Of("CreditAsync").Select(x => x.Args[1]).Should().Equal(5);
+        _catalog.Fakes.Log.Of("RefundChargeAsync").Should().ContainSingle();
         _catalog.Fakes.Log.Of("GrantCatalogOfferAsync").Should().BeEmpty();
         await _events.WhenPublishedAsync<PurchaseCompletedEvent>(0);
         _events.Of<PurchaseCompletedEvent>().Should().BeEmpty();
@@ -560,8 +560,7 @@ public sealed class GamePolicyTests : IAsyncDisposable
 
     private int Charged() =>
         (
-            (IEnumerable<WalletDebitRequest>)
-                _catalog.Fakes.Log.Of("TryDebitAsync").Single().Args[0]!
+            (IEnumerable<WalletDebitRequest>)_catalog.Fakes.Log.Of("ChargeAsync").Single().Args[0]!
         ).Sum(x => x.Amount);
 
     /// <summary>The buyer's purchase grain buying an offer from the catalog as published.</summary>
@@ -574,7 +573,8 @@ public sealed class GamePolicyTests : IAsyncDisposable
         var fakes = _catalog.Fakes;
 
         fakes.Handlers["GetCatalogSnapshot"] = _ => provider.Current;
-        fakes.Handlers["TryDebitAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
+        fakes.Handlers["ChargeAsync"] = _ =>
+            Task.FromResult(WalletDebitResult.Success() with { ChargeOpened = true });
 
         var grain = GrainHarness.Create(
             typeof(CatalogModule).Assembly,

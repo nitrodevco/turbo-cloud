@@ -167,8 +167,14 @@ public sealed class RoomAdPurchaseTests : IDisposable
 
         await BuyAdAsync(grain);
 
-        fakes.Log.Of("TryDebitAsync").Should().ContainSingle("the ad is paid once");
-        fakes.Log.Of("GiveBadgeAsync").Should().ContainSingle().Which.Args[0].Should().Be("RADZZ");
+        fakes.Log.Of("ChargeAsync").Should().ContainSingle("the ad is paid once");
+        fakes
+            .Log.Of("GivePurchasedBadgeAsync")
+            .Should()
+            .ContainSingle()
+            .Which.Args[0]
+            .Should()
+            .Be("RADZZ");
     }
 
     /// <summary>
@@ -206,9 +212,7 @@ public sealed class RoomAdPurchaseTests : IDisposable
                     TimeSpan.FromMinutes(120)
                 )
             );
-        var debit = (
-            (IEnumerable<WalletDebitRequest>)fakes.Log.Of("TryDebitAsync").Single().Args[0]!
-        )
+        var debit = ((IEnumerable<WalletDebitRequest>)fakes.Log.Of("ChargeAsync").Single().Args[0]!)
             .Should()
             .ContainSingle()
             .Subject;
@@ -235,7 +239,7 @@ public sealed class RoomAdPurchaseTests : IDisposable
         var refused = await Record.ExceptionAsync(() => BuyAdAsync(grain));
 
         refused.Should().BeOfType<CatalogPurchaseException>();
-        fakes.Log.Of("TryDebitAsync").Should().BeEmpty();
+        fakes.Log.Of("ChargeAsync").Should().BeEmpty();
         fakes.Log.Of("CreateEventAsync").Should().BeEmpty();
     }
 
@@ -280,9 +284,9 @@ public sealed class RoomAdPurchaseTests : IDisposable
             .Match<(Turbo.Primitives.Policies.PurchaseRequest Request, int Paid)>(x =>
                 x.Request.RoomAd!.Name == "Party at agent5" && x.Paid == 15
             );
-        fakes.Log.Of("TryDebitAsync").Should().ContainSingle();
+        fakes.Log.Of("ChargeAsync").Should().ContainSingle();
         fakes.Log.Of("CreateEventAsync").Should().BeEmpty();
-        fakes.Log.Of("GiveBadgeAsync").Should().BeEmpty("the badge is the hotel's ad's");
+        fakes.Log.Of("GivePurchasedBadgeAsync").Should().BeEmpty("the badge is the hotel's ad's");
         events
             .Of<Turbo.Primitives.Catalog.Events.PurchaseCompletedEvent>()
             .Should()
@@ -398,7 +402,7 @@ public sealed class RoomAdPurchaseTests : IDisposable
         var fakes = _catalog.Fakes;
 
         fakes.Handlers["GetCatalogSnapshot"] = _ => provider.Current;
-        fakes.Handlers["TryDebitAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
+        fakes.Handlers["ChargeAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
         fakes.Handlers["GetControllerLevelAsync"] = _ => Task.FromResult(RoomControllerType.Owner);
         fakes.Handlers["CreateEventAsync"] = _ =>
             Task.FromResult<RoomEventSnapshot?>(

@@ -42,6 +42,7 @@
     - [Task Scheduling](plugin-scheduler.md)
     - [Games](plugin-games.md)
     - [Notices](plugin-notices.md)
+    - [Purchases](purchases.md)
     - [Wallet Credits](wallet-idempotent-credit.md)
     - [Gamedata](gamedata.md)
     - [Asset Bundles](asset-bundles.md)

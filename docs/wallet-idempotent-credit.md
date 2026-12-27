@@ -5,6 +5,10 @@
 
 ## Introduction
 
+To sell a player something, use `IGrainFactory.BuyAsync` ([Purchases](purchases.md)), which gives
+the price back when what was bought cannot be handed over. This page is for a credit or a debit
+that stands on its own.
+
 `IPlayerWalletGrain.CreditAsync(kind, amount, reference, cause, ct)` credits a balance at most once
 per `(player, reference)`. Use it when a credit must survive a retry, for example a plugin that
 commits its own database transaction first and then credits the wallet (outbox pattern): if it

@@ -1,8 +1,10 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Threading;
 using System.Threading.Tasks;
 using Orleans;
 using Turbo.Primitives.Movements;
+using Turbo.Primitives.Players.Enums.Wallet;
 using Turbo.Primitives.Players.Wallet;
 
 namespace Turbo.Primitives.Players.Grains;
@@ -35,6 +37,37 @@ public interface IPlayerWalletGrain : IGrainWithIntegerKey
         MovementCause cause,
         CancellationToken ct
     );
+
+    /// <summary>
+    /// Takes the price of something about to be handed over and, in the same transaction, opens a
+    /// charge for it (<c>open_charges</c>). The charge stays open until the transaction that makes
+    /// what was bought closes it, or <see cref="RefundChargeAsync"/> gives the price back; one
+    /// left open is settled by the server on its own. Buy through
+    /// <c>IGrainFactory.BuyAsync</c>, which does all of it (docs/purchases.md).
+    /// </summary>
+    /// <param name="price">What to take; nothing is charged, and no charge opened, for none.</param>
+    /// <param name="owed">What it pays for when that is more than one part, in the order given.</param>
+    /// <param name="cause">The purchase; its operation is the charge's key.</param>
+    public Task<WalletDebitResult> ChargeAsync(
+        List<WalletDebitRequest> price,
+        ImmutableArray<OwedPart> owed,
+        MovementCause cause,
+        CancellationToken ct
+    );
+
+    /// <summary>
+    /// Gives back what the purchase was charged, unless any of it was handed over: the two are
+    /// settled by the database, so asking after a failure that hid the outcome is safe, and so is
+    /// asking twice. The refund's movements are an operation of its own that names the charge's.
+    /// </summary>
+    public Task<ChargeRefundResult> RefundChargeAsync(MovementCause cause, CancellationToken ct);
+
+    /// <summary>
+    /// Closes the charge of something handed over outside the database (a plugin's own goods, a
+    /// published photo), right after it was. False when it was given back or closed before.
+    /// </summary>
+    public Task<bool> SettleChargeAsync(MovementCause cause, CancellationToken ct);
+
     public Task<int> GetAmountForCurrencyAsync(CurrencyKind kind, CancellationToken ct);
 
     /// <summary>Adds to a balance and tells the player. False when the currency does not exist.</summary>

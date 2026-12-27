@@ -66,6 +66,7 @@ public sealed class PlayerModule : IHostPluginModule
             )
             .ValidateOnStart();
         services.AddSingleton<IMessengerService, MessengerService>();
+        services.AddHostedService<OpenChargeRecovery>();
         // The clock the permission grains and console read expiry against; tests swap in a fake.
         // Orleans may register one already, so this only fills the gap.
         services.TryAddSingleton(TimeProvider.System);

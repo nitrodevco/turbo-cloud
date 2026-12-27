@@ -274,7 +274,7 @@ plugin authors.
 ## Teleporters
 - A teleporter (`FurnitureTeleportLogic`, logic `teleport`) is half of a pair. The pair is made
   at purchase — one unit bought is two items, inserted, linked and committed in one transaction
-  (`InventoryFurniModule.GrantTeleportPairsAsync`) — and each half names the other in its
+  (`IFurnitureCustody.CreateTeleportPairsInInventoryAsync`) — and each half names the other in its
   `room_linker` section by **item id only**. Where the other half stands is looked up when it
   is used (`RoomFurniModule.GetRoomIdOfItemAsync`), because either half can be picked up and
   placed anywhere.

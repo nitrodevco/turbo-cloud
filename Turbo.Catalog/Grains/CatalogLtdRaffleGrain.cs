@@ -12,11 +12,13 @@ using Turbo.Database.Context;
 using Turbo.Database.Entities.Catalog;
 using Turbo.Database.Extensions;
 using Turbo.Events;
+using Turbo.Furniture.Custody;
 using Turbo.Primitives.Catalog;
 using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Catalog.Events;
 using Turbo.Primitives.Catalog.Grains;
 using Turbo.Primitives.Catalog.Snapshots;
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Messages.Outgoing.Catalog;
 using Turbo.Primitives.Messages.Outgoing.Collectibles;
 using Turbo.Primitives.Movements;
@@ -44,6 +46,7 @@ internal sealed class CatalogLtdRaffleGrain : Grain, ICatalogLtdRaffleGrain
     private readonly IGrainFactory _grainFactory;
     private readonly ICatalogService _catalogService;
     private readonly INavigatorProvider _navigatorProvider;
+    private readonly IFurnitureCustody _custody;
     private readonly IGamePolicies _policies;
     private readonly EventSystem _events;
     private readonly ILogger<ICatalogLtdRaffleGrain> _logger;
@@ -58,6 +61,7 @@ internal sealed class CatalogLtdRaffleGrain : Grain, ICatalogLtdRaffleGrain
         IGrainFactory grainFactory,
         ICatalogService catalogService,
         INavigatorProvider navigatorProvider,
+        IFurnitureCustody custody,
         IGamePolicies policies,
         EventSystem events,
         ILogger<ICatalogLtdRaffleGrain> logger
@@ -68,6 +72,7 @@ internal sealed class CatalogLtdRaffleGrain : Grain, ICatalogLtdRaffleGrain
         _grainFactory = grainFactory;
         _catalogService = catalogService;
         _navigatorProvider = navigatorProvider;
+        _custody = custody;
         _policies = policies;
         _events = events;
         _logger = logger;
@@ -351,119 +356,62 @@ internal sealed class CatalogLtdRaffleGrain : Grain, ICatalogLtdRaffleGrain
         CancellationToken ct
     )
     {
-        await using var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct);
-        await using var tx = await dbCtx.Database.BeginTransactionAsync(ct);
-
-        // The wallet is another grain, so the charge cannot join the transaction. If anything
-        // between the charge and the commit fails, the rollback undoes the serial and the charge
-        // is given back by hand.
-        List<WalletDebitRequest>? charged = null;
-        MovementCause? cause = null;
-        var committed = false;
-
         try
         {
-            var series = await dbCtx
-                .LtdSeries.FromSqlRaw(
-                    "SELECT * FROM ltd_series WHERE id = {0} FOR UPDATE",
-                    _state.SeriesId
-                )
-                .OrderBy(x => x.Id)
-                .FirstOrDefaultAsync();
-
-            if (series is not { RemainingQuantity: > 0 })
+            // Nothing is charged for a series that has run out.
+            if (_state.Series is not { RemainingQuantity: > 0 })
                 return false;
 
             var snap = _catalogService.GetCatalogSnapshot(CatalogType.Normal);
 
-            // Nothing is charged yet, so a series the catalog no longer sells is a plain refusal.
+            // Nor for one the catalog no longer sells.
             if (
-                !snap.TryGetLtdProduct(series.Id, out var prod)
+                !snap.TryGetLtdProduct(_state.SeriesId, out var prod)
                 || !snap.OffersById.TryGetValue(prod.OfferId, out var offer)
             )
             {
                 _logger.LogWarning(
                     "No catalog offer sells LTD series {SeriesId}; player {PlayerId} was not given one",
-                    series.Id,
+                    _state.SeriesId,
                     playerId
                 );
 
                 return false;
             }
 
-            var debits = offer.ToDebitRequests(1);
-            cause = MovementCause.New(MovementCauses.CATALOG_LTD_RAFFLE, playerId, series.Id);
-            var debitResult = await _grainFactory
-                .GetPlayerWalletGrain(playerId)
-                .TryDebitAsync(debits, cause, ct);
+            var purchase = await _grainFactory.BuyAsync(
+                PlayerId.Parse(playerId),
+                offer.ToDebitRequests(1),
+                MovementCause.New(MovementCauses.CATALOG_LTD_RAFFLE, playerId, _state.SeriesId),
+                cause => SellNextAsync(playerId, batchId, prod.FurniDefinitionId, cause, ct),
+                _logger,
+                ct
+            );
 
-            if (!debitResult.Succeeded)
+            if (!purchase.Debit.Succeeded)
             {
                 await NotifyLoserAsync(playerId, LtdRaffleResultType.Lost, ct);
+
                 return false;
             }
 
-            charged = debits;
+            if (!purchase.IsBought)
+                return false;
 
-            var serial = _config.LtdRaffle.RandomizeSerials
-                ? (await GetAvailableSerialsAsync(dbCtx, series))[
-                    Random.Shared.Next(series.RemainingQuantity)
-                ]
-                : (series.TotalQuantity - series.RemainingQuantity) + 1;
-
-            series.RemainingQuantity--;
-
-            var entry =
-                batchId == null
-                    ? null
-                    : await dbCtx
-                        .LtdRaffleEntries.OrderBy(e => e.Id)
-                        .FirstOrDefaultAsync(e =>
-                            e.BatchId == batchId && e.PlayerEntityId == playerId
-                        );
-
-            // A sale after the raffle is a batch of one. It is written down like a raffle win,
-            // or the next random serial could be one already handed out.
-            if (entry == null)
+            if (purchase.Goods is { } sold)
             {
-                var now = DateTime.UtcNow;
+                // What is left, as the catalog page, the product offer and the next entrant see it.
+                _catalogService.SetLtdRemaining(_state.SeriesId, sold.Remaining);
 
-                entry = new LtdRaffleEntryEntity
-                {
-                    SeriesEntityId = series.Id,
-                    PlayerEntityId = playerId,
-                    BatchId = batchId ?? Guid.NewGuid().ToString(),
-                    EnteredAt = now,
-                    Result = "won",
-                };
+                if (_state.Series is { } held)
+                    _state.Series = held with { RemainingQuantity = sold.Remaining };
 
-                dbCtx.LtdRaffleEntries.Add(entry);
-            }
-
-            entry.Result = "won";
-            entry.SerialNumber = serial;
-            entry.ProcessedAt = DateTime.UtcNow;
-
-            await dbCtx.SaveChangesAsync();
-            await tx.CommitAsync();
-
-            committed = true;
-
-            // What is left, as the catalog page, the product offer and the next entrant see it.
-            _catalogService.SetLtdRemaining(series.Id, series.RemainingQuantity);
-
-            if (_state.Series is { } held)
-                _state.Series = held with { RemainingQuantity = series.RemainingQuantity };
-
-            var granted = await _grainFactory
-                .GetInventoryGrain(playerId)
-                .GrantLtdFurnitureAsync(
-                    series.CatalogProductEntityId,
-                    serial,
-                    series.TotalQuantity,
-                    cause.StartingAt(debits.Count),
-                    CancellationToken.None
+                await _grainFactory.ListBoughtFurnitureAsync(
+                    PlayerId.Parse(playerId),
+                    sold.ItemId,
+                    _logger
                 );
+            }
 
             if (isRaffle)
             {
@@ -501,7 +449,7 @@ internal sealed class CatalogLtdRaffleGrain : Grain, ICatalogLtdRaffleGrain
                     CostSilver = offer.CostSilver,
                     CostActivityPoints = offer.CostCurrency,
                     ActivityPointType = offer.ActivityPointType,
-                    ItemIds = [.. granted.Select(x => x.ItemId)],
+                    ItemIds = purchase.Goods is { } listed ? [listed.ItemId] : [],
                 }
             );
 
@@ -516,20 +464,100 @@ internal sealed class CatalogLtdRaffleGrain : Grain, ICatalogLtdRaffleGrain
                 _state.SeriesId
             );
 
-            await tx.RollbackAsync();
-
-            if (charged is not null && cause is not null && !committed)
-                await _grainFactory.RefundAsync(
-                    PlayerId.Parse(playerId),
-                    charged,
-                    cause,
-                    _logger,
-                    $"LTD series {_state.SeriesId}"
-                );
-
             return false;
         }
     }
+
+    /// <summary>
+    /// Takes the next serial of the series and makes its item, in one transaction that closes the
+    /// charge: a serial is never spent on nothing, nor a copy made without its serial. Null when
+    /// none is left.
+    /// </summary>
+    private Task<SoldCopy?> SellNextAsync(
+        int playerId,
+        string? batchId,
+        int definitionId,
+        MovementCause cause,
+        CancellationToken ct
+    ) =>
+        _dbCtxFactory.InTransactionAsync(
+            async dbCtx =>
+            {
+                var series = await dbCtx
+                    .LtdSeries.FromSqlRaw(
+                        "SELECT * FROM ltd_series WHERE id = {0} FOR UPDATE",
+                        _state.SeriesId
+                    )
+                    .OrderBy(x => x.Id)
+                    .FirstOrDefaultAsync(ct);
+
+                if (series is not { RemainingQuantity: > 0 })
+                    return UnitOfWork.Rollback<SoldCopy?>(null);
+
+                var serial = _config.LtdRaffle.RandomizeSerials
+                    ? (await GetAvailableSerialsAsync(dbCtx, series))[
+                        Random.Shared.Next(series.RemainingQuantity)
+                    ]
+                    : (series.TotalQuantity - series.RemainingQuantity) + 1;
+
+                series.RemainingQuantity--;
+
+                var entry =
+                    batchId == null
+                        ? null
+                        : await dbCtx
+                            .LtdRaffleEntries.OrderBy(e => e.Id)
+                            .FirstOrDefaultAsync(
+                                e => e.BatchId == batchId && e.PlayerEntityId == playerId,
+                                ct
+                            );
+
+                // A sale after the raffle is a batch of one. It is written down like a raffle win,
+                // or the next random serial could be one already handed out.
+                if (entry == null)
+                {
+                    var now = DateTime.UtcNow;
+
+                    entry = new LtdRaffleEntryEntity
+                    {
+                        SeriesEntityId = series.Id,
+                        PlayerEntityId = playerId,
+                        BatchId = batchId ?? Guid.NewGuid().ToString(),
+                        EnteredAt = now,
+                        Result = "won",
+                    };
+
+                    dbCtx.LtdRaffleEntries.Add(entry);
+                }
+
+                entry.Result = "won";
+                entry.SerialNumber = serial;
+                entry.ProcessedAt = DateTime.UtcNow;
+
+                var made = await _custody.CreateInInventoryAsync(
+                    dbCtx,
+                    PlayerId.Parse(playerId),
+                    [
+                        new FurniToMake(
+                            definitionId,
+                            LimitedFurniture.ExtraData(serial, series.TotalQuantity)
+                        ),
+                    ],
+                    cause,
+                    ct
+                );
+
+                dbCtx.HandOverPaid(cause);
+
+                return UnitOfWork.Commit<SoldCopy?>(
+                    new SoldCopy(made[0].Id, series.RemainingQuantity)
+                );
+            },
+            ct
+        );
+
+    /// <summary>One copy sold: its item, and how many of the series are left after it.</summary>
+    private sealed record SoldCopy(int ItemId, int Remaining);
 
     private async Task<List<int>> GetAvailableSerialsAsync(TurboDbContext db, LtdSeriesEntity s)
     {

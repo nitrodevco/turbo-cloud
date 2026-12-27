@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Turbo.Database.Context;
+using Turbo.Database.Extensions;
 using Turbo.Furniture.Custody;
 using Turbo.Logging;
 using Turbo.Primitives;
@@ -45,7 +46,6 @@ internal sealed partial class InventoryFurniModule(
     IFurnitureCustody custody,
     IInventoryFurnitureLoader furnitureLoader,
     IFurnitureDefinitionProvider definitionProvider,
-    ICatalogService catalogService,
     ILogger logger
 ) : InventoryGrainComponent(inventoryGrain)
 {
@@ -54,7 +54,6 @@ internal sealed partial class InventoryFurniModule(
     private readonly IFurnitureCustody _custody = custody;
     private readonly IInventoryFurnitureLoader _furnitureLoader = furnitureLoader;
     private readonly IFurnitureDefinitionProvider _definitionProvider = definitionProvider;
-    private readonly ICatalogService _catalogService = catalogService;
     private readonly ILogger _logger = logger;
 
     public async Task EnsureReadyAsync(CancellationToken ct)
@@ -309,22 +308,10 @@ internal sealed partial class InventoryFurniModule(
         CancellationToken ct
     )
     {
-        await EnsureReadyAsync(ct);
+        var taken = await HeldAsync(itemIds, ct);
 
-        if (itemIds.IsEmpty || itemIds.Distinct().Count() != itemIds.Length)
+        if (taken.IsEmpty)
             return [];
-
-        var snapshots = ImmutableArray.CreateBuilder<FurnitureItemSnapshot>(itemIds.Length);
-
-        foreach (var itemId in itemIds)
-        {
-            if (!_state.FurnitureById.TryGetValue(itemId, out var item))
-                return [];
-
-            snapshots.Add(item.GetSnapshot());
-        }
-
-        var taken = snapshots.MoveToImmutable();
 
         if (!await _custody.DestroyInInventoryAsync(PlayerId, taken, cause, ct))
         {
@@ -343,6 +330,102 @@ internal sealed partial class InventoryFurniModule(
         await SendRemovedAsync([.. itemIds], ct);
 
         return taken;
+    }
+
+    /// <summary>
+    /// Uses up all of these items and makes a prize in their place, loose or in
+    /// <paramref name="box"/>, in one transaction that also closes the charge: all of it or none.
+    /// Null, with nothing changed, unless every id is held here.
+    /// </summary>
+    public async Task<FurnitureItemSnapshot?> RecycleAsync(
+        ImmutableArray<RoomObjectId> itemIds,
+        FurnitureDefinitionSnapshot prize,
+        (FurnitureDefinitionSnapshot Definition, string ExtraDataJson)? box,
+        MovementCause cause,
+        CancellationToken ct
+    )
+    {
+        var used = await HeldAsync(itemIds, ct);
+
+        if (used.IsEmpty)
+            return null;
+
+        var content = new FurniToMake(prize.Id, null);
+        var prizeCause = cause.StartingAt(cause.FirstSeq + used.Length);
+
+        var made = await _dbCtxFactory.InTransactionAsync(
+            async dbCtx =>
+            {
+                if (!await _custody.DestroyInInventoryAsync(dbCtx, PlayerId, used, cause, ct))
+                    return UnitOfWork.Rollback<CustodyFurni?>(null);
+
+                var row = box is { } wrapping
+                    ? await _custody.CreatePresentInInventoryAsync(
+                        dbCtx,
+                        PlayerId,
+                        new FurniToMake(wrapping.Definition.Id, wrapping.ExtraDataJson),
+                        content,
+                        prizeCause,
+                        ct
+                    )
+                    : (
+                        await _custody.CreateInInventoryAsync(
+                            dbCtx,
+                            PlayerId,
+                            [content],
+                            prizeCause,
+                            ct
+                        )
+                    )[0];
+
+                dbCtx.HandOverPaid(cause);
+
+                return UnitOfWork.Commit<CustodyFurni?>(row);
+            },
+            ct
+        );
+
+        if (made is null)
+        {
+            _logger.LogWarning(
+                "Furniture {ItemIds} of player {PlayerId} is not all in the inventory's rows; none recycled",
+                itemIds,
+                PlayerId
+            );
+
+            return null;
+        }
+
+        foreach (var itemId in itemIds)
+            _state.FurnitureById.Remove(itemId);
+
+        await SendRemovedAsync([.. itemIds], ct);
+
+        return (await ListGrantedAsync([made], [box?.Definition ?? prize], ct))[0];
+    }
+
+    /// <summary>All of these items as they are held here, or none when one is not or is named twice.</summary>
+    private async Task<ImmutableArray<FurnitureItemSnapshot>> HeldAsync(
+        ImmutableArray<RoomObjectId> itemIds,
+        CancellationToken ct
+    )
+    {
+        await EnsureReadyAsync(ct);
+
+        if (itemIds.IsEmpty || itemIds.Distinct().Count() != itemIds.Length)
+            return [];
+
+        var held = ImmutableArray.CreateBuilder<FurnitureItemSnapshot>(itemIds.Length);
+
+        foreach (var itemId in itemIds)
+        {
+            if (!_state.FurnitureById.TryGetValue(itemId, out var item))
+                return [];
+
+            held.Add(item.GetSnapshot());
+        }
+
+        return held.MoveToImmutable();
     }
 
     /// <summary>
@@ -557,31 +640,79 @@ internal sealed partial class InventoryFurniModule(
     }
 
     /// <summary>
-    /// Teleporters, each unit a linked pair: two rows, each naming the other in its
-    /// <c>room_linker</c> section; no half is ever left unlinked
-    /// (<see cref="IFurnitureCustody.CreateTeleportPairsInInventoryAsync"/>).
+    /// The rows of a bought offer's furni, in the caller's unit of work: the plain ones first, then
+    /// the teleporters, each unit a linked pair. Once committed, <see cref="ListGrantedAsync"/>
+    /// lists them with the definitions answered beside them.
     /// </summary>
-    public async Task<ImmutableArray<FurnitureItemSnapshot>> GrantTeleportPairsAsync(
-        IReadOnlyList<FurnitureDefinitionSnapshot> definitions,
+    public async Task<BoughtFurni> InsertBoughtAsync(
+        TurboDbContext dbCtx,
+        IReadOnlyList<(FurnitureDefinitionSnapshot Definition, string? ExtraDataJson)> furni,
+        IReadOnlyList<FurnitureDefinitionSnapshot> teleportPairs,
         MovementCause cause,
         CancellationToken ct
     )
     {
-        if (definitions.Count == 0)
-            return [];
-
-        var rows = await _custody.CreateTeleportPairsInInventoryAsync(
+        var rows = await _custody.CreateInInventoryAsync(
+            dbCtx,
             PlayerId,
-            [.. definitions.Select(definition => definition.Id)],
+            [.. furni.Select(x => new FurniToMake(x.Definition.Id, x.ExtraDataJson))],
             cause,
             ct
         );
-
-        return await ListGrantedAsync(
-            rows,
-            [.. definitions.SelectMany(definition => new[] { definition, definition })],
+        var pairs = await _custody.CreateTeleportPairsInInventoryAsync(
+            dbCtx,
+            PlayerId,
+            [.. teleportPairs.Select(definition => definition.Id)],
+            cause.StartingAt(cause.FirstSeq + rows.Count),
             ct
         );
+
+        return new BoughtFurni(
+            [.. rows, .. pairs],
+            [
+                .. furni.Select(x => x.Definition),
+                .. teleportPairs.SelectMany(definition => new[] { definition, definition }),
+            ]
+        );
+    }
+
+    /// <summary>
+    /// Lists furni another service made for this player in a transaction of its own (a marketplace
+    /// sale, a limited edition's serial). Ids no longer in this inventory are left out.
+    /// </summary>
+    public async Task<ImmutableArray<FurnitureItemSnapshot>> ListMadeAsync(
+        ImmutableArray<RoomObjectId> itemIds,
+        CancellationToken ct
+    )
+    {
+        var ids = itemIds.Select(x => x.Value).ToList();
+
+        await using var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct);
+
+        var rows = await dbCtx
+            .Furnitures.AsNoTracking()
+            .Where(x =>
+                ids.Contains(x.Id)
+                && x.PlayerEntityId == PlayerId.Value
+                && x.RoomEntityId == null
+                && x.ChestItemEntityId == null
+            )
+            .OrderBy(x => x.Id)
+            .Select(x => new CustodyFurni(
+                x.Id,
+                x.FurnitureDefinitionEntityId,
+                x.ExtraData,
+                x.CreatedAt
+            ))
+            .ToListAsync(ct);
+
+        return rows.Count == 0
+            ? []
+            : await ListGrantedAsync(
+                rows,
+                [.. rows.Select(row => GetDefinitionOrThrow(row.DefinitionId))],
+                ct
+            );
     }
 
     /// <summary>
@@ -638,7 +769,7 @@ internal sealed partial class InventoryFurniModule(
     /// loaded is not loaded for this: a client holding the list is sent the items, and the next
     /// read loads the rows with everything else.
     /// </summary>
-    private async Task<ImmutableArray<FurnitureItemSnapshot>> ListGrantedAsync(
+    public async Task<ImmutableArray<FurnitureItemSnapshot>> ListGrantedAsync(
         IReadOnlyList<CustodyFurni> rows,
         IReadOnlyList<FurnitureDefinitionSnapshot> definitions,
         CancellationToken ct
@@ -857,47 +988,6 @@ internal sealed partial class InventoryFurniModule(
         await ListGrantedAsync([row], [definition], ct);
 
         return true;
-    }
-
-    /// <summary>A limited edition item: the serial travels in the stuff section of its extra data.</summary>
-    public async Task<ImmutableArray<FurnitureItemSnapshot>> GrantLimitedAsync(
-        int catalogProductId,
-        int serialNumber,
-        int seriesSize,
-        MovementCause cause,
-        CancellationToken ct
-    )
-    {
-        var catalog = _catalogService.GetCatalogSnapshot(CatalogType.Normal);
-
-        if (!catalog.ProductsById.TryGetValue(catalogProductId, out var product))
-        {
-            _logger.LogError(
-                "Catalog product {CatalogProductId} is missing; cannot grant the limited item to player {PlayerId}",
-                catalogProductId,
-                PlayerId
-            );
-
-            throw new TurboException(TurboErrorCodeEnum.CatalogProductNotFound);
-        }
-
-        var extraDataJson = JsonSerializer.Serialize(
-            new Dictionary<string, object>
-            {
-                [ExtraDataSectionType.STUFF] = new
-                {
-                    UniqueNumber = serialNumber,
-                    UniqueSeries = seriesSize,
-                    Data = "0",
-                },
-            }
-        );
-
-        return await GrantAsync(
-            [(GetDefinitionOrThrow(product.FurniDefinitionId), extraDataJson)],
-            cause,
-            ct
-        );
     }
 
     /// <summary>

@@ -1,19 +1,12 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Entities.Players;
 using Turbo.Database.Extensions;
-using Turbo.Furniture.Providers;
-using Turbo.Inventory.Factories;
-using Turbo.Inventory.Grains;
-using Turbo.Inventory.Grains.Modules;
 using Turbo.Primitives.Catalog.Snapshots;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
-using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Furniture.Snapshots.StuffData;
-using Turbo.Primitives.Inventory.Factories;
 using Turbo.Primitives.Inventory.Grains;
 using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Rooms.Enums;
@@ -373,33 +366,5 @@ public sealed class ProductFurniGrantTests : IDisposable
         };
     }
 
-    /// <summary>
-    /// The buyer's inventory grain, freshly activated, with its real furniture section: the
-    /// loader and stuff data as the host builds them, over this database.
-    /// </summary>
-    private IInventoryGrain NewInventory()
-    {
-        var grain = GrainHarness.Create<InventoryGrain>(_fakes, _db, BUYER);
-        var definitions = _fakes.Create<IFurnitureDefinitionProvider>();
-        var loader = new InventoryFurnitureLoader(
-            _db,
-            definitions,
-            new StuffDataFactory(NullLogger<IStuffDataFactory>.Instance),
-            NullLogger<IInventoryFurnitureLoader>.Instance
-        );
-        var module = new InventoryFurniModule(
-            grain,
-            GrainHarness.Get<InventoryLiveState>(grain),
-            _db,
-            TestCustody.Over(_db),
-            loader,
-            definitions,
-            _fakes.Create<Turbo.Primitives.Catalog.ICatalogService>(),
-            NullLogger.Instance
-        );
-
-        GrainHarness.Replace<InventoryFurniModule>(grain, module);
-
-        return (IInventoryGrain)grain;
-    }
+    private IInventoryGrain NewInventory() => TestInventory.Create(_fakes, _db, BUYER);
 }

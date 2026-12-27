@@ -6386,6 +6386,80 @@ namespace Turbo.Database.Migrations
                     b.ToTable("human_respect_participant_receipts");
                 });
 
+            modelBuilder.Entity("Turbo.Database.Entities.Players.OpenChargeEntity", b =>
+                {
+                    b.Property<string>("OperationId")
+                        .HasMaxLength(160)
+                        .HasColumnType("varchar(160)")
+                        .HasColumnName("operation_id");
+
+                    b.Property<int>("Actor")
+                        .HasColumnType("int")
+                        .HasColumnName("actor");
+
+                    b.Property<DateTime>("AttemptedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("attempted_at");
+
+                    b.Property<string>("Cause")
+                        .IsRequired()
+                        .HasMaxLength(48)
+                        .HasColumnType("varchar(48)")
+                        .HasColumnName("cause");
+
+                    b.Property<string>("CauseRef")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("cause_ref");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<short>("FirstSeq")
+                        .HasColumnType("smallint")
+                        .HasColumnName("first_seq");
+
+                    b.Property<int>("HandedOver")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int")
+                        .HasColumnName("handed_over");
+
+                    b.Property<string>("Owed")
+                        .HasMaxLength(512)
+                        .HasColumnType("text")
+                        .HasColumnName("owed");
+
+                    b.Property<int>("PlayerEntityId")
+                        .HasColumnType("int")
+                        .HasColumnName("player_id");
+
+                    b.Property<string>("Price")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("text")
+                        .HasColumnName("price");
+
+                    b.HasKey("OperationId");
+
+                    b.HasIndex("AttemptedAt");
+
+                    b.HasIndex("PlayerEntityId");
+
+                    b.ToTable("open_charges");
+                });
+
+            modelBuilder.Entity("Turbo.Database.Entities.Players.OpenChargeEntity", b =>
+                {
+                    b.HasOne("Turbo.Database.Entities.Players.PlayerEntity", "PlayerEntity")
+                        .WithMany()
+                        .HasForeignKey("PlayerEntityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("PlayerEntity");
+                });
+
             modelBuilder.Entity("Turbo.Database.Entities.Players.PlayerBadgeEntity", b =>
                 {
                     b.Property<int>("Id")

@@ -456,56 +456,6 @@ public static class GrainFactoryExtensions
         CancellationToken ct
     ) => factory.ForwardPlayerToRoomAsync(playerId, roomId, RoomEntrySnapshot.Default, ct);
 
-    /// <summary>
-    /// Gives back what a charge took, after the charge went through but the thing it paid for
-    /// could not be made. A debit never shares a transaction with what it buys — the wallet is
-    /// another grain — so every "charge, then create" path ends here on failure. A refund that
-    /// itself fails is logged and nothing more: there is no third place to put the money, and
-    /// throwing would lose the original failure. <paramref name="cause"/> is the charge's own: the
-    /// refund is recorded under its cause, as an operation of its own that names the charge's.
-    /// </summary>
-    public static async Task RefundAsync(
-        this IGrainFactory factory,
-        PlayerId playerId,
-        IEnumerable<WalletDebit> debits,
-        MovementCause cause,
-        ILogger logger,
-        string what
-    )
-    {
-        var wallet = factory.GetPlayerWalletGrain(playerId);
-        var refund = cause.ForRefund();
-
-        // The i-th currency at the charge's i-th seq: each is a credit of its own, and a refund
-        // given again for the same charge finds every one of them already paid.
-        foreach (var (debit, seq) in debits.Select((debit, i) => (debit, cause.FirstSeq + i)))
-        {
-            try
-            {
-                // Not the caller's token: a refund that has started must not be abandoned.
-                await wallet
-                    .CreditAsync(
-                        debit.CurrencyKind,
-                        debit.Amount,
-                        refund.StartingAt(seq),
-                        CancellationToken.None
-                    )
-                    .ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(
-                    ex,
-                    "Failed to refund {Amount} {CurrencyType} to player {PlayerId} for {What}",
-                    debit.Amount,
-                    debit.CurrencyKind.CurrencyType,
-                    playerId.Value,
-                    what
-                );
-            }
-        }
-    }
-
     public static IPlayerNavigatorGrain GetPlayerNavigatorGrain(
         this IGrainFactory factory,
         PlayerId playerId

@@ -164,7 +164,7 @@ public sealed class BundleDiscountTests : IDisposable
         (await buy.Should().ThrowAsync<CatalogPurchaseException>())
             .Which.ErrorType.Should()
             .Be(CatalogPurchaseErrorType.PurchaseFailed);
-        _catalog.Fakes.Log.Of("TryDebitAsync").Should().BeEmpty("nothing is charged");
+        _catalog.Fakes.Log.Of("ChargeAsync").Should().BeEmpty("nothing is charged");
         _catalog.Fakes.Log.Of("GrantCatalogOfferAsync").Should().BeEmpty();
     }
 
@@ -172,8 +172,7 @@ public sealed class BundleDiscountTests : IDisposable
 
     private int Charged() =>
         (
-            (IEnumerable<WalletDebitRequest>)
-                _catalog.Fakes.Log.Of("TryDebitAsync").Single().Args[0]!
+            (IEnumerable<WalletDebitRequest>)_catalog.Fakes.Log.Of("ChargeAsync").Single().Args[0]!
         ).Sum(x => x.Amount);
 
     /// <summary>The buyer's purchase grain buying an offer from the catalog as published.</summary>
@@ -186,7 +185,7 @@ public sealed class BundleDiscountTests : IDisposable
         var fakes = _catalog.Fakes;
 
         fakes.Handlers["GetCatalogSnapshot"] = _ => provider.Current;
-        fakes.Handlers["TryDebitAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
+        fakes.Handlers["ChargeAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
 
         var grain = GrainHarness.Create(
             typeof(CatalogModule).Assembly,

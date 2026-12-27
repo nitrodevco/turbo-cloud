@@ -86,7 +86,7 @@ public sealed class GiftPurchaseTests : IDisposable
                 (string)call.Args[0]! == "friend" ? (PlayerId)RECEIVER : null
             );
         fakes.Handlers["GetSummaryAsync"] = call => Task.FromResult(Summary((long)call.Key!));
-        fakes.Handlers["TryDebitAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
+        fakes.Handlers["ChargeAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
     }
 
     public void Dispose() => _catalog.Dispose();
@@ -234,7 +234,7 @@ public sealed class GiftPurchaseTests : IDisposable
         grant.Product.FurniLimitIncrease.Should().Be(furniLimitIncrease);
         Debited().Should().ContainSingle().Which.Amount.Should().Be(5);
         _catalog.Fakes.Log.Of("ExtendPurchasedAsync").Should().BeEmpty();
-        _catalog.Fakes.Log.Of("RaiseFurniLimitAsync").Should().BeEmpty();
+        _catalog.Fakes.Log.Of("RaisePurchasedFurniLimitAsync").Should().BeEmpty();
     }
 
     [Fact]
@@ -254,18 +254,16 @@ public sealed class GiftPurchaseTests : IDisposable
     [Fact]
     public async Task AFailedWrapping_RefundsTheBuyer()
     {
+        _catalog.Fakes.Handlers["ChargeAsync"] = _ =>
+            Task.FromResult(WalletDebitResult.Success() with { ChargeOpened = true });
         _catalog.Fakes.Handlers["ReceivePresentAsync"] = _ =>
             Task.FromException(new InvalidOperationException("inventory down"));
 
         var give = () => GiveAsync(Request(sprite: WRAP, box: 3, ribbon: 5));
 
         await give.Should().ThrowAsync<InvalidOperationException>();
-        _catalog
-            .Fakes.Log.Of("CreditAsync")
-            .Should()
-            .ContainSingle()
-            .Which.Args.Should()
-            .Contain(5 + WRAPPING_PRICE);
+        Debited().Should().ContainSingle().Which.Amount.Should().Be(5 + WRAPPING_PRICE);
+        _catalog.Fakes.Log.Of("RefundChargeAsync").Should().ContainSingle();
     }
 
     /// <summary>PurchaseCatalogWidget.enableGiftButton (PurchaseCatalogWidget.as:223, WIN63-202610201032) on the server.</summary>
@@ -309,7 +307,7 @@ public sealed class GiftPurchaseTests : IDisposable
         (await give.Should().ThrowAsync<CatalogPurchaseException>())
             .Which.ErrorType.Should()
             .Be(error);
-        _catalog.Fakes.Log.Of("TryDebitAsync").Should().BeEmpty("nothing is charged");
+        _catalog.Fakes.Log.Of("ChargeAsync").Should().BeEmpty("nothing is charged");
         Grants().Should().BeEmpty();
     }
 
@@ -385,7 +383,7 @@ public sealed class GiftPurchaseTests : IDisposable
 
     private IEnumerable<WalletDebitRequest> Debited() =>
         _catalog
-            .Fakes.Log.Of("TryDebitAsync")
+            .Fakes.Log.Of("ChargeAsync")
             .SelectMany(x => (IEnumerable<WalletDebitRequest>)x.Args[0]!);
 
     private static CatalogGiftRequest Request(

@@ -90,7 +90,7 @@ internal sealed partial class PlayerWalletGrain : Grain, IPlayerWalletGrain
         List<WalletDebitRequest> requests,
         MovementCause cause,
         CancellationToken ct
-    ) => DebitOnceAsync(requests, DebitReceipt(OperationReceipt(cause)), cause, ct);
+    ) => DebitOnceAsync(requests, DebitReceipt(OperationReceipt(cause)), cause, null, ct);
 
     /// <summary>
     /// <see cref="TryDebitAsync(List{WalletDebitRequest}, MovementCause, CancellationToken)"/>
@@ -107,13 +107,15 @@ internal sealed partial class PlayerWalletGrain : Grain, IPlayerWalletGrain
     {
         ThrowIfNotAReference(reference);
 
-        return DebitOnceAsync(requests, DebitReceipt(reference), cause, ct);
+        return DebitOnceAsync(requests, DebitReceipt(reference), cause, null, ct);
     }
 
+    /// <param name="charge">The charge the debit opens, added in its transaction; null for a debit that buys nothing.</param>
     private async Task<WalletDebitResult> DebitOnceAsync(
         List<WalletDebitRequest> requests,
         string reference,
         MovementCause cause,
+        OpenChargeEntity? charge,
         CancellationToken ct
     )
     {
@@ -191,6 +193,9 @@ internal sealed partial class PlayerWalletGrain : Grain, IPlayerWalletGrain
                         ]
                     );
 
+                    if (charge is not null)
+                        dbCtx.OpenCharges.Add(charge);
+
                     return true;
                 },
                 ct
@@ -227,14 +232,7 @@ internal sealed partial class PlayerWalletGrain : Grain, IPlayerWalletGrain
             _state.CurrenciesByKind[update.CurrencyKind] = snapshot with { Amount = update.Amount };
         }
 
-        IReadOnlyList<IComposer> balances =
-        [
-            .. updates.Select(ToBalanceComposer).OfType<IComposer>(),
-        ];
-
-        // Several currencies moved at once: one batch to the one player, in order.
-        if (balances.Count > 0)
-            await _grainFactory.GetPlayerPresenceGrain(PlayerId).SendComposerAsync(balances, ct);
+        await SendBalancesAsync(updates, ct);
 
         return WalletDebitResult.Success();
     }

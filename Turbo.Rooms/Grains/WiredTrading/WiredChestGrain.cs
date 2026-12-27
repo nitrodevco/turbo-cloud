@@ -10,6 +10,7 @@ using Microsoft.Extensions.Options;
 using Orleans;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.WiredTrading;
+using Turbo.Database.Extensions;
 using Turbo.Database.Movements;
 using Turbo.Furniture.Custody;
 using Turbo.Primitives.Furniture;
@@ -319,24 +320,43 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
             _state.ChestId.Value
         );
 
-        if (debits.Count > 0)
-        {
-            var debit = await _grainFactory
-                .GetPlayerWalletGrain(payerId)
-                .TryDebitAsync(debits, cause, ct);
+        var purchase = await _grainFactory.BuyAsync(
+            payerId,
+            debits,
+            cause,
+            goodsCause => RaiseCapacityAsync(upgrades, goodsCause, ct),
+            _logger,
+            ct
+        );
 
-            if (!debit.Succeeded)
-                return (
-                    debit.Failure?.CurrencyKind switch
-                    {
-                        null => UpgradeChestResultType.Error4,
-                        var kind when kind == credits => UpgradeChestResultType.InsufficientCredits,
-                        _ => UpgradeChestResultType.InsufficientDiamonds,
-                    },
-                    BuildSummary(chest)
-                );
-        }
+        if (!purchase.IsBought)
+            return (
+                purchase.Debit.Failure?.CurrencyKind switch
+                {
+                    null => UpgradeChestResultType.Error4,
+                    var kind when kind == credits => UpgradeChestResultType.InsufficientCredits,
+                    _ => UpgradeChestResultType.InsufficientDiamonds,
+                },
+                BuildSummary(chest)
+            );
 
+        // Saved, but the answer was lost on the way: the row is read again.
+        if (purchase.Goods is null)
+            await HydrateAsync(CancellationToken.None);
+
+        return (UpgradeChestResultType.Success, BuildSummary(chest));
+    }
+
+    /// <summary>
+    /// Writes the upgrades and closes the charge that paid for them. Null, logged, when they could
+    /// not be written.
+    /// </summary>
+    private async Task<WiredChestEntity?> RaiseCapacityAsync(
+        int upgrades,
+        MovementCause cause,
+        CancellationToken ct
+    )
+    {
         try
         {
             await using var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct);
@@ -344,33 +364,25 @@ internal sealed class WiredChestGrain : Grain, IWiredChestGrain
             var row = await GetOrAddChestRowAsync(dbCtx, ct);
 
             row.CapacityLevel += upgrades;
+            dbCtx.HandOverPaid(cause);
 
             await dbCtx.SaveChangesAsync(ct);
 
             _state.CapacityLevel = row.CapacityLevel;
+
+            return row;
         }
         catch (Exception ex)
         {
             _logger.LogError(
                 ex,
-                "Failed to raise the capacity of wired chest {ChestId} by {Upgrades}; refunding player {PlayerId}",
+                "Failed to raise the capacity of wired chest {ChestId} by {Upgrades}",
                 _state.ChestId,
-                upgrades,
-                payerId
+                upgrades
             );
 
-            await _grainFactory.RefundAsync(
-                payerId,
-                debits,
-                cause,
-                _logger,
-                $"wired chest {_state.ChestId} upgrade"
-            );
-
-            return (UpgradeChestResultType.Error4, BuildSummary(chest));
+            return null;
         }
-
-        return (UpgradeChestResultType.Success, BuildSummary(chest));
     }
 
     private async Task HydrateAsync(CancellationToken ct)

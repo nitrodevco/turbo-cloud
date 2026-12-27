@@ -22,11 +22,11 @@ using Turbo.Primitives.Rooms.Object;
 namespace Turbo.Catalog.Grains;
 
 /// <summary>
-/// A player's recycler. A recycle is three steps in three grains - the cost from the wallet, the
-/// furni used up in the inventory, the prize made there, wrapped in the box the player opens in a
-/// room (<see cref="RecyclerConfig.PrizeBox"/>) - so each failure undoes the steps before it: the
-/// cost is refunded, the furni are given back. The cool down is kept in memory only; a
-/// player whose grain was collected waits no longer than the idle time that collected it.
+/// A player's recycler. The wallet takes the cost; the inventory uses up the furni and makes the
+/// prize, wrapped in the box the player opens in a room (<see cref="RecyclerConfig.PrizeBox"/>), in
+/// one transaction, so a recycle that fails keeps the furni and gives the cost back. The cool down
+/// is kept in memory only; a player whose grain was collected waits no longer than the idle time
+/// that collected it.
 /// </summary>
 internal sealed class PlayerRecyclerGrain : Grain, IPlayerRecyclerGrain
 {
@@ -96,55 +96,40 @@ internal sealed class PlayerRecyclerGrain : Grain, IPlayerRecyclerGrain
                 ? [new() { CurrencyKind = Duckets, Amount = _config.DucketCost }]
                 : [];
 
-        if (cost.Count > 0)
-        {
-            var debit = await _grainFactory
-                .GetPlayerWalletGrain(_state.PlayerId)
-                .TryDebitAsync(cost, cause, ct);
-
-            if (!debit.Succeeded)
-                return RecyclerResultSnapshot.Failed;
-        }
-
-        // All or none: furni gone since they were read leave the rest in the inventory.
-        var used = await inventory.ConsumeAllFurnitureAsync(ids, cause.StartingAt(cost.Count), ct);
-
-        if (used.IsEmpty)
-        {
-            await RefundAsync(cost, cause, "a recycle whose furni went missing");
-
-            return RecyclerResultSnapshot.Failed;
-        }
-
-        FurnitureItemSnapshot? given = null;
-        var prizeCause = cause.StartingAt(cost.Count + used.Length);
+        FurnitureItemSnapshot? given;
 
         try
         {
-            given = PrizeBox() is { } box
-                ? await inventory.ReceiveEcotronBoxAsync(
-                    box.Id,
-                    prize.DefinitionId,
-                    _time.GetUtcNow().UtcDateTime,
-                    prizeCause,
-                    ct
-                )
-                : await inventory.GrantFurnitureAsync(prize.DefinitionId, null, prizeCause, ct);
+            var recycle = await _grainFactory.BuyAsync(
+                _state.PlayerId,
+                cost,
+                cause,
+                goodsCause =>
+                    inventory.RecycleFurnitureAsync(
+                        ids,
+                        prize.DefinitionId,
+                        PrizeBox()?.Id,
+                        _time.GetUtcNow().UtcDateTime,
+                        goodsCause,
+                        ct
+                    ),
+                _logger,
+                ct
+            );
+
+            if (!recycle.IsBought)
+                return RecyclerResultSnapshot.Failed;
+
+            given = recycle.Goods;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(
                 ex,
-                "Recycler: prize {Prize} could not be given to player {PlayerId}; giving the furni back",
+                "Recycler: prize {Prize} could not be given to player {PlayerId}, who keeps their furni",
                 prize.ProductCode,
                 _state.PlayerId
             );
-        }
-
-        if (given is null)
-        {
-            await GiveBackAsync(used, cause);
-            await RefundAsync(cost, cause, "a recycle whose prize could not be given");
 
             return RecyclerResultSnapshot.Failed;
         }
@@ -154,11 +139,11 @@ internal sealed class PlayerRecyclerGrain : Grain, IPlayerRecyclerGrain
         _logger.LogInformation(
             "Player {PlayerId} recycled {Count} furni for {Prize}",
             _state.PlayerId,
-            used.Length,
+            ids.Length,
             prize.ProductCode
         );
 
-        return new() { Status = RecyclerFinishedType.Recycled, PrizeId = given.ItemId.Value };
+        return new() { Status = RecyclerFinishedType.Recycled, PrizeId = given?.ItemId.Value ?? 0 };
     }
 
     private RecyclerStatusSnapshot Status()
@@ -230,42 +215,4 @@ internal sealed class PlayerRecyclerGrain : Grain, IPlayerRecyclerGrain
 
         return level.Prizes[_roll(level.Prizes.Length)];
     }
-
-    private async Task GiveBackAsync(
-        ImmutableArray<FurnitureItemSnapshot> used,
-        MovementCause cause
-    )
-    {
-        var inventory = _grainFactory.GetInventoryGrain(_state.PlayerId);
-        var giveBack = cause.ForRefund();
-
-        for (var i = 0; i < used.Length; i++)
-        {
-            try
-            {
-                // Not the caller's token: giving back what was taken must not be abandoned.
-                await inventory.GrantFurnitureAsync(
-                    used[i].Definition.Id,
-                    used[i].ExtraData,
-                    giveBack.StartingAt(i),
-                    CancellationToken.None
-                );
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(
-                    ex,
-                    "Recycler: furni {ItemId} ({Furni}) could not be given back to player {PlayerId}",
-                    used[i].ItemId,
-                    used[i].Definition.Name,
-                    _state.PlayerId
-                );
-            }
-        }
-    }
-
-    private Task RefundAsync(List<WalletDebitRequest> cost, MovementCause cause, string what) =>
-        cost.Count == 0
-            ? Task.CompletedTask
-            : _grainFactory.RefundAsync(_state.PlayerId, cost, cause, _logger, what);
 }

@@ -97,13 +97,10 @@ internal sealed partial class InventoryGrain
         CancellationToken ct
     ) => FurniModule.GrantOnceAsync(definitionId, reference, cause, ct);
 
-    public Task<ImmutableArray<FurnitureItemSnapshot>> GrantLtdFurnitureAsync(
-        int catalogProductId,
-        int serialNumber,
-        int seriesSize,
-        MovementCause cause,
+    public Task<ImmutableArray<FurnitureItemSnapshot>> ListMadeFurnitureAsync(
+        ImmutableArray<RoomObjectId> itemIds,
         CancellationToken ct
-    ) => FurniModule.GrantLimitedAsync(catalogProductId, serialNumber, seriesSize, cause, ct);
+    ) => FurniModule.ListMadeAsync(itemIds, ct);
 
     public Task<bool> TransferFurnitureAsync(
         ImmutableArray<RoomObjectId> itemIds,

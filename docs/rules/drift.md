@@ -326,13 +326,11 @@ finishing a change, check it against this list; each line is a mistake that was 
   no rights. Add both and save once: EF orders a principal and its dependent itself and fills
   the foreign key, as long as the dependent points at the **entity** rather than at its id. The
   same rule [Grain Rules](grains.md#use-tracked-deletes-for-atomicity) states for delete-plus-insert applies to insert-plus-insert.
-- **Money moves before the thing it buys exists; say what happens when the thing fails.**
-  Creating a group charged the buyer and then wrote the rows, with nothing around the write. A
-  database error took the credits and gave nothing back, and the player has no way to see it
-  happened. Where a debit cannot share a transaction with what it pays for — it never can, the
-  wallet is another grain — the write goes in a `try` and the failure path refunds. A refund that
-  itself fails is logged and swallowed: there is no third place to put the money, and throwing
-  would lose the original error.
+- **Money moves before the thing it buys exists; the database says what happens when the thing
+  fails.** Creating a group charged the buyer and then wrote the rows, with nothing around the
+  write: a database error took the credits and gave nothing back, and the player has no way to see
+  it happened. A `try` with a refund in it was the first answer and not enough
+  (*Every purchase goes through `BuyAsync`*, below).
 
 - **Every field of a cached copy needs an invalidation path, not just the one you were thinking
   about.** A room holds its group's summary — id, **name**, **badge**, colours, type — and draws
@@ -442,12 +440,21 @@ finishing a change, check it against this list; each line is a mistake that was 
   membership meets it) is checked by the shop purchase, the room ad and the LTD entry. The level
   was sent to the client and checked nowhere, so a club-only offer could be bought by anyone who
   sent the packet.
-- **Every "charge, then create" path refunds through `IGrainFactory.RefundAsync`.** Group
-  creation refunded; the catalog grant, the room ad and the LTD draw did not, so a failed write
-  after a successful debit kept the money. The debit can never share a transaction with what it
-  pays for, so: debit, then `try` the creation, and on failure (thrown *or* refused) refund and
-  rethrow. Only wrap what the money bought — a failure after the thing exists (a notification, a
-  subscription extension that tells the player) must not refund a purchase that landed.
+- **Every purchase goes through `IGrainFactory.BuyAsync`, and the transaction that makes the goods
+  closes the charge** ([Purchases](../purchases.md)). Fifteen places debited, tried the creation and
+  refunded in a `catch`. All of them kept the money when the server stopped in between, since nothing
+  recorded that a purchase was under way. A bundle whose badge failed refunded the whole price and
+  left the furni with the buyer. A membership was extended after the block that refunds, so its
+  failure gave neither. And a refund after a timeout paid for goods that had been made. A `catch`
+  cannot tell these apart; a row the debit adds and the goods delete can.
+- **A write that lost a race says so in two ways.** MySQL changes no row, which EF Core reports as
+  `DbUpdateConcurrencyException`; MariaDB 11.6+ refuses with an error, a plain `DbUpdateException`
+  (`IsRetryableWriteConflict`). The refund caught the first only, so on MariaDB it threw where it
+  should have answered that the goods had won. SQLite shows neither: a race between two
+  transactions gets a `MySqlDb` test.
+- **A worker that takes a batch reads each row inside its own `try`.** The recovery of unfinished
+  purchases turned the whole batch into snapshots first, so one unreadable row stopped every other
+  player's refund, each time it ran.
 - **Every path to a state checks the same limit.** Joining a group checked the member cap;
   approving one request and approving the lot did not, so an exclusive group could be approved
   past it. The limit is now a question with a name (`GuildGrain.FreeMemberSlots`) that all three

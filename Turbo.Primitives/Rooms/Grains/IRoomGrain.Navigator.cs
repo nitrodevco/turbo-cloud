@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Movements;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Snapshots;
 
@@ -33,7 +34,8 @@ public partial interface IRoomGrain
 
     /// <summary>
     /// Starts a promoted event, or extends the running one by <paramref name="duration"/>, and
-    /// announces it to everyone in the room.
+    /// announces it to everyone in the room. The write that does closes the part of the charge
+    /// <paramref name="cause"/> carries (docs/purchases.md). Null when nothing was started.
     /// </summary>
     public Task<RoomEventSnapshot?> CreateEventAsync(
         PlayerId playerId,
@@ -41,6 +43,7 @@ public partial interface IRoomGrain
         string name,
         string description,
         TimeSpan duration,
+        MovementCause cause,
         CancellationToken ct
     );
     public Task<bool> UpdateEventAsync(

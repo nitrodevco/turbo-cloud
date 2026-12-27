@@ -9,6 +9,7 @@ using Turbo.Primitives.Messages.Incoming.Camera;
 using Turbo.Primitives.Messages.Outgoing.Camera;
 using Turbo.Primitives.Movements;
 using Turbo.Primitives.Orleans;
+using Turbo.Primitives.Players.Enums.Wallet;
 using Turbo.Primitives.Players.Wallet;
 using Turbo.Primitives.Quests;
 
@@ -52,29 +53,36 @@ public class PublishPhotoMessageHandler(
             return;
         }
 
-        if (_config.PublishDucketPrice > 0)
-        {
-            var result = await grainFactory
-                .GetPlayerWalletGrain(ctx.PlayerId)
-                .TryDebitAsync(
-                    new List<WalletDebitRequest>
+        List<WalletDebitRequest> price =
+            _config.PublishDucketPrice > 0
+                ?
+                [
+                    new()
                     {
-                        new()
-                        {
-                            CurrencyKind = CurrencyKind.ActivityPoints(0),
-                            Amount = _config.PublishDucketPrice,
-                        },
+                        CurrencyKind = CurrencyKind.ActivityPoints((int)ActivityPointType.Duckets),
+                        Amount = _config.PublishDucketPrice,
                     },
-                    MovementCause.New(MovementCauses.CAMERA_PUBLISH, ctx.PlayerId.Value),
-                    ct
-                )
-                .ConfigureAwait(false);
+                ]
+                : [];
+        var purchase = await grainFactory
+            .BuyUnrecordedAsync(
+                ctx.PlayerId,
+                price,
+                MovementCause.New(MovementCauses.CAMERA_PUBLISH, ctx.PlayerId.Value),
+                _ =>
+                {
+                    store.MarkPublished(ctx.PlayerId.Value);
 
-            if (!result.Succeeded)
-                return;
-        }
+                    return Task.FromResult<CameraPhoto?>(photo);
+                },
+                logger,
+                ct
+            )
+            .ConfigureAwait(false);
 
-        store.MarkPublished(ctx.PlayerId.Value);
+        if (!purchase.IsBought)
+            return;
+
         grainFactory.CountRewardTrackAction(
             ctx.PlayerId,
             RewardTrackActionTypes.PUBLISH_PICTURE,

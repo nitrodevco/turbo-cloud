@@ -51,4 +51,11 @@ public partial interface ICatalogPurchaseGrain : IGrainWithIntegerKey
     /// them what it holds. Throws a <c>CatalogPurchaseException</c> when they may not have it.
     /// </summary>
     public Task<CatalogOfferSnapshot> ClaimClubGiftAsync(string productCode, CancellationToken ct);
+
+    /// <summary>
+    /// Hands over what is still owed of a purchase that was partly handed over (docs/purchases.md).
+    /// Nothing when it is closed by now, or when none of it was. Throws when a part still cannot
+    /// be given: it stays owed.
+    /// </summary>
+    public Task ResumePurchaseAsync(string operationId, CancellationToken ct);
 }

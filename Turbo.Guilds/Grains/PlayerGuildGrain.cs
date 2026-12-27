@@ -243,18 +243,6 @@ internal sealed class PlayerGuildGrain : Grain, IPlayerGuildGrain
 
         var cause = MovementCause.New(MovementCauses.GROUP_CREATE, PlayerId.Value);
 
-        if (cost.Count > 0)
-        {
-            var debit = await _grainFactory
-                .GetPlayerWalletGrain(PlayerId)
-                .TryDebitAsync(cost, cause, ct);
-
-            if (!debit.Succeeded)
-                return GuildCreationResultSnapshot.Failed(
-                    GuildCreationFailureType.InsufficientCredits
-                );
-        }
-
         var entity = new GuildEntity
         {
             Name = name,
@@ -271,44 +259,21 @@ internal sealed class PlayerGuildGrain : Grain, IPlayerGuildGrain
             RoomEntityId = request.RoomId.Value,
         };
 
-        try
-        {
-            await using var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct);
+        var purchase = await _grainFactory.BuyAsync(
+            PlayerId,
+            cost,
+            cause,
+            goodsCause => AddGuildAsync(entity, goodsCause, ct),
+            _logger,
+            ct
+        );
 
-            // The group and its owner's membership are inserted together. Two saves would let a
-            // group exist with nobody in it, and its owner would then stand in their own
-            // homeroom with no rank and so no rights. EF orders the pair and fills the foreign
-            // key itself when the member points at the entity rather than at its id.
-            dbCtx.Guilds.Add(entity);
-            dbCtx.GuildMembers.Add(
-                new GuildMemberEntity
-                {
-                    GuildEntity = entity,
-                    GuildEntityId = 0,
-                    PlayerEntityId = PlayerId.Value,
-                    Rank = GuildMemberRank.Owner,
-                    // Their first group becomes the badge they wear; a later one does not take
-                    // the place of a badge they chose.
-                    IsFavourite = _state.FavouriteGuildId is null,
-                }
+        if (!purchase.IsBought)
+            return GuildCreationResultSnapshot.Failed(
+                purchase.Debit.Succeeded
+                    ? GuildCreationFailureType.CreationFailed
+                    : GuildCreationFailureType.InsufficientCredits
             );
-
-            await dbCtx.SaveChangesAsync(ct);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(
-                ex,
-                "Failed to create a group for player {PlayerId}; refunding the cost",
-                PlayerId.Value
-            );
-
-            // They have already been charged. Nothing else gives it back, and a player who paid
-            // for a group that does not exist has no way to notice, let alone complain.
-            await _grainFactory.RefundAsync(PlayerId, cost, cause, _logger, "creating a group");
-
-            return GuildCreationResultSnapshot.Failed(GuildCreationFailureType.CreationFailed);
-        }
 
         _state.RankByGuildId[entity.Id] = GuildMemberRank.Owner;
         _state.FavouriteGuildId ??= entity.Id;
@@ -332,6 +297,56 @@ internal sealed class PlayerGuildGrain : Grain, IPlayerGuildGrain
             GuildId.Parse(entity.Id),
             RoomId.Parse(entity.RoomEntityId)
         );
+    }
+
+    /// <summary>
+    /// Writes the group and its owner's membership, and closes the charge that paid for it. Null,
+    /// logged, when it could not be written.
+    /// </summary>
+    private async Task<GuildEntity?> AddGuildAsync(
+        GuildEntity entity,
+        MovementCause cause,
+        CancellationToken ct
+    )
+    {
+        try
+        {
+            return await _dbCtxFactory.InTransactionAsync(
+                async dbCtx =>
+                {
+                    // The group and its owner's membership are inserted together. Two saves would
+                    // let a group exist with nobody in it, and its owner would then stand in their
+                    // own homeroom with no rank and so no rights. EF orders the pair and fills the
+                    // foreign key itself when the member points at the entity rather than at its id.
+                    dbCtx.Guilds.Add(entity);
+                    dbCtx.GuildMembers.Add(
+                        new GuildMemberEntity
+                        {
+                            GuildEntity = entity,
+                            GuildEntityId = 0,
+                            PlayerEntityId = PlayerId.Value,
+                            Rank = GuildMemberRank.Owner,
+                            // Their first group becomes the badge they wear; a later one does not
+                            // take the place of a badge they chose.
+                            IsFavourite = _state.FavouriteGuildId is null,
+                        }
+                    );
+                    dbCtx.HandOverPaid(cause);
+
+                    // Before the commit, so the group's id is known whatever becomes of its answer.
+                    await dbCtx.SaveChangesAsync(ct);
+
+                    return UnitOfWork.Commit(entity);
+                },
+                ct
+            );
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to create a group for player {PlayerId}", PlayerId.Value);
+
+            return null;
+        }
     }
 
     public async Task<bool> SetFavouriteGuildAsync(GuildId? guildId, CancellationToken ct)

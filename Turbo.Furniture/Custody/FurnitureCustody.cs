@@ -386,7 +386,27 @@ public sealed partial class FurnitureCustody(
         return given;
     }
 
+    public Task<IReadOnlyList<CustodyFurni>> CreateInInventoryAsync(
+        PlayerId owner,
+        IReadOnlyList<FurniToMake> furni,
+        MovementCause cause,
+        CancellationToken ct
+    ) =>
+        dbCtxFactory.InTransactionAsync(
+            async dbCtx =>
+            {
+                var made = await CreateInInventoryAsync(dbCtx, owner, furni, cause, ct)
+                    .ConfigureAwait(false);
+
+                dbCtx.HandOverPaid(cause);
+
+                return UnitOfWork.Commit(made);
+            },
+            ct
+        );
+
     public async Task<IReadOnlyList<CustodyFurni>> CreateInInventoryAsync(
+        TurboDbContext dbCtx,
         PlayerId owner,
         IReadOnlyList<FurniToMake> furni,
         MovementCause cause,
@@ -398,22 +418,12 @@ public sealed partial class FurnitureCustody(
 
         var rows = furni.Select(x => NewRow(owner, x)).ToList();
 
-        await dbCtxFactory
-            .InTransactionAsync(
-                async dbCtx =>
-                {
-                    dbCtx.AddRange(rows);
+        dbCtx.AddRange(rows);
 
-                    // The ids the movements name exist once the rows are inserted.
-                    await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
+        // The ids the movements name exist once the rows are inserted.
+        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
 
-                    movements.Record(dbCtx, Created(cause, rows, _ => Inventory(owner)));
-
-                    return UnitOfWork.Commit(true);
-                },
-                ct
-            )
-            .ConfigureAwait(false);
+        movements.Record(dbCtx, Created(cause, rows, _ => Inventory(owner)));
 
         return [.. rows.Select(ToCustody)];
     }
@@ -481,6 +491,7 @@ public sealed partial class FurnitureCustody(
     }
 
     public async Task<IReadOnlyList<CustodyFurni>> CreateTeleportPairsInInventoryAsync(
+        TurboDbContext dbCtx,
         PlayerId owner,
         IReadOnlyList<int> definitionIds,
         MovementCause cause,
@@ -495,33 +506,51 @@ public sealed partial class FurnitureCustody(
             .Select(id => NewRow(owner, new FurniToMake(id, null)))
             .ToList();
 
-        await dbCtxFactory
-            .InTransactionAsync(
-                async dbCtx =>
-                {
-                    dbCtx.AddRange(rows);
+        dbCtx.AddRange(rows);
 
-                    // The pair's ids exist only once the rows are inserted; the links are saved with the commit.
-                    await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
+        // The pair's ids exist only once the rows are inserted; the links are saved with the commit.
+        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
 
-                    for (var i = 0; i < rows.Count; i += 2)
-                    {
-                        rows[i].ExtraData = TeleportFurniture.PairExtraData(rows[i + 1].Id);
-                        rows[i + 1].ExtraData = TeleportFurniture.PairExtraData(rows[i].Id);
-                    }
+        for (var i = 0; i < rows.Count; i += 2)
+        {
+            rows[i].ExtraData = TeleportFurniture.PairExtraData(rows[i + 1].Id);
+            rows[i + 1].ExtraData = TeleportFurniture.PairExtraData(rows[i].Id);
+        }
 
-                    movements.Record(dbCtx, Created(cause, rows, _ => Inventory(owner)));
-
-                    return UnitOfWork.Commit(true);
-                },
-                ct
-            )
-            .ConfigureAwait(false);
+        movements.Record(dbCtx, Created(cause, rows, _ => Inventory(owner)));
 
         return [.. rows.Select(ToCustody)];
     }
 
+    public Task<CustodyFurni> CreatePresentInInventoryAsync(
+        PlayerId owner,
+        FurniToMake present,
+        FurniToMake content,
+        MovementCause cause,
+        CancellationToken ct
+    ) =>
+        dbCtxFactory.InTransactionAsync(
+            async dbCtx =>
+            {
+                var made = await CreatePresentInInventoryAsync(
+                        dbCtx,
+                        owner,
+                        present,
+                        content,
+                        cause,
+                        ct
+                    )
+                    .ConfigureAwait(false);
+
+                dbCtx.HandOverPaid(cause);
+
+                return UnitOfWork.Commit(made);
+            },
+            ct
+        );
+
     public async Task<CustodyFurni> CreatePresentInInventoryAsync(
+        TurboDbContext dbCtx,
         PlayerId owner,
         FurniToMake present,
         FurniToMake content,
@@ -532,32 +561,22 @@ public sealed partial class FurnitureCustody(
         var presentRow = NewRow(owner, present);
         var contentRow = NewRow(owner, content);
 
-        await dbCtxFactory
-            .InTransactionAsync(
-                async dbCtx =>
-                {
-                    dbCtx.Add(presentRow);
+        dbCtx.Add(presentRow);
 
-                    // The present's id exists only once its row is inserted.
-                    await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
+        // The present's id exists only once its row is inserted.
+        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
 
-                    contentRow.ChestItemEntityId = presentRow.Id;
-                    dbCtx.Add(contentRow);
+        contentRow.ChestItemEntityId = presentRow.Id;
+        dbCtx.Add(contentRow);
 
-                    await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
+        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
 
-                    movements.Record(
-                        dbCtx,
-                        Created(cause, [presentRow, contentRow], row =>
-                            row == presentRow ? Inventory(owner) : Holder(owner, presentRow.Id)
-                        )
-                    );
-
-                    return UnitOfWork.Commit(true);
-                },
-                ct
+        movements.Record(
+            dbCtx,
+            Created(cause, [presentRow, contentRow], row =>
+                row == presentRow ? Inventory(owner) : Holder(owner, presentRow.Id)
             )
-            .ConfigureAwait(false);
+        );
 
         return ToCustody(presentRow);
     }

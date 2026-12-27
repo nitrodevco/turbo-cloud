@@ -1,6 +1,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 using Orleans;
+using Turbo.Primitives.Movements;
 using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Players.Snapshots;
 
@@ -26,10 +27,15 @@ public interface IPlayerSubscriptionGrain : IGrainWithIntegerKey
     /// </summary>
     public Task ExtendAsync(SubscriptionType subscriptionType, int days, CancellationToken ct);
 
-    /// <summary>A paid catalog extension, recorded separately from administrative grants.</summary>
+    /// <summary>
+    /// A paid catalog extension, recorded separately from administrative grants. The save that adds
+    /// the days also closes the part of the charge <paramref name="cause"/> carries
+    /// (docs/purchases.md).
+    /// </summary>
     public Task ExtendPurchasedAsync(
         SubscriptionType subscriptionType,
         int days,
+        MovementCause cause,
         CancellationToken ct
     );
 
@@ -39,6 +45,16 @@ public interface IPlayerSubscriptionGrain : IGrainWithIntegerKey
     /// do. False when it would pass the hotel's ceiling: nothing is added then.
     /// </summary>
     public Task<bool> RaiseFurniLimitAsync(int furni, CancellationToken ct);
+
+    /// <summary>
+    /// <see cref="RaiseFurniLimitAsync"/> for furni the player bought: the save that adds them also
+    /// closes the part of the charge <paramref name="cause"/> carries.
+    /// </summary>
+    public Task<bool> RaisePurchasedFurniLimitAsync(
+        int furni,
+        MovementCause cause,
+        CancellationToken ct
+    );
 
     /// <summary>
     /// Sends the Builders Club countdown. Called on login and again whenever it changes. The club

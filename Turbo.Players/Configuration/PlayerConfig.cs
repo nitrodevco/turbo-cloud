@@ -187,6 +187,21 @@ public class PlayerConfig
     public int NavigatorVisitWriteAttempts { get; init; } = 5;
 
     /// <summary>
+    /// How often the server looks for purchases it did not finish, to give the price back or hand
+    /// over what is still owed.
+    /// </summary>
+    public int OpenChargeRecoveryIntervalSeconds { get; init; } = 30;
+
+    /// <summary>
+    /// How long a purchase is left alone before the server takes it for unfinished, and the wait
+    /// between two attempts to settle one. Longer than a grain call may take.
+    /// </summary>
+    public int OpenChargeRecoveryDelaySeconds { get; init; } = 120;
+
+    /// <summary>How many unfinished purchases are settled at a time.</summary>
+    public int OpenChargeRecoveryBatchSize { get; init; } = 100;
+
+    /// <summary>
     /// The looks the avatar editor's Hot Looks tab offers (GetHotLooks), each with its gender
     /// (<c>m</c> / <c>f</c>); the client shows those of the gender being edited. Empty by
     /// default. Habbo sends 20, both genders mixed (recorded on hhus, 2026-10-12).

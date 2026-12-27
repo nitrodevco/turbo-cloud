@@ -100,7 +100,7 @@ public sealed class GuildForumTerminalPurchaseTests : IDisposable
             .Awaiting(() => BuyAsync(offer, extraParam))
             .Should()
             .ThrowAsync<CatalogPurchaseException>();
-        _catalog.Fakes.Log.Of("TryDebitAsync").Should().BeEmpty();
+        _catalog.Fakes.Log.Of("ChargeAsync").Should().BeEmpty();
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public sealed class GuildForumTerminalPurchaseTests : IDisposable
 
         await BuyAsync(offer, GROUP.ToString());
 
-        _catalog.Fakes.Log.Of("TryDebitAsync").Should().ContainSingle();
+        _catalog.Fakes.Log.Of("ChargeAsync").Should().ContainSingle();
         _catalog.Fakes.Log.Of("OpenAsync").Should().BeEmpty();
     }
 
@@ -144,7 +144,7 @@ public sealed class GuildForumTerminalPurchaseTests : IDisposable
         var fakes = _catalog.Fakes;
 
         fakes.Handlers["GetCatalogSnapshot"] = _ => provider.Current;
-        fakes.Handlers["TryDebitAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
+        fakes.Handlers["ChargeAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
 
         var grain = GrainHarness.Create(
             typeof(CatalogModule).Assembly,

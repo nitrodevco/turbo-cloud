@@ -11,6 +11,7 @@ using Orleans;
 using Turbo.Catalog.Configuration;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Habbicons;
+using Turbo.Database.Extensions;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Catalog.Snapshots;
@@ -217,7 +218,7 @@ internal sealed class PlayerHabbiconGrain : Grain, IPlayerHabbiconGrain
         if (
             collection is null
             || StateOf(collection, habbiconId) != HabbiconState.Claimable
-            || !await SaveAsync([habbiconId], HabbiconState.Owned, ct)
+            || !await SaveAsync([habbiconId], HabbiconState.Owned, null, ct)
         )
         {
             await SendNotAllowedAsync(ct);
@@ -245,7 +246,7 @@ internal sealed class PlayerHabbiconGrain : Grain, IPlayerHabbiconGrain
 
         var completedBefore = IsCompleted(collection);
 
-        if (!await SaveAsync([habbiconId], HabbiconState.Owned, ct))
+        if (!await SaveAsync([habbiconId], HabbiconState.Owned, null, ct))
             return false;
 
         await SendStatusAsync(habbiconId, ct);
@@ -263,7 +264,10 @@ internal sealed class PlayerHabbiconGrain : Grain, IPlayerHabbiconGrain
 
         var state = favourite ? HabbiconState.Favourite : HabbiconState.Owned;
 
-        if (_state.Rows[habbiconId].State == state || !await SaveAsync([habbiconId], state, ct))
+        if (
+            _state.Rows[habbiconId].State == state
+            || !await SaveAsync([habbiconId], state, null, ct)
+        )
             return;
 
         await SendStatusAsync(habbiconId, ct);
@@ -333,53 +337,58 @@ internal sealed class PlayerHabbiconGrain : Grain, IPlayerHabbiconGrain
     )
     {
         var costs = offer.ToDebitRequests(1);
-        var wallet = _grainFactory.GetPlayerWalletGrain(_state.PlayerId);
         var cause = MovementCause.New(
             MovementCauses.CATALOG_HABBICON,
             _state.PlayerId.Value,
             offer.Id
         );
 
-        if (costs.Count > 0)
-        {
-            var debit = await wallet.TryDebitAsync(costs, cause, ct);
-
-            if (!debit.Succeeded)
-            {
-                await SendAsync(
-                    new PurchaseErrorMessageComposer
-                    {
-                        ErrorCode = debit.Failure?.CurrencyKind.CurrencyType switch
-                        {
-                            null => CatalogPurchaseErrorType.PurchaseFailed,
-                            CurrencyType.Credits => CatalogPurchaseErrorType.NotEnoughCredits,
-                            _ => CatalogPurchaseErrorType.NotEnoughActivityPoints,
-                        },
-                    },
-                    ct
-                );
-
-                return;
-            }
-        }
-
         var completedBefore = IsCompleted(collection);
+        var purchase = await _grainFactory.BuyAsync(
+            _state.PlayerId,
+            costs,
+            cause,
+            async goodsCause =>
+                await SaveAsync(
+                    [.. habbicons.Select(x => x.Id)],
+                    HabbiconState.Owned,
+                    goodsCause,
+                    ct
+                )
+                    ? offer
+                    : null,
+            _logger,
+            ct
+        );
 
-        if (!await SaveAsync([.. habbicons.Select(x => x.Id)], HabbiconState.Owned, ct))
+        if (!purchase.Debit.Succeeded)
         {
-            // Nothing was given, so the price goes back.
-            await _grainFactory.RefundAsync(
-                _state.PlayerId,
-                costs,
-                cause,
-                _logger,
-                "a habbicon purchase"
+            await SendAsync(
+                new PurchaseErrorMessageComposer
+                {
+                    ErrorCode = purchase.Debit.Failure?.CurrencyKind.CurrencyType switch
+                    {
+                        null => CatalogPurchaseErrorType.PurchaseFailed,
+                        CurrencyType.Credits => CatalogPurchaseErrorType.NotEnoughCredits,
+                        _ => CatalogPurchaseErrorType.NotEnoughActivityPoints,
+                    },
+                },
+                ct
             );
 
+            return;
+        }
+
+        if (!purchase.IsBought)
+        {
             await SendNotAllowedAsync(ct);
 
             return;
         }
+
+        // Saved, but the answer was lost on the way: the rows are read again.
+        if (purchase.Goods is null)
+            DeactivateOnIdle();
 
         foreach (var habbicon in habbicons)
             await SendStatusAsync(habbicon.Id, ct);
@@ -390,10 +399,14 @@ internal sealed class PlayerHabbiconGrain : Grain, IPlayerHabbiconGrain
         await SendAsync(new PurchaseOKMessageComposer { Offer = offer }, ct);
     }
 
-    /// <summary>Writes the Habbicons in that state, adding rows where the player has none.</summary>
+    /// <summary>
+    /// Writes the Habbicons in that state, adding rows where the player has none, and closes the
+    /// charge that paid for them (<paramref name="purchase"/>; null for a change nobody paid for).
+    /// </summary>
     private async Task<bool> SaveAsync(
         IReadOnlyCollection<int> habbiconIds,
         HabbiconState state,
+        MovementCause? purchase,
         CancellationToken ct
     )
     {
@@ -426,6 +439,9 @@ internal sealed class PlayerHabbiconGrain : Grain, IPlayerHabbiconGrain
                 dbCtx.PlayerHabbicons.Add(row);
                 rows[habbiconId] = row;
             }
+
+            if (purchase is not null)
+                dbCtx.HandOverPaid(purchase);
 
             await dbCtx.SaveChangesAsync(ct);
 

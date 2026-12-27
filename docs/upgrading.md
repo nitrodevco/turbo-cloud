@@ -1,6 +1,7 @@
 # Upgrading a Plugin
 
 - [Introduction](#introduction)
+- [Purchases (2026-12-26)](#purchases-2026-12-26)
 - [The gamedata's address (2026-12-25)](#the-gamedatas-address-2026-12-25)
 - [Wired chest withdrawals (2026-12-25)](#wired-chest-withdrawals-2026-12-25)
 - [The hotel's owner (2026-12-25)](#the-hotels-owner-2026-12-25)
@@ -31,6 +32,22 @@ What a plugin author does when Turbo changes what plugins are. Each change, with
 whether it breaks a plugin, is in `docs/plugin-changelog.md` (one file per change in
 `docs/changelog/`); this page is the work, in order. A pull request with a breaking change adds its
 changelog entry and its steps here together.
+
+## Purchases (2026-12-26)
+
+Only a plugin that charges a player for something, or calls one of the methods below itself, has
+anything to do. A policy or an `IPurchaseFulfilment` stays as it is.
+
+1. `IGrainFactory.RefundAsync` is gone. Where you debited, handed something over and refunded when
+   that failed, buy it instead (`docs/purchases.md`): `BuyUnrecordedAsync` for goods of your own,
+   `BuyAsync` for what the hotel makes, and make those under the cause the hand-over is given.
+2. These take the purchase's `MovementCause`, before the cancellation token:
+   `IPlayerSubscriptionGrain.ExtendPurchasedAsync`, `IPlayerGrain.ChangeNameAsync` and
+   `IRoomGrain.CreateEventAsync`. Outside a purchase, pass one of your own
+   (`MovementCause.New(code, actor, causeRef)`); days that nobody paid for are `ExtendAsync`.
+3. `IInventoryGrain.GrantLtdFurnitureAsync` and `ReceiveEcotronBoxAsync` are gone: the raffle and the
+   recycler make these themselves. `GrantFurnitureAsync` makes any other furni.
+4. A test's fake wallet answers `ChargeAsync` where it answered `TryDebitAsync`.
 
 ## The gamedata's address (2026-12-25)
 

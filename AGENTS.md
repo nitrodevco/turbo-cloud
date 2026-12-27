@@ -240,8 +240,9 @@ taught it, and many more.
 - **A packet handler takes a primary constructor**; a grain takes a classic one.
 - **A cache that answers "no" is invalidated when the answer becomes "yes"**, and every field of a
   cached copy needs an invalidation path.
-- **Two `SaveChangesAsync` calls are two chances to half-finish.** Money that moves before the
-  thing it buys exists is refunded through `IGrainFactory.RefundAsync` when the thing fails.
+- **Two `SaveChangesAsync` calls are two chances to half-finish.** What a player pays for is bought
+  through `IGrainFactory.BuyAsync`, and the transaction that makes it calls `HandOverPaid`
+  (`docs/purchases.md`); never a debit followed by a refund of your own.
 - **Every path to a state checks the same limit and the same permission.** When you find a check in
   one path, list every other way to reach that state.
 - **A count the client sends is read with `PopList` / `PopCount`, never `PopInt`.**

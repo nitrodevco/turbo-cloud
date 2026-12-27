@@ -12,6 +12,7 @@ using Turbo.Primitives.Action;
 using Turbo.Primitives.Messages.Outgoing.Advertisement;
 using Turbo.Primitives.Messages.Outgoing.Navigator;
 using Turbo.Primitives.Moderation;
+using Turbo.Primitives.Movements;
 using Turbo.Primitives.Navigator;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
@@ -204,6 +205,7 @@ public sealed partial class RoomGrain
         string name,
         string description,
         TimeSpan duration,
+        MovementCause cause,
         CancellationToken ct
     )
     {
@@ -222,40 +224,50 @@ public sealed partial class RoomGrain
 
         try
         {
-            await using var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct);
-
-            if (current is not null)
-            {
-                var expiresAt = current.ExpiresAtUtc + duration;
-
-                await dbCtx
-                    .RoomEvents.Where(x => x.Id == current.EventId)
-                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, expiresAt), ct);
-
-                next = current with { ExpiresAtUtc = expiresAt };
-            }
-            else
-            {
-                var entity = new RoomEventEntity
+            next = await _dbCtxFactory.InTransactionAsync(
+                async dbCtx =>
                 {
-                    RoomEntityId = _state.RoomId.Value,
-                    PlayerEntityId = playerId.Value,
-                    NavigatorEventCategoryEntityId = categoryId,
-                    Name = name,
-                    Description = description,
-                    ExpiresAt = now + duration,
-                };
+                    dbCtx.HandOverPaid(cause);
 
-                dbCtx.RoomEvents.Add(entity);
+                    if (current is not null)
+                    {
+                        var expiresAt = current.ExpiresAtUtc + duration;
 
-                await dbCtx.SaveChangesAsync(ct);
+                        await dbCtx
+                            .RoomEvents.Where(x => x.Id == current.EventId)
+                            .ExecuteUpdateAsync(
+                                s => s.SetProperty(x => x.ExpiresAt, expiresAt),
+                                ct
+                            );
 
-                // The row's created-at is stamped by the database, so the snapshot takes ours.
-                next = entity.ToSnapshot(_state.RoomSnapshot.OwnerName) with
-                {
-                    CreatedAtUtc = now,
-                };
-            }
+                        return UnitOfWork.Commit(current with { ExpiresAtUtc = expiresAt });
+                    }
+
+                    var entity = new RoomEventEntity
+                    {
+                        RoomEntityId = _state.RoomId.Value,
+                        PlayerEntityId = playerId.Value,
+                        NavigatorEventCategoryEntityId = categoryId,
+                        Name = name,
+                        Description = description,
+                        ExpiresAt = now + duration,
+                    };
+
+                    dbCtx.RoomEvents.Add(entity);
+
+                    // The snapshot names the row's id, which exists once it is inserted.
+                    await dbCtx.SaveChangesAsync(ct);
+
+                    // The row's created-at is stamped by the database, so the snapshot takes ours.
+                    return UnitOfWork.Commit(
+                        entity.ToSnapshot(_state.RoomSnapshot.OwnerName) with
+                        {
+                            CreatedAtUtc = now,
+                        }
+                    );
+                },
+                ct
+            );
         }
         catch (Exception ex)
         {

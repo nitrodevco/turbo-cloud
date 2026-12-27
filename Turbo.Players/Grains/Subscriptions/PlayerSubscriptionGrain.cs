@@ -16,6 +16,7 @@ using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Messages.Outgoing.Catalog;
 using Turbo.Primitives.Messages.Outgoing.Notifications;
 using Turbo.Primitives.Messages.Outgoing.Users;
+using Turbo.Primitives.Movements;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Enums;
@@ -93,18 +94,20 @@ internal sealed partial class PlayerSubscriptionGrain : Grain, IPlayerSubscripti
         NotifyChangedAsync(subscriptionType, ct);
 
     public Task ExtendAsync(SubscriptionType subscriptionType, int days, CancellationToken ct) =>
-        ExtendCoreAsync(subscriptionType, days, false, ct);
+        ExtendCoreAsync(subscriptionType, days, null, ct);
 
     public Task ExtendPurchasedAsync(
         SubscriptionType subscriptionType,
         int days,
+        MovementCause cause,
         CancellationToken ct
-    ) => ExtendCoreAsync(subscriptionType, days, true, ct);
+    ) => ExtendCoreAsync(subscriptionType, days, cause, ct);
 
+    /// <param name="purchase">What paid for the days, closed by the save that adds them; null for days that are given.</param>
     private async Task ExtendCoreAsync(
         SubscriptionType subscriptionType,
         int days,
-        bool purchased,
+        MovementCause? purchase,
         CancellationToken ct
     )
     {
@@ -154,8 +157,12 @@ internal sealed partial class PlayerSubscriptionGrain : Grain, IPlayerSubscripti
 
         entity.ExpiresAt = from.AddDays(days);
         entity.TotalDaysSubscribed += days;
-        if (purchased)
+        if (purchase is not null)
+        {
             entity.PurchasedDaysSubscribed += days;
+            dbCtx.HandOverPaid(purchase);
+        }
+
         entity.PeriodsPurchased++;
 
         if (subscriptionType == SubscriptionType.BuildersClub)
@@ -191,7 +198,20 @@ internal sealed partial class PlayerSubscriptionGrain : Grain, IPlayerSubscripti
         await AnnounceSavedAsync(subscriptionType, ct);
     }
 
-    public async Task<bool> RaiseFurniLimitAsync(int furni, CancellationToken ct)
+    public Task<bool> RaiseFurniLimitAsync(int furni, CancellationToken ct) =>
+        RaiseFurniLimitCoreAsync(furni, null, ct);
+
+    public Task<bool> RaisePurchasedFurniLimitAsync(
+        int furni,
+        MovementCause cause,
+        CancellationToken ct
+    ) => RaiseFurniLimitCoreAsync(furni, cause, ct);
+
+    private async Task<bool> RaiseFurniLimitCoreAsync(
+        int furni,
+        MovementCause? purchase,
+        CancellationToken ct
+    )
     {
         var builders = await SnapshotAsync(SubscriptionType.BuildersClub, ct);
         var held = _state.SubscriptionsByType.GetValueOrDefault(SubscriptionType.BuildersClub);
@@ -233,6 +253,9 @@ internal sealed partial class PlayerSubscriptionGrain : Grain, IPlayerSubscripti
         }
 
         entity.FurniLimit = (int)raised;
+
+        if (purchase is not null)
+            dbCtx.HandOverPaid(purchase);
 
         await dbCtx.SaveChangesAsync(ct);
 

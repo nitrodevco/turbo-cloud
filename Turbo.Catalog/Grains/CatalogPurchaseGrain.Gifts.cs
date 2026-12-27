@@ -96,42 +96,36 @@ internal sealed partial class CatalogPurchaseGrain
 
         var cause = MovementCause.New(MovementCauses.CATALOG_GIFT, buyerId.Value, offer.Id);
 
-        await DebitAsync(debitRequests, cause, ct);
+        await BuyAsync(
+            debitRequests,
+            parts: [],
+            cause,
+            async presentCause =>
+            {
+                await _grainFactory
+                    .GetInventoryGrain(receiverId)
+                    .ReceivePresentAsync(
+                        new PresentGrantRequest
+                        {
+                            Product = product,
+                            ExtraParam = extraParam,
+                            PresentDefinitionId = presentDefinitionId,
+                            BoxType = paidWrapping ? request.BoxType : 0,
+                            RibbonType = paidWrapping ? request.RibbonType : 0,
+                            Message = message,
+                            PurchaserName = showPurchaser ? buyer.Name : null,
+                            PurchaserFigure = showPurchaser ? buyer.Figure : null,
+                            BuyerName = buyer.Name,
+                            ProductCode = productCode,
+                        },
+                        presentCause,
+                        ct
+                    );
 
-        try
-        {
-            await _grainFactory
-                .GetInventoryGrain(receiverId)
-                .ReceivePresentAsync(
-                    new PresentGrantRequest
-                    {
-                        Product = product,
-                        ExtraParam = extraParam,
-                        PresentDefinitionId = presentDefinitionId,
-                        BoxType = paidWrapping ? request.BoxType : 0,
-                        RibbonType = paidWrapping ? request.RibbonType : 0,
-                        Message = message,
-                        PurchaserName = showPurchaser ? buyer.Name : null,
-                        PurchaserFigure = showPurchaser ? buyer.Figure : null,
-                        BuyerName = buyer.Name,
-                        ProductCode = productCode,
-                    },
-                    cause.StartingAt(debitRequests.Count),
-                    ct
-                );
-        }
-        catch
-        {
-            await _grainFactory.RefundAsync(
-                buyerId,
-                debitRequests,
-                cause,
-                _logger,
-                $"gift of catalog offer {offer.Id}"
-            );
-
-            throw;
-        }
+                return offer;
+            },
+            ct
+        );
 
         _logger.LogInformation(
             "Player {PlayerId} gave offer {OfferId} ({ProductCode}) to player {ReceiverId}",

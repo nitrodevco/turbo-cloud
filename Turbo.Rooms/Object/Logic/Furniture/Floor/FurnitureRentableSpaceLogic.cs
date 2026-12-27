@@ -86,20 +86,32 @@ public class FurnitureRentableSpaceLogic(
     )
     {
         var refusal = await GetRentRefusalAsync(ctx, ct);
-        List<WalletDebitRequest>? paid = null;
-        var cause = MovementCause.New(
-            MovementCauses.ROOM_RENT,
-            ctx.PlayerId.Value,
-            _ctx.ObjectId.Value
-        );
+        RentableSpaceData? rent = null;
 
-        if (
-            refusal == RentableSpaceRentFailedType.None
-            && (paid = await TryPayAsync(ctx, cause, ct)) is null
-        )
-            refusal = RentableSpaceRentFailedType.NotEnoughCredits;
+        if (refusal == RentableSpaceRentFailedType.None)
+        {
+            // The rent is the room's memory until its next write of the item, so no transaction
+            // can close the charge.
+            var purchase = await GrainFactory.BuyUnrecordedAsync(
+                ctx.PlayerId,
+                Price(),
+                MovementCause.New(
+                    MovementCauses.ROOM_RENT,
+                    ctx.PlayerId.Value,
+                    _ctx.ObjectId.Value
+                ),
+                _ => StartRentAsync(ctx.PlayerId, ct),
+                Logger,
+                ct
+            );
 
-        if (refusal != RentableSpaceRentFailedType.None)
+            rent = purchase.Goods;
+
+            if (rent is null)
+                refusal = RentableSpaceRentFailedType.NotEnoughCredits;
+        }
+
+        if (rent is null)
         {
             await GrainFactory.SendComposerToPlayerAsync(
                 ctx.PlayerId,
@@ -110,40 +122,6 @@ public class FurnitureRentableSpaceLogic(
             return Reject(ctx, interaction, refusal.ToString());
         }
 
-        long expiresAt;
-
-        // The credits are gone before the rent exists; a rent that cannot be written gives them
-        // back, and the failure still surfaces.
-        try
-        {
-            var renter = await GrainFactory.GetPlayerGrain(ctx.PlayerId).GetSummaryAsync(ct);
-
-            expiresAt = UtcNow.ToUnixTimeSeconds() + RoomConfig.RentableSpaceDurationSeconds;
-
-            _ctx.RoomObject.ExtraData.UpdateSection(
-                RentableSpaceData.SECTION,
-                new RentableSpaceData
-                {
-                    RenterId = ctx.PlayerId,
-                    RenterName = renter.Name,
-                    ExpiresAt = expiresAt,
-                }
-            );
-        }
-        catch
-        {
-            if (paid is { Count: > 0 })
-                await GrainFactory.RefundAsync(
-                    ctx.PlayerId,
-                    paid,
-                    cause,
-                    Logger,
-                    $"renting space {_ctx.ObjectId} in room {_ctx.RoomId}"
-                );
-
-            throw;
-        }
-
         ScheduleExpiry();
 
         await SetStateAsync(RentableSpaceStates.RENTED);
@@ -151,7 +129,7 @@ public class FurnitureRentableSpaceLogic(
             ctx.PlayerId,
             // Unix seconds. The client only takes it as the sign that the rent went through and
             // asks for the status again.
-            new RentableSpaceRentOkMessageComposer { ExpiryTime = (int)expiresAt },
+            new RentableSpaceRentOkMessageComposer { ExpiryTime = (int)rent.ExpiresAt },
             ct
         );
         await SendStatusAsync(ctx, ct);
@@ -230,28 +208,25 @@ public class FurnitureRentableSpaceLogic(
             .LogicsOf<FurnitureRentableSpaceLogic>()
             .Any(x => x != this && x.GetActiveRent()?.RenterId == playerId);
 
-    /// <summary>What was taken for the rent, empty when it is free; null when the wallet refused.</summary>
-    private async Task<List<WalletDebitRequest>?> TryPayAsync(
-        ActionContext ctx,
-        MovementCause cause,
-        CancellationToken ct
-    )
+    /// <summary>What the rent costs; nothing when it is free.</summary>
+    private List<WalletDebitRequest> Price() =>
+        RoomConfig.RentableSpacePriceCredits is > 0 and var price
+            ? [new WalletDebitRequest { CurrencyKind = CurrencyKind.Credits, Amount = price }]
+            : [];
+
+    private async Task<RentableSpaceData?> StartRentAsync(PlayerId renterId, CancellationToken ct)
     {
-        var price = RoomConfig.RentableSpacePriceCredits;
+        var renter = await GrainFactory.GetPlayerGrain(renterId).GetSummaryAsync(ct);
+        var rent = new RentableSpaceData
+        {
+            RenterId = renterId,
+            RenterName = renter.Name,
+            ExpiresAt = UtcNow.ToUnixTimeSeconds() + RoomConfig.RentableSpaceDurationSeconds,
+        };
 
-        if (price <= 0)
-            return [];
+        _ctx.RoomObject.ExtraData.UpdateSection(RentableSpaceData.SECTION, rent);
 
-        List<WalletDebitRequest> debits =
-        [
-            new WalletDebitRequest { CurrencyKind = CurrencyKind.Credits, Amount = price },
-        ];
-
-        var result = await GrainFactory
-            .GetPlayerWalletGrain(ctx.PlayerId)
-            .TryDebitAsync(debits, cause, ct);
-
-        return result.Succeeded ? debits : null;
+        return rent;
     }
 
     /// <summary>Frees the space and sends what the renter built on it back to them.</summary>

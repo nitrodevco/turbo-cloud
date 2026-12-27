@@ -144,7 +144,7 @@ public sealed class PurchaseOkTests : IDisposable
         var fakes = _catalog.Fakes;
 
         fakes.Handlers["GetCatalogSnapshot"] = _ => provider.Current;
-        fakes.Handlers["TryDebitAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
+        fakes.Handlers["ChargeAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
         fakes.Handlers["GrantCatalogOfferAsync"] = _ =>
             Task.FromResult<ImmutableArray<FurnitureItemSnapshot>>([
                 Item(51, CHAIR),
@@ -236,10 +236,10 @@ public sealed class PurchaseOkTests : IDisposable
         var fakes = _catalog.Fakes;
 
         fakes.Handlers["GetCatalogSnapshot"] = _ => provider.Current;
-        fakes.Handlers["TryDebitAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
+        fakes.Handlers["ChargeAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
         fakes.Handlers["GrantCatalogOfferAsync"] = _ =>
             Task.FromResult(ImmutableArray<FurnitureItemSnapshot>.Empty);
-        fakes.Handlers["RaiseFurniLimitAsync"] = _ => Task.FromResult(true);
+        fakes.Handlers["RaisePurchasedFurniLimitAsync"] = _ => Task.FromResult(true);
         fakes.Handlers["GetAsync"] = call =>
             call.Interface == typeof(IPlayerSubscriptionGrain)
                 ? Task.FromResult(BuildersClub(member, furniLimit))
@@ -260,16 +260,16 @@ public sealed class PurchaseOkTests : IDisposable
             (await buy.Should().ThrowAsync<CatalogPurchaseException>())
                 .Which.ErrorType.Should()
                 .Be(CatalogPurchaseErrorType.PurchaseFailed);
-            fakes.Log.Of("TryDebitAsync").Should().BeEmpty("nothing is charged");
-            fakes.Log.Of("RaiseFurniLimitAsync").Should().BeEmpty();
+            fakes.Log.Of("ChargeAsync").Should().BeEmpty("nothing is charged");
+            fakes.Log.Of("RaisePurchasedFurniLimitAsync").Should().BeEmpty();
 
             return;
         }
 
         await buy();
 
-        fakes.Log.Of("TryDebitAsync").Should().ContainSingle();
-        var raised = fakes.Log.Of("RaiseFurniLimitAsync").Should().ContainSingle().Subject;
+        fakes.Log.Of("ChargeAsync").Should().ContainSingle();
+        var raised = fakes.Log.Of("RaisePurchasedFurniLimitAsync").Should().ContainSingle().Subject;
         raised.Key.Should().Be(7L);
         raised.Args[0].Should().Be(250);
         fakes.Log.Of("ExtendPurchasedAsync").Should().BeEmpty("an upgrade gives no days");

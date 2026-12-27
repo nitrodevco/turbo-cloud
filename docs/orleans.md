@@ -134,7 +134,8 @@ their own tests and review. See the [upstream analyzer guide](https://github.com
 1. Handler receives incoming packet.
 2. Calls `ctx.PurchaseOfferAsync` (`CatalogPurchaseExtensions`, shared by every handler that buys
    an offer), which gets `grainFactory.GetCatalogPurchaseGrain(ctx.PlayerId)`.
-3. Invokes purchase grain method.
+3. Invokes purchase grain method, which charges and hands over through `IGrainFactory.BuyAsync`
+   ([Purchases](purchases.md)).
 4. Returns success/failure composer to session context.
 
 ### Example B: Player enters/leaves room

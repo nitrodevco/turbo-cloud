@@ -204,6 +204,9 @@ In `Turbo.Players/Grains/`, keyed by player id, **write-through**, shaped like
   days. False, with nothing changed, when it would pass the maximum. Opened as a gift by a player
   who never joined, it waits on their row and is added to the base when they do; until then they
   have the trial limit. (Whether Habbo keeps it for them is not known.)
+- `ExtendPurchasedAsync` and `RaisePurchasedFurniLimitAsync` — the same two for days and furni that
+  were bought: they take the purchase's cause and close its charge in the same transaction
+  ([Purchases](purchases.md)).
 - `HasActiveAsync(SubscriptionType, ct)` — the cheap predicate, which
   `IGrainFactory.HasActiveClubAsync` wraps for Habbo Club checks.
 
@@ -222,10 +225,12 @@ sends it.
 its `subscription_days` (`ProductType.HabboClub`, legacy `"h"`, is only the letter the client is
 sent and says nothing about which club); everything else stays on the existing inventory path in
 `InventoryGrain.GrantCatalogOfferAsync`. A subscription is not inventory and must not be routed
-through `InventoryGrain`.
+through `InventoryGrain`. The membership is the last part handed over: when nothing came before it
+its failure gives the price back, and otherwise it is owed and given later
+([Several parts](purchases.md#several-parts)).
 
 **Furni limit upgrades.** A Builders Club product with a `furni_limit_increase` and no days is an
-upgrade, which goes to `RaiseFurniLimitAsync`. It is refused before the buyer is charged when they
+upgrade, which goes to `RaisePurchasedFurniLimitAsync`. It is refused before the buyer is charged when they
 are no member (the client's `BuilderAddonsCatalogWidget` greys out its buttons for them) or when it
 would pass the maximum.
 

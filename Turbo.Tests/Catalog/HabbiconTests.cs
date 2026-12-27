@@ -42,7 +42,7 @@ public sealed class HabbiconTests : IDisposable
 
     public HabbiconTests()
     {
-        _fakes.Handlers["TryDebitAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
+        _fakes.Handlers["ChargeAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
         _fakes.Handlers["ShowHabbiconAsync"] = _ => Task.FromResult(true);
         _db.Insert(
             new PlayerEntity
@@ -74,13 +74,26 @@ public sealed class HabbiconTests : IDisposable
     }
 
     [Fact]
+    public async Task A_priced_habbicon_costs_its_price_once_and_leaves_no_charge_open()
+    {
+        var wallet = await TestWallet.CreateAsync(_fakes, _db, 1, credits: 20, diamonds: 20, Ct);
+        var grain = await GrainAsync();
+
+        await grain.BuyAsync(TOAST_TOAST, Ct);
+        await grain.BuyAsync(TOAST_TOAST, Ct);
+
+        (wallet.Credits, wallet.DiamondCount).Should().Be((15, 15));
+        wallet.OpenCharges().Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_priced_habbicon_is_paid_for_owned_and_kept()
     {
         var grain = await GrainAsync();
 
         await grain.BuyAsync(TOAST_TOAST, Ct);
 
-        ((List<WalletDebitRequest>)_fakes.Log.Of("TryDebitAsync").Single().Args[0]!)
+        ((List<WalletDebitRequest>)_fakes.Log.Of("ChargeAsync").Single().Args[0]!)
             .Should()
             .Equal(
                 new WalletDebitRequest { CurrencyKind = CurrencyKind.Credits, Amount = 5 },
@@ -148,7 +161,7 @@ public sealed class HabbiconTests : IDisposable
         await grain.BuyAsync(TOAST_TOAST, Ct);
         await grain.BuyAsync(9999, Ct);
 
-        _fakes.Log.Of("TryDebitAsync").Should().BeEmpty();
+        _fakes.Log.Of("ChargeAsync").Should().BeEmpty();
         Sent<IComposer>()
             .Should()
             .HaveCount(3)
@@ -158,7 +171,7 @@ public sealed class HabbiconTests : IDisposable
     [Fact]
     public async Task Too_few_credits_is_a_purchase_error_and_gives_nothing()
     {
-        _fakes.Handlers["TryDebitAsync"] = _ =>
+        _fakes.Handlers["ChargeAsync"] = _ =>
             Task.FromResult(
                 WalletDebitResult.InsufficientBalance(
                     new WalletDebitFailure { CurrencyKind = CurrencyKind.Credits, Amount = 5 }
@@ -182,7 +195,7 @@ public sealed class HabbiconTests : IDisposable
 
         await grain.BuyCollectionAsync(TOAST, Ct);
 
-        ((List<WalletDebitRequest>)_fakes.Log.Of("TryDebitAsync").Single().Args[0]!)
+        ((List<WalletDebitRequest>)_fakes.Log.Of("ChargeAsync").Single().Args[0]!)
             .Select(x => x.Amount)
             .Should()
             .Equal(50, 50);

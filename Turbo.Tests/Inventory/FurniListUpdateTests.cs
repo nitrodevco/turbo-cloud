@@ -1,15 +1,8 @@
 using FluentAssertions;
-using Microsoft.Extensions.Logging.Abstractions;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Entities.Players;
 using Turbo.Database.Extensions;
-using Turbo.Furniture.Providers;
-using Turbo.Inventory.Factories;
-using Turbo.Inventory.Grains;
-using Turbo.Inventory.Grains.Modules;
 using Turbo.Primitives.Furniture.Enums;
-using Turbo.Primitives.Furniture.Providers;
-using Turbo.Primitives.Inventory.Factories;
 using Turbo.Primitives.Inventory.Grains;
 using Turbo.Primitives.Messages.Outgoing.Inventory.Furni;
 using Turbo.Primitives.Networking;
@@ -176,29 +169,5 @@ public sealed class FurniListUpdateTests : IDisposable
             );
 
     /// <summary>The player's inventory grain with its real furniture section over this database.</summary>
-    private IInventoryGrain NewInventory()
-    {
-        var grain = GrainHarness.Create<InventoryGrain>(_fakes, _db, PLAYER);
-        var definitions = _fakes.Create<IFurnitureDefinitionProvider>();
-        var loader = new InventoryFurnitureLoader(
-            _db,
-            definitions,
-            new StuffDataFactory(NullLogger<IStuffDataFactory>.Instance),
-            NullLogger<IInventoryFurnitureLoader>.Instance
-        );
-        var module = new InventoryFurniModule(
-            grain,
-            GrainHarness.Get<InventoryLiveState>(grain),
-            _db,
-            TestCustody.Over(_db),
-            loader,
-            definitions,
-            _fakes.Create<Turbo.Primitives.Catalog.ICatalogService>(),
-            NullLogger.Instance
-        );
-
-        GrainHarness.Replace<InventoryFurniModule>(grain, module);
-
-        return (IInventoryGrain)grain;
-    }
+    private IInventoryGrain NewInventory() => TestInventory.Create(_fakes, _db, PLAYER);
 }

@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Orleans;
 using Orleans.Concurrency;
 using Turbo.Primitives.Badges.Snapshots;
+using Turbo.Primitives.Movements;
 using Turbo.Primitives.Players.Snapshots;
 
 namespace Turbo.Primitives.Badges.Grains;
@@ -39,6 +40,17 @@ public interface IPlayerBadgeGrain : IGrainWithIntegerKey
 
     /// <summary>Gives the badge. False when the code is empty or the player already has it.</summary>
     public Task<bool> GiveBadgeAsync(string badgeCode, CancellationToken ct);
+
+    /// <summary>
+    /// <see cref="GiveBadgeAsync"/> for a badge the player bought: the write that gives it also
+    /// closes the part of the charge <paramref name="cause"/> carries (docs/purchases.md). A badge
+    /// they already have writes nothing, and leaves that part to the caller.
+    /// </summary>
+    public Task<bool> GivePurchasedBadgeAsync(
+        string badgeCode,
+        MovementCause cause,
+        CancellationToken ct
+    );
 
     /// <summary>
     /// The level's badge (<paramref name="levelCodes"/>[level - 1]) replaces every lower level of

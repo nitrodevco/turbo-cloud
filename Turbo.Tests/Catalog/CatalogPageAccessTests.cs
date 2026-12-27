@@ -202,7 +202,7 @@ public sealed class CatalogPageAccessTests : IDisposable
     {
         var fakes = _catalog.Fakes;
 
-        fakes.Handlers["TryDebitAsync"] = call =>
+        fakes.Handlers["ChargeAsync"] = call =>
         {
             _charged.AddRange((List<WalletDebitRequest>)call.Args[0]!);
 

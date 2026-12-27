@@ -41,6 +41,12 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
   `.Settings`, `.Running<T>()` (what the server took at start), `.Restart()`. `TestHotelConfig` has every kind.
 - `InMemoryDb(throwOnUnorderedTake)` and `SqliteDb` (relational; `.Insert(entity)`) are database
   factories. `CapturingLogger<T>.AtLeast(level)` asserts on log output.
+- `TestWallet.CreateAsync(...)` is the real wallet over the test's database (`Credits`,
+  `DiamondCount`, `OpenCharges()`), `TestInventory.Create(...)` an inventory grain with its real
+  furniture, pet and bot sections, and `FailingCall.Over(grain, method)` makes one method of a real
+  grain fail, or run and lose its answer: what a purchase test needs ([Purchases](../purchases.md)).
+- `MySqlDb.CreateAsync(ct)` is a database of its own on that server, for what SQLite only imitates:
+  row locks and two transactions at once. Tests over it are named `MySql*`.
 - The `MySql*` tests run only when `TURBO_TEST_MYSQL` names a server (no database; one that may
   create them), and each makes and drops a database of its own. CI does not set it, so run them
   yourself when a change touches migrations, raw SQL, transactions or the provider: seven of them

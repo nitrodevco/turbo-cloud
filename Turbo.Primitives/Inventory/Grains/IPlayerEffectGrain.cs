@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Orleans;
 using Orleans.Concurrency;
 using Turbo.Primitives.Inventory.Snapshots;
+using Turbo.Primitives.Movements;
 
 namespace Turbo.Primitives.Inventory.Grains;
 
@@ -48,6 +49,17 @@ public interface IPlayerEffectGrain : IGrainWithIntegerKey
         int subType,
         int copies,
         bool permanent,
+        CancellationToken ct
+    );
+
+    /// <summary>
+    /// <see cref="GiveEffectAsync"/> for copies the player bought: the write that gives them also
+    /// closes the part of the charge <paramref name="cause"/> carries (docs/purchases.md).
+    /// </summary>
+    public Task<EffectGrantResult> GivePurchasedEffectAsync(
+        int effectId,
+        int copies,
+        MovementCause cause,
         CancellationToken ct
     );
 

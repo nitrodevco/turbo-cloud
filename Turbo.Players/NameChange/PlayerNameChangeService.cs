@@ -131,42 +131,40 @@ public sealed class PlayerNameChangeService(
 
         var cause = MovementCause.New(MovementCauses.PLAYER_NAME_CHANGE, playerId.Value);
 
-        if (
-            cost.Count > 0
-            && !(
-                await grainFactory
-                    .GetPlayerWalletGrain(playerId)
-                    .TryDebitAsync(cost, cause, ct)
-                    .ConfigureAwait(false)
-            ).Succeeded
-        )
-            return PaidNameChangeResultType.NotAllowed;
-
         var result = PaidNameChangeResultType.NotAllowed;
-
-        try
-        {
-            result = await grainFactory
-                .GetPlayerGrain(playerId)
-                .ChangeNameAsync(name, ct)
-                .ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogError(
-                ex,
-                "Failed to change the name of player {PlayerId} to {PlayerName}",
+        var purchase = await grainFactory
+            .BuyAsync(
                 playerId,
-                name
-            );
-        }
+                cost,
+                cause,
+                async goodsCause =>
+                {
+                    try
+                    {
+                        result = await grainFactory
+                            .GetPlayerGrain(playerId)
+                            .ChangeNameAsync(name, goodsCause, ct)
+                            .ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        logger.LogError(
+                            ex,
+                            "Failed to change the name of player {PlayerId} to {PlayerName}",
+                            playerId,
+                            name
+                        );
+                    }
 
-        if (result != PaidNameChangeResultType.Success && cost.Count > 0)
-            await grainFactory
-                .RefundAsync(playerId, cost, cause, logger, "a name change")
-                .ConfigureAwait(false);
+                    return result == PaidNameChangeResultType.Success ? name : null;
+                },
+                logger,
+                ct
+            )
+            .ConfigureAwait(false);
 
-        return result;
+        // The name may be changed though the answer was lost.
+        return purchase.IsBought ? PaidNameChangeResultType.Success : result;
     }
 
     public async Task<ImmutableArray<ReservedNameSnapshot>> ReleaseReservedNameAsync(
