@@ -42,7 +42,10 @@ whispers of a Show Message. The room held one Habbo and one bot (and, on 2026-12
 the replay leaves out).
 
 The game stacks (`qlab-ctx30` to `ctx51`), the Link between two rooms and the chest stacks
-(`qlab-ctx52` to `ctx62`, `ctx67` to `ctx70`) were built the same way on 2026-12-24 and 25.
+(`qlab-ctx52` to `ctx62`, `ctx67` to `ctx70`) were built the same way on 2026-12-24 and 25. What
+the effects on a user do to one who is walking (`ctx71`, `ctx75` to `ctx78`), each step of User
+Walks On Furni (`ctx72`), the owner-only keyword (`ctx73`) and what a controlled camera leaves its
+user (`ctx74`) came on 2026-12-27.
 
 Thirty-six scenarios are kept in `Turbo.Tests/Rooms/Fixtures/official-wired-stack-replay.json`,
 with every save as it was sent and every answer:
@@ -95,7 +98,10 @@ and `ctx63` to `ctx66` of 2026-12-25). So are the Freeze games whose blocks drew
 `scenario_linkB.py`) and the empty room (`scenario_idle.py`), and the chests (`ctx52` to `ctx62`):
 the replay's furni hold nothing, so what they answered is in `WiredChestItemTypeScannerTests`,
 `WiredChestRoomTests`, `WiredStateChangeTriggerTests`, `WiredSmartVariableTests`,
-`WiredChestTests`, `WiredChestLabAnswersTests` and `WiredContractTests`.
+`WiredChestTests`, `WiredChestLabAnswersTests` and `WiredContractTests`. So are the walks of
+2026-12-27 (`ctx71` to `ctx78`): the replay takes a user's steps from the recording, so what a box
+does to a walk is in `WiredMoveUserToFurniTests`, `WiredTeleportToFurniTests`,
+`WiredFreezeEffectTests` and `WiredCinematicTests`.
 
 ## Recording a new scenario
 
@@ -106,15 +112,19 @@ the replay's furni hold nothing, so what they answered is in `WiredChestItemType
   `readu`, `readg`, `clickuser`, `placepet`, `removepet`, `link`, `linkto`, `linklocal`, `unlink`,
   `pickup`, `move`, `config`, `placeduck`, `pickduck`, `deposit`, `withdraw`, `withdrawall`, `lock`,
   `open`, `close`, `put`, `startput`, `contract`, `offer`, `unoffer`, `offerfree`, `accept`,
-  `confirm`, `canceltrade`, `note`), places what is not placed yet, runs the steps and writes
-  `out-<name>.json`: the room, and every save result, chat line, furni update, avatar step, variable
-  read and box configuration (`config`, the box as its editor would open it) with its time. A user
-  is named by index or as `"self"`, `"bot"` or `"pet"`, the pet placed by `placepet` or else the
-  room's first. The chest steps move up to five Rubber Ducks of the account's own, and a scenario with
-  them stops when anyone else is in the room. A scenario's `"existing"` map names furni already in
-  the room by id, which the keys file leaves out and `pickup.csx` leaves standing, and its
-  `"internal"` list the variables of Habbo's own (`@team.color`) to read with the room's. Set `DIR`
-  at its top, or keep a copy that sets it and run that with `#load`.
+  `confirm`, `canceltrade`, `walkto`, `clickon`, `expression`, `dance`, `sign`, `skip`, `note`),
+  places what is not placed yet, runs the steps and writes `out-<name>.json`: the room, and every
+  save result, chat line, furni update, avatar step, variable read and box configuration (`config`,
+  the box as its editor would open it) with its time. A user is named by index or as `"self"`,
+  `"bot"` or `"pet"`, the pet placed by `placepet` or else the room's first. The chest steps move up
+  to five Rubber Ducks of the account's own, and a scenario with them stops when anyone else is in
+  the room. `walkto` walks and waits for the arrival; `clickon` clicks a furni 150 ms after the
+  walker is told to step onto a tile, which is how a box is fired at the same point of a step each
+  time. `"status"` keeps every avatar update as sent and `"watch"` the bytes of the messages it
+  names. A scenario's `"existing"` map names furni already in the room by id, which the keys file
+  leaves out and `pickup.csx` leaves standing, and its `"internal"` list the variables of Habbo's
+  own (`@team.color`) to read with the room's. Set `DIR` at its top, or keep a copy that sets it and
+  run that with `#load`.
 - `offers.json`, the Builders Club page and offer of each furni a scenario places. The ids
   change when Habbo rebuilds its catalogue; look them up again then.
 - `scenario_*.py`, which write the scenario, those from `ctx30` on with the helpers of `lab.py`.
@@ -409,6 +419,9 @@ Lamps, a chair, game tiles and a floor switch moved by the movement effects (`ql
   not put back, onto that tile, and a lamp takes nothing on top.
 - **A furni with one direction does not turn.** Move And Rotate turned a chair 0, 2, 4, 6 and
   left a lamp and a game tile facing as they were.
+- **A walking user is moved as a walk, a standing one slides.** Move User To Furni sends a walker's
+  move as type 0 from the tile the step began on, whether or not the walk goes on after it
+  (`ctx71` x, `ctx75` w); [Wired Effects](wired-effects.md#a-user-who-is-walking) has the rest.
 - **Carry Users** moves the Habbo standing on the furni with it; without the add-on the Habbo
   stays.
 - Relative Move, Move To Direction (it turns back on a block and keeps a heading per furni),

@@ -47,7 +47,6 @@ public sealed partial class RoomWiredSystem
         if (
             !AvatarModule.TryGetPlayer(ctx.PlayerId, out var clicker)
             || !AvatarModule.TryGetAvatar(targetObjectId, out var target)
-            || !CinematicSystem.Allows(ctx, WiredCameraFreedoms.ClickUsers)
         )
             return;
 

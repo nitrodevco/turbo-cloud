@@ -81,7 +81,10 @@ while one user sat, stood, lay down and slept, and its flash showed what it fire
 | 29 | `wf_trg_receive_message` | Receive Link Message | `WiredTriggerReceiveMessage` | picked, selector | no | `[]` |
 | 30 | `wf_trg_receive_dataframe` | Receive Link Dataframe | `WiredTriggerReceiveDataframe` | picked, selector | no | thirteen `0` |
 
-User Walks On Furni has one int since build 140, "each step"; before it the box opened without.
+User Walks On Furni has one int since build 140, "each step"; before it the box opened without. With
+it on, the box fires for each tile of the furni stepped onto, the first included, straight or
+diagonal; off, once on coming onto the furni (`qlab-ctx72`, 2026-12-27: a walk across a 3x3 pitch
+fired 3 and 1 times). Coming from one furni straight onto another fires either way.
 Codes 31 to 35 came with it and are in [Wired of Client Build 140](wired-build-140.md).
 
 A box nobody saved opens with an empty text, except the dataframe trigger, whose twelve variable
@@ -102,6 +105,8 @@ A trigger not listed here has no options: its editor shows only its furni picker
 The text is the keyword ("What is said:"), at most 1000 characters in the editor, and a longer
 save is cut to that here. "Match all text" greys the keyword box out and fires on any line. The
 two checkboxes are listed hide first, but the editor writes the owner box first and hide last.
+With "Only the room owner can trigger" a bot's line does not fire it, and the owner's does
+(`qlab-ctx73`, 2026-12-27, 2/2 each; another user, or one with rights, was not recorded).
 Habbo fires a keyword of 191 characters and not one of 202, so here a keyword past
 `WiredConfig.ChatTriggerPatternMaxLength` (200) never fires. A `#(name)` marker in the keyword
 hands what was typed there to the Variable Capturer of that name on the stack.

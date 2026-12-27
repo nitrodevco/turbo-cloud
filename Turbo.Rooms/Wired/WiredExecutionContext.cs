@@ -407,9 +407,9 @@ public sealed class WiredExecutionContext(RoomGrain roomGrain)
             if (!map.InBounds(tileIdx))
                 return false;
 
-            var sourceIdx = map.ToIdx(avatar.X, avatar.Y);
-
-            if (sourceIdx == tileIdx)
+            // Already there, or stepping there: nothing moves and a walk goes on (official client
+            // capture 2026-12-27, lab ctx75 w0ONTO and w2ONTO, Move User To Furni).
+            if (map.TileOf(avatar) == tileIdx)
                 return true;
 
             // A teleport puts the avatar down at once instead of walking it there, so users already

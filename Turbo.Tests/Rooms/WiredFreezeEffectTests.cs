@@ -7,6 +7,7 @@ using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Wired;
+using Turbo.Rooms.Grains.Modules;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
@@ -123,6 +124,37 @@ public sealed class WiredFreezeEffectTests
             .Select(x => x.EffectId)
             .Should()
             .Equal(shown);
+    }
+
+    // Official client capture 2026-12-27 (lab ctx71 f, 4/4): a walking user ends on the tile they
+    // were stepping onto, and the cycle that shows them standing there brings the effect.
+    [Fact]
+    public async Task A_walking_user_is_frozen_on_the_tile_they_step_onto()
+    {
+        var user = _room.Avatars[5];
+        await BuildAsync(0);
+        (await _room.Harness.Module<RoomAvatarModule>().WalkAvatarToAsync(user, 6, 1, Ct))
+            .Should()
+            .BeTrue();
+        await CycleAsync(1);
+        user.NextTileId.Should().Be(_room.Map.ToIdx(2, 1));
+
+        await ClickAsync();
+        await CycleAsync(6);
+
+        (user.X, user.Y).Should().Be((2, 1));
+        user.IsWalking.Should().BeFalse();
+        user.IsFrozen.Should().BeTrue();
+        user.EffectId.Should().Be(218);
+
+        async Task CycleAsync(int cycles)
+        {
+            for (var i = 0; i < cycles; i++)
+            {
+                await TickAsync(1);
+                await _room.Harness.Room.AvatarTickSystem.ProcessAvatarsAsync(_now, Ct);
+            }
+        }
     }
 
     private async Task BuildAsync(int option)

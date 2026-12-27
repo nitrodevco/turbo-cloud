@@ -199,15 +199,32 @@ subs.Add(
 subs.Add(OnFloorItemRemoved(f => Row("remove", f.Id.ToString())));
 subs.Add(OnChat(c => Row("chat", c.Index, (int)c.Type, c.Message, c.BubbleStyle)));
 subs.Add(OnAvatarEffectChanged((a, before, now) => Row("effect", a.Index, before, now)));
-foreach (
-    var told in new[] { "GamePlayerValue", "YouArePlayingGame", "Expression", "NotificationDialog" }
-)
+var watched = new List<string>
+{
+    "GamePlayerValue",
+    "YouArePlayingGame",
+    "Expression",
+    "NotificationDialog",
+};
+
+// "watch" [message names]: more of what the hotel sends, kept as its bytes.
+if (sc.TryGetProperty("watch", out var watch))
+    watched.AddRange(watch.EnumerateArray().Select(w => w.GetString()));
+foreach (var told in watched)
     subs.Add(
         OnIn(told, i =>
             Row("packet", told, Convert.ToHexString(i.Packet.Buffer.Span.Slice(0, i.Packet.Length)))
         )
     );
 subs.Add(OnAvatarUpdated(a => Row("at", a.Index, a.X, a.Y, a.Direction)));
+
+// "status" true: every status the hotel sends of an avatar, the step it is on ("mv") included.
+if (sc.TryGetProperty("status", out var status) && status.GetBoolean())
+    subs.Add(OnIn<Qx.Model.Messages.Incoming.UserUpdate>("UserUpdate", u =>
+        {
+            foreach (var a in u.Updates)
+                Row("status", a.Index, a.Location.X, a.Location.Y, a.CompileStatus());
+        }));
 
 var ducks = new List<Id>();
 var offered = new HashSet<string>();
@@ -717,6 +734,60 @@ foreach (var s in sc.GetProperty("steps").EnumerateArray())
             Row("walk", s[1].GetInt32(), s[2].GetInt32());
             Walk(s[1].GetInt32(), s[2].GetInt32());
             await Delay(s.GetArrayLength() > 3 ? s[3].GetInt32() : 4000);
+        }
+        // ["walkto", x, y]: walks there and waits until it stands there
+        else if (op == "walkto")
+        {
+            Row("walk", s[1].GetInt32(), s[2].GetInt32());
+            Walk(s[1].GetInt32(), s[2].GetInt32());
+            for (
+                int i = 0;
+                i < 160 && (SelfAvatar.X != s[1].GetInt32() || SelfAvatar.Y != s[2].GetInt32());
+                i++
+            )
+                await Delay(100);
+            await Delay(700);
+            if (SelfAvatar.X != s[1].GetInt32() || SelfAvatar.Y != s[2].GetInt32())
+                throw new Exception("stands on " + SelfAvatar.X + "," + SelfAvatar.Y);
+        }
+        // ["clickon", key, x, y, ms]: clicks once the walker is told to step onto (x, y)
+        else if (op == "clickon")
+        {
+            var onto = "/mv " + s[2].GetInt32() + "," + s[3].GetInt32() + ",";
+            var stepping = new TaskCompletionSource<bool>();
+            using (OnIn<Qx.Model.Messages.Incoming.UserUpdate>("UserUpdate", u =>
+                {
+                    if (
+                        u.Updates.Any(a =>
+                            a.Index == SelfAvatar.Index && a.CompileStatus().Contains(onto)
+                        )
+                    )
+                        stepping.TrySetResult(true);
+                }))
+                if (await Task.WhenAny(stepping.Task, Task.Delay(15000)) != stepping.Task)
+                    throw new Exception("never stepped" + onto);
+            await Delay(150);
+            Row("click", keys[s[1].GetString()].ToString());
+            ClickFloorItem(keys[s[1].GetString()]);
+            await Delay(s[4].GetInt32());
+        }
+        // "Skip" of a camera wired controls: the room's owner always may.
+        else if (op == "skip")
+        {
+            Row("skip");
+            SkipCinematic();
+            await Delay(1000);
+        }
+        else if (op == "expression" || op == "dance" || op == "sign")
+        {
+            Row(op, s[1].GetInt32());
+            if (op == "expression")
+                Expression(s[1].GetInt32());
+            else if (op == "dance")
+                Dance(s[1].GetInt32());
+            else
+                Sign(s[1].GetInt32());
+            await Delay(1500);
         }
         else if (op == "note")
             Row("note", s[1].GetString());

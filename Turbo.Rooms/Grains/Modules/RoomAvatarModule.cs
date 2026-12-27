@@ -902,6 +902,22 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
     }
 
     /// <summary>
+    /// Whether <paramref name="tileIdx"/> counts as closer to the goal of the avatar's walk, for
+    /// "Keep walking if moved closer": the way from it is at most one straight step longer than what
+    /// is left of the walk after the step under way, both measured along the way and not across walls
+    /// (official client capture 2026-12-27, lab ctx75 to ctx78, 2/2 each).
+    /// </summary>
+    internal bool IsCloserToGoal(IRoomAvatar avatar, int tileIdx)
+    {
+        var way = new List<int>();
+
+        return PathingSystem.TryFindPath(avatar, tileIdx, avatar.GoalTileId, way)
+            && PathingSystem.LengthOf(tileIdx, way)
+                <= PathingSystem.LengthOf(MapModule.TileOf(avatar), avatar.TilePath)
+                    + RoomPathingSystem.STRAIGHT_LENGTH;
+    }
+
+    /// <summary>
     /// Whether a pet or bot following an avatar on <paramref name="targetIdx"/> should look for a
     /// way to it now. After a search that found none it waits until the avatar moves or
     /// <c>RoomConfig.NpcFollowRetryMs</c> passes, since the room may have opened up meanwhile.
@@ -1030,7 +1046,8 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
     {
         var map = MapModule;
 
-        if (map.ToIdx(avatar.X, avatar.Y) == tileIdx)
+        // A walker is on the tile it steps onto, so it can be put back on the one it is leaving.
+        if (!avatar.IsWalking && map.ToIdx(avatar.X, avatar.Y) == tileIdx)
             return;
 
         // Stopping finishes a step already under way, so where the avatar stands is read after.

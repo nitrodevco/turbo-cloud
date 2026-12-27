@@ -1,3 +1,4 @@
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Rooms.Enums;
@@ -34,43 +35,37 @@ public sealed partial class RoomAvatarModule
         if (effectId > 0)
             await SetAvatarEffectAsync(avatar.ObjectId, effectId, AvatarEffectSource.Teleport, ct);
 
+        var delayMs = fast ? config.TeleportFastDelayMs : config.TeleportDelayMs;
         var effectMs = fast ? config.TeleportFastEffectMs : config.TeleportEffectMs;
 
-        // The step under way ends where it goes; the room sees the user stand at the next cycle.
-        if (fast)
-        {
-            await StopWalkingAsync(avatar, ct);
+        // The room is told of the user where they stand one avatar cycle before they land
+        // (a sitter still sitting), and they land on the first cycle more than the delay less a
+        // cycle after the fire: 1.5 to 2.0 s, two seconds for a fire on a cycle (walk-on), and
+        // 0.5 to 1.0 s for a fast one; the effect ends as long after landing as it does then
+        // (official client capture 2026-10-16 to 2026-10-24, every Teleport To recorded: the extra
+        // UserUpdate +1.0 to +1.5 s, landing 0.5 s and AvatarEffect 0 2.0 s after it; wired
+        // matrix action.8.B3/B4; fast 2026-12-27, lab ctx71 t1). Work done between two cycles
+        // goes out on the second.
+        var tickMs = RoomConfig.AvatarTickMs;
+        var now = WiredSystem.DeferredNowMs;
+        var landsAt = AvatarTickSystem.CycleAfter(now + delayMs - tickMs);
+        var movesAt = landsAt - tickMs;
+        var standsAt = movesAt - tickMs;
 
-            WiredSystem.RunAfter(config.TeleportFastDelayMs, token =>
-                ArriveAsync(avatar, tileIdx, token)
-            );
-        }
+        // The user walks, or sets out, as they like until then: that update has them standing on
+        // the tile the step under way goes to, and a walk asked for just before it is dropped
+        // (official client capture 2026-12-27, lab ctx71 t0 and t1, 3/3 each; ctx75 p300, p1100
+        // 2/2 each). For a fast teleport it is the next one, so the walk ends as the box fires.
+        if (standsAt <= now)
+            await HoldStillAsync(avatar, movesAt - now, ct);
         else
-        {
-            // The room is told of the user where they stand one avatar cycle before they land
-            // (a sitter still sitting), and they land on the first cycle more than
-            // TeleportDelayMs less a cycle after the fire: 1.5 to 2.0 s, two seconds for a fire on
-            // a cycle (walk-on); the effect ends as long after landing as it does then (official
-            // client capture 2026-10-16 to 2026-10-24, every Teleport To recorded: the extra
-            // UserUpdate +1.0 to +1.5 s, landing 0.5 s and AvatarEffect 0 2.0 s after it; wired
-            // matrix action.8.B3/B4). Work done between two cycles goes out on the second.
-            var tickMs = RoomConfig.AvatarTickMs;
-            var now = WiredSystem.DeferredNowMs;
-            var landsAt = AvatarTickSystem.CycleAfter(now + config.TeleportDelayMs - tickMs);
-
-            WiredSystem.RunAfter((int)(landsAt - 2 * tickMs - now), token =>
-            {
-                if (IsInRoom(avatar))
-                    avatar.MarkDirty();
-
-                return Task.CompletedTask;
-            });
-            WiredSystem.RunAfter((int)(landsAt - tickMs - now), token =>
-                ArriveAsync(avatar, tileIdx, token)
+            WiredSystem.RunAfter((int)(standsAt - now), token =>
+                HoldStillAsync(avatar, tickMs, token)
             );
 
-            effectMs = (int)(landsAt + config.TeleportEffectMs - config.TeleportDelayMs - now);
-        }
+        WiredSystem.RunAfter((int)(movesAt - now), token => ArriveAsync(avatar, tileIdx, token));
+
+        effectMs = (int)(landsAt + effectMs - delayMs - now);
 
         if (effectId > 0)
             WiredSystem.RunAfter(effectMs, token =>
@@ -80,6 +75,20 @@ public sealed partial class RoomAvatarModule
             );
 
         return true;
+    }
+
+    /// <summary>
+    /// Ends the avatar's walk, lets them start none for <paramref name="holdMs"/>, and has the room
+    /// told of them where they stand.
+    /// </summary>
+    private async Task HoldStillAsync(IRoomAvatar avatar, long holdMs, CancellationToken ct)
+    {
+        if (!IsInRoom(avatar))
+            return;
+
+        await StopWalkingAsync(avatar, ct);
+        avatar.HeldUntilMs = Math.Max(avatar.HeldUntilMs, NowMs() + holdMs);
+        avatar.MarkDirty();
     }
 
     /// <summary>
@@ -111,9 +120,10 @@ public sealed partial class RoomAvatarModule
 
         await RelocateAvatarAsync(avatar, tileIdx, ct);
 
-        // Landing ends a trap's hold, the one left as the one landed in, and neither trap's effect
-        // (official client capture 2026-12-24: teleported out of a snow trap 0.1 s after it caught
-        // them, the user walked 2.5 s after that; teleported onto one, 1.5 s after; 1/1 each).
+        // Landing ends the hold above and a trap's, the one left as the one landed in, and neither
+        // trap's effect (official client capture 2026-12-24: teleported out of a snow trap 0.1 s
+        // after it caught them, the user walked 2.5 s after that; teleported onto one, 1.5 s after;
+        // 1/1 each).
         avatar.HeldUntilMs = 0;
     }
 

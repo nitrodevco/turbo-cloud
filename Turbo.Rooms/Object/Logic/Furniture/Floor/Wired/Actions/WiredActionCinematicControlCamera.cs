@@ -63,9 +63,7 @@ public class WiredActionCinematicControlCamera(
             (keepsSpeech ? When(PARAM_CHAT, WiredCameraFreedoms.Chat) : WiredCameraFreedoms.None)
             | When(PARAM_WALK, WiredCameraFreedoms.Walk)
             | When(PARAM_USE_FURNI, WiredCameraFreedoms.UseFurni)
-            | When(PARAM_SKIP, WiredCameraFreedoms.Skip)
-            | When(PARAM_CLICK_USERS, WiredCameraFreedoms.ClickUsers)
-            | When(PARAM_CLICK_FURNI, WiredCameraFreedoms.ClickFurni);
+            | When(PARAM_SKIP, WiredCameraFreedoms.Skip);
 
         foreach (var viewer in viewers)
             await CinematicSystem.ControlAsync(

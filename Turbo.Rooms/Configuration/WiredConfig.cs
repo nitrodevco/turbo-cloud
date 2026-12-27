@@ -339,7 +339,9 @@ public class WiredConfig
 
     /// <summary>
     /// The same with "fast teleportation" (official client capture 2026-10-16, 2 of 2 runs):
-    /// effect 235, the walk ends on the tile being stepped onto, landing +1.0 s, effect off +1.5 s.
+    /// effect 235, the walk ends on the tile being stepped onto, landing +1.0 s, effect off +1.5 s,
+    /// each for a fire on an avatar cycle, as above (2026-12-27, lab ctx71 t1 and ctx75 q: between
+    /// two cycles the user landed 0.5 to 1.0 s after the fire).
     /// </summary>
     public int TeleportFastEffectId { get; init; } = 235;
 

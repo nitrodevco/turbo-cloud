@@ -527,9 +527,6 @@ public sealed partial class RoomActionModule(RoomGrain roomGrain) : RoomGrainCom
         if (!State.ItemsById.TryGetValue(itemId, out var item))
             return false;
 
-        if (!CinematicSystem.Allows(ctx, WiredCameraFreedoms.ClickFurni))
-            return false;
-
         await item.Logic.OnClickAsync(ctx, param, ct);
         await WiredSystem.SendFurniMenuAsync(ctx, item, ct);
 

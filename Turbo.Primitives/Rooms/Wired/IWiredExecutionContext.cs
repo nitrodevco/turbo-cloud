@@ -83,9 +83,10 @@ public interface IWiredExecutionContext : IWiredContext
     );
 
     /// <summary>
-    /// Pushes a user one tile, as Move/Rotate User does: a standing user slides there; a walking
-    /// user is pushed off the step it is taking and walks on (official client capture,
-    /// 2026-10-14). <paramref name="tileIdx"/> is reckoned from the tile being stepped onto.
+    /// Pushes a user to a tile, as Move/Rotate User does and Move User To Furni when the walk is to
+    /// go on: a standing user slides there; a walking user is pushed off the step it is taking and
+    /// walks on (official client capture, 2026-10-14). A tile beside the user is reckoned from the
+    /// one being stepped onto.
     /// </summary>
     public Task<bool> ProcessUserPushAsync(IRoomAvatar avatar, int tileIdx);
 

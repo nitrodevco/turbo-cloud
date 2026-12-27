@@ -181,6 +181,27 @@ placeholders of the stack. No more than 10 of its bubbles come over one player i
 40 in 30; what is past that is dropped, and the box flashes all the same (`qlab-ctx43`,
 `WiredConfig.MessagesPerBurst`). Kick User's and Mute User's is "Message:", a line of 100 characters.
 
+#### A user who is walking
+
+Recorded on 2026-12-27 (`qlab-ctx71`, `ctx75` to `ctx78`), a click firing the box while the user was
+between two tiles, two to four runs of each:
+
+- **Freeze and Control User Camera** without "Allow walking" end the walk on the tile the user is
+  stepping onto.
+- **Move User To Furni** moves a walker as a walk, from the tile the step began on, and slides a
+  standing user.
+  - A user stepping onto the furni's tile is not moved, and walks on with any option.
+  - One whose walk is on its last step ends it where they are moved, also with "keep walking".
+  - "Closer" is measured along the way to where the walk was going, around what is in it, a diagonal
+    step counting one and a half. The way from the new tile may be up to one straight step longer
+    than what is left after the step under way.
+- **Teleport To** shows the user standing where they are on the cycle before they land. Until then
+  they walk on, or set out; the walk ends there and does not go on after the landing. A walk asked for
+  just before that cycle is dropped, and one asked for after it starts where they land. With "Fast
+  teleportation" that cycle is the next one, so the walk ends as the box fires.
+
+Not recorded on a walker: Carry Users, and a write to a user's `@position` variables.
+
 ### Bots
 
 Every bot box has "Bot Name:", 32 characters, and its first user slot picks the bots.
@@ -317,6 +338,9 @@ A box here does what Habbo's does and nothing more, with no option of our own
   5 · 2^32 + 7 for 5 and 7 (`qlab-ctx63`, `ctx64`), and so does ours.
 - Send Link Dataframe saved with no rows and no text kept the text empty; Habbo stored `[]`,
   and so does ours. Both pad the rows to 37 ints, each `[0, 0, -20]` (`qlab-ctx29` e5).
+- Move User To Furni slid a walker too, counted a diagonal step as one when it asked what is closer,
+  and did nothing to a walker sent back onto the tile they were leaving. A normal Teleport To left
+  the user walking until they landed, and a fast one landed up to half a second late (2026-12-27).
 
 Saves Habbo took as sent, as ours does (`qlab-ctx29`, official client capture 2026-12-21): Give
 Points of 0 and of -5; Write to logs with a placeholder in its text, which it fills

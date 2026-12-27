@@ -1,14 +1,17 @@
 using FluentAssertions;
 using Turbo.Commands;
 using Turbo.Primitives.Commands;
+using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Messages.Outgoing.Notifications;
 using Turbo.Primitives.Messages.Outgoing.Userdefinedroomevents;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Player;
+using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Snapshots.Wired;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -305,6 +308,52 @@ public sealed class WiredCinematicTests
         await TickAvatarsAsync(10);
 
         (user.X, user.Y).Should().Be((endsAtX, 1));
+    }
+
+    // Official client capture 2026-12-27 (lab ctx74, 2/2): under a box that left the user nothing,
+    // Habbo's room dropped the use of a lamp and answered the clicks on it and on a bot. The client
+    // is what keeps a user from clicking.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task A_controlled_user_uses_furni_only_when_the_box_lets_them_but_may_click(
+        int use
+    )
+    {
+        const int LAMP = 40;
+        var room = _stacks.Room;
+        var lamp = room.AddFloorItem(LAMP, 6, 6, totalStates: 2);
+        room.AddBox<WiredTriggerClickFurni>(41, 0, 0, "wf_trg_click_furni");
+        (
+            await room.SaveAsync<UpdateTriggerMessage>(
+                41,
+                stuffIds: [LAMP],
+                furniSources:
+                [
+                    [WiredFurniSourceType.SelectedItems],
+                ]
+            )
+        )
+            .Should()
+            .BeTrue();
+        await ControlAsync([0, 0, 0, 200, 800, use, 0, 0, 0, 0]);
+        var before = _stacks.OperationsOf(USER).Count;
+
+        await room.Harness.Room.ClickItemByIdAsync(room.ContextFor(USER), LAMP, 0, Ct);
+        await _stacks.TickAsync();
+        await _stacks.Wired.OnAvatarClickedAsync(room.ContextFor(USER), OTHER, Ct);
+        await room.Harness.Room.UseItemByIdAsync(room.ContextFor(USER), LAMP, 0, Ct);
+
+        // The click on the lamp fired the control box once more.
+        _stacks.OperationsOf(USER).Should().HaveCount(before + 1);
+        room.Harness.Fakes.SentToPlayer<WiredClickUserResponseMessageComposer>(
+                room.Avatars[USER].PlayerId.Value
+            )
+            .Should()
+            .ContainSingle()
+            .Which.ObjectId.Should()
+            .Be((RoomObjectId)OTHER);
+        lamp.Logic.GetState().Should().Be(use);
     }
 
     // Official client capture 2026-12-21: with Habbo's camera controlled by a box that left no

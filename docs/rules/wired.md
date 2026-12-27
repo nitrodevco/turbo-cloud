@@ -664,6 +664,19 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   `WiredOfficialLabReplayTests.Stacks_do_what_Habbo_does`; a scenario saves every box it
   relies on, resets what it reads before each probe, and reads every holder that could have
   been reached (an antenna that was never reset looked like a triggering furni for a run).
+- **An option that acts on a user is recorded on a walking user too.** The lab's Habbo stood still
+  for every probe until 2026-12-27, so what a box does to a walk was a guess, and the tests said
+  what the guess said. Three of four were wrong: Control User Camera let the walk go on, Move User To
+  Furni slid a walker and measured "closer" in its own way, and Teleport To ended the walk at the
+  wrong cycle. Fire the box with `clickon`, which clicks at the same point of a step each time. When
+  a scenario leaves something out (a walk, a bot, a second user), write it down in the docs as not
+  recorded.
+- **A refusal is asked of Habbo's room, not read off the client.** An editor's "allow" switch may be
+  the client's alone: the room refused walking and using furni under a controlled camera, and
+  answered the clicks on users and furni its client does not let through (`qlab-ctx74`).
+- **A probe answers with something the room shows whoever triggered it.** A Show Message to a bot
+  says nothing, so a trigger that heard the bot looked like one that did not (`qlab-ctx73`); toggle
+  a lamp beside it.
 - "Users" in a box is `GetUsers` (players and bots) or `GetAvatars` (pets too), whichever the
   official box means; `GetPlayers` is for what only a player has (a session, an inventory).
   With bots dropped, an "all users" quantifier passed with nobody asked.

@@ -88,6 +88,26 @@ public sealed class WiredBotsAsUsersTests
         _room.Avatars[OWNER].IsFrozen.Should().BeFalse();
     }
 
+    // Official client capture 2026-12-27 (lab ctx73, 2/2 each): "Only the room owner can trigger"
+    // keeps a bot's line out.
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public async Task A_bot_is_not_the_owner_for_the_keyword_box(int ownerOnly, bool fires)
+    {
+        var (frank, _) = AddBots();
+        await BuildAsync<WiredTriggerHabboSaysKeyword>(
+            "wf_trg_says_something",
+            [ownerOnly, 0, 0],
+            "own"
+        );
+
+        await Bots.TalkAsync(frank, "own", false, null, false, Ct);
+        await TickAsync(2);
+
+        frank.IsFrozen.Should().Be(fires);
+    }
+
     // trigger.23.R2 (2/2 fires).
     [Fact]
     public async Task A_bot_picked_up_fires_leave_room()

@@ -6,7 +6,6 @@ using Turbo.Primitives.Messages.Outgoing.Room.Chat;
 using Turbo.Primitives.Messages.Outgoing.Userdefinedroomevents;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
-using Turbo.Primitives.Rooms.Events.Avatar;
 using Turbo.Primitives.Rooms.Events.Player;
 using Turbo.Rooms.Object.Logic.Furniture.Floor;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
@@ -274,27 +273,54 @@ public sealed class WiredBuild140BoxTests
         (await box.MatchesEventAsync(Membership(13, joined), Ct)).Should().BeFalse();
     }
 
-    [Fact]
-    public async Task Walk_on_fires_on_each_step_only_when_told_to()
+    // Official client capture 2026-12-27 (lab ctx72, 2/2 each): a walk across two 3x3 football
+    // pitches side by side. A box of a client before build 140 has no param.
+    [Theory]
+    [InlineData(new int[0], 1)]
+    [InlineData(new[] { 0 }, 1)]
+    [InlineData(new[] { 1 }, 3)]
+    public async Task Walk_on_fires_on_each_step_only_when_told_to(int[] intParams, int times)
     {
-        Room.AddFloorItem(40, 3, 3, width: 2, length: 2);
-        var box = Room.AddBox<WiredTriggerWalkOnFurni>(BOX, 0, 0, "wf_trg_walks_on_furni");
-        var step = new AvatarStepOnFurniEvent
+        await AddPitchAsync(furni: 40, x: 2, trigger: 41, says: "on P");
+        await AddPitchAsync(furni: 50, x: 5, trigger: 51, says: "on Q");
+
+        await new RoomWalks(Room).WalkAsync(Room.Avatars[USER], 9, 1);
+        await _stacks.TickAsync();
+
+        Room.Harness.Fakes.SentToPlayer<WhisperMessageComposer>(100 + USER)
+            .Select(x => x.Text)
+            .Should()
+            .Equal([.. Enumerable.Repeat("on P", times), .. Enumerable.Repeat("on Q", times)]);
+
+        async Task AddPitchAsync(int furni, int x, int trigger, string says)
         {
-            RoomId = 1,
-            CausedBy = Room.ContextFor(USER),
-            ObjectId = USER,
-            FurniId = 40,
-        };
-
-        // A box of a client before build 140 sends no param.
-        (await Room.SaveAsync<UpdateTriggerMessage>(BOX, [], stuffIds: [40])).Should().BeTrue();
-        await box.LoadWiredAsync(Ct);
-        (await box.MatchesEventAsync(step, Ct)).Should().BeFalse();
-
-        (await Room.SaveAsync<UpdateTriggerMessage>(BOX, [1], stuffIds: [40])).Should().BeTrue();
-        (await box.MatchesEventAsync(step, Ct)).Should().BeTrue();
-        (await box.MatchesEventAsync(step with { FurniId = 41 }, Ct)).Should().BeFalse();
+            Room.AddFloorItem(furni, x, 0, width: 3, length: 3);
+            Room.AddBox<WiredTriggerWalkOnFurni>(trigger, x, 8, "wf_trg_walks_on_furni");
+            (
+                await Room.SaveAsync<UpdateTriggerMessage>(
+                    trigger,
+                    intParams,
+                    stuffIds: [furni],
+                    furniSources:
+                    [
+                        [WiredFurniSourceType.SelectedItems],
+                    ]
+                )
+            )
+                .Should()
+                .BeTrue();
+            await _stacks.AddActionAsync<WiredActionShowMessage>(
+                x,
+                8,
+                "wf_act_show_message",
+                [0, 202, -1],
+                says,
+                playerSources:
+                [
+                    [WiredPlayerSourceType.TriggeredUser],
+                ]
+            );
+        }
     }
 
     [Fact]
