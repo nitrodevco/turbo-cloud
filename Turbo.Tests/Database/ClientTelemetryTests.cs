@@ -265,6 +265,7 @@ public sealed class ClientTelemetryTests : IDisposable
         harness.Resolver.Overrides[typeof(IClientTelemetry)] = recorder;
         harness.Fakes.Handlers["get_SessionKey"] = _ => new SessionKey("socket-1");
         harness.Resolver.Overrides[typeof(IDiffieService)] = harness.Fakes.Create<IDiffieService>();
+        harness.Fakes.Handlers["get_HasKey"] = _ => true;
         harness.Fakes.Handlers["GetSignedPrime"] = _ => "1";
         harness.Fakes.Handlers["GetPendingRoomEntryAsync"] = _ =>
             Task.FromResult(RoomEntrySnapshot.Default);

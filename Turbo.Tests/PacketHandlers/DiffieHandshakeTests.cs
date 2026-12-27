@@ -1,9 +1,7 @@
 using System.Text;
 using FluentAssertions;
-using Microsoft.Extensions.Options;
 using Org.BouncyCastle.Crypto.Encodings;
 using Org.BouncyCastle.Crypto.Engines;
-using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Utilities.Encoders;
@@ -43,29 +41,13 @@ public class DiffieHandshakeTests
 
     static DiffieHandshakeTests()
     {
-        var generator = new RsaKeyPairGenerator();
-        generator.Init(
-            new RsaKeyGenerationParameters(
-                BigInteger.ValueOf(0x10001),
-                new SecureRandom(),
-                1024,
-                25
-            )
-        );
-        var pair = generator.GenerateKeyPair();
-        var priv = (RsaKeyParameters)pair.Private;
-
-        PublicKey = (RsaKeyParameters)pair.Public;
-        Config = new CryptoConfig
-        {
-            KeySize = "10001",
-            PublicKey = priv.Modulus.ToString(16),
-            PrivateKey = priv.Exponent.ToString(16),
-            EnableServerToClientEncryption = true,
-        };
+        Config = new CryptoConfig { KeyPair = RsaKeyPair.Create() };
+        PublicKey = RsaKeyPair.Read(Config.KeyPair, CryptoConfig.KEY_PAIR_PATH).Public;
     }
 
-    private readonly CountingRsa _rsa = new(new RsaService(Options.Create(Config)));
+    private readonly CountingRsa _rsa = new(
+        new RsaService(new TestOptionsMonitor<CryptoConfig>(Config))
+    );
     private readonly DiffieService _diffie;
 
     public DiffieHandshakeTests()
@@ -138,16 +120,32 @@ public class DiffieHandshakeTests
         harness.Fakes.Log.Of("CloseSessionAsync").Should().ContainSingle();
     }
 
+    [Fact]
+    public async Task A_hotel_without_a_key_pair_closes_a_connection_that_starts_the_exchange()
+    {
+        var (harness, keys) = Connection(
+            new DiffieService(
+                new RsaService(new TestOptionsMonitor<CryptoConfig>(new CryptoConfig()))
+            )
+        );
+
+        (await harness.SendAsync(INIT, [], NO_PLAYER)).Should().BeEmpty();
+        (await harness.SendAsync(COMPLETE, ClientKey(1234567), NO_PLAYER)).Should().BeEmpty();
+
+        keys.Should().BeEmpty();
+        harness.Fakes.Log.Of("CloseSessionAsync").Should().HaveCount(2);
+    }
+
     /// <summary>
     /// One connection: the server's Diffie service, and a session that holds a cipher once it is
     /// keyed, recording each key it is given.
     /// </summary>
-    private (PacketHarness Harness, List<byte[]> Keys) Connection()
+    private (PacketHarness Harness, List<byte[]> Keys) Connection(IDiffieService? diffie = null)
     {
         var harness = new PacketHarness();
         var keys = new List<byte[]>();
 
-        harness.Resolver.Overrides[typeof(IDiffieService)] = _diffie;
+        harness.Resolver.Overrides[typeof(IDiffieService)] = diffie ?? _diffie;
         harness.Fakes.Handlers["SetupEncryption"] = call =>
         {
             keys.Add((byte[])call.Args[0]!);
@@ -184,6 +182,8 @@ public class DiffieHandshakeTests
     {
         public int Signs;
         public int Decrypts;
+
+        public RsaPublicKey? PublicKey => inner.PublicKey;
 
         public byte[] Encrypt(byte[] data) => inner.Encrypt(data);
 

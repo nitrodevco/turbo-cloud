@@ -171,8 +171,8 @@ hotel, so keep it to yourself.
 - Makes the user who runs the hotel, `turbo` or the name you gave. It can't sign in or become root.
 - Clones the repositories into `/srv/turbo`, installs .NET and Node.js for that user, and builds. A .NET or
   Node.js the server has already is left alone and not used: a deploy brings the hotel's own up to date by itself.
-- Writes everything you answered to `/srv/turbo/server/appsettings.Production.json`, with a key pair of its own
-  for the game's encryption. Only the hotel's user can read it.
+- Writes everything you answered to `/srv/turbo/server/appsettings.Production.json`. Only the
+  hotel's user can read it.
 - Makes the hotel a service, started again whenever it stops and after every deploy.
 - Opens each public address, and says which don't answer yet.
 

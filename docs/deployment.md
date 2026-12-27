@@ -41,7 +41,7 @@ Nothing in Turbo depends on either: any host that can run .NET 11 and restart a 
 1. Install the .NET 11 SDK as the `ploi` user and create a database.
 2. Create the site for the domain the client connects to, and install this repository on it.
 3. Paste `scripts/ploi/turbo.env.example` into the site's **Environment** tab and fill in the
-   database. Generate your own `TURBO_CRYPTO_*` keys: the ones in `appsettings.json` are public.
+   database.
 4. Make the deploy script `git pull` and `bash scripts/ploi/deploy.sh`.
 5. After the first deploy, set the new hotel up, once: run
    `bash /home/ploi/<site>/scripts/ploi/setup.sh`. It fills in what a hotel starts with
@@ -114,7 +114,6 @@ Hot reload on file changes is a Development feature; a live hotel reloads a plug
 
 ## Checklist
 
-- Your own `TURBO_CRYPTO_*` keys.
 - An owner, made with the link `scripts/ploi/setup.sh` prints ([The first admin](admin-panel.md#4-the-first-admin)).
 - The WebSocket served as `wss://` behind your web server.
 - If the sites are behind Cloudflare, nginx told the visitors' real addresses:

@@ -40,7 +40,7 @@ These scripts run Turbo on a Ploi-managed Ubuntu server:
 
 3. **Create the site** with the domain the client will connect to (for example `ws.example.com`). Install this repository on it.
 
-4. **Environment tab.** Paste `scripts/ploi/turbo.env.example` and fill in the `TURBO_DB_*` settings. Generate your own `TURBO_CRYPTO_*` keys; the ones in `appsettings.json` are public.
+4. **Environment tab.** Paste `scripts/ploi/turbo.env.example` and fill in the `TURBO_DB_*` settings.
 
 5. **Deploy script** (Site > Deployment). Replace it with:
 

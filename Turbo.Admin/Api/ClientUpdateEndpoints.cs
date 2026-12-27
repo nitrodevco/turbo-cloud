@@ -14,6 +14,7 @@ using Turbo.Admin.ClientUpdates;
 using Turbo.Admin.Commands;
 using Turbo.Admin.Configuration;
 using Turbo.Primitives.Commands;
+using Turbo.Primitives.Crypto;
 using Turbo.Primitives.Networking.Protocol;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Permissions;
@@ -31,6 +32,7 @@ namespace Turbo.Admin.Api;
 internal sealed class ClientUpdateEndpoints(
     ClientUpdateService updates,
     IPacketProtocol protocol,
+    IEncryptionKeys encryptionKeys,
     IOptionsMonitor<ClientUpdateConfig> config,
     IServerSettings settings,
     IGrainFactory grainFactory,
@@ -184,7 +186,16 @@ internal sealed class ClientUpdateEndpoints(
         if (!HasBuildToken(http))
             return AdminResults.Error(StatusCodes.Status401Unauthorized, BAD_TOKEN);
 
-        return Results.Ok(await updates.ManifestToBuildAsync(ct).ConfigureAwait(false));
+        var manifest = await updates.ManifestToBuildAsync(ct).ConfigureAwait(false);
+
+        return Results.Ok(
+            new ClientBuildManifestResponse(
+                manifest.Revision,
+                await encryptionKeys.GetClientKeyAsync(ct).ConfigureAwait(false),
+                manifest.Incoming,
+                manifest.Outgoing
+            )
+        );
     }
 
     private async Task<IResult> FinishedAsync(

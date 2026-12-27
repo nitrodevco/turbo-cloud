@@ -18,6 +18,7 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton<IRsaService, RsaService>();
         services.AddSingleton<IDiffieService, DiffieService>();
+        services.AddSingleton<IEncryptionKeys, EncryptionKeys>();
 
         return services;
     }

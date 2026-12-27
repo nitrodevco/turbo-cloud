@@ -112,8 +112,8 @@ finishing a change, check it against this list; each line is a mistake that was 
   with (`public int X { get; init; } = 100;`) and a summary saying what it tunes. Its key goes in
   `appsettings.json` when a hotel is expected to change it; the default is what a hotel that says
   nothing gets. `required` is for an option with **no** sensible default, which therefore carries
-  none and has to be in `appsettings.json` — `CryptoConfig`'s key pair is the only one in the
-  repository. `AGENTS.md` used to say every option is `required`, generalised from `PlayerConfig`,
+  none and has to be in `appsettings.json`; none is today (`CryptoConfig`'s key pair was, until
+  the server made its own). `AGENTS.md` used to say every option is `required`, generalised from `PlayerConfig`,
   and lost: two hundred options across `RoomConfig`, `WiredConfig`, `PetConfig`, `NavigatorConfig`
   and the rest carry defaults instead, and `required int X { get; init; } = 500` says both things
   at once. It is also a promise the binder does not keep: `services.Configure<T>(section)` builds

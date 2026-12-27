@@ -331,6 +331,7 @@ public sealed class AdminApiServerTests : IDisposable
                 typeof(Turbo.Primitives.Players.Providers.IChatStyleProvider),
                 typeof(IChatStyleService),
                 typeof(Turbo.Primitives.Settings.IServerSettings),
+                typeof(Turbo.Primitives.Crypto.IEncryptionKeys),
                 typeof(IPlayerAccountService),
                 typeof(ILoginTicketService),
                 typeof(Turbo.Primitives.Plugins.IPluginAdministration),

@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Turbo.Admin.Configuration;
 using Turbo.Primitives.Admin.Snapshots;
+using Turbo.Primitives.Crypto;
 using Turbo.Primitives.Messages.Outgoing.Handshake;
 using Turbo.Primitives.Messages.Outgoing.Notifications;
 using Turbo.Primitives.Networking;
@@ -310,6 +311,44 @@ public sealed class ClientUpdateEndpointsTests : IAsyncDisposable
             .GetInt32()
             .Should()
             .Be(_store.Slots[PacketManifestSlot.Pending].Incoming["PingMessage"]);
+    }
+
+    [Fact]
+    public async Task A_build_is_given_the_hotels_public_key_while_encryption_is_on()
+    {
+        RsaPublicKey? key = null;
+        _fakes.Handlers["GetClientKeyAsync"] = _ => Task.FromResult(key);
+        await _server.StartAsync(Ct);
+
+        var plain = await JsonAsync(
+            await BuildAsync(HttpMethod.Get, "/api/admin/client-build/manifest", TOKEN)
+        );
+
+        plain.GetProperty("encryption").ValueKind.Should().Be(JsonValueKind.Null);
+
+        key = new RsaPublicKey("c0ffee", "10001");
+
+        // Neither a stranger's request nor the ids that wait have a say in it.
+        (await BuildAsync(HttpMethod.Get, "/api/admin/client-build/manifest", "another-token"))
+            .StatusCode.Should()
+            .Be(HttpStatusCode.Unauthorized);
+        await SendAsync(HttpMethod.Post, "/api/admin/client-update/rotate");
+
+        var encrypted = await JsonAsync(
+            await BuildAsync(HttpMethod.Get, "/api/admin/client-build/manifest", TOKEN)
+        );
+
+        encrypted
+            .GetProperty("revision")
+            .GetString()
+            .Should()
+            .Be(_store.Slots[PacketManifestSlot.Pending].Revision);
+        encrypted
+            .GetProperty("encryption")
+            .GetRawText()
+            .Should()
+            .Be("""{"modulus":"c0ffee","exponent":"10001"}""");
+        _fakes.Log.Of("GetClientKeyAsync").Should().HaveCount(2, "a refused build makes no key");
     }
 
     [Fact]

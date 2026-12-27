@@ -10,6 +10,7 @@
     - [1. Rotate](#1-rotate)
     - [2. Build the client](#2-build-the-client)
     - [3. Bring the build into use](#3-bring-the-build-into-use)
+- [The encryption key](#the-encryption-key)
 - [Settings](#settings)
 - [The routes](#the-routes)
 - [Things to know](#things-to-know)
@@ -173,6 +174,43 @@ The server then:
 other way. Use it only once the new build is live: clients that reload into the old build are
 turned away at their hello until it is.
 
+## The encryption key
+
+A client can encrypt its connection the way Habbo's does: a Diffie-Hellman exchange signed with the
+hotel's RSA key, then RC4. The public half of that key is compiled into the client, so it travels
+with the manifest.
+
+1. Turn on `Turbo:Crypto:Enabled` on the panel's Settings page. It applies at once.
+2. Build and publish the client, set up as [above](#the-client). The first build that asks has the
+   server make the hotel's key pair and save it (`Turbo:Crypto:KeyPair`, a secret). Every build is
+   given its public half beside the ids:
+
+```json
+{
+  "revision": "TURBO-2612111504-5f0c1d2e",
+  "encryption": { "modulus": "c5a1…", "exponent": "10001" },
+  "incoming": { "PingMessage": 3928 },
+  "outgoing": { "PongComposer": 2596 }
+}
+```
+
+`encryption` is null while the setting is off, and the client built then does not encrypt.
+
+- The key is not part of the revision. A build that only adds the key brings nothing into use, and
+  players get it the next time they load the client. Until then their old client connects
+  unencrypted, as does any other client built without the key: the client starts the exchange, and
+  the server does not insist on one.
+- A client that has the key never goes on without it. If the server can't exchange keys with it, it
+  is disconnected.
+- **Turning it off** changes the next build only. The server goes on answering clients that have
+  the key.
+- **A new key**: put `Turbo:Crypto:KeyPair` back on the Settings page and build the client again.
+  Clients with the old key can't connect from the moment it is put back, so do both together.
+- `Turbo:Crypto:EnableServerToClientEncryption` says whether what the server sends is encrypted
+  too. The server tells the client as they exchange keys, so it needs no build; it applies after a
+  restart.
+- This is Habbo's scheme and not a substitute for TLS: serve the WebSocket as `wss://` as well.
+
 ## Settings
 
 `Turbo:ClientUpdate`, on the panel's Settings page:
@@ -199,7 +237,7 @@ The build token opens the two `/api/admin/client-build` routes and nothing else.
 | `POST /api/admin/client-update/activate` | `settings.manage` | Starts the warning and the switch. 409 when nothing is pending. |
 | `DELETE /api/admin/client-update/pending` | `settings.manage` | Forgets the pending ids and calls a countdown off. |
 | `POST /api/admin/client-update/build-token` | `settings.manage` | Makes a new build token, saves it and answers with it, this once. 409 when the environment sets the token. |
-| `GET /api/admin/client-build/manifest` | the build token | The manifest to build with. |
+| `GET /api/admin/client-build/manifest` | the build token | The manifest to build with, and the [encryption key](#the-encryption-key). |
 | `POST /api/admin/client-build/finished` | the build token | `{ "revision": "..." }`: the build is published. |
 
 ## Things to know
@@ -232,6 +270,9 @@ What a hotel that ran an earlier version has to do, once:
   (server to client), `bugreport.capture` and `clienterrors.report` (client to server): those are
   the names the client claims. Until they do, `:bugreport` gets no capture and no client errors
   arrive.
+- **Drop `Turbo:Crypto`'s old keys.** `KeySize`, `PublicKey` and `PrivateKey` are no longer read,
+  from the settings files or as `TURBO_CRYPTO_PUBLIC_KEY` and `TURBO_CRYPTO_PRIVATE_KEY`: the server
+  makes [its own pair](#the-encryption-key).
 - **Clients must be granted `client.messages`** to use any plugin packet: the server tells a client
   the headers of plugins' packets through it. The stock client asks for it; a hotel that set
   `turbo.extensions.disabled` in the client's configuration gets no plugin packets.

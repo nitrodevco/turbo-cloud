@@ -1,42 +1,29 @@
 using System;
 using System.IO;
+using System.Threading;
 using Microsoft.Extensions.Options;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Digests;
 using Org.BouncyCastle.Crypto.Encodings;
 using Org.BouncyCastle.Crypto.Engines;
-using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
-using Org.BouncyCastle.Math;
 using Turbo.Crypto.Configuration;
 using Turbo.Primitives.Crypto;
 
 namespace Turbo.Crypto;
 
-public sealed class RsaService : IRsaService
+public sealed class RsaService(IOptionsMonitor<CryptoConfig> config) : IRsaService
 {
-    private readonly int _blockSize;
-    private readonly BigInteger _exponent;
-    private readonly BigInteger _modulus;
-    private readonly BigInteger _privateExponent;
-    private readonly RsaKeyParameters _privateKey;
-    private readonly RsaKeyParameters _publicKey;
+    private readonly IOptionsMonitor<CryptoConfig> _config = config;
+    private RsaKeyPair? _pair;
 
-    public RsaService(IOptions<CryptoConfig> config)
-    {
-        _exponent = new BigInteger(config.Value.KeySize, 16);
-        _modulus = new BigInteger(config.Value.PublicKey, 16);
-        _privateExponent = new BigInteger(config.Value.PrivateKey, 16);
-        _publicKey = new RsaKeyParameters(false, _modulus, _exponent);
-        _privateKey = new RsaKeyParameters(true, _modulus, _privateExponent);
-        _blockSize = (_modulus.BitLength + 7) / 8;
-    }
+    public RsaPublicKey? PublicKey => Pair()?.ClientKey;
 
     public byte[] Encrypt(byte[] data)
     {
         var cipher = new Pkcs1Encoding(new RsaEngine());
 
-        cipher.Init(true, _publicKey);
+        cipher.Init(true, RequiredPair().Public);
 
         return cipher.ProcessBlock(data, 0, data.Length);
     }
@@ -45,7 +32,7 @@ public sealed class RsaService : IRsaService
     {
         var cipher = new Pkcs1Encoding(new RsaEngine());
 
-        cipher.Init(false, _privateKey);
+        cipher.Init(false, RequiredPair().Private);
 
         return cipher.ProcessBlock(data, 0, data.Length);
     }
@@ -54,7 +41,7 @@ public sealed class RsaService : IRsaService
     {
         var cipher = new Pkcs1Encoding(new RsaEngine());
 
-        cipher.Init(true, _privateKey);
+        cipher.Init(true, RequiredPair().Private);
 
         return ProcessData(cipher, data);
     }
@@ -63,10 +50,32 @@ public sealed class RsaService : IRsaService
     {
         var verifier = new PssSigner(new RsaEngine(), new Sha256Digest(), 20);
 
-        verifier.Init(false, _publicKey);
+        verifier.Init(false, RequiredPair().Public);
         verifier.BlockUpdate(data, 0, data.Length);
 
         return verifier.VerifySignature(signature);
+    }
+
+    private RsaKeyPair RequiredPair() =>
+        Pair() ?? throw new InvalidOperationException($"{CryptoConfig.KEY_PAIR_PATH} is not set.");
+
+    // Read once for each value of the setting, which changes when the server makes its pair.
+    private RsaKeyPair? Pair()
+    {
+        var text = _config.CurrentValue.KeyPair;
+
+        if (text.Length == 0)
+            return null;
+
+        var pair = Volatile.Read(ref _pair);
+
+        if (pair?.Text != text)
+        {
+            pair = RsaKeyPair.Read(text, CryptoConfig.KEY_PAIR_PATH);
+            Volatile.Write(ref _pair, pair);
+        }
+
+        return pair;
     }
 
     private static byte[] ProcessData(IAsymmetricBlockCipher cipher, byte[] data)

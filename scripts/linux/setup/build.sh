@@ -30,17 +30,9 @@ save_secrets() {
 }
 
 write_settings() {
-  local before key public private token
+  local before token
 
   before="$([ -s "$SETTINGS" ] && cat "$SETTINGS" || echo '{}')"
-
-  # A key pair of its own: the one in appsettings.json is everybody's.
-  public="$(setting '.Turbo.Crypto.PublicKey')" private="$(setting '.Turbo.Crypto.PrivateKey')"
-  if [ -z "$public" ]; then
-    key="$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:1024 -pkeyopt rsa_keygen_pubexp:3 2>/dev/null)"
-    public="$(openssl rsa -noout -modulus 2>/dev/null <<<"$key" | cut -d= -f2)"
-    private="$(openssl rsa -noout -text 2>/dev/null <<<"$key" | sed -n '/^privateExponent:/,/^prime1:/p' | sed '1d;$d' | tr -d ' :\n' | sed 's/^00//')"
-  fi
 
   # What the client's build asks for the hotel's packet ids with (docs/packet-ids.md).
   token="$(setting '.Turbo.ClientUpdate.BuildToken')"
@@ -48,7 +40,7 @@ write_settings() {
   BUILD_TOKEN="$token"
 
   # Nothing of it is on a command line, where a list of programs would show it.
-  BEFORE="$before" CONNECTION="$CONNECTION" PUBLIC="$public" PRIVATE="$private" TOKEN="$token" \
+  BEFORE="$before" CONNECTION="$CONNECTION" TOKEN="$token" \
     WEB_HOST="$WEB_HOST" GAME_HOST="$GAME_HOST" HOTEL_NAME="$HOTEL_NAME" HABBO="$HABBO" \
     DISCORD_ID="$DISCORD_ID" DISCORD_SECRET="$DISCORD_SECRET" FILL="$FILL" \
     jq --null-input '
@@ -60,7 +52,6 @@ write_settings() {
           Database: ({ LoggingEnabled: false }
             + if env.CONNECTION == "" then {} else { ConnectionString: env.CONNECTION } end),
           Networking: { TcpEnabled: false },
-          Crypto: { PublicKey: env.PUBLIC, PrivateKey: env.PRIVATE },
           WebApi: { Url: ("http://" + env.WEB_HOST) },
           Admin: { Enabled: true },
           Web: {

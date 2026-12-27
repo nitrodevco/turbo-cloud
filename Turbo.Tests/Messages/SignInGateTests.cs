@@ -61,6 +61,7 @@ public sealed class SignInGateTests : IAsyncLifetime
             Task.FromResult(
                 new MarketplaceBuyResult(MarketplaceBuyResultCode.Bought, OFFER_ID, 0, OFFER_ID)
             );
+        _fakes.Handlers["get_HasKey"] = _ => true;
         _fakes.Handlers["GetSignedPrime"] = _ => "prime";
         _fakes.Handlers["GetSignedGenerator"] = _ => "generator";
         _session = _fakes.Create<ISessionContext>("session");

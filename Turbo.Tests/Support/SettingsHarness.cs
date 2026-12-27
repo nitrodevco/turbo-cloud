@@ -88,7 +88,11 @@ internal sealed class SettingsHarness : IDisposable
 
     /// <summary>The options of the class as a reader that reads them as it uses them gets them now.</summary>
     public T Live<T>()
-        where T : class => _services.GetRequiredService<IOptionsMonitor<T>>().CurrentValue;
+        where T : class => Monitor<T>().CurrentValue;
+
+    /// <summary>What such a reader is given.</summary>
+    public IOptionsMonitor<T> Monitor<T>()
+        where T : class => _services.GetRequiredService<IOptionsMonitor<T>>();
 
     /// <summary>The same settings built again from the same file and database, as after a restart.</summary>
     public SettingsHarness Restart() => new(_db, _folder, _register, EnvironmentPrefix);

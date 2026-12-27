@@ -181,8 +181,7 @@ turbo_export_app_env() {
   turbo_map TURBO_SILO_PORT Turbo__Orleans__SiloPort
   turbo_map TURBO_GATEWAY_PORT Turbo__Orleans__GatewayPort
 
-  turbo_map TURBO_CRYPTO_PUBLIC_KEY Turbo__Crypto__PublicKey
-  turbo_map TURBO_CRYPTO_PRIVATE_KEY Turbo__Crypto__PrivateKey
+  turbo_map TURBO_CRYPTO_ENABLED Turbo__Crypto__Enabled
   turbo_map TURBO_CRYPTO_ENCRYPTION Turbo__Crypto__EnableServerToClientEncryption
 
   turbo_map TURBO_BADGE_ASSET_URL Turbo__Achievements__BadgeAssetUrl
