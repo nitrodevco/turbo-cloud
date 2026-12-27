@@ -251,12 +251,12 @@ public static partial class ClientLibraries
         return texts;
     }
 
-    /// <summary>The room object visualization library's bundle: its Variable FX bitmaps and their tables.</summary>
+    /// <summary>The room object visualization library's bundle: its bitmaps and the Variable FX tables.</summary>
     public static Dictionary<string, byte[]> Visualization(HabLibrary hab)
     {
-        var bitmaps = VariableFxBitmaps(hab);
+        var bitmaps = VisualizationBitmaps(hab);
 
-        if (bitmaps.Count == 0)
+        if (!bitmaps.Exists(x => IsVariableFx(x.Name)))
             throw new FormatException(
                 "The room object visualization library has no Variable FX bitmaps."
             );
@@ -277,16 +277,27 @@ public static partial class ClientLibraries
         return files;
     }
 
-    /// <summary>The Variable FX bitmaps of the room object visualization library, under its own names.</summary>
-    public static List<(string Name, byte[] Png)> VariableFxBitmaps(HabLibrary hab) =>
+    /// <summary>
+    /// Every bitmap of the room object visualization library: the Variable FX's under its own names,
+    /// which the renderer asks for them by, and the others (the snowballs, the pet's experience
+    /// bubble) named as any other library's (<see cref="ClientTemplates.AssetName"/>).
+    /// </summary>
+    public static List<(string Name, byte[] Png)> VisualizationBitmaps(HabLibrary hab) =>
         [
             .. hab
-                .Entries.Where(x =>
-                    x.MimeType == "image/png"
-                    && x.Name.StartsWith(VARIABLE_FX_PREFIX, StringComparison.Ordinal)
-                )
-                .Select(x => (x.Name, hab.Get(x))),
+                .Entries.Where(x => x.MimeType == "image/png")
+                .Select(x =>
+                    (
+                        IsVariableFx(x.Name)
+                            ? x.Name
+                            : ClientTemplates.AssetName(VISUALIZATION, x.Name),
+                        hab.Get(x)
+                    )
+                ),
         ];
+
+    private static bool IsVariableFx(string name) =>
+        name.StartsWith(VARIABLE_FX_PREFIX, StringComparison.Ordinal);
 
     /// <summary>The Variable FX tables of the room object visualization library: each icon's offset (<c>icons</c>) and the renderer mapping (<c>renderers</c>).</summary>
     public static JsonObject VariableFxTables(HabLibrary hab)

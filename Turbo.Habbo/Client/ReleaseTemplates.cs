@@ -17,6 +17,12 @@ namespace Turbo.Habbo.Client;
 /// </summary>
 public static partial class ReleaseTemplates
 {
+    /// <summary>
+    /// The folder of a release the client's own libraries are in. The rest are the room's
+    /// (<c>local_include/</c>), which an asset sync takes as bundles of their own kinds.
+    /// </summary>
+    private const string CLIENT_FOLDER = "generated/";
+
     /// <summary>The libraries with a bundle of their own, built from what the hotel keeps of them: never packed as templates.</summary>
     public static readonly HashSet<string> OWN_BUILDS =
     [
@@ -48,11 +54,20 @@ public static partial class ReleaseTemplates
     public static string LibraryOf(string path) => LibraryNamePattern().Replace(path, "");
 
     /// <summary>
+    /// Whether the library at a path of the release is packed here: each of the client's own but
+    /// those of <see cref="OWN_BUILDS"/>, with a layout or not, so a library Habbo adds has its
+    /// bundle with no change here.
+    /// </summary>
+    public static bool IsPacked(string path) =>
+        path.StartsWith(CLIENT_FOLDER, StringComparison.Ordinal)
+        && !OWN_BUILDS.Contains(LibraryOf(path));
+
+    /// <summary>
     /// A release's template bundles, the UI theme in the window manager's, none of them kept: one for
-    /// each library with a layout, and the window manager's, of those <paramref name="wanted"/>. A
-    /// library packs the same alone as with the others. <paramref name="unread"/> is told each
-    /// library that could not be read, and why. Null when the release has no window manager, which
-    /// every library draws from (<see cref="NoWindowManager"/>).
+    /// each library packed here (<see cref="IsPacked"/>) with a layout or a bitmap, of those
+    /// <paramref name="wanted"/>. A library packs the same alone as with the others.
+    /// <paramref name="unread"/> is told each library that could not be read, and why. Null when the
+    /// release has no window manager, which every library draws from (<see cref="NoWindowManager"/>).
     /// </summary>
     public static ClientTemplates.Packed? Pack(
         HabboClientRelease release,
@@ -70,7 +85,7 @@ public static partial class ReleaseTemplates
             var name = LibraryOf(path);
 
             if (
-                OWN_BUILDS.Contains(name)
+                !IsPacked(path)
                 || (name != ClientTemplates.WINDOW_MANAGER && !wanted(name))
                 || release.Read(path) is not { } data
             )
@@ -92,10 +107,7 @@ public static partial class ReleaseTemplates
             if (name == ClientTemplates.WINDOW_MANAGER)
                 windowManager = hab;
 
-            if (
-                wanted(name)
-                && (name == ClientTemplates.WINDOW_MANAGER || ClientTemplates.HasLayouts(hab))
-            )
+            if (wanted(name))
                 libraries.Add((name, hab));
         }
 

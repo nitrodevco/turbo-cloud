@@ -250,13 +250,21 @@ What the hotel takes from the followed release:
     library's XML - with `actions.json` from Habbo's `HabboAvatarActions.xml` in the gordon folder.
     Without the actions an avatar only stands, so when they can't be read a bundle built with them
     is kept.
-  - `habbo-room-object-visualization-lib`: the Variable FX bitmaps on one sheet, and
-    `variable-fx-tables.json` - each icon's offset and the renderer each id draws with.
+  - `habbo-room-object-visualization-lib`: its bitmaps on one sheet - the Variable FX's under their
+    own names, the others (the snowballs, the pet's experience bubble) as `<library>-<asset>` - and
+    `variable-fx-tables.json`, each icon's offset and the renderer each id draws with.
 
   A bundle is stamped with its library's hash (and the actions'), so a sync builds it again only
   when they change; an uploaded one is left alone.
-- **The window templates** (`ClientTemplates.cs`, nitro-studio's `packTemplateBundles`): a bundle
-  for each library with a `<layout>`, and the window manager's, which every one draws from. Each has
+- **The window templates and the client's art** (`ClientTemplates.cs`, nitro-studio's
+  `packTemplateBundles`): a bundle for every other library of the client's own (`generated/`) with a
+  `<layout>` or a bitmap, so one Habbo adds needs no change here. Some have art and no layout, their
+  `templates` empty: `habbo-air` (the loading screen), `habbo-loader-ui` (the login screens and the new
+  user flow) and `habbo-room-content`, which nothing asks for: it is the same files as
+  `HabboRoomContent`, the room bundle rooms are drawn from here and in Habbo's client. The client ships
+  no copy of any, so what a hotel has not published is not drawn. A library with neither
+  (`habbo-configuration-com`) gets no bundle, and a library's fonts are left out: they would make the
+  window manager's bundle, which every boot loads, nearly four times as large. Each has
   `templates.json` - every layout converted as nitro-theme's `layoutToTemplate` converts it, keyed
   `<library>/<asset>`, each window with its style (its own, 0 included, else its parent's, as
   the official client's `WindowParser` gives it), a frame's content area from its window layout and a composite
@@ -267,7 +275,7 @@ What the hotel takes from the followed release:
   libraries and built together; the bundle of a library the release no longer has is taken away,
   and an uploaded one is left alone.
   **Only the first build takes the templates by itself.** Once the hotel has them, a release that
-  would change them (a library with a bundle whose hash changed, a library with a layout and no
+  would change them (a library with a bundle whose hash changed, one packed here with no
   bundle yet, a bundle whose library is gone) is not built from: the sync, the build after a
   download and Build now all leave the templates as they are and say so, because a published
   template is what players and the theme studio see. **Sync & publish** > **From Habbo** >

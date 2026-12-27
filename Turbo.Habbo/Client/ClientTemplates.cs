@@ -14,7 +14,7 @@ namespace Turbo.Habbo.Client;
 /// <summary>
 /// The window template bundles, packed as nitro-studio packs them
 /// (<c>server/templates/packTemplateBundles.ts</c>) from a client release's libraries: one bundle per
-/// library, named after it - <c>templates.json</c> (every <c>&lt;layout&gt;</c> converted and keyed
+/// library with a layout or a bitmap, named after it - <c>templates.json</c> (every <c>&lt;layout&gt;</c> converted and keyed
 /// <c>&lt;library&gt;/&lt;asset&gt;</c>), the asset data naming its bitmaps, and each bitmap as
 /// <c>&lt;name&gt;.png</c>.
 /// <para>
@@ -50,8 +50,8 @@ public static partial class ClientTemplates
         List<string> Problems
     );
 
-    /// <summary>Whether a library holds a window template (a <c>&lt;layout&gt;</c> XML).</summary>
-    public static bool HasLayouts(HabLibrary hab) => Layouts(hab).Any();
+    /// <summary>Whether a library has something to pack: a bitmap, or a window template (a <c>&lt;layout&gt;</c> XML).</summary>
+    public static bool HasContent(HabLibrary hab) => BitmapNames(hab).Any() || Layouts(hab).Any();
 
     /// <summary>
     /// Every library's templates and bitmaps packed into its bundle; <paramref name="windowManager"/>

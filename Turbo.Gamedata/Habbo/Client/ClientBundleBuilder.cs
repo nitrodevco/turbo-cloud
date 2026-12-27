@@ -39,14 +39,14 @@ namespace Turbo.Gamedata.Habbo.Client;
 /// typing and muted bubbles, the idle Zs, the numbers) on one sheet under the names the renderer asks
 /// for them by, and the tables it starts from - geometry, part sets, the placeholder figure, the
 /// built-in animations, the action offsets and the animations - converted from the library's XML;</item>
-/// <item><c>habbo-room-object-visualization-lib</c> (<c>server/renderer-assets.ts</c>): the Variable
-/// FX bitmaps on one sheet, with <c>variable-fx-tables.json</c> - each icon's offset and the renderer
+/// <item><c>habbo-room-object-visualization-lib</c> (<c>server/renderer-assets.ts</c>): its bitmaps,
+/// the Variable FX's above all, on one sheet, with <c>variable-fx-tables.json</c> - each icon's offset and the renderer
 /// each id draws with.</item>
 /// <item><c>habbo-localization-com</c>: the client's embedded texts, a
 /// <c>DefaultLocalizations_&lt;lang&gt;.json</c> per language;</item>
 /// <item><c>habbo-sound-manager-flash10-com</c>: the client's own sounds, an mp3 each;</item>
-/// <item>a window template bundle for each library with a layout, the UI theme in the window
-/// manager's (<see cref="ClientTemplates"/>, <see cref="ClientTheme"/>).</item>
+/// <item>a window template bundle for every other library of the client's with a layout or a bitmap,
+/// the UI theme in the window manager's (<see cref="ClientTemplates"/>, <see cref="ClientTheme"/>).</item>
 /// </list>
 /// A bundle is stamped with the library's hash, so a release that leaves a library as it was builds
 /// nothing again; one the hotel uploaded itself is left alone. The window templates are the
@@ -68,13 +68,13 @@ internal sealed class ClientBundleBuilder(
     private const string BUILD_FILE = "build.json";
 
     /// <summary>Changed when a bundle is built differently, so every one is built again.</summary>
-    private const string BUILD = "1";
+    private const string BUILD = "2";
 
     /// <summary>A template bundle's revision: this, its build, and the hash of the release's libraries.</summary>
     private const string TEMPLATES_PREFIX = "templates:";
 
     /// <summary>Changed when the templates are packed differently, so every one is built again.</summary>
-    private const string TEMPLATES_BUILD = "2";
+    private const string TEMPLATES_BUILD = "3";
 
     /// <summary>The stamp of an avatar render bundle built without Habbo's avatar actions.</summary>
     private const string NO_ACTIONS = "no-actions";
@@ -403,10 +403,11 @@ internal sealed class ClientBundleBuilder(
 
     /// <summary>
     /// What building the templates from <paramref name="release"/> would change of the hotel's:
-    /// each library whose hash is not the one the templates were built from
-    /// (<paramref name="taken"/>; none known makes every one changed) that has a bundle, or has a
-    /// layout and no bundle yet, and each bundle whose library the release lacks. The hotel's own
-    /// uploads and the libraries with a bundle of their own are nobody's change.
+    /// each library with a bundle whose hash is not the one the templates were built from
+    /// (<paramref name="taken"/>; none known makes every one changed), each with something to pack
+    /// (<see cref="ClientTemplates.HasContent"/>) and no bundle yet, changed or not, and each bundle
+    /// whose library the release lacks. The hotel's own uploads and the libraries not packed as
+    /// templates (<see cref="ReleaseTemplates.IsPacked"/>) are nobody's change.
     /// </summary>
     private static List<HabboClientTemplateUpdate> TemplateChanges(
         HabboClientRelease release,
@@ -424,10 +425,7 @@ internal sealed class ClientBundleBuilder(
 
             seen.Add(name);
 
-            if (
-                ReleaseTemplates.OWN_BUILDS.Contains(name)
-                || taken.GetValueOrDefault(path) == sha256
-            )
+            if (!ReleaseTemplates.IsPacked(path))
                 continue;
 
             var row = rows.GetValueOrDefault(name);
@@ -437,7 +435,10 @@ internal sealed class ClientBundleBuilder(
 
             if (row is not null)
             {
-                changes.Add(new() { Library = name, Change = HabboClientTemplateChange.Update });
+                if (taken.GetValueOrDefault(path) != sha256)
+                    changes.Add(
+                        new() { Library = name, Change = HabboClientTemplateChange.Update }
+                    );
 
                 continue;
             }
@@ -447,10 +448,7 @@ internal sealed class ClientBundleBuilder(
 
             try
             {
-                if (
-                    name == ClientTemplates.WINDOW_MANAGER
-                    || ClientTemplates.HasLayouts(HabLibrary.Read(data, name))
-                )
+                if (ClientTemplates.HasContent(HabLibrary.Read(data, name)))
                     changes.Add(new() { Library = name, Change = HabboClientTemplateChange.Add });
             }
             catch (AssetFormatException)
@@ -623,7 +621,7 @@ internal sealed class ClientBundleBuilder(
 
     /// <summary>
     /// The window template bundles (<see cref="ClientTemplates"/>): one for each library of the
-    /// release with a <c>&lt;layout&gt;</c>, and the window manager's, which every one draws from. All
+    /// client's (<see cref="ReleaseTemplates.IsPacked"/>) with a <c>&lt;layout&gt;</c> or a bitmap. All
     /// are stamped with the release's libraries and built together; a bundle of a library the release
     /// no longer has is taken away, and an uploaded one left alone. The first build takes them by
     /// itself. After it, a release whose libraries would change them (<see cref="TemplateChanges"/>)
@@ -727,9 +725,7 @@ internal sealed class ClientBundleBuilder(
             built,
             [.. packed.Bundles.Keys.Order(StringComparer.Ordinal)],
             packed.Problems,
-            habs.Where(x =>
-                    !ReleaseTemplates.OWN_BUILDS.Contains(ReleaseTemplates.LibraryOf(x.Key))
-                )
+            habs.Where(x => ReleaseTemplates.IsPacked(x.Key))
                 .ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal)
         );
     }

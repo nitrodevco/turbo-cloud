@@ -750,13 +750,16 @@ public sealed class AssetSyncTests : IAsyncDisposable
             );
         actions[1]!["params"]![0]!["value"]!.GetValue<string>().Should().Be("1");
 
-        // The Variable FX bitmaps, and the tables they are drawn by.
+        // The library's bitmaps, the Variable FX's by their own names, and the tables those are drawn by.
         library = ClientLibraries.VISUALIZATION;
         Json(library, $"{library}.json")["assets"]!
             .AsArray()
             .Select(x => x!["name"]!.GetValue<string>())
             .Should()
-            .Equal("variablefx_icon_energy");
+            .Equal(
+                "habbo-room-object-visualization-lib-pet_experience_bubble",
+                "variablefx_icon_energy"
+            );
         Json(library, ClientLibraries.VARIABLE_FX_TABLES)
             .ToJsonString()
             .Should()
@@ -777,7 +780,7 @@ public sealed class AssetSyncTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Each_library_with_a_layout_gets_its_window_templates_built_from_habbos_html_client()
+    public async Task Every_library_of_the_client_gets_its_templates_and_bitmaps_built_from_habbos_html_client()
     {
         static (string, string, byte[]) Xml(string name, string xml) =>
             (name, "text/xml", Encoding.UTF8.GetBytes(xml));
@@ -813,14 +816,20 @@ public sealed class AssetSyncTests : IAsyncDisposable
             // Drawn by name by the client's views, though no layout names it.
             Png("loose_art_png", 5)
         );
-        // A library with no layout has no templates.
+        // A library with no layout has its bitmaps, one with neither has no bundle.
         var plain = NitroConverterTests.Hab(Png("art_png", 2));
+        var texts = NitroConverterTests.Hab(
+            ("common_configuration", "text/plain", Encoding.UTF8.GetBytes("a=b"))
+        );
 
         TestClientRelease.Serve(
             _habbo.Serve,
             ("generated/habbo-window-manager-com.hab", windowManager),
             ("generated/habbo-toolbar-com.hab", toolbar),
-            ("generated/habbo-plain-com.hab", plain)
+            ("generated/habbo-plain-com.hab", plain),
+            ("generated/habbo-configuration-com.hab", texts),
+            // The room's own, which a sync takes as a room bundle.
+            ("local_include/TileCursor.hab", plain)
         );
         await Client().CheckAsync(wait: true, Ct);
 
@@ -839,7 +848,7 @@ public sealed class AssetSyncTests : IAsyncDisposable
         rows.Keys.Where(x => x.Item1 == AssetBundleKind.Template)
             .Select(x => x.Item2)
             .Should()
-            .BeEquivalentTo("habbo-toolbar-com", "habbo-window-manager-com");
+            .BeEquivalentTo("habbo-plain-com", "habbo-toolbar-com", "habbo-window-manager-com");
         rows[(AssetBundleKind.Template, "habbo-toolbar-com")]
             .Source.Should()
             .Be(AssetBundleSource.Built);
@@ -896,6 +905,18 @@ public sealed class AssetSyncTests : IAsyncDisposable
         Files("habbo-window-manager-com")
             .Should()
             .ContainKey("habbo-window-manager-com-frame_close.png");
+
+        var plainFiles = Files("habbo-plain-com");
+
+        plainFiles
+            .Keys.Should()
+            .BeEquivalentTo("habbo-plain-com.json", "templates.json", "habbo-plain-com-art.png");
+        Encoding
+            .UTF8.GetString(plainFiles["templates.json"])
+            .Should()
+            .Be(
+                $$$"""{"library":"habbo-plain-com","version":"{{{TestClientRelease.VERSION}}}","templates":{}}"""
+            );
         job.Log.Should()
             .Contain("Template problem: habbo-toolbar-com: no_such_bitmap")
             .And.Contain(x =>
@@ -1130,6 +1151,87 @@ public sealed class AssetSyncTests : IAsyncDisposable
         preview = await Builder().PreviewTemplatesAsync(Ct);
         preview.Items.Should().BeEmpty();
         preview.TakenVersion.Should().Be(TestClientRelease.VERSION);
+    }
+
+    [Fact]
+    public async Task A_library_the_hotel_has_no_bundle_of_is_built_though_Habbo_changed_nothing()
+    {
+        const string BEFORE = "95_classic-js-5f1c0a2b9d3e";
+        const string AFTER = "96_classic-js-69df354f4175";
+        const string ART = "habbo-loader-ui";
+
+        static (string Path, byte[] Data) Art(string library, int size) =>
+            (
+                $"generated/{library}.hab",
+                NitroConverterTests.Hab(
+                    (
+                        "art_png",
+                        "image/png",
+                        new RgbaImage(size, size, new byte[size * size * 4]).EncodePng()
+                    )
+                )
+            );
+
+        // As a hotel is that built its templates before a library with no layout was packed.
+        async Task WithoutTheArtAsync()
+        {
+            await using var db = await _db.CreateDbContextAsync(Ct);
+
+            db.AssetBundles.RemoveRange(
+                db.AssetBundles.Where(x => x.Kind == AssetBundleKind.Template && x.Name == ART)
+            );
+
+            foreach (
+                var row in db.AssetBundles.Where(x =>
+                    x.Kind == AssetBundleKind.Template && x.Revision!.StartsWith("templates:")
+                )
+            )
+                row.Revision = $"templates:2:{row.Revision!.Split(':')[2]}";
+
+            await db.SaveChangesAsync(Ct);
+            File.Delete(_folder.Store.FullPathOf(AssetBundleKind.Template, ART));
+        }
+
+        var windowManager = (
+            "generated/habbo-window-manager-com.hab",
+            Gamedata.ClientThemeTests.WindowManagerHab()
+        );
+
+        TestClientRelease.Serve(
+            _habbo.Serve,
+            BEFORE,
+            windowManager,
+            Art(ART, 4),
+            Art("habbo-room-content", 4)
+        );
+        await Client().CheckAsync(wait: true, Ct);
+        (await RunAsync()).Status.Should().Be(AssetJobStatus.Done);
+
+        // On the release its templates are from, nothing of Habbo's waits: the sync builds it.
+        await WithoutTheArtAsync();
+        (await RunAsync()).Status.Should().Be(AssetJobStatus.Done);
+        (await RowsAsync()).Should().ContainKey((AssetBundleKind.Template, ART));
+
+        // On a newer one it waits with what Habbo changed, listed though its own library is the same.
+        await WithoutTheArtAsync();
+        TestClientRelease.Serve(
+            _habbo.Serve,
+            AFTER,
+            windowManager,
+            Art(ART, 4),
+            Art("habbo-room-content", 8)
+        );
+        await Client().CheckAsync(wait: true, Ct);
+        (await Builder().PreviewTemplatesAsync(Ct))
+            .Items.Select(x => (x.Library, x.Change))
+            .Should()
+            .Equal(
+                (ART, HabboClientTemplateChange.Add),
+                ("habbo-room-content", HabboClientTemplateChange.Update)
+            );
+        _sync.StartClientBuild(PlayerId.Parse(1), force: false, takeTemplates: true);
+        (await WaitAsync()).Status.Should().Be(AssetJobStatus.Done);
+        File.Exists(_folder.Store.FullPathOf(AssetBundleKind.Template, ART)).Should().BeTrue();
     }
 
     [Fact]
