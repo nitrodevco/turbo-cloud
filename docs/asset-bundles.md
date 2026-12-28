@@ -497,7 +497,7 @@ change, or a file is put in, renamed or taken out of a bundle folder, by hand to
 | Setting | Default | |
 | --- | --- | --- |
 | `Directory` | `assets` | Where bundles are kept. |
-| `GordonFileUrl` | `https://images.habbo.{domain}/gordon/flash-assets-{revision}/{name}` | Where Habbo's client libraries and effect map are. |
+| `GordonFileUrl` | `https://images.habbo.com/gordon/flash-assets-{revision}/{name}` | Where Habbo's client libraries and effect map are. |
 | `SyncAfterCheck` | `true` | Sync after a Habbo check. |
 | `DownloadConcurrency` | `6` | Downloads at once. |
 | `ConvertConcurrency` | `4` | Conversions at once. |
@@ -511,11 +511,11 @@ change, or a file is put in, renamed or taken out of a bundle folder, by hand to
 | `CloudflarePurgeBatch` | `30` | Addresses purged a request (Cloudflare takes up to 30). |
 | `SyncPreviewMinutes` | `15` | How long Habbo's lists are kept for the view of what a sync would download; read again when asked, and by every sync. |
 | `SyncPreviewItemLimit` | `500` | Libraries each kind of that view lists; its counts cover them all. |
-| `BadgeFileUrl` | `https://images.habbo.{domain}/c_images/album1584/{name}` | Where Habbo's badges are; `{name}` is `<code>.gif`. |
-| `CatalogFileUrl` | `https://images.habbo.{domain}/c_images/catalogue/{name}` | Where Habbo's catalog icons and pictures are. |
-| `LibraryFileUrl` | `https://images.habbo.{domain}/c_images/{name}` | Where Habbo's image library pictures are; `{name}` is the path under it (`web_promo_small/summer.png`). A hotel view pulled from Habbo writes its full addresses on this host under `${image.library.url}` instead. |
-| `SoundFileUrl` | `https://images.habbo.{domain}/dcr/hof_furni/mp3/{name}` | Where Habbo's trax samples are. |
-| `FurnitureIconUrl` | `https://images.habbo.{domain}/dcr/hof_furni/{revision}/{name}_icon.png` | Habbo's icon of a furniture, for a bundle with none to draw (`{name}` is the classname, `*` as `_`). |
+| `BadgeFileUrl` | `https://images.habbo.com/c_images/album1584/{name}` | Where Habbo's badges are; `{name}` is `<code>.gif`. |
+| `CatalogFileUrl` | `https://images.habbo.com/c_images/catalogue/{name}` | Where Habbo's catalog icons and pictures are. |
+| `LibraryFileUrl` | `https://images.habbo.com/c_images/{name}` | Where Habbo's image library pictures are; `{name}` is the path under it (`web_promo_small/summer.png`). A hotel view pulled from Habbo writes its full addresses on this host under `${image.library.url}` instead. |
+| `SoundFileUrl` | `https://images.habbo.com/dcr/hof_furni/mp3/{name}` | Where Habbo's trax samples are. |
+| `FurnitureIconUrl` | `https://images.habbo.com/dcr/hof_furni/{revision}/{name}_icon.png` | Habbo's icon of a furniture, for a bundle with none to draw (`{name}` is the classname, `*` as `_`). |
 | `SecretKey` | empty | The key passwords are sealed with (secret). |
 
 ## Admin API

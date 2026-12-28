@@ -3,21 +3,22 @@ namespace Turbo.Habbo;
 /// <summary>
 /// Where Habbo serves its files, as addresses whose <c>{domain}</c>, <c>{revision}</c>,
 /// <c>{file}</c> and <c>{name}</c> are filled in (<see cref="Libraries.HabboAssetUrls"/>). These are
-/// Habbo's own; a program that lets them be set starts from the same ones.
+/// Habbo's own; a program that lets them be set starts from the same ones. Every hotel's gamedata
+/// names <c>images.habbo.com</c>: the other countries have no image host of their own.
 /// </summary>
 public sealed record HabboUrls
 {
     public const string GAMEDATA = "https://www.habbo.{domain}/gamedata/{file}/0";
     public const string FURNITURE_FILE =
-        "https://images.habbo.{domain}/dcr/hof_furni/{revision}/{name}.swf";
+        "https://images.habbo.com/dcr/hof_furni/{revision}/{name}.swf";
     public const string FURNITURE_ICON =
-        "https://images.habbo.{domain}/dcr/hof_furni/{revision}/{name}_icon.png";
+        "https://images.habbo.com/dcr/hof_furni/{revision}/{name}_icon.png";
     public const string GORDON_FILE =
-        "https://images.habbo.{domain}/gordon/flash-assets-{revision}/{name}";
-    public const string BADGE_FILE = "https://images.habbo.{domain}/c_images/album1584/{name}";
-    public const string CATALOG_FILE = "https://images.habbo.{domain}/c_images/catalogue/{name}";
-    public const string LIBRARY_FILE = "https://images.habbo.{domain}/c_images/{name}";
-    public const string SOUND_FILE = "https://images.habbo.{domain}/dcr/hof_furni/mp3/{name}";
+        "https://images.habbo.com/gordon/flash-assets-{revision}/{name}";
+    public const string BADGE_FILE = "https://images.habbo.com/c_images/album1584/{name}";
+    public const string CATALOG_FILE = "https://images.habbo.com/c_images/catalogue/{name}";
+    public const string LIBRARY_FILE = "https://images.habbo.com/c_images/{name}";
+    public const string SOUND_FILE = "https://images.habbo.com/dcr/hof_furni/mp3/{name}";
 
     public static readonly HabboUrls DEFAULT = new();
 
