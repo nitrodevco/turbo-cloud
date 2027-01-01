@@ -61,12 +61,23 @@ public sealed class SetupCommandLineTests
         options.OnlyAddresses.Should().BeTrue();
     }
 
+    [Fact]
+    public void WhatTheClientIsBuiltFrom_IsAFileToo()
+    {
+        var options = SetupCommandLine.Parse(["setup", "--data", "none", "--client", "a.json"]);
+
+        options.Error.Should().BeNull();
+        options.ClientFile.Should().Be("a.json");
+        options.HotelFile.Should().BeNull();
+    }
+
     [Theory]
     [InlineData("setup --data", "--data needs")]
     [InlineData("setup --data --no-owner", "--data needs")]
     [InlineData("setup --hotel", "--hotel needs a file")]
     [InlineData("setup --hotel --data all", "--hotel needs a file")]
     [InlineData("setup --addresses", "--addresses needs a file")]
+    [InlineData("setup --client --no-owner", "--client needs a file")]
     [InlineData("setup --hotel a --addresses b", "cannot be used together")]
     [InlineData("setup --owner --no-owner", "cannot be used together")]
     public void ACommandLineItCannotRunSaysWhy(string line, string error) =>
@@ -87,6 +98,7 @@ public sealed class SetupCommandLineTests
             .And.Contain("--hotel <file>")
             // scripts/linux looks for this one, to see whether the server is new enough for it.
             .And.Contain("--addresses <file>")
+            .And.Contain("--client <file>")
             .And.Contain("--owner ")
             .And.Contain("--no-owner");
 }

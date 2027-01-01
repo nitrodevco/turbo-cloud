@@ -7,9 +7,9 @@ using Turbo.Primitives.ClientReleases.Enums;
 namespace Turbo.Database.Entities.ClientReleases;
 
 /// <summary>
-/// A build of the client that was published, or waits to be. While it is live or waits, its files
-/// are a zip in the release folder, named by this row's id, with no hotel's packet ids in them:
-/// those are written in as it is published.
+/// A build of the client that was published, or is about to be. Until another one is live, its
+/// files are a zip in the release folder, named by this row's id, with no hotel's packet ids in
+/// them: those are written in as it is published.
 /// </summary>
 [Table("client_releases")]
 public class ClientReleaseEntity : TurboEntity
@@ -29,11 +29,11 @@ public class ClientReleaseEntity : TurboEntity
     [Column("size")]
     public required long Size { get; set; }
 
-    /// <summary>Who had it built; zero for one a build sent or a push made.</summary>
+    /// <summary>Who had it built; zero for one a push made.</summary>
     [Column("player_id")]
     public required int PlayerId { get; set; }
 
-    /// <summary>The branch the server built it from; null for one built elsewhere.</summary>
+    /// <summary>The branch the server built it from; null for one from before it did.</summary>
     [Column("branch")]
     [MaxLength(ClientRepositoryEntity.BRANCH_MAX_LENGTH)]
     public string? Branch { get; set; }

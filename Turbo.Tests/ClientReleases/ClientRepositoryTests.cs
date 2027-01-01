@@ -41,12 +41,13 @@ public sealed class ClientRepositoryTests : IAsyncLifetime
     public async Task The_branch_is_built_and_goes_live_with_new_packet_ids()
     {
         NeedsShell();
+        _hotel.Shuffles(true);
         var play = await _hotel.AddTargetAsync("play", Ct);
         var spoken = _hotel.Protocol.Revision;
         var commit = _git.Push("Rooms have doors");
         await _hotel.Service.SaveRepositoryAsync(_git.Edit(), Ct);
 
-        await _hotel.Service.BuildAsync(null, shuffle: true, ClientReleaseHotel.STAFF, Ct);
+        await _hotel.Service.BuildAsync(null, ClientReleaseHotel.STAFF, Ct);
         var job = await _hotel.JobAsync(Ct);
 
         job.Error.Should().BeNull("the log says {0}", string.Join('\n', job.Log));
@@ -70,11 +71,7 @@ public sealed class ClientRepositoryTests : IAsyncLifetime
         _git.Wrote("environment.txt")
             .Split('\n')
             .Should()
-            .Contain($"NITRO_BUILD={commit[..12]}", "a build is named by its commit")
-            .And.Contain(
-                "TURBO_MANIFEST_URL=",
-                "a deploy writes the hotel's ids in, not the build"
-            );
+            .Contain($"NITRO_BUILD={commit[..12]}", "a build is named by its commit");
     }
 
     [Fact]
@@ -109,6 +106,23 @@ public sealed class ClientRepositoryTests : IAsyncLifetime
         (await _hotel.Service.DeployPushedAsync(Ct)).Should().BeNull("it is live already");
     }
 
+    /// <summary>The setup does, as another process (<c>Turbo.Main setup --client</c>).</summary>
+    [Fact]
+    public async Task A_build_that_is_asked_for_is_made_once_also_when_pushes_wait_for_staff()
+    {
+        NeedsShell();
+        await _hotel.AddTargetAsync("play", Ct);
+        await _hotel.Service.SaveRepositoryAsync(_git.Edit(), Ct);
+
+        (await _hotel.Service.DeployPushedAsync(Ct)).Should().BeNull();
+        await _hotel.Service.AskForBuildAsync(Ct);
+
+        (await _hotel.Service.DeployPushedAsync(Ct)).Should().NotBeNull();
+        (await _hotel.JobAsync(Ct)).Error.Should().BeNull();
+        (await _hotel.Service.ListReleasesAsync(Ct)).Should().ContainSingle(x => x.Live);
+        (await _hotel.Service.DeployPushedAsync(Ct)).Should().BeNull("it was made");
+    }
+
     [Fact]
     public async Task A_chosen_commit_is_built_and_stays_live_when_others_are_pushed()
     {
@@ -135,14 +149,14 @@ public sealed class ClientRepositoryTests : IAsyncLifetime
         commits[1].Hash.Should().Be(wanted);
 
         // As a release is named, which is how the panel asks for an earlier one again.
-        await _hotel.Service.BuildAsync(wanted[..12], shuffle: false, ClientReleaseHotel.STAFF, Ct);
+        await _hotel.Service.BuildAsync(wanted[..12], ClientReleaseHotel.STAFF, Ct);
         var job = await _hotel.JobAsync(Ct);
 
         job.Error.Should().BeNull("the log says {0}", string.Join('\n', job.Log));
         job.Title.Should().Be($"Build and deploy {wanted[..12]}");
         job.Log.Should().Contain(x => x.StartsWith("Auto deploy was turned off"));
         ClientReleaseHotel.Read(play).Should().Contain("index-good.js");
-        (await _hotel.Service.GetStatusAsync(Ct)).DeployOnPush.Should().BeFalse();
+        _hotel.Service.GetStatus().DeployOnPush.Should().BeFalse();
         _git.Push("Pushed after", x => Rename(x, "after"));
         (await _hotel.Service.DeployPushedAsync(Ct)).Should().BeNull();
         ClientReleaseHotel.Read(play).Should().Contain("index-good.js");
@@ -171,7 +185,7 @@ public sealed class ClientRepositoryTests : IAsyncLifetime
         _hotel.Fakes.Handlers["SaveAsync"] = _ =>
             throw new ArgumentException("The environment sets it.");
 
-        await _hotel.Service.BuildAsync(_git.Head, false, ClientReleaseHotel.STAFF, Ct);
+        await _hotel.Service.BuildAsync(_git.Head, ClientReleaseHotel.STAFF, Ct);
         var job = await _hotel.JobAsync(Ct);
 
         job.Error.Should().BeNull();
@@ -195,13 +209,13 @@ public sealed class ClientRepositoryTests : IAsyncLifetime
         (await Refused(() => Build(_git.Head[..6]))).Should().Contain("hash");
         (await Refused(() => Build("--output=x"))).Should().Contain("hash");
 
-        (await _hotel.Service.GetStatusAsync(Ct)).Job.Should().BeNull();
+        _hotel.Service.GetStatus().Job.Should().BeNull();
         _hotel
             .Fakes.Log.Calls.Should()
             .NotContain(x => x.Method == "SaveAsync", "auto deploy is left as it was");
 
         Task Build(string commit) =>
-            _hotel.Service.BuildAsync(commit, false, ClientReleaseHotel.STAFF, Ct);
+            _hotel.Service.BuildAsync(commit, ClientReleaseHotel.STAFF, Ct);
     }
 
     [Fact]
@@ -212,7 +226,7 @@ public sealed class ClientRepositoryTests : IAsyncLifetime
         await _hotel.Service.SaveRepositoryAsync(_git.Edit(), Ct);
         _hotel.Web.Folders["play.test"] = "another-folder";
 
-        await _hotel.Service.BuildAsync(null, false, ClientReleaseHotel.STAFF, Ct);
+        await _hotel.Service.BuildAsync(null, ClientReleaseHotel.STAFF, Ct);
 
         (await _hotel.JobAsync(Ct)).Error.Should().Contain("404");
         (await _hotel.Service.ListReleasesAsync(Ct)).Should().BeEmpty();
@@ -318,7 +332,7 @@ public sealed class ClientRepositoryTests : IAsyncLifetime
         await _hotel.Service.SaveRepositoryAsync(_git.Edit(token: TOKEN), Ct);
         // Saved again without it, the one saved is kept.
         await _hotel.Service.SaveRepositoryAsync(_git.Edit(), Ct);
-        await _hotel.Service.BuildAsync(null, shuffle: false, ClientReleaseHotel.STAFF, Ct);
+        await _hotel.Service.BuildAsync(null, ClientReleaseHotel.STAFF, Ct);
         var job = await _hotel.JobAsync(Ct);
 
         job.Error.Should().BeNull();
@@ -414,18 +428,16 @@ public sealed class ClientRepositoryTests : IAsyncLifetime
         await _hotel.Service.SaveRepositoryAsync(_git.Edit(), Ct);
 
         (await Refused(Build)).Should().Contain("Add a target");
-        (await _hotel.Service.GetStatusAsync(Ct)).BuildProblem.Should().BeNull();
+        _hotel.Service.GetStatus().BuildProblem.Should().BeNull();
 
         using var bare = new ClientReleaseHotel();
 
-        (await bare.Service.GetStatusAsync(Ct))
-            .BuildProblem.Should()
-            .ContainAll("git", "Node.js", "corepack");
+        bare.Service.GetStatus().BuildProblem.Should().ContainAll("git", "Node.js", "corepack");
 
         (await _hotel.Service.ForgetRepositoryAsync(Ct)).Should().BeTrue();
         (await _hotel.Service.GetRepositoryAsync(Ct)).Should().BeNull();
 
-        Task Build() => _hotel.Service.BuildAsync(null, false, ClientReleaseHotel.STAFF, Ct);
+        Task Build() => _hotel.Service.BuildAsync(null, ClientReleaseHotel.STAFF, Ct);
     }
 
     /// <summary>The server's environment holds the database's password, and a build runs others' code.</summary>

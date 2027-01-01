@@ -13,8 +13,8 @@ namespace Turbo.Gamedata.ClientReleases.Building;
 
 /// <summary>
 /// Builds the client from its repository on this server, in one folder that is kept between builds
-/// so its packages are installed once. What comes out is a release like one staff upload: no
-/// hotel's packet ids are in it yet.
+/// so its packages are installed once. No packet ids are in what comes out: the deploy that follows
+/// writes the hotel's ids and key into it (<see cref="StampedClient"/>).
 /// </summary>
 internal sealed class ClientSourceBuild(
     BuildCommands commands,
@@ -145,8 +145,8 @@ internal sealed class ClientSourceBuild(
             );
     }
 
-    /// <summary>Builds the commit fetched; the caller keeps what arrives, or drops it.</summary>
-    public async Task<ClientReleaseStore.Arrived> BuildAsync(
+    /// <summary>Builds the commit fetched; the caller keeps what comes out, or drops it.</summary>
+    public async Task<ClientReleaseStore.Packed> BuildAsync(
         GitCommit commit,
         IHostJobProgress progress,
         CancellationToken ct
@@ -245,8 +245,6 @@ internal sealed class ClientSourceBuild(
     {
         var environment = new Dictionary<string, string>
         {
-            // No hotel's ids: a deploy writes them in, so a release can go live with any.
-            ["TURBO_MANIFEST_URL"] = "",
             ["NITRO_BUILD"] = commit.Name,
             ["COREPACK_ENABLE_DOWNLOAD_PROMPT"] = "0",
             ["YARN_ENABLE_TELEMETRY"] = "0",

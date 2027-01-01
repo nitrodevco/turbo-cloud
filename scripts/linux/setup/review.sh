@@ -76,7 +76,7 @@ settle() {
 }
 
 show_answers() {
-  local without
+  local without client
 
   answer 1 Database "${DB_NAME:-the one it has}${DB_HOST:+ on $DB_HOST}"
   answer 2 "Your hotel" "$HOTEL_NAME, with furniture, clothing and texts from habbo.$HABBO"
@@ -91,11 +91,13 @@ show_answers() {
   answer 5 Discord "$([ -n "$DISCORD_ID" ] && say "players can sign in to the website" || say "not set up yet, so nobody can sign in to the website")"
   without="${DATA//,-/, }" without="${without#-}"
   answer 6 "Starting data" "$([ "$DATA" = all ] && say everything || say "everything but $without")$([ "$FILL" != yes ] || say ", and what the hotel downloads from Habbo")"
-  case "$AUTO" in
+  # The client's own is the panel's once it is there, so the imager speaks for both.
+  client="$([ -f "$DIR/www/client/current/index.html" ] && say "the imager" || say "the game client")"
+  case "${AUTO/client /}" in
     "") answer 7 Updates "manual, with: sudo turbo deploy" ;;
-    "server panel site" | "server panel site client imager")
-      if [ "$AUTO" = "$PARTS" ]; then answer 7 Updates automatic; else answer 7 Updates "automatic, but manual for the game client"; fi ;;
-    "client imager") answer 7 Updates "manual, but automatic for the game client" ;;
+    "server panel site imager") answer 7 Updates automatic ;;
+    "server panel site") answer 7 Updates "automatic$(! has client "$PARTS" || say ", but manual for $client")" ;;
+    imager) answer 7 Updates "manual, but automatic for $client" ;;
     *) answer 7 Updates "automatic for: $AUTO" ;;
   esac
   answer "" Startup "$([ "$BOOT" = yes ] && say "when this server starts" || say "manual, with: sudo turbo start")"

@@ -32,7 +32,8 @@ public class ClientRepositoryEntity : TurboEntity
 
     /// <summary>
     /// The newest commit that was built, or that was there without being built because pushes do not
-    /// deploy by themselves. A push is anything else the branch is at.
+    /// deploy by themselves. A push is anything else the branch is at. Null asks the server to
+    /// build what is there at its next look.
     /// </summary>
     [Column("seen_commit")]
     [MaxLength(COMMIT_MAX_LENGTH)]

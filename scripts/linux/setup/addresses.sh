@@ -26,7 +26,7 @@ ask_hotel() {
     "nl|habbo.nl (Dutch)"
 
   # What runs stays.
-  if [ -f "$DIR/state/client.live" ]; then
+  if [ -f "$DIR/www/client/current/index.html" ]; then
     has client "$PARTS" || PARTS="$PARTS client imager"
     return 0
   fi

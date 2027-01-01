@@ -19,7 +19,8 @@ namespace Turbo.Main.Startup;
 /// <summary>
 /// <c>Turbo.Main setup</c>: gets a new hotel ready, then exits. Its tables are made
 /// (<see cref="DatabaseStartup"/>), what a hotel starts with is filled in, all of it or the groups
-/// picked (<see cref="StartingData"/>), and it is told where it is (<see cref="SetupHotel"/>). While
+/// picked (<see cref="StartingData"/>), and it is told where it is (<see cref="SetupHotel"/>) and
+/// what its client is built from (<see cref="SetupClient"/>). While
 /// nobody owns the hotel, whoever runs it is handed the link they make their account on, which is
 /// its owner's (<see cref="AdminOwners"/>). It asks what to fill in when the command line leaves
 /// that out, and can be run again: it fills only empty tables and removes nothing. See
@@ -49,8 +50,11 @@ internal static class SetupStartup
         try
         {
             // First, so a file that can't be read changes nothing.
-            var hotel = options.HotelFile is { } file
-                ? await SetupHotelFile.ReadAsync(file, ct).ConfigureAwait(false)
+            var hotel = options.HotelFile is { } hotelFile
+                ? await SetupFile.ReadAsync<SetupHotelFile>(hotelFile, ct).ConfigureAwait(false)
+                : null;
+            var client = options.ClientFile is { } clientFile
+                ? await SetupFile.ReadAsync<SetupClientFile>(clientFile, ct).ConfigureAwait(false)
                 : null;
 
             await DatabaseStartup.ApplyAsync(services, false, ct).ConfigureAwait(false);
@@ -71,6 +75,9 @@ internal static class SetupStartup
                 console.Say();
                 console.Say("Done. Start the server; if it was running, restart it.");
             }
+
+            if (client is not null)
+                await SetupClient.ApplyAsync(services, client, console, ct).ConfigureAwait(false);
 
             await HandOverAsync(services, options.OwnerLink, console, ct).ConfigureAwait(false);
 

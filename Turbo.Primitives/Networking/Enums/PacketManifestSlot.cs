@@ -7,8 +7,9 @@ public enum PacketManifestSlot
     Current = 0,
 
     /// <summary>
-    /// Shuffled ids the server does not speak yet: what the next client build is given, and what
-    /// becomes <see cref="Current"/> once that build is live.
+    /// Shuffled ids the server does not speak yet: the ones of the client being published, which
+    /// become <see cref="Current"/> once it is at every target. Those of a deploy that failed stay
+    /// here unused until the next one draws others.
     /// </summary>
     Pending = 1,
 }

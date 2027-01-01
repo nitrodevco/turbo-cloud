@@ -6,23 +6,17 @@ using Turbo.Primitives.ClientReleases.Snapshots;
 namespace Turbo.Admin.Api.Contracts;
 
 /// <summary>
-/// The hotel's client as the panel shows it (<c>ClientOverview</c>): the packet ids spoken and
-/// those waiting, what a deploy does by itself, the job, the releases (one that waits, then the
-/// last published, newest first), the targets
-/// and the repository it is built from, and whether the caller may change any of it.
+/// The hotel's client as the panel shows it (<c>ClientOverview</c>): the packet ids spoken, what a
+/// deploy does by itself, the job, the last releases published, newest first, the targets and the
+/// repository it is built from, and whether the caller may change any of it.
 /// <c>buildProblem</c> says what the server lacks to build a client; <c>canChangeRepository</c> is
 /// whether the caller may choose what it builds.
 /// </summary>
 public sealed record ClientOverviewResponse(
     string Revision,
-    string? PendingRevision,
-    DateTime? ActivatesAtUtc,
     bool Encrypts,
     bool ShuffleOnRelease,
-    bool DeployOnArrival,
     bool DeployOnPush,
-    bool HookConfigured,
-    bool BuildTokenConfigured,
     ClientJobResponse? Job,
     ClientReleaseResponse[] Releases,
     ClientTargetResponse[] Targets,
@@ -34,9 +28,9 @@ public sealed record ClientOverviewResponse(
 
 /// <summary>
 /// A release (<c>ClientRelease</c>): <c>source</c> is <c>upload</c>, <c>build</c> or
-/// <c>repository</c>, and only the last has a <c>branch</c> and <c>commitTitle</c>. One without
-/// <c>publishedAt</c> waits to be deployed; one that is neither that nor <c>live</c> has no files
-/// any more. <c>problem</c> says why this server can't publish it, and is null when it can.
+/// <c>repository</c>; every new one is the last, and only that has a <c>branch</c> and
+/// <c>commitTitle</c>. One that is not <c>live</c> has no files any more. <c>problem</c> says why
+/// this server can't publish it, and is null when it can.
 /// </summary>
 public sealed record ClientReleaseResponse(
     int Id,
@@ -212,12 +206,6 @@ public sealed record ClientJobResponse(
         );
 }
 
-/// <summary>
-/// A deploy to start. Without a <c>releaseId</c> the live release is published again, and a client
-/// built elsewhere is built again; <c>shuffle</c> draws new packet ids and a new key first.
-/// </summary>
-public sealed record ClientDeployRequest(int? ReleaseId, bool Shuffle);
-
 /// <summary>A commit to build from (<c>ClientCommit</c>).</summary>
 public sealed record ClientCommitResponse(string Hash, string Title, DateTime CommittedAt)
 {
@@ -226,11 +214,7 @@ public sealed record ClientCommitResponse(string Hash, string Title, DateTime Co
 }
 
 /// <summary>
-/// A build of the repository's branch to start, deployed once it is made; <c>shuffle</c> as in a
-/// deploy. With a <c>commit</c>, its hash or the start of it, that one is built in place of the
-/// newest, and auto deploy is turned off.
+/// A build of the repository's branch to start, deployed once it is made. With a <c>commit</c>, its
+/// hash or the start of it, that one is built in place of the newest, and auto deploy is turned off.
 /// </summary>
-public sealed record ClientBuildRequest(string? Commit, bool Shuffle);
-
-/// <summary>What became of a release a build sent, for that build's log.</summary>
-public sealed record ClientReleaseArrivedResponse(string Message);
+public sealed record ClientBuildRequest(string? Commit);

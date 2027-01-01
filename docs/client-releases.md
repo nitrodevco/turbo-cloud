@@ -10,12 +10,10 @@
     - [Build and deploy](#build-and-deploy)
     - [Building a certain commit](#building-a-certain-commit)
     - [Auto deploy](#auto-deploy)
-- [A build that is sent](#a-build-that-is-sent)
 - [What a deploy does](#what-a-deploy-does)
-- [Shuffling with a release](#shuffling-with-a-release)
+- [New ids with every deploy](#new-ids-with-every-deploy)
 - [The releases listed](#the-releases-listed)
 - [Going back](#going-back)
-- [A client hosted somewhere else](#a-client-hosted-somewhere-else)
 - [After a server update](#after-a-server-update)
 - [Settings](#settings)
 - [The routes](#the-routes)
@@ -29,11 +27,12 @@ loads to play. It has two tabs.
 - **Releases**: the [git repository](#building-from-a-repository) the server builds the client from, and
   [the last releases](#the-releases-listed) that were published, each with its [packet ids](packet-ids.md).
 - **Targets**: where the client is published to: a folder on this server, or a web host over SFTP,
-  FTPS or FTP. And what a client that is [built somewhere else](#a-client-hosted-somewhere-else) needs.
+  FTPS or FTP.
 
-A client is built **once**, for no hotel in particular. As it is deployed the server writes the
-hotel's own packet ids, encryption key and configuration address into one small file beside the
-build (`assets/hotel-<hash>.js`). So new ids need no build: the live release is published again with them.
+The server builds the client and publishes it. As it does, it writes the hotel's packet ids, encryption key and
+configuration address into one small file beside the build (`assets/hotel-<hash>.js`), and
+[draws new ids](#new-ids-with-every-deploy) each time. So the live release can be published again with other ids
+without building it again.
 
 `admin.settings.view` sees the page, `settings.manage` changes anything on it but the repository, which
 takes [`admin.client.repository`](#setting-the-repository) too. Every change is in the command log as
@@ -61,7 +60,7 @@ is under `assets/` has its hash in its name and may be cached for ever.
 ### 2. Build and deploy the client
 
 Set the repository the server [builds the client from](#building-from-a-repository), and press
-**Build and deploy**. If the server can't build it, have a machine that can [send it](#a-build-that-is-sent).
+**Build and deploy**.
 
 ## Building from a repository
 
@@ -104,8 +103,8 @@ server's own environment, which may hold the database's password, but it can rea
 ### Build and deploy
 
 **Build and deploy** fetches the branch's newest commit, or [the one you choose](#building-a-certain-commit),
-builds it and [deploys](#what-a-deploy-does) it to every target. Its dialog also has the choice every deploy
-has, [**Shuffle**](#shuffling-with-a-release). It is one job, with git's and the build's output in its log:
+builds it and [deploys](#what-a-deploy-does) it to every target. It is one job, with git's and the build's output
+in its log:
 
 - The first build installs the client's packages, which takes a few minutes. Later ones take about one.
 - A build that fails changes nothing for players. Neither does **Stop** while it builds.
@@ -130,8 +129,7 @@ again** on an [earlier release](#the-releases-listed) opens the dialog with that
 
 Turn on **Auto deploy** (`DeployOnPush`). The server asks the repository every
 `RepositoryCheckSeconds` where the branch is, so a push is found without a webhook, also by a server the git
-host can't reach. What it finds it builds and deploys, shuffled if
-[`ShuffleOnRelease`](#shuffling-with-a-release) is on.
+host can't reach. What it finds it builds and deploys.
 
 - Only what is pushed after you turned it on, or after you chose the branch, counts as a push.
 - Several pushes in a short time make one build, of the newest.
@@ -140,59 +138,36 @@ host can't reach. What it finds it builds and deploys, shuffled if
 - Whoever can push to that branch decides what players run, and runs code on this server. Protect it.
 - [Building a certain commit](#building-a-certain-commit) turns it off.
 
-## A build that is sent
-
-A machine of your own can build the client and send it: `yarn client:send` in the client's repository, as a CI
-job or from your own computer. It needs the hotel's address and [a build token](packet-ids.md#the-hotel) (the
-client's `docs/packets.md`).
-
-The hotel reads the build as it arrives, and refuses what is no client. It then waits on top of the releases
-for staff to press **Deploy**, and the next one sent takes its place. If the client uses a packet this server
-doesn't have, it says so and can't be deployed.
-
-With `DeployOnArrival` on, it goes live by itself. Turn that on only if everyone who has the build token may
-decide what players run.
-
 ## What a deploy does
 
 Players notice nothing until everything that can go wrong has been tried:
 
-1. Shuffles, if asked to.
+1. Draws [new ids and a new key](#new-ids-with-every-deploy). The hotel goes on speaking the old ones.
 2. Sends the new files to every target, beside the ones there. A file already there is not sent again.
 3. Looks at each target's public address, for up to `PageCheckSeconds`: the new files must load.
-4. Calls the [build hook](#a-client-hosted-somewhere-else), if the ids change and the hotel has one,
-   and waits for that build.
-5. If the ids change, warns everyone online and waits `ReloadNoticeSeconds`.
-6. Replaces the page at every target, and looks at the public address again.
-7. If the ids change, speaks the new ones and closes every connection. Clients reload by
-   themselves, into the new release.
+4. Warns everyone online and waits `ReloadNoticeSeconds`.
+5. Replaces the page at every target, and looks at the public address again.
+6. Speaks the new ids and closes every connection. Clients reload by themselves, into the new release.
+
+So the new ids are in use only once every target has the whole client.
 
 If one target fails at any of these, every target gets its page from before back and the hotel goes
-on with its ids. **Stop** does the same up to step 6.
-
-**When the ids stay the same nobody is disconnected.** Players have the new release the next time they
-load the client.
+on with its ids. **Stop** does the same up to step 5.
 
 Files the live client no longer uses stay at the target for `KeepOldFilesDays`, for pages that were
 open before the deploy, and are then deleted. Only files the hotel put there itself are.
 
-## Shuffling with a release
+## New ids with every deploy
 
-A **shuffle** gives every packet a new random id and, while the hotel encrypts, makes a new key pair.
-Both belong to one revision: they wait, go live and are discarded together.
-
-- **With a deploy**: tick **Shuffle** in its dialog.
-- **With every deploy**: turn on `ShuffleOnRelease` on the panel's Settings page. The dialog's box is then
-  ticked to begin with, and a release that deploys by itself, on arrival or for a push, is shuffled too.
-- **Without a new release**: **Publish again** on the live one, with **Shuffle** ticked.
-
-A hotel that doesn't publish its client itself has **Shuffle now** on the Targets tab instead. The ids
-then wait for [the client that is built somewhere else](#a-client-hosted-somewhere-else).
-
-A shuffle disconnects everyone for a moment, after the warning.
+Each deploy gives every packet a new random id and, while the hotel encrypts, makes a new key pair: one you
+start, one for a push, and **Publish again** on the live release, which builds nothing.
 
 It makes scripts and bots written for the old ids useless until somebody works out the new ones. It
 is **not a secret**: every browser that loads the client gets the ids and the public key.
+
+Everyone online is disconnected for a moment, after the warning. To deploy without that, turn
+`ShuffleOnRelease` off on the panel's Settings page. A deploy then keeps the ids, warns and disconnects nobody,
+and players have the new release the next time they load the client.
 
 ## The releases listed
 
@@ -201,30 +176,17 @@ by whom it was published, and the packet ids it went live with. Only the live on
 
 ## Going back
 
-**Build again** on an earlier release [builds its commit](#building-a-certain-commit) and puts it live, with the
-ids and key spoken now. It is there for releases built from the branch that is set now. One that was sent is sent
-again.
-
-## A client hosted somewhere else
-
-A client that is built and hosted by a service of its own (a static host that builds from Git) can't take a
-release from the hotel. It builds with the hotel's ids itself ([Packet Ids](packet-ids.md#a-client-that-builds-itself)),
-and the hotel only has to have it built again when the ids change:
-
-- Save its deploy hook as **Build hook** (`Turbo:ClientUpdate:DeployUrl`) on the Targets tab.
-- A deploy that changes the ids calls the hook, and waits up to `DeployReportMinutes` for that build
-  to say it is published. The hotel's own targets change at the same moment.
-- A deploy that changes no ids doesn't call it.
-- With no target and no release, **Have the client built** on the Targets tab calls the hook.
+**Build again** on an earlier release [builds its commit](#building-a-certain-commit) and puts it live, with
+[new ids](#new-ids-with-every-deploy) as any deploy. It is there for releases built from the branch that is set now.
 
 ## After a server update
 
 An update can add or remove a packet, which changes the hotel's revision. As it starts, the server
-publishes the live release again if the client at a target has another revision than it speaks. Ids that
-wait go on waiting.
+publishes the live release again if the client at a target has another revision than it speaks. That draws no
+new ids.
 
 If the live release has a packet the new server lacks, it can't: the log says so, players can't enter, and
-the Releases tab shows the problem. Deploy a client made for the new server.
+the Releases tab shows the problem. Build a client made for the new server.
 
 ## Settings
 
@@ -233,23 +195,15 @@ the Releases tab shows the problem. Deploy a client made for the new server.
 | Option | Default | What it is |
 | --- | --- | --- |
 | `Directory` | `client-releases` | The folder the live client's files are kept in, and the code it is built from. Relative to the server's folder; `scripts/ploi` and `scripts/linux` keep it outside the server's own releases. |
-| `UploadMaxMegabytes` | `128` | The largest client a build may send. |
 | `KeepReleases` | `5` | How many of the last published releases are listed. |
 | `KeepOldFilesDays` | `7` | How long a target keeps files its client no longer uses. |
-| `ShuffleOnRelease` | `false` | Whether every release goes live with new ids and a new key. |
-| `DeployOnArrival` | `false` | Whether a release a build sends goes live by itself. |
+| `ShuffleOnRelease` | `true` | Whether every deploy draws new ids and a new key. |
 | `DeployOnPush` | `false` | Whether a push to the repository's branch is built and goes live by itself. Building a chosen commit turns it off. |
 | `RepositoryCheckSeconds` | `60` | How often the repository is asked for a push. `0`: never. |
 | `BuildMinutes` | `20` | How long fetching the client's code may take, and building it. |
 | `SecretKey` | empty | The base64 AES-256 key the repository's access token is sealed with. Empty: one is made and kept in `Directory` as `.repository-key`. A secret. |
 | `PageCheckSeconds` | `20` | How long a target's public address is asked for what was published before the deploy gives up. |
-| `DeployUrl` | empty | The build hook. A secret. |
-| `DeployMethod` | `GET` | The HTTP method it is called with. |
-| `DeployTimeoutSeconds` | `30` | How long that call may take. |
-| `DeployReportMinutes` | `30` | How long a deploy waits for the hook's build to say it is published. |
-| `BuildToken` | empty | What a client build signs in with. A secret. Empty: its routes refuse every caller. |
 | `ReloadNoticeSeconds` | `30` | How long players are warned before new ids are spoken. `0`: at once, with no alert. |
-| `BuildRequestsPerMinute` | `30` | Requests one address may make to the build token's routes a minute. |
 | `JobLogLimit` | `200` | Lines of a deploy's log kept for the panel. |
 
 The warning's text is the hotel text `hotel.client_update.notice`, with `{seconds}` filled in.
@@ -267,33 +221,18 @@ the whole page's data.
 | `DELETE /client/repository` | Forgets it, its token and its code here. |
 | `POST /client/repository/branches` | The same body without a `branch`. Answers `{ "branches": ["main"], "default": "main" }`. |
 | `GET /client/repository/commits` | The branch's last 30: `[{ "hash": "...", "title": "...", "committedAt": "..." }]`. Asks for `settings.manage` alone. 409 without a repository, or when it can't be read. |
-| `POST /client/build` | `{ "commit": "9b51c387d15a", "shuffle": true }`. Builds that commit, by its hash or the first 7 or more digits of it, and deploys it; `DeployOnPush` is turned off. Without a `commit`, the branch's newest. 400 when the branch has no such commit. 409 while another job runs, without a repository or a target, or when the server has no git or Node.js. |
-| `DELETE /client/releases/{id}` | Forgets one that waits. 409 for one that was published. |
-| `POST /client/deploy` | `{ "releaseId": 3, "shuffle": true }`, for one that waits or the live one. Without a `releaseId`, the live one again. 409 for an earlier one, while another job runs, with nowhere to publish to, or when the server lacks a packet the client uses. |
+| `POST /client/build` | `{ "commit": "9b51c387d15a" }`. Builds that commit, by its hash or the first 7 or more digits of it, and deploys it; `DeployOnPush` is turned off. Without a `commit`, the branch's newest. 400 when the branch has no such commit. 409 while another job runs, without a repository or a target, or when the server has no git or Node.js. |
+| `POST /client/deploy` | Publishes the live release again. 409 while another job runs, before a client is live, without a target, or when the server lacks a packet the client uses. |
 | `POST /client/job/cancel` | Stops the build or the deploy. |
-| `POST /client/shuffle` | New ids and key, which wait. |
-| `POST /client/activate` | Publishes the live release with what waits, and speaks it. 409 when nothing waits. |
-| `DELETE /client/pending` | Forgets what waits. |
-| `POST /client/build-token` | A new build token, shown this once. |
 | `POST /client/targets`, `PUT` and `DELETE /client/targets/{id}` | A target. |
 | `POST /client/targets/{id}/test`, `/forget-host-key` | Signs in to it; forgets its SFTP key. |
-
-With the build token (`Authorization: Bearer`) instead of a session:
-
-| Route | What |
-| --- | --- |
-| `POST /client-build/release` | A build: a zip of its `dist` folder is the request's body. 400 when it is no client. Answers `{ "message": "..." }`, what became of it. |
-| `GET /client-build/manifest` | What to build with ([Packet Ids](packet-ids.md#a-client-that-builds-itself)). |
-| `POST /client-build/finished` | `{ "revision": "..." }`: that build is published. |
 
 ## Things to know
 
 - **Every target gets the same client and the same ids.** The hotel speaks one set of ids at a time,
   so a target for trying things out has to belong to another hotel.
-- One job runs at a time, and it is the process's own: a server that stops in the middle leaves the
-  ids waiting. If it stopped while it switched, it publishes the live release again as it starts.
-- The build token also sends releases. Keep it like a password, and out of any name that starts
-  with `VITE_`, which a build puts in the files a browser loads.
+- One job runs at a time, and it is the process's own: a server that stops in the middle goes on with the ids
+  it spoke. If it stopped while it switched, it publishes the live release again as it starts.
 - The published configuration address is the client's own `/config/nitro-config.json` with the hotel's
   [external variables](gamedata.md) over it, from `Turbo:Gamedata:PublicUrl` (or `/gamedata` on the
   client's own address when that is empty).

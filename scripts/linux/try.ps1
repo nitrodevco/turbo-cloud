@@ -1,7 +1,7 @@
 # Tries install.sh on this computer: in an empty Ubuntu of its own in Docker, with this folder as it
-# is now, committed or not, and the same for the panel and the site inside it and for a nitro-next
-# beside it, when they are checked out (scripts/linux/README.md). What isn't comes from GitHub, where a
-# real install takes all of it from.
+# is now, committed or not, and the same for the panel and the site inside it, when they are checked
+# out (scripts/linux/README.md). What isn't comes from GitHub, where a real install takes all of it
+# from, and so does the client: the hotel builds that one itself, from an address on the web.
 #
 #   try.ps1           make the Ubuntu and install in it; again, it asks everything again in the same one
 #   try.ps1 -Push     give it this folder as it is now, as a push to GitHub would
@@ -17,13 +17,9 @@ $name = 'turbo-try'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $repos = Join-Path ([IO.Path]::GetTempPath()) $name
 $parts = [ordered]@{ server = $root; panel = "$root/turbo-admin"; site = "$root/turbo-web" }
-# In this folder's own or any above it.
-for ($above = Split-Path $root; $above -and -not $parts['client']; $above = Split-Path $above) {
-    if (Test-Path (Join-Path $above 'nitro-next/.git')) { $parts['client'] = Join-Path $above 'nitro-next' }
-}
 foreach ($part in @($parts.Keys)) { if (-not (Test-Path (Join-Path $parts[$part] '.git'))) { $parts.Remove($part) } }
 # What each is called in the Ubuntu, as on GitHub.
-$projects = @{ server = 'turbo-cloud'; panel = 'turbo-admin'; site = 'turbo-web'; client = 'nitro-next' }
+$projects = @{ server = 'turbo-cloud'; panel = 'turbo-admin'; site = 'turbo-web' }
 
 # What the installer proposes here, as if it had been answered before: addresses that work in a
 # browser on this computer, without a domain or a certificate.
@@ -103,8 +99,6 @@ $new = @($parts.Keys | Where-Object { Save-Snapshot (Join-Path $repos "$($projec
 
 if ($Push) {
     if (-not $made) { throw 'There is nothing to give it to yet. Run try.ps1 first.' }
-    # The imager is in the client's.
-    if ($new -contains 'client') { $new += 'imager' }
     if ($new) { Write-Host "Given. The hotel deploys it within five minutes, or now with: turbo deploy $new" }
     else { Write-Host 'Nothing changed since the last time.' }
     return

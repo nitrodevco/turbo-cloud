@@ -223,7 +223,7 @@ turbo_export_app_env() {
   export "TURBO__Turbo__Camera__StoragePath=$TURBO_CAMERA_PATH"
   export "TURBO__Turbo__Onboarding__PictureDirectory=$TURBO_CAMERA_PATH/starter-rooms"
 
-  # And the client's releases, to go back to.
+  # And the client it publishes, with the code that is built from.
   export "TURBO__Turbo__ClientUpdate__Directory=$TURBO_CLIENT_RELEASES_PATH"
 
   # Daemon output goes to a log file, where colour codes are noise.

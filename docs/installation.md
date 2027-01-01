@@ -130,6 +130,7 @@ To run it without questions, answer them in the command:
 | `--data <groups>` | `all`, `none`, the ones to have (`permissions,pets`) or to leave out (`-quests,-campaigns`) |
 | `--hotel <file>` | Where the hotel is, for its client ([below](#telling-the-client-where-the-hotel-is)) |
 | `--addresses <file>` | The same for a hotel that moved to other addresses, and nothing else that changed |
+| `--client <file>` | What the hotel builds its client from ([below](#having-the-hotel-build-its-client)) |
 | `--owner` | Hand out an owner's link although the hotel has an owner |
 | `--no-owner` | Hand out none |
 
@@ -172,6 +173,24 @@ badges, and where it loads the artwork from. `--hotel` takes them from a file, w
 - `moved` has the addresses the hotel had, each with the one it has instead:
   `{ "https://old.example/gamedata": "https://example.com/gamedata" }`. Every external variable that names one
   has the new one from then on. An asset host's own is followed without being named there.
+
+#### Having the hotel build its client
+
+`--client` does for a script what you do on the panel's [Client page](client-releases.md#setting-it-up): it
+adds the folder the client is published to, sets the repository it is built from, and asks the running server to
+build and deploy it, which it does within a minute or so, or once it starts.
+
+```json
+{
+    "repository": "https://github.com/nitrodevco/nitro-next.git",
+    "branch": "main",
+    "folder": "/srv/turbo/www/client/current",
+    "deployOnPush": true
+}
+```
+
+A target or repository the panel has already stays as it is. With `deployOnPush`, a repository set here also turns
+[Auto deploy](client-releases.md#auto-deploy) on.
 
 `--addresses` takes the same file for a hotel that only has other addresses, as after
 [`sudo turbo urls`](linux-server.md#other-addresses). Of the settings, only the addresses are put back to the

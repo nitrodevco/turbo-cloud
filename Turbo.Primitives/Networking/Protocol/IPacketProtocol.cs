@@ -43,28 +43,18 @@ public interface IPacketProtocol
     public string? KeyPair { get; }
 
     /// <summary>
-    /// The shuffled ids waiting for a client that has them (<see cref="ShuffleAsync"/>), for the
-    /// packets the server knows now; null when none wait.
+    /// What a client of the ids spoken now is given: those ids, with the public key kept with them.
+    /// The key pair is made here the first time clients are to encrypt and the ids have none.
     /// </summary>
-    public Task<PacketManifest?> ReadPendingAsync(CancellationToken ct);
-
-    /// <summary>
-    /// What a client is given: the ids spoken now or, with <paramref name="waiting"/>, the pending
-    /// ones while some wait; with the public key kept with them. The key pair is made here the
-    /// first time clients are to encrypt and those ids have none.
-    /// </summary>
-    public Task<ClientManifest> ReadForClientAsync(bool waiting, CancellationToken ct);
+    public Task<ClientManifest> ReadForClientAsync(CancellationToken ct);
 
     /// <summary>
     /// Draws every packet but the pinned ones a new random header, makes a new key pair while
-    /// clients are given one, and stores both as the pending manifest, in place of one already
-    /// waiting. The server goes on with its current ids and key until
-    /// <see cref="ActivatePendingAsync"/>.
+    /// clients are given one, stores both as the pending manifest, in place of one from a deploy
+    /// that failed, and gives what their client is published with. The server goes on with its
+    /// current ids and key until <see cref="ActivatePendingAsync"/>.
     /// </summary>
-    public Task<PacketManifest> ShuffleAsync(CancellationToken ct);
-
-    /// <summary>Forgets the pending manifest and its key pair. False when none waited.</summary>
-    public Task<bool> DiscardPendingAsync(CancellationToken ct);
+    public Task<ClientManifest> ShuffleAsync(CancellationToken ct);
 
     /// <summary>
     /// Makes the pending manifest and its key pair the hotel's own from then on, for every session:

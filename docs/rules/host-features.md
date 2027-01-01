@@ -153,6 +153,11 @@ one of these uses it, and does not copy a neighbour.
   GitHub gives out the commits of every fork and pull request under the repository's own address, so a
   hash alone would let whoever may press Build run a stranger's code, past the permission that choosing
   the repository takes; and a plain git server gives out none that way.
+- **`ClientReleaseService` alone publishes the client**, and the hotel's ids change as the last step of its
+  deploy, once every target has the whole client. There were four ways (an upload, a build sent with a token,
+  a hook at another host, the Linux scripts' own build), and each had to learn again when the ids may
+  change. Another process that wants a client asks the running server for one
+  (`Turbo.Main setup --client`, `AskForBuildAsync`); it does not publish.
 - **What happens when somewhere else changes is polled** (`ClientRepositoryWatcher`,
   `PluginUpdateWatcher`): a hotel need not be reachable from there, and no secret has to be set up at
   the other end. What was found is marked as seen *before* it is acted on, and the mark is taken back

@@ -3,10 +3,10 @@ namespace Turbo.Primitives.ClientReleases.Enums;
 /// <summary>How a build of the client reached the hotel.</summary>
 public enum ClientReleaseSource
 {
-    /// <summary>Staff uploaded it in the panel, which takes none any more: only a release from before is.</summary>
+    /// <summary>Staff uploaded it. Only a release from before the hotel built its own is.</summary>
     Upload = 0,
 
-    /// <summary>A build sent it, with the hotel's build token.</summary>
+    /// <summary>A build somewhere else sent it. Only a release from before is.</summary>
     Build = 1,
 
     /// <summary>The server built it from the hotel's repository.</summary>

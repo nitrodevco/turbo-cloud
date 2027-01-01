@@ -8,13 +8,15 @@
 #   deploy.sh --auto      only the parts that deploy themselves, and only what is new
 #   deploy.sh --tools     only .NET and Node.js, which the builds need
 #
+# The client is the hotel's own to build and publish: this only asks it to (docs/client-releases.md).
 # A part goes live once it has built whole. One that fails leaves what is live as it is, ends the
 # round, as the parts after it may need it, and is not tried again by itself until its repository
 # has something newer.
 set -euo pipefail
 
 CONF="${TURBO_CONF:-/etc/turbo/turbo.conf}"
-# In this order: the panel, the site and the client may need what the new server answers.
+# In this order: the panel and the site may need what the new server answers, and the client is asked
+# of it.
 ALL_PARTS="server panel site client imager"
 NODE_MAJOR=24
 KEEP_BUILDS=3
@@ -22,9 +24,6 @@ KEEP_BUILDS=3
 log() { printf '==> %s\n' "$*"; }
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 has() { case " $2 " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
-
-# A line of an .env file, such as the client's.
-env_line() { sed -n "s/^$2=//p" "$1" 2>/dev/null | tail -n 1 | tr -d "\"'\r"; }
 
 # A part's own setting in turbo.conf: `setting client BRANCH` is CLIENT_BRANCH.
 setting() {
@@ -116,40 +115,35 @@ deploy_site() {
   publish site "$1"
 }
 
-# Built with the packet ids the hotel wants its next client to speak, which the build asks it for as
-# the client's .env says, and told of once players load it: the hotel then speaks them.
-deploy_client() {
-  cd "$1"
-  corepack yarn workspaces focus @nitrodevco/nitro-react
-  corepack yarn workspace @nitrodevco/nitro-react build
-  node "$TURBO_DIR/server/scripts/linux/client-page.mjs" "$1/packages/nitro-react/dist/index.html"
-  publish client "$1" "$1/packages/nitro-react/dist"
-  [ -z "$(env_line "$1/.env" TURBO_MANIFEST_URL)" ] || corepack yarn packets:activate
-}
+# The hotel is told what its client is built from and where it goes, unless the panel has that already,
+# and builds and publishes what is newest within a minute or so.
+ask_for_client() {
+  local auto="$1" only="$2" state="$TURBO_DIR/state/client" folder="$TURBO_DIR/www/client/current" pushes=false said
 
-# The name of those ids, or nothing for a client that has none of a hotel (docs/packet-ids.md).
-packet_revision() {
-  local url token answer code
+  if [ "$only" = pull ]; then
+    log "The hotel pulls the client itself when it builds it. To have that done: sudo turbo deploy client"
+    return
+  fi
+  # Each push is the hotel's own to deploy. Only a client that an earlier version of this script built is
+  # handed to it, once, when its server can take it.
+  [ "$auto" = no ] || { [ -f "$state.live" ] && [ ! -f "$TURBO_DIR/state/server.failed" ]; } || return 0
+  rm -f "$state.live" "$state.failed"
 
-  url="$(env_line "$1/.env" TURBO_MANIFEST_URL)" token="$(env_line "$1/.env" TURBO_BUILD_TOKEN)"
-  [ -n "$url" ] || return 0
+  log "Asking the hotel for its client"
+  ensure_tools
+  # There may be a link there, to a build from before.
+  mkdir -p "$folder"
+  if has client "$AUTO"; then pushes=true; fi
+  jq --null-input --arg repository "$CLIENT_REPO" --arg branch "$CLIENT_BRANCH" --arg folder "$folder" --argjson deployOnPush "$pushes" \
+    '$ARGS.named' >"$state.json"
 
-  # A server that was just started takes a moment.
-  answer="$(curl -sS --max-time 20 --retry 20 --retry-delay 1 --retry-connrefused -w '\n%{http_code}' \
-    --config <(printf 'header = "Authorization: Bearer %s"\n' "$token") "$url" 2>&1 || true)"
-  code="${answer##*$'\n'}"
-
-  case "$code" in
-    200) jq -er .revision <<<"${answer%$'\n'*}" ;;
-    401)
-      log "The hotel refuses the client's build token. Has the panel made a new one? Then put that in $1/.env, after TURBO_BUILD_TOKEN=" >&2
-      return 1
-      ;;
-    *)
-      log "The hotel doesn't say which packet ids to build the client with ($url: ${answer%%$'\n'*}). Does it run? See: sudo turbo status" >&2
-      return 1
-      ;;
-  esac
+  if ! said="$(bash "$TURBO_DIR/server/scripts/ploi/setup.sh" --data none --no-owner --client "$state.json" 2>&1)"; then
+    printf '%s\n' "$said" >&2
+    fail "The hotel was not asked for its client."
+  fi
+  rm -f "$state.json"
+  # A server from before this has no such option.
+  grep "^The running server builds the client" <<<"$said" || fail "This server can't build its client yet. Update it first: sudo turbo deploy server"
 }
 
 # It restarts the running one itself.
@@ -160,7 +154,7 @@ deploy_imager() {
 # Copies a built site to where the web server has it, under a name of its own, then points
 # `current` there: whoever is loading it meanwhile gets the old one or the new one, never half.
 publish() {
-  local part="$1" dist="${3:-$2/dist}" to="$TURBO_DIR/www/$1" name old
+  local part="$1" dist="$2/dist" to="$TURBO_DIR/www/$1" name old
 
   [ -f "$dist/index.html" ] || fail "The build left no page in $dist."
 
@@ -206,7 +200,7 @@ pull_part() {
 
 # deploy_part PART yes|no [build]: by itself or because somebody asked; and only what its folder has.
 deploy_part() {
-  local part="$1" auto="$2" only="${3:-}" tree="$TURBO_DIR/$1" state="$TURBO_DIR/state/$1" branch newest build revision=""
+  local part="$1" auto="$2" only="${3:-}" tree="$TURBO_DIR/$1" state="$TURBO_DIR/state/$1" branch newest
 
   branch="$(setting "$part" BRANCH)"
 
@@ -216,34 +210,18 @@ deploy_part() {
     fail "Can't reach the $part's repository ($(setting "$part" REPO))."
   fi
 
-  newest="$(git -C "$tree" rev-parse "$([ "$only" = build ] && echo HEAD || echo "origin/$branch")")" build="$newest"
-
-  # The same client is another build once the hotel has other packet ids for it: they were shuffled in
-  # the panel, or the server's update brought some.
-  if [ "$part" = client ]; then
-    if ! revision="$(packet_revision "$tree")"; then
-      [ "$auto" = no ] || return 0
-      fail "The client was not deployed."
-    fi
-    build="$newest${revision:+ $revision}"
-  fi
+  newest="$(git -C "$tree" rev-parse "$([ "$only" = build ] && echo HEAD || echo "origin/$branch")")"
 
   if [ "$auto" = yes ]; then
-    if [ "$build" = "$(cat "$state.live" 2>/dev/null || true)" ]; then
-      # A hotel that was restarted while it counted down to these ids still waits for a client with
-      # them. One that speaks them already does nothing.
-      [ -z "$revision" ] || (cd "$tree" && corepack yarn packets:activate >/dev/null) \
-        || log "The hotel could not be told that its client has the packet ids $revision."
-      return 0
-    fi
-    [ "$build" != "$(cat "$state.failed" 2>/dev/null || true)" ] || return 0
+    [ "$newest" != "$(cat "$state.live" 2>/dev/null || true)" ] || return 0
+    [ "$newest" != "$(cat "$state.failed" 2>/dev/null || true)" ] || return 0
   fi
 
   log "Deploying the $part ($(git -C "$tree" log -1 --format='%h %s' "$newest"))"
 
   # Counted as failed until it is live, however it ends. In a shell of its own, so that a part's
   # `cd` and `exit` are its own too, and without the lock, which a build's leftovers would hold.
-  printf '%s\n' "$build" >"$state.failed"
+  printf '%s\n' "$newest" >"$state.failed"
   printf '%s\n' "$part" >"$TURBO_DIR/state/deploying"
   # Not `if ! ( ... )`: that would switch `set -e` off inside it.
   set +e
@@ -305,7 +283,13 @@ main() {
 
   for part in $ALL_PARTS; do
     if ! has "$part" "$wanted" || ! has "$part" "$PARTS"; then continue; fi
-    if [ "$only" = pull ]; then pull_part "$part"; else deploy_part "$part" "$auto" "$only"; fi
+    if [ "$part" = client ]; then
+      ask_for_client "$auto" "$only"
+    elif [ "$only" = pull ]; then
+      pull_part "$part"
+    else
+      deploy_part "$part" "$auto" "$only"
+    fi
   done
 }
 

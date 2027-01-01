@@ -3,7 +3,7 @@ using Turbo.Primitives.ClientReleases.Enums;
 
 namespace Turbo.Primitives.ClientReleases.Snapshots;
 
-/// <summary>A build of the client that was published, or that was sent to the hotel and waits to be.</summary>
+/// <summary>A build of the client that was published.</summary>
 public sealed record ClientReleaseSnapshot
 {
     public required int Id { get; init; }
@@ -13,13 +13,13 @@ public sealed record ClientReleaseSnapshot
 
     public required ClientReleaseSource Source { get; init; }
 
-    /// <summary>In bytes, as it was sent.</summary>
+    /// <summary>Of its zip, in bytes.</summary>
     public required long Size { get; init; }
 
-    /// <summary>Who had it built; zero for one a build sent or a push made.</summary>
+    /// <summary>Who had it built; zero for one a push made.</summary>
     public required int PlayerId { get; init; }
 
-    /// <summary>The branch the server built it from; null for one built elsewhere.</summary>
+    /// <summary>The branch the server built it from; null for one from before it did.</summary>
     public string? Branch { get; init; }
 
     /// <summary>The first line of its commit's message, when the server built it.</summary>

@@ -101,7 +101,8 @@ read_state() {
   [ "$INSTALLED" = yes ] && [ -f /etc/systemd/system/turbo-server.service ] || return 0
   AUTO_HOTEL=no AUTO_CLIENT=no BOOT=no
   if has server "$AUTO"; then AUTO_HOTEL=yes; fi
-  if has client "$AUTO"; then AUTO_CLIENT=yes; elif ! has client "$PARTS"; then AUTO_CLIENT=""; fi
+  # The client's own is the panel's from its first build on.
+  if has imager "$AUTO"; then AUTO_CLIENT=yes; elif ! has client "$PARTS"; then AUTO_CLIENT=""; fi
   if systemctl is-enabled --quiet turbo-server; then BOOT=yes; fi
 }
 

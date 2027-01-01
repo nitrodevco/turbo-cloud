@@ -20,11 +20,8 @@ internal static class ClientReleaseRegistration
         services.Configure<ClientUpdateConfig>(
             builder.Configuration.GetSection(ClientUpdateConfig.SECTION_NAME)
         );
-        // Its own time limit is a setting that changes while the server runs.
-        services.AddHttpClient(ClientBuildHook.HTTP_CLIENT);
         services.AddHttpClient(ClientPageCheck.HTTP_CLIENT, http => http.Timeout = PAGE_TIMEOUT);
         services.AddSingleton<ClientReleaseStore>();
-        services.AddSingleton<ClientBuildHook>();
         services.AddSingleton<ClientPageCheck>();
         services.AddSingleton<ClientReload>();
         services.AddSingleton<ClientDeployRun>();

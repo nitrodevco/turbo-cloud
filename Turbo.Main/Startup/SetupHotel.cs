@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Turbo.Admin.Configuration;
 using Turbo.Gamedata.Configuration;
+using Turbo.Primitives.ClientReleases;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Snapshots;
 using Turbo.Primitives.Players;
@@ -58,8 +59,6 @@ internal static class SetupHotel
         Path(WebConfig.SECTION_NAME, nameof(WebConfig.Discord), nameof(DiscordConfig.ClientSecret)),
         Path(GamedataConfig.SECTION_NAME, nameof(GamedataConfig.Enabled)),
         Path(GamedataConfig.SECTION_NAME, nameof(GamedataConfig.HabboDomain)),
-        // The one the client's build has too.
-        Path(ClientUpdateConfig.SECTION_NAME, nameof(ClientUpdateConfig.BuildToken)),
     ];
 
     /// <summary>
@@ -89,6 +88,13 @@ internal static class SetupHotel
             await SaveAssetHostAsync(publishing, assets, host, console, ct).ConfigureAwait(false);
         else if (hotel.AssetsUrl.Length > 0 && host is not null)
             await MoveAssetHostAsync(publishing, hotel.AssetsUrl, host, console, ct)
+                .ConfigureAwait(false);
+
+        // A deploy writes the address the client reads its configuration at into it.
+        if (hotel.Moved.Count > 0)
+            await services
+                .GetRequiredService<IClientReleaseService>()
+                .PublishAgainAtStartAsync(ct)
                 .ConfigureAwait(false);
     }
 

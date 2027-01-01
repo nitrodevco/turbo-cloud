@@ -1625,7 +1625,7 @@ passkey; they add more while signed in instead.
 | `permissions.superuser` | With `permissions.manage`: lifts the weight and held-node limits of the permission editor (see [Permission editor](#permission-editor)). No wildcard grants it. |
 | `admin.settings.view` | The Settings page: every server setting, where its value comes from and what waits on a restart. Secrets are never shown. Also the Client page, and the Bundle discounts and Online rewards pages, which edit settings. |
 | `admin.database.backup` | The Database page: building a backup of the tables chosen, downloading it as SQL and deleting it from the server. A backup holds everything in its tables, so no wildcard grants it. |
-| `settings.manage` | Changing settings on that page: overriding appsettings.json, replacing a secret, putting a setting back (see `docs/settings.md`). Also rotating the packet ids, calling the deploy address and bringing a client build into use (`docs/packet-ids.md`). |
+| `settings.manage` | Changing settings on that page: overriding appsettings.json, replacing a secret, putting a setting back (see `docs/settings.md`). Also building and deploying the client, and where it goes (`docs/client-releases.md`). |
 | `admin.content.view` | The Content page: achievements, badges, the navigator's categories, currencies, daily tasks and quests; the Groups page; the Rooms page's Room models and Room polls tabs; Appearance > Chat bubbles; and a pet type's palettes and lines in the Library's Pets tab. |
 | `content.manage` | Changing the content on that page: publishing achievements, pinning badges' rarity, giving or taking them (with `command.givebadge` or `command.takebadge` as well, as `:givebadge` and `:takebadge` need, each in the command log), and the rest of its tabs. |
 | `navigator.public.manage` | With `content.manage`: changing the navigator's Public tab (its categories and the rooms in them) on the Content page. |
@@ -2018,10 +2018,10 @@ only in the files and the environment. `docs/settings.md` has the details.
 The **Client** page (Server → Client) builds and publishes the hotel's client. **Releases** has the git
 repository and branch the server builds it from, when you press **Build and deploy** or at every push, and the
 last releases that were published, with the packet ids of each, to build one of them again. **Targets** is
-where they go: a folder on this server, or a web host over SFTP, FTPS or FTP, and the hook, build token and
-packet ids of a client that is built somewhere else. `admin.settings.view` to see it, `settings.manage` to change anything, and
-`admin.client.repository` too to choose the repository. [Client Releases](client-releases.md) has the steps, the settings
-and the routes; [Packet Ids](packet-ids.md) what the ids are.
+where they go: a folder on this server, or a web host over SFTP, FTPS or FTP. Each deploy gives the client and the
+hotel new packet ids and a new encryption key. `admin.settings.view` to see it, `settings.manage` to change anything,
+and `admin.client.repository` too to choose the repository. [Client Releases](client-releases.md) has the steps, the
+settings and the routes; [Packet Ids](packet-ids.md) what the ids are.
 
 ## Database backups
 
