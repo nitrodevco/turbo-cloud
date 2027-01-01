@@ -37,7 +37,11 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
   with a `MemoryPacketManifestStore` is one that reads a manifest a test stored), `Payload(w => ...)`, `await SendAsync(header, payload)` returns the
   replies as readable packets.
 - `PluginGrainServer.StartAsync(folder, saved)`: a real silo and plugin manager over a plugin folder,
-  started in the server's own order, for plugins with grains (`PluginBuilder.WriteWithGrains`).
+  started in the server's own order, for plugins that require a restart
+  (`PluginBuilder.WriteRequiringRestart`).
+- `HostSerializer.RoundTrip(value)`: a value through the server's Orleans serializer, as a grain call
+  or a stream carries it. Don't call `AddSerializer()` in a test: it also takes the plugins other tests
+  have loaded, and fails when two are copies of one.
 - `SettingsHarness(db, appSettingsJson, (services, config) => services.Configure<T>(...))`: the real
   server settings (an appsettings.json, the panel's overrides, the environment under `.EnvironmentPrefix`);
   `.Settings`, `.Running<T>()` (what the server took at start), `.Restart()`. `TestHotelConfig` has every kind.
