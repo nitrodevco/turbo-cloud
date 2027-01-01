@@ -4,15 +4,20 @@ using Microsoft.EntityFrameworkCore;
 using Orleans;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Catalog;
+using Turbo.Admin.Content;
 using Turbo.Catalog.Editing;
 using Turbo.Database.Entities.Catalog;
 using Turbo.Primitives.Catalog;
 using Turbo.Primitives.Catalog.Editing;
 using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Furniture.Enums;
+using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Enums;
+using Turbo.Primitives.Players.Enums.Wallet;
+using Turbo.Primitives.Players.Providers;
+using Turbo.Primitives.Texts;
 using Turbo.Tests.Support;
 using Xunit;
 using static Turbo.Tests.Catalog.CatalogFixture;
@@ -30,6 +35,8 @@ namespace Turbo.Tests.Catalog;
 /// and a page set safe from imports is left as it is. An offer the capture hides is hidden here.
 /// Both catalogues of one capture are one step; an offer Habbo moved to another page is moved here
 /// rather than made again. Habbo's featured items replace this hotel's, ending when Habbo's do.
+/// A currency the capture's prices are in that this hotel lacks is added when asked, named as the
+/// client names it, and never one staff turned off.
 /// </summary>
 public sealed class AdminCatalogImportTests : IDisposable
 {
@@ -65,7 +72,21 @@ public sealed class AdminCatalogImportTests : IDisposable
     public void Dispose() => _catalog.Dispose();
 
     private AdminCatalogImport Importer =>
-        new(_catalog.Db, _service, new CapturingLogger<AdminCatalogImport>());
+        new(
+            _catalog.Db,
+            _service,
+            new AdminCurrencyEditor(
+                _catalog.Db,
+                _catalog.Fakes.Create<ICurrencyTypeProvider>(),
+                new CapturingLogger<AdminCurrencyEditor>()
+            ),
+            new AdminCurrencyNames(
+                _catalog.Db,
+                _catalog.Fakes.Create<IGamedataVariableService>(),
+                _catalog.Fakes.Create<IHotelTextProvider>()
+            ),
+            new CapturingLogger<AdminCatalogImport>()
+        );
 
     private static CatalogCaptureOffer Offer(
         int id,
@@ -352,6 +373,267 @@ public sealed class AdminCatalogImportTests : IDisposable
 
         outcome.Value.Should().BeNull();
         outcome.Error.Should().Contain("neither the normal catalogue's index");
+    }
+
+    /// <summary>The names the client here has for letters (104) and two seasons of snowflakes (102, 103), as Habbo's variables and texts do.</summary>
+    private void TheClientNamesItsCurrencies()
+    {
+        _catalog.Fakes.Handlers["GetValuesAsync"] = _ =>
+            Task.FromResult<IReadOnlyDictionary<string, string>>(
+                new Dictionary<string, string>
+                {
+                    ["activitypoint.name.102"] = "\"${seasonalcurrency.id.102}.currency.name\"",
+                    ["activitypoint.name.103"] = "\"${seasonalcurrency.id.103}.currency.name\"",
+                    ["activitypoint.name.104"] = "\"${seasonalcurrency.id.104}.currency.name\"",
+                    ["seasonalcurrency.id.102"] = "\"snowflakes\"",
+                    ["seasonalcurrency.id.103"] = "\"snowflakes\"",
+                    ["seasonalcurrency.id.104"] = "\"letter\"",
+                }
+            );
+        _catalog.Fakes.Handlers["GetTextsAsync"] = _ =>
+            Task.FromResult(
+                new HotelTexts(
+                    new Dictionary<string, string>
+                    {
+                        ["snowflakes.currency.name"] = "Snowflakes",
+                        ["letter.currency.name"] = "Letters",
+                    }
+                )
+            );
+    }
+
+    /// <summary>A sofa for each price, in activity points of its type, on a page of its own.</summary>
+    private static CatalogImportRequest PricedIn(
+        bool addMissingCurrencies,
+        params (int Cost, int Type)[] prices
+    ) =>
+        NormalCapture(
+            new()
+            {
+                [$"{FURNITURE}"] = Page(FURNITURE),
+                [$"{LAMPS}"] = Page(
+                    LAMPS,
+                    [
+                        .. prices.Select(
+                            (x, i) =>
+                                Offer(9100 + i, "bc_sofa", credits: 1 + i) with
+                                {
+                                    CostCurrency = x.Cost,
+                                    CostCurrencyType = x.Type,
+                                }
+                        ),
+                    ]
+                ),
+            },
+            false,
+            Node(FURNITURE, "furniture", "Furniture", true, Node(LAMPS, "season", "Season"))
+        ) with
+        {
+            AddMissingCurrencies = addMissingCurrencies,
+        };
+
+    private async Task<List<string>> CurrenciesAsync()
+    {
+        await using var db = await _catalog.Db.CreateDbContextAsync(Ct);
+
+        return
+        [
+            .. (await db.CurrencyTypes.OrderBy(x => x.Id).ToListAsync(Ct)).Select(x =>
+                $"{x.Name} {x.CurrencyType} {x.ActivityPointType} {(x.Enabled ? "on" : "off")}"
+            ),
+        ];
+    }
+
+    /// <summary>What the season's page sells, each price with the name of the currency it is in.</summary>
+    private async Task<List<string>> SeasonPricesAsync()
+    {
+        await using var db = await _catalog.Db.CreateDbContextAsync(Ct);
+
+        return
+        [
+            .. (
+                await db
+                    .CatalogOffers.Where(x => x.Page.Name == "season")
+                    .OrderBy(x => x.CostCredits)
+                    .Select(x => new
+                    {
+                        x.CostCredits,
+                        x.CostCurrency,
+                        Currency = db
+                            .CurrencyTypes.Where(c => c.Id == x.CurrencyTypeId)
+                            .Select(c => c.Name)
+                            .FirstOrDefault(),
+                    })
+                    .ToListAsync(Ct)
+            ).Select(x => $"{x.CostCredits} + {x.CostCurrency} {x.Currency}".TrimEnd()),
+        ];
+    }
+
+    private static readonly string[] OurCurrencies =
+    [
+        "credits Credits  on",
+        "duckets ActivityPoints 0 on",
+        "diamonds ActivityPoints 5 on",
+    ];
+
+    [Fact]
+    public async Task AskedTo_AnImportAddsTheCurrenciesItsPricesAreIn_NamedAsTheClientNamesThem()
+    {
+        TheClientNamesItsCurrencies();
+        var capture = PricedIn(true, (10, 104), (20, 104), (5, 102), (6, 103), (7, 5));
+
+        var plans = (await Importer.PlanAsync(capture, Ct)).Value!;
+
+        plans
+            .Currencies.Should()
+            .Equal(
+                new CatalogImportCurrency(102, "snowflakes", 1),
+                new CatalogImportCurrency(103, "snowflakes_103", 1),
+                new CatalogImportCurrency(104, "letters", 2)
+            );
+        plans.Normal!.Warnings.Should().BeEmpty();
+        (await CurrenciesAsync()).Should().Equal(OurCurrencies, "a plan changes nothing");
+
+        var made = await Importer.ApplyAsync(Editor, capture, Ct);
+
+        made.Error.Should().BeNull();
+        made.Value!.Currencies.Select(x => x.Name)
+            .Should()
+            .Equal("snowflakes", "snowflakes_103", "letters");
+        made.Value.Normal!.OffersAdded.Should().Be(5);
+        (await CurrenciesAsync())
+            .Should()
+            .Equal([
+                .. OurCurrencies,
+                "snowflakes ActivityPoints 102 on",
+                "snowflakes_103 ActivityPoints 103 on",
+                "letters ActivityPoints 104 on",
+            ]);
+        (await SeasonPricesAsync())
+            .Should()
+            .Equal(
+                "1 + 10 letters",
+                "2 + 20 letters",
+                "3 + 5 snowflakes",
+                "4 + 6 snowflakes_103",
+                "5 + 7 diamonds"
+            );
+        _catalog
+            .Fakes.Log.Calls.Should()
+            .Contain(
+                x => x.Method == nameof(ICurrencyTypeProvider.ReloadAsync),
+                "wallets are charged in it from the first purchase"
+            );
+
+        var again = (await Importer.PlanAsync(capture, Ct)).Value!;
+        again.Changes.Should().BeFalse();
+        again.Currencies.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AnOfferHereThatCostItsCreditsOnly_IsPricedInTheCurrencyOnceItIsAdded()
+    {
+        TheClientNamesItsCurrencies();
+
+        (await Importer.ApplyAsync(Editor, PricedIn(false, (10, 104)), Ct)).Error.Should().BeNull();
+        (await SeasonPricesAsync()).Should().Equal("1 + 0");
+
+        var made = (await Importer.ApplyAsync(Editor, PricedIn(true, (10, 104)), Ct)).Value!;
+
+        made.Normal!.OffersChanged.Should().Be(1);
+        made.Normal.OffersAdded.Should().Be(0);
+        (await SeasonPricesAsync()).Should().Equal("1 + 10 letters");
+    }
+
+    [Fact]
+    public async Task NotAskedTo_AnImportAddsNoCurrency_AndSaysWhatTheOffersCost()
+    {
+        TheClientNamesItsCurrencies();
+        var capture = PricedIn(false, (10, 104));
+
+        var plans = (await Importer.PlanAsync(capture, Ct)).Value!;
+
+        plans.Currencies.Should().BeEmpty();
+        plans
+            .Normal!.Warnings.Should()
+            .ContainSingle()
+            .Which.Should()
+            .Contain("type 104, which this hotel has no currency for")
+            .And.Contain("unless the import adds missing currencies");
+
+        (await Importer.ApplyAsync(Editor, capture, Ct)).Error.Should().BeNull();
+
+        (await CurrenciesAsync()).Should().Equal(OurCurrencies);
+        (await SeasonPricesAsync()).Should().Equal("1 + 0");
+    }
+
+    [Fact]
+    public async Task ACurrencyStaffTurnedOff_IsNeitherAddedAgainNorTurnedOn()
+    {
+        TheClientNamesItsCurrencies();
+        _catalog.Db.Insert(
+            new CurrencyTypeEntity
+            {
+                Id = 9,
+                Name = "post",
+                CurrencyType = CurrencyType.ActivityPoints,
+                ActivityPointType = 104,
+                Enabled = false,
+            }
+        );
+        var capture = PricedIn(true, (10, 104));
+
+        var plans = (await Importer.PlanAsync(capture, Ct)).Value!;
+
+        plans.Currencies.Should().BeEmpty();
+        plans.Normal!.Warnings.Should().ContainSingle().Which.Should().Contain("turned off here");
+
+        (await Importer.ApplyAsync(Editor, capture, Ct)).Error.Should().BeNull();
+
+        (await CurrenciesAsync()).Should().Equal([.. OurCurrencies, "post ActivityPoints 104 off"]);
+        (await SeasonPricesAsync()).Should().Equal("1 + 0");
+    }
+
+    [Fact]
+    public async Task ACurrencyOnlyALeftOutOfferIsPricedIn_IsNotAdded()
+    {
+        TheClientNamesItsCurrencies();
+        var capture = NormalCapture(
+            new()
+            {
+                [$"{FURNITURE}"] = Page(
+                    FURNITURE,
+                    Offer(9100, "no_such_furni") with
+                    {
+                        CostCurrency = 10,
+                        CostCurrencyType = 104,
+                    }
+                ),
+            },
+            false,
+            Node(FURNITURE, "furniture", "Furniture")
+        ) with
+        {
+            AddMissingCurrencies = true,
+        };
+
+        (await Importer.PlanAsync(capture, Ct)).Value!.Currencies.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task UndoingTheImport_LeavesTheCurrencyItAdded_SoItCanBeRedone()
+    {
+        TheClientNamesItsCurrencies();
+        (await Importer.ApplyAsync(Editor, PricedIn(true, (10, 104)), Ct)).Error.Should().BeNull();
+
+        _service.History.Undo.Should().ContainSingle();
+        (await _service.UndoAsync(Editor, Ct)).Saved.Should().BeTrue();
+
+        (await SeasonPricesAsync()).Should().BeEmpty();
+        (await CurrenciesAsync()).Should().Contain("letters ActivityPoints 104 on");
+
+        (await _service.RedoAsync(Editor, Ct)).Saved.Should().BeTrue();
+        (await SeasonPricesAsync()).Should().Equal("1 + 10 letters");
     }
 
     private const int LAMPS = 7;

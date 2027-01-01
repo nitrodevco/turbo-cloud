@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Turbo.Admin.Api.Contracts;
+using Turbo.Admin.Content;
 using Turbo.Database.Context;
 using Turbo.Primitives.Catalog;
 using Turbo.Primitives.Catalog.Editing;
@@ -14,6 +15,7 @@ using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Enums;
+using Turbo.Primitives.Players.Enums.Wallet;
 
 namespace Turbo.Admin.Catalog;
 
@@ -74,11 +76,18 @@ namespace Turbo.Admin.Catalog;
 /// hotel's, each ending when Habbo's does: a link to one of Habbo's offers opens the offer here
 /// it became, or the page it is on when it was not taken in. With none to take in, this hotel's
 /// stay.</item>
+/// <item>A price in activity points this hotel has no currency for is left off, the offer costing
+/// its credits only, unless <c>AddMissingCurrencies</c> adds the currency, named as the client here
+/// names it (<see cref="AdminCurrencyNames"/>). It is added before the catalogue is changed and is
+/// no part of its history: it stays when the import is undone or refused. One staff turned off is
+/// not missing, and is left off.</item>
 /// </list>
 /// </summary>
 public sealed class AdminCatalogImport(
     IDbContextFactory<TurboDbContext> database,
     ICatalogEditService editor,
+    AdminCurrencyEditor currencyEditor,
+    AdminCurrencyNames currencyNames,
     ILogger<AdminCatalogImport> logger,
     AdminCatalogImages? images = null,
     TimeProvider? time = null
@@ -101,6 +110,9 @@ public sealed class AdminCatalogImport(
     private const string NO_CAPTURE_INDEX =
         "That is not a capture: it has neither the normal catalogue's index nor the Builders Club's.";
 
+    /// <summary>The currency a planned offer is priced in until the import adds it: no row's id.</summary>
+    private const int CURRENCY_TO_ADD = 0;
+
     /// <summary>How many pages a note names before the rest are counted.</summary>
     private const int LISTED_MAX = 10;
 
@@ -118,7 +130,13 @@ public sealed class AdminCatalogImport(
 
         return refused is not null
             ? CatalogBuildOutcome<CatalogImportPlans>.Refused(refused)
-            : await PlanSourcesAsync(sources, request.RemoveUnknownPages, ct).ConfigureAwait(false);
+            : await PlanSourcesAsync(
+                    sources,
+                    request.RemoveUnknownPages,
+                    request.AddMissingCurrencies,
+                    ct
+                )
+                .ConfigureAwait(false);
     }
 
     /// <summary>
@@ -142,6 +160,7 @@ public sealed class AdminCatalogImport(
                     CAPTURE_LABEL,
                     sources,
                     request.RemoveUnknownPages,
+                    request.AddMissingCurrencies,
                     request.Publish,
                     ct
                 )
@@ -201,6 +220,7 @@ public sealed class AdminCatalogImport(
     private async Task<CatalogBuildOutcome<CatalogImportPlans>> PlanSourcesAsync(
         List<Source> sources,
         bool removeUnknownPages,
+        bool addMissingCurrencies,
         CancellationToken ct
     )
     {
@@ -214,6 +234,7 @@ public sealed class AdminCatalogImport(
             var work = await PlanWorkAsync(
                     source,
                     removeUnknownPages,
+                    addMissingCurrencies,
                     ct,
                     works.LastOrDefault(),
                     works.LastOrDefault()?.Placed
@@ -226,12 +247,76 @@ public sealed class AdminCatalogImport(
             works.Add(work);
         }
 
-        return CatalogBuildOutcome<CatalogImportPlans>.Done(Plans(sources, works, false, false));
+        return CatalogBuildOutcome<CatalogImportPlans>.Done(
+            Plans(
+                sources,
+                works,
+                await CurrenciesToAddAsync(works, ct).ConfigureAwait(false),
+                false,
+                false
+            )
+        );
+    }
+
+    /// <summary>The currencies the plans' offers are priced in that are to be added, each with its name.</summary>
+    private async Task<CatalogImportCurrency[]> CurrenciesToAddAsync(
+        List<Work> works,
+        CancellationToken ct
+    )
+    {
+        var offers = works
+            .SelectMany(x => x.CurrenciesToAdd)
+            .GroupBy(x => x.Key)
+            .OrderBy(x => x.Key)
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.Value));
+
+        if (offers.Count == 0)
+            return [];
+
+        var names = await currencyNames.NamesAsync(offers.Keys, ct).ConfigureAwait(false);
+
+        return [.. offers.Select(x => new CatalogImportCurrency(x.Key, names[x.Key], x.Value))];
+    }
+
+    /// <summary>
+    /// Adds the currencies as staff do on the Content page, each in use by the server at once;
+    /// why one could not be, when its name or number was taken since it was planned.
+    /// </summary>
+    private async Task<string?> AddCurrenciesAsync(
+        PlayerId editorId,
+        CatalogImportCurrency[] currencies,
+        CancellationToken ct
+    )
+    {
+        foreach (var currency in currencies)
+            try
+            {
+                await currencyEditor
+                    .SaveAsync(
+                        0,
+                        new CurrencyRequest(
+                            currency.Name,
+                            AdminCurrencyEditor.NameOf(CurrencyType.ActivityPoints),
+                            currency.ActivityPointType,
+                            true
+                        ),
+                        $"player {editorId}",
+                        ct
+                    )
+                    .ConfigureAwait(false);
+            }
+            catch (ArgumentException ex)
+            {
+                return ex.Message;
+            }
+
+        return null;
     }
 
     private CatalogImportPlans Plans(
         List<Source> sources,
         List<Work> works,
+        CatalogImportCurrency[] currencies,
         bool saved,
         bool published
     )
@@ -244,7 +329,8 @@ public sealed class AdminCatalogImport(
         return new CatalogImportPlans(
             normal?.Describe(saved, published, editor.UnpublishedChanges),
             Of(CatalogType.BuildersClub)?.Describe(saved, published, editor.UnpublishedChanges),
-            normal?.Featured
+            normal?.Featured,
+            currencies
         );
     }
 
@@ -261,6 +347,7 @@ public sealed class AdminCatalogImport(
         string label,
         List<Source> sources,
         bool removeUnknownPages,
+        bool addMissingCurrencies,
         bool publish,
         CancellationToken ct
     )
@@ -274,6 +361,7 @@ public sealed class AdminCatalogImport(
             var work = await PlanWorkAsync(
                     source,
                     removeUnknownPages,
+                    addMissingCurrencies,
                     ct,
                     works.LastOrDefault(),
                     works.LastOrDefault()?.Placed
@@ -288,8 +376,16 @@ public sealed class AdminCatalogImport(
 
         if (!works.Any(x => x.Changes))
             return CatalogBuildOutcome<CatalogImportPlans>.Done(
-                Plans(sources, works, false, false)
+                Plans(sources, works, [], false, false)
             );
+
+        // Before anything else, as the offers priced in them name their rows.
+        var currencies = await CurrenciesToAddAsync(works, ct).ConfigureAwait(false);
+
+        if (
+            await AddCurrenciesAsync(editorId, currencies, ct).ConfigureAwait(false) is { } notAdded
+        )
+            return CatalogBuildOutcome<CatalogImportPlans>.Refused(notAdded);
 
         int? backupId = null;
 
@@ -317,11 +413,18 @@ public sealed class AdminCatalogImport(
 
                 for (var i = 0; i < sources.Count; i++)
                 {
-                    // A later catalogue is planned against what the earlier ones made.
+                    // A later catalogue is planned against what the earlier ones made, and the
+                    // first again when its offers are priced in currencies added since.
                     var work =
-                        i == 0
+                        i == 0 && currencies.Length == 0
                             ? works[0]
-                            : await PlanWorkAsync(sources[i], removeUnknownPages, ct, known: known)
+                            : await PlanWorkAsync(
+                                    sources[i],
+                                    removeUnknownPages,
+                                    addMissingCurrencies,
+                                    ct,
+                                    known: known
+                                )
                                 .ConfigureAwait(false);
 
                     if (work.Error is { } refused)
@@ -347,6 +450,7 @@ public sealed class AdminCatalogImport(
                     var after = await PlanWorkAsync(
                             sources[i],
                             removeUnknownPages,
+                            addMissingCurrencies,
                             ct,
                             known: known
                         )
@@ -388,7 +492,7 @@ public sealed class AdminCatalogImport(
             published = true;
         }
 
-        var plans = Plans(sources, works, true, published);
+        var plans = Plans(sources, works, currencies, true, published);
 
         foreach (var plan in new[] { plans.Normal, plans.BuildersClub }.OfType<CatalogImportPlan>())
             logger.LogInformation(
@@ -444,6 +548,7 @@ public sealed class AdminCatalogImport(
     private async Task<Work> PlanWorkAsync(
         Source source,
         bool removeUnknownPages,
+        bool addMissingCurrencies,
         CancellationToken ct,
         Work? before = null,
         IReadOnlySet<int>? known = null
@@ -627,16 +732,25 @@ public sealed class AdminCatalogImport(
         var bySprite = definitions
             .GroupBy(x => (x.ProductType, x.SpriteId))
             .ToDictionary(g => g.Key, g => g.Min(x => x.Id));
-        var currencies = (
-            await db
-                .CurrencyTypes.AsNoTracking()
-                .Where(x => x.Enabled && x.ActivityPointType != null)
-                .Select(x => new { x.Id, x.ActivityPointType })
-                .ToListAsync(ct)
-                .ConfigureAwait(false)
-        )
+        var points = await db
+            .CurrencyTypes.AsNoTracking()
+            .Where(x => x.ActivityPointType != null)
+            .Select(x => new
+            {
+                x.Id,
+                x.ActivityPointType,
+                x.Enabled,
+            })
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        var currencies = points
+            .Where(x => x.Enabled)
             .GroupBy(x => x.ActivityPointType!.Value)
             .ToDictionary(g => g.Key, g => g.Min(x => x.Id));
+        var turnedOff = points
+            .Select(x => x.ActivityPointType!.Value)
+            .Where(x => !currencies.ContainsKey(x))
+            .ToHashSet();
 
         // A limited series is set up here by hand, and sold where it was put.
         var limited = (
@@ -848,7 +962,11 @@ public sealed class AdminCatalogImport(
 
         foreach (var (type, count) in unpriced)
             work.Warnings.Add(
-                $"{count} offers are priced in activity points of type {type}, which this hotel has no currency for: they cost their credits only."
+                turnedOff.Contains(type)
+                    ? $"{count} offers are priced in activity points of type {type}, a currency that is turned off here: they cost their credits only. Turn it on under Content > Currencies to charge it."
+                : CanAdd(type)
+                    ? $"{count} offers are priced in activity points of type {type}, which this hotel has no currency for: they cost their credits only, unless the import adds missing currencies."
+                : $"{count} offers are priced in activity points of type {type}, which this hotel can have no currency for: they cost their credits only."
             );
 
         if (unopened.Count > 0)
@@ -871,6 +989,11 @@ public sealed class AdminCatalogImport(
         work.DeleteRemoved();
 
         return work;
+
+        // A currency staff turned off is there to be turned on again, not to be added a second time.
+        bool CanAdd(int type) =>
+            !turnedOff.Contains(type)
+            && type is >= 0 and <= AdminCurrencyEditor.ACTIVITY_POINT_TYPE_MAX;
 
         // Sold from where staff set it up, and never in what an import brings.
         bool ByHand(SavedOffer offer) => !offer.Movable || limited.Contains(offer.Id);
@@ -1355,6 +1478,8 @@ public sealed class AdminCatalogImport(
             {
                 if (currencies.TryGetValue(offer.CostCurrencyType, out var id))
                     currencyId = id;
+                else if (addMissingCurrencies && CanAdd(offer.CostCurrencyType))
+                    currencyId = CURRENCY_TO_ADD;
                 else
                 {
                     unpriced[offer.CostCurrencyType] =
@@ -1393,6 +1518,11 @@ public sealed class AdminCatalogImport(
 
             if (editor.CheckNewOffer(draft) is { } refused)
                 return Skip(refused);
+
+            // Only for an offer taken in, so a currency nothing is priced in is never added.
+            if (currencyId == CURRENCY_TO_ADD)
+                work.CurrenciesToAdd[offer.CostCurrencyType] =
+                    work.CurrenciesToAdd.GetValueOrDefault(offer.CostCurrencyType) + 1;
 
             return draft;
 
@@ -2013,6 +2143,9 @@ public sealed class AdminCatalogImport(
         public HashSet<string> Pictures { get; } = [with(StringComparer.Ordinal)];
 
         public List<string> MissingPictures { get; } = [];
+
+        /// <summary>The activity point numbers this hotel lacks that are to be added, with how many of the plan's offers each prices.</summary>
+        public Dictionary<int, int> CurrenciesToAdd { get; } = [];
 
         /// <summary>The pages the plan makes, or leaves, shown in both catalogues, by name.</summary>
         public HashSet<string> BothNames { get; } = [with(StringComparer.Ordinal)];

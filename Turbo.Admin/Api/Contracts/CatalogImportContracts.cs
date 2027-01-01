@@ -12,12 +12,15 @@ namespace Turbo.Admin.Api.Contracts;
 /// its offers, those it does not list being removed. The pages here that it does not have stay as
 /// they are, unless <see cref="RemoveUnknownPages"/> removes them from that catalogue, with their
 /// offers. A page set safe from imports stays as it is either way. <see cref="Publish"/> puts it
-/// in front of players once it is saved.
+/// in front of players once it is saved. <see cref="AddMissingCurrencies"/> adds the activity
+/// points its offers are priced in that this hotel has no currency for, which takes
+/// <c>content.manage</c>; without it those offers cost their credits only.
 /// </summary>
 public sealed record CatalogImportRequest(
     CatalogCapture? Capture,
     bool RemoveUnknownPages,
-    bool Publish
+    bool Publish,
+    bool AddMissingCurrencies = false
 );
 
 /// <summary>
@@ -114,17 +117,25 @@ public sealed record CatalogCaptureProduct(
 /// <summary>
 /// What taking a capture in does, or did, to each catalogue: null for one it had
 /// nothing of. <see cref="Featured"/> is the front page's featured items as Habbo's replace them,
-/// null when the capture has none (they are left as they are).
+/// null when the capture has none (they are left as they are). <see cref="Currencies"/> are the
+/// currencies added for its prices, none unless the import was asked to add them.
 /// </summary>
 public sealed record CatalogImportPlans(
     CatalogImportPlan? Normal,
     CatalogImportPlan? BuildersClub,
-    CatalogImportFeatured? Featured = null
+    CatalogImportFeatured? Featured,
+    CatalogImportCurrency[] Currencies
 )
 {
     public bool Changes =>
         Normal?.Changes == true || BuildersClub?.Changes == true || Featured?.Changes == true;
 }
+
+/// <summary>
+/// A currency this hotel lacks that <see cref="Offers"/> of the capture's offers are priced in:
+/// the number the client knows it by, and the name it is added under.
+/// </summary>
+public sealed record CatalogImportCurrency(int ActivityPointType, string Name, int Offers);
 
 /// <summary>
 /// The featured items Habbo's front page has, as they replace this hotel's: each as it is saved

@@ -1115,9 +1115,9 @@ JSON capture of either catalogue or both (`normalIndex` and `normalPages`, `bcIn
 it alone.
 
 A capture is planned first. The plan lists, for each catalogue, the pages to add, bring in line and
-remove, the offers to add, change, move and remove, Habbo's featured items, and what is left out and
-why. Nothing changes until **Import** is pressed, and then the whole import is one step to undo.
-Both catalogues of one capture are one step.
+remove, the offers to add, change, move and remove, the currencies to add, Habbo's featured items,
+and what is left out and why. Nothing changes until **Import** is pressed, and then the whole import
+is one step to undo. Both catalogues of one capture are one step.
 
 A page the capture has **replaces** the one here:
 
@@ -1166,6 +1166,24 @@ A page the capture has **replaces** the one here:
   imported. A page that sells something an import never deletes stays, and so does a page that leads
   to one staying, as a normal heading over Builders Club pages does when the capture has only the
   normal catalogue.
+
+**Currencies.** An offer's second price is in activity points of a type (`costCurrencyType`), and a
+seasonal type is often one this hotel has no currency for. Such an offer costs its credits only, and
+the plan warns of it, unless **Add missing currencies** is on (`addMissingCurrencies`):
+
+- The plan lists each currency to add, its type, its name and how many offers are priced in it. Only
+  one that an offer taken in is priced in is added.
+- It is named as this hotel's client names it. That is the text whose key is in the variable
+  `activitypoint.name.<type>`, which for a seasonal one is built from `seasonalcurrency.id.<type>`:
+  with `letter` there, type 104 is the text `letter.currency.name`, *Letters*, added as `letters`. A
+  hotel whose variables are behind Habbo's gets the name its own players see, so take Habbo's
+  `seasonalcurrency.*` variables in first (**Gamedata > Texts & variables**).
+- With no such text the name is the seasonal id, and with neither `points_<type>`. A name that is
+  taken gets its type after it (`snowflakes_103`).
+- It needs `admin.content.view` and `content.manage` too, as adding one on the Content page does.
+- A currency is not part of the catalog: it is in use at once, published or not, and stays when the
+  import is undone or refused. Rename or delete it on the Content page.
+- One that is there but turned off is not missing. It stays off, and the plan says so.
 
 An import that deletes anything first takes a backup, *Before importing a catalogue capture*, listed
 as automatic on the **Backups** tab: an import published at once can't be undone, but it can be

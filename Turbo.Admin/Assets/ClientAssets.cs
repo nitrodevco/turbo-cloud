@@ -223,7 +223,7 @@ public sealed class ClientAssets(
     }
 
     /// <summary>Every <c>${key}</c> the config has a value for, replaced, as the client does.</summary>
-    private static string Interpolate(Dictionary<string, string> values, string text)
+    internal static string Interpolate(Dictionary<string, string> values, string text)
     {
         for (var round = 0; round < MAX_KEY_DEPTH; round++)
         {

@@ -54,6 +54,8 @@ internal sealed class CatalogEndpoints(
     private const string NO_ACCESS = "You can't see the catalog.";
     private const string NO_MANAGE = "You can't change the catalog.";
     private const string NO_IMPORT = "You can't import a catalog.";
+    private const string NO_CURRENCIES =
+        "You can't add currencies: import without the missing ones, or ask someone who may change the game's content.";
     private const string PREVIEW = "A preview works out what would change and changes nothing.";
 
     /// <summary>What a form carries besides its files.</summary>
@@ -171,7 +173,11 @@ internal sealed class CatalogEndpoints(
             .ViewIsEnough(PREVIEW);
         group
             .MapPost("/import", ImportAsync)
-            .RequirePermission(PermissionNodes.Admin.CATALOG_IMPORT, NO_IMPORT);
+            .RequirePermission(PermissionNodes.Catalog.MANAGE, NO_MANAGE)
+            .RequirePermission(PermissionNodes.Admin.CATALOG_IMPORT, NO_IMPORT)
+            .ChecksInHandler(
+                "An import asked to add the currencies it lacks needs what adding one on the Content page does."
+            );
     }
 
     /// <summary>
@@ -207,15 +213,29 @@ internal sealed class CatalogEndpoints(
 
     private async Task<IResult> TreeAsync(HttpContext http, CancellationToken ct) =>
         Results.Ok(
-            await catalog
-                .GetTreeAsync(
-                    await grainFactory
-                        .HoldsAsync(http, PermissionNodes.Catalog.MANAGE, ct)
-                        .ConfigureAwait(false),
-                    ct
-                )
-                .ConfigureAwait(false)
+            (
+                await catalog
+                    .GetTreeAsync(
+                        await grainFactory
+                            .HoldsAsync(http, PermissionNodes.Catalog.MANAGE, ct)
+                            .ConfigureAwait(false),
+                        ct
+                    )
+                    .ConfigureAwait(false)
+            ) with
+            {
+                CanAddCurrencies = await CanAddCurrenciesAsync(http, ct).ConfigureAwait(false),
+            }
         );
+
+    /// <summary>Whether the staff member may add a currency, as the Content page's routes ask (<see cref="ContentAccess"/>).</summary>
+    private async Task<bool> CanAddCurrenciesAsync(HttpContext http, CancellationToken ct) =>
+        await grainFactory
+            .HoldsAsync(http, PermissionNodes.Admin.CONTENT_VIEW, ct)
+            .ConfigureAwait(false)
+        && await grainFactory
+            .HoldsAsync(http, PermissionNodes.Content.MANAGE, ct)
+            .ConfigureAwait(false);
 
     private async Task<IResult> PageAsync(int id, CancellationToken ct) =>
         await catalog.GetPageAsync(id, ct).ConfigureAwait(false) is { } page
@@ -768,6 +788,12 @@ internal sealed class CatalogEndpoints(
 
         if (request is null)
             return AdminResults.Error(StatusCodes.Status400BadRequest, problem);
+
+        if (
+            request.AddMissingCurrencies
+            && !await CanAddCurrenciesAsync(http, ct).ConfigureAwait(false)
+        )
+            return AdminResults.Error(StatusCodes.Status403Forbidden, NO_CURRENCIES);
 
         return await jobs.RunAsync(
                 who,

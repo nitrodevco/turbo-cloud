@@ -78,6 +78,7 @@ public sealed class AdminModule : IHostPluginModule
         services.AddSingleton<AdminGroupQueries>();
         services.AddSingleton<AdminPetEditor>();
         services.AddSingleton<AdminCurrencyEditor>();
+        services.AddSingleton<AdminCurrencyNames>();
         services.AddSingleton<AdminQuestEditor>();
         services.AddSingleton<AdminPollEditor>();
         services.AddSingleton<AdminSearchQueries>();
