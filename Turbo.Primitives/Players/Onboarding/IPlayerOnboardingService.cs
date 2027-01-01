@@ -33,8 +33,20 @@ public interface IPlayerOnboardingService
         CancellationToken ct
     );
 
-    /// <summary>Whether <paramref name="name"/> could be the player's; nothing is changed.</summary>
-    public Task<NameCheck> CheckNameAsync(PlayerId playerId, string name, CancellationToken ct);
+    /// <summary>
+    /// Whether the player could take <paramref name="name"/> for what they want it for; nothing
+    /// is changed.
+    /// </summary>
+    public Task<NameCheck> CheckNameAsync(
+        PlayerId playerId,
+        string name,
+        NameCheckPurpose purpose,
+        CancellationToken ct
+    );
+
+    /// <summary>Whether the player could take <paramref name="name"/> as their own.</summary>
+    public Task<NameCheck> CheckNameAsync(PlayerId playerId, string name, CancellationToken ct) =>
+        CheckNameAsync(playerId, name, NameCheckPurpose.OwnName, ct);
 
     /// <summary>Checks the name again and makes it the player's, ending the name step.</summary>
     public Task<NameCheck> ChooseNameAsync(PlayerId playerId, string name, CancellationToken ct);

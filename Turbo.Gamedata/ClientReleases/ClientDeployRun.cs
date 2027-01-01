@@ -19,6 +19,7 @@ namespace Turbo.Gamedata.ClientReleases;
 /// Carries out a <see cref="ClientDeployPlan"/>. Everything that can fail or take long comes before
 /// anyone notices: the new files are at every target, and can be loaded there, before players are
 /// warned. The switch itself is whole: every target and the server's own ids change, or none does.
+/// The server speaks new ids last, once every upload is done and each target gives out the new page.
 /// </summary>
 internal sealed class ClientDeployRun(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
@@ -27,70 +28,49 @@ internal sealed class ClientDeployRun(
     ClientReleaseStore store,
     PublishTargetAccess access,
     ClientPageCheck check,
-    ClientBuildHook hook,
     ClientReload reload,
     IOptionsMonitor<ClientUpdateConfig> config,
     TimeProvider time,
     ILogger<ClientDeployRun> logger
 )
 {
-    /// <summary>Runs it; <paramref name="changing"/> is told of the change to other ids, when it makes one.</summary>
     public async Task<string> RunAsync(
         ClientDeployPlan plan,
-        Action<ClientIdChange> changing,
         IHostJobProgress progress,
         CancellationToken ct
     )
     {
+        // Until the switch the ids drawn here are only in the build: a deploy that fails leaves
+        // the hotel on its own, and the next one draws others.
+        var manifest = plan.Shuffle
+            ? await protocol.ShuffleAsync(ct).ConfigureAwait(false)
+            : await protocol.ReadForClientAsync(ct).ConfigureAwait(false);
+        var release = plan.Release;
+
         if (plan.Shuffle)
-        {
-            var shuffled = await protocol.ShuffleAsync(ct).ConfigureAwait(false);
-            progress.Log($"Shuffled: revision {shuffled.Revision}");
-        }
+            progress.Log($"Shuffled: revision {manifest.Ids.Revision}");
 
-        var manifest = await protocol
-            .ReadForClientAsync(plan.TakeWaiting, ct)
-            .ConfigureAwait(false);
-        var change = string.Equals(
-            manifest.Ids.Revision,
-            protocol.Revision,
-            StringComparison.Ordinal
-        )
-            ? null
-            : new ClientIdChange(manifest.Ids.Revision);
-
-        if (change is not null)
-            changing(change);
-
+        using var client = new StampedClient(store.Open(release.Id), manifest, ConfigurationUrl());
         var targets = new List<ClientTargetPublish>();
 
         try
         {
-            using var client = plan.Release is { } release
-                ? new StampedClient(store.Open(release.Id), manifest, ConfigurationUrl())
-                : null;
+            await PrepareAsync(plan, client, targets, progress, ct).ConfigureAwait(false);
 
-            if (client is not null)
-                await PrepareAsync(plan, client, targets, progress, ct).ConfigureAwait(false);
-
-            if (plan.CallHook)
-                await BuildElsewhereAsync(change, progress, ct).ConfigureAwait(false);
-
-            if (change is not null)
-                await WarnAsync(change, progress, ct).ConfigureAwait(false);
+            if (plan.Shuffle)
+                await WarnAsync(progress, ct).ConfigureAwait(false);
 
             foreach (var target in targets)
                 await target.OpenAsync(ct).ConfigureAwait(false);
 
             ct.ThrowIfCancellationRequested();
             progress.Step("Switching", 0);
-            await SwitchAsync(targets, change, progress).ConfigureAwait(false);
+            await SwitchAsync(targets, plan.Shuffle, progress).ConfigureAwait(false);
 
             foreach (var target in targets)
                 await target.FinishAsync(progress).ConfigureAwait(false);
 
-            if (client is not null)
-                await SaveLiveAsync(plan.Release!.Id, client).ConfigureAwait(false);
+            await SaveLiveAsync(release.Id, client).ConfigureAwait(false);
         }
         finally
         {
@@ -98,14 +78,9 @@ internal sealed class ClientDeployRun(
                 await target.DisposeAsync().ConfigureAwait(false);
         }
 
-        return (plan.Release, change) switch
-        {
-            ({ } published, null) => $"Client {published.Build} is live.",
-            ({ } published, _) =>
-                $"Client {published.Build} is live with packet ids {change.Revision}.",
-            (null, null) => "The client's host was asked to build it.",
-            (null, _) => $"The hotel speaks packet ids {change.Revision}.",
-        };
+        return plan.Shuffle
+            ? $"Client {release.Build} is live with packet ids {client.Revision}."
+            : $"Client {release.Build} is live.";
     }
 
     private async Task PrepareAsync(
@@ -150,71 +125,21 @@ internal sealed class ClientDeployRun(
         }
     }
 
-    private async Task BuildElsewhereAsync(
-        ClientIdChange? change,
-        IHostJobProgress progress,
-        CancellationToken ct
-    )
-    {
-        progress.Step("Calling the build hook", 0);
-        await hook.CallAsync(ct).ConfigureAwait(false);
-
-        // With the ids spoken now, that client is players' whenever it is done.
-        if (change is null)
-            return;
-
-        var minutes = Math.Max(1, config.CurrentValue.DeployReportMinutes);
-
-        progress.Phase("Waiting for the hook's build to be published");
-
-        try
-        {
-            await change
-                .Published.Task.WaitAsync(TimeSpan.FromMinutes(minutes), time, ct)
-                .ConfigureAwait(false);
-        }
-        catch (TimeoutException ex)
-        {
-            throw new InvalidOperationException(
-                $"The build the hook started did not say within {minutes} minutes that it is published. The packet ids still wait.",
-                ex
-            );
-        }
-
-        progress.Log("The hook's build is published");
-    }
-
-    private async Task WarnAsync(
-        ClientIdChange change,
-        IHostJobProgress progress,
-        CancellationToken ct
-    )
+    private async Task WarnAsync(IHostJobProgress progress, CancellationToken ct)
     {
         var wait = TimeSpan.FromSeconds(Math.Max(0, config.CurrentValue.ReloadNoticeSeconds));
-
-        change.ActivatesAtUtc = time.GetUtcNow().UtcDateTime + wait;
 
         if (wait == TimeSpan.Zero)
             return;
 
         progress.Step("Warning players", 0);
-
-        try
-        {
-            await reload.WarnAsync(wait, ct).ConfigureAwait(false);
-            await Task.Delay(wait, time, ct).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            change.ActivatesAtUtc = null;
-
-            throw;
-        }
+        await reload.WarnAsync(wait, ct).ConfigureAwait(false);
+        await Task.Delay(wait, time, ct).ConfigureAwait(false);
     }
 
     private async Task SwitchAsync(
         IReadOnlyList<ClientTargetPublish> targets,
-        ClientIdChange? change,
+        bool newIds,
         IHostJobProgress progress
     )
     {
@@ -232,12 +157,12 @@ internal sealed class ClientDeployRun(
                 await target.CheckSwitchedAsync(progress).ConfigureAwait(false);
 
             if (
-                change is not null
+                newIds
                 && !await protocol
                     .ActivatePendingAsync(CancellationToken.None)
                     .ConfigureAwait(false)
             )
-                throw new InvalidOperationException("The packet ids no longer wait.");
+                throw new InvalidOperationException("The new packet ids are gone.");
         }
         catch (Exception ex)
         {
@@ -250,7 +175,7 @@ internal sealed class ClientDeployRun(
             );
         }
 
-        if (change is null)
+        if (!newIds)
             return;
 
         logger.LogWarning(

@@ -43,6 +43,6 @@ internal sealed record ClientBuildRecord(
         var named = string.Join(", ", missing.Take(NAMED));
         var more = missing.Count > NAMED ? $" and {missing.Count - NAMED} more" : "";
 
-        return $"It uses packets this server doesn't have: {named}{more}. Update the server, or send a client made for it.";
+        return $"It uses packets this server doesn't have: {named}{more}. Update the server, or build a client made for it.";
     }
 }

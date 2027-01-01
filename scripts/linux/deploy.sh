@@ -6,26 +6,26 @@
 #   deploy.sh [part...]   the parts named, or every installed one, when there is something new
 #   deploy.sh --pull ...  only bring their folders to what is newest
 #   deploy.sh --build ... only build what is in their folders, and put it live
-#   deploy.sh --auto      what the panel asked for, or else the parts that deploy themselves
+#   deploy.sh --auto      what the panel asked for, or else what is new when the hotel updates by itself
 #   deploy.sh --tools     only .NET and Node.js, which the builds need
 #
 #   --now                 restart the hotel without warning players
 #   --anyway              also when the new server would not load a plugin that is installed, or deletes data
 #
-# The server, the panel and the site are one version, `hotel` below: the server's repository has the
+# The server, the panel and the site are one version, the hotel's: the server's repository has the
 # commits of the other two it goes with (its submodules), and the three go live together or not at all
-# (scripts/ploi/deploy.sh). A part goes live once it has built whole. One that fails leaves what is live
-# as it is, ends the round, as the parts after it may need it, and is not tried again by itself until
-# its repository has something newer.
+# (scripts/ploi/deploy.sh). They go live once they have built whole. An update that fails leaves what is
+# live as it is, and is not tried again by itself until there is something newer.
 #
-# What the panel shows of it, and asks for, is in files the server reads and writes (.deploy/updates,
-# Turbo.Operations/Updates). It names a part there, and nothing of where that comes from: that is in
-# turbo.conf, which is root's.
+# The client and its imager are the hotel's own to build and publish: this only asks it to
+# (docs/client-releases.md).
+#
+# What the panel shows of an update, and asks for, is in files the server reads and writes (.deploy/updates,
+# Turbo.Operations/Updates). It only asks for the newest, and says nothing of where that comes from: that is
+# in turbo.conf, which is root's.
 set -euo pipefail
 
 CONF="${TURBO_CONF:-/etc/turbo/turbo.conf}"
-# In this order: the client may need what the new server answers.
-ALL_GROUPS="hotel client imager"
 HOTEL="server panel site"
 NODE_MAJOR=24
 KEEP_BUILDS=3
@@ -42,10 +42,6 @@ fail() {
   exit 1
 }
 has() { case " $2 " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
-has_any() { local each; for each in $1; do if has "$each" "$2"; then return 0; fi; done; return 1; }
-
-# A line of an .env file, such as the client's.
-env_line() { sed -n "s/^$2=//p" "$1" 2>/dev/null | tail -n 1 | tr -d "\"'\r"; }
 
 # A part's own setting in turbo.conf: `setting client BRANCH` is CLIENT_BRANCH.
 setting() {
@@ -154,54 +150,56 @@ deploy_hotel() {
   rm -f "${STATE:?}/hotel.built"
 }
 
-# Built with the packet ids the hotel wants its next client to speak, which the build asks it for as
-# the client's .env says, and told of once players load it: the hotel then speaks them.
-deploy_client() {
-  cd "$1"
-  corepack yarn workspaces focus @nitrodevco/nitro-react
-  corepack yarn workspace @nitrodevco/nitro-react build
-  node "$TURBO_DIR/server/scripts/linux/client-page.mjs" "$1/packages/nitro-react/dist/index.html"
-  stage client "$1" "$1/packages/nitro-react/dist"
-  point client "$STAGED"
-  went_live client "$STAGED"
-  [ -z "$(env_line "$1/.env" TURBO_MANIFEST_URL)" ] || corepack yarn packets:activate
+# The hotel is told what its client is built from and where it goes, unless the panel has that already,
+# and builds and publishes what is newest within a minute or so, with its imager where that is installed.
+ask_for_client() {
+  local folder="$TURBO_DIR/www/client/current" pushes=false imager=false said
+
+  if [ "$ONLY" = pull ]; then
+    log "The hotel pulls the client itself when it builds it. To have that done: sudo turbo deploy client"
+    return
+  fi
+  rm -f "${STATE:?}/client.live" "${STATE:?}/client.failed"
+
+  log "Asking the hotel for its client"
+  ensure_tools
+  # There may be a link there, to a build from before.
+  mkdir -p "$folder"
+  # AUTO has it in a turbo.conf from before the panel's Updates page.
+  if [ "$(setting client AUTO)" = yes ] || has client "${AUTO:-}"; then pushes=true; fi
+  # Once: whether it is built with the client is the panel's from then on.
+  if has imager "$PARTS" && [ ! -f "$STATE/imager.given" ]; then imager=true; fi
+  jq --null-input --arg repository "$CLIENT_REPO" --arg branch "$CLIENT_BRANCH" --arg folder "$folder" \
+    --argjson deployOnPush "$pushes" --argjson imager "$imager" '$ARGS.named' >"$STATE/client.json"
+
+  if ! said="$(bash "$TURBO_DIR/server/scripts/ploi/setup.sh" --data none --no-owner --client "$STATE/client.json" 2>&1)"; then
+    printf '%s\n' "$said" >&2
+    fail "The hotel was not asked for its client."
+  fi
+  rm -f "${STATE:?}/client.json"
+  # A server from before this has no such option.
+  grep "^The running server builds the client" <<<"$said" || fail "This server can't build its client yet. Update it first: sudo turbo deploy server"
+
+  if [ "$imager" = true ]; then
+    touch "$STATE/imager.given"
+    rm -f "${STATE:?}/imager.live" "${STATE:?}/imager.failed"
+    # One that these scripts built, started again as what the hotel can hand another to (imager-start.sh).
+    pkill -TERM -u "$(id -u)" -f "$TURBO_DIR/imager/packages/nitro-imager/dist/main.js" || true
+  fi
 }
 
-# The name of those ids, or nothing for a client that has none of a hotel (docs/packet-ids.md).
-packet_revision() {
-  local url token answer code
-
-  url="$(env_line "$1/.env" TURBO_MANIFEST_URL)" token="$(env_line "$1/.env" TURBO_BUILD_TOKEN)"
-  [ -n "$url" ] || return 0
-
-  # A server that was just started takes a moment.
-  answer="$(curl -sS --max-time 20 --retry 20 --retry-delay 1 --retry-connrefused -w '\n%{http_code}' \
-    --config <(printf 'header = "Authorization: Bearer %s"\n' "$token") "$url" 2>&1 || true)"
-  code="${answer##*$'\n'}"
-
-  case "$code" in
-    200) jq -er .revision <<<"${answer%$'\n'*}" ;;
-    401)
-      log "The hotel refuses the client's build token. Has the panel made a new one? Then put that in $1/.env, after TURBO_BUILD_TOKEN=" >&2
-      return 1
-      ;;
-    *)
-      log "The hotel doesn't say which packet ids to build the client with ($url: ${answer%%$'\n'*}). Does it run? See: sudo turbo status" >&2
-      return 1
-      ;;
-  esac
+# A client that an earlier version of this script built is handed to the hotel, once the server that is live is
+# this version's. Each push is the hotel's own to deploy from then on.
+hand_over_client() {
+  [ -f "$STATE/client.live" ] && [ "$(live_commit server)" = "$(git -C "$TURBO_DIR/server" rev-parse HEAD)" ] || return 0
+  ask_for_client
 }
 
-# It restarts the running one itself.
-deploy_imager() {
-  bash "$1/packages/nitro-imager/deploy/ploi-deploy.sh"
-}
-
-# stage PART TREE [DIST]: copies a built site to where the web server has it, under a name of its own, which is in
+# stage PART TREE: copies a built site to where the web server has it, under a name of its own, which is in
 # STAGED then. Nothing is served from there until `point`.
 STAGED=""
 stage() {
-  local part="$1" dist="${3:-$2/dist}" to="$TURBO_DIR/www/$1"
+  local part="$1" dist="$2/dist" to="$TURBO_DIR/www/$1"
 
   [ -f "$dist/index.html" ] || fail "The build of the $part left no page in $dist."
 
@@ -249,18 +247,11 @@ went_live() {
 
 # --- What is newest.
 
-group_of() { if has "$1" "$HOTEL"; then echo hotel; else echo "$1"; fi; }
-
-# The installed parts of a group: the hotel's three, or the one that is its own.
-parts_of() {
+# The installed ones of the three. The server is always there, and its version is what the hotel goes by.
+hotel_parts() {
   local part
-  for part in server panel site client imager; do
-    if [ "$(group_of "$part")" = "$1" ] && has "$part" "$PARTS"; then echo "$part"; fi
-  done
+  for part in $HOTEL; do if has "$part" "$PARTS"; then echo "$part"; fi; done
 }
-
-# The one whose version a group goes by. The server is always there.
-main_part() { if [ "$1" = hotel ]; then echo server; else echo "$1"; fi; }
 
 # Gets a part's repository. One without the branch `stable`, as a fork may be, has its newest in main.
 declare -A BRANCHES=()
@@ -277,9 +268,9 @@ fetch_part() {
   timeout 300 git -C "$tree" fetch --quiet origin "+refs/heads/$branch:refs/remotes/origin/$branch"
 }
 
-fetch_group() {
+fetch() {
   local part
-  for part in $(parts_of "$1"); do
+  for part in $(hotel_parts); do
     fetch_part "$part" || { log "Can't reach the $part's repository ($(setting "$part" REPO))."; return 1; }
   done
 }
@@ -291,7 +282,6 @@ name_of() {
     server) echo turbo-cloud ;;
     panel) echo turbo-admin ;;
     site) echo turbo-web ;;
-    *) echo nitro-next ;;
   esac
 }
 
@@ -328,37 +318,34 @@ target() {
   printf '%s' "$wanted"
 }
 
-# targets GROUP: into TARGETS, by part. WANTED names all of it, for the files in state.
+# Into TARGETS, by part. WANTED names all of it, for the files in state.
 declare -A TARGETS=()
 WANTED=""
 targets() {
   local part named=""
 
-  for part in $(parts_of "$1"); do
+  for part in $(hotel_parts); do
     TARGETS[$part]="$(target "$part" "${TARGETS[server]:-}")"
     named="$named $part=${TARGETS[$part]}"
   done
-
-  if [ "$1" = hotel ]; then WANTED="${named# }"; else WANTED="${TARGETS[$1]}"; fi
+  WANTED="${named# }"
 }
 
-# The client's has the packet ids it was built with behind it.
-live_commit() { cut -d' ' -f1 "$STATE/$1.live" 2>/dev/null || true; }
+live_commit() { cat "$STATE/$1.live" 2>/dev/null || true; }
 
-# What is live of a group, named as WANTED is.
+# What is live, named as WANTED is.
 live_now() {
   local part named=""
 
-  if [ "$1" != hotel ]; then live_commit "$1"; return; fi
-  for part in $(parts_of hotel); do named="$named $part=$(live_commit "$part")"; done
+  for part in $(hotel_parts); do named="$named $part=$(live_commit "$part")"; done
   printf '%s' "${named# }"
 }
 
-# The parts of the hotel that have to be built for what TARGETS has.
+# The parts that have to be built for what TARGETS has.
 new_parts() {
   local part live
 
-  for part in $(parts_of hotel); do
+  for part in $(hotel_parts); do
     live="$(live_commit "$part")"
     if [ "$live" = "${TARGETS[$part]}" ]; then continue; fi
     if [ "$part" = server ] && ! changes_server "$live" "${TARGETS[server]}"; then continue; fi
@@ -371,7 +358,7 @@ new_parts() {
 changes_server() {
   git -C "$TURBO_DIR/server" cat-file -e "$1^{commit}" 2>/dev/null || return 0
   ! git -C "$TURBO_DIR/server" diff --quiet "$1" "$2" -- . ':!turbo-admin' ':!turbo-web' ':!docs' ':!docs-site' \
-    ':!scripts/linux' ':!scripts/tests' ':!Turbo.Tests' ':!.github' ':!.claude' ':(exclude,glob)*.md'
+    ':!scripts/linux' ':!scripts/imager' ':!scripts/tests' ':!Turbo.Tests' ':!.github' ':!.claude' ':(exclude,glob)*.md'
 }
 
 # Brings a part's folder to its target. Never over changes made in it.
@@ -386,19 +373,14 @@ advance() {
 # its turbo.conf says what deploys by itself.
 listens() { [ -f /etc/systemd/system/turbo-deploy.path ]; }
 
-# The groups that deploy by themselves.
+# Whether the hotel updates by itself.
 automatic() {
-  local group
-
-  for group in $ALL_GROUPS; do
-    if listens; then
-      jq -e --arg group "$group" 'any(.automatic[]?; . == $group)' "$UPDATES/settings.json" >/dev/null 2>&1 || continue
-    else
-      # Of the hotel's three the server decides: it is the one that restarts.
-      has "$(main_part "$group")" "${AUTO:-}" || continue
-    fi
-    echo "$group"
-  done
+  if listens; then
+    jq -e '.automatic == true' "$UPDATES/settings.json" >/dev/null 2>&1
+  else
+    # Of the three the server decides: it is the one that restarts.
+    has server "${AUTO:-}"
+  fi
 }
 
 # Whether this is the time of day for it: the hour from the time that is set, if one is.
@@ -420,32 +402,38 @@ commits() {
       'split("\u001f") | { repository: $repository, commit: .[0], at: (.[1] | tonumber | todate), title: .[2] }' || true
 }
 
-# How a group's newest stands, and on a second line why.
-state_of() {
+# The update under way, for the panel.
+RUNNING=null
+
+# How the newest version stands, and on a second line why.
+state_now() {
   local each
 
-  if [ "$(live_now "$1")" = "$WANTED" ]; then echo current; return; fi
+  if [ "$(live_now)" = "$WANTED" ]; then echo current; return; fi
+
+  # It counts as failed until it is live (deploy), which is not for the panel to say meanwhile.
+  if [ "$RUNNING" != null ]; then echo available; return; fi
 
   for each in failed waiting postponed; do
-    case "$(head -n 1 "$STATE/$1.$each" 2>/dev/null || true)" in
-      # A client that failed has its packet ids behind it.
-      "$WANTED" | "$WANTED "*) echo "$each"; sed -n 2p "$STATE/$1.$each"; return ;;
-    esac
+    if [ "$(head -n 1 "$STATE/hotel.$each" 2>/dev/null || true)" = "$WANTED" ]; then
+      echo "$each"
+      sed -n 2p "$STATE/hotel.$each"
+      return
+    fi
   done
   echo available
 }
 
-# A group as the panel shows it (Turbo.Primitives/Updates/Snapshots/HotelUpdatePartSnapshot.cs).
+# What is live and what is newest, as the panel shows it (Turbo.Primitives/Updates/Snapshots/HotelUpdateVersionSnapshot.cs).
 describe() {
-  local group="$1" main part live said why="" restarts=false
+  local part live said why="" restarts=false
 
-  main="$(main_part "$group")"
-  targets "$group"
-  said="$(state_of "$group")"
+  targets
+  said="$(state_now)"
   case "$said" in *$'\n'*) why="${said#*$'\n'}" said="${said%%$'\n'*}" ;; esac
-  if [ "$group" = hotel ] && has server "$(new_parts | paste -sd' ')"; then restarts=true; fi
+  if has server "$(new_parts | paste -sd' ')"; then restarts=true; fi
 
-  for part in $(parts_of "$group"); do
+  for part in $(hotel_parts); do
     live="$(live_commit "$part")"
     if [ -z "$live" ]; then continue; fi
     if [ "$part" = server ]; then
@@ -454,34 +442,28 @@ describe() {
     else
       commits "$part" "$live" "${TARGETS[$part]}"
     fi
-  done | jq -s --arg part "$group" --arg state "$said" --arg message "$why" --argjson restarts "$restarts" \
-    --arg branch "$(branch_of "$main")" --arg live "$(live_commit "$main")" --arg newest "${TARGETS[$main]}" \
-    --argjson liveAt "$(stat -c %Y "$STATE/$main.live" 2>/dev/null || echo null)" \
-    --argjson newestAt "$(git -C "$TURBO_DIR/$main" log -1 --format=%ct "${TARGETS[$main]}")" \
-    '{ part: $part, state: $state, branch: $branch, live: $live, liveAt: ($liveAt | if . then todate else null end),
+  done | jq -s --arg state "$said" --arg message "$why" --argjson restarts "$restarts" \
+    --arg branch "$(branch_of server)" --arg live "$(live_commit server)" --arg newest "${TARGETS[server]}" \
+    --argjson liveAt "$(stat -c %Y "$STATE/server.live" 2>/dev/null || echo null)" \
+    --argjson newestAt "$(git -C "$TURBO_DIR/server" log -1 --format=%ct "${TARGETS[server]}")" \
+    '{ state: $state, branch: $branch, live: $live, liveAt: ($liveAt | if . then todate else null end),
        newest: $newest, newestAt: ($newestAt | todate), commits: (sort_by(.at) | reverse | .[:30]), commitCount: length,
        restarts: $restarts, message: $message }'
 }
 
-# The update under way, for the panel.
-RUNNING=null
 tell_panel() {
-  local group
-
   mkdir -p "$UPDATES"
-  for group in $ALL_GROUPS; do
-    if [ -n "$(parts_of "$group")" ]; then describe "$group"; fi
-  done | jq -s --argjson listens "$(if listens; then echo true; else echo false; fi)" --argjson running "$RUNNING" \
+  describe | jq --argjson listens "$(if listens; then echo true; else echo false; fi)" --argjson running "$RUNNING" \
     --argjson checkedAt "$(stat -c %Y "$STATE/checked" 2>/dev/null || echo null)" \
     --argjson last "$(cat "$STATE/last.json" 2>/dev/null || echo null)" \
-    '{ listens: $listens, checkedAt: ($checkedAt | if . then todate else null end), parts: ., running: $running, last: $last }' \
+    '{ listens: $listens, checkedAt: ($checkedAt | if . then todate else null end), version: ., running: $running, last: $last }' \
     | write "$UPDATES/status.json"
 }
 
-# ended GROUP OUTCOME WHY: nothing is under way any more.
+# ended OUTCOME WHY: nothing is under way any more.
 ended() {
-  jq -n --arg part "$1" --arg outcome "$2" --arg message "$3" --arg by "$BY" --arg log "$LOG" \
-    '{ part: $part, outcome: $outcome, at: (now | floor | todate), by: $by, message: $message, log: $log }' \
+  jq -n --arg outcome "$1" --arg message "$2" --arg by "$BY" --arg log "$LOG" \
+    '{ outcome: $outcome, at: (now | floor | todate), by: $by, message: $message, log: $log }' \
     | write "$STATE/last.json"
   RUNNING=null
   rm -f "${UPDATES:?}/step" "${STATE:?}/deploying"
@@ -492,8 +474,8 @@ ended() {
 cut_off() {
   [ "$RUNNING" != null ] || return 0
   # The next round sees whether it got live.
-  rm -f "${STATE:?}/${DEPLOYING:?}.failed"
-  ended "$DEPLOYING" failed "It was cut off."
+  rm -f "${STATE:?}/hotel.failed"
+  ended failed "It was cut off."
 }
 
 # --- A round.
@@ -503,77 +485,56 @@ plugins_now() {
   find "$TURBO_DIR/server/.deploy/shared/plugins" -printf '%P %s %T@\n' 2>/dev/null | sort | sha256sum | cut -d' ' -f1
 }
 
-# Whether the newest of a group is not to be tried again by itself yet.
+# Whether the newest version is not to be tried again by itself yet.
 held() {
   local each
 
   for each in failed waiting postponed; do
-    [ "$(head -n 1 "$STATE/$1.$each" 2>/dev/null || true)" = "$WANTED" ] || continue
+    [ "$(head -n 1 "$STATE/hotel.$each" 2>/dev/null || true)" = "$WANTED" ] || continue
     case "$each" in
       failed) return 0 ;;
-      waiting) [ "$(sed -n 3p "$STATE/$1.waiting")" != "$(plugins_now)" ] || return 0 ;;
-      postponed) [ "$(date +%s)" -ge "$(sed -n 3p "$STATE/$1.postponed")" ] || return 0 ;;
+      waiting) [ "$(sed -n 3p "$STATE/hotel.waiting")" != "$(plugins_now)" ] || return 0 ;;
+      postponed) [ "$(date +%s)" -ge "$(sed -n 3p "$STATE/hotel.postponed")" ] || return 0 ;;
     esac
   done
   return 1
 }
 
-ASKED=yes NOW=no ANYWAY=no BY="" ONLY="" LOG="" DEPLOYING=""
+ASKED=yes NOW=no ANYWAY=no BY="" ONLY="" LOG=""
 
-# deploy GROUP [PART...]: its newest, or with --build what the folders of those parts have. One that is not put live
-# now though nothing failed has why in KEPT. Never called with || or in an if: `set -e` would be off inside it.
+# deploy [PART...]: what is newest, or with --build what the folders of those parts have. An update that is not put
+# live now though nothing failed has why in KEPT. Never called with || or in an if: `set -e` would be off inside it.
 KEPT=""
 deploy() {
-  local group="$1" part work revision="" live why ended old minutes
-  shift
+  local part work why ended old minutes
 
   KEPT=""
-  targets "$group"
-  live="$(live_now "$group")"
-
-  # The same client is another build once the hotel has other packet ids for it: they were shuffled in
-  # the panel, or the server's update brought some.
-  if [ "$group" = client ]; then
-    if ! revision="$(packet_revision "$TURBO_DIR/client")"; then
-      if [ "$ASKED" = no ]; then return 0; fi
-      why="The hotel doesn't say which packet ids to build the client with."
-      [ -z "$BY" ] || ended client failed "$why"
-      fail "$why"
-    fi
-    WANTED="$WANTED${revision:+ $revision}" live="$(cat "$STATE/client.live" 2>/dev/null || true)"
-  fi
+  targets
 
   if [ "$ONLY" = build ]; then
     work="$*"
-  elif [ "$live" = "$WANTED" ]; then
-    # A hotel that was restarted while it counted down to these ids still waits for a client with
-    # them. One that speaks them already does nothing.
-    [ -z "$revision" ] || (cd "$TURBO_DIR/client" && corepack yarn packets:activate >/dev/null) \
-      || log "The hotel could not be told that its client has the packet ids $revision."
+  elif [ "$(live_now)" = "$WANTED" ]; then
     if [ "$ASKED" = yes ]; then
-      log "Nothing is new: the $group's newest version is live. To build it again: sudo turbo build"
-      [ -z "$BY" ] || ended "$group" nothing ""
+      log "Nothing is new: the hotel's newest version is live. To build it again: sudo turbo build"
+      [ -z "$BY" ] || ended nothing ""
     fi
     return 0
   else
-    if [ "$ASKED" = no ] && held "$group"; then return 0; fi
-    if [ "$group" = hotel ]; then work="$(new_parts | paste -sd' ')"; else work="$group"; fi
+    if [ "$ASKED" = no ] && held; then return 0; fi
+    work="$(new_parts | paste -sd' ')"
   fi
 
-  part="$(main_part "$group")"
-  LOG="$(date +%Y%m%d-%H%M%S)-$group.log" DEPLOYING="$group"
+  LOG="$(date +%Y%m%d-%H%M%S).log"
   mkdir -p "$UPDATES/logs"
   find "$UPDATES/logs" -type f -name '*.log' -printf '%f\n' | sort -r | tail -n "+$KEEP_LOGS" \
     | while read -r old; do rm -f "${UPDATES:?}/logs/${old:?}"; done
-  printf '%s\n' "$group" >"$STATE/deploying"
+  touch "$STATE/deploying"
   # Counted as failed until it is live, however it ends: a power cut leaves no time to say so.
-  printf '%s\n%s\n' "$WANTED" "It was cut off." >"$STATE/$group.failed"
-  rm -f "${STATE:?}/why" "${STATE:?}/$group.waiting" "${STATE:?}/$group.postponed"
+  printf '%s\n%s\n' "$WANTED" "It was cut off." >"$STATE/hotel.failed"
+  rm -f "${STATE:?}/why" "${STATE:?}/hotel.waiting" "${STATE:?}/hotel.postponed"
   echo building >"$UPDATES/step"
-  RUNNING="$(jq -nc --arg part "$group" --arg by "$BY" --arg log "$LOG" \
-    '{ part: $part, since: (now | floor | todate), by: $by, log: $log }')"
-  # It reads what is newest of every group, this one too.
-  (tell_panel)
+  RUNNING="$(jq -nc --arg by "$BY" --arg log "$LOG" '{ since: (now | floor | todate), by: $by, log: $log }')"
+  tell_panel
 
   # In a shell of its own, so that a part's `cd` and `exit` are its own too, and without the lock, which a
   # build's leftovers would hold. Not `if ! ( ... )`: that would switch `set -e` off inside it.
@@ -581,13 +542,13 @@ deploy() {
   (
     set -e
     export TURBO_WHY="$STATE/why"
-    log "Deploying the $group ($(git -C "$TURBO_DIR/$part" log -1 --format='%h %s' "${TARGETS[$part]}"))"
+    log "Deploying the hotel ($(git -C "$TURBO_DIR/server" log -1 --format='%h %s' "${TARGETS[server]}"))"
     if [ "$ONLY" != build ]; then
-      for part in $(parts_of "$group"); do advance "$part"; done
+      for part in $(hotel_parts); do advance "$part"; done
     fi
     ensure_tools
     # shellcheck disable=SC2086
-    if [ "$group" = hotel ]; then deploy_hotel $work; else "deploy_$group" "$TURBO_DIR/$group"; fi
+    deploy_hotel $work
   ) 9>&- 2>&1 | (
     # The end of an update is not to be lost over its log.
     trap '' INT TERM HUP
@@ -600,45 +561,40 @@ deploy() {
 
   case "$ended" in
     0)
-      if [ "$group" = hotel ]; then
-        if [ "$ONLY" != build ]; then work="$(parts_of hotel)"; fi
-        for part in $work; do printf '%s\n' "${TARGETS[$part]}" >"$STATE/$part.live"; done
-        # From when each of the three had its own.
-        rm -f "${STATE:?}/server.failed" "${STATE:?}/panel.failed" "${STATE:?}/site.failed"
-      else
-        printf '%s\n' "$WANTED" >"$STATE/$group.live"
-      fi
-      rm -f "${STATE:?}/$group.failed"
-      ended "$group" updated ""
+      if [ "$ONLY" != build ]; then work="$(hotel_parts)"; fi
+      for part in $work; do printf '%s\n' "${TARGETS[$part]}" >"$STATE/$part.live"; done
+      # The first three are from when each had its own.
+      rm -f "${STATE:?}/server.failed" "${STATE:?}/panel.failed" "${STATE:?}/site.failed" "${STATE:?}/hotel.failed"
+      ended updated ""
       ;;
     103)
-      printf '%s\n%s\n%s\n' "$WANTED" "$why" "$(plugins_now)" >"$STATE/$group.waiting"
-      rm -f "${STATE:?}/$group.failed"
+      printf '%s\n%s\n%s\n' "$WANTED" "$why" "$(plugins_now)" >"$STATE/hotel.waiting"
+      rm -f "${STATE:?}/hotel.failed"
       KEPT="$why"
-      ended "$group" waiting "$why"
+      ended waiting "$why"
       ;;
     104)
       case "$why" in *"called off"*) minutes="$CALLED_OFF_MINUTES" ;; *) minutes="$CLOSED_MINUTES" ;; esac
-      printf '%s\n%s\n%s\n' "$WANTED" "$why" "$(($(date +%s) + minutes * 60))" >"$STATE/$group.postponed"
-      rm -f "${STATE:?}/$group.failed"
+      printf '%s\n%s\n%s\n' "$WANTED" "$why" "$(($(date +%s) + minutes * 60))" >"$STATE/hotel.postponed"
+      rm -f "${STATE:?}/hotel.failed"
       KEPT="$why"
-      ended "$group" postponed "$why"
+      ended postponed "$why"
       ;;
     *)
       why="${why:-It could not be built.}"
-      printf '%s\n%s\n' "$WANTED" "$why" >"$STATE/$group.failed"
-      ended "$group" failed "$why"
-      fail "The $group was not updated. What was live still is, where it could be kept."
+      printf '%s\n%s\n' "$WANTED" "$why" >"$STATE/hotel.failed"
+      ended failed "$why"
+      fail "The hotel was not updated. What was live still is, where it could be kept."
       ;;
   esac
 }
 
-# Brings a group's folders to what is newest, and says what that brought.
-pull_group() {
+# Brings the folders to what is newest, and says what that brought.
+pull() {
   local part before
 
-  targets "$1"
-  for part in $(parts_of "$1"); do
+  targets
+  for part in $(hotel_parts); do
     before="$(git -C "$TURBO_DIR/$part" rev-parse HEAD)"
     advance "$part"
 
@@ -651,7 +607,7 @@ pull_group() {
   done
 }
 
-# Takes what the panel asked for, once, into REQUEST: `check`, or the group to update.
+# Takes what the panel asked for, once, into REQUEST: `check` or `update`.
 REQUEST=""
 take_request() {
   local file="$UPDATES/request.json" said
@@ -661,8 +617,8 @@ take_request() {
   rm -f "${file:?}"
 
   # Nothing of what it says is used but these words, and a name to show.
-  REQUEST="$(jq -r 'if .kind == "update" then .part else .kind end' <<<"$said" 2>/dev/null || true)"
-  if [ "$REQUEST" != check ] && ! has "$REQUEST" "$ALL_GROUPS"; then
+  REQUEST="$(jq -r '.kind' <<<"$said" 2>/dev/null || true)"
+  if [ "$REQUEST" != check ] && [ "$REQUEST" != update ]; then
     log "What the panel asks for can't be read."
     REQUEST=""
     return 1
@@ -673,31 +629,29 @@ take_request() {
 
 # By itself: every few minutes, and at once when the panel asks.
 round() {
-  local group reached=""
+  local reached=no
 
-  for group in $ALL_GROUPS; do
-    if [ -n "$(parts_of "$group")" ] && fetch_group "$group"; then reached="$reached $group"; fi
-  done
-  [ -z "$reached" ] || touch "$STATE/checked"
-
-  if [ -z "$REQUEST" ]; then
-    tell_panel
-    ASKED=no
-    for group in $(automatic); do
-      # A repository that can't be reached is not a build that fails: the next round asks again.
-      if has "$group" "$reached" && in_time; then deploy "$group"; fi
-    done
-  elif [ "$REQUEST" = check ]; then
-    tell_panel
-  elif has "$REQUEST" "$reached"; then
-    deploy "$REQUEST"
-  else
-    ended "$REQUEST" failed "Its repository can't be reached, or it isn't installed here."
+  if fetch; then
+    reached=yes
+    touch "$STATE/checked"
   fi
+
+  if [ "$REQUEST" = update ]; then
+    if [ "$reached" = yes ]; then deploy; else ended failed "A repository can't be reached."; fi
+    return
+  fi
+
+  tell_panel
+  if [ "$REQUEST" = check ]; then return; fi
+
+  ASKED=no
+  # A repository that can't be reached is not a build that fails: the next round asks again.
+  if [ "$reached" = yes ] && automatic && in_time; then deploy; fi
+  hand_over_client
 }
 
 main() {
-  local auto=no wanted="" group members part
+  local auto=no wanted="" members="" part
 
   [ -r "$CONF" ] || fail "There is no $CONF: install the hotel first (scripts/linux/install.sh)."
   # shellcheck disable=SC1090
@@ -748,29 +702,27 @@ main() {
   trap cut_off EXIT
 
   wanted="${wanted:-$PARTS}"
-  if [ "$ONLY" != build ] && has_any "$HOTEL" "$wanted" && ! has server "$wanted"; then
-    log "The server, the panel and the site are one version, so they are updated together."
-  fi
+  for part in $(hotel_parts); do if has "$part" "$wanted"; then members="$members $part"; fi; done
 
-  for group in $ALL_GROUPS; do
-    members=""
-    for part in $(parts_of "$group"); do if has "$part" "$wanted"; then members="$members $part"; fi; done
-    if [ -z "$members" ]; then continue; fi
-
+  if [ -n "$members" ]; then
     if [ "$ONLY" != build ]; then
-      fetch_group "$group" || fail "Nothing was updated."
+      has server "$wanted" || log "The server, the panel and the site are one version, so they are updated together."
+      fetch || fail "Nothing was updated."
       touch "$STATE/checked"
     fi
 
     if [ "$ONLY" = pull ]; then
-      pull_group "$group"
+      pull
     else
       # shellcheck disable=SC2086
-      deploy "$group" $members
-      [ -z "$KEPT" ] || fail "The $group was not updated now. $KEPT"
+      deploy $members
+      [ -z "$KEPT" ] || fail "The hotel was not updated now. $KEPT"
     fi
-  done
-  tell_panel
+    tell_panel
+  fi
+
+  # The imager comes with it.
+  if has client "$PARTS" && { has client "$wanted" || has imager "$wanted"; }; then ask_for_client; fi
 }
 
 # The whole file is read before any of it runs: a deploy of the server replaces it.

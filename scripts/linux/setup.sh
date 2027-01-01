@@ -63,11 +63,13 @@ write_conf() {
     say "TURBO_DIR=\"$DIR\""
     say "TURBO_USER=\"$RUN_AS\""
     say "PARTS=\"$PARTS\""
+    # Whether the hotel is told to deploy each push to its client, once. The panel has it from then on.
+    say "CLIENT_AUTO=\"$AUTO_CLIENT\""
     # The deploy.sh of a hotel that is set up again reads it here, until its first update brings the one that doesn't.
     if [ -d "$DIR/server/scripts" ] && [ ! -f "$DIR/server/scripts/ploi/restart.sh" ]; then
-      say "AUTO=\"${AUTO/hotel/server panel site}\""
+      say "AUTO=\"$([ "$AUTO_HOTEL" != yes ] || printf 'server panel site')$([ "$AUTO_CLIENT" != yes ] || printf ' client')\""
     fi
-    for part in server panel site client imager; do
+    for part in server panel site client; do
       repo="${part^^}_REPO" branch="${part^^}_BRANCH"
       say "$repo=\"${!repo}\""
       say "$branch=\"${!branch}\""
@@ -104,16 +106,18 @@ save() {
 read_state() {
   local file="$DIR/server/.deploy/updates/settings.json"
 
-  if [ "$INSTALLED" = no ] || [ ! -f /etc/systemd/system/turbo-server.service ]; then answered_updates; return; fi
-  # AUTO is from its turbo.conf when that is from before the panel could change it, with the server for all three.
-  if [ -f /etc/systemd/system/turbo-deploy.path ]; then
-    AUTO="$(as_turbo sh -c 'cat "$1" 2>/dev/null || true' _ "$file" | jq -r '.automatic // [] | join(" ")' 2>/dev/null || true)"
-  else
-    AUTO="$(sed -e 's/\(panel\|site\)//g' -e 's/server/hotel/' -e 's/  */ /g' -e 's/^ //' -e 's/ $//' <<<"$AUTO")"
-  fi
+  [ "$INSTALLED" = yes ] && [ -f /etc/systemd/system/turbo-server.service ] || return 0
   AUTO_HOTEL=no AUTO_CLIENT=no BOOT=no
-  if has hotel "$AUTO"; then AUTO_HOTEL=yes; fi
-  if has client "$AUTO"; then AUTO_CLIENT=yes; elif ! has client "$PARTS"; then AUTO_CLIENT=""; fi
+
+  if [ -f /etc/systemd/system/turbo-deploy.path ]; then
+    if as_turbo sh -c 'cat "$1" 2>/dev/null || true' _ "$file" | jq -e '.automatic == true' >/dev/null 2>&1; then AUTO_HOTEL=yes; fi
+    if [ "$CLIENT_AUTO" = yes ]; then AUTO_CLIENT=yes; fi
+  else
+    # From before the panel could change it: in its turbo.conf, by part.
+    if has server "$AUTO"; then AUTO_HOTEL=yes; fi
+    if has client "$AUTO"; then AUTO_CLIENT=yes; fi
+  fi
+  if ! has client "$PARTS"; then AUTO_CLIENT=""; fi
   if systemctl is-enabled --quiet turbo-server; then BOOT=yes; fi
 }
 
@@ -259,7 +263,7 @@ main() {
       ;;
   esac
 
-  ASKS=yes PARTS="server panel site" AUTO="" ALL_LATE=no CADDY=yes STEP=0 STEPS=0 INSTALLED=no TELL_ALL=yes CONNECTION=""
+  ASKS=yes PARTS="server panel site" AUTO="" CLIENT_AUTO="" ALL_LATE=no CADDY=yes STEP=0 STEPS=0 INSTALLED=no TELL_ALL=yes CONNECTION=""
   for name in $ASKED; do printf -v "$name" ''; done
   DB_PASSWORD="" ASSETS_PASSWORD="" DISCORD_SECRET=""
 
@@ -312,7 +316,6 @@ main() {
     given="${name^^}_REPO"; [ -n "${!given:-}" ] || printf -v "$given" '%s' "$(repo_of "$name")"
     given="${name^^}_BRANCH"; [ -n "${!given:-}" ] || printf -v "$given" "$([ "$name" = server ] && say stable || say main)"
   done
-  IMAGER_REPO="$CLIENT_REPO" IMAGER_BRANCH="$CLIENT_BRANCH"
 
   if [ -n "$was_parts" ] && has_user; then
     [ "${HOTEL_USER:-$RUN_AS}" = "$RUN_AS" ] || fail "The hotel runs as the user $RUN_AS already."

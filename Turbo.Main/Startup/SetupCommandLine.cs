@@ -10,7 +10,7 @@ internal static class SetupCommandLine
 
     public const string USAGE =
         "Usage: Turbo.Main setup [--data <groups>] [--hotel <file> | --addresses <file>]\n"
-        + "                        [--owner | --no-owner]\n"
+        + "                        [--client <file>] [--owner | --no-owner]\n"
         + "  Gets a new hotel ready: makes its tables, fills in what a hotel starts with, and hands\n"
         + "  you the link to make your account on, which owns the hotel.\n"
         + "  It can be run again: it fills only empty tables, and removes nothing.\n"
@@ -21,6 +21,8 @@ internal static class SetupCommandLine
         + "  --addresses <file>\n"
         + "                   the same for a hotel that has other addresses now, and nothing else\n"
         + "                   that changed\n"
+        + "  --client <file>  have the running server build its client and publish it: what from and\n"
+        + "                   where to, unless the admin panel has others\n"
         + "  --owner          hand out an owner's link although the hotel has an owner\n"
         + "  --no-owner       hand out none";
 
@@ -37,6 +39,7 @@ internal static class SetupCommandLine
         string? data = null;
         string? hotel = null;
         string? addresses = null;
+        string? client = null;
         var owner = false;
         var noOwner = false;
         var help = false;
@@ -68,6 +71,13 @@ internal static class SetupCommandLine
                         error ??= "--addresses needs a file.";
 
                     break;
+                case "--client":
+                    if (HasValue(args, i))
+                        client = args[++i];
+                    else
+                        error ??= "--client needs a file.";
+
+                    break;
                 case "--owner":
                     owner = true;
                     break;
@@ -94,6 +104,7 @@ internal static class SetupCommandLine
             data,
             hotel ?? addresses,
             addresses is not null,
+            client,
             owner ? SetupOwnerLink.Always
                 : noOwner ? SetupOwnerLink.Never
                 : SetupOwnerLink.WhenNobodyIs,

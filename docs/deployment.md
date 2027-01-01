@@ -96,7 +96,7 @@ run plugins that have tables. [Database](database.md) explains each refusal.
 
 A deploy that fails goes back by itself. To go back from one that went well:
 
-1. On a server of your own, switch automatic updates off: `sudo turbo auto off hotel`. Otherwise the next version goes
+1. On a server of your own, switch automatic updates off: `sudo turbo auto off`. Otherwise the next version goes
    live as soon as it is there.
 2. Stop the server: `sudo turbo stop`, or stop the daemon in Ploi.
 3. As the hotel's user (`sudo -u turbo -H bash` on a server of your own), in the server's folder (`/srv/turbo/server`, or

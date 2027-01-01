@@ -71,6 +71,7 @@ public sealed class GamedataModule : IHostPluginModule
             http.DefaultRequestHeaders.UserAgent.ParseAdd(HabboGamedataClient.USER_AGENT);
         });
         services.AddCloudflarePurgeClient();
+        services.AddImageLibraryCopiesClient();
         services.AddSingleton<IGamedataHost, GamedataHost>();
         services.AddHabboClients();
         services.AddSingleton<IHabboClientService>(sp =>

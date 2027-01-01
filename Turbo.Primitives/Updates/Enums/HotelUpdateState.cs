@@ -1,6 +1,6 @@
 namespace Turbo.Primitives.Updates.Enums;
 
-/// <summary>Where a part stands compared to the newest version of it.</summary>
+/// <summary>Where the hotel stands compared to its newest version.</summary>
 public enum HotelUpdateState
 {
     /// <summary>The newest version is live.</summary>

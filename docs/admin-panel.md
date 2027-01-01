@@ -656,6 +656,25 @@ nothing, so the node is worth as much as giving furni out.
    themselves. Each build makes another room, and each is in the [command log](#command-log) as
    `room copy <owner id> <name> as <room id>`, a refused one without the `as`.
 
+**Backgrounds and billboards.** A room background (`ads_background`, Arcturus' `ads_bg`) and the
+`ads_mpu_*` billboards name their picture by its full address, most often on Habbo's host. The build
+downloads each into the hotel's own image library, as
+`c_images/ads_bg/<its name>-<a hash of its content>.png`, and the furni show it from the hotel's
+address for that library:
+
+- **Players see them once the assets are [published](asset-bundles.md#publishing)**, like any picture
+  staff upload. Until then the furni show nothing.
+- **The hotel's address** is `<public URL>/c_images/` of a publish target. A hotel with no target
+  uses `image.library.url` when that is not Habbo's, or else the host its catalog pictures, icons or
+  badges come from. Only an https address counts, as the client asks for these pictures over https
+  whatever the address says. With none, the pictures keep the address they came with and the page
+  says so.
+- **A picture that can't be downloaded** (gone, not a PNG, GIF, JPEG or WebP, over
+  `Turbo:Assets:UploadMaxMegabytes`, or too slow) keeps its address too. The room is built all the
+  same, the page says how many after the build, and the server's log names each.
+- The address is written in the furni, so it does not follow when the hotel's pictures move to
+  another host. Rooms imported before this keep the addresses they have.
+
 `IRoomCopyService` (`Turbo.Rooms/Copies`) writes the file an export saves, and drafts the room from
 a file for both the preview and the build, so the preview says what the build does. Furni are found
 by class name. The room, its furni, bots and pets are written in one transaction, recorded as
@@ -669,6 +688,7 @@ again.
 | A door with a password | A doorbell: the password is not sent to anyone |
 | Floor and wall furni, with their place and state; post-its, moodlight presets, rotating labels | The same, owned by the room's owner |
 | `model.wallScale`: what the wall furni's `l=` offsets count in, 32 or 64 (the scale the room's floor plan came with: FloorHeightMap's first boolean is 32). Habbo sends some rooms at 32 and others at 64; a file without it counts in 64, and an export writes this hotel's `Turbo:Rooms:DefaultRoomScale` | Each wall furni's offset and height recounted at this hotel's scale, so it hangs where it did: at 32 they are doubled for 64. A match box's remembered wall furni the same. Any other scale is refused |
+| Room backgrounds and billboards, with their picture, offsets and link | The same, the picture copied to `c_images/ads_bg` and shown from there (*Backgrounds and billboards* above) |
 | Wired boxes: settings, picked furni, snapshots, delays, variables and the values kept on furni | The same, with the picks and variables pointing at the new furni. Teleporters and room linkers whose two halves are both in the room are linked |
 | Bots, with their look, motto, dance and chat lines; pets, with their look, level and stats | The same, owned by the room's owner |
 | Wired chests, highscore boards, music discs, limited editions, group furni | The furni alone, without contents, scores, song, number or group |
@@ -1120,9 +1140,9 @@ JSON capture of either catalogue or both (`normalIndex` and `normalPages`, `bcIn
 it alone.
 
 A capture is planned first. The plan lists, for each catalogue, the pages to add, bring in line and
-remove, the offers to add, change, move and remove, Habbo's featured items, and what is left out and
-why. Nothing changes until **Import** is pressed, and then the whole import is one step to undo.
-Both catalogues of one capture are one step.
+remove, the offers to add, change, move and remove, the currencies to add, Habbo's featured items,
+and what is left out and why. Nothing changes until **Import** is pressed, and then the whole import
+is one step to undo. Both catalogues of one capture are one step.
 
 A page the capture has **replaces** the one here:
 
@@ -1171,6 +1191,24 @@ A page the capture has **replaces** the one here:
   imported. A page that sells something an import never deletes stays, and so does a page that leads
   to one staying, as a normal heading over Builders Club pages does when the capture has only the
   normal catalogue.
+
+**Currencies.** An offer's second price is in activity points of a type (`costCurrencyType`), and a
+seasonal type is often one this hotel has no currency for. Such an offer costs its credits only, and
+the plan warns of it, unless **Add missing currencies** is on (`addMissingCurrencies`):
+
+- The plan lists each currency to add, its type, its name and how many offers are priced in it. Only
+  one that an offer taken in is priced in is added.
+- It is named as this hotel's client names it. That is the text whose key is in the variable
+  `activitypoint.name.<type>`, which for a seasonal one is built from `seasonalcurrency.id.<type>`:
+  with `letter` there, type 104 is the text `letter.currency.name`, *Letters*, added as `letters`. A
+  hotel whose variables are behind Habbo's gets the name its own players see, so take Habbo's
+  `seasonalcurrency.*` variables in first (**Gamedata > Texts & variables**).
+- With no such text the name is the seasonal id, and with neither `points_<type>`. A name that is
+  taken gets its type after it (`snowflakes_103`).
+- It needs `admin.content.view` and `content.manage` too, as adding one on the Content page does.
+- A currency is not part of the catalog: it is in use at once, published or not, and stays when the
+  import is undone or refused. Rename or delete it on the Content page.
+- One that is there but turned off is not missing. It stays off, and the plan says so.
 
 An import that deletes anything first takes a backup, *Before importing a catalogue capture*, listed
 as automatic on the **Backups** tab: an import published at once can't be undone, but it can be
@@ -1635,8 +1673,8 @@ passkey; they add more while signed in instead.
 | `permissions.superuser` | With `permissions.manage`: lifts the weight and held-node limits of the permission editor (see [Permission editor](#permission-editor)). No wildcard grants it. |
 | `admin.settings.view` | The Settings page: every server setting, where its value comes from and what waits on a restart. Secrets are never shown. Also the Client page, and the Bundle discounts and Online rewards pages, which edit settings. |
 | `admin.database.backup` | The Database page: building a backup of the tables chosen, downloading it as SQL and deleting it from the server. A backup holds everything in its tables, so no wildcard grants it. |
-| `admin.server.update` | The Updates page: what is live and what is new, starting an update, choosing what updates by itself, and the updates' logs. An update puts new code on the server, so no wildcard grants it. |
-| `settings.manage` | Changing settings on that page: overriding appsettings.json, replacing a secret, putting a setting back (see `docs/settings.md`). Also rotating the packet ids, calling the deploy address and bringing a client build into use (`docs/packet-ids.md`). |
+| `admin.server.update` | The Updates page: what is live and what is new, starting an update, choosing whether the hotel updates by itself, and the updates' logs. An update puts new code on the server, so no wildcard grants it. |
+| `settings.manage` | Changing settings on that page: overriding appsettings.json, replacing a secret, putting a setting back (see `docs/settings.md`). Also building and deploying the client with its imager, and where it goes (`docs/client-releases.md`). |
 | `admin.content.view` | The Content page: achievements, badges, the navigator's categories, currencies, daily tasks and quests; the Groups page; the Rooms page's Room models and Room polls tabs; Appearance > Chat bubbles; and a pet type's palettes and lines in the Library's Pets tab. |
 | `content.manage` | Changing the content on that page: publishing achievements, pinning badges' rarity, giving or taking them (with `command.givebadge` or `command.takebadge` as well, as `:givebadge` and `:takebadge` need, each in the command log), and the rest of its tabs. |
 | `navigator.public.manage` | With `content.manage`: changing the navigator's Public tab (its categories and the rooms in them) on the Content page. |
@@ -1644,6 +1682,7 @@ passkey; they add more while signed in instead.
 | `admin.plugins.manage` | Reloading a plugin, scanning the plugin folders again, and turning a plugin off or on on that page. |
 | `admin.plugins.install` | With `admin.plugins.manage`: installing a plugin package on that page, when `Turbo:Plugin:UploadEnabled` is on. No wildcard grants it. |
 | `admin.plugins.uninstall` | With `admin.plugins.manage`: uninstalling a plugin on that page, its dry run, and the SQL export of its tables. No wildcard grants it. |
+| `admin.client.repository` | With `settings.manage`: choosing the git repository and branch the Client page builds the client from. Building it runs that repository's code on the server, so no wildcard grants it. |
 
 ### How a route says who may call it
 
@@ -2026,40 +2065,41 @@ only in the files and the environment. `docs/settings.md` has the details.
 
 ## The client
 
-The **Client** page (Server → Client) publishes the hotel's client. **Releases** has the builds that
-were uploaded or sent, and deploys one or goes back to an earlier one. **Targets** is where they go: a folder on this server, or
-a web host over SFTP, FTPS or FTP, and the hook and build token of a client that is built somewhere
-else. **Packet ids** shows the revision the hotel speaks, and **Shuffle** gives every packet a new
-random id and makes a new encryption key, now or with every release. `admin.settings.view` to see it,
-`settings.manage` to change anything. [Client Releases](client-releases.md) has the steps, the settings
-and the routes; [Packet Ids](packet-ids.md) what the ids are.
+The **Client** page (Server → Client) builds and publishes the hotel's client. **Release** has the one that
+is live, with its packet ids, and the git repository and branch the server builds the next one from, when you press
+**Build and deploy** or at every push. Below it are the **Targets** it goes to: a folder on this server, or a web
+host over SFTP, FTPS or FTP. Each deploy gives the client and the hotel new packet ids and a new encryption key.
+`admin.settings.view` to see it, `settings.manage` to change anything, and `admin.client.repository` too to choose
+the repository. [Client Releases](client-releases.md) has the steps, the settings and the routes;
+[Packet Ids](packet-ids.md) what the ids are.
 
 ## Updating the hotel
 
 The **Updates** page (Server → Updates) updates a hotel on [a Linux server of your own](linux-server.md): the server
-with this panel and the site, which are one version, and the client and the imager each by themselves. It needs
-`admin.server.update`, which no wildcard grants: the owner gives it on purpose, to themselves or to whoever needs it.
+with this panel and the site, which are one version. The game client and its imager have [a page of their own](#the-client).
+It needs `admin.server.update`, which no wildcard grants: the owner gives it on purpose, to themselves or to whoever
+needs it.
 
-- **Each part** says which version is live, what is new and what came with it. **Update now** starts the update, and
+- **The hotel** says which version is live, what is new and what came with it. **Update now** starts the update, and
   **Check now** looks right away instead of within five minutes.
 - **While one runs**, the page shows its steps and its log: building, checking your plugins and your database, the
   countdown (with **Call it off**), the backup, migrating and starting. It goes on by itself when the server is back.
   [How an Update Goes](linux-server.md#how-an-update-goes) says what each step does.
 - **Needs your yes**: the new version would not load a plugin you have, or deletes data. **Update anyway** goes on.
-- **Automatic updates**: which parts go live by themselves, and whether at any time or only at one you choose.
+- **Automatic updates**: whether a new version goes live by itself, and at any time or only at one you choose.
 
 A panel that is open in a browser when a newer one goes live says so at the top, with a button to load it. What you
 were doing goes on working until then.
 
 The server doesn't update itself. It writes what staff ask for to `.deploy/updates/request.json`, and the updater beside
-it (`scripts/linux/deploy.sh`, started by `turbo-deploy.path`) takes it from there. A request names a part and nothing
-else: which repository and branch that comes from is in a file only root can write. Elsewhere, on Ploi for example, the
+it (`scripts/linux/deploy.sh`, started by `turbo-deploy.path`) takes it from there. A request only asks for the newest
+version: which repository and branch that comes from is in a file only root can write. Elsewhere, on Ploi for example, the
 page says that no updater listens. The countdown and the backup are in the deploy script there too
 ([Deployment](deployment.md#deploying-with-ploi)).
 
 What staff ask for or change is in the command log as `update`, from the panel. The routes are `GET` and
-`POST /api/admin/updates` (`{ "part": "hotel", "anyway": false }`), `POST /api/admin/updates/check`,
-`PUT /api/admin/updates/automatic` (`{ "parts": ["hotel"], "at": "05:00" }`) and `GET /api/admin/updates/logs/{name}`.
+`POST /api/admin/updates` (`{ "anyway": false }`), `POST /api/admin/updates/check`,
+`PUT /api/admin/updates/automatic` (`{ "enabled": true, "at": "05:00" }`) and `GET /api/admin/updates/logs/{name}`.
 
 ## Database backups
 
@@ -2143,7 +2183,7 @@ them.
 | `CatalogBuilderItemLimit` | `500` | | Items a catalog page builder's preview lists at once. |
 | `ClientLoginUrl` | empty | `TURBO_ADMIN_CLIENT_LOGIN_URL` | The client's login address with `{ticket}` where the ticket goes, e.g. `https://hotel.example.com/client?sso={ticket}`. Set, a new ticket also comes as a login link, and an image address in the external variables that names no host is read under it. |
 | `ClientPreviewUrl` | empty | `TURBO_ADMIN_CLIENT_PREVIEW_URL` | The client page the panel draws previews in with the game's own windows (the client's `?preview` host), e.g. `https://hotel.example.com/client`. Empty uses the page of `ClientLoginUrl`. The client takes a preview only from an origin its `preview.allowed_origins` external variable names: set it to the panel's origin (`PanelUrl`). |
-| `ImagerUrl` | empty | `TURBO_ADMIN_IMAGER_URL` | The nitro-imager the panel draws avatars with, e.g. `https://imager.example.com`: the speakers' heads in the chat style previews. It must serve images to other sites (nitro-imager does). Empty, previews draw no avatars. |
+| `ImagerUrl` | empty | `TURBO_ADMIN_IMAGER_URL` | The nitro-imager the panel draws avatars with, e.g. `https://imager.example.com`: the speakers' heads in the chat style previews. It must serve images to other sites (nitro-imager does). Empty, previews draw no avatars. The Client page sets it for an imager [the hotel builds](client-releases.md#the-imager). |
 | `TicketMaxLifetimeDays` | `365` | | The longest a ticket from the panel can work for, short of never. |
 | `RoomAlertMaxLength` | `500` | | The longest room alert the panel sends. |
 | `RoomMuteMaxMinutes` | `60` | | The longest the panel mutes a player in a room. |

@@ -75,6 +75,13 @@ themes, and AI continuations.
   nothing at all while `image.library.url` was Habbo's.
 - A name is checked as its kind's (`IAssetBundleStore.IsValidName(kind, name)`): an image library
   picture's has folders in it, which the check for a name alone refuses, and a sync then skips it.
+- A picture another host has is taken into the image library through `IImageLibraryCopies`, and the
+  hotel's own address for the library comes from its `GetAddressAsync`, never from
+  `image.library.url` alone: that names Habbo's until a publish moves it, and a picture written as
+  Habbo's address plus the hotel's own path is at neither. The client fills in no
+  `${image.library.url}` in a furni's map data, so a furni is given the full address.
+- What names a library picture is listed in `MediaLibrary.UsesAsync`, or the media library calls the
+  picture unused and staff can delete it from under what shows it.
 - A furniture file's address at Habbo is the one the client builds (`RoomContentLoader`), from the
   name it loads the item by: `FurnitureAssetNames.BundleNameOf`, never furnidata's classname, at the
   highest revision of every item loaded under that name. The sync, the furniture status and its
@@ -144,6 +151,31 @@ one of these uses it, and does not copy a neighbour.
   (`Turbo.Runtime/Secrets`) that names its key: the `[SecretSetting]` option when set, or else a
   key file made once in the feature's folder. Each feature keeps its own key, so what one sealed
   stays readable when another's key is replaced.
+- **A program that runs others' code gets an environment made for it**, as `BuildCommands`
+  (`Turbo.Gamedata/ClientReleases/Building`) gives git and the client's build: the few variables it
+  needs by name, never the server's own, where `start.sh` puts the whole `.env` with the database's
+  password. A token goes to the one program that needs it, in its environment and for one host; in an
+  argument or an address every user of the machine can read it.
+- **A commit staff name is found on its branch, and reached from the branch's newest**
+  (`ClientSourceBuild.FindAsync`, `ClientGit.CheckOutAsync`), never asked of the host by its hash.
+  GitHub gives out the commits of every fork and pull request under the repository's own address, so a
+  hash alone would let whoever may press Build run a stranger's code, past the permission that choosing
+  the repository takes; and a plain git server gives out none that way.
+- **`ClientReleaseService` alone publishes the client**, and the hotel's ids change as the last step of its
+  deploy, once every target has the whole client. There were four ways (an upload, a build sent with a token,
+  a hook at another host, the Linux scripts' own build), and each had to learn again when the ids may
+  change. Another process that wants a client asks the running server for one
+  (`Turbo.Main setup --client`, `AskForBuildAsync`); it does not publish.
+- **What has to go on while the hotel restarts is a service of its own**, never a child of the host: the
+  imager (`scripts/imager/serve.mjs`). It and the hotel (`ClientImager`) meet only in a folder, each writing its
+  own file whole (beside it, then moved): what is wanted with a request id, and what became of it with the
+  time. A name changed on one side is changed on the other, and in both tests
+  (`scripts/tests/test_imager_service.py`, `ImagerServiceStub`).
+- **What happens when somewhere else changes is polled** (`ClientRepositoryWatcher`,
+  `PluginUpdateWatcher`): a hotel need not be reachable from there, and no secret has to be set up at
+  the other end. What was found is marked as seen *before* it is acted on, and the mark is taken back
+  only when the server itself was stopped: a build that fails, or that takes the server down with it,
+  is otherwise begun again every minute.
 - **GitHub is asked through `GitHubClient`** (`Turbo.Runtime/GitHub`): a release by tag or the
   newest, the commit a branch is at, and the source archive of either. It takes the API address
   from the caller's config class and holds nothing plugin-specific.
@@ -193,7 +225,14 @@ needed a proxy rule per port.
   is added in `AddServices` under a name that says whose it is (`admin`, `gamedata`,
   `web-sign-in`) and put on the set's group with `RequireCors` / `RequireRateLimiting`; a session
   check is an endpoint filter on the group. The host has only what every set shares: forwarded
-  headers, the failure handler, `UseCors()` and `UseRateLimiter()` with no default policy.
+  headers, the failure handler, `UseCors()` and `UseRateLimiter()` with no default policy, and the
+  rest of a refused upload.
+- **A route refuses an upload without reading it, and its sender still reads why.** Kestrel closes the
+  connection on a body over the size limit, so a sender that writes it all before it reads (.NET's
+  `HttpClient`) got a broken pipe, not "larger than 64 MB" or the 401 of a session that had ended.
+  `WebApiHost.LetSenderFinishAsync` lifts the limit once the answer is made, for every route, so a
+  route does not read a refused body itself. It is Kestrel's five seconds: a sender like that who takes
+  longer still loses the answer. One that reads while it sends (curl, a browser) does not need it.
 - **Being on one address is not being reachable from one place.** Which domain reaches which
   prefix is the proxy's decision (`scripts/ploi/`, and each site's `nginx.conf`): the panel's
   domain forwards `/api/admin/`, the public site's `/api/public/` and `/api/plugins/`. A route
@@ -209,10 +248,6 @@ needed a proxy rule per port.
   takes. Model binding refuses a body over Kestrel's 30 MB and answers a wrong one with an empty
   400; this raises the limit for that route alone and says in words what is wrong with the file.
   The catalogue capture and the room copy both read through it.
-- **An upload whose limit is told in words is counted by what reads it, not by Kestrel.** Kestrel refuses a body once it
-  is over `MaxRequestBodySize` and closes the connection, so a browser that is still sending gets a broken connection
-  and not the answer. The client's upload did that, and its test failed in CI on some runs: the route now has no limit of
-  its own, and `AddReleaseAsync` stops reading at `UploadMaxBytes`.
 - **A public route says what it answers where it is mapped**, with
   `.WithApiDoc(new ApiDoc(tag, summary) { Response = typeof(...) })`. The server's build writes
   `api-docs.json` from those (`Turbo.Main api-docs`, the `TurboApiDocs` target), and
@@ -233,7 +268,7 @@ The server never updates itself: an updater beside it does (`scripts/linux/deplo
 and the two leave each other files in `Turbo:Updates:Directory` ([`scripts/linux/README.md`](../../scripts/linux/README.md),
 *What an update is*). `Turbo.Operations/Updates` is the server's end of it.
 
-- **A request from the panel names a part and nothing else.** A repository, branch, commit or command in it would let
+- **A request from the panel only asks for the newest version.** A repository, branch, commit or command in it would let
   whoever gets into the panel run their own code as the hotel's user. So a new choice of that kind is a setting on the
   server's side, in `turbo.conf`, not a field of `request.json`.
 - **Whoever stops the server asks it to.** A script that ends a running server goes through `turbo_stop` in

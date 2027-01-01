@@ -100,7 +100,7 @@ public class PacketManifestTests
         var protocol = PacketHarness.NewProtocol(_store, clock);
 
         await protocol.ReloadAsync(Ct);
-        var pending = await protocol.ShuffleAsync(Ct);
+        var pending = (await protocol.ShuffleAsync(Ct)).Ids;
 
         pending.Revision.Should().MatchRegex("^TURBO-2612111504-[0-9a-f]{8}$");
 
@@ -116,7 +116,7 @@ public class PacketManifestTests
         restarted.Revision.Should().Be(pending.Revision);
 
         // The next shuffle has other ids and a later stamp.
-        var next = await protocol.ShuffleAsync(Ct);
+        var next = (await protocol.ShuffleAsync(Ct)).Ids;
 
         next.Revision.Should().StartWith("TURBO-2612141504-");
         next.Revision[^8..].Should().NotBe(pending.Revision[^8..]);

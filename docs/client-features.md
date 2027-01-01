@@ -9,8 +9,10 @@
 - [pet_inventory_locations](#pet_inventory_locations)
 - [avatar_collectibles](#avatar_collectibles)
 - [paid_name_change](#paid_name_change)
+- [avatar_management](#avatar_management)
 - [Build 116 without a feature](#build-116-without-a-feature)
 - [Build 140 without a feature](#build-140-without-a-feature)
+- [Build 153 without a feature](#build-153-without-a-feature)
 - [Not client capabilities](#not-client-capabilities)
 
 ## Introduction
@@ -23,6 +25,9 @@ one protocol therefore serves both.
 | Feature | Constant | Server |
 | --- | --- | --- |
 | `avatar_collectibles` | `ClientFeatures.AVATAR_COLLECTIBLES` | implemented for numbered clothing, no NFT avatars, [below](#avatar_collectibles) |
+| `avatar_management` (build 153) | `ClientFeatures.AVATAR_MANAGEMENT` | implemented, [below](#avatar_management) |
+| `avatar_management_state` (build 153) | `ClientFeatures.AVATAR_MANAGEMENT_STATE` | implemented: no layout, a packet of its own, [below](#avatar_management) |
+| `avatar_roster_capacity` (build 153) | `ClientFeatures.AVATAR_ROSTER_CAPACITY` | implemented, [below](#avatar_management) |
 | `paid_name_change` | `ClientFeatures.PAID_NAME_CHANGE` | implemented: no layout, packets of its own, [below](#paid_name_change) |
 | `pet_inventory_locations` | `ClientFeatures.PET_INVENTORY_LOCATIONS` | implemented, [below](#pet_inventory_locations) |
 | `private_marketplace_offers` | `ClientFeatures.PRIVATE_MARKETPLACE_OFFERS` | nothing to gate: its one new layout, emerald offers (type 5), is never sent; the private marketplace is [below](#build-116-without-a-feature) |
@@ -246,9 +251,10 @@ a change. A session without it is sent neither.
   days are those left since `players.name_changed_at`, rounded up.
 - **Who may** is the client's own order: the permission node `name.change` (granted by default;
   without it the offer says banned and a change is 9), then the wait, then Habbo Club (6), then
-  the reserved names at the limit. The client checks a name with `CheckUserName`, which now
-  answers 0 for a free name to a player nothing stands in the way of
-  (`IPlayerNameChangeService.MayChangeNowAsync`); it answered 6 to every established player before.
+  the reserved names at the limit. The client checks a name with `CheckUserName`, which answers 0
+  for a free name to a player nothing stands in the way of
+  (`IPlayerNameChangeService.MayChangeNowAsync`) and 6 to any other; build 153 says the check is
+  for this ([below](#build-153-without-a-feature)).
 - **A change** (`PlayerNameChangeService.ChangeNameAsync`) holds the name to a new player's rules
   (`PlayerNames.Check`, `PlayerNames.IsAllowedByHotel`: length, characters, blocked names, the word
   filter; else 2), charges the price under `player.name_change` and gives it back when the change
@@ -272,6 +278,62 @@ a change. A session without it is sent neither.
   while the friend is offline, for up to `MessengerFriendRowsFreshSeconds`; a room's wired variable
   leaderboard entry for a player not in it, and a game lobby, until they end; trophies and other
   records already written.
+
+## avatar_management
+
+Build 153's avatar switcher: one person with several avatars, who lists them, makes another and
+goes on as one of them without logging out. An avatar is a player like any other, with its own
+name, wallet, inventory, rooms and friends. An **account** is the player who signed up and the
+avatars made from it, which name that player in `players.account_player_id` (null for the first;
+migration `AddAccountAvatars`). Every player from before is an account of their own.
+
+The three names come together and each gates one thing:
+
+- **`avatar_management`**: `UserObject` ends with the avatar's id, as a string, while the player
+  may use the switcher; the client shows its button by it. Not there for anyone who may not, nor
+  for another client.
+- **`avatar_management_state`**: the session is sent 7793 after its `UserObject`, which says the
+  same outright.
+- **`avatar_roster_capacity`**: 7790 ends with one more integer.
+
+| Header | Direction | Message | Fields |
+| --- | --- | --- | --- |
+| 7790 | in | `GetAvatarListMessage` | none |
+| 7790 | out | `AvatarListMessageComposer` | `int count`, then each `string id`, `string name`, `string figure`; `int creatableSlots`, `int 0` (read and not kept), and with `avatar_roster_capacity` `int emptySlots` |
+| 7791 | in | `CreateAvatarMessage` | `string name`, `string gender` (`M` / `F`), `string figure`, `string roomType` (always empty), `bool publicProfile`, `int requestId` |
+| 7791 | out | `CreateAvatarResultMessageComposer` | `string id`, `string name`, `string figure`, `int requestId`; a refusal is the id (`CreateAvatarFailureType`: -1 too many avatars, -2 out of slots, -3 invalid name, -4 invalid figure, -5 identity not verified, 0 anything else) with an empty name and figure |
+| 7792 | in | `SwitchAvatarMessage` | `int requestId`, `string avatarId` |
+| 7792 | out | `SwitchAvatarResultMessageComposer` | `int requestId`, `string status` (`OK`, or `NOT_AVAILABLE`, `NOT_FOUND`, `BANNED`), `string ticket` (empty unless `OK`) |
+| 7793 | out | `AvatarManagementStateMessageComposer` | `string avatarId`, `bool available` |
+
+- **The rules** are `Turbo:Players:Avatars` (`AvatarsConfig`): `Enabled` (true), `MaxPerAccount`
+  (5, the first player included) and `TicketMinutes` (5). `IPlayerAvatarService` keeps them, and a
+  plugin may ask it.
+- **Who may**: anyone while it is on, except a safety locked player and a system account. They are
+  still sent their list (the client takes an empty one for a failure), with their free slots empty
+  and none to make an avatar in. A safety lock set while the player is online is held to at once,
+  but the button goes at their next login.
+- **The slots** are `MaxPerAccount` less the avatars there are, never below 0: `creatableSlots` for
+  a player who may, `emptySlots` for one who may not. Lowering the limit takes no avatar away.
+- **Making one** is a sign-up (`IPlayerAccountService.CreateAsync` with
+  `RegistrationSource.Avatar`): the name rules, the registration policies and
+  `PlayerRegisteredEvent` are those of any new player. The figure is fitted to what a player
+  without Habbo Club or sold clothing may wear. Two asked for at once are counted one after the
+  other, under a lock on the account's first player. The new avatar has its name already, so of
+  the [new user flow](onboarding.md) only the room step waits for it; it gets what the hotel gives
+  any new player. Without a public profile, its `profile_hidden` is set.
+- **Turbo never answers -1 or -5**: the limit is -2, which has the client ask for the list again,
+  and Turbo keeps no email address to verify. A registration policy's refusal is 0, for which the
+  client has only its general error.
+- **Switching** is logging in again: the client is given a ticket for the other avatar, closes the
+  connection and logs in with it. The ticket works once, for `TicketMinutes`, and replaces any the
+  avatar had; the login checks bans, maintenance and login policies as ever. An avatar of another
+  account, the player's own id and anything that is no id are all `NOT_FOUND`; a banned avatar
+  (`BANNED`) gets no ticket.
+- **A ban is an avatar's, not the account's**, and so is every limit counted per player. Signing in
+  on the site or with a linked identity still plays the player it is linked to; the others are
+  reached through the switcher.
+- **The looks to start from** are the [hot looks](#build-153-without-a-feature).
 
 ## Build 116 without a feature
 
@@ -407,6 +469,19 @@ reads while bytes are left, so it always goes out and an older client ignores it
   closes the camera. A switched-on Camera Disabler (`conf_camera_disable`) sets it.
 - **The integers build 116 left unexplained** in `Users` and `UserUpdate` are the user's standing
   in the homeroom's group, [above](#avatar_collectibles).
+
+## Build 153 without a feature
+
+- **`CheckUserName`** may end with a `bool`, true when the paid name change asks. The answer then
+  ends with a `bool` true, which the client gives to the window that asked; any other answer is
+  as it was. What the name is for decides whether a free one is 0 or 6 (`NameCheckPurpose`): the
+  paid change by its own rules alone; any other check from a client with `avatar_management`, the
+  new user flow's name or another avatar's, by whether the name step is to do or the account has a
+  slot; a check from an older client, which doesn't say, by either of the first two. The player's
+  own name is free to them, but taken for another avatar.
+- **`GetHotLooks`** also fills the avatar switcher, which can make no avatar of a gender it has no
+  look for. A client with `avatar_management` is therefore always sent one of each, first in the
+  list: the hotel's own (`Turbo:Players:HotLooks`), else the look a player wears when given none.
 
 ## Not client capabilities
 

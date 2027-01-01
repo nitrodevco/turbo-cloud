@@ -23,10 +23,10 @@ internal static class UpdateFolder
     /// <summary>What staff ask of the updater in the panel.</summary>
     public const string REQUEST = "request.json";
 
-    /// <summary>Which parts update by themselves, and when.</summary>
+    /// <summary>Whether the hotel updates by itself, and when.</summary>
     public const string SETTINGS = "settings.json";
 
-    /// <summary>What the updater says of the hotel's parts and of the last update.</summary>
+    /// <summary>What the updater says of the hotel's versions and of the last update.</summary>
     public const string STATUS = "status.json";
 
     /// <summary>The step of the update under way, in one word.</summary>

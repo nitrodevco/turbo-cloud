@@ -30,17 +30,12 @@ save_secrets() {
 }
 
 write_settings() {
-  local before token
+  local before
 
   before="$([ -s "$SETTINGS" ] && cat "$SETTINGS" || echo '{}')"
 
-  # What the client's build asks for the hotel's packet ids with (docs/packet-ids.md).
-  token="$(setting '.Turbo.ClientUpdate.BuildToken')"
-  [ -n "$token" ] || token="$(openssl rand -hex 32)"
-  BUILD_TOKEN="$token"
-
   # Nothing of it is on a command line, where a list of programs would show it.
-  BEFORE="$before" CONNECTION="$CONNECTION" TOKEN="$token" \
+  BEFORE="$before" CONNECTION="$CONNECTION" \
     WEB_HOST="$WEB_HOST" GAME_HOST="$GAME_HOST" HOTEL_NAME="$HOTEL_NAME" HABBO="$HABBO" \
     DISCORD_ID="$DISCORD_ID" DISCORD_SECRET="$DISCORD_SECRET" FILL="$FILL" \
     jq --null-input '
@@ -58,10 +53,11 @@ write_settings() {
             Enabled: true, HotelName: env.HOTEL_NAME,
             Discord: { ClientId: env.DISCORD_ID, ClientSecret: env.DISCORD_SECRET }
           },
-          Gamedata: { Enabled: true, HabboDomain: env.HABBO, FillNewHotel: (env.FILL == "yes") },
-          ClientUpdate: { BuildToken: env.TOKEN }
+          Gamedata: { Enabled: true, HabboDomain: env.HABBO, FillNewHotel: (env.FILL == "yes") }
         }
-      }' | write_addresses
+      }
+      # From when the client was built beside the hotel, and asked it for its packet ids.
+      | del(.Turbo.ClientUpdate.BuildToken)' | write_addresses
 }
 
 # The settings that come in are the hotel's, with its addresses in them.
@@ -121,33 +117,6 @@ write_hotel_file() {
     }' | write_as_turbo "$HOTEL_FILE"
 }
 
-# The client is built with the ids the hotel speaks, which its build asks the panel's API for with the
-# hotel's build token, and tells it once the new client is live (docs/packet-ids.md).
-write_client_settings() {
-  has client "$PARTS" || return 0
-
-  {
-    as_turbo sh -c 'cat "$1" 2>/dev/null || true' _ "$DIR/client/.env" \
-      | sed -e '/^TURBO_MANIFEST_URL=/d' -e '/^TURBO_BUILD_TOKEN=/d' -e '/^TURBO_BUILD_REPORT=/d' -e '/^# The hotel this client is for/d'
-    say "# The hotel this client is for (sudo turbo setup). A token made in the panel takes this one's place."
-    say "TURBO_MANIFEST_URL=http://$WEB_HOST/api/admin/client-build/manifest"
-    say "TURBO_BUILD_TOKEN=$BUILD_TOKEN"
-    # deploy.sh does, once the build is where players load it.
-    say "TURBO_BUILD_REPORT=off"
-  } | write_as_turbo "$DIR/client/.env"
-}
-
-write_imager_settings() {
-  has imager "$PARTS" && ! as_turbo test -f "$DIR/imager/.env" || return 0
-
-  write_as_turbo "$DIR/imager/.env" <<ENV
-# Where the imager listens, and anything else of packages/nitro-imager/.env.example to set by hand.
-# What it draws from comes from the hotel (scripts/linux/imager-env.mjs); a line here wins.
-IMAGER_HOST=${IMAGER_HOST%:*}
-IMAGER_PORT=${IMAGER_HOST#*:}
-ENV
-}
-
 install_services() {
   local unit
 
@@ -158,7 +127,7 @@ install_services() {
   systemctl daemon-reload
 }
 
-# What updates by itself, and when, for deploy.sh and the panel, which change it too (`turbo auto`, Server → Updates).
+# Whether the hotel updates by itself, and when, for deploy.sh and the panel, which change it too (`turbo auto`, Server → Updates).
 write_automatic() {
   local file="$DIR/server/.deploy/updates/settings.json" old=/etc/systemd/system/turbo-deploy.timer.d at=""
 
@@ -167,24 +136,51 @@ write_automatic() {
   if [ -f "$old/at.conf" ]; then at="$(sed -n 's/^OnCalendar=\*-\*-\* \(..:..\).*/\1/p' "$old/at.conf")"; fi
 
   as_turbo mkdir -p "$(dirname "$file")"
-  jq --null-input --compact-output --arg parts "$AUTO" --arg at "$at" \
-    '{ automatic: ($parts | split(" ")), at: (if $at == "" then null else $at end) }' | write_as_turbo "$file"
+  jq --null-input --compact-output --arg automatic "$AUTO_HOTEL" --arg at "$at" \
+    '{ automatic: ($automatic == "yes"), at: (if $at == "" then null else $at end) }' | write_as_turbo "$file"
   rm -rf /etc/systemd/system/turbo-deploy.timer.d
 }
 
-# build PART PERCENT SECONDS WHAT: unless it is live. The rest is as for `now`. The server brings the panel and the site
-# along, as the three are one version (deploy.sh).
+# The server, the panel and the site, which are one version (deploy.sh), unless they are live.
 build() {
   local part live=yes
 
-  has "$1" "$PARTS" || return 0
-  for part in $(if [ "$1" = server ]; then say server panel site; else say "$1"; fi); do
+  for part in server panel site; do
     if [ ! -f "$DIR/state/$part.live" ]; then live=no; fi
   done
   if [ "$live" = yes ]; then return 0; fi
 
-  now "${@:2}"
-  quietly as_turbo bash "$DIR/server/scripts/linux/deploy.sh" "$1"
+  now "$1" 180 "Building turbo-cloud, turbo-admin and turbo-web"
+  quietly as_turbo bash "$DIR/server/scripts/linux/deploy.sh" server
+}
+
+# The hotel builds its client and the imager itself, once it is asked to. One that can't be built doesn't keep the rest
+# from being installed: the panel is where it is put right (check_client says so).
+build_client() {
+  local began i
+
+  has client "$PARTS" && { ! has_client || [ -f "$DIR/state/client.live" ]; } || return 0
+  now "$1" 200 "Building nitro-react and nitro-imager"
+  began="$(date +%s)"
+  if ! as_turbo bash "$DIR/server/scripts/linux/deploy.sh" client >>"$LOG" 2>&1; then return 0; fi
+
+  # Its first build takes some minutes. It goes on with one that takes longer.
+  for ((i = 0; i < 300; i++)); do
+    if has_client; then return 0; fi
+    if journalctl --unit turbo-server --since "@$began" --output cat --no-pager | grep -E "$CLIENT_FAILED" >/dev/null; then return 0; fi
+    sleep 5
+  done
+}
+
+# What the server says when a build of its client ends without one.
+CLIENT_FAILED="The client job .* ended (Failed|Canceled)|The commit .* was not built"
+
+has_client() { [ -f "$DIR/www/client/current/index.html" ]; }
+
+check_client() {
+  has client "$PARTS" && ! has_client || return 0
+  no "The game client isn't there yet. To see why, open Client in the admin panel, or run: sudo turbo logs"
+  say "       To try again: sudo turbo deploy client"
 }
 
 build_hotel() {
@@ -218,12 +214,10 @@ install_hotel() {
   clone $PARTS
 
   now 10 5 "Writing the settings"
-  # What the panel has over the name, Discord and the client's token stays, unless those were asked for.
+  # What the panel has over the name and Discord stays, unless those were asked for.
   if [ "$TELL_ALL" = no ] && knows_addresses; then tell=--addresses; fi
   MOVED="$(moved_addresses)"
   write_settings
-  [ "$tell" = --addresses ] || write_client_settings
-  write_imager_settings
   write_automatic
   install_services
   if [ "$CADDY" = yes ]; then
@@ -233,7 +227,7 @@ install_hotel() {
   fi
 
   settings_to_release
-  build server 73 180 "Building turbo-cloud, turbo-admin and turbo-web"
+  build 73
 
   now 76 15 "Setting up the database"
   write_hotel_file
@@ -247,14 +241,14 @@ The full log is in $LOG. Once it is fixed, continue with: sudo turbo setup"; }
   systemctl restart turbo-server
   wait_for_server
 
-  build client 92 30 "Building nitro-react"
-  build imager 98 20 "Building nitro-imager"
-
-  now 100 5 "Starting everything"
+  # Before the client's first build: it waits for what the hotel hands it.
   if has imager "$PARTS"; then
     if [ "$BOOT" = yes ]; then systemctl enable --quiet turbo-imager; else systemctl disable --quiet turbo-imager; fi
     systemctl restart turbo-imager
   fi
+  build_client 98
+
+  now 100 5 "Starting everything"
   # Also when nothing updates by itself: the panel shows what is new, and can ask for it.
   systemctl enable --quiet --now turbo-deploy.timer turbo-deploy.path
 }
@@ -288,6 +282,7 @@ check_hotel() {
     if [ "$ASSETS" = here ]; then say "  $ASSETS_URL    $DIR/www/assets"; fi
     say ""
     say "There are examples for nginx in docs/deployment.md."
+    check_client
     return 0
   fi
 
@@ -295,10 +290,11 @@ check_hotel() {
 
   answers "$SITE_URL" 200
   answers "$PANEL_URL" 200
-  if has client "$PARTS"; then answers "$CLIENT_URL" 200; fi
+  if has client "$PARTS" && has_client; then answers "$CLIENT_URL" 200; fi
+  check_client
   answers "$GAMEDATA_URL" 200 /external_variables/0
   answers "$GAME_URL" 101
-  if has imager "$PARTS"; then answers "$IMAGER_URL" "200 400 404" /avatar; fi
+  if has imager "$PARTS" && has_client; then answers "$IMAGER_URL" "200 400 404" /avatar; fi
   if [ "$ASSETS" = here ]; then
     answers "$ASSETS_URL" 200 /turbo-check.txt
     as_turbo rm -f "$DIR/www/assets/turbo-check.txt"

@@ -145,6 +145,7 @@ internal static class MessageEvent
     public const string ConvertGlobalRoomIdMessageEvent = nameof(ConvertGlobalRoomIdMessageEvent);
     public const string CraftMessageEvent = nameof(CraftMessageEvent);
     public const string CraftSecretMessageEvent = nameof(CraftSecretMessageEvent);
+    public const string CreateAvatarMessageEvent = nameof(CreateAvatarMessageEvent);
     public const string CreateFlatMessageEvent = nameof(CreateFlatMessageEvent);
     public const string CreateGuildMessageEvent = nameof(CreateGuildMessageEvent);
     public const string CreditFurniRedeemMessageEvent = nameof(CreditFurniRedeemMessageEvent);
@@ -247,6 +248,7 @@ internal static class MessageEvent
         Game2ThrowSnowballAtPositionMessageEvent
     );
     public const string GetAchievementsMessageEvent = nameof(GetAchievementsMessageEvent);
+    public const string GetAvatarListMessageEvent = nameof(GetAvatarListMessageEvent);
     public const string GetBadgeInfoMessageEvent = nameof(GetBadgeInfoMessageEvent);
     public const string GetBadgeLeaderboardMessageEvent = nameof(GetBadgeLeaderboardMessageEvent);
     public const string GetBadgePointLimitsMessageEvent = nameof(GetBadgePointLimitsMessageEvent);
@@ -891,6 +893,7 @@ internal static class MessageEvent
     public const string SubmitRoomToCompetitionMessageEvent = nameof(
         SubmitRoomToCompetitionMessageEvent
     );
+    public const string SwitchAvatarMessageEvent = nameof(SwitchAvatarMessageEvent);
     public const string ThrowDiceMessageEvent = nameof(ThrowDiceMessageEvent);
     public const string TogglePetBreedingPermissionMessageEvent = nameof(
         TogglePetBreedingPermissionMessageEvent
@@ -1108,6 +1111,10 @@ internal static class MessageComposer
         AvatarEffectSelectedMessageComposer
     );
     public const string AvatarEffectsMessageComposer = nameof(AvatarEffectsMessageComposer);
+    public const string AvatarListMessageComposer = nameof(AvatarListMessageComposer);
+    public const string AvatarManagementStateMessageComposer = nameof(
+        AvatarManagementStateMessageComposer
+    );
     public const string BadgeInfoMessageComposer = nameof(BadgeInfoMessageComposer);
     public const string BadgeLeaderboardResultMessageComposer = nameof(
         BadgeLeaderboardResultMessageComposer
@@ -1297,6 +1304,9 @@ internal static class MessageComposer
         CraftingRecipesAvailableMessageComposer
     );
     public const string CraftingResultMessageComposer = nameof(CraftingResultMessageComposer);
+    public const string CreateAvatarResultMessageComposer = nameof(
+        CreateAvatarResultMessageComposer
+    );
     public const string CreditBalanceMessageComposer = nameof(CreditBalanceMessageComposer);
     public const string CreditVaultStatusMessageComposer = nameof(CreditVaultStatusMessageComposer);
     public const string CurrentTimingCodeMessageComposer = nameof(CurrentTimingCodeMessageComposer);
@@ -2033,6 +2043,9 @@ internal static class MessageComposer
     public const string SnowWarGameTokensMessageComposer = nameof(SnowWarGameTokensMessageComposer);
     public const string SpecialRoomEffectMessageComposer = nameof(SpecialRoomEffectMessageComposer);
     public const string SpecialSystemChatMessageComposer = nameof(SpecialSystemChatMessageComposer);
+    public const string SwitchAvatarResultMessageComposer = nameof(
+        SwitchAvatarResultMessageComposer
+    );
     public const string TalentLevelUpMessageComposer = nameof(TalentLevelUpMessageComposer);
     public const string TalentTrackLevelMessageComposer = nameof(TalentTrackLevelMessageComposer);
     public const string TalentTrackMessageComposer = nameof(TalentTrackMessageComposer);

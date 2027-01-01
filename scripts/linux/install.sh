@@ -37,7 +37,8 @@ main() {
     # shellcheck disable=SC1090
     REPO="$(. "$CONF" && printf '%s' "${SERVER_REPO:-$REPO}")" BRANCH="$(. "$CONF" && printf '%s' "${SERVER_BRANCH:-$BRANCH}")"
     # From before hotels followed `stable`, when turbo.conf had AUTO too: its main was nobody's choice (setup.sh).
-    if grep -q '^AUTO=' "$CONF" && [ "$REPO $BRANCH" = "https://github.com/nitrodevco/turbo-cloud.git main" ]; then BRANCH=stable; fi
+    if [ ! -f /etc/systemd/system/turbo-deploy.path ] && grep -q '^AUTO=' "$CONF" \
+      && [ "$REPO $BRANCH" = "https://github.com/nitrodevco/turbo-cloud.git main" ]; then BRANCH=stable; fi
   fi
 
   while [ $# -gt 0 ]; do

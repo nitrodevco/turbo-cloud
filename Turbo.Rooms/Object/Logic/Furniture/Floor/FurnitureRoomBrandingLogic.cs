@@ -1,3 +1,4 @@
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Furniture.StuffData;
 using Turbo.Primitives.Rooms.Enums;
@@ -15,7 +16,7 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// it drops the double-click. Its usage policy is the definition's even without states, as
 /// Habbo sends a background with none as usable with rights.
 /// </summary>
-[RoomObjectLogic("room_branding")]
+[RoomObjectLogic(RoomBrandingFurniture.LOGIC_NAME)]
 public class FurnitureRoomBrandingLogic(
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx

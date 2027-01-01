@@ -39,7 +39,7 @@ Referrer-Policy \"strict-origin-when-cross-origin\"" || return 1
   if has client "$PARTS"; then
     add_page nitro-react "$CLIENT_URL" client \
       "Content-Security-Policy \"frame-ancestors $(only_origins "$SITE_URL" "$PANEL_URL")\"" || return 1
-    # Where its page looks for the hotel's configuration (client-page.mjs).
+    # Where its page looks for the hotel's configuration, when the gamedata has no address of its own.
     add_pass "" "$CLIENT_URL" /gamedata "$WEB_HOST" /gamedata || return 1
   fi
 

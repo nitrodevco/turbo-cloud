@@ -22,8 +22,9 @@ public sealed class OnboardingConfig
     public bool Enabled { get; init; } = false;
 
     /// <summary>
-    /// Offers the look and name step. Turbo's sign-up already takes a name, so the player may keep
-    /// it (checking their own name answers "available") or pick another one, once.
+    /// Offers the look and name step to a player whose name someone else chose (staff, a plugin):
+    /// they may keep it (checking their own name answers "available") or pick another one, once.
+    /// One who signed up on the site typed theirs there and is not asked again.
     /// </summary>
     public bool ChooseName { get; init; } = true;
 

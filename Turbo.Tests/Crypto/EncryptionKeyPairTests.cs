@@ -34,9 +34,8 @@ public sealed class EncryptionKeyPairTests
         _config.Set(new CryptoConfig());
         var protocol = await StartAsync();
 
-        await protocol.ShuffleAsync(Ct);
-
-        (await protocol.ReadForClientAsync(waiting: true, Ct)).Encryption.Should().BeNull();
+        (await protocol.ShuffleAsync(Ct)).Encryption.Should().BeNull();
+        (await protocol.ReadForClientAsync(Ct)).Encryption.Should().BeNull();
         _store.KeyPairs.Should().BeEmpty();
     }
 
@@ -46,9 +45,7 @@ public sealed class EncryptionKeyPairTests
         var protocol = await StartAsync();
 
         var asked = await Task.WhenAll(
-            Enumerable
-                .Range(0, 4)
-                .Select(_ => Task.Run(() => protocol.ReadForClientAsync(waiting: true, Ct), Ct))
+            Enumerable.Range(0, 4).Select(_ => Task.Run(() => protocol.ReadForClientAsync(Ct), Ct))
         );
         var key = asked[0].Encryption!;
 
@@ -58,9 +55,7 @@ public sealed class EncryptionKeyPairTests
         key.Exponent.Should().Be("10001");
         new RsaService(protocol).PublicKey.Should().Be(key);
 
-        (await (await StartAsync()).ReadForClientAsync(waiting: true, Ct))
-            .Encryption.Should()
-            .Be(key);
+        (await (await StartAsync()).ReadForClientAsync(Ct)).Encryption.Should().Be(key);
     }
 
     [Fact]
@@ -73,23 +68,22 @@ public sealed class EncryptionKeyPairTests
 
         var manifest = await PacketHarness
             .NewProtocol(_store, crypto: _config)
-            .ReadForClientAsync(waiting: true, Ct);
+            .ReadForClientAsync(Ct);
 
         manifest.Ids.Revision.Should().Be(first.Revision);
         _store.Slots[PacketManifestSlot.Current].Revision.Should().Be(first.Revision);
     }
 
     [Fact]
-    public async Task One_shuffle_changes_the_ids_and_the_key_and_both_wait_for_the_switch()
+    public async Task One_shuffle_makes_ids_and_a_key_that_are_used_from_the_switch_on()
     {
         var protocol = await StartAsync();
         var rsa = new RsaService(protocol);
         var diffie = new DiffieService(rsa);
-        var before = await protocol.ReadForClientAsync(waiting: true, Ct);
+        var before = await protocol.ReadForClientAsync(Ct);
         var prime = Verified(before.Encryption!, diffie.GetSignedPrime());
 
-        await protocol.ShuffleAsync(Ct);
-        var next = await protocol.ReadForClientAsync(waiting: true, Ct);
+        var next = await protocol.ShuffleAsync(Ct);
 
         next.Ids.Revision.Should().NotBe(before.Ids.Revision);
         next.Encryption.Should().NotBeNull().And.NotBe(before.Encryption);
@@ -104,39 +98,6 @@ public sealed class EncryptionKeyPairTests
         rsa.PublicKey.Should().Be(next.Encryption);
         Verified(next.Encryption!, diffie.GetSignedPrime()).Should().Be(prime);
         (await StartAsync()).KeyPair.Should().Be(protocol.KeyPair);
-    }
-
-    [Fact]
-    public async Task Discarding_a_shuffle_drops_its_key_and_keeps_the_one_in_use()
-    {
-        var protocol = await StartAsync();
-        var before = await protocol.ReadForClientAsync(waiting: true, Ct);
-
-        await protocol.ShuffleAsync(Ct);
-        (await protocol.DiscardPendingAsync(Ct)).Should().BeTrue();
-
-        (await protocol.ReadForClientAsync(waiting: true, Ct))
-            .Encryption.Should()
-            .Be(before.Encryption);
-        _store.KeyPairs.Keys.Should().Equal(PacketManifestSlot.Current);
-    }
-
-    [Fact]
-    public async Task Turned_on_while_shuffled_ids_wait_they_get_the_key_and_the_ones_in_use_do_not()
-    {
-        _config.Set(new CryptoConfig());
-        var protocol = await StartAsync();
-        await protocol.ShuffleAsync(Ct);
-        _config.Set(new CryptoConfig { Enabled = true });
-
-        var next = await protocol.ReadForClientAsync(waiting: true, Ct);
-
-        next.Encryption.Should().NotBeNull();
-        protocol.KeyPair.Should().BeNull();
-
-        await protocol.ActivatePendingAsync(Ct);
-
-        new RsaService(protocol).PublicKey.Should().Be(next.Encryption);
     }
 
     [Fact]

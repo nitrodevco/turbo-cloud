@@ -28,8 +28,8 @@ public sealed class AdminActionLog(
     public const string RESTART = "restart";
 
     /// <summary>
-    /// An update asked of the updater, <c>update &lt;part&gt; [anyway]</c>, or what updates by itself:
-    /// <c>update automatic &lt;parts&gt;|off [at &lt;time&gt;]</c>.
+    /// An update asked of the updater, <c>update [anyway]</c>, or whether the hotel updates by itself:
+    /// <c>update automatic on|off [at &lt;time&gt;]</c>.
     /// </summary>
     public const string UPDATE = "update";
 
@@ -73,15 +73,12 @@ public sealed class AdminActionLog(
     public const string APPROVAL = "approval";
 
     /// <summary>
-    /// The hotel's packet ids: <c>client rotate</c>, <c>client deploy</c>, <c>client activate</c>,
-    /// <c>client discard</c>, or <c>client build finished</c> from a client build.
+    /// A change to the hotel's client: <c>client build and deploy [commit &lt;hash&gt;]</c>,
+    /// <c>client deploy</c>, <c>client cancel</c>, or one to its repository or a target.
     /// </summary>
     public const string CLIENT = "client";
 
     public const string SOURCE = "panel";
-
-    /// <summary>The source of a client build's report, logged as no player (0).</summary>
-    public const string CLIENT_BUILD_SOURCE = "client-build";
 
     /// <summary>The source of a change a plugin made through the hotel API, logged as no player (0).</summary>
     public const string PLUGIN_SOURCE = "plugin";

@@ -401,6 +401,7 @@ public sealed class AdminApiServerTests : IDisposable
         services.AddSingleton<Turbo.Admin.Content.AdminGroupQueries>();
         services.AddSingleton<Turbo.Admin.Content.AdminPetEditor>();
         services.AddSingleton<Turbo.Admin.Content.AdminCurrencyEditor>();
+        services.AddSingleton<Turbo.Admin.Content.AdminCurrencyNames>();
         services.AddSingleton<Turbo.Admin.Content.AdminQuestEditor>();
         services.AddSingleton<Turbo.Admin.Content.AdminPollEditor>();
         services.AddSingleton<AdminSearchQueries>();

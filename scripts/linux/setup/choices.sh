@@ -9,23 +9,17 @@ ask_updates() {
 
   if has client "$PARTS"; then
     say ""
-    choose AUTO_CLIENT "For nitro-react and nitro-imager:" \
-      "yes|Updates are automatically pulled and deployed" \
-      "no|Manual updates, with: sudo turbo deploy client imager"
+    if [ -f "$DIR/www/client/current/index.html" ]; then
+      say "nitro-react's and nitro-imager's are in the admin panel: Client > Release > Auto deploy."
+    else
+      choose AUTO_CLIENT "For nitro-react and nitro-imager:" \
+        "yes|Updates are automatically pulled and deployed, and whoever is in the game is reconnected" \
+        "no|Manual updates, with: sudo turbo deploy client"
+    fi
   fi
-
-  answered_updates
 
   say ""
   agree BOOT "Start the hotel automatically when this server starts?" yes || true
-}
-
-# AUTO has what updates by itself, as deploy.sh names it.
-answered_updates() {
-  AUTO=""
-  if [ "$AUTO_HOTEL" = yes ]; then AUTO=hotel; fi
-  if has client "$PARTS" && [ "$AUTO_CLIENT" = yes ]; then AUTO="$AUTO client imager"; fi
-  AUTO="${AUTO# }"
 }
 
 # The rows a new hotel starts with, a file for each group of them (docs/database.md), and whether the server

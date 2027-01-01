@@ -47,6 +47,12 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
   `.Settings`, `.Running<T>()` (what the server took at start), `.Restart()`. `TestHotelConfig` has every kind.
 - `InMemoryDb(throwOnUnorderedTake)` and `SqliteDb` (relational; `.Insert(entity)`) are database
   factories. `CapturingLogger<T>.AtLeast(level)` asserts on log output.
+- `HeldTimers` is a `TimeProvider` whose timers fire only on `.Fire()`; a `ManualTimeProvider`'s are the
+  system's and fire by themselves. Give it to a service that does something a moment later: the
+  earnings vault's status, read 100 ms after an earning, met a test's own read on `SqliteDb`'s one
+  connection, and the test failed now and then with "database is locked".
+- A temp folder git has written in is deleted with `ClientGitHost.DeleteFolder`: git's objects are
+  read-only, and `Directory.Delete` refuses them on Windows, where CI runs the tests on `main` and not on a PR.
 - `TestWallet.CreateAsync(...)` is the real wallet over the test's database (`Credits`,
   `DiamondCount`, `OpenCharges()`), `TestInventory.Create(...)` an inventory grain with its real
   furniture, pet and bot sections, and `FailingCall.Over(grain, method)` makes one method of a real
@@ -60,6 +66,10 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
   starts with runs the files of `SqlFiles.FreshStart()` (on SQLite `SqlFiles.RunAsync` for one,
   `SqlFiles.GiveWhatAHotelStartsWithAsync` for all). A fixture that drives the real host `IHotel` builds it through
   `Turbo.Tests/Hotel/HostHotelServices.Build`.
+- Two servers sort punctuation differently, so a `MySql*` test expects no order that hangs on it: `_`
+  comes after the letters on MariaDB 10.11 and before them on MySQL 8. A migrated text column has the
+  server's default collation for `utf8mb4` unless the model names one; `collation_server` and the
+  collation the database was made with change nothing.
 - A test that reads a hotel's own git-ignored file (`appsettings.Development.json`,
   `appsettings.Production.json`) skips with `Assert.SkipUnless(File.Exists(...))` when the checkout
   has none, as CI's has neither; a file in the repository is read without one, so its absence fails.

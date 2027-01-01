@@ -258,6 +258,19 @@ internal sealed class PacketTables(PacketIdMap ids)
                 ids.Incoming(MessageEvent.ReleaseReservedNameMessageEvent),
                 new ReleaseReservedNameMessageParser()
             },
+            // Build 153's avatar switcher; the headers are the port's own.
+            {
+                ids.Incoming(MessageEvent.GetAvatarListMessageEvent),
+                new GetAvatarListMessageParser()
+            },
+            {
+                ids.Incoming(MessageEvent.CreateAvatarMessageEvent),
+                new CreateAvatarMessageParser()
+            },
+            {
+                ids.Incoming(MessageEvent.SwitchAvatarMessageEvent),
+                new SwitchAvatarMessageParser()
+            },
             #endregion
 
             #region Camera
@@ -2636,6 +2649,31 @@ internal sealed class PacketTables(PacketIdMap ids)
                 typeof(PaidNameChangeResultMessageComposer),
                 new PaidNameChangeResultMessageComposerSerializer(
                     ids.Outgoing(MessageComposer.PaidNameChangeResultMessageComposer)
+                )
+            },
+            // Build 153's avatar switcher; the headers are the port's own.
+            {
+                typeof(AvatarListMessageComposer),
+                new AvatarListMessageComposerSerializer(
+                    ids.Outgoing(MessageComposer.AvatarListMessageComposer)
+                )
+            },
+            {
+                typeof(CreateAvatarResultMessageComposer),
+                new CreateAvatarResultMessageComposerSerializer(
+                    ids.Outgoing(MessageComposer.CreateAvatarResultMessageComposer)
+                )
+            },
+            {
+                typeof(SwitchAvatarResultMessageComposer),
+                new SwitchAvatarResultMessageComposerSerializer(
+                    ids.Outgoing(MessageComposer.SwitchAvatarResultMessageComposer)
+                )
+            },
+            {
+                typeof(AvatarManagementStateMessageComposer),
+                new AvatarManagementStateMessageComposerSerializer(
+                    ids.Outgoing(MessageComposer.AvatarManagementStateMessageComposer)
                 )
             },
             {
@@ -6621,6 +6659,32 @@ internal sealed class PacketTables(PacketIdMap ids)
                         new PetReceivedMessageComposerSerializer(
                             ids.Outgoing(MessageComposer.PetReceivedMessageComposer),
                             withLocations: true
+                        )
+                    },
+                }.ToFrozenDictionary()
+            },
+            {
+                ClientFeatures.AVATAR_MANAGEMENT,
+                new Dictionary<Type, ISerializer>
+                {
+                    {
+                        typeof(UserObjectMessage),
+                        new UserObjectMessageSerializer(
+                            ids.Outgoing(MessageComposer.UserObjectMessageComposer),
+                            avatarManagement: true
+                        )
+                    },
+                }.ToFrozenDictionary()
+            },
+            {
+                ClientFeatures.AVATAR_ROSTER_CAPACITY,
+                new Dictionary<Type, ISerializer>
+                {
+                    {
+                        typeof(AvatarListMessageComposer),
+                        new AvatarListMessageComposerSerializer(
+                            ids.Outgoing(MessageComposer.AvatarListMessageComposer),
+                            rosterCapacity: true
                         )
                     },
                 }.ToFrozenDictionary()

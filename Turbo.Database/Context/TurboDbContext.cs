@@ -241,6 +241,7 @@ public class TurboDbContext(DbContextOptions<TurboDbContext> options)
     public DbSet<ClientReleaseEntity> ClientReleases { get; init; }
     public DbSet<ClientPublishTargetEntity> ClientPublishTargets { get; init; }
     public DbSet<ClientPublishedFileEntity> ClientPublishedFiles { get; init; }
+    public DbSet<ClientRepositoryEntity> ClientRepositories { get; init; }
 
     public DbSet<PromoArticleEntity> PromoArticles { get; init; }
 

@@ -36,13 +36,6 @@ internal sealed class MemoryPacketManifestStore : IPacketManifestStore
         return Task.CompletedTask;
     }
 
-    public Task<bool> DeleteAsync(PacketManifestSlot slot, CancellationToken ct)
-    {
-        KeyPairs.Remove(slot);
-
-        return Task.FromResult(Slots.Remove(slot));
-    }
-
     public Task<bool> PromotePendingAsync(CancellationToken ct)
     {
         if (!Slots.Remove(PacketManifestSlot.Pending, out var pending))

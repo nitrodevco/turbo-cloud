@@ -155,8 +155,8 @@ public sealed record PermissionNodeDefinition(
 `ExplicitOnly` marks a node that lifts a rule and has to be given on purpose: no wildcard, `*`
 included, ever grants or denies it, so only an assignment naming it decides. Core uses it for
 `permissions.superuser` (§9, §17.4), `items.reverse`, `room.wired.web_api_keys_any`,
-`admin.database.backup`, `admin.server.update`, `admin.plugins.install` and `admin.plugins.uninstall`. The registry
-refuses it together with `GrantedByDefault`.
+`admin.database.backup`, `admin.server.update`, `admin.plugins.install`, `admin.plugins.uninstall` and
+`admin.client.repository`. The registry refuses it together with `GrantedByDefault`.
 
 `GrantedByDefault` is how a plugin says "every player may do this unless denied", as a Bukkit
 plugin's `default: true` or a Sponge `PermissionDescription` for `ROLE_USER` does: its everyday

@@ -1,8 +1,6 @@
 using System;
-using System.Collections.Immutable;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -40,7 +38,6 @@ internal sealed partial class HotelUpdates(
 
         var running = status.Running is { } run
             ? new HotelUpdateRunSnapshot(
-                run.Part,
                 await StepAsync(folder, ct).ConfigureAwait(false),
                 run.Since,
                 run.By ?? string.Empty,
@@ -54,19 +51,17 @@ internal sealed partial class HotelUpdates(
             status.Listens,
             File.Exists(Path.Combine(folder, UpdateFolder.REQUEST)),
             status.CheckedAt,
-            [
-                .. (status.Parts ?? []).Select(x =>
-                    x with
-                    {
-                        Commits = x.Commits.IsDefault ? [] : x.Commits,
-                        Message = x.Message ?? string.Empty,
-                    }
-                ),
-            ],
+            status.Version is { } version
+                ? version with
+                {
+                    Commits = version.Commits.IsDefault ? [] : version.Commits,
+                    Message = version.Message ?? string.Empty,
+                }
+                : null,
             running,
             status.Last,
             new HotelUpdateAutomaticSnapshot(
-                [.. settings?.Automatic ?? []],
+                settings?.Automatic ?? false,
                 TimeOnly.TryParseExact(
                     settings?.At,
                     TIME_FORMAT,
@@ -81,14 +76,13 @@ internal sealed partial class HotelUpdates(
     }
 
     public Task<HotelUpdateRequestResult> UpdateAsync(
-        HotelUpdatePart part,
         bool anyway,
         string by,
         CancellationToken ct
-    ) => AskAsync(new Request("update", part, anyway, by), ct);
+    ) => AskAsync(new Request("update", anyway, by), ct);
 
     public Task<HotelUpdateRequestResult> CheckAsync(CancellationToken ct) =>
-        AskAsync(new Request("check", null, false, string.Empty), ct);
+        AskAsync(new Request("check", false, string.Empty), ct);
 
     private async Task<HotelUpdateRequestResult> AskAsync(Request request, CancellationToken ct)
     {
@@ -126,7 +120,7 @@ internal sealed partial class HotelUpdates(
                 UpdateFolder.SETTINGS,
                 JsonSerializer.Serialize(
                     new Settings(
-                        [.. automatic.Parts.Distinct().Order()],
+                        automatic.Enabled,
                         automatic.At?.ToString(TIME_FORMAT, CultureInfo.InvariantCulture)
                     ),
                     JSON
@@ -203,20 +197,20 @@ internal sealed partial class HotelUpdates(
         }
     }
 
-    [GeneratedRegex(@"\A[0-9]{8}-[0-9]{6}-[a-z]+\.log\z")]
+    [GeneratedRegex(@"\A[0-9]{8}-[0-9]{6}\.log\z")]
     private static partial Regex LogName();
 
-    private sealed record Request(string Kind, HotelUpdatePart? Part, bool Anyway, string By);
+    private sealed record Request(string Kind, bool Anyway, string By);
 
-    private sealed record Settings(HotelUpdatePart[]? Automatic, string? At);
+    private sealed record Settings(bool Automatic, string? At);
 
     private sealed record Status(
         bool Listens,
         DateTime? CheckedAt,
-        HotelUpdatePartSnapshot[]? Parts,
+        HotelUpdateVersionSnapshot? Version,
         Run? Running,
         HotelUpdateResultSnapshot? Last
     );
 
-    private sealed record Run(HotelUpdatePart Part, DateTime Since, string? By, string? Log);
+    private sealed record Run(DateTime Since, string? By, string? Log);
 }

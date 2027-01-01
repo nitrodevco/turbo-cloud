@@ -22,6 +22,24 @@ public static class ClientFeatures
     public const string AVATAR_COLLECTIBLES = "avatar_collectibles";
 
     /// <summary>
+    /// Build 153: the client has the avatar switcher, and reads the player's avatar id at the end
+    /// of <c>UserObjectMessage</c>; with one there it shows the button that opens it.
+    /// </summary>
+    public const string AVATAR_MANAGEMENT = "avatar_management";
+
+    /// <summary>
+    /// Build 153: the client reads <c>AvatarManagementStateMessageComposer</c>, which shows or
+    /// hides that button. It changes no layout.
+    /// </summary>
+    public const string AVATAR_MANAGEMENT_STATE = "avatar_management_state";
+
+    /// <summary>
+    /// Build 153: a list of avatars ends with the free slots nothing can be made in now, one more
+    /// integer in <c>AvatarListMessageComposer</c>.
+    /// </summary>
+    public const string AVATAR_ROSTER_CAPACITY = "avatar_roster_capacity";
+
+    /// <summary>
     /// The client has build 116's paid name change window. It changes no layout: such a session
     /// is sent the offer and the reserved names, which it never asks for, with its user object.
     /// </summary>
@@ -54,6 +72,9 @@ public static class ClientFeatures
     public static readonly FrozenSet<string> KNOWN = FrozenSet.ToFrozenSet(
         [
             AVATAR_COLLECTIBLES,
+            AVATAR_MANAGEMENT,
+            AVATAR_MANAGEMENT_STATE,
+            AVATAR_ROSTER_CAPACITY,
             PAID_NAME_CHANGE,
             PET_INVENTORY_LOCATIONS,
             PRIVATE_MARKETPLACE_OFFERS,

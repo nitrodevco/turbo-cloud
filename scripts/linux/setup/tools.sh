@@ -178,29 +178,21 @@ project_of() {
     server) say turbo-cloud ;;
     panel) say turbo-admin ;;
     site) say turbo-web ;;
-    client) say nitro-next ;;
   esac
 }
 
-# clone PART...: those that aren't here yet.
+# clone PART...: those that aren't here yet. The hotel has the client and its imager itself, among its releases.
 clone() {
   local part repo branch answered
 
   for part in "$@"; do
+    ! has "$part" "client imager" || continue
     repo="${part^^}_REPO" branch="${part^^}_BRANCH" answered=0
     branch="${!branch}"
 
     install -d -m 750 -o "$RUN_AS" -g "$RUN_AS" "$DIR/$part"
     if [ -e "$DIR/$part/.git" ]; then
       as_turbo git -C "$DIR/$part" remote set-url origin "${!repo}"
-      continue
-    fi
-
-    # The client's repository has the imager too: a second folder of that clone, on a branch of its own,
-    # as each build leaves only the packages it needs itself in its folder.
-    if [ "$part" = imager ]; then
-      quietly as_turbo git -C "$DIR/client" worktree prune
-      quietly as_turbo git -C "$DIR/client" worktree add --quiet --track -B imager "$DIR/imager" "origin/$branch"
       continue
     fi
 

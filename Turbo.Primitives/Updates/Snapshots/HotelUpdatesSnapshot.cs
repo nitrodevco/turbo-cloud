@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Immutable;
 
 namespace Turbo.Primitives.Updates.Snapshots;
 
@@ -11,7 +10,7 @@ public sealed record HotelUpdatesSnapshot(
     bool Listens,
     bool Asked,
     DateTime? CheckedAt,
-    ImmutableArray<HotelUpdatePartSnapshot> Parts,
+    HotelUpdateVersionSnapshot? Version,
     HotelUpdateRunSnapshot? Running,
     HotelUpdateResultSnapshot? Last,
     HotelUpdateAutomaticSnapshot Automatic
@@ -19,5 +18,5 @@ public sealed record HotelUpdatesSnapshot(
 {
     /// <summary>A server without an updater.</summary>
     public static HotelUpdatesSnapshot None { get; } =
-        new(false, false, null, [], null, null, new HotelUpdateAutomaticSnapshot([], null));
+        new(false, false, null, null, null, null, new HotelUpdateAutomaticSnapshot(false, null));
 }

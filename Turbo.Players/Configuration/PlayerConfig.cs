@@ -44,6 +44,9 @@ public class PlayerConfig
     /// <summary>The paid name change's price and rules.</summary>
     public NameChangeConfig NameChange { get; init; } = new();
 
+    /// <summary>Several avatars for one person, switched between in the client.</summary>
+    public AvatarsConfig Avatars { get; init; } = new();
+
     public int PlayerPresenceTickMs { get; init; } = 5000;
 
     /// <summary>Durable presence interval in seconds; a crash credits only committed intervals.</summary>

@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Turbo.Admin.Configuration;
 using Turbo.Gamedata.Configuration;
+using Turbo.Primitives.ClientReleases;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Snapshots;
 using Turbo.Primitives.Players;
@@ -27,8 +28,6 @@ internal static class SetupHotel
 {
     /// <summary>What the panel finds the asset host under.</summary>
     private const string ASSET_HOST = "Asset host";
-
-    private const string BADGES = "/badge/";
 
     /// <summary>The server's own changes, in the histories the hotel keeps: there may be no player yet.</summary>
     private static readonly PlayerId SERVER = new(0);
@@ -58,8 +57,6 @@ internal static class SetupHotel
         Path(WebConfig.SECTION_NAME, nameof(WebConfig.Discord), nameof(DiscordConfig.ClientSecret)),
         Path(GamedataConfig.SECTION_NAME, nameof(GamedataConfig.Enabled)),
         Path(GamedataConfig.SECTION_NAME, nameof(GamedataConfig.HabboDomain)),
-        // The one the client's build has too.
-        Path(ClientUpdateConfig.SECTION_NAME, nameof(ClientUpdateConfig.BuildToken)),
     ];
 
     /// <summary>
@@ -89,6 +86,13 @@ internal static class SetupHotel
             await SaveAssetHostAsync(publishing, assets, host, console, ct).ConfigureAwait(false);
         else if (hotel.AssetsUrl.Length > 0 && host is not null)
             await MoveAssetHostAsync(publishing, hotel.AssetsUrl, host, console, ct)
+                .ConfigureAwait(false);
+
+        // A deploy writes the address the client reads its configuration at into it.
+        if (hotel.Moved.Count > 0)
+            await services
+                .GetRequiredService<IClientReleaseService>()
+                .PublishAgainAtStartAsync(ct)
                 .ConfigureAwait(false);
     }
 
@@ -180,12 +184,8 @@ internal static class SetupHotel
         }
 
         if (admin.ImagerUrl.Length > 0)
-        {
-            var badges = admin.ImagerUrl.TrimEnd('/') + BADGES;
-
-            values[ClientAddressVariables.GROUP_BADGE] = Json($"{badges}%badgedata%.gif");
-            values[ClientAddressVariables.GROUP_BADGE_IMAGE] = Json($"{badges}%imagerdata%.gif");
-        }
+            foreach (var (key, value) in ClientAddressVariables.GroupBadgesFrom(admin.ImagerUrl))
+                values[key] = value;
 
         if (values.Count == 0)
             return;

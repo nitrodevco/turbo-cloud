@@ -5,6 +5,7 @@ using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Media;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Database.Entities.Hotel;
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Players;
 using Turbo.Tests.Assets;
@@ -106,6 +107,52 @@ public sealed class MediaLibraryTests : IDisposable
             .Items.Select(x => x.Path)
             .Should()
             .Equal("web_promo/winter.png");
+    }
+
+    [Fact]
+    public async Task Search_CountsARoomsBackgroundAsAUse_SoItsPictureIsKept()
+    {
+        using var world = new FurnitureWorld();
+        using var folder = new AssetFolder(world.Db);
+        var library = new MediaLibrary(
+            world.Db,
+            folder.Store,
+            TimeProvider.System,
+            NullLogger<MediaLibrary>.Instance
+        );
+
+        world.AddPlayer(1, "owner");
+        world.AddRoom(5, 1);
+        world.AddDefinition(1, "ads_background", RoomBrandingFurniture.LOGIC_NAME);
+        world.AddFurni(
+            1,
+            1,
+            1,
+            5,
+            extraData: """{"stuff":{"Data":{"state":"1","imageUrl":"https://assets.example/c_images/ads_bg/sky.png"}}}"""
+        );
+        await folder.Store.WriteAsync(
+            AssetBundleKind.LibraryImage,
+            "ads_bg/sky.png",
+            Png(1, 1),
+            Ct
+        );
+
+        var image = await library.GetAsync("library:ads_bg/sky.png", Ct);
+
+        image!
+            .UsedOn!.Should()
+            .ContainSingle()
+            .Which.Should()
+            .BeEquivalentTo(
+                new
+                {
+                    Area = "room",
+                    Id = "5",
+                    Field = "ads_background",
+                    Link = "/rooms/5",
+                }
+            );
     }
 
     [Fact]

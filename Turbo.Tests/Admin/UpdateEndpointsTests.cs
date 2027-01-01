@@ -25,15 +25,14 @@ public sealed class UpdateEndpointsTests : IAsyncDisposable
     private const string STATUS = """
         {
           "listens": true, "checkedAt": "2026-12-01T04:55:00Z",
-          "parts": [
-            { "part": "hotel", "state": "available", "branch": "stable",
-              "live": "1111111111", "liveAt": "2026-11-28T05:02:00Z", "newest": "2222222222", "newestAt": "2026-11-30T12:00:00Z",
-              "commits": [ { "repository": "turbo-admin", "commit": "3333333333", "title": "Show <b>updates</b>", "at": "2026-11-30T11:00:00Z" } ],
-              "commitCount": 4, "restarts": true, "message": "" },
-            { "part": "client", "state": "failed", "branch": "main", "live": "4444444444", "newest": "5555555555", "message": "It didn't build." }
-          ],
+          "version": {
+            "state": "available", "branch": "stable",
+            "live": "1111111111", "liveAt": "2026-11-28T05:02:00Z", "newest": "2222222222", "newestAt": "2026-11-30T12:00:00Z",
+            "commits": [ { "repository": "turbo-admin", "commit": "3333333333", "title": "Show <b>updates</b>", "at": "2026-11-30T11:00:00Z" } ],
+            "commitCount": 4, "restarts": true, "message": ""
+          },
           "running": null,
-          "last": { "part": "hotel", "outcome": "updated", "at": "2026-11-28T05:02:00Z", "by": "", "message": "", "log": "20261128-050000-hotel.log" }
+          "last": { "outcome": "updated", "at": "2026-11-28T05:02:00Z", "by": "", "message": "", "log": "20261128-050000.log" }
         }
         """;
 
@@ -94,10 +93,10 @@ public sealed class UpdateEndpointsTests : IAsyncDisposable
         await _server.StartAsync(Ct);
 
         (await SendAsync(HttpMethod.Get, "")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await SendAsync(HttpMethod.Post, "", new { part = "hotel" }))
+        (await SendAsync(HttpMethod.Post, "", new { anyway = true }))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
-        (await SendAsync(HttpMethod.Put, "/automatic", new { parts = Array.Empty<string>() }))
+        (await SendAsync(HttpMethod.Put, "/automatic", new { enabled = false }))
             .StatusCode.Should()
             .Be(HttpStatusCode.Forbidden);
         File.Exists(Path.Combine(_folder, "request.json")).Should().BeFalse();
@@ -110,24 +109,20 @@ public sealed class UpdateEndpointsTests : IAsyncDisposable
         await _server.StartAsync(Ct);
 
         var status = await JsonAsync(await SendAsync(HttpMethod.Get, ""));
-        var hotel = status.GetProperty("parts")[0];
+        var version = status.GetProperty("version");
 
         status.GetProperty("listens").GetBoolean().Should().BeTrue();
         status.GetProperty("running").ValueKind.Should().Be(JsonValueKind.Null);
         status.GetProperty("last").GetProperty("outcome").GetString().Should().Be("updated");
-        hotel.GetProperty("state").GetString().Should().Be("available");
-        hotel
+        version.GetProperty("state").GetString().Should().Be("available");
+        version
             .GetProperty("commits")[0]
             .GetProperty("repository")
             .GetString()
             .Should()
             .Be("turbo-admin");
-        // What the updater leaves out is nothing, not an error.
-        status.GetProperty("parts")[1].GetProperty("commits").GetArrayLength().Should().Be(0);
 
-        var asked = await JsonAsync(
-            await SendAsync(HttpMethod.Post, "", new { part = "hotel", anyway = true })
-        );
+        var asked = await JsonAsync(await SendAsync(HttpMethod.Post, "", new { anyway = true }));
 
         asked.GetProperty("asked").GetBoolean().Should().BeTrue();
 
@@ -136,16 +131,12 @@ public sealed class UpdateEndpointsTests : IAsyncDisposable
             .RootElement;
 
         request.GetProperty("kind").GetString().Should().Be("update");
-        request.GetProperty("part").GetString().Should().Be("hotel");
         request.GetProperty("anyway").GetBoolean().Should().BeTrue();
 
-        (await SendAsync(HttpMethod.Post, "", new { part = "client" }))
+        (await SendAsync(HttpMethod.Post, "", new { }))
             .StatusCode.Should()
             .Be(HttpStatusCode.Conflict);
-        (await SendAsync(HttpMethod.Post, "", new { part = "../etc" }))
-            .StatusCode.Should()
-            .Be(HttpStatusCode.BadRequest);
-        Log().Should().Equal(("hotel anyway", "completed"), ("client", "failed"));
+        Log().Should().Equal(("anyway", "completed"), ("", "failed"));
     }
 
     [Fact]
@@ -153,16 +144,19 @@ public sealed class UpdateEndpointsTests : IAsyncDisposable
     {
         Updater(
             "status.json",
-            """{ "listens": true, "running": { "part": "hotel", "since": "2026-12-01T05:00:00Z", "by": "Billie" } }"""
+            """{ "listens": true, "version": { "state": "failed", "branch": "stable", "live": "1", "newest": "2" }, "running": { "since": "2026-12-01T05:00:00Z", "by": "Billie" } }"""
         );
         Updater("step", "backingUp\n");
         await _server.StartAsync(Ct);
 
-        var running = (await JsonAsync(await SendAsync(HttpMethod.Get, ""))).GetProperty("running");
+        var status = await JsonAsync(await SendAsync(HttpMethod.Get, ""));
+        var running = status.GetProperty("running");
 
+        // What the updater leaves out is nothing, not an error.
+        status.GetProperty("version").GetProperty("commits").GetArrayLength().Should().Be(0);
         running.GetProperty("step").GetString().Should().Be("backingUp");
         running.GetProperty("by").GetString().Should().Be("Billie");
-        (await SendAsync(HttpMethod.Post, "", new { part = "client" }))
+        (await SendAsync(HttpMethod.Post, "", new { }))
             .StatusCode.Should()
             .Be(HttpStatusCode.Conflict);
     }
@@ -175,8 +169,8 @@ public sealed class UpdateEndpointsTests : IAsyncDisposable
         var status = await JsonAsync(await SendAsync(HttpMethod.Get, ""));
 
         status.GetProperty("listens").GetBoolean().Should().BeFalse();
-        status.GetProperty("parts").GetArrayLength().Should().Be(0);
-        (await SendAsync(HttpMethod.Post, "", new { part = "hotel" }))
+        status.GetProperty("version").ValueKind.Should().Be(JsonValueKind.Null);
+        (await SendAsync(HttpMethod.Post, "", new { }))
             .StatusCode.Should()
             .Be(HttpStatusCode.Conflict);
         Directory.GetFiles(_folder).Should().BeEmpty();
@@ -189,33 +183,25 @@ public sealed class UpdateEndpointsTests : IAsyncDisposable
         await _server.StartAsync(Ct);
 
         var set = await JsonAsync(
-            await SendAsync(
-                HttpMethod.Put,
-                "/automatic",
-                new { parts = new[] { "client", "hotel" }, at = "05:00" }
-            )
+            await SendAsync(HttpMethod.Put, "/automatic", new { enabled = true, at = "05:00" })
         );
 
-        set.GetProperty("automatic")
-            .EnumerateArray()
-            .Select(x => x.GetString())
-            .Should()
-            .Equal("hotel", "client");
+        set.GetProperty("automatic").GetBoolean().Should().BeTrue();
         set.GetProperty("at").GetString().Should().Be("05:00");
         (await File.ReadAllTextAsync(Path.Combine(_folder, "settings.json"), Ct))
             .Should()
-            .Be("""{"automatic":["hotel","client"],"at":"05:00"}""");
+            .Be("""{"automatic":true,"at":"05:00"}""");
 
         (
             await SendAsync(
                 HttpMethod.Put,
                 "/automatic",
-                new { parts = new[] { "hotel" }, at = "5 in the morning" }
+                new { enabled = true, at = "5 in the morning" }
             )
         )
             .StatusCode.Should()
             .Be(HttpStatusCode.BadRequest);
-        Log().Should().Equal(("automatic client hotel at 05:00", "completed"));
+        Log().Should().Equal(("automatic on at 05:00", "completed"));
     }
 
     [Fact]
@@ -224,23 +210,19 @@ public sealed class UpdateEndpointsTests : IAsyncDisposable
         Directory.CreateDirectory(Path.Combine(_folder, "logs"));
         Updater("status.json", STATUS);
         Updater(
-            "logs/20261128-050000-hotel.log",
+            "logs/20261128-050000.log",
             string.Join('\n', Enumerable.Range(0, 400).Select(x => $"line {x}"))
         );
         await _server.StartAsync(Ct);
 
-        var text = (
-            await JsonAsync(await SendAsync(HttpMethod.Get, "/logs/20261128-050000-hotel.log"))
-        )
+        var text = (await JsonAsync(await SendAsync(HttpMethod.Get, "/logs/20261128-050000.log")))
             .GetProperty("text")
             .GetString()!;
 
         text.Should().StartWith("line ").And.EndWith("line 399");
         text.Length.Should().BeLessThanOrEqualTo(1024);
 
-        foreach (
-            var name in new[] { "..%2Fstatus.json", "status.json", "20261129-050000-hotel.log" }
-        )
+        foreach (var name in new[] { "..%2Fstatus.json", "status.json", "20261129-050000.log" })
             (await SendAsync(HttpMethod.Get, $"/logs/{name}"))
                 .StatusCode.Should()
                 .Be(HttpStatusCode.NotFound);

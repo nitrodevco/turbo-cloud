@@ -17,9 +17,6 @@ internal interface IPacketManifestStore
         CancellationToken ct
     );
 
-    /// <summary>Empties <paramref name="slot"/>. False when nothing was kept there.</summary>
-    public Task<bool> DeleteAsync(PacketManifestSlot slot, CancellationToken ct);
-
     /// <summary>
     /// Makes the pending manifest and its key pair the current ones and empties the pending slot, as
     /// one change.

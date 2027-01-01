@@ -1,15 +1,15 @@
 [Unit]
-Description=Turbo: the imager, which draws avatars and badges
+Description=Turbo: the imager, which draws avatars, badges, pets and furniture
 Wants=network-online.target
 After=network-online.target turbo-server.service
 StartLimitIntervalSec=0
 
 [Service]
 User=@USER@
-WorkingDirectory=@DIR@/imager
+WorkingDirectory=@DIR@/server
 ExecStart=/bin/bash @DIR@/server/scripts/linux/imager-start.sh
 Restart=always
-RestartSec=10
+RestartSec=3
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=full

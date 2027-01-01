@@ -1,7 +1,5 @@
 using System;
-using System.Collections.Immutable;
 using System.Globalization;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
@@ -19,9 +17,9 @@ namespace Turbo.Admin.Api;
 
 /// <summary>
 /// Updating the hotel from the panel, for staff with <c>admin.server.update</c>: what is live and what is newer,
-/// the update under way and the log of one, asking for an update, and what updates by itself. The updater beside the
-/// server does the work (<see cref="IHotelUpdates"/>); a request only names a part, never where it comes from. What
-/// staff ask for or change is in the command log (<see cref="AdminActionLog.UPDATE"/>).
+/// the update under way and the log of one, asking for an update, and whether it updates by itself. The updater beside
+/// the server does the work (<see cref="IHotelUpdates"/>); a request never says where a version comes from. What staff
+/// ask for or change is in the command log (<see cref="AdminActionLog.UPDATE"/>).
 /// </summary>
 internal sealed class UpdateEndpoints(IHotelUpdates updates, AdminActionLog audit)
 {
@@ -29,7 +27,6 @@ internal sealed class UpdateEndpoints(IHotelUpdates updates, AdminActionLog audi
     private const string NO_UPDATER =
         "No updater on this server listens to the panel. On a server the installer set up, run the installer once more.";
     private const string BUSY = "The updater is busy. Ask again when it is done.";
-    private const string NO_SUCH_PART = "That is no part of the hotel.";
 
     public void Map(RouteGroupBuilder secured)
     {
@@ -54,17 +51,14 @@ internal sealed class UpdateEndpoints(IHotelUpdates updates, AdminActionLog audi
         CancellationToken ct
     )
     {
-        if (UpdateNames.Parts([request.Part!]) is not [var part])
-            return AdminResults.Error(StatusCodes.Status400BadRequest, NO_SUCH_PART);
-
         var identity = AdminIdentity.Of(http);
         var result = await updates
-            .UpdateAsync(part, request.Anyway, identity.Name, ct)
+            .UpdateAsync(request.Anyway, identity.Name, ct)
             .ConfigureAwait(false);
 
         await LoggedAsync(
                 identity,
-                $"{UpdateNames.Of(part)}{(request.Anyway ? " anyway" : string.Empty)}",
+                request.Anyway ? "anyway" : string.Empty,
                 result == HotelUpdateRequestResult.Asked,
                 ct
             )
@@ -83,9 +77,6 @@ internal sealed class UpdateEndpoints(IHotelUpdates updates, AdminActionLog audi
         CancellationToken ct
     )
     {
-        if (UpdateNames.Parts(request.Parts) is not { } parts)
-            return AdminResults.Error(StatusCodes.Status400BadRequest, NO_SUCH_PART);
-
         TimeOnly? at = null;
 
         if (!string.IsNullOrEmpty(request.At))
@@ -108,10 +99,10 @@ internal sealed class UpdateEndpoints(IHotelUpdates updates, AdminActionLog audi
         }
 
         var set = await updates
-            .SetAutomaticAsync(new HotelUpdateAutomaticSnapshot(parts, at), ct)
+            .SetAutomaticAsync(new HotelUpdateAutomaticSnapshot(request.Enabled, at), ct)
             .ConfigureAwait(false);
 
-        await LoggedAsync(AdminIdentity.Of(http), Automatic(parts, request.At), set, ct)
+        await LoggedAsync(AdminIdentity.Of(http), Automatic(request.Enabled, request.At), set, ct)
             .ConfigureAwait(false);
 
         return await AnswerAsync(
@@ -140,10 +131,10 @@ internal sealed class UpdateEndpoints(IHotelUpdates updates, AdminActionLog audi
             _ => AdminResults.Error(StatusCodes.Status409Conflict, NO_UPDATER),
         };
 
-    private static string Automatic(ImmutableArray<HotelUpdatePart> parts, string? at) =>
-        parts.Length == 0
+    private static string Automatic(bool enabled, string? at) =>
+        !enabled
             ? "automatic off"
-            : $"automatic {string.Join(' ', parts.Select(UpdateNames.Of))}{(string.IsNullOrEmpty(at) ? string.Empty : $" at {at}")}";
+            : $"automatic on{(string.IsNullOrEmpty(at) ? string.Empty : $" at {at}")}";
 
     private Task LoggedAsync(
         AdminIdentity identity,

@@ -449,7 +449,7 @@ public sealed class CorePermissionNodeSource : IPermissionNodeSource
         ),
         new(
             PermissionNodes.Admin.SERVER_UPDATE,
-            "Update the hotel in the admin panel: the server, the panel, the website and the game client. Players are warned before it restarts.",
+            "Update the hotel in the admin panel: the server, the panel and the website. Players are warned before it restarts.",
             ExplicitOnly: true
         ),
         new(
@@ -485,6 +485,11 @@ public sealed class CorePermissionNodeSource : IPermissionNodeSource
         new(
             PermissionNodes.Admin.PLUGINS_UNINSTALL,
             "Uninstall a plugin from the admin panel, and delete its tables, settings and grants if asked. Deleted data can't be brought back.",
+            ExplicitOnly: true
+        ),
+        new(
+            PermissionNodes.Admin.CLIENT_REPOSITORY,
+            "Set the git repository and branch the server builds the client from in the admin panel. Building it runs that repository's code on the server.",
             ExplicitOnly: true
         ),
         new(
