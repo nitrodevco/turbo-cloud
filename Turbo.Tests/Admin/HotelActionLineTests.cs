@@ -53,6 +53,6 @@ public sealed class HotelActionLineTests
     public void AnAlert_NeedsAMessage_AndAnUnknownActionIsRefused()
     {
         HotelActionLine.Build(new HotelActionRequest("alert", null, " ")).Line.Should().BeNull();
-        HotelActionLine.Build(new HotelActionRequest("reload", null, null)).Line.Should().BeNull();
+        HotelActionLine.Build(new HotelActionRequest("refresh", null, null)).Line.Should().BeNull();
     }
 }

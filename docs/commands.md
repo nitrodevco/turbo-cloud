@@ -280,11 +280,11 @@ a player might use, and each checked permissions by hand.
 
 The official JavaScript client (`habbo-js`, `com/sulake/habbo/ui/handler/ChatInputWidgetHandler`)
 is the behavioural source of truth; the AIR / Flash column below was read from the AS3 class of the
-same name. nitro-next handles input in `RoomChatInputView` and `wiredChatCommands.ts`:
+same name. nitro-next handles input in `RoomChatInputView`, `roomChatCommands.ts` and `wiredChatCommands.ts`:
 
 | What the client does with a `:word` line | AIR / Flash | nitro-next |
 | --- | --- | --- |
-| Runs it itself; the server never sees it | about 50: `:shake`, `:sign`, `:chooser`, `:furni`, `:zoom`, `:visit`, `:roomid`, `:ignore`, `:floor`, `:fps`, `:screenshot`, `:wired`, `:lang`, `o/`, and `:kick` / `:mute` below security level 4 (sent as the kick and mute packets instead) | only its wired commands: `:wf`, `:wired`, `:var`, `:inspect`, `:playtest`, `:wiredreset` |
+| Runs it itself; the server never sees it | about 50: `:shake`, `:sign`, `:chooser`, `:furni`, `:zoom`, `:visit`, `:roomid`, `:ignore`, `:floor`, `:fps`, `:screenshot`, `:wired`, `:lang`, `:reload`, `:rollback`, `o/`, and `:kick` / `:mute` below security level 4 (sent as the kick and mute packets instead) | the same ones |
 | Sends it to the server as chat **on purpose** | `:pickall`, `:pickallbc`, `:resetscores`, `:ejectall`, `:ejectpets`, `:moonwalk`, `:habnam`, `:yyxxabxa`, `:mutepets`, `:mpgame`, and `:kick` / `:mute` from security level 4 | everything not in the row above |
 | Any other `:word` | sent as ordinary chat | sent as ordinary chat |
 | A whisper | never a command | never a command |
@@ -502,7 +502,7 @@ each rung of the staff ladder what suits it; `admin` holds `*`.
 | | `:perm user <who> set\|unset\|unsettemp <node> [true\|false] [duration]` | `command.perm` and `permissions.manage` | `IPermissionEditService`, the panel's rule: a player lighter than you, a node you hold; a superuser anyone, themselves too. The server console's `perm user` is not bound by it. |
 | | `:status`, `:online` | `command.status`, `command.online` (`command.online.list` for names) | Uptime, players, rooms, silos, memory, availability. |
 | | `:maintenance <minutes\|off> [reason]`, `:shutdown [minutes\|cancel] [reason]` | `command.maintenance`, `command.shutdown` | `IHotelAvailability`: reminders as the countdown runs, then maintenance closes login to players without `hotel.maintenance.bypass`, or a shutdown sends everyone home and stops the host. A maintenance is told with Habbo's opening hours alerts, naming when it opens again (`MaintenanceExpectedMinutes` after it closed, the next minute once that has passed): those sent home (`InfoHotelClosed`, disconnected), a login turned away (`LoginFailedHotelClosed`), and the staff who stay or sign in (`InfoHotelClosed`, closed). Nothing opens the hotel at that time; `:maintenance off` does. A bare `:shutdown` counts down `DefaultShutdownMinutes`. |
-| | `:reload <subject>` | `command.reload` | Subjects: `catalog`, `texts`, `furni`, `navigator`, `currencies`, `chatstyles`, `roommodels`, `petbreeds`, `petspeech`, `achievements`, `plugins`, `filter`. |
+| | `:refresh <subject>` | `command.reload` | Not `:reload`, which the client runs itself (it saves and reloads the room). Subjects: `catalog`, `texts`, `furni`, `navigator`, `currencies`, `chatstyles`, `roommodels`, `petbreeds`, `petspeech`, `achievements`, `plugins`, `filter`. |
 | | `:unloadroom` | `command.unloadroom` | Room command: everyone out, the owner too, and the room unloads. |
 | | `:achievements <who> inspect\|advance\|reconcile\|retry ...` | `command.achievements` | The player's achievement grain: inspect progress and pending awards, or advance, reconcile and retry them with an operation id and an audit reason; never revokes an award. |
 | | `:starterroom add\|remove\|picture\|list` | `command.starterroom` | The new user flow's starter rooms ([Onboarding](onboarding.md)). |

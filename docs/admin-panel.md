@@ -844,9 +844,9 @@ What other things depend on is protected:
   from an offer stays where it is when the offer goes: it stands on its furni alone.
 
 **Publishing.** Edits are saved straight away but players don't see them yet. **Publish** reloads
-both catalogs (the same as `:reload catalog`) and tells every client online the catalog changed:
+both catalogs (the same as `:refresh catalog`) and tells every client online the catalog changed:
 it drops what it has and shows "the catalog has been updated". The bar along the top of the
-editor shows how many edits are waiting and the last of them. A `:reload catalog` also puts them
+editor shows how many edits are waiting and the last of them. A `:refresh catalog` also puts them
 live, and a restart loads the catalog fresh.
 
 **Undo, redo and discard.** Every edit since the last publish can be undone and done again:
@@ -1414,7 +1414,7 @@ what players would be shown.
 Staff with `moderation.filter.manage` as well add words, several at once with spaces, commas or new
 lines between them, and take them off. Words are kept in lower case; one already on the list is
 skipped, and one with anything but letters and digits in it is refused, as it could never match.
-The hotel filters by the new list at once (it is `:reload filter`), and each change is in the
+The hotel filters by the new list at once (it is `:refresh filter`), and each change is in the
 command log as `wordfilter`. A room owner's own list and a player's own list are theirs, in the
 client.
 
@@ -1902,7 +1902,7 @@ With `admin.plugins.manage`:
 
 - **Reload** loads one plugin again from its folder, as the console's `reload-plugin <key>` does.
 - **Rescan** reads the folders again: new and changed plugins load, removed ones unload
-  (`reload-plugins`, `:reload plugins`). It says what it loaded and took away, and names each
+  (`reload-plugins`, `:refresh plugins`). It says what it loaded and took away, and names each
   plugin that failed and why; a plugin failing does not make the scan fail.
 - **Turn off** unloads a plugin and keeps it off across restarts; **Turn on** loads it again. A
   plugin can't be turned off while a loaded plugin depends on it. What is off is kept in

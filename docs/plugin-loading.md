@@ -263,7 +263,7 @@ A reload replaces the plugins it is about and leaves every other plugin running:
 |---|---|
 | A file of a plugin's code changes on disk (`manifest.json`, `*.cs`), when the server runs in the Development environment with `Turbo:Plugin:HotReloadEnabled`; or the panel's **Rescan** | the plugins new or changed since they loaded, and the ones not live (failed, waiting for a dependency); unchanged live ones keep running. Removed folders are unloaded |
 | The panel's **Reload**, an upload, turning a plugin on, the console's `reload-plugin <key>` | that plugin, whether it changed or not |
-| The console's `reload-plugins`, `:reload plugins` | every plugin |
+| The console's `reload-plugins`, `:refresh plugins` | every plugin |
 
 A plugin that requires a restart is reloaded the same way, except when its code changed: that waits
 ([What Waits for a Restart](#what-waits-for-a-restart)).
@@ -315,7 +315,7 @@ Adding the setting to a plugin, or taking it out, waits for a restart as changed
 
 The new code is compiled as it arrives, so a mistake in it is reported then, not at the restart. The
 panel's Plugins page tags the plugin **waits for a restart** and names the version that waits; the
-console and `:reload plugins` say it too. Putting the old sources back takes the wait away. While a
+console and `:refresh plugins` say it too. Putting the old sources back takes the wait away. While a
 version waits, the files in `wwwroot/src/` are already the new version's.
 
 Because the code stays loaded, **static fields outlive the plugin**: one keeps its value when the

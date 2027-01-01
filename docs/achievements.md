@@ -41,7 +41,7 @@ achievement export current-achievements.json
 achievement reload
 ```
 
-Everything validates only, and says what it would do, unless `--apply <operation-id> <reason>` is given; applying publishes one atomic, audited batch. Failed reloads retain the working catalog. Operations are replayable: reusing an operation ID with different content is rejected. `achievement defaults` exports every registered pack's definitions as a template, `achievement import` publishes the revisions exactly as numbered in the file, and [`achievement sync`](#adding-your-own-achievements-without-code) is the one to use day to day. The in-game `:reload achievements` operator command does the same as `achievement reload`. Keep exported catalogs under hotel version control.
+Everything validates only, and says what it would do, unless `--apply <operation-id> <reason>` is given; applying publishes one atomic, audited batch. Failed reloads retain the working catalog. Operations are replayable: reusing an operation ID with different content is rejected. `achievement defaults` exports every registered pack's definitions as a template, `achievement import` publishes the revisions exactly as numbered in the file, and [`achievement sync`](#adding-your-own-achievements-without-code) is the one to use day to day. The in-game `:refresh achievements` operator command does the same as `achievement reload`. Keep exported catalogs under hotel version control.
 
 Configuration defaults:
 
