@@ -45,24 +45,6 @@ internal sealed class GamedataHistoryService(
 {
     private readonly GamedataConfig _config = config.Value;
 
-    public Task<ImmutableArray<GamedataChangeSetSnapshot>> ListAsync(
-        int page,
-        CancellationToken ct
-    ) => ListAsync(page, [], ct);
-
-    public async Task<ImmutableArray<GamedataChangeSetSnapshot>> ListAsync(
-        int page,
-        IReadOnlyCollection<GamedataRecordType> recordTypes,
-        CancellationToken ct
-    )
-    {
-        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-
-        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
-
-        return await SetsAsync(Of(dbCtx, recordTypes), page, ct).ConfigureAwait(false);
-    }
-
     public async Task<GamedataHistoryPage> PageAsync(
         int page,
         IReadOnlyCollection<GamedataRecordType> recordTypes,

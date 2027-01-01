@@ -65,24 +65,6 @@ internal sealed class AssetPublishService(
         return await SnapshotsAsync(dbCtx, targets, ct).ConfigureAwait(false);
     }
 
-    public async Task<AssetPublishTargetSnapshot?> GetTargetAsync(
-        int targetId,
-        CancellationToken ct
-    )
-    {
-        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
-
-        var target = await dbCtx
-            .AssetPublishTargets.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.Id == targetId, ct)
-            .ConfigureAwait(false);
-
-        return target is null
-            ? null
-            : (await SnapshotsAsync(dbCtx, [target], ct).ConfigureAwait(false))[0];
-    }
-
     public async Task<AssetPublishTargetSnapshot> CreateTargetAsync(
         PublishTargetEdit edit,
         CancellationToken ct

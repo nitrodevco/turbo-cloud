@@ -373,6 +373,10 @@ internal sealed class AssetPublishHotel : IDisposable
         return Jobs.Current!;
     }
 
+    /// <summary>The target as the panel's list of them has it.</summary>
+    public async Task<AssetPublishTargetSnapshot> TargetAsync(int targetId, CancellationToken ct) =>
+        (await Publishing.ListTargetsAsync(ct)).Single(x => x.Id == targetId);
+
     public async Task<Dictionary<string, string>> RecordedAsync(int targetId, CancellationToken ct)
     {
         await using var dbCtx = await Db.CreateDbContextAsync(ct);

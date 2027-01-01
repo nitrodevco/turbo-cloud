@@ -256,7 +256,6 @@ public sealed class AdminRoomQueries(
             room.IdleAutokickTimeoutSeconds,
             room.MuteAllPets,
             room.StaffPick,
-            room.HiddenByBc,
             room.Score,
             entity.CreatedAt,
             entity.LastActive,
