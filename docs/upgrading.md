@@ -1,6 +1,7 @@
 # Upgrading a Plugin
 
 - [Introduction](#introduction)
+- [Unused gamedata methods (2027-01-01)](#unused-gamedata-methods-2027-01-01)
 - [A command named refresh (2027-01-01)](#a-command-named-refresh-2027-01-01)
 - [RequiresRestart (2027-01-01)](#requiresrestart-2027-01-01)
 - [Purchases (2026-12-26)](#purchases-2026-12-26)
@@ -34,6 +35,16 @@ What a plugin author does when Turbo changes what plugins are. Each change, with
 whether it breaks a plugin, is in `docs/plugin-changelog.md` (one file per change in
 `docs/changelog/`); this page is the work, in order. A pull request with a breaking change adds its
 changelog entry and its steps here together.
+
+## Unused gamedata methods (2027-01-01)
+
+Only a plugin that calls one of these has anything to do.
+
+1. `IGamedataHistoryService.ListAsync(page, ct)` is `(await PageAsync(page, [], ct)).Sets`, and with
+   record types, `(await PageAsync(page, recordTypes, ct)).Sets`.
+2. `IAssetPublishService.GetTargetAsync(id, ct)` is the one with that id in `ListTargetsAsync(ct)`.
+3. `IHabboReleaseService.GetAsync(id, ct)` has nothing in its place. `GetLatestAsync(ct)` answers the
+   newest release.
 
 ## A command named refresh (2027-01-01)
 
