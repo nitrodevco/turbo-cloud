@@ -18,8 +18,8 @@ public sealed class ClientUpdateConfig
     public string Directory { get; init; } = "client-releases";
 
     /// <summary>
-    /// How many of the last published clients are listed under Client → Releases. Only the live
-    /// one's files are kept; an earlier one is built from its commit again.
+    /// How many of the last published clients are listed on the panel's Client page. Only the
+    /// live one's files are kept; an earlier one is built from its commit again.
     /// </summary>
     [LiveSetting]
     public int KeepReleases { get; init; } = 5;
@@ -40,7 +40,7 @@ public sealed class ClientUpdateConfig
     public bool ShuffleOnRelease { get; init; } = true;
 
     /// <summary>
-    /// Whether a push to the branch chosen under Client → Releases is built and deployed by itself.
+    /// Whether a push to the branch chosen on the panel's Client page is built and deployed by itself.
     /// On, whoever can push to that branch decides what players run, and runs code on this server.
     /// Building a chosen commit turns it off.
     /// </summary>

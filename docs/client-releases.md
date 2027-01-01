@@ -22,10 +22,10 @@
 ## Introduction
 
 The panel's **Client** page (Server → Client) publishes the hotel's client: the files a browser
-loads to play. It has two tabs.
+loads to play. From top to bottom it has:
 
-- **Releases**: the [git repository](#building-from-a-repository) the server builds the client from, and
-  [the last releases](#the-releases-listed) that were published, each with its [packet ids](packet-ids.md).
+- **Repository**: the [git repository](#building-from-a-repository) the server builds the client from.
+- **Releases**: [the last ones](#the-releases-listed) that were published, each with its [packet ids](packet-ids.md).
 - **Targets**: where the client is published to: a folder on this server, or a web host over SFTP,
   FTPS or FTP.
 
@@ -82,7 +82,7 @@ Node.js. The page says which are missing.
 
 ### Setting the repository
 
-**Releases → Set the repository.**
+**Repository → Set the repository.**
 
 | Field | What to give |
 | --- | --- |
@@ -171,7 +171,7 @@ and players have the new release the next time they load the client.
 
 ## The releases listed
 
-The Releases tab lists the last `KeepReleases` releases that were published, newest first: the commit, when and
+The page lists the last `KeepReleases` releases that were published, newest first: the commit, when and
 by whom it was published, and the packet ids it went live with. Only the live one's files are kept here.
 
 ## Going back
@@ -186,7 +186,7 @@ publishes the live release again if the client at a target has another revision 
 new ids.
 
 If the live release has a packet the new server lacks, it can't: the log says so, players can't enter, and
-the Releases tab shows the problem. Build a client made for the new server.
+the release shows the problem. Build a client made for the new server.
 
 ## Settings
 
