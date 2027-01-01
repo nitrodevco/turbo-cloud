@@ -1,6 +1,7 @@
 # Upgrading a Plugin
 
 - [Introduction](#introduction)
+- [Catalog pictures and badges (2027-01-01)](#catalog-pictures-and-badges-2027-01-01)
 - [Chat bubble flags (2027-01-01)](#chat-bubble-flags-2027-01-01)
 - [Unused gamedata methods (2027-01-01)](#unused-gamedata-methods-2027-01-01)
 - [A command named refresh (2027-01-01)](#a-command-named-refresh-2027-01-01)
@@ -36,6 +37,18 @@ What a plugin author does when Turbo changes what plugins are. Each change, with
 whether it breaks a plugin, is in `docs/plugin-changelog.md` (one file per change in
 `docs/changelog/`); this page is the work, in order. A pull request with a breaking change adds its
 changelog entry and its steps here together.
+
+## Catalog pictures and badges (2027-01-01)
+
+Only a plugin that names these pictures' files or addresses itself has anything to do.
+
+1. Build an address from the client's variable, not from a folder: `badge.asset.url`,
+   `asset.urls.catalog` and `catalog.icons.url` name the hotel's own. Where a path is written out,
+   `images/badges/` is `c_images/album1584/`, and `images/catalog/` and `images/catalog-icons/` are
+   `c_images/catalogue/`.
+2. Ask `IAssetBundleStore.PathOf(kind, name)` for a file's path. Before giving the store a path under
+   `c_images/`, take its kind and name from `ImageLibraryPaths.OwnerOf`, which is given the path
+   without that folder (`album1584/ADM.gif`): `WriteAsync` throws for a name its kind does not keep.
 
 ## Chat bubble flags (2027-01-01)
 
