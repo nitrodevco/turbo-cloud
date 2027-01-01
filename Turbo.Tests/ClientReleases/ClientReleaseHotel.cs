@@ -202,10 +202,12 @@ internal sealed class ClientReleaseHotel : IDisposable
         }
     }
 
-    /// <summary>Publishes the live release again and waits for the job to end.</summary>
+    /// <summary>The server started again, asked to publish the live release as it does: the job once it has ended.</summary>
     public async Task<ClientJobSnapshot> PublishAgainAsync(CancellationToken ct)
     {
-        await Service.PublishAgainAsync(STAFF, ct);
+        await Service.PublishAgainAtStartAsync(ct);
+        await RestartAsync(ct);
+        await Service.RepublishStaleAsync(ct);
 
         return await JobAsync(ct);
     }

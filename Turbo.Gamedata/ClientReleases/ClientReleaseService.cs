@@ -30,8 +30,8 @@ using Turbo.Runtime.Jobs;
 namespace Turbo.Gamedata.ClientReleases;
 
 /// <summary>
-/// <see cref="IClientReleaseService"/>: releases in <c>client_releases</c>, the live one with its
-/// zip in a folder (<see cref="ClientReleaseStore"/>), and one job at a time that builds the client
+/// <see cref="IClientReleaseService"/>: the live release in <c>client_releases</c>, with its zip in
+/// a folder (<see cref="ClientReleaseStore"/>), and one job at a time that builds the client
 /// from the hotel's repository (<see cref="ClientSourceBuild"/>) and publishes it
 /// (<see cref="ClientDeployRun"/>). As the server starts it publishes the live release again when
 /// an update gave the server other packets than the client players load.
@@ -96,41 +96,10 @@ internal sealed class ClientReleaseService(
         };
     }
 
-    public async Task<IReadOnlyList<ClientReleaseSnapshot>> ListReleasesAsync(CancellationToken ct)
-    {
-        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
-
-        // One that is not published is the running job's, and goes with it.
-        var rows = await dbCtx
-            .ClientReleases.AsNoTracking()
-            .Where(x => x.PublishedAt != null)
-            .ToListAsync(ct)
-            .ConfigureAwait(false);
-
-        return
-        [
-            .. rows.OrderByDescending(x => x.PublishedAt)
-                .ThenByDescending(x => x.Id)
-                .Select(x => x.ToSnapshot(x.Live ? ProblemOf(x.Id) : null)),
-        ];
-    }
-
-    public async Task<ClientJobSnapshot> PublishAgainAsync(PlayerId player, CancellationToken ct)
-    {
-        var live = await FindLiveAsync(ct).ConfigureAwait(false)
-            ?? throw new InvalidOperationException("No client is live yet. Build one.");
-        var targets = await TargetsAsync(ct).ConfigureAwait(false);
-
-        if (targets.Count == 0)
-            throw new InvalidOperationException(NO_TARGET);
-
-        return Start(
-            $"Publish client {live.Build} again",
-            PlanFor(live, targets, config.CurrentValue.ShuffleOnRelease),
-            player
-        );
-    }
+    public async Task<ClientReleaseSnapshot?> GetLiveReleaseAsync(CancellationToken ct) =>
+        await FindLiveAsync(ct).ConfigureAwait(false) is { } live
+            ? live.ToSnapshot(ProblemOf(live.Id))
+            : null;
 
     public async Task<IReadOnlyList<ClientCommitSnapshot>> ListCommitsAsync(CancellationToken ct)
     {
@@ -681,12 +650,12 @@ internal sealed class ClientReleaseService(
 
         try
         {
-            await TrimAsync(CancellationToken.None).ConfigureAwait(false);
+            await TidyAsync(CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
-            // The client is live: that is what the job was for. The next one trims for both.
-            logger.LogError(ex, "The client releases before the live one could not be trimmed");
+            // The client is live: that is what the job was for. The next one tidies for both.
+            logger.LogError(ex, "The client releases before the live one could not be dropped");
         }
 
         return outcome;
@@ -738,40 +707,14 @@ internal sealed class ClientReleaseService(
     }
 
     /// <summary>
-    /// What a server that stopped left: a build it was publishing. And what one from before kept:
-    /// builds that were sent to it and waited, and the files of the releases before the live one.
+    /// Forgets every release but the live one and the one the running job has built: those before
+    /// the live one, and what a server that stopped was publishing.
     /// </summary>
-    internal async Task TidyAsync(CancellationToken ct)
+    internal Task TidyAsync(CancellationToken ct)
     {
         var deploying = Deploying;
 
-        await DropAsync(x => x.PublishedAt == null && x.Id != deploying, ct).ConfigureAwait(false);
-        await TrimAsync(ct).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// Keeps as many of the last published releases as the hotel lists, and of those that are not
-    /// live no files: one is built from its commit again.
-    /// </summary>
-    private async Task TrimAsync(CancellationToken ct)
-    {
-        var keep = Math.Max(1, config.CurrentValue.KeepReleases);
-        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
-
-        var published = await dbCtx
-            .ClientReleases.Where(x => x.PublishedAt != null)
-            .OrderByDescending(x => x.Live)
-            .ThenByDescending(x => x.PublishedAt)
-            .ThenByDescending(x => x.Id)
-            .ToListAsync(ct)
-            .ConfigureAwait(false);
-
-        dbCtx.ClientReleases.RemoveRange(published.Skip(keep));
-        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
-
-        foreach (var release in published.Where(x => !x.Live))
-            store.Delete(release.Id);
+        return DropAsync(x => !x.Live && x.Id != deploying, ct);
     }
 
     /// <summary>Forgets these releases and their files.</summary>

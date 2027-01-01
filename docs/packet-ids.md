@@ -51,8 +51,8 @@ new key pair. The hotel does it with every [deploy of its client](client-release
 writes both into the client's files. It goes on speaking the old ids until every target has those files: then it
 warns everyone online, replaces the page, changes over, and clients reload by themselves.
 
-- To shuffle without building anything, press **Publish again** on the live release, under
-  **Server → Client**.
+- To shuffle with nothing new to deploy, press **Build and deploy** under **Server → Client** all the same: the
+  client is built from the same commit and goes live with other ids.
 - To deploy without a shuffle, turn `Turbo:ClientUpdate:ShuffleOnRelease` off on the panel's Settings page.
 - What a deploy drew that failed or was stopped is never used: the next one draws again.
 

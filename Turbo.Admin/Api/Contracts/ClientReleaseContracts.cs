@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using Turbo.Primitives.ClientReleases.Enums;
 using Turbo.Primitives.ClientReleases.Snapshots;
 
@@ -7,7 +6,7 @@ namespace Turbo.Admin.Api.Contracts;
 
 /// <summary>
 /// The hotel's client as the panel shows it (<c>ClientOverview</c>): the packet ids spoken, what a
-/// deploy does by itself, the job, the last releases published, newest first, the targets and the
+/// deploy does by itself, the job, the release that is live, the targets and the
 /// repository it is built from, and whether the caller may change any of it.
 /// <c>buildProblem</c> says what the server lacks to build a client; <c>canChangeRepository</c> is
 /// whether the caller may choose what it builds.
@@ -18,7 +17,7 @@ public sealed record ClientOverviewResponse(
     bool ShuffleOnRelease,
     bool DeployOnPush,
     ClientJobResponse? Job,
-    ClientReleaseResponse[] Releases,
+    ClientReleaseResponse? Release,
     ClientTargetResponse[] Targets,
     ClientRepositoryResponse? Repository,
     string? BuildProblem,
@@ -27,10 +26,9 @@ public sealed record ClientOverviewResponse(
 );
 
 /// <summary>
-/// A release (<c>ClientRelease</c>): <c>source</c> is <c>upload</c>, <c>build</c> or
+/// The release players load (<c>ClientRelease</c>): <c>source</c> is <c>upload</c>, <c>build</c> or
 /// <c>repository</c>; every new one is the last, and only that has a <c>branch</c> and
-/// <c>commitTitle</c>. One that is not <c>live</c> has no files any more. <c>problem</c> says why
-/// this server can't publish it, and is null when it can.
+/// <c>commitTitle</c>. <c>problem</c> says why this server can't publish it, and is null when it can.
 /// </summary>
 public sealed record ClientReleaseResponse(
     int Id,
@@ -42,17 +40,13 @@ public sealed record ClientReleaseResponse(
     string? Branch,
     string? CommitTitle,
     DateTime CreatedAt,
-    bool Live,
     DateTime? PublishedAt,
     string? Revision,
     bool Encrypted,
     string? Problem
 )
 {
-    public static ClientReleaseResponse From(
-        ClientReleaseSnapshot release,
-        IReadOnlyDictionary<int, string>? names
-    ) =>
+    public static ClientReleaseResponse From(ClientReleaseSnapshot release, string? playerName) =>
         new(
             release.Id,
             release.Build,
@@ -65,11 +59,10 @@ public sealed record ClientReleaseResponse(
             },
             release.Size,
             release.PlayerId,
-            names?.GetValueOrDefault(release.PlayerId),
+            playerName,
             release.Branch,
             release.CommitTitle,
             release.CreatedAt,
-            release.Live,
             release.PublishedAt,
             release.Revision,
             release.Encrypted,

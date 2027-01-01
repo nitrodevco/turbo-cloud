@@ -3,7 +3,7 @@ using Turbo.Primitives.ClientReleases.Enums;
 
 namespace Turbo.Primitives.ClientReleases.Snapshots;
 
-/// <summary>A build of the client that was published.</summary>
+/// <summary>The build of the client that is published.</summary>
 public sealed record ClientReleaseSnapshot
 {
     public required int Id { get; init; }
@@ -27,10 +27,7 @@ public sealed record ClientReleaseSnapshot
 
     public required DateTime CreatedAt { get; init; }
 
-    /// <summary>Whether it is the one players load.</summary>
-    public required bool Live { get; init; }
-
-    /// <summary>When it last went live; null while it never did.</summary>
+    /// <summary>When it last went live.</summary>
     public DateTime? PublishedAt { get; init; }
 
     /// <summary>The revision of the packet ids it was last published with.</summary>
@@ -39,6 +36,6 @@ public sealed record ClientReleaseSnapshot
     /// <summary>Whether it was last published with the hotel's public key.</summary>
     public bool Encrypted { get; init; }
 
-    /// <summary>Why this server can't publish it, in words; null when it can, and for one that was live before.</summary>
+    /// <summary>Why this server can't publish it, in words; null when it can.</summary>
     public string? Problem { get; init; }
 }

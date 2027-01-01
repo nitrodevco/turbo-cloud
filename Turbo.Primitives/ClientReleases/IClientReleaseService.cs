@@ -8,8 +8,8 @@ using Turbo.Primitives.Players;
 namespace Turbo.Primitives.ClientReleases;
 
 /// <summary>
-/// The hotel's client (<c>docs/client-releases.md</c>): the builds made from its repository and the
-/// places they are published to. Publishing writes the hotel's packet ids and key into a build, new
+/// The hotel's client (<c>docs/client-releases.md</c>): the build made from its repository and the
+/// places it is published to. Publishing writes the hotel's packet ids and key into a build, new
 /// ones while the hotel shuffles with each release (<c>Turbo:ClientUpdate:ShuffleOnRelease</c>),
 /// which the server speaks once the client is at every target. What changes the client runs as a
 /// job, one at a time. Bad input is refused with
@@ -20,16 +20,8 @@ public interface IClientReleaseService
 {
     ClientReleaseStatusSnapshot GetStatus();
 
-    /// <summary>
-    /// The last releases that were published, newest first. Only the live one's files are here.
-    /// </summary>
-    Task<IReadOnlyList<ClientReleaseSnapshot>> ListReleasesAsync(CancellationToken ct);
-
-    /// <summary>
-    /// Starts publishing the live release to every target again: to one that was added, or for an
-    /// encryption key it does not have yet.
-    /// </summary>
-    Task<ClientJobSnapshot> PublishAgainAsync(PlayerId player, CancellationToken ct);
+    /// <summary>The release players load; null before one is published.</summary>
+    Task<ClientReleaseSnapshot?> GetLiveReleaseAsync(CancellationToken ct);
 
     /// <summary>
     /// Asks the server that runs, from another process of this hotel, to build and deploy the newest

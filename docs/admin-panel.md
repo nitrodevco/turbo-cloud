@@ -2015,13 +2015,13 @@ only in the files and the environment. `docs/settings.md` has the details.
 
 ## The client
 
-The **Client** page (Server → Client) builds and publishes the hotel's client. **Repository** has the git
-repository and branch the server builds it from, when you press **Build and deploy** or at every push. Below it are
-the last **Releases** that were published, with the packet ids of each, to build one of them again, and the
-**Targets** they go to: a folder on this server, or a web host over SFTP, FTPS or FTP. Each deploy gives the client and the
-hotel new packet ids and a new encryption key. `admin.settings.view` to see it, `settings.manage` to change anything,
-and `admin.client.repository` too to choose the repository. [Client Releases](client-releases.md) has the steps, the
-settings and the routes; [Packet Ids](packet-ids.md) what the ids are.
+The **Client** page (Server → Client) builds and publishes the hotel's client. **Release** has the one that
+is live, with its packet ids, and the git repository and branch the server builds the next one from, when you press
+**Build and deploy** or at every push. Below it are the **Targets** it goes to: a folder on this server, or a web
+host over SFTP, FTPS or FTP. Each deploy gives the client and the hotel new packet ids and a new encryption key.
+`admin.settings.view` to see it, `settings.manage` to change anything, and `admin.client.repository` too to choose
+the repository. [Client Releases](client-releases.md) has the steps, the settings and the routes;
+[Packet Ids](packet-ids.md) what the ids are.
 
 ## Database backups
 

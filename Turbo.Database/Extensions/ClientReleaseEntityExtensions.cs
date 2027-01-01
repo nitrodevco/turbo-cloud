@@ -22,7 +22,6 @@ public static class ClientReleaseEntityExtensions
             Branch = entity.Branch,
             CommitTitle = entity.CommitTitle,
             CreatedAt = entity.CreatedAt,
-            Live = entity.Live,
             PublishedAt = entity.PublishedAt,
             Revision = entity.Revision,
             Encrypted = entity.Encrypted,

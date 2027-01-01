@@ -12,7 +12,6 @@
     - [Auto deploy](#auto-deploy)
 - [What a deploy does](#what-a-deploy-does)
 - [New ids with every deploy](#new-ids-with-every-deploy)
-- [The releases listed](#the-releases-listed)
 - [Going back](#going-back)
 - [After a server update](#after-a-server-update)
 - [Settings](#settings)
@@ -24,15 +23,14 @@
 The panel's **Client** page (Server → Client) publishes the hotel's client: the files a browser
 loads to play. From top to bottom it has:
 
-- **Repository**: the [git repository](#building-from-a-repository) the server builds the client from.
-- **Releases**: [the last ones](#the-releases-listed) that were published, each with its [packet ids](packet-ids.md).
+- **Release**: the one that is live, with its [packet ids](packet-ids.md), and the
+  [git repository](#building-from-a-repository) the server builds the next one from.
 - **Targets**: where the client is published to: a folder on this server, or a web host over SFTP,
   FTPS or FTP.
 
 The server builds the client and publishes it. As it does, it writes the hotel's packet ids, encryption key and
 configuration address into one small file beside the build (`assets/hotel-<hash>.js`), and
-[draws new ids](#new-ids-with-every-deploy) each time. So the live release can be published again with other ids
-without building it again.
+[draws new ids](#new-ids-with-every-deploy) each time.
 
 `admin.settings.view` sees the page, `settings.manage` changes anything on it but the repository, which
 takes [`admin.client.repository`](#setting-the-repository) too. Every change is in the command log as
@@ -82,7 +80,7 @@ Node.js. The page says which are missing.
 
 ### Setting the repository
 
-**Repository → Set the repository.**
+**Release → Set the repository.**
 
 | Field | What to give |
 | --- | --- |
@@ -116,8 +114,7 @@ in its log:
 
 ### Building a certain commit
 
-Under **Commit** in the dialog, choose one of the branch's last 30, or **An older one, by its hash**. **Build
-again** on an [earlier release](#the-releases-listed) opens the dialog with that release's commit.
+Under **Commit** in the dialog, choose one of the branch's last 30, or **An older one, by its hash**.
 
 - This **turns Auto deploy off**, as the next push would replace the commit you chose. Turn it on again when you
   want the newest. If the server's environment sets `DeployOnPush`, the panel can't change it: the commit is
@@ -159,8 +156,8 @@ open before the deploy, and are then deleted. Only files the hotel put there its
 
 ## New ids with every deploy
 
-Each deploy gives every packet a new random id and, while the hotel encrypts, makes a new key pair: one you
-start, one for a push, and **Publish again** on the live release, which builds nothing.
+Each deploy gives every packet a new random id and, while the hotel encrypts, makes a new key pair, whether you
+start it or a push does. **Build and deploy** with nothing new on the branch does it for the commit that is live.
 
 It makes scripts and bots written for the old ids useless until somebody works out the new ones. It
 is **not a secret**: every browser that loads the client gets the ids and the public key.
@@ -169,15 +166,10 @@ Everyone online is disconnected for a moment, after the warning. To deploy witho
 `ShuffleOnRelease` off on the panel's Settings page. A deploy then keeps the ids, warns and disconnects nobody,
 and players have the new release the next time they load the client.
 
-## The releases listed
-
-The page lists the last `KeepReleases` releases that were published, newest first: the commit, when and
-by whom it was published, and the packet ids it went live with. Only the live one's files are kept here.
-
 ## Going back
 
-**Build again** on an earlier release [builds its commit](#building-a-certain-commit) and puts it live, with
-[new ids](#new-ids-with-every-deploy) as any deploy. It is there for releases built from the branch that is set now.
+[Build the commit](#building-a-certain-commit) you want back: only the live release is kept here. It goes live
+with [new ids](#new-ids-with-every-deploy), as any deploy does.
 
 ## After a server update
 
@@ -195,7 +187,6 @@ the release shows the problem. Build a client made for the new server.
 | Option | Default | What it is |
 | --- | --- | --- |
 | `Directory` | `client-releases` | The folder the live client's files are kept in, and the code it is built from. Relative to the server's folder; `scripts/ploi` and `scripts/linux` keep it outside the server's own releases. |
-| `KeepReleases` | `5` | How many of the last published releases are listed. |
 | `KeepOldFilesDays` | `7` | How long a target keeps files its client no longer uses. |
 | `ShuffleOnRelease` | `true` | Whether every deploy draws new ids and a new key. |
 | `DeployOnPush` | `false` | Whether a push to the repository's branch is built and goes live by itself. Building a chosen commit turns it off. |
@@ -216,13 +207,12 @@ the whole page's data.
 
 | Route | What |
 | --- | --- |
-| `GET /client` | The ids, the job, the repository, the releases and the targets. |
+| `GET /client` | The ids, the job, the repository, the live release and the targets. |
 | `PUT /client/repository` | `{ "url": "...", "branch": "main", "user": "", "token": "..." }`. Without a `token`, the saved one; with an empty one, none. 400 for an address or branch that isn't one, 409 when it can't be read. |
 | `DELETE /client/repository` | Forgets it, its token and its code here. |
 | `POST /client/repository/branches` | The same body without a `branch`. Answers `{ "branches": ["main"], "default": "main" }`. |
 | `GET /client/repository/commits` | The branch's last 30: `[{ "hash": "...", "title": "...", "committedAt": "..." }]`. Asks for `settings.manage` alone. 409 without a repository, or when it can't be read. |
 | `POST /client/build` | `{ "commit": "9b51c387d15a" }`. Builds that commit, by its hash or the first 7 or more digits of it, and deploys it; `DeployOnPush` is turned off. Without a `commit`, the branch's newest. 400 when the branch has no such commit. 409 while another job runs, without a repository or a target, or when the server has no git or Node.js. |
-| `POST /client/deploy` | Publishes the live release again. 409 while another job runs, before a client is live, without a target, or when the server lacks a packet the client uses. |
 | `POST /client/job/cancel` | Stops the build or the deploy. |
 | `POST /client/targets`, `PUT` and `DELETE /client/targets/{id}` | A target. |
 | `POST /client/targets/{id}/test`, `/forget-host-key` | Signs in to it; forgets its SFTP key. |

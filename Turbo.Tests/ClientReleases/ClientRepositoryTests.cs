@@ -57,13 +57,10 @@ public sealed class ClientRepositoryTests : IAsyncLifetime
             .Read(play)
             .Should()
             .Contain($"assets/index-{ClientGitHost.BUILD}.js", "that is the client the branch has");
-        (await _hotel.Service.ListReleasesAsync(Ct))
+        (await _hotel.Service.GetLiveReleaseAsync(Ct))
             .Should()
-            .ContainSingle()
-            .Which.Should()
             .Match<ClientReleaseSnapshot>(x =>
-                x.Live
-                && x.Source == ClientReleaseSource.Repository
+                x.Source == ClientReleaseSource.Repository
                 && x.Branch == ClientGitHost.MAIN
                 && x.CommitTitle == "Rooms have doors"
                 && x.PlayerId == ClientReleaseHotel.STAFF.Value
@@ -97,11 +94,7 @@ public sealed class ClientRepositoryTests : IAsyncLifetime
         job.Error.Should().BeNull();
         job.PlayerId.Should().Be(0, "no staff started it");
         _hotel.Protocol.Revision.Should().NotBe(spoken, "every release shuffles here");
-        (await _hotel.Service.ListReleasesAsync(Ct))
-            .Should()
-            .ContainSingle()
-            .Which.CommitTitle.Should()
-            .Be("Pushed after");
+        (await _hotel.Service.GetLiveReleaseAsync(Ct))!.CommitTitle.Should().Be("Pushed after");
         (await RepositoryAsync()).HeadCommit.Should().Be(commit);
         (await _hotel.Service.DeployPushedAsync(Ct)).Should().BeNull("it is live already");
     }
@@ -119,7 +112,7 @@ public sealed class ClientRepositoryTests : IAsyncLifetime
 
         (await _hotel.Service.DeployPushedAsync(Ct)).Should().NotBeNull();
         (await _hotel.JobAsync(Ct)).Error.Should().BeNull();
-        (await _hotel.Service.ListReleasesAsync(Ct)).Should().ContainSingle(x => x.Live);
+        (await _hotel.Service.GetLiveReleaseAsync(Ct)).Should().NotBeNull();
         (await _hotel.Service.DeployPushedAsync(Ct)).Should().BeNull("it was made");
     }
 
@@ -148,7 +141,7 @@ public sealed class ClientRepositoryTests : IAsyncLifetime
             .Equal("The bad one", "The good one", "The first client");
         commits[1].Hash.Should().Be(wanted);
 
-        // As a release is named, which is how the panel asks for an earlier one again.
+        // As a release is named, which is how the panel asks for a commit.
         await _hotel.Service.BuildAsync(wanted[..12], ClientReleaseHotel.STAFF, Ct);
         var job = await _hotel.JobAsync(Ct);
 
@@ -229,8 +222,28 @@ public sealed class ClientRepositoryTests : IAsyncLifetime
         await _hotel.Service.BuildAsync(null, ClientReleaseHotel.STAFF, Ct);
 
         (await _hotel.JobAsync(Ct)).Error.Should().Contain("404");
-        (await _hotel.Service.ListReleasesAsync(Ct)).Should().BeEmpty();
+        (await _hotel.Service.GetLiveReleaseAsync(Ct)).Should().BeNull();
         _hotel.Stored.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Stopped_while_players_are_warned_nothing_changes()
+    {
+        NeedsShell();
+        var play = await _hotel.AddTargetAsync("play", Ct);
+        await _hotel.DeployAsync("one", Ct);
+        var page = ClientReleaseHotel.Read(play);
+        var spoken = _hotel.Protocol.Revision;
+        await _hotel.Service.SaveRepositoryAsync(_git.Edit(), Ct);
+        _hotel.Config.Set(ClientReleaseHotel.ConfigOf(shuffle: true, notice: 600));
+
+        await _hotel.Service.BuildAsync(null, ClientReleaseHotel.STAFF, Ct);
+        await _hotel.JobAsync(x => x.Phase == "Warning players", Ct);
+        _hotel.Service.CancelJob().Should().BeTrue();
+        (await _hotel.JobAsync(Ct)).Status.Should().Be(ClientJobStatus.Canceled);
+
+        ClientReleaseHotel.Read(play).Should().Be(page);
+        _hotel.Protocol.Revision.Should().Be(spoken);
     }
 
     [Fact]
@@ -253,9 +266,7 @@ public sealed class ClientRepositoryTests : IAsyncLifetime
         await watcher.StopAsync(Ct);
 
         job.Error.Should().BeNull();
-        (await _hotel.Service.ListReleasesAsync(Ct))
-            .Should()
-            .ContainSingle(x => x.Live && x.CommitTitle == "Found by itself");
+        (await _hotel.Service.GetLiveReleaseAsync(Ct))!.CommitTitle.Should().Be("Found by itself");
     }
 
     [Fact]
@@ -276,7 +287,7 @@ public sealed class ClientRepositoryTests : IAsyncLifetime
         job.Log.Should().Contain("client.tsx(1,1): that is no client");
         _hotel.Protocol.Revision.Should().Be(spoken);
         Directory.GetFiles(play).Should().BeEmpty();
-        (await _hotel.Service.ListReleasesAsync(Ct)).Should().BeEmpty();
+        (await _hotel.Service.GetLiveReleaseAsync(Ct)).Should().BeNull();
         (await _hotel.Service.DeployPushedAsync(Ct))
             .Should()
             .BeNull("it would fail again every minute");

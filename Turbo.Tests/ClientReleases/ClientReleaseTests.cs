@@ -3,7 +3,7 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Turbo.Crypto.Configuration;
 using Turbo.Gamedata.Configuration;
-using Turbo.Primitives.ClientReleases.Enums;
+using Turbo.Primitives.ClientReleases.Snapshots;
 using Turbo.Primitives.Messages.Outgoing.Handshake;
 using Turbo.Primitives.Messages.Outgoing.Notifications;
 using Turbo.Primitives.Networking.Enums;
@@ -63,12 +63,10 @@ public sealed class ClientReleaseTests : IAsyncLifetime
                 "assets/vendor-1.js",
                 "config/nitro-config.json"
             );
-        (await _hotel.Service.ListReleasesAsync(Ct))
+        (await _hotel.Service.GetLiveReleaseAsync(Ct))
             .Should()
-            .ContainSingle()
-            .Which.Should()
-            .Match<Turbo.Primitives.ClientReleases.Snapshots.ClientReleaseSnapshot>(x =>
-                x.Live && x.Revision == _hotel.Protocol.Revision && !x.Encrypted
+            .Match<ClientReleaseSnapshot>(x =>
+                x.Build == "one" && x.Revision == _hotel.Protocol.Revision && !x.Encrypted
             );
         _hotel.SessionCalls.Should().BeEmpty("the ids are the ones everyone's client has");
     }
@@ -82,7 +80,7 @@ public sealed class ClientReleaseTests : IAsyncLifetime
 
         _hotel.Fakes.Handlers["get_PublicUrl"] = _ => "";
 
-        (await _hotel.PublishAgainAsync(Ct))
+        (await _hotel.DeployAsync("two", Ct))
             .Log.Should()
             .ContainSingle(x => x.Contains("Turbo:Gamedata:PublicUrl is empty"));
     }
@@ -97,15 +95,13 @@ public sealed class ClientReleaseTests : IAsyncLifetime
 
         await hotel.DeployAsync("one", Ct);
 
-        (await hotel.Service.ListReleasesAsync(Ct))
-            .Should()
-            .ContainSingle()
-            .Which.CreatedAt.Should()
+        (await hotel.Service.GetLiveReleaseAsync(Ct))!
+            .CreatedAt.Should()
             .Be(clock.GetUtcNow().UtcDateTime);
     }
 
     [Fact]
-    public async Task Publishing_again_changes_the_ids_and_the_key_with_the_page_too()
+    public async Task Deploying_the_same_build_again_changes_the_ids_and_the_key_too()
     {
         _hotel.Crypto.Set(new CryptoConfig { Enabled = true });
         var play = await _hotel.AddTargetAsync("play", Ct);
@@ -113,11 +109,9 @@ public sealed class ClientReleaseTests : IAsyncLifetime
         var before = ClientReleaseHotel.PacketsOf(play);
         _hotel.Shuffles(true);
 
-        // The same build again: nothing is built for the new ids.
-        var job = await _hotel.PublishAgainAsync(Ct);
+        (await _hotel.DeployAsync("one", Ct)).Error.Should().BeNull();
         var after = ClientReleaseHotel.PacketsOf(play);
 
-        job.Error.Should().BeNull();
         after
             .GetProperty("revision")
             .GetString()
@@ -195,7 +189,7 @@ public sealed class ClientReleaseTests : IAsyncLifetime
 
         _hotel.Protocol.Revision.Should().Be(spoken);
         _hotel.SessionCalls.Should().BeEmpty();
-        (await _hotel.Service.ListReleasesAsync(Ct)).Single().Id.Should().Be(one.ReleaseId);
+        (await _hotel.Service.GetLiveReleaseAsync(Ct))!.Id.Should().Be(one.ReleaseId);
 
         // What it drew is nobody's: the next deploy draws others, and one that doesn't shuffle has
         // the ids spoken now.
@@ -225,7 +219,7 @@ public sealed class ClientReleaseTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Only_the_live_release_keeps_its_files_and_one_before_it_stays_listed()
+    public async Task Only_the_live_release_is_kept()
     {
         await _hotel.AddTargetAsync("play", Ct);
         var one = (await _hotel.DeployAsync("one", Ct)).ReleaseId;
@@ -234,34 +228,11 @@ public sealed class ClientReleaseTests : IAsyncLifetime
         var two = (await _hotel.DeployAsync("two", Ct)).ReleaseId;
 
         _hotel.Stored.Should().Equal(two);
-        (await _hotel.Service.ListReleasesAsync(Ct))
+        (await _hotel.Service.GetLiveReleaseAsync(Ct))
             .Should()
-            .SatisfyRespectively(
-                x => (x.Id, x.Live, x.Problem).Should().Be((two, true, (string?)null)),
-                x => (x.Id, x.Live, x.Problem).Should().Be((one, false, (string?)null))
-            );
-    }
-
-    [Fact]
-    public async Task There_is_nothing_to_publish_again_before_a_client_is_live_or_without_a_target()
-    {
-        (await Refused()).Should().Contain("No client is live yet");
-
-        await _hotel.AddTargetAsync("play", Ct);
-        await _hotel.DeployAsync("one", Ct);
-        await _hotel.Service.DeleteTargetAsync(1, Ct);
-
-        (await Refused()).Should().Contain("Add a target first");
-
-        async Task<string> Refused() =>
-            (
-                await _hotel
-                    .Service.Invoking(x => x.PublishAgainAsync(ClientReleaseHotel.STAFF, Ct))
-                    .Should()
-                    .ThrowAsync<InvalidOperationException>()
-            )
-                .Which
-                .Message;
+            .Match<ClientReleaseSnapshot>(x => x.Id == two && x.Problem == null);
+        await using var db = await _hotel.Db.CreateDbContextAsync(Ct);
+        (await db.ClientReleases.Select(x => x.Id).ToListAsync(Ct)).Should().Equal(two);
     }
 
     [Fact]
@@ -354,30 +325,12 @@ public sealed class ClientReleaseTests : IAsyncLifetime
                     Ct
                 );
 
-        await _hotel.PublishAgainAsync(Ct);
+        await _hotel.DeployAsync("two", Ct);
 
         FilesIn(play)
             .Should()
             .NotContain("assets/index-one.js")
             .And.Contain(["assets/index-two.js", "assets/vendor-1.js", "robots.txt"]);
-    }
-
-    [Fact]
-    public async Task Stopped_while_players_are_warned_nothing_changes()
-    {
-        var play = await _hotel.AddTargetAsync("play", Ct);
-        await _hotel.DeployAsync("one", Ct);
-        var page = ClientReleaseHotel.Read(play);
-        var spoken = _hotel.Protocol.Revision;
-        _hotel.Config.Set(ClientReleaseHotel.ConfigOf(shuffle: true, notice: 600));
-
-        await _hotel.Service.PublishAgainAsync(ClientReleaseHotel.STAFF, Ct);
-        await _hotel.JobAsync(x => x.Phase == "Warning players", Ct);
-        _hotel.Service.CancelJob().Should().BeTrue();
-        (await _hotel.JobAsync(Ct)).Status.Should().Be(ClientJobStatus.Canceled);
-
-        ClientReleaseHotel.Read(play).Should().Be(page);
-        _hotel.Protocol.Revision.Should().Be(spoken);
     }
 
     [Fact]
@@ -445,10 +398,7 @@ public sealed class ClientReleaseTests : IAsyncLifetime
         await _hotel.DeployAsync("one", Ct);
         _hotel.Fakes.Handlers["get_PublicUrl"] = _ => "https://moved.test/gamedata";
 
-        await _hotel.Service.PublishAgainAtStartAsync(Ct);
-        await _hotel.RestartAsync(Ct);
-        (await _hotel.Service.RepublishStaleAsync(Ct)).Should().NotBeNull();
-        (await _hotel.JobAsync(Ct)).Error.Should().BeNull();
+        (await _hotel.PublishAgainAsync(Ct)).Error.Should().BeNull();
 
         ClientReleaseHotel
             .Read(play, ClientReleaseHotel.HotelFileOf(play))
@@ -458,49 +408,21 @@ public sealed class ClientReleaseTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task As_many_published_releases_are_listed_as_the_hotel_says()
-    {
-        await _hotel.AddTargetAsync("play", Ct);
-        _hotel.Config.Set(
-            new ClientUpdateConfig
-            {
-                KeepReleases = 2,
-                ShuffleOnRelease = false,
-                PageCheckSeconds = 0,
-            }
-        );
-
-        foreach (var build in new[] { "one", "two", "three" })
-            await _hotel.DeployAsync(build, Ct);
-
-        (await _hotel.Service.ListReleasesAsync(Ct))
-            .Select(x => x.Build)
-            .Should()
-            .Equal("three", "two");
-    }
-
-    [Fact]
     public async Task A_server_that_starts_lets_go_of_what_an_earlier_one_kept()
     {
         await _hotel.AddTargetAsync("play", Ct);
-        var one = (await _hotel.DeployAsync("one", Ct)).ReleaseId;
-        var two = (await _hotel.DeployAsync("two", Ct)).ReleaseId;
-        await File.WriteAllTextAsync(
-            Path.Combine(_hotel.ReleaseFolder, $"{one}.zip"),
-            "kept to roll back to",
-            Ct
-        );
+        var live = (await _hotel.DeployAsync("one", Ct)).ReleaseId;
+        var before = await _hotel.AddReleaseAsync(ClientReleaseHotel.Files("before"), Ct);
         await _hotel.AddReleaseAsync(ClientReleaseHotel.Files("cut-off"), Ct);
+        await using var db = await _hotel.Db.CreateDbContextAsync(Ct);
+        await db
+            .ClientReleases.Where(x => x.Id == before.Id)
+            .ExecuteUpdateAsync(x => x.SetProperty(r => r.PublishedAt, DateTime.UtcNow), Ct);
 
         await _hotel.Service.TidyAsync(Ct);
 
-        _hotel.Stored.Should().Equal(two);
-        (await _hotel.Service.ListReleasesAsync(Ct))
-            .Select(x => x.Build)
-            .Should()
-            .Equal("two", "one");
-        await using var db = await _hotel.Db.CreateDbContextAsync(Ct);
-        (await db.ClientReleases.CountAsync(Ct)).Should().Be(2);
+        _hotel.Stored.Should().Equal(live);
+        (await db.ClientReleases.Select(x => x.Id).ToListAsync(Ct)).Should().Equal(live);
     }
 
     [Fact]
@@ -523,7 +445,7 @@ public sealed class ClientReleaseTests : IAsyncLifetime
 
         moved!.Revision.Should().BeNull();
         moved.PublishedAt.Should().BeNull();
-        (await _hotel.PublishAgainAsync(Ct)).Error.Should().BeNull();
+        (await _hotel.DeployAsync("one", Ct)).Error.Should().BeNull();
         FilesIn(other).Should().Contain(["index.html", "assets/vendor-1.js"]);
     }
 

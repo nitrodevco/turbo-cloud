@@ -7,7 +7,7 @@ using Turbo.Primitives.ClientReleases.Enums;
 namespace Turbo.Database.Entities.ClientReleases;
 
 /// <summary>
-/// A build of the client that was published, or is about to be. Until another one is live, its
+/// A build of the client that is live, or is about to be; the one before it is let go of then. Its
 /// files are a zip in the release folder, named by this row's id, with no hotel's packet ids in
 /// them: those are written in as it is published.
 /// </summary>

@@ -75,14 +75,10 @@ public sealed class ClientReleaseEndpointsTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Staff_set_a_target_up_and_publish_the_live_client_to_it_with_new_ids()
+    public async Task Staff_set_a_target_up_and_see_the_client_that_goes_live_there()
     {
-        await _hotel.AddTargetAsync("first", Ct);
-        await _hotel.DeployAsync("one", Ct);
         var folder = await _hotel.AddTargetAsync("made-here", Ct);
-        await _hotel.Service.DeleteTargetAsync(2, Ct);
-        _hotel.Shuffles(true);
-        var spoken = Protocol.Revision;
+        await _hotel.Service.DeleteTargetAsync(1, Ct);
         await _server.StartAsync(Ct);
 
         var made = await JsonAsync(
@@ -98,39 +94,30 @@ public sealed class ClientReleaseEndpointsTests : IAsyncDisposable
                 }
             )
         );
-        var target = made.GetProperty("targets")[1];
+        var target = made.GetProperty("targets")[0];
 
         target.GetProperty("name").GetString().Should().Be("Play");
         target.GetProperty("revision").ValueKind.Should().Be(JsonValueKind.Null);
-        made.GetProperty("shuffleOnRelease").GetBoolean().Should().BeTrue();
+        made.GetProperty("release").ValueKind.Should().Be(JsonValueKind.Null);
 
-        var started = await JsonAsync(await SendAsync(HttpMethod.Post, $"{PANEL}/deploy"));
-
-        started
-            .GetProperty("job")
-            .GetProperty("title")
-            .GetString()
-            .Should()
-            .Be("Publish client one again");
-        (await _hotel.JobAsync(Ct)).Error.Should().BeNull();
+        _hotel.Shuffles(true);
+        (await _hotel.DeployAsync("one", Ct)).Error.Should().BeNull();
 
         var after = await JsonAsync(await SendAsync(HttpMethod.Get, PANEL));
-        var release = after.GetProperty("releases")[0];
+        var release = after.GetProperty("release");
 
-        Protocol.Revision.Should().NotBe(spoken);
         after.GetProperty("revision").GetString().Should().Be(Protocol.Revision);
-        after.GetProperty("job").GetProperty("status").GetString().Should().Be("done");
+        after.GetProperty("shuffleOnRelease").GetBoolean().Should().BeTrue();
         release.GetProperty("build").GetString().Should().Be("one");
         release.GetProperty("source").GetString().Should().Be("repository");
-        release.GetProperty("live").GetBoolean().Should().BeTrue();
         release.GetProperty("revision").GetString().Should().Be(Protocol.Revision);
         after
-            .GetProperty("targets")[1]
+            .GetProperty("targets")[0]
             .GetProperty("revision")
             .GetString()
             .Should()
             .Be(Protocol.Revision);
-        Log().Should().Equal(("add target", "completed"), ("deploy", "completed"));
+        Log().Should().Equal(("add target", "completed"));
     }
 
     [Fact]
@@ -138,7 +125,7 @@ public sealed class ClientReleaseEndpointsTests : IAsyncDisposable
     {
         await _server.StartAsync(Ct);
 
-        (await SendAsync(HttpMethod.Post, $"{PANEL}/deploy"))
+        (await SendAsync(HttpMethod.Post, $"{PANEL}/build", new { }))
             .StatusCode.Should()
             .Be(HttpStatusCode.Conflict);
         (await SendAsync(HttpMethod.Post, $"{PANEL}/targets", new { name = "x", protocol = "smb" }))
@@ -148,7 +135,7 @@ public sealed class ClientReleaseEndpointsTests : IAsyncDisposable
             .StatusCode.Should()
             .Be(HttpStatusCode.NotFound);
 
-        Log().Should().Equal(("deploy", "failed"), ("add target", "failed"));
+        Log().Should().Equal(("build and deploy", "failed"), ("add target", "failed"));
     }
 
     [Fact]
@@ -164,7 +151,6 @@ public sealed class ClientReleaseEndpointsTests : IAsyncDisposable
         foreach (
             var (method, path) in new[]
             {
-                (HttpMethod.Post, "deploy"),
                 (HttpMethod.Post, "build"),
                 (HttpMethod.Get, "repository/commits"),
                 (HttpMethod.Post, "job/cancel"),

@@ -21,8 +21,8 @@ namespace Turbo.Admin.Api;
 
 /// <summary>
 /// The hotel's client from the panel (<c>docs/client-releases.md</c>): building it from its
-/// repository, the releases that were published and where to, for staff who may see and change the
-/// server's settings; and the repository itself, which takes a permission of its own to choose.
+/// repository, the release that is live and where it is published, for staff who may see and change
+/// the server's settings; and the repository itself, which takes a permission of its own to choose.
 /// Every change is in the command log as <c>client ...</c>.
 /// </summary>
 internal sealed class ClientReleaseEndpoints(
@@ -48,7 +48,6 @@ internal sealed class ClientReleaseEndpoints(
             .RequirePermissionToChange(PermissionNodes.Settings.MANAGE, NO_MANAGE);
 
         group.MapGet("", OverviewAsync);
-        group.MapPost("/deploy", DeployAsync);
         group.MapPost("/build", BuildAsync);
         group
             .MapGet("/repository/commits", CommitsAsync)
@@ -72,21 +71,6 @@ internal sealed class ClientReleaseEndpoints(
 
     private async Task<IResult> OverviewAsync(HttpContext http, CancellationToken ct) =>
         Results.Ok(await ResponseAsync(http, ct).ConfigureAwait(false));
-
-    private Task<IResult> DeployAsync(HttpContext http, CancellationToken ct) =>
-        ChangeAsync(
-            http,
-            "deploy",
-            async () =>
-            {
-                await client
-                    .PublishAgainAsync(AdminIdentity.Of(http).PlayerId, ct)
-                    .ConfigureAwait(false);
-
-                return null;
-            },
-            ct
-        );
 
     private Task<IResult> BuildAsync(
         ClientBuildRequest request,
@@ -301,10 +285,9 @@ internal sealed class ClientReleaseEndpoints(
     private async Task<ClientOverviewResponse> ResponseAsync(HttpContext http, CancellationToken ct)
     {
         var status = client.GetStatus();
-        var releases = await client.ListReleasesAsync(ct).ConfigureAwait(false);
+        var release = await client.GetLiveReleaseAsync(ct).ConfigureAwait(false);
         var targets = await client.ListTargetsAsync(ct).ConfigureAwait(false);
         var repository = await client.GetRepositoryAsync(ct).ConfigureAwait(false);
-        var names = await NamesAsync(releases, ct).ConfigureAwait(false);
 
         return new ClientOverviewResponse(
             status.Revision,
@@ -312,7 +295,12 @@ internal sealed class ClientReleaseEndpoints(
             status.ShuffleOnRelease,
             status.DeployOnPush,
             status.Job is { } job ? ClientJobResponse.From(job) : null,
-            [.. releases.Select(x => ClientReleaseResponse.From(x, names))],
+            release is not null
+                ? ClientReleaseResponse.From(
+                    release,
+                    await BuilderOfAsync(release, ct).ConfigureAwait(false)
+                )
+                : null,
             [.. targets.Select(ClientTargetResponse.From)],
             repository is not null ? ClientRepositoryResponse.From(repository) : null,
             status.BuildProblem,
@@ -325,26 +313,18 @@ internal sealed class ClientReleaseEndpoints(
         );
     }
 
-    /// <summary>The names of the staff who had releases built, by id.</summary>
-    private async Task<IReadOnlyDictionary<int, string>?> NamesAsync(
-        IReadOnlyList<ClientReleaseSnapshot> releases,
-        CancellationToken ct
-    )
+    /// <summary>Who had the release built; null when a push did, and for one who is gone.</summary>
+    private async Task<string?> BuilderOfAsync(ClientReleaseSnapshot release, CancellationToken ct)
     {
-        var ids = releases
-            .Where(x => x.PlayerId > 0)
-            .Select(x => new PlayerId(x.PlayerId))
-            .Distinct()
-            .ToList();
-
-        if (ids.Count == 0)
+        if (release.PlayerId <= 0)
             return null;
 
+        var player = new PlayerId(release.PlayerId);
         var names = await grainFactory
             .GetPlayerDirectoryGrain()
-            .GetPlayerNamesAsync(ids, ct)
+            .GetPlayerNamesAsync([player], ct)
             .ConfigureAwait(false);
 
-        return names?.ToDictionary(x => x.Key.Value, x => x.Value);
+        return names?.GetValueOrDefault(player);
     }
 }

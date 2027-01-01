@@ -1,6 +1,6 @@
 namespace Turbo.Primitives.ClientReleases.Snapshots;
 
-/// <summary>Where the hotel's client stands, but for its releases, its targets and its repository.</summary>
+/// <summary>Where the hotel's client stands, but for its release, its targets and its repository.</summary>
 public sealed record ClientReleaseStatusSnapshot
 {
     /// <summary>The revision of the packet ids the server speaks.</summary>

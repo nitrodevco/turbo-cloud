@@ -4,8 +4,8 @@ namespace Turbo.Gamedata.Configuration;
 
 /// <summary>
 /// The hotel's client and how a new one reaches players (<c>Turbo:ClientUpdate</c>,
-/// <c>docs/client-releases.md</c>): the builds listed, what a deploy does, and how the server builds
-/// it from its repository.
+/// <c>docs/client-releases.md</c>): what a deploy does, and how the server builds it from its
+/// repository.
 /// </summary>
 public sealed class ClientUpdateConfig
 {
@@ -16,13 +16,6 @@ public sealed class ClientUpdateConfig
     /// path is under the server's own folder.
     /// </summary>
     public string Directory { get; init; } = "client-releases";
-
-    /// <summary>
-    /// How many of the last published clients are listed on the panel's Client page. Only the
-    /// live one's files are kept; an earlier one is built from its commit again.
-    /// </summary>
-    [LiveSetting]
-    public int KeepReleases { get; init; } = 5;
 
     /// <summary>
     /// How many days a target keeps the files its client no longer uses. A page that was open since
