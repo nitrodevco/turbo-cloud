@@ -8,4 +8,7 @@ public enum ClientReleaseSource
 
     /// <summary>A build sent it, with the hotel's build token.</summary>
     Build = 1,
+
+    /// <summary>The server built it from the hotel's repository.</summary>
+    Repository = 2,
 }

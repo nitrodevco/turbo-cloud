@@ -51,17 +51,17 @@ can send anything else.
 
 ## Shuffling
 
-On the panel, under **Server → Client → Packet ids**. **Shuffle now** draws a new random id for every
-packet but the two pinned ones and, while the hotel encrypts, makes a new key pair. Both are stored as
-the **pending** manifest, and nothing changes for anyone online. Shuffling again replaces them;
-**Discard** forgets them.
+On the panel, under **Server → Client → Releases**, which shows the revision spoken now. A shuffle draws a
+new random id for every packet but the two pinned ones and, while the hotel encrypts, makes a new key
+pair. Both are stored as the **pending** manifest, and nothing changes for anyone online. Shuffling again
+replaces them; **Discard** forgets them.
 
 They come into use with the client that has them:
 
-- **The hotel publishes its client itself** ([Client Releases](client-releases.md)): **Publish the live client
-  with them** on the same tab, or deploy any release. The same build goes out again with the new ids
-  in it. **Shuffle on every release** does it with each deploy.
-- **The client builds itself**: see [below](#a-client-that-builds-itself).
+- **The hotel publishes its client itself** ([Client Releases](client-releases.md)): tick **Shuffle** as you
+  deploy a release, or publish the live one again with it. **Shuffle on every release** does it with each
+  deploy, also of a client the server [builds from its repository](client-releases.md#building-from-a-repository).
+- **The client builds itself**: **Shuffle now**, and see [below](#a-client-that-builds-itself).
 
 Either way everyone online is warned, the hotel changes over, and clients reload by themselves.
 

@@ -7,8 +7,10 @@ namespace Turbo.Admin.Api.Contracts;
 
 /// <summary>
 /// The hotel's client as the panel shows it (<c>ClientOverview</c>): the packet ids spoken and
-/// those waiting, what a deploy does by itself, the job, the releases (newest first) and the
-/// targets, and whether the caller may change any of it.
+/// those waiting, what a deploy does by itself, the job, the releases (newest first), the targets
+/// and the repository it is built from, and whether the caller may change any of it.
+/// <c>buildProblem</c> says what the server lacks to build a client; <c>canChangeRepository</c> is
+/// whether the caller may choose what it builds.
 /// </summary>
 public sealed record ClientOverviewResponse(
     string Revision,
@@ -17,17 +19,22 @@ public sealed record ClientOverviewResponse(
     bool Encrypts,
     bool ShuffleOnRelease,
     bool DeployOnArrival,
+    bool DeployOnPush,
     bool HookConfigured,
     bool BuildTokenConfigured,
     ClientJobResponse? Job,
     ClientReleaseResponse[] Releases,
     ClientTargetResponse[] Targets,
+    ClientRepositoryResponse? Repository,
+    string? BuildProblem,
     long UploadMaxBytes,
-    bool CanManage
+    bool CanManage,
+    bool CanChangeRepository
 );
 
 /// <summary>
-/// A release (<c>ClientRelease</c>): <c>source</c> is <c>upload</c> or <c>build</c>;
+/// A release (<c>ClientRelease</c>): <c>source</c> is <c>upload</c>, <c>build</c> or
+/// <c>repository</c>, and only the last has a <c>branch</c> and <c>commitTitle</c>;
 /// <c>problem</c> says why this server can't publish it, and is null when it can.
 /// </summary>
 public sealed record ClientReleaseResponse(
@@ -37,6 +44,8 @@ public sealed record ClientReleaseResponse(
     long Size,
     int PlayerId,
     string? PlayerName,
+    string? Branch,
+    string? CommitTitle,
     DateTime CreatedAt,
     bool Live,
     DateTime? PublishedAt,
@@ -56,11 +65,14 @@ public sealed record ClientReleaseResponse(
             {
                 ClientReleaseSource.Upload => "upload",
                 ClientReleaseSource.Build => "build",
+                ClientReleaseSource.Repository => "repository",
                 _ => throw new ArgumentOutOfRangeException(nameof(release)),
             },
             release.Size,
             release.PlayerId,
             names?.GetValueOrDefault(release.PlayerId),
+            release.Branch,
+            release.CommitTitle,
             release.CreatedAt,
             release.Live,
             release.PublishedAt,
@@ -113,6 +125,52 @@ public sealed record ClientTargetResponse(
 }
 
 /// <summary>
+/// The repository the client is built from (<c>ClientRepository</c>): never its access token, only
+/// whether it has one; <c>headCommit</c> is where its branch was at <c>checkedAt</c>, and
+/// <c>error</c> why it could not be read then.
+/// </summary>
+public sealed record ClientRepositoryResponse(
+    string Url,
+    string Branch,
+    string User,
+    bool HasToken,
+    string? HeadCommit,
+    DateTime? CheckedAt,
+    string? Error
+)
+{
+    public static ClientRepositoryResponse From(ClientRepositorySnapshot repository) =>
+        new(
+            repository.Url,
+            repository.Branch,
+            repository.User,
+            repository.HasToken,
+            repository.HeadCommit,
+            repository.CheckedAtUtc,
+            repository.Error
+        );
+}
+
+/// <summary>
+/// A repository as staff enter it (<c>ClientRepositoryInput</c>). <c>token</c> null keeps the saved
+/// one while the address stays on the same host, and empty removes it.
+/// </summary>
+public sealed record ClientRepositoryInput(string? Url, string? Branch, string? User, string? Token)
+{
+    public ClientRepositoryEdit ToEdit() =>
+        new()
+        {
+            Url = Url ?? "",
+            Branch = Branch ?? "",
+            User = User ?? "",
+            Token = Token,
+        };
+}
+
+/// <summary>The branches of the repository being entered (<c>ClientBranches</c>), and its default one.</summary>
+public sealed record ClientBranchesResponse(string[] Branches, string? Default);
+
+/// <summary>
 /// A job that changes the client (<c>ClientJob</c>): <c>status</c> is <c>running</c>, <c>done</c>,
 /// <c>failed</c> or <c>canceled</c>.
 /// </summary>
@@ -158,6 +216,9 @@ public sealed record ClientJobResponse(
 /// built elsewhere is built again; <c>shuffle</c> draws new packet ids and a new key first.
 /// </summary>
 public sealed record ClientDeployRequest(int? ReleaseId, bool Shuffle);
+
+/// <summary>A build of the repository's branch to start, deployed once it is made; <c>shuffle</c> as in a deploy.</summary>
+public sealed record ClientBuildRequest(bool Shuffle);
 
 /// <summary>What became of a release a build sent, for that build's log.</summary>
 public sealed record ClientReleaseArrivedResponse(string Message);

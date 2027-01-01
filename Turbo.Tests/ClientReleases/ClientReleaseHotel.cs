@@ -9,6 +9,7 @@ using Orleans;
 using Turbo.Crypto;
 using Turbo.Crypto.Configuration;
 using Turbo.Gamedata.ClientReleases;
+using Turbo.Gamedata.ClientReleases.Building;
 using Turbo.Gamedata.Configuration;
 using Turbo.Primitives.ClientReleases.Enums;
 using Turbo.Primitives.ClientReleases.Snapshots;
@@ -29,7 +30,8 @@ namespace Turbo.Tests.ClientReleases;
 /// <summary>
 /// A hotel that publishes its client, as the server builds it: the real service, protocol, key
 /// pairs and publish connections over a SQLite database and a temp folder. Each target is a folder
-/// that <see cref="Web"/> serves at an address of its own; one player is online.
+/// that <see cref="Web"/> serves at an address of its own; one player is online. Given a
+/// <see cref="ClientGitHost"/>, it has the programs to build the client from there.
 /// </summary>
 internal sealed class ClientReleaseHotel : IDisposable
 {
@@ -44,9 +46,12 @@ internal sealed class ClientReleaseHotel : IDisposable
 
     private readonly string _temp = Directory.CreateTempSubdirectory("turbo-client-").FullName;
     private readonly AssetPublishHotel _assets = new();
+    private readonly BuildCommands _commands;
+    private CancellationTokenSource _stopping = new();
 
-    public ClientReleaseHotel()
+    public ClientReleaseHotel(ClientGitHost? git = null)
     {
+        _commands = git?.Commands ?? new BuildCommands([], new Dictionary<string, string>());
         Fakes.Handlers["CreateClient"] = _ => new HttpClient(Web, disposeHandler: false);
         Fakes.Handlers["get_PublicUrl"] = _ => GAMEDATA;
         Fakes.Handlers["GetTextAsync"] = _ => Task.FromResult<string?>(null);
@@ -79,6 +84,9 @@ internal sealed class ClientReleaseHotel : IDisposable
 
     public Site Web { get; } = new();
 
+    /// <summary>The folder the releases, and the client's code, are in.</summary>
+    public string ReleaseFolder => Path.Combine(_temp, "releases");
+
     /// <summary>What the one connection was sent and told, by method.</summary>
     public string[] SessionCalls =>
         [.. Fakes.Log.Calls.Where(x => x.Key is "open").Select(x => x.Method)];
@@ -86,7 +94,10 @@ internal sealed class ClientReleaseHotel : IDisposable
     /// <summary>The server started again, with the ids it has stored.</summary>
     public async Task RestartAsync(CancellationToken ct)
     {
+        await _stopping.CancelAsync();
+        await Service.StopAsync(ct);
         Service.Dispose();
+        _stopping = new CancellationTokenSource();
         Protocol = PacketHarness.NewProtocol(Manifests, crypto: Crypto);
         await Protocol.ReloadAsync(ct);
         Service = NewService();
@@ -224,6 +235,7 @@ internal sealed class ClientReleaseHotel : IDisposable
     public void Dispose()
     {
         Service.Dispose();
+        _stopping.Dispose();
         _assets.Dispose();
         Db.Dispose();
         Directory.Delete(_temp, recursive: true);
@@ -234,8 +246,11 @@ internal sealed class ClientReleaseHotel : IDisposable
         var time = Clock ?? TimeProvider.System;
         var http = Fakes.Create<IHttpClientFactory>();
         var keyPairs = new RsaKeyPairs(Crypto);
+        var lifetime = new Fakes();
+        var stopping = _stopping.Token;
+        var options = Options.Create(new ClientUpdateConfig { Directory = ReleaseFolder });
         var store = new ClientReleaseStore(
-            Options.Create(new ClientUpdateConfig { Directory = Path.Combine(_temp, "releases") }),
+            options,
             new AssetPublishHotel.TestEnvironment(_temp),
             NullLogger<ClientReleaseStore>.Instance
         );
@@ -247,6 +262,9 @@ internal sealed class ClientReleaseHotel : IDisposable
             NullLogger<Turbo.Gamedata.Assets.Publishing.PublishTargetAccess>.Instance
         );
         var hook = new ClientBuildHook(Config, http, NullLogger<ClientBuildHook>.Instance);
+        var git = new ClientGit(_commands, time);
+
+        lifetime.Handlers["get_ApplicationStopping"] = _ => stopping;
 
         return new ClientReleaseService(
             Db,
@@ -273,10 +291,29 @@ internal sealed class ClientReleaseHotel : IDisposable
                 time,
                 NullLogger<ClientDeployRun>.Instance
             ),
+            new ClientRepositories(
+                Db,
+                git,
+                new ClientRepositorySealer(
+                    options,
+                    store,
+                    NullLogger<ClientRepositorySealer>.Instance
+                ),
+                time,
+                NullLogger<ClientRepositories>.Instance
+            ),
+            new ClientSourceBuild(
+                _commands,
+                git,
+                store,
+                Config,
+                time,
+                NullLogger<ClientSourceBuild>.Instance
+            ),
             _assets.Store,
             Fakes.Create<IServerSettings>(),
             Config,
-            new Fakes().Create<IHostApplicationLifetime>(),
+            lifetime.Create<IHostApplicationLifetime>(),
             time,
             NullLogger<ClientReleaseService>.Instance
         );

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.IO;
+using System.IO.Compression;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Hosting;
@@ -32,7 +33,14 @@ internal sealed class ClientReleaseStore(
     /// Writes a zip that is arriving beside the others and checks it; the caller keeps it
     /// (<see cref="Keep"/>) or drops it (<see cref="Drop"/>).
     /// </summary>
-    public async Task<Arrived> TakeAsync(Stream zip, CancellationToken ct)
+    public Task<Arrived> TakeAsync(Stream zip, CancellationToken ct) =>
+        TakeAsync(path => WriteAsync(zip, path, ct));
+
+    /// <summary><see cref="TakeAsync(Stream, CancellationToken)"/> of what a build left in a folder.</summary>
+    public Task<Arrived> PackAsync(string folder, CancellationToken ct) =>
+        TakeAsync(path => ZipFile.CreateFromDirectoryAsync(folder, path, ct));
+
+    private async Task<Arrived> TakeAsync(Func<string, Task> write)
     {
         Directory.CreateDirectory(Root);
 
@@ -41,13 +49,13 @@ internal sealed class ClientReleaseStore(
 
         try
         {
-            var size = await WriteAsync(zip, path, ct).ConfigureAwait(false);
+            await write(path).ConfigureAwait(false);
 
             using (var build = ClientBuildArchive.Open(path))
             {
                 taken = true;
 
-                return new Arrived(path, size, build.Record);
+                return new Arrived(path, new FileInfo(path).Length, build.Record);
             }
         }
         finally
@@ -118,7 +126,7 @@ internal sealed class ClientReleaseStore(
     private string PathOf(int releaseId) =>
         Path.Combine(Root, FormattableString.Invariant($"{releaseId}.zip"));
 
-    private async Task<long> WriteAsync(Stream zip, string path, CancellationToken ct)
+    private async Task WriteAsync(Stream zip, string path, CancellationToken ct)
     {
         var file = File.Create(path);
         await using var fileScope = file.ConfigureAwait(false);
@@ -135,8 +143,6 @@ internal sealed class ClientReleaseStore(
 
             await file.WriteAsync(chunk.AsMemory(0, read), ct).ConfigureAwait(false);
         }
-
-        return file.Length;
     }
 
     /// <summary>A release that arrived and can be read, not kept yet.</summary>

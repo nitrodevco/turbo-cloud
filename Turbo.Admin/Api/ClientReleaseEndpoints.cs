@@ -26,7 +26,8 @@ namespace Turbo.Admin.Api;
 /// <summary>
 /// The hotel's client from the panel (<c>docs/client-releases.md</c>): its releases, where they
 /// are published, and shuffling the packet ids and key, for staff who may see and change the
-/// server's settings. And what a client build calls with the hotel's build token instead of a
+/// server's settings; and the repository it is built from, which takes a permission of its own to
+/// choose. And what a client build calls with the hotel's build token instead of a
 /// staff session: the manifest to build with, "the build is published", and sending a release.
 /// Every change is in the command log as <c>client ...</c>.
 /// </summary>
@@ -40,6 +41,9 @@ internal sealed class ClientReleaseEndpoints(
 {
     private const string NO_ACCESS = "You can't see the hotel's client.";
     private const string NO_MANAGE = "You can't change the hotel's client.";
+    private const string NO_REPOSITORY_CHANGE =
+        "You can't choose the repository the client is built from.";
+    private const string NO_REPOSITORY = "No repository is set.";
     private const string NO_RELEASE = "There is no such release.";
     private const string NO_TARGET = "There is no such target.";
     private const string NOTHING_PENDING = "No shuffled packet ids are waiting for a client.";
@@ -63,6 +67,16 @@ internal sealed class ClientReleaseEndpoints(
         group.MapPost("/releases", UploadAsync);
         group.MapDelete("/releases/{id:int}", DeleteReleaseAsync);
         group.MapPost("/deploy", DeployAsync);
+        group.MapPost("/build", BuildAsync);
+        group
+            .MapPut("/repository", SaveRepositoryAsync)
+            .RequirePermission(PermissionNodes.Admin.CLIENT_REPOSITORY, NO_REPOSITORY_CHANGE);
+        group
+            .MapDelete("/repository", ForgetRepositoryAsync)
+            .RequirePermission(PermissionNodes.Admin.CLIENT_REPOSITORY, NO_REPOSITORY_CHANGE);
+        group
+            .MapPost("/repository/branches", BranchesAsync)
+            .RequirePermission(PermissionNodes.Admin.CLIENT_REPOSITORY, NO_REPOSITORY_CHANGE);
         group.MapPost("/job/cancel", CancelAsync);
         group.MapPost("/shuffle", ShuffleAsync);
         group.MapPost("/activate", ActivateAsync);
@@ -136,6 +150,70 @@ internal sealed class ClientReleaseEndpoints(
                     : null,
             ct
         );
+
+    private Task<IResult> BuildAsync(
+        ClientBuildRequest request,
+        HttpContext http,
+        CancellationToken ct
+    ) =>
+        ChangeAsync(
+            http,
+            $"build and deploy{(request.Shuffle ? " and shuffle" : "")}",
+            async () =>
+            {
+                await client
+                    .BuildAsync(request.Shuffle, AdminIdentity.Of(http).PlayerId, ct)
+                    .ConfigureAwait(false);
+
+                return null;
+            },
+            ct
+        );
+
+    private Task<IResult> SaveRepositoryAsync(
+        ClientRepositoryInput input,
+        HttpContext http,
+        CancellationToken ct
+    ) =>
+        ChangeAsync(
+            http,
+            "set repository",
+            async () =>
+            {
+                await client.SaveRepositoryAsync(input.ToEdit(), ct).ConfigureAwait(false);
+
+                return null;
+            },
+            ct
+        );
+
+    private Task<IResult> ForgetRepositoryAsync(HttpContext http, CancellationToken ct) =>
+        ChangeAsync(
+            http,
+            "forget repository",
+            async () =>
+                await client.ForgetRepositoryAsync(ct).ConfigureAwait(false) ? null : NO_REPOSITORY,
+            ct
+        );
+
+    /// <summary>The branches to choose from; not in the command log, for it changes nothing.</summary>
+    private async Task<IResult> BranchesAsync(ClientRepositoryInput input, CancellationToken ct)
+    {
+        try
+        {
+            var found = await client.ListBranchesAsync(input.ToEdit(), ct).ConfigureAwait(false);
+
+            return Results.Ok(new ClientBranchesResponse([.. found.Branches], found.Default));
+        }
+        catch (ArgumentException ex)
+        {
+            return AdminResults.Error(StatusCodes.Status400BadRequest, ex.Message);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return AdminResults.Error(StatusCodes.Status409Conflict, ex.Message);
+        }
+    }
 
     private Task<IResult> CancelAsync(HttpContext http, CancellationToken ct) =>
         ChangeAsync(
@@ -468,6 +546,7 @@ internal sealed class ClientReleaseEndpoints(
         var status = await client.GetStatusAsync(ct).ConfigureAwait(false);
         var releases = await client.ListReleasesAsync(ct).ConfigureAwait(false);
         var targets = await client.ListTargetsAsync(ct).ConfigureAwait(false);
+        var repository = await client.GetRepositoryAsync(ct).ConfigureAwait(false);
         var names = await NamesAsync(releases, ct).ConfigureAwait(false);
 
         return new ClientOverviewResponse(
@@ -477,14 +556,20 @@ internal sealed class ClientReleaseEndpoints(
             status.Encrypts,
             status.ShuffleOnRelease,
             status.DeployOnArrival,
+            status.DeployOnPush,
             status.HookConfigured,
             status.BuildTokenConfigured,
             status.Job is { } job ? ClientJobResponse.From(job) : null,
             [.. releases.Select(x => ClientReleaseResponse.From(x, names))],
             [.. targets.Select(ClientTargetResponse.From)],
+            repository is not null ? ClientRepositoryResponse.From(repository) : null,
+            status.BuildProblem,
             client.UploadMaxBytes,
             await grainFactory
                 .HoldsAsync(http, PermissionNodes.Settings.MANAGE, ct)
+                .ConfigureAwait(false),
+            await grainFactory
+                .HoldsAsync(http, PermissionNodes.Admin.CLIENT_REPOSITORY, ct)
                 .ConfigureAwait(false)
         );
     }

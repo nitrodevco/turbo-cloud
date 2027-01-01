@@ -2,7 +2,7 @@ using System;
 
 namespace Turbo.Primitives.ClientReleases.Snapshots;
 
-/// <summary>Where the hotel's client stands, but for its releases and targets.</summary>
+/// <summary>Where the hotel's client stands, but for its releases, its targets and its repository.</summary>
 public sealed record ClientReleaseStatusSnapshot
 {
     /// <summary>The revision of the packet ids the server speaks.</summary>
@@ -22,6 +22,12 @@ public sealed record ClientReleaseStatusSnapshot
 
     /// <summary>Whether a release a build sends is deployed as it arrives.</summary>
     public required bool DeployOnArrival { get; init; }
+
+    /// <summary>Whether a push to the repository's branch is built and deployed by itself.</summary>
+    public required bool DeployOnPush { get; init; }
+
+    /// <summary>What this server lacks to build a client, in words; null when it can.</summary>
+    public required string? BuildProblem { get; init; }
 
     /// <summary>Whether the hotel has a build hook to call.</summary>
     public required bool HookConfigured { get; init; }

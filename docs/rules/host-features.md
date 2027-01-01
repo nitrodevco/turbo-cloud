@@ -143,6 +143,16 @@ one of these uses it, and does not copy a neighbour.
   (`Turbo.Runtime/Secrets`) that names its key: the `[SecretSetting]` option when set, or else a
   key file made once in the feature's folder. Each feature keeps its own key, so what one sealed
   stays readable when another's key is replaced.
+- **A program that runs others' code gets an environment made for it**, as `BuildCommands`
+  (`Turbo.Gamedata/ClientReleases/Building`) gives git and the client's build: the few variables it
+  needs by name, never the server's own, where `start.sh` puts the whole `.env` with the database's
+  password. A token goes to the one program that needs it, in its environment and for one host; in an
+  argument or an address every user of the machine can read it.
+- **What happens when somewhere else changes is polled** (`ClientRepositoryWatcher`,
+  `PluginUpdateWatcher`): a hotel need not be reachable from there, and no secret has to be set up at
+  the other end. What was found is marked as seen *before* it is acted on, and the mark is taken back
+  only when the server itself was stopped: a build that fails, or that takes the server down with it,
+  is otherwise begun again every minute.
 - **GitHub is asked through `GitHubClient`** (`Turbo.Runtime/GitHub`): a release by tag or the
   newest, the commit a branch is at, and the source archive of either. It takes the API address
   from the caller's config class and holds nothing plugin-specific.

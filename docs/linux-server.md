@@ -417,7 +417,7 @@ The address is the admin panel's API on this server itself, so a build needs no 
 build of the client asks it for the ids, and the deploy tells the hotel once players load the new client. So
 to shuffle them:
 
-1. In the panel, **Server → Client → Packet ids → Shuffle now**.
+1. In the panel, **Server → Client → Releases → Shuffle now**.
 2. Wait. With automatic updates on for the client, it is built with the new ids in the next round, within five
    minutes or at the hour you chose. Or run `sudo turbo build client`.
 3. The hotel warns everyone online, and goes on with the new ids.
@@ -425,6 +425,19 @@ to shuffle them:
 The hotel has to run while the client is built. If you press **Generate a build token** in the panel, that one
 replaces the setup's, and `sudo turbo logs deploy` says the hotel refuses the client's. Put the new one in
 `/srv/turbo/client/.env`.
+
+### Building the Client from the Panel
+
+The panel can build the client instead, and give it new ids with every release
+([Building from a repository](client-releases.md#building-from-a-repository)). Git and Node.js are there
+already. To hand it over:
+
+1. `sudo turbo auto off client`, so that only one of the two publishes it.
+2. In the panel, **Server → Client → Targets → Add a target**: a **Folder**, with the remote path
+   `/srv/turbo/www/client/current` and your client's address as the public URL.
+3. Under **Releases**, set the repository and press **Build and deploy**.
+
+`sudo turbo build client` puts the setup's own build back in its place.
 
 ## Every Day
 

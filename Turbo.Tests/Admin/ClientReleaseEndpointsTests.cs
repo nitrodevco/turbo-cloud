@@ -27,7 +27,8 @@ namespace Turbo.Tests.Admin;
 /// The hotel's client from the panel (<c>/api/admin/client</c>) and from a client build
 /// (<c>/api/admin/client-build</c>), over the real service and protocol: what staff may do, that
 /// the build token opens the build's routes and nothing else, and what each answers and logs.
-/// What a deploy does is in <see cref="ClientReleaseTests"/>.
+/// What a deploy does is in <see cref="ClientReleaseTests"/>, and building from the repository in
+/// <see cref="ClientRepositoryTests"/>.
 /// </summary>
 public sealed class ClientReleaseEndpointsTests : IAsyncDisposable
 {
@@ -35,7 +36,8 @@ public sealed class ClientReleaseEndpointsTests : IAsyncDisposable
     private const string PANEL = "/api/admin/client";
     private const string BUILD = "/api/admin/client-build";
 
-    private readonly ClientReleaseHotel _hotel = new();
+    private readonly ClientGitHost _git = new();
+    private readonly ClientReleaseHotel _hotel;
     private readonly HttpClient _client = new();
     private readonly int _port = TestPorts.Free();
     private readonly IHostedService _server;
@@ -45,6 +47,7 @@ public sealed class ClientReleaseEndpointsTests : IAsyncDisposable
 
     public ClientReleaseEndpointsTests()
     {
+        _hotel = new ClientReleaseHotel(_git);
         Configure();
         _hotel.Fakes.Handlers["GetSessionAsync"] = _ =>
             Task.FromResult<AdminSessionSnapshot?>(
@@ -77,7 +80,9 @@ public sealed class ClientReleaseEndpointsTests : IAsyncDisposable
     {
         _client.Dispose();
         await _server.StopAsync(CancellationToken.None);
+        await _hotel.Service.StopAsync(CancellationToken.None);
         _hotel.Dispose();
+        await _git.DisposeAsync();
     }
 
     [Fact]
@@ -525,6 +530,78 @@ public sealed class ClientReleaseEndpointsTests : IAsyncDisposable
                 ("release sent", "completed", "client-build"),
                 ("release sent", "failed", "client-build")
             );
+    }
+
+    [Fact]
+    public async Task Choosing_the_repository_takes_a_node_of_its_own_and_building_it_does_not()
+    {
+        const string SECRET = "ghp_a-secret-token";
+        await _git.StartAsync(Ct);
+        await _server.StartAsync(Ct);
+        await _hotel.AddTargetAsync("play", Ct);
+        _git.Token = SECRET;
+        object input = new
+        {
+            url = _git.Url,
+            branch = ClientGitHost.MAIN,
+            token = SECRET,
+        };
+
+        _holds = node => node != PermissionNodes.Admin.CLIENT_REPOSITORY;
+
+        foreach (
+            var (method, path) in new[]
+            {
+                (HttpMethod.Put, "repository"),
+                (HttpMethod.Delete, "repository"),
+                (HttpMethod.Post, "repository/branches"),
+            }
+        )
+            (await SendAsync(method, $"{PANEL}/{path}", input))
+                .StatusCode.Should()
+                .Be(HttpStatusCode.Forbidden, "{0} {1}", method, path);
+
+        var before = await JsonAsync(await SendAsync(HttpMethod.Get, PANEL));
+
+        before.GetProperty("canManage").GetBoolean().Should().BeTrue();
+        before.GetProperty("canChangeRepository").GetBoolean().Should().BeFalse();
+        before.GetProperty("repository").ValueKind.Should().Be(JsonValueKind.Null);
+
+        _holds = _ => true;
+
+        var branches = await JsonAsync(
+            await SendAsync(HttpMethod.Post, $"{PANEL}/repository/branches", input)
+        );
+
+        branches.GetProperty("default").GetString().Should().Be(ClientGitHost.MAIN);
+
+        var answer = await SendAsync(HttpMethod.Put, $"{PANEL}/repository", input);
+
+        (await answer.Content.ReadAsStringAsync(Ct)).Should().NotContain(SECRET);
+
+        var repository = (await JsonAsync(answer)).GetProperty("repository");
+
+        repository.GetProperty("url").GetString().Should().Be(_git.Url);
+        repository.GetProperty("branch").GetString().Should().Be(ClientGitHost.MAIN);
+        repository.GetProperty("hasToken").GetBoolean().Should().BeTrue();
+        repository.GetProperty("headCommit").GetString().Should().Be(_git.Head);
+
+        _holds = node => node != PermissionNodes.Admin.CLIENT_REPOSITORY;
+
+        var started = await JsonAsync(
+            await SendAsync(HttpMethod.Post, $"{PANEL}/build", new { shuffle = true })
+        );
+
+        started
+            .GetProperty("job")
+            .GetProperty("title")
+            .GetString()
+            .Should()
+            .Be($"Build and deploy {ClientGitHost.MAIN}");
+        Log()
+            .Select(x => (x.Arguments, x.Outcome))
+            .Should()
+            .Equal(("set repository", "completed"), ("build and deploy and shuffle", "completed"));
     }
 
     /// <summary>Kestrel refuses a body over 30 MB by itself; a client may be larger, up to the hotel's own limit.</summary>

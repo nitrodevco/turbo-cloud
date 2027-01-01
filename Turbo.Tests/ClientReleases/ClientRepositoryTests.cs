@@ -1,0 +1,375 @@
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Turbo.Gamedata.ClientReleases.Building;
+using Turbo.Gamedata.Configuration;
+using Turbo.Primitives.ClientReleases.Enums;
+using Turbo.Primitives.ClientReleases.Snapshots;
+using Xunit;
+
+namespace Turbo.Tests.ClientReleases;
+
+/// <summary>
+/// Building the client from its repository (<c>docs/client-releases.md</c>), with the real git
+/// over the web: what staff ask for, what a push does by itself, and whom the access token is given.
+/// What a deploy does with the build is in <see cref="ClientReleaseTests"/>.
+/// </summary>
+public sealed class ClientRepositoryTests : IAsyncLifetime
+{
+    private readonly ClientGitHost _git = new();
+    private readonly ClientReleaseHotel _hotel;
+
+    public ClientRepositoryTests() => _hotel = new ClientReleaseHotel(_git);
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync()
+    {
+        await _git.StartAsync(Ct);
+        await _hotel.Protocol.ReloadAsync(Ct);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _hotel.Service.StopAsync(CancellationToken.None);
+        _hotel.Dispose();
+        await _git.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task The_branch_is_built_and_goes_live_with_new_packet_ids()
+    {
+        NeedsShell();
+        var play = await _hotel.AddTargetAsync("play", Ct);
+        var spoken = _hotel.Protocol.Revision;
+        var commit = _git.Push("Rooms have doors");
+        await _hotel.Service.SaveRepositoryAsync(_git.Edit(), Ct);
+
+        await _hotel.Service.BuildAsync(shuffle: true, ClientReleaseHotel.STAFF, Ct);
+        var job = await _hotel.JobAsync(Ct);
+
+        job.Error.Should().BeNull("the log says {0}", string.Join('\n', job.Log));
+        _hotel.Protocol.Revision.Should().NotBe(spoken);
+        ClientReleaseHotel.RevisionOf(play).Should().Be(_hotel.Protocol.Revision);
+        ClientReleaseHotel
+            .Read(play)
+            .Should()
+            .Contain($"assets/index-{ClientGitHost.BUILD}.js", "that is the client the branch has");
+        (await _hotel.Service.ListReleasesAsync(Ct))
+            .Should()
+            .ContainSingle()
+            .Which.Should()
+            .Match<ClientReleaseSnapshot>(x =>
+                x.Live
+                && x.Source == ClientReleaseSource.Repository
+                && x.Branch == ClientGitHost.MAIN
+                && x.CommitTitle == "Rooms have doors"
+                && x.PlayerId == ClientReleaseHotel.STAFF.Value
+            );
+        _git.Wrote("environment.txt")
+            .Split('\n')
+            .Should()
+            .Contain($"NITRO_BUILD={commit[..12]}", "a build is named by its commit")
+            .And.Contain(
+                "TURBO_MANIFEST_URL=",
+                "a deploy writes the hotel's ids in, not the build"
+            );
+    }
+
+    [Fact]
+    public async Task A_push_goes_live_by_itself_once_the_hotel_says_so()
+    {
+        NeedsShell();
+        await _hotel.AddTargetAsync("play", Ct);
+        await _hotel.Service.SaveRepositoryAsync(_git.Edit(), Ct);
+        var spoken = _hotel.Protocol.Revision;
+
+        _git.Push("Pushed while pushes wait for staff");
+        (await _hotel.Service.DeployPushedAsync(Ct)).Should().BeNull();
+
+        Configure(deployOnPush: true, shuffle: true);
+        (await _hotel.Service.DeployPushedAsync(Ct))
+            .Should()
+            .BeNull("only what is pushed from now on is a push");
+
+        var commit = _git.Push("Pushed after");
+        (await _hotel.Service.DeployPushedAsync(Ct)).Should().NotBeNull();
+        var job = await _hotel.JobAsync(Ct);
+
+        job.Error.Should().BeNull();
+        job.PlayerId.Should().Be(0, "no staff started it");
+        _hotel.Protocol.Revision.Should().NotBe(spoken, "every release shuffles here");
+        (await _hotel.Service.ListReleasesAsync(Ct))
+            .Should()
+            .ContainSingle()
+            .Which.CommitTitle.Should()
+            .Be("Pushed after");
+        (await RepositoryAsync()).HeadCommit.Should().Be(commit);
+        (await _hotel.Service.DeployPushedAsync(Ct)).Should().BeNull("it is live already");
+    }
+
+    [Fact]
+    public async Task The_server_looks_for_pushes_as_it_runs()
+    {
+        NeedsShell();
+        await _hotel.AddTargetAsync("play", Ct);
+        await _hotel.Service.SaveRepositoryAsync(_git.Edit(), Ct);
+        Configure(deployOnPush: true);
+        _git.Push("Found by itself");
+        using var watcher = new ClientRepositoryWatcher(
+            _hotel.Service,
+            _hotel.Config,
+            TimeProvider.System,
+            NullLogger<ClientRepositoryWatcher>.Instance
+        );
+
+        await watcher.StartAsync(Ct);
+        var job = await _hotel.JobAsync(Ct);
+        await watcher.StopAsync(Ct);
+
+        job.Error.Should().BeNull();
+        (await _hotel.Service.ListReleasesAsync(Ct))
+            .Should()
+            .ContainSingle(x => x.Live && x.CommitTitle == "Found by itself");
+    }
+
+    [Fact]
+    public async Task A_push_that_does_not_build_changes_nothing_and_waits_for_the_next()
+    {
+        NeedsShell();
+        var play = await _hotel.AddTargetAsync("play", Ct);
+        await _hotel.Service.SaveRepositoryAsync(_git.Edit(), Ct);
+        Configure(deployOnPush: true, shuffle: true);
+        var spoken = _hotel.Protocol.Revision;
+
+        _git.Push("Broken", x => File.WriteAllText(Path.Combine(x, "broken"), ""));
+        await _hotel.Service.DeployPushedAsync(Ct);
+        var job = await _hotel.JobAsync(Ct);
+
+        job.Status.Should().Be(ClientJobStatus.Failed);
+        job.Error.Should().Contain("did not build");
+        job.Log.Should().Contain("client.tsx(1,1): that is no client");
+        _hotel.Protocol.Revision.Should().Be(spoken);
+        Directory.GetFiles(play).Should().BeEmpty();
+        (await _hotel.Service.ListReleasesAsync(Ct)).Should().BeEmpty();
+        (await _hotel.Service.DeployPushedAsync(Ct))
+            .Should()
+            .BeNull("it would fail again every minute");
+
+        _git.Push("Mended", x => File.Delete(Path.Combine(x, "broken")));
+        await _hotel.Service.DeployPushedAsync(Ct);
+
+        (await _hotel.JobAsync(Ct)).Error.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_build_the_server_stopped_over_is_made_when_it_is_back_and_one_staff_stopped_is_not()
+    {
+        NeedsShell();
+        await _hotel.AddTargetAsync("play", Ct);
+        await _hotel.Service.SaveRepositoryAsync(_git.Edit(), Ct);
+        Configure(deployOnPush: true);
+        _git.Push("Slow", x => File.WriteAllText(Path.Combine(x, "slow"), ""));
+
+        await _hotel.Service.DeployPushedAsync(Ct);
+        await BuildingAsync();
+        await _hotel.RestartAsync(Ct);
+
+        (await _hotel.Service.DeployPushedAsync(Ct)).Should().NotBeNull("nobody stopped it");
+        await BuildingAsync();
+        _hotel.Service.CancelJob().Should().BeTrue();
+
+        (await _hotel.JobAsync(Ct)).Status.Should().Be(ClientJobStatus.Canceled);
+        (await _hotel.Service.DeployPushedAsync(Ct)).Should().BeNull();
+
+        Task<ClientJobSnapshot> BuildingAsync() =>
+            _hotel.JobAsync(
+                x => x.Phase == "Building the client" && _git.Wrote("environment.txt").Length > 0,
+                Ct
+            );
+    }
+
+    [Fact]
+    public async Task A_private_repository_is_read_with_its_token_which_goes_nowhere_else()
+    {
+        NeedsShell();
+        const string TOKEN = "ghp_a-secret-token";
+        await _hotel.AddTargetAsync("play", Ct);
+        _git.Token = TOKEN;
+
+        (await Refused(() => _hotel.Service.ListBranchesAsync(_git.Edit(), Ct)))
+            .Should()
+            .Contain("private");
+        (await Refused(() => _hotel.Service.SaveRepositoryAsync(_git.Edit(token: "wrong"), Ct)))
+            .Should()
+            .Contain("does not open");
+
+        await _hotel.Service.SaveRepositoryAsync(_git.Edit(token: TOKEN), Ct);
+        // Saved again without it, the one saved is kept.
+        await _hotel.Service.SaveRepositoryAsync(_git.Edit(), Ct);
+        await _hotel.Service.BuildAsync(shuffle: false, ClientReleaseHotel.STAFF, Ct);
+        var job = await _hotel.JobAsync(Ct);
+
+        job.Error.Should().BeNull();
+        (await RepositoryAsync()).HasToken.Should().BeTrue();
+
+        await using (var db = await _hotel.Db.CreateDbContextAsync(Ct))
+            System
+                .Text.Encoding.UTF8.GetString((await db.ClientRepositories.SingleAsync(Ct)).Token!)
+                .Should()
+                .NotContain(TOKEN);
+
+        _git.Wrote("environment.txt")
+            .Should()
+            .NotContain("GIT_CONFIG", "the build has no use for it");
+        Directory
+            .EnumerateFiles(
+                Path.Combine(_hotel.ReleaseFolder, "source", ".git"),
+                "*",
+                SearchOption.AllDirectories
+            )
+            .Select(File.ReadAllText)
+            .Should()
+            .NotContain(x => x.Contains(TOKEN));
+
+        // The same host by another name is another host: it is not sent the token saved for this one.
+        (
+            await Refused(() =>
+                _hotel.Service.ListBranchesAsync(
+                    _git.Edit() with
+                    {
+                        Url = _git.Url.Replace("127.0.0.1", "localhost"),
+                    },
+                    Ct
+                )
+            )
+        )
+            .Should()
+            .Contain("private");
+    }
+
+    [Fact]
+    public async Task Staff_choose_from_the_branches_there_are()
+    {
+        _git.Branch("beta");
+
+        var found = await _hotel.Service.ListBranchesAsync(_git.Edit(""), Ct);
+
+        found.Branches.Should().Equal("beta", ClientGitHost.MAIN);
+        found.Default.Should().Be(ClientGitHost.MAIN);
+        (await Refused(() => _hotel.Service.SaveRepositoryAsync(_git.Edit("gone"), Ct)))
+            .Should()
+            .Contain("no branch gone");
+        (await _hotel.Service.GetRepositoryAsync(Ct)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_branch_that_goes_is_said_and_builds_nothing()
+    {
+        _git.Branch("beta");
+        await _hotel.Service.SaveRepositoryAsync(_git.Edit("beta"), Ct);
+        await _hotel.Service.SaveRepositoryAsync(_git.Edit(), Ct);
+        (await RepositoryAsync()).Error.Should().BeNull();
+
+        _git.Token = "private from now on";
+
+        (await _hotel.Service.DeployPushedAsync(Ct)).Should().BeNull();
+        (await RepositoryAsync()).Error.Should().Contain("private");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("nitrodevco/nitro-next")]
+    [InlineData("git@github.com:nitrodevco/nitro-next.git")]
+    [InlineData("ssh://git@github.com/nitrodevco/nitro-next.git")]
+    [InlineData("file:///srv/turbo")]
+    [InlineData("/srv/turbo")]
+    [InlineData("ext::sh -c whoami")]
+    [InlineData("--upload-pack=whoami")]
+    [InlineData("https://github.com")]
+    [InlineData("https://someone:secret@github.com/nitrodevco/nitro-next.git")]
+    public async Task Only_a_repositorys_web_address_is_taken(string url)
+    {
+        var save = () => _hotel.Service.SaveRepositoryAsync(_git.Edit() with { Url = url }, Ct);
+
+        await save.Should().ThrowAsync<ArgumentException>();
+    }
+
+    [Fact]
+    public async Task What_a_build_needs_is_asked_for_before_it_starts()
+    {
+        (await Refused(Build)).Should().Contain("no repository");
+
+        await _hotel.Service.SaveRepositoryAsync(_git.Edit(), Ct);
+
+        (await Refused(Build)).Should().Contain("Add a target");
+        (await _hotel.Service.GetStatusAsync(Ct)).BuildProblem.Should().BeNull();
+
+        using var bare = new ClientReleaseHotel();
+
+        (await bare.Service.GetStatusAsync(Ct))
+            .BuildProblem.Should()
+            .ContainAll("git", "Node.js", "corepack");
+
+        (await _hotel.Service.ForgetRepositoryAsync(Ct)).Should().BeTrue();
+        (await _hotel.Service.GetRepositoryAsync(Ct)).Should().BeNull();
+
+        Task Build() => _hotel.Service.BuildAsync(false, ClientReleaseHotel.STAFF, Ct);
+    }
+
+    /// <summary>The server's environment holds the database's password, and a build runs others' code.</summary>
+    [Fact]
+    public async Task A_build_is_not_given_the_servers_own_environment()
+    {
+        NeedsShell();
+        const string SECRET = "TURBO_TESTS_CLIENT_BUILD_SECRET";
+        Environment.SetEnvironmentVariable(SECRET, "hotel");
+
+        try
+        {
+            var names = new List<string>();
+
+            await BuildCommands
+                .OfThisServer()
+                .RunAsync(
+                    "env",
+                    [],
+                    Path.GetTempPath(),
+                    new Dictionary<string, string> { ["NITRO_BUILD"] = "one" },
+                    (line, _) => names.Add(line.Split('=')[0]),
+                    Ct
+                );
+
+            names.Should().Contain("PATH").And.Contain("NITRO_BUILD").And.NotContain(SECRET);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(SECRET, null);
+        }
+    }
+
+    private static void NeedsShell() =>
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "a shell script stands in for corepack");
+
+    private void Configure(bool deployOnPush, bool shuffle = false) =>
+        _hotel.Config.Set(
+            new ClientUpdateConfig
+            {
+                ReloadNoticeSeconds = 0,
+                PageCheckSeconds = 0,
+                DeployOnPush = deployOnPush,
+                ShuffleOnRelease = shuffle,
+                RepositoryCheckSeconds = 1,
+            }
+        );
+
+    private async Task<ClientRepositorySnapshot> RepositoryAsync() =>
+        (await _hotel.Service.GetRepositoryAsync(Ct))!;
+
+    /// <summary>What staff are told.</summary>
+    private static async Task<string> Refused(Func<Task> action) =>
+        (await action.Should().ThrowAsync<Exception>()).Which is { } refusal
+        && refusal is ArgumentException or InvalidOperationException
+            ? refusal.Message
+            : throw new InvalidOperationException("It was not refused in words.");
+}

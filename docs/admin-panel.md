@@ -1633,6 +1633,7 @@ passkey; they add more while signed in instead.
 | `admin.plugins.manage` | Reloading a plugin, scanning the plugin folders again, and turning a plugin off or on on that page. |
 | `admin.plugins.install` | With `admin.plugins.manage`: installing a plugin package on that page, when `Turbo:Plugin:UploadEnabled` is on. No wildcard grants it. |
 | `admin.plugins.uninstall` | With `admin.plugins.manage`: uninstalling a plugin on that page, its dry run, and the SQL export of its tables. No wildcard grants it. |
+| `admin.client.repository` | With `settings.manage`: choosing the git repository and branch the Client page builds the client from. Building it runs that repository's code on the server, so no wildcard grants it. |
 
 ### How a route says who may call it
 
@@ -2014,12 +2015,13 @@ only in the files and the environment. `docs/settings.md` has the details.
 
 ## The client
 
-The **Client** page (Server → Client) publishes the hotel's client. **Releases** has the builds that
-were uploaded or sent, and deploys one or goes back to an earlier one. **Targets** is where they go: a folder on this server, or
-a web host over SFTP, FTPS or FTP, and the hook and build token of a client that is built somewhere
-else. **Packet ids** shows the revision the hotel speaks, and **Shuffle** gives every packet a new
-random id and makes a new encryption key, now or with every release. `admin.settings.view` to see it,
-`settings.manage` to change anything. [Client Releases](client-releases.md) has the steps, the settings
+The **Client** page (Server → Client) builds and publishes the hotel's client. **Releases** has the git
+repository and branch the server builds it from, when you press **Build and deploy** or at every push; the
+packet ids the hotel speaks now, and whether every release gets new ones and a new encryption key; and the
+builds the hotel has, to deploy one or go back to an earlier one. **Targets** is where they go: a folder on
+this server, or a web host over SFTP, FTPS or FTP, and the hook and build token of a client that is built
+somewhere else. `admin.settings.view` to see it, `settings.manage` to change anything, and
+`admin.client.repository` too to choose the repository. [Client Releases](client-releases.md) has the steps, the settings
 and the routes; [Packet Ids](packet-ids.md) what the ids are.
 
 ## Database backups

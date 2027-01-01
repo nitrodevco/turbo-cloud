@@ -4,8 +4,9 @@ namespace Turbo.Gamedata.Configuration;
 
 /// <summary>
 /// The hotel's client and how a new one reaches players (<c>Turbo:ClientUpdate</c>,
-/// <c>docs/client-releases.md</c>): the builds kept, what a deploy does, the token a build reaches
-/// the hotel with, and the hook that has a client built somewhere else.
+/// <c>docs/client-releases.md</c>): the builds kept, what a deploy does, the repository the server
+/// builds it from, the token a build reaches the hotel with, and the hook that has a client built
+/// somewhere else.
 /// </summary>
 public sealed class ClientUpdateConfig
 {
@@ -44,6 +45,29 @@ public sealed class ClientUpdateConfig
     /// </summary>
     [LiveSetting]
     public bool DeployOnArrival { get; init; }
+
+    /// <summary>
+    /// Whether a push to the branch chosen under Client → Releases is built and deployed by itself,
+    /// shuffled when <see cref="ShuffleOnRelease"/> is on. On, whoever can push to that branch
+    /// decides what players run, and runs code on this server.
+    /// </summary>
+    [LiveSetting]
+    public bool DeployOnPush { get; init; }
+
+    /// <summary>How often the client's repository is asked for a push, in seconds; 0 never asks.</summary>
+    [LiveSetting]
+    public int RepositoryCheckSeconds { get; init; } = 60;
+
+    /// <summary>How long fetching the client's code may take, and building it, in minutes.</summary>
+    [LiveSetting]
+    public int BuildMinutes { get; init; } = 20;
+
+    /// <summary>
+    /// The base64 AES-256 key sealing the repository's access token. Empty: one is made once and
+    /// kept in <see cref="Directory"/> as <c>.repository-key</c>.
+    /// </summary>
+    [SecretSetting]
+    public string SecretKey { get; init; } = "";
 
     /// <summary>
     /// How long the server goes on asking a target's public address for what it published there,

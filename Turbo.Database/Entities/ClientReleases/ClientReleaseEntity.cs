@@ -14,6 +14,7 @@ namespace Turbo.Database.Entities.ClientReleases;
 public class ClientReleaseEntity : TurboEntity
 {
     public const int BUILD_MAX_LENGTH = 128;
+    public const int COMMIT_TITLE_MAX_LENGTH = 200;
 
     /// <summary>The build's own name, as the client's page has it.</summary>
     [Column("build")]
@@ -27,9 +28,19 @@ public class ClientReleaseEntity : TurboEntity
     [Column("size")]
     public required long Size { get; set; }
 
-    /// <summary>Who uploaded it; zero for one a build sent.</summary>
+    /// <summary>Who uploaded it or had it built; zero for one a build sent or a push made.</summary>
     [Column("player_id")]
     public required int PlayerId { get; set; }
+
+    /// <summary>The branch the server built it from; null for one built elsewhere.</summary>
+    [Column("branch")]
+    [MaxLength(ClientRepositoryEntity.BRANCH_MAX_LENGTH)]
+    public string? Branch { get; set; }
+
+    /// <summary>The first line of its commit's message, when the server built it.</summary>
+    [Column("commit_title")]
+    [MaxLength(COMMIT_TITLE_MAX_LENGTH)]
+    public string? CommitTitle { get; set; }
 
     /// <summary>Whether it is the one players load. At most one is.</summary>
     [Column("live")]

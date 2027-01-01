@@ -10,8 +10,8 @@ using Turbo.Primitives.Players;
 namespace Turbo.Primitives.ClientReleases;
 
 /// <summary>
-/// The hotel's client (<c>docs/client-releases.md</c>): the builds it was given, the places they
-/// are published to, and the change to other packet ids and another key. Publishing writes the
+/// The hotel's client (<c>docs/client-releases.md</c>): the builds it was given or made from its
+/// repository, the places they are published to, and the change to other packet ids and another key. Publishing writes the
 /// hotel's ids and key into a build, so neither a shuffle nor a roll back needs a new one. What
 /// changes the client runs as a job, one at a time. Bad input is refused with
 /// <see cref="System.ArgumentException"/>, and what can't be done now with
@@ -64,6 +64,24 @@ public interface IClientReleaseService
         PlayerId player,
         CancellationToken ct
     );
+
+    /// <summary>
+    /// Starts building the newest commit of the repository's branch, and deploying what comes out
+    /// to every target as <see cref="DeployAsync"/> does.
+    /// </summary>
+    Task<ClientJobSnapshot> BuildAsync(bool shuffle, PlayerId player, CancellationToken ct);
+
+    /// <summary>The repository the server builds the client from; null when none is set.</summary>
+    Task<ClientRepositorySnapshot?> GetRepositoryAsync(CancellationToken ct);
+
+    /// <summary>The branches of the repository staff are entering.</summary>
+    Task<ClientBranchesSnapshot> ListBranchesAsync(ClientRepositoryEdit edit, CancellationToken ct);
+
+    /// <summary>Sets the repository the client is built from, once it could be read and has the branch.</summary>
+    Task SaveRepositoryAsync(ClientRepositoryEdit edit, CancellationToken ct);
+
+    /// <summary>Forgets the repository, its access token and its code here; false when none is set.</summary>
+    Task<bool> ForgetRepositoryAsync(CancellationToken ct);
 
     /// <summary>
     /// Deploys a release a build just sent, when the hotel is set to, and says in a sentence for

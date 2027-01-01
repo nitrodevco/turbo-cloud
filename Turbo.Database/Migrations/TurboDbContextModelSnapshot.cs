@@ -16,7 +16,7 @@ partial class TurboDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227092146_AddClientReleases";
+    public override string LastMigrationId => "20270101080959_AddClientRepositories";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2396,11 +2396,21 @@ partial class TurboDbContextModelSnapshot : ModelSnapshot
 
                 MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
 
+                b.Property<string>("Branch")
+                    .HasMaxLength(255)
+                    .HasColumnType("varchar(255)")
+                    .HasColumnName("branch");
+
                 b.Property<string>("Build")
                     .IsRequired()
                     .HasMaxLength(128)
                     .HasColumnType("varchar(128)")
                     .HasColumnName("build");
+
+                b.Property<string>("CommitTitle")
+                    .HasMaxLength(200)
+                    .HasColumnType("varchar(200)")
+                    .HasColumnName("commit_title");
 
                 var createdAt = b.Property<DateTime>("CreatedAt")
                     .ValueGeneratedOnAdd()
@@ -2441,6 +2451,54 @@ partial class TurboDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.ToTable("client_releases");
+            });
+
+        modelBuilder.Entity("Turbo.Database.Entities.ClientReleases.ClientRepositoryEntity", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int")
+                    .HasColumnName("id");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+
+                b.Property<string>("Branch")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("varchar(255)")
+                    .HasColumnName("branch");
+
+                var createdAt = b.Property<DateTime>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime(6)")
+                    .HasColumnName("created_at");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(createdAt);
+
+                b.Property<string>("SeenCommit")
+                    .HasMaxLength(64)
+                    .HasColumnType("varchar(64)")
+                    .HasColumnName("seen_commit");
+
+                b.Property<byte[]>("Token")
+                    .HasColumnType("longblob")
+                    .HasColumnName("token");
+
+                b.Property<string>("Url")
+                    .IsRequired()
+                    .HasMaxLength(512)
+                    .HasColumnType("varchar(512)")
+                    .HasColumnName("url");
+
+                b.Property<string>("User")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("varchar(128)")
+                    .HasColumnName("user");
+
+                b.HasKey("Id");
+
+                b.ToTable("client_repositories");
             });
 
         modelBuilder.Entity("Turbo.Database.Entities.Furniture.BuildersClubFurnitureEntity", b =>

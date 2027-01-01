@@ -483,6 +483,11 @@ public sealed class CorePermissionNodeSource : IPermissionNodeSource
             ExplicitOnly: true
         ),
         new(
+            PermissionNodes.Admin.CLIENT_REPOSITORY,
+            "Set the git repository and branch the server builds the client from in the admin panel. Building it runs that repository's code on the server.",
+            ExplicitOnly: true
+        ),
+        new(
             PermissionNodes.Figure.ANY,
             "Wear any clothing and colour, whatever the figure data says of club, sale or selection."
         ),

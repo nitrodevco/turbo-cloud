@@ -16,8 +16,14 @@ public sealed record ClientReleaseSnapshot
     /// <summary>In bytes, as it was sent.</summary>
     public required long Size { get; init; }
 
-    /// <summary>Who uploaded it; zero for one a build sent.</summary>
+    /// <summary>Who uploaded it or had it built; zero for one a build sent or a push made.</summary>
     public required int PlayerId { get; init; }
+
+    /// <summary>The branch the server built it from; null for one built elsewhere.</summary>
+    public string? Branch { get; init; }
+
+    /// <summary>The first line of its commit's message, when the server built it.</summary>
+    public string? CommitTitle { get; init; }
 
     public required DateTime CreatedAt { get; init; }
 
