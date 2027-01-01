@@ -297,7 +297,8 @@ internal sealed class ClientReleaseHotel : IDisposable
         _stopping.Dispose();
         _assets.Dispose();
         Db.Dispose();
-        Directory.Delete(_temp, recursive: true);
+        // The client's code is in it, as git fetched it.
+        ClientGitHost.DeleteFolder(_temp);
     }
 
     private ClientReleaseService NewService()

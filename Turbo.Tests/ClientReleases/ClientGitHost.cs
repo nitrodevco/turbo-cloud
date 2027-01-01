@@ -190,12 +190,19 @@ internal sealed class ClientGitHost : IWebApiRoutes, IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await _host.StopAsync(CancellationToken.None);
+        DeleteFolder(_temp);
+    }
 
-        // Git writes its objects read-only, which Windows does not delete.
-        foreach (var file in Directory.EnumerateFiles(_temp, "*", SearchOption.AllDirectories))
-            File.SetAttributes(file, FileAttributes.Normal);
+    /// <summary>Deletes a folder git has written in: its objects are read-only, which Windows does not delete.</summary>
+    public static void DeleteFolder(string folder)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+                File.SetAttributes(file, FileAttributes.Normal);
+        }
 
-        Directory.Delete(_temp, recursive: true);
+        Directory.Delete(folder, recursive: true);
     }
 
     private bool Opens(HttpContext http)
