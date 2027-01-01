@@ -1,6 +1,7 @@
 # Upgrading a Plugin
 
 - [Introduction](#introduction)
+- [Chat bubble flags (2027-01-01)](#chat-bubble-flags-2027-01-01)
 - [Unused gamedata methods (2027-01-01)](#unused-gamedata-methods-2027-01-01)
 - [A command named refresh (2027-01-01)](#a-command-named-refresh-2027-01-01)
 - [RequiresRestart (2027-01-01)](#requiresrestart-2027-01-01)
@@ -35,6 +36,16 @@ What a plugin author does when Turbo changes what plugins are. Each change, with
 whether it breaks a plugin, is in `docs/plugin-changelog.md` (one file per change in
 `docs/changelog/`); this page is the work, in order. A pull request with a breaking change adds its
 changelog entry and its steps here together.
+
+## Chat bubble flags (2027-01-01)
+
+Only a plugin that does one of these has anything to do.
+
+1. In place of `ChatStyles.IsPurchasableStyle(id)`, read the style's own flag: `Purchasable` on what
+   `IChatStyleProvider.GetChatStyle(id)` answers. A bubble for owners only may have any id.
+2. A `ChatStyleSnapshot` you build yourself, in a test say, sets `StaffOverrideable`.
+3. To hide a bubble from players, set its flags (`system`, `staffOnly`) in place of the client's
+   `disabled.custom.chat.styles` variable.
 
 ## Unused gamedata methods (2027-01-01)
 
