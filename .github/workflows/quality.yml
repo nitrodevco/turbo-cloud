@@ -250,3 +250,80 @@ jobs:
       - name: Check governance files
         if: steps.scope.outputs.docs_only != 'true'
         run: dotnet msbuild Turbo.Main/Turbo.Main.csproj -t:TurboCloudAiGovernanceCheck -p:TurboAIPolicyPhase=1
+
+  # The panel and the site at the commits this one pins, built as a hotel builds them beside the server.
+  panel-and-site:
+    name: panel-and-site
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Classify changes and check documentation
+        id: scope
+        run: python scripts/ci_scope.py
+
+      # Not with the checkout: a documentation change needs neither.
+      - name: Fetch the panel and the site
+        if: steps.scope.outputs.docs_only != 'true'
+        run: git submodule update --init --depth 1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.scope.outputs.docs_only != 'true'
+        with:
+          node-version: 24
+
+      - name: Build the panel
+        if: steps.scope.outputs.docs_only != 'true'
+        run: bash turbo-admin/scripts/ploi/deploy.sh
+
+      - name: Test the panel
+        if: steps.scope.outputs.docs_only != 'true'
+        working-directory: turbo-admin
+        run: corepack yarn test
+
+      - name: Build the site
+        if: steps.scope.outputs.docs_only != 'true'
+        run: bash turbo-web/scripts/ploi/deploy.sh
+
+  # Hotels follow the branch `stable` (docs/linux-server.md, By Itself): main's newest commit that passed
+  # everything a hotel runs, with the panel and the site it pins. Windows and macOS aren't waited for, as no
+  # hotel the installer set up is on either.
+  stable:
+    name: stable
+    if: github.repository == 'nitrodevco/turbo-cloud' && github.ref == 'refs/heads/main'
+    needs: [build, test, lint, panel-and-site]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    # Two commits that pass together take turns.
+    concurrency:
+      group: stable
+      cancel-in-progress: false
+    steps:
+      - name: Move stable here
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          refs="repos/$GITHUB_REPOSITORY/git/refs"
+
+          if ! gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/stable" --jq '.[].ref' | grep -qx refs/heads/stable; then
+            gh api "$refs" -f ref=refs/heads/stable -f "sha=$GITHUB_SHA" --silent
+            echo "Made stable at $GITHUB_SHA."
+            exit 0
+          fi
+
+          # Only ever forward: a hotel's database can't go back to an older version.
+          status="$(gh api "repos/$GITHUB_REPOSITORY/compare/stable...$GITHUB_SHA" --jq .status)"
+          case "$status" in
+            ahead)
+              gh api --method PATCH "$refs/heads/stable" -f "sha=$GITHUB_SHA" --silent
+              echo "Moved stable to $GITHUB_SHA."
+              ;;
+            behind | identical) echo "stable is at this commit or past it." ;;
+            *) echo "stable has commits main doesn't: $status." >&2; exit 1 ;;
+          esac

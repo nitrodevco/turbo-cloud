@@ -49,6 +49,7 @@
 - [Hotel view](#hotel-view)
 - [Plugins](#plugins)
 - [Server settings](#server-settings)
+- [Updating the hotel](#updating-the-hotel)
 - [The client](#the-client)
 - [Database backups](#database-backups)
 - [Commands](#commands)
@@ -91,7 +92,9 @@ repository records only which panel commit goes with it.
   `git submodule update --init`.
 - Commit and push panel changes from inside `turbo-admin/`, then commit the new `turbo-admin`
   pointer here, so this repository points at that panel commit. Push the panel first: a pointer to
-  a commit that isn't on GitHub can't be fetched.
+  a commit that isn't on GitHub can't be fetched. When the server needs nothing for the change, leave the
+  pointer: the workflow [`pins.yml`](../.github/workflows/pins.yml) moves it, and the site's, to the newest commit of
+  `main` that passed its checks.
 - `git pull` here doesn't move the panel. Run `git submodule update` after pulling to check out
   the panel commit this repository points at.
 
@@ -428,7 +431,9 @@ shutdown ends with. Every request, refused ones included, is in the command log 
 process whatever it exits with, so a restart comes back within seconds and so does a shutdown.
 To keep a shutdown down, set the program's `autorestart=unexpected` and `exitcodes=0`; systemd
 does the same with `Restart=on-failure` (or `RestartForceExitStatus=75`). A crash exits with 1, so
-both start a crashed server again. Run without a
+both start a crashed server again. What restarts the server from outside (`sudo turbo restart`, a deploy)
+asks it to count down first too, with `Turbo:Updates:CountdownMinutes`; **Call it off** works for those as well
+([Updating the hotel](#updating-the-hotel)). Run without a
 supervisor (`dotnet Turbo.Main.dll` in a terminal), a restart stops the server like a shutdown
 and nothing brings it back. A restart does not overrule a shutdown that is counting down or under
 way; a shutdown replaces a restart.
@@ -1625,6 +1630,7 @@ passkey; they add more while signed in instead.
 | `permissions.superuser` | With `permissions.manage`: lifts the weight and held-node limits of the permission editor (see [Permission editor](#permission-editor)). No wildcard grants it. |
 | `admin.settings.view` | The Settings page: every server setting, where its value comes from and what waits on a restart. Secrets are never shown. Also the Client page, and the Bundle discounts and Online rewards pages, which edit settings. |
 | `admin.database.backup` | The Database page: building a backup of the tables chosen, downloading it as SQL and deleting it from the server. A backup holds everything in its tables, so no wildcard grants it. |
+| `admin.server.update` | The Updates page: what is live and what is new, starting an update, choosing what updates by itself, and the updates' logs. An update puts new code on the server, so no wildcard grants it. |
 | `settings.manage` | Changing settings on that page: overriding appsettings.json, replacing a secret, putting a setting back (see `docs/settings.md`). Also rotating the packet ids, calling the deploy address and bringing a client build into use (`docs/packet-ids.md`). |
 | `admin.content.view` | The Content page: achievements, badges, the navigator's categories, currencies, daily tasks and quests; the Groups page; the Rooms page's Room models and Room polls tabs; Appearance > Chat bubbles; and a pet type's palettes and lines in the Library's Pets tab. |
 | `content.manage` | Changing the content on that page: publishing achievements, pinning badges' rarity, giving or taking them (with `command.givebadge` or `command.takebadge` as well, as `:givebadge` and `:takebadge` need, each in the command log), and the rest of its tabs. |
@@ -2023,6 +2029,33 @@ random id and makes a new encryption key, now or with every release. `admin.sett
 `settings.manage` to change anything. [Client Releases](client-releases.md) has the steps, the settings
 and the routes; [Packet Ids](packet-ids.md) what the ids are.
 
+## Updating the hotel
+
+The **Updates** page (Server → Updates) updates a hotel on [a Linux server of your own](linux-server.md): the server
+with this panel and the site, which are one version, and the client and the imager each by themselves. It needs
+`admin.server.update`, which no wildcard grants: the owner gives it on purpose, to themselves or to whoever needs it.
+
+- **Each part** says which version is live, what is new and what came with it. **Update now** starts the update, and
+  **Check now** looks right away instead of within five minutes.
+- **While one runs**, the page shows its steps and its log: building, checking your plugins and your database, the
+  countdown (with **Call it off**), the backup, migrating and starting. It goes on by itself when the server is back.
+  [How an Update Goes](linux-server.md#how-an-update-goes) says what each step does.
+- **Needs your yes**: the new version would not load a plugin you have, or deletes data. **Update anyway** goes on.
+- **Automatic updates**: which parts go live by themselves, and whether at any time or only at one you choose.
+
+A panel that is open in a browser when a newer one goes live says so at the top, with a button to load it. What you
+were doing goes on working until then.
+
+The server doesn't update itself. It writes what staff ask for to `.deploy/updates/request.json`, and the updater beside
+it (`scripts/linux/deploy.sh`, started by `turbo-deploy.path`) takes it from there. A request names a part and nothing
+else: which repository and branch that comes from is in a file only root can write. Elsewhere, on Ploi for example, the
+page says that no updater listens. The countdown and the backup are in the deploy script there too
+([Deployment](deployment.md#deploying-with-ploi)).
+
+What staff ask for or change is in the command log as `update`, from the panel. The routes are `GET` and
+`POST /api/admin/updates` (`{ "part": "hotel", "anyway": false }`), `POST /api/admin/updates/check`,
+`PUT /api/admin/updates/automatic` (`{ "parts": ["hotel"], "at": "05:00" }`) and `GET /api/admin/updates/logs/{name}`.
+
 ## Database backups
 
 The **Database** page (Server → Database) backs up the tables you choose as one `.sql` file to
@@ -2049,8 +2082,9 @@ on purpose, to themselves or to whoever needs it.
   own user only.
 
 A backup is what the database holds. What a grain has not written yet (a room's furni moved in the
-last seconds) is not in it, as it would not be in `mysqldump`'s. For a backup of a whole hotel
-before an upgrade, your host's database backups or `mysqldump` work as well and need no panel.
+last seconds) is not in it, as it would not be in `mysqldump`'s. For a backup of a whole hotel,
+your host's database backups or `mysqldump` work as well and need no panel. Each update of the server makes
+one of its own, with the hotel closed ([Database](database.md#backups-before-an-update)); this page doesn't list those.
 
 Every backup built (with its tables), downloaded or deleted is in the command log as `database`,
 from the panel. The routes are `GET /api/admin/database/tables`, `GET` and `POST /api/admin/database/backups`

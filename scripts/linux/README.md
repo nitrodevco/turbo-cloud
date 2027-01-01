@@ -13,15 +13,35 @@ curl -fsSL https://get.nitrodev.co/install.sh | sudo bash
 | `setup.sh`, `setup/` | Asks everything step by step, writes the hotel's settings, builds and starts it; also `turbo setup`, which shows the answers to change any of them, `turbo urls` for the addresses alone, and `turbo remove`, which takes it all away | root, which hands the hotel's work to its user |
 | `answers.example` | Every question, for an install that asks nothing | |
 | `turbo` | The command for afterwards, linked from `/usr/local/bin` | root, which hands the hotel's work to its user |
-| `deploy.sh` | Builds the parts from their repositories and puts them live | the hotel's user |
+| `deploy.sh` | Builds the parts from their repositories and puts them live: the server, the panel and the site as one | the hotel's user |
 | `client-page.mjs` | Points a built client at its own hotel | the hotel's user |
 | `imager-start.sh`, `imager-env.mjs` | Start the imager with the hotel's own addresses | the hotel's user |
-| `systemd/` | The services, with `@DIR@` and `@USER@` for the folder and the user | |
+| `systemd/` | The services, with `@DIR@` and `@USER@` for the folder and the user. `turbo-deploy.path` starts a deploy when the panel asks for one, `turbo-deploy.timer` every five minutes | |
 | `site/` | What the install address says besides `install.sh` ([below](#the-install-address)) | |
 | `try.ps1` | Tries all of it in Docker, on a Windows computer | you |
 
 The server is deployed, started and set up by the scripts of [`scripts/ploi`](../ploi/README.md), and
 the panel and the site by those in their own repositories: they need nothing of Ploi itself.
+
+## What an update is
+
+The server's repository has the panel and the site as submodules, whose commits say which ones a version goes with. CI
+moves those when the two pass their own checks ([`pins.yml`](../../.github/workflows/pins.yml)), and the branch `stable`
+when all three pass together ([`quality.yml`](../../.github/workflows/quality.yml)). `deploy.sh` follows `stable`, builds
+what is new of the three, and hands the panel's and the site's links to `scripts/ploi/deploy.sh --live --with`, which
+switches them with the server's or puts all three back.
+
+`deploy.sh` and the server leave each other files in `.deploy/updates/`, in the server's folder:
+
+| File | From | What it says |
+| --- | --- | --- |
+| `restart`, `restart.answer` | deploy, server | Warn players and stop; and then until when the server counts, that staff called it off, or why it doesn't |
+| `request.json` | panel | Which part to update, or to only look for what is new. Taken away as it is read |
+| `settings.json` | panel, `turbo auto` | Which parts update by themselves, and at what time |
+| `status.json`, `step`, `logs/` | deploy | What is live, what is new, the update under way and the last one |
+
+What `deploy.sh` keeps for itself is in `state/`, in the hotel's folder: the version of each part that is live, and the
+version that failed, waits for a yes or was called off, so that it isn't tried over and over.
 
 ## Trying it in Docker
 
@@ -67,6 +87,11 @@ It was set up once:
 - Root runs nothing the hotel's user (`turbo`, unless another name was given) can write: this folder's copy and
   the services are root's own, taken from the repository itself, and what is in the hotel's folder it only
   starts as that user.
+- The panel's request names a part, never a repository, a branch or a command: whoever gets into the panel gets no
+  further than what the hotel's administrator already follows. Where a part comes from is in `/etc/turbo/turbo.conf`, which
+  is root's.
+- The `deploy.sh` that runs is the one of the version that is live, and it calls the `scripts/ploi/deploy.sh` of the newer one:
+  the options and the codes they end with stay as they are, and a new one is only added.
 - Root writes in the hotel's folder as that user too (`write_as_turbo`): what is there may be a link.
 - A password is on no command line, where a list of programs shows it: it goes through the environment, a
   file only its owner reads, or standard input.
@@ -94,6 +119,9 @@ It was set up once:
   deploy replaces the file it is running from, and `install.sh` may come through a pipe.
 - The client and the imager are one repository, cloned once, in two folders (`git worktree`). Not in one: a
   build of either leaves only its own packages in the folder, and the imager loads its from there.
-- A part goes live by moving a link to a finished build, never by building where it is served from.
+- A part goes live by moving a link to a finished build, never by building where it is served from. The files of the build
+  it replaces are copied along for a week (`carry_over`), as a browser that has the panel or the site open still asks for them.
+- Nothing changes the database while the hotel runs, and nothing does without a note of how to go back (`.deploy/undo`).
+  `scripts/ploi/start.sh` follows that note before it starts a server, so a deploy that a power cut ended goes back too.
 - Check them with `shellcheck -S warning`, and try an install on a clean Ubuntu
   (above).

@@ -27,6 +27,11 @@ internal static class DatabaseStartup
     /// <summary>With <c>--status</c>: the database is behind and nothing is wrong otherwise.</summary>
     public const int EXIT_PENDING = 2;
 
+    /// <summary>
+    /// With <c>--status</c>: the database is behind, and <c>migrate</c> would refuse to go on because it deletes data.
+    /// </summary>
+    public const int EXIT_DELETES = 3;
+
     public const int EXIT_USAGE = 64;
 
     /// <summary>Before the host starts: the emulator's own tables, as the configuration says.</summary>
@@ -122,7 +127,16 @@ internal static class DatabaseStartup
     )
     {
         var migrator = services.GetRequiredService<DatabaseMigrator>();
-        var state = await WithCoreAsync(services, db => migrator.InspectAsync(db, ct), ct)
+        var (state, deletes) = await WithCoreAsync(
+                services,
+                async db =>
+                {
+                    var found = await migrator.InspectAsync(db, ct).ConfigureAwait(false);
+
+                    return (found, DatabaseMigrator.Deletes(db, found));
+                },
+                ct
+            )
             .ConfigureAwait(false);
 
         if (state.Unknown.Count > 0)
@@ -148,7 +162,15 @@ internal static class DatabaseStartup
             DatabaseMigrator.Join(state.Pending)
         );
 
-        return EXIT_PENDING;
+        if (deletes.Count == 0 || Config(services).AllowDestructiveMigrations)
+            return EXIT_PENDING;
+
+        log.LogWarning(
+            "They would delete data, which needs --allow-destructive: {Deletes}",
+            string.Join("; ", deletes)
+        );
+
+        return EXIT_DELETES;
     }
 
     private static async Task<int> ScriptAsync(
@@ -182,7 +204,7 @@ internal static class DatabaseStartup
     /// A context for the emulator's tables, with the failures an operator can fix said as such: no
     /// connection string, or a server that cannot be reached.
     /// </summary>
-    private static async Task<T> WithCoreAsync<T>(
+    internal static async Task<T> WithCoreAsync<T>(
         IServiceProvider services,
         Func<TurboDbContext, Task<T>> body,
         CancellationToken ct

@@ -93,8 +93,8 @@ show_answers() {
   answer 6 "Starting data" "$([ "$DATA" = all ] && say everything || say "everything but $without")$([ "$FILL" != yes ] || say ", and what the hotel downloads from Habbo")"
   case "$AUTO" in
     "") answer 7 Updates "manual, with: sudo turbo deploy" ;;
-    "server panel site" | "server panel site client imager")
-      if [ "$AUTO" = "$PARTS" ]; then answer 7 Updates automatic; else answer 7 Updates "automatic, but manual for the game client"; fi ;;
+    hotel) if has client "$PARTS"; then answer 7 Updates "automatic, but manual for the game client"; else answer 7 Updates automatic; fi ;;
+    "hotel client imager") answer 7 Updates automatic ;;
     "client imager") answer 7 Updates "manual, but automatic for the game client" ;;
     *) answer 7 Updates "automatic for: $AUTO" ;;
   esac

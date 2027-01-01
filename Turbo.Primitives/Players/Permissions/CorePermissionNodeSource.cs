@@ -448,6 +448,11 @@ public sealed class CorePermissionNodeSource : IPermissionNodeSource
             "Restart the server from the admin panel after a countdown players are warned of, so settings waiting on a restart apply. The host must start the process again."
         ),
         new(
+            PermissionNodes.Admin.SERVER_UPDATE,
+            "Update the hotel in the admin panel: the server, the panel, the website and the game client. Players are warned before it restarts.",
+            ExplicitOnly: true
+        ),
+        new(
             PermissionNodes.Admin.DATABASE_BACKUP,
             "Build a backup of the database's tables in the admin panel and download it as SQL. It holds everything in them, private messages and secrets included.",
             ExplicitOnly: true

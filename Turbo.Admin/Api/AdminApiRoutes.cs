@@ -96,6 +96,7 @@ internal sealed class AdminApiRoutes(IServiceProvider services, IOptions<AdminCo
         ActivatorUtilities.CreateInstance<PlayerAccountEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<HotelEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<ServerEndpoints>(services).Map(secured);
+        ActivatorUtilities.CreateInstance<UpdateEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<DatabaseEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<DashboardEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<LiveEndpoints>(services).Map(secured);

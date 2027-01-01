@@ -15,8 +15,12 @@
     - [Certificates](#certificates)
 - [Starting and Stopping](#starting-and-stopping)
 - [Deploying](#deploying)
+    - [How an Update Goes](#how-an-update-goes)
+    - [From the Panel](#from-the-panel)
     - [By Hand](#by-hand)
     - [By Itself](#by-itself)
+    - [A Hotel From Before the Updates Page](#a-hotel-from-before-the-updates-page)
+    - [When It Needs Your Yes](#when-it-needs-your-yes)
     - [When a Deploy Fails](#when-a-deploy-fails)
 - [The Client and the Imager](#the-client-and-the-imager)
     - [Its Packet Ids](#its-packet-ids)
@@ -190,7 +194,7 @@ curl -fsSL .../install.sh | sudo bash -s -- --repo site=https://github.com/me/my
 | Option | |
 | --- | --- |
 | `--answers FILE` | Ask nothing: take the answers from a file ([`answers.example`](../scripts/linux/answers.example)), and the proposals for the rest |
-| `--repo PART=URL`, `--branch PART=NAME` | A part from your own fork, or from another branch than `main` |
+| `--repo PART=URL`, `--branch PART=NAME` | A part from your own fork, or from another branch. The server's is `stable` and the client's `main`. A panel or site from your fork, or of a branch you name, is followed by itself, rather than as the server goes with it |
 | `--dir FOLDER` | Another folder than `/srv/turbo`, the first time |
 
 The parts are `server`, `panel`, `site` and `client`, which the imager comes with.
@@ -214,7 +218,7 @@ The panel's **Settings** page can have another value for some of these. The addr
 hotel's name, the Habbo it follows and Discord only do when you change number 2 or 5; otherwise the panel's stay.
 
 You can edit `appsettings.Production.json` by hand too: change the one in `/srv/turbo/server`, then run
-`sudo turbo deploy server`, which takes it into the release that runs. Keep it plain JSON, without comments,
+`sudo turbo build server`, which takes it into the release that runs. Keep it plain JSON, without comments,
 as the setup reads it.
 
 ### Other Addresses
@@ -322,7 +326,7 @@ within seconds, also when the panel's **Restart** ends it, and a deploy restarts
 ```shell
 sudo turbo stop              # until you start it, or the server restarts
 sudo turbo start
-sudo turbo restart imager    # one of them
+sudo turbo restart imager    # one of them; players are warned before the server restarts
 sudo turbo boot off          # don't start it by itself when the server starts
 sudo turbo boot on
 ```
@@ -331,12 +335,44 @@ sudo turbo boot on
 
 ```shell
 sudo turbo deploy            # everything
-sudo turbo deploy site       # one part
+sudo turbo deploy client     # one part
 ```
 
-A deploy takes what is newest in the part's repository, builds it, and only then puts it live, so
-players never see half of one. A deploy of the server also migrates the database, and restarts the
-hotel: everyone in it is disconnected for some seconds.
+The server, the panel and the site are one version: the server's repository says which panel and which site it
+goes with. They are updated together, whichever of the three you name. The client and the imager are each
+updated by themselves.
+
+### How an Update Goes
+
+1. What is new is built beside what is live. If a build fails, nothing changes.
+2. The plugins you have are tried on the new server, and your database is looked at. If a plugin would not load any
+   more, or the new version deletes data, it stops there and asks you first ([below](#when-it-needs-your-yes)).
+3. Players are warned with the restart countdown: five minutes, or what you set as `Turbo:Updates:CountdownMinutes` on
+   the panel's **Settings** page. With nobody online there is none.
+4. The hotel closes, and its database is backed up to `/srv/turbo/server/.deploy/backups`, which keeps the last three.
+5. The database is migrated, and the new server, panel and site go live together.
+6. If the new server doesn't come up, the database and all three go back to how they were.
+
+When only the panel or the site has something new, it goes live at once and the hotel stays open. A panel that is open
+in a browser says then that there is a new version, with a button to load it.
+
+```shell
+sudo turbo deploy --now      # without the countdown
+sudo turbo restart           # the same countdown, for a restart; --now skips it there too
+```
+
+To call a countdown off, use **Call it off** in the panel or `:shutdown cancel` in the hotel. An update you call
+off is tried again a day later, or when you start it yourself.
+
+### From the Panel
+
+**Server → Updates** shows what is live, what is new and what each update would bring. **Update now** starts one and
+shows how far it is, and there you choose what updates by itself, and when. It needs the permission
+`admin.server.update`, which no wildcard gives: the hotel's owner gives it on the panel's **Permissions** page, to
+themselves first ([Admin Panel](admin-panel.md#updating-the-hotel)).
+
+The panel can only ask for an update. Which repositories and branches the hotel follows is in `/etc/turbo/turbo.conf`,
+which is not the hotel's to write.
 
 ### By Hand
 
@@ -355,18 +391,21 @@ or several, and work with automatic updates on or off. With them on, the next ro
 
 ### By Itself
 
-Every five minutes the server looks for something new in each repository, and deploys it. It asks the
+Every five minutes the server looks for something new in each repository, and updates what you chose to. It asks the
 repositories; nothing has to be able to reach your server, so there is no webhook or key to set up. The setup
-asks whether you want this, for the hotel and for the client. An update of the server restarts the hotel, and
-whoever is in it comes back in a moment. To change it afterwards:
+asks whether you want this, for the hotel and for the client. To change it afterwards, use the panel's Updates
+page or:
 
 ```shell
-sudo turbo auto off server   # the server only when you say so
-sudo turbo auto on server
+sudo turbo auto off hotel    # the server, the panel and the site only when you say so
+sudo turbo auto on hotel
 sudo turbo auto off          # nothing by itself
 sudo turbo auto at 05:00     # only at five in the morning, by the server's clock
 sudo turbo auto at any       # whenever there is something new
 ```
+
+The hotel follows the branch `stable`, which only moves to a version whose server, panel and site have all
+passed their tests. An update by itself waits while the hotel is in maintenance.
 
 The `turbo` command and the services belong to the server's administrator, so a deploy leaves them alone. Run
 the installer again now and then to bring those up to date too.
@@ -375,15 +414,30 @@ the installer again now and then to bring those up to date too.
 > Whoever can push to a repository can then change your hotel. Follow your own fork
 > (`--repo`) if you want to see a change before your players do.
 
+### A Hotel From Before the Updates Page
+
+A hotel installed before 2027 follows `main`, and its Updates page can show nothing yet. Run the installer once more:
+that adds what the page needs, and changes the hotel to `stable` unless you chose a branch yourself. The first update
+to a version with the countdown still restarts the hotel without a warning, as the server that runs doesn't know
+it yet.
+
+### When It Needs Your Yes
+
+An update that would leave a plugin out, or that deletes data, is built but doesn't go live. The panel's Updates page and
+`sudo turbo status` say which plugin it is, or that it is about data. Then:
+
+- Update the plugin on the panel's **Plugins** page. The next round sees that and goes on by itself.
+- Or go on as it is: **Update anyway** in the panel, or `sudo turbo deploy --anyway`. The hotel then runs without that
+  plugin until there is a version of it that fits.
+
 ### When a Deploy Fails
 
-What was live stays live. The deploy says so in `sudo turbo status`, and `sudo turbo logs deploy` says
-why. It isn't tried again by itself until the repository has something newer; `sudo turbo deploy` tries
-again now.
+What was live stays live, or is put back with its database. The panel and `sudo turbo status` say what went wrong, and
+`sudo turbo logs deploy` has the whole log. It isn't tried again by itself until the repository has something newer;
+`sudo turbo deploy` tries again now.
 
-If a new server doesn't come up, the release before it is put back. That can't undo a migration of the
-database, and a server refuses a database from a newer one: back it up before a deploy whose migration
-the log calls destructive ([Database](database.md)).
+When the database can't be put back either, the hotel stays closed rather than run on half of one.
+[Going Back](deployment.md#going-back) says how to do it by hand.
 
 A folder you changed something in is not deployed over: keep your changes in a fork instead.
 
@@ -430,10 +484,11 @@ replaces the setup's, and `sudo turbo logs deploy` says the hotel refuses the cl
 
 | Command | |
 | --- | --- |
-| `sudo turbo status` | What is live, what deploys by itself, and what runs |
+| `sudo turbo status` | What is live, what runs, and how the updates stand |
 | `sudo turbo logs` | What the server says; `logs imager`, `logs deploy` and `logs web` for the others |
 | `sudo turbo restart` | The server and the imager again; `stop` and `start` too |
 | `sudo turbo deploy` | What is newest, live; `pull` and `build` for one half of it |
+| `sudo turbo auto` | What updates by itself, and when |
 | `sudo turbo cert` | The certificates, and whether players reach each address |
 | `sudo turbo urls` | Other addresses, with their certificates |
 | `sudo turbo setup` | The hotel's settings, to see or change |
@@ -446,7 +501,7 @@ replaces the setup's, and `sudo turbo logs deploy` says the hotel refuses the cl
 | --- | --- |
 | `/srv/turbo/server`, `panel`, `site`, `client`, `imager` | The repositories |
 | `/srv/turbo/server/appsettings.Production.json` | The hotel's settings, with the database's password |
-| `/srv/turbo/server/.deploy` | The server's releases, and the plugins, artwork and camera pictures they share |
+| `/srv/turbo/server/.deploy` | The server's releases, and the plugins, artwork and camera pictures they share. `backups` has the database before each of the last three updates, and `updates/logs` what each said |
 | `/srv/turbo/www` | The built panel, site and client, and `assets` for published artwork |
 | `/srv/turbo/caddy` | The hotel's addresses, for Caddy |
 | `/etc/turbo/certs` | A certificate and its key for each name, from what certbot keeps in `/etc/letsencrypt` |

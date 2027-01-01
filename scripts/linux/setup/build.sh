@@ -151,16 +151,38 @@ ENV
 install_services() {
   local unit
 
-  for unit in turbo-server.service turbo-imager.service turbo-deploy.service turbo-deploy.timer; do
+  for unit in turbo-server.service turbo-imager.service turbo-deploy.service turbo-deploy.timer turbo-deploy.path; do
     has imager "$PARTS" || [ "$unit" != turbo-imager.service ] || continue
     sed -e "s|@DIR@|$DIR|g" -e "s|@USER@|$RUN_AS|g" "$HERE/systemd/$unit" >"/etc/systemd/system/$unit"
   done
   systemctl daemon-reload
 }
 
-# build PART PERCENT SECONDS WHAT: unless it is live. The rest is as for `now`.
+# What updates by itself, and when, for deploy.sh and the panel, which change it too (`turbo auto`, Server → Updates).
+write_automatic() {
+  local file="$DIR/server/.deploy/updates/settings.json" old=/etc/systemd/system/turbo-deploy.timer.d at=""
+
+  at="$(as_turbo sh -c 'cat "$1" 2>/dev/null || true' _ "$file" | jq -r '.at // empty' 2>/dev/null || true)"
+  # Where `turbo auto at` put it before the panel had it.
+  if [ -f "$old/at.conf" ]; then at="$(sed -n 's/^OnCalendar=\*-\*-\* \(..:..\).*/\1/p' "$old/at.conf")"; fi
+
+  as_turbo mkdir -p "$(dirname "$file")"
+  jq --null-input --compact-output --arg parts "$AUTO" --arg at "$at" \
+    '{ automatic: ($parts | split(" ")), at: (if $at == "" then null else $at end) }' | write_as_turbo "$file"
+  rm -rf /etc/systemd/system/turbo-deploy.timer.d
+}
+
+# build PART PERCENT SECONDS WHAT: unless it is live. The rest is as for `now`. The server brings the panel and the site
+# along, as the three are one version (deploy.sh).
 build() {
-  has "$1" "$PARTS" && [ ! -f "$DIR/state/$1.live" ] || return 0
+  local part live=yes
+
+  has "$1" "$PARTS" || return 0
+  for part in $(if [ "$1" = server ]; then say server panel site; else say "$1"; fi); do
+    if [ ! -f "$DIR/state/$part.live" ]; then live=no; fi
+  done
+  if [ "$live" = yes ]; then return 0; fi
+
   now "${@:2}"
   quietly as_turbo bash "$DIR/server/scripts/linux/deploy.sh" "$1"
 }
@@ -202,6 +224,7 @@ install_hotel() {
   write_settings
   [ "$tell" = --addresses ] || write_client_settings
   write_imager_settings
+  write_automatic
   install_services
   if [ "$CADDY" = yes ]; then
     systemctl enable --quiet caddy
@@ -210,22 +233,20 @@ install_hotel() {
   fi
 
   settings_to_release
-  build server 60 150 "Building turbo-cloud"
+  build server 73 180 "Building turbo-cloud, turbo-admin and turbo-web"
 
-  now 64 15 "Setting up the database"
+  now 76 15 "Setting up the database"
   write_hotel_file
   turbo_main --data "$DATA" "$tell" "$HOTEL_FILE" --no-owner >>"$LOG" 2>&1 || { rm -f "$HOTEL_FILE"; fail "$(tail -n 30 "$LOG")
 
 The full log is in $LOG. Once it is fixed, continue with: sudo turbo setup"; }
   rm -f "$HOTEL_FILE"
 
-  now 67 10 "Starting the hotel"
+  now 79 10 "Starting the hotel"
   if [ "$BOOT" = yes ]; then systemctl enable --quiet turbo-server; else systemctl disable --quiet turbo-server; fi
   systemctl restart turbo-server
   wait_for_server
 
-  build panel 74 20 "Building turbo-admin"
-  build site 79 10 "Building turbo-web"
   build client 92 30 "Building nitro-react"
   build imager 98 20 "Building nitro-imager"
 
@@ -234,11 +255,8 @@ The full log is in $LOG. Once it is fixed, continue with: sudo turbo setup"; }
     if [ "$BOOT" = yes ]; then systemctl enable --quiet turbo-imager; else systemctl disable --quiet turbo-imager; fi
     systemctl restart turbo-imager
   fi
-  if [ -n "$AUTO" ]; then
-    systemctl enable --quiet --now turbo-deploy.timer
-  else
-    systemctl disable --quiet --now turbo-deploy.timer
-  fi
+  # Also when nothing updates by itself: the panel shows what is new, and can ask for it.
+  systemctl enable --quiet --now turbo-deploy.timer turbo-deploy.path
 }
 
 turbo_main() { as_turbo bash "$DIR/server/scripts/ploi/setup.sh" "$@"; }

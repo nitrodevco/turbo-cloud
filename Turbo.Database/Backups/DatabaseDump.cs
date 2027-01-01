@@ -146,9 +146,7 @@ public sealed class DatabaseDump(IOptions<DatabaseConfig> config, TimeProvider t
             )
             .ConfigureAwait(false);
 
-        if (sqlite)
-            await writer.WriteLineAsync("PRAGMA foreign_keys = OFF;").ConfigureAwait(false);
-        else
+        if (!sqlite)
         {
             // As read: text in utf8mb4, times in UTC, and a 0 in an AUTO_INCREMENT column kept as 0.
             // SQL_MODE also leaves out NO_BACKSLASH_ESCAPES, which the text's escapes need.
@@ -157,8 +155,9 @@ public sealed class DatabaseDump(IOptions<DatabaseConfig> config, TimeProvider t
             await writer
                 .WriteLineAsync("SET SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO';")
                 .ConfigureAwait(false);
-            await writer.WriteLineAsync("SET FOREIGN_KEY_CHECKS = 0;").ConfigureAwait(false);
         }
+
+        await writer.WriteLineAsync(ForeignKeys(sqlite, on: false) + ";").ConfigureAwait(false);
 
         await db.Database.OpenConnectionAsync(ct).ConfigureAwait(false);
 
@@ -199,9 +198,7 @@ public sealed class DatabaseDump(IOptions<DatabaseConfig> config, TimeProvider t
         }
 
         await writer.WriteLineAsync().ConfigureAwait(false);
-        await writer
-            .WriteLineAsync(sqlite ? "PRAGMA foreign_keys = ON;" : "SET FOREIGN_KEY_CHECKS = 1;")
-            .ConfigureAwait(false);
+        await writer.WriteLineAsync(ForeignKeys(sqlite, on: true) + ";").ConfigureAwait(false);
         await writer.FlushAsync(ct).ConfigureAwait(false);
 
         return rows;
@@ -209,6 +206,15 @@ public sealed class DatabaseDump(IOptions<DatabaseConfig> config, TimeProvider t
 
     public static bool IsSqlite(TurboDbContext db) =>
         db.Database.ProviderName?.Contains("Sqlite", StringComparison.OrdinalIgnoreCase) == true;
+
+    /// <summary>
+    /// Turns the session's foreign key checks on or off. Off comes before a dump's tables and on is the last
+    /// statement of it, by which a whole one is told from one that was cut off.
+    /// </summary>
+    internal static string ForeignKeys(bool sqlite, bool on) =>
+        sqlite
+            ? $"PRAGMA foreign_keys = {(on ? "ON" : "OFF")}"
+            : $"SET FOREIGN_KEY_CHECKS = {(on ? "1" : "0")}";
 
     /// <summary>A table or column name quoted for the database: backticks on MySQL, double quotes on SQLite.</summary>
     public static string Quote(TurboDbContext db, string name) => Quote(name, IsSqlite(db));

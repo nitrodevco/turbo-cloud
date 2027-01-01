@@ -14,13 +14,18 @@ ask_updates() {
       "no|Manual updates, with: sudo turbo deploy client imager"
   fi
 
-  AUTO=""
-  if [ "$AUTO_HOTEL" = yes ]; then AUTO="server panel site"; fi
-  if has client "$PARTS" && [ "$AUTO_CLIENT" = yes ]; then AUTO="$AUTO client imager"; fi
-  AUTO="${AUTO# }"
+  answered_updates
 
   say ""
   agree BOOT "Start the hotel automatically when this server starts?" yes || true
+}
+
+# AUTO has what updates by itself, as deploy.sh names it.
+answered_updates() {
+  AUTO=""
+  if [ "$AUTO_HOTEL" = yes ]; then AUTO=hotel; fi
+  if has client "$PARTS" && [ "$AUTO_CLIENT" = yes ]; then AUTO="$AUTO client imager"; fi
+  AUTO="${AUTO# }"
 }
 
 # The rows a new hotel starts with, a file for each group of them (docs/database.md), and whether the server

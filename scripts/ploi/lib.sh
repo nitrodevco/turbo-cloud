@@ -1,4 +1,5 @@
-# Shared by deploy.sh and start.sh. Sourced, not run.
+# shellcheck shell=bash
+# Shared by deploy.sh, restart.sh, start.sh and setup.sh. Sourced, not run.
 #
 # Loads the site's .env (the file Ploi's "Environment" tab edits) and turns its TURBO_* settings
 # into the configuration keys the emulator reads. Program.cs adds environment variables with the
@@ -14,8 +15,14 @@ turbo_log() {
 }
 
 turbo_fail() {
-  printf 'ERROR: %s\n' "$*" >&2
-  exit 1
+  turbo_end 1 "$*"
+}
+
+# turbo_end CODE WHY: scripts/linux/deploy.sh, which runs deploy.sh, keeps why in TURBO_WHY.
+turbo_end() {
+  printf 'ERROR: %s\n' "$2" >&2
+  [ -z "${TURBO_WHY:-}" ] || printf '%s\n' "$2" >"$TURBO_WHY"
+  exit "$1"
 }
 
 turbo_load_env() {
@@ -36,6 +43,8 @@ turbo_load_env() {
   TURBO_ASSETS_PATH="${TURBO_ASSETS_PATH:-$TURBO_DEPLOY_ROOT/shared/assets}"
   TURBO_CAMERA_PATH="${TURBO_CAMERA_PATH:-$TURBO_DEPLOY_ROOT/shared/camera}"
   TURBO_CLIENT_RELEASES_PATH="${TURBO_CLIENT_RELEASES_PATH:-$TURBO_DEPLOY_ROOT/shared/client-releases}"
+  # What the server and these scripts leave each other (Turbo.Operations/Updates).
+  TURBO_UPDATES_PATH="$TURBO_DEPLOY_ROOT/updates"
 }
 
 # Moves the asset bundles a release kept in its own folder (before TURBO_ASSETS_PATH existed)
@@ -105,7 +114,8 @@ turbo_find_dotnet() {
   for candidate in "${DOTNET_ROOT:-}/dotnet" "$HOME/.dotnet/dotnet" /usr/share/dotnet/dotnet /usr/lib/dotnet/dotnet /usr/bin/dotnet; do
     if [ -x "$candidate" ]; then
       TURBO_DOTNET="$candidate"
-      export DOTNET_ROOT="$(dirname "$candidate")"
+      DOTNET_ROOT="$(dirname "$candidate")"
+      export DOTNET_ROOT
       export PATH="$DOTNET_ROOT:$DOTNET_ROOT/tools:$PATH"
       return
     fi
@@ -210,6 +220,8 @@ turbo_export_app_env() {
   turbo_map TURBO_GAMEDATA_HABBO_DOMAIN Turbo__Gamedata__HabboDomain
   turbo_map TURBO_GAMEDATA_RELEASE_CHECK_MINUTES Turbo__Gamedata__ReleaseCheckMinutes
 
+  turbo_map TURBO_UPDATE_COUNTDOWN_MINUTES Turbo__Updates__CountdownMinutes
+
   turbo_map TURBO_LOG_LEVEL Logging__LogLevel__Turbo
 
   # Plugins live outside the release folders so a deploy does not drop them.
@@ -225,6 +237,9 @@ turbo_export_app_env() {
 
   # And the client's releases, to go back to.
   export "TURBO__Turbo__ClientUpdate__Directory=$TURBO_CLIENT_RELEASES_PATH"
+
+  # Where deploy.sh and restart.sh ask the server to warn players and stop.
+  export "TURBO__Turbo__Updates__Directory=$TURBO_UPDATES_PATH"
 
   # Daemon output goes to a log file, where colour codes are noise.
   export "TURBO__Logging__Console__FormatterOptions__UseAnsiColor=${TURBO_LOG_COLOR:-false}"
@@ -244,4 +259,178 @@ turbo_running_pid() {
 
 turbo_port_open() {
   (exec 3<>"/dev/tcp/$1/$2") 2>/dev/null
+}
+
+# Holds back whatever else would start, stop or replace the server, until turbo_unlock or the end of the script.
+# What is started meanwhile is not to have it: 8>&-.
+turbo_lock() {
+  exec 8>>"$TURBO_DEPLOY_ROOT/switch.lock"
+  flock 8
+}
+
+turbo_unlock() {
+  exec 8>&-
+}
+
+# turbo_run RELEASE ARG...: a command of that release, from its folder, whose appsettings it reads.
+turbo_run() {
+  (
+    cd "$1" || exit
+    shift
+    exec "$TURBO_DOTNET" Turbo.Main.dll "$@"
+  ) 8>&-
+}
+
+# turbo_point LINK TARGET: at once, so that whoever follows the link gets the old one or the new one.
+turbo_point() {
+  ln -sfn "$2" "$1.tmp"
+  mv -Tf "$1.tmp" "$1"
+}
+
+# A deploy notes here how to go back before it changes the database, and takes the note away when the new version
+# is in place. Each line is a word, a space and the rest: `backup FILE`, `with RELEASE` (which restores it) and
+# `link LINK TARGET`.
+turbo_undo_note() {
+  printf '%s' "$TURBO_DEPLOY_ROOT/undo"
+}
+
+# Puts back what the note says, if there is one: deploy.sh does when the new version doesn't work, and start.sh
+# when a deploy was cut off, by a power cut for instance. The note goes last, so that one that is cut off itself
+# is done again.
+turbo_undo() {
+  local note word rest backup="" release=""
+
+  note="$(turbo_undo_note)"
+  [ -f "$note" ] || return 0
+
+  turbo_log "Going back to the version before"
+  while read -r word rest; do
+    case "$word" in
+      backup) backup="$rest" ;;
+      with) release="$rest" ;;
+    esac
+  done <"$note"
+
+  if [ -n "$backup" ]; then
+    turbo_run "$release" restore "$backup" \
+      || turbo_fail "The database could not be restored from $backup, and the hotel stays closed until it is. See docs/deployment.md, Going back."
+  fi
+
+  while read -r word rest; do
+    [ "$word" != link ] || turbo_point "${rest%% *}" "${rest#* }"
+  done <"$note"
+
+  rm -f "$note"
+}
+
+# turbo_stop PID update|restart auto|asked yes|no: stops the running server, for another to start. Players are
+# warned with the hotel's restart countdown first, unless the last is yes. Called with the lock, which keeps the
+# next one from starting. Ends the script with 4 when staff call it off or the hotel is closing already.
+turbo_stop() {
+  local pid="$1" what="$2" who="$3" now="$4" folder="$TURBO_UPDATES_PATH"
+  local id said told="" since=$SECONDS until=0 timeout="${TURBO_STOP_TIMEOUT:-60}"
+
+  if [ "$now" = no ]; then
+    id="$(date +%s)-$$"
+    mkdir -p "$folder"
+    # Without it the server calls its countdown off.
+    trap 'rm -f "$TURBO_UPDATES_PATH/restart"' EXIT
+    turbo_ask_restart "$id $what $who"
+
+    while kill -0 "$pid" 2>/dev/null; do
+      said="$(cat "$folder/restart.answer" 2>/dev/null || true)"
+
+      case "$said" in
+        "$id counting "*)
+          if [ "$said" != "$told" ]; then
+            told="$said" until="${said##* }"
+            turbo_say_countdown "$((until - $(date +%s)))"
+          fi
+          [ "$(date +%s)" -le "$((until + timeout))" ] \
+            || turbo_fail "Turbo (pid $pid) did not stop within ${timeout}s of its countdown."
+          ;;
+        "$id called-off")
+          turbo_end 4 "The restart was called off."
+          ;;
+        "$id refused "*)
+          turbo_end 4 "The hotel can't restart now: ${said#"$id refused "}."
+          ;;
+        *)
+          # A server that was starting may have taken it for one left from before.
+          [ -f "$folder/restart" ] || turbo_ask_restart "$id $what $who"
+          if [ $((SECONDS - since)) -ge 20 ]; then
+            turbo_log "The server doesn't answer, as one from before this version doesn't. Stopping it without a warning."
+            now=yes
+            break
+          fi
+          ;;
+      esac
+      sleep 1
+    done
+
+    rm -f "$folder/restart"
+    trap - EXIT
+  fi
+
+  [ "$now" = yes ] || { turbo_log "Turbo has stopped"; return 0; }
+
+  turbo_log "Stopping Turbo (pid $pid)"
+  kill -TERM "$pid" 2>/dev/null || true
+  turbo_gone "$pid" "$timeout" || turbo_fail "Turbo (pid $pid) did not stop within ${timeout}s."
+}
+
+turbo_ask_restart() {
+  printf '%s\n' "$1" >"$TURBO_UPDATES_PATH/restart.new"
+  mv -f "$TURBO_UPDATES_PATH/restart.new" "$TURBO_UPDATES_PATH/restart"
+}
+
+turbo_say_countdown() {
+  if [ "$1" -le 5 ]; then
+    turbo_log "The hotel stops now"
+  else
+    turbo_log "Players are warned. The hotel stops at $(date -d "+$1 seconds" +%H:%M:%S). To call it off: the admin panel, or :shutdown cancel"
+  fi
+}
+
+# turbo_gone PID SECONDS
+turbo_gone() {
+  local i
+
+  for ((i = 0; i < $2; i++)); do
+    kill -0 "$1" 2>/dev/null || return 0
+    sleep 1
+  done
+  ! kill -0 "$1" 2>/dev/null
+}
+
+# Waits for the daemon to bring the server back. Returns 0 once it listens, and still does a few seconds later; 1
+# when it starts but doesn't get there; and 2 when nothing starts it. The pid file has to be gone first.
+turbo_wait_up() {
+  local host="${TURBO_WS_HOST:-127.0.0.1}" port="${TURBO_WS_PORT:-9001}" pid="" last="" tries=0 since=$SECONDS
+
+  [ "$host" = "0.0.0.0" ] && host="127.0.0.1"
+  turbo_log "Waiting for the daemon to bring Turbo back on $host:$port"
+
+  while [ $((SECONDS - since)) -lt "${TURBO_START_TIMEOUT:-300}" ]; do
+    last="$(cat "$TURBO_PID_FILE" 2>/dev/null || true)"
+
+    if [ -n "$last" ] && [ "$last" != "$pid" ]; then
+      pid="$last" tries=$((tries + 1))
+      # It ended that often before it listened.
+      [ "$tries" -le 3 ] || return 1
+    fi
+
+    if [ -z "$pid" ] && [ $((SECONDS - since)) -ge 60 ]; then return 2; fi
+
+    if turbo_running_pid >/dev/null && turbo_port_open "$host" "$port"; then
+      sleep 5
+      if [ "$(turbo_running_pid || true)" = "$pid" ] && turbo_port_open "$host" "$port"; then
+        turbo_log "Turbo is up (pid $pid)"
+        return 0
+      fi
+    fi
+    sleep 1
+  done
+
+  return 1
 }

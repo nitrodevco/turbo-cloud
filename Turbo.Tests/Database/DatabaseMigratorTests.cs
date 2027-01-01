@@ -322,6 +322,26 @@ public sealed class DatabaseMigratorTests : IDisposable
     }
 
     [Fact]
+    public async Task WhatWouldBeDeleted_IsKnownBeforeAnythingIsMigrated()
+    {
+        await using var db = _h.Context<ThingsContext>();
+        var migrator = _h.Migrator();
+
+        DatabaseMigrator
+            .Deletes(db, await migrator.InspectAsync(db, Ct))
+            .Should()
+            .BeEmpty("a new database has nothing to lose");
+
+        await db.Database.MigrateAsync(NOTE, Ct);
+
+        DatabaseMigrator
+            .Deletes(db, await migrator.InspectAsync(db, Ct))
+            .Should()
+            .Equal($"{DROP} drops table extras");
+        (await _h.HistoryAsync()).Should().Equal(CREATE, NOTE);
+    }
+
+    [Fact]
     public async Task AMigrationThatDropsAColumn_IsRefusedToo_AndNamed()
     {
         await using var db = _h.Context<ColumnsContext>();

@@ -184,10 +184,11 @@ project_of() {
 
 # clone PART...: those that aren't here yet.
 clone() {
-  local part repo branch
+  local part repo branch answered
 
   for part in "$@"; do
-    repo="${part^^}_REPO" branch="${part^^}_BRANCH"
+    repo="${part^^}_REPO" branch="${part^^}_BRANCH" answered=0
+    branch="${!branch}"
 
     install -d -m 750 -o "$RUN_AS" -g "$RUN_AS" "$DIR/$part"
     if [ -e "$DIR/$part/.git" ]; then
@@ -199,11 +200,16 @@ clone() {
     # as each build leaves only the packages it needs itself in its folder.
     if [ "$part" = imager ]; then
       quietly as_turbo git -C "$DIR/client" worktree prune
-      quietly as_turbo git -C "$DIR/client" worktree add --quiet --track -B imager "$DIR/imager" "origin/${!branch}"
+      quietly as_turbo git -C "$DIR/client" worktree add --quiet --track -B imager "$DIR/imager" "origin/$branch"
       continue
     fi
 
     doing "Cloning $(project_of "$part") from: ${!repo}"
-    quietly as_turbo git clone --quiet --branch "${!branch}" "${!repo}" "$DIR/$part"
+    # A repository without the branch stable, such as a fork, has its newest in main (deploy.sh).
+    if [ "$branch" = stable ]; then
+      as_turbo git ls-remote --exit-code --heads "${!repo}" refs/heads/stable >/dev/null 2>&1 || answered=$?
+      [ "$answered" -ne 2 ] || branch=main
+    fi
+    quietly as_turbo git clone --quiet --branch "$branch" "${!repo}" "$DIR/$part"
   done
 }

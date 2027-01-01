@@ -7,10 +7,12 @@ using Turbo.Operations.Configuration;
 using Turbo.Operations.Movements;
 using Turbo.Operations.OnlineRewards;
 using Turbo.Operations.Scheduling;
+using Turbo.Operations.Updates;
 using Turbo.Plugins;
 using Turbo.Primitives.Availability;
 using Turbo.Primitives.Moderation;
 using Turbo.Primitives.Movements;
+using Turbo.Primitives.Updates;
 using Turbo.Primitives.WiredTrading;
 using Turbo.Runtime.AssemblyProcessing;
 
@@ -32,6 +34,9 @@ public sealed class OperationsModule : IHostPluginModule
         );
         services.Configure<OnlineRewardsConfig>(
             builder.Configuration.GetSection(OnlineRewardsConfig.SECTION_NAME)
+        );
+        services.Configure<UpdatesConfig>(
+            builder.Configuration.GetSection(UpdatesConfig.SECTION_NAME)
         );
 
         services.TryAddSingleton(TimeProvider.System);
@@ -56,6 +61,11 @@ public sealed class OperationsModule : IHostPluginModule
             sp.GetRequiredService<HotelCountdownNoticeService>()
         );
         services.AddHostedService(sp => sp.GetRequiredService<HotelCountdownNoticeService>());
+
+        // The scripts that update and restart the hotel, which the server and they leave files for
+        // (docs/linux-server.md).
+        services.AddSingleton<IHotelUpdates, HotelUpdates>();
+        services.AddHostedService<RestartHandoverService>();
 
         // Plugins register asset movement consumers; each dispatcher activation has its own
         // cursors (docs/movements.md).

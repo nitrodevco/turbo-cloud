@@ -471,6 +471,14 @@ public static class PermissionNodes
         public const string SERVER_RESTART = "admin.server.restart";
 
         /// <summary>
+        /// Update the hotel in the panel (the server, the panel, the website, the client and the
+        /// imager) where an updater listens, and set what updates by itself. An update is new code
+        /// on the server and restarts the hotel, so the node is explicit only: no wildcard grants
+        /// it. Every request is in the command log.
+        /// </summary>
+        public const string SERVER_UPDATE = "admin.server.update";
+
+        /// <summary>
         /// Build a backup of the hotel's database in the panel, of the tables chosen, and download
         /// it as SQL. A backup holds everything in those tables (private messages, sign-in
         /// tickets, the settings' secrets), so the node is explicit only: no wildcard grants it.

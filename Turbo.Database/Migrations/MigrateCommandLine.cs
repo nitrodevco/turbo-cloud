@@ -21,7 +21,7 @@ public static class MigrateCommandLine
     public const string USAGE =
         "Usage: Turbo.Main migrate [--status | --script <file>] [--allow-destructive]\n"
         + "  (no option)          apply the pending migrations to the emulator's tables\n"
-        + "  --status             say where the database stands; exit 0 up to date, 2 behind, 1 on a problem\n"
+        + "  --status             say where the database stands; exit 0 up to date, 2 behind, 3 behind and it would delete data, 1 on a problem\n"
         + "  --script <file>      write the SQL for every migration, safe to run twice, and change nothing\n"
         + "  --allow-destructive  let migrations that drop a table or a column run on a database with data";
 

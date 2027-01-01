@@ -253,13 +253,13 @@ public sealed class DatabaseMigrator(
     }
 
     /// <summary>
-    /// A migration that drops a table or a column is refused on a database that already has data
-    /// unless it was allowed: an empty one has nothing to lose, and the first run creates it.
+    /// What the pending migrations delete of a database that has data: each table and column they drop, with
+    /// the migration's name. An empty one has nothing to lose, and the first run creates it.
     /// </summary>
-    private void RefuseDestructive(DbContext db, string label, MigrationState state, bool allowed)
+    public static IReadOnlyList<string> Deletes(DbContext db, MigrationState state)
     {
         if (state.Applied.Count == 0)
-            return;
+            return [];
 
         var assembly = db.GetService<IMigrationsAssembly>();
         var provider = db.Database.ProviderName!;
@@ -284,6 +284,14 @@ public sealed class DatabaseMigrator(
                     found.Add($"{id} {what}");
             }
         }
+
+        return found;
+    }
+
+    /// <summary>A migration that drops a table or a column with data is refused unless it was allowed.</summary>
+    private void RefuseDestructive(DbContext db, string label, MigrationState state, bool allowed)
+    {
+        var found = Deletes(db, state);
 
         if (found.Count == 0)
             return;

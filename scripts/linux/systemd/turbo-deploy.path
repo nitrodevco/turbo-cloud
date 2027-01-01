@@ -1,0 +1,10 @@
+[Unit]
+Description=Turbo: starts an update the admin panel asks for
+
+# The server leaves it there (Turbo.Operations/Updates), and deploy.sh takes it away.
+[Path]
+PathExists=@DIR@/server/.deploy/updates/request.json
+Unit=turbo-deploy.service
+
+[Install]
+WantedBy=multi-user.target

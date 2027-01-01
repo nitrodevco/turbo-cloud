@@ -522,7 +522,7 @@ and tells nobody else. A selector use is always logged, whether or not the execu
 **Replies.** Statuses are hotel texts as for room commands. The multi-line reports (`:whois`,
 `:perm`, `:status`, `:online` list) are English notices and are not translatable yet. The ban message
 and the shutdown and restart farewells are hotel texts (`moderation.ban.message`,
-`hotel.shutting_down`, `hotel.restarting`); a maintenance speaks with the client's own opening
+`hotel.shutting_down`, `hotel.restarting`, and `hotel.updating` for an update); a maintenance speaks with the client's own opening
 hours texts (`opening.hours.*`, `maintenance.shutdown`).
 A banned player who logs in is told by `BanInfo`: in the hotel's `moderation.ban.message` with the
 end in the player's own time or, when the hotel has none, in the client's own words

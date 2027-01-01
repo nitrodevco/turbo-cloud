@@ -1,7 +1,7 @@
 [Unit]
 Description=Turbo: looks for something new in the hotel's repositories
 
-# `turbo auto at 05:00` puts one hour a day in the place of these.
+# deploy.sh knows what may update by itself, and when (`turbo auto`).
 [Timer]
 OnActiveSec=5min
 OnUnitInactiveSec=5min

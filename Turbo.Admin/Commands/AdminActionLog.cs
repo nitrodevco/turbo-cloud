@@ -28,6 +28,12 @@ public sealed class AdminActionLog(
     public const string RESTART = "restart";
 
     /// <summary>
+    /// An update asked of the updater, <c>update &lt;part&gt; [anyway]</c>, or what updates by itself:
+    /// <c>update automatic &lt;parts&gt;|off [at &lt;time&gt;]</c>.
+    /// </summary>
+    public const string UPDATE = "update";
+
+    /// <summary>
     /// A database backup built, downloaded or deleted: <c>backup &lt;tables&gt;</c>,
     /// <c>download &lt;id&gt;</c> or <c>delete &lt;id&gt;</c>.
     /// </summary>

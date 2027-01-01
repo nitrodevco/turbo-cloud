@@ -31,5 +31,6 @@ public sealed record MeResponse(
     bool CanManageCampaigns,
     bool CanViewApprovals,
     bool CanBackupDatabase,
+    bool CanUpdateServer,
     PermissionPreviewView? Preview
 );

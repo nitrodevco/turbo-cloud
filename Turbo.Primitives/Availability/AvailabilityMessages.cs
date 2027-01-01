@@ -13,10 +13,13 @@ public static class AvailabilityMessages
 {
     public const string SHUTTING_DOWN = "hotel.shutting_down";
     public const string RESTARTING = "hotel.restarting";
+    public const string UPDATING = "hotel.updating";
 
     private const string DEFAULT_SHUTTING_DOWN = "The hotel is shutting down.";
     private const string DEFAULT_RESTARTING =
         "The hotel is restarting. Please come back in a minute.";
+    private const string DEFAULT_UPDATING =
+        "The hotel restarts for an update. Please come back in a few minutes.";
 
     public static async Task<string> ShuttingDownAsync(
         IHotelTextProvider texts,
@@ -27,4 +30,10 @@ public static class AvailabilityMessages
         IHotelTextProvider texts,
         CancellationToken ct
     ) => await texts.GetTextAsync(RESTARTING, ct).ConfigureAwait(false) ?? DEFAULT_RESTARTING;
+
+    /// <summary>What players are told while the hotel counts down to an update.</summary>
+    public static async Task<string> UpdatingAsync(
+        IHotelTextProvider texts,
+        CancellationToken ct
+    ) => await texts.GetTextAsync(UPDATING, ct).ConfigureAwait(false) ?? DEFAULT_UPDATING;
 }

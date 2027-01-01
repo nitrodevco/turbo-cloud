@@ -5,12 +5,13 @@
 - [Furniture library](#furniture-library)
 - [Shared host pieces](#shared-host-pieces)
 - [Web routes](#web-routes)
+- [Updates](#updates)
 - [Themes](#themes)
 - [AI continuations](#ai-continuations)
 
 Rules for host-side features an operator drives from the admin panel: hand items and vending
-configuration, asset discovery and jobs, the furniture library, the web host's routes, themes, and
-AI continuations.
+configuration, asset discovery and jobs, the furniture library, the web host's routes, updating the hotel,
+themes, and AI continuations.
 [`CONTEXT.md`](../../CONTEXT.md) says which type owns each of them.
 
 ## Hand items and vending
@@ -208,6 +209,10 @@ needed a proxy rule per port.
   takes. Model binding refuses a body over Kestrel's 30 MB and answers a wrong one with an empty
   400; this raises the limit for that route alone and says in words what is wrong with the file.
   The catalogue capture and the room copy both read through it.
+- **An upload whose limit is told in words is counted by what reads it, not by Kestrel.** Kestrel refuses a body once it
+  is over `MaxRequestBodySize` and closes the connection, so a browser that is still sending gets a broken connection
+  and not the answer. The client's upload did that, and its test failed in CI on some runs: the route now has no limit of
+  its own, and `AddReleaseAsync` stops reading at `UploadMaxBytes`.
 - **A public route says what it answers where it is mapped**, with
   `.WithApiDoc(new ApiDoc(tag, summary) { Response = typeof(...) })`. The server's build writes
   `api-docs.json` from those (`Turbo.Main api-docs`, the `TurboApiDocs` target), and
@@ -221,6 +226,27 @@ needed a proxy rule per port.
   database or calls a grain in its constructor or in `Map` breaks the build's document step. A
   route that exists only when an option is on is in the document only when the option's default
   is on.
+
+## Updates
+
+The server never updates itself: an updater beside it does (`scripts/linux/deploy.sh`, or `scripts/ploi/deploy.sh` alone),
+and the two leave each other files in `Turbo:Updates:Directory` ([`scripts/linux/README.md`](../../scripts/linux/README.md),
+*What an update is*). `Turbo.Operations/Updates` is the server's end of it.
+
+- **A request from the panel names a part and nothing else.** A repository, branch, commit or command in it would let
+  whoever gets into the panel run their own code as the hotel's user. So a new choice of that kind is a setting on the
+  server's side, in `turbo.conf`, not a field of `request.json`.
+- **Whoever stops the server asks it to.** A script that ends a running server goes through `turbo_stop` in
+  `scripts/ploi/lib.sh`, which has players warned with the restart countdown, and not through `kill` or `systemctl`.
+  A deploy used to end it without a word.
+- **The two ends may be of different versions**: the server that runs is the old one while the script is the new one's. A
+  file neither knows is no answer, not an error; a word or field is added, and none gets another meaning.
+- **What a newer version may refuse is asked before the hotel closes**: a plugin it would not load (`Turbo.Main
+  check-plugins`), data its migrations delete (`migrate --status`), a disk without room for the backup (`backup --check`).
+  A new refusal at startup gets such a question too. The migrator refused to delete data only once it ran, so a hotel
+  would have closed, failed and gone back for something a look beforehand tells.
+- **The database changes only between the backup and the note's removal** (`.deploy/undo`). Anything a deploy does to the
+  database or to what is live goes in there, so that one that fails or is cut off is undone whole.
 
 ## Themes
 

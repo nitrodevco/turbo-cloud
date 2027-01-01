@@ -1,5 +1,5 @@
 [Unit]
-Description=Turbo: deploys what is new in the hotel's repositories
+Description=Turbo: updates the hotel
 Wants=network-online.target
 After=network-online.target
 

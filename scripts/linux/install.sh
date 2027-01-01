@@ -8,7 +8,8 @@
 set -euo pipefail
 
 REPO=https://github.com/nitrodevco/turbo-cloud.git
-BRANCH=main
+# The newest version that passed every check. A repository without it, such as a fork, has its newest in main.
+BRANCH=stable
 CONF=/etc/turbo/turbo.conf
 # What root runs comes from the repository by root's own hand: in the hotel's folder, whoever got to
 # be the hotel's user could have changed it.
@@ -20,7 +21,7 @@ install.sh [options]
 
   --answers FILE       ask nothing, and take the answers from this file (scripts/linux/answers.example)
   --repo PART=URL      take a part from another repository, such as your own fork
-  --branch PART=NAME   take a part from another branch than main
+  --branch PART=NAME   take a part from another branch than stable, for the server, or main
   --dir FOLDER         where to install the hotel, /srv/turbo by default; only the first time
 
 Parts: server panel site client (which the imager comes with)
@@ -30,11 +31,13 @@ HELP
 fail() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 
 main() {
-  local given=("$@") missing="" package fetched said
+  local given=("$@") missing="" package fetched said answered=0
 
   if [ -r "$CONF" ]; then
     # shellcheck disable=SC1090
     REPO="$(. "$CONF" && printf '%s' "${SERVER_REPO:-$REPO}")" BRANCH="$(. "$CONF" && printf '%s' "${SERVER_BRANCH:-$BRANCH}")"
+    # From before hotels followed `stable`, when turbo.conf had AUTO too: its main was nobody's choice (setup.sh).
+    if grep -q '^AUTO=' "$CONF" && [ "$REPO $BRANCH" = "https://github.com/nitrodevco/turbo-cloud.git main" ]; then BRANCH=stable; fi
   fi
 
   while [ $# -gt 0 ]; do
@@ -69,6 +72,10 @@ main() {
   fetched="$(mktemp -d)"
   # shellcheck disable=SC2064
   trap "rm -rf '$fetched'" EXIT
+  if [ "$BRANCH" = stable ]; then
+    git ls-remote --exit-code --heads "$REPO" refs/heads/stable </dev/null >/dev/null 2>&1 || answered=$?
+    [ "$answered" -ne 2 ] || BRANCH=main
+  fi
   said="$({
     git clone --quiet --depth 1 --filter=blob:none --sparse --branch "$BRANCH" "$REPO" "$fetched/server" \
       && git -C "$fetched/server" sparse-checkout set scripts/linux

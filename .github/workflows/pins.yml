@@ -1,0 +1,34 @@
+name: Pins
+
+# Moves the panel (turbo-admin) and the site (turbo-web) this repository pins to their newest commit whose own
+# checks passed, so that it reaches hotels: a hotel takes the two at the commits its server's version pins
+# (docs/linux-server.md, Deploying). Code Quality then builds the new set and moves `stable`.
+on:
+  schedule:
+    - cron: "41 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pins
+  cancel-in-progress: false
+
+jobs:
+  move:
+    # Not a fork, which pins what it wants, nor another branch started by hand.
+    if: github.repository == 'nitrodevco/turbo-cloud' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      # A push by a workflow starts no other, so Code Quality is started by name.
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Move the pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/move_pins.py

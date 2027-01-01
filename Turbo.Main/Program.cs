@@ -15,6 +15,7 @@ using Turbo.Authentication;
 using Turbo.Catalog;
 using Turbo.Commands;
 using Turbo.Crypto.Extensions;
+using Turbo.Database.Backups;
 using Turbo.Database.Extensions;
 using Turbo.Database.Migrations;
 using Turbo.Events.Extensions;
@@ -35,6 +36,7 @@ using Turbo.Networking.Extensions;
 using Turbo.Operations;
 using Turbo.PacketHandlers;
 using Turbo.Players;
+using Turbo.Plugins;
 using Turbo.Plugins.Extensions;
 using Turbo.Primitives.Availability;
 using Turbo.Protocol.Extensions;
@@ -93,6 +95,29 @@ internal class Program
             return import.Error is null ? DatabaseStartup.EXIT_OK : DatabaseStartup.EXIT_USAGE;
         }
 
+        // `Turbo.Main backup ...` and `restore ...` write the database to a file, or put it back from
+        // one, and exit; nothing else starts.
+        var backup = BackupCommandLine.IsBackupCommand(args) ? BackupCommandLine.Parse(args) : null;
+
+        if (backup is { Help: true } or { Error: not null })
+        {
+            BackupStartup.PrintUsage(bootstrapLogger, backup.Error);
+
+            return backup.Error is null ? DatabaseStartup.EXIT_OK : DatabaseStartup.EXIT_USAGE;
+        }
+
+        // `Turbo.Main check-plugins ...` says whether this version takes the plugins installed.
+        var plugins = PluginCheckCommandLine.IsCheckCommand(args)
+            ? PluginCheckCommandLine.Parse(args)
+            : null;
+
+        if (plugins is { Help: true } or { Error: not null })
+        {
+            PluginCheckStartup.PrintUsage(bootstrapLogger, plugins.Error);
+
+            return plugins.Error is null ? DatabaseStartup.EXIT_OK : DatabaseStartup.EXIT_USAGE;
+        }
+
         // `Turbo.Main api-docs ...` writes the public API's document and exits; nothing else starts.
         var apiDocs = ApiDocsCommandLine.IsApiDocsCommand(args)
             ? ApiDocsCommandLine.Parse(args)
@@ -108,8 +133,13 @@ internal class Program
             return apiDocs.Error is null ? DatabaseStartup.EXIT_OK : DatabaseStartup.EXIT_USAGE;
         }
 
-        var command =
-            migrate is not null || setup is not null || import is not null || apiDocs is not null;
+        var hostArgs = migrate?.HostArgs
+            ?? setup?.HostArgs
+            ?? import?.HostArgs
+            ?? backup?.HostArgs
+            ?? plugins?.HostArgs
+            ?? apiDocs?.HostArgs;
+        var command = hostArgs is not null;
 
         if (!command)
             System.Console.WriteLine(
@@ -130,13 +160,22 @@ internal class Program
                 GetProjectVersion()
             );
 
-        var builder = Host.CreateApplicationBuilder(
-            migrate?.HostArgs ?? setup?.HostArgs ?? import?.HostArgs ?? apiDocs?.HostArgs ?? args
-        );
+        var builder = Host.CreateApplicationBuilder(hostArgs ?? args);
 
         builder.Configuration.AddEnvironmentVariables(prefix: "TURBO__");
         // Above appsettings.json, below every environment variable and the command line.
         builder.AddServerSettingsOverrides();
+
+        // It reads the plugins' folder alone, which the configuration names.
+        if (plugins is not null)
+            return await PluginCheckStartup
+                .RunCommandAsync(
+                    builder.Configuration,
+                    plugins,
+                    bootstrapLogger,
+                    CancellationToken.None
+                )
+                .ConfigureAwait(false);
 
         builder.AddTurboTelemetry();
 
@@ -235,6 +274,11 @@ internal class Program
         if (migrate is not null)
             return await DatabaseStartup
                 .RunCommandAsync(host.Services, migrate, bootstrapLogger, ct)
+                .ConfigureAwait(false);
+
+        if (backup is not null)
+            return await BackupStartup
+                .RunCommandAsync(host.Services, backup, bootstrapLogger, ct)
                 .ConfigureAwait(false);
 
         if (setup is not null)

@@ -165,8 +165,9 @@ non-zero code (so a supervisor can see the server did not come up), in these cas
   (or restore a backup) and start again: applying resumes at that migration.
 
 Before applying to a database that has data, the server warns that a backup is the only way back.
-Take one: `mysqldump`, your host's backups, or the admin panel's **Database** page, which writes
-the tables you choose as one `.sql` file (see [Database backups](admin-panel.md#database-backups)).
+Take one: `mysqldump`, your host's backups, `Turbo.Main backup`, or the admin panel's **Database** page, which
+writes the tables you choose as one `.sql` file (see [Database backups](admin-panel.md#database-backups)). The deploy
+scripts make one each time ([below](#backups-before-an-update)).
 
 ## `Turbo.Main migrate`
 
@@ -174,7 +175,7 @@ The same migrator, run by hand, for a deploy step or a look at where things stan
 
 ```bash
 dotnet Turbo.Main.dll migrate                    # apply what is pending, then exit
-dotnet Turbo.Main.dll migrate --status           # exit 0 up to date, 2 behind, 1 on a problem
+dotnet Turbo.Main.dll migrate --status           # exit 0 up to date, 2 behind, 3 behind and it would delete data, 1 on a problem
 dotnet Turbo.Main.dll migrate --script turbo.sql # write the SQL for a DBA to review or run
 dotnet Turbo.Main.dll migrate --allow-destructive
 ```
@@ -190,6 +191,26 @@ dotnet Turbo.Main.dll migrate --allow-destructive
   it and the log says why. For that reason `Check` suits a hotel with no plugins that have tables;
   with plugins, leave `Auto`.
 - It ignores `Migrate=Off` and `Check`: asking for a migration is the operator deciding.
+
+## Backups before an update
+
+```bash
+dotnet Turbo.Main.dll backup hotel.sql.gz          # every table, in a new file; compressed when it ends in .gz
+dotnet Turbo.Main.dll backup hotel.sql.gz --check  # only whether the disk has room for it
+dotnet Turbo.Main.dll restore hotel.sql.gz         # the database as that file has it
+```
+
+Both deploy scripts use these. Once the hotel has closed, the new release backs the database up into `.deploy/backups`,
+which keeps the last three (`TURBO_KEEP_BACKUPS`), and restores it if that release can't migrate or doesn't come up. A
+deploy for which the disk has no room doesn't begin.
+
+- `backup` never writes over a file, and a backup that was cut off leaves none. Only the server's own user can read it:
+  it holds private messages, login tickets and the settings' secrets.
+- `restore` reads the whole file through before it changes anything. Then it drops the tables the file doesn't have, a
+  failed migration's among them, and puts back the others. Stop the hotel first: what changed since the backup is lost.
+- They are on the same disk as the hotel. Keep a copy somewhere else too.
+
+[Going Back](deployment.md#going-back) has the steps for going back by hand.
 
 ## Several things at once
 
@@ -293,8 +314,8 @@ followed by this advice.
 
 ## Deploying with Ploi
 
-`scripts/ploi/deploy.sh` runs the release's own `Turbo.Main migrate` before it switches the
-running server over, so a failed migration stops the deploy with the old release still serving.
+`scripts/ploi/deploy.sh` runs the release's own `Turbo.Main migrate` once the hotel is closed and the database
+backed up, so a failed migration ends with the backup restored and the old release back.
 See `scripts/ploi/README.md`.
 
 ## When something is wrong

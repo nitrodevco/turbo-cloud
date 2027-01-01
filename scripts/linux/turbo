@@ -5,7 +5,8 @@
 set -euo pipefail
 
 CONF=/etc/turbo/turbo.conf
-TIMER_AT=/etc/systemd/system/turbo-deploy.timer.d/at.conf
+# What deploy.sh updates as one (its HOTEL), and the parts that are their own.
+ALL_GROUPS="hotel client imager"
 
 usage() {
   cat <<'HELP'
@@ -16,7 +17,7 @@ turbo owner                     make a link for a new owner, or for one who lost
 turbo deploy [part...]          update: pull the newest version, build it and put it live
 turbo pull [part...]            only pull it, and show what is new
 turbo build [part...]           only build what was pulled, and put it live
-turbo auto on|off [part...]     turn automatic updates on or off
+turbo auto on|off [part...]     turn automatic updates on or off, here or in the admin panel
 turbo auto at 05:00 | any       update only at that time, or as soon as there is something new
 turbo cert                      show each certificate, and whether its address works
 turbo cert renew                renew the certificates now (they also renew by themselves)
@@ -25,7 +26,11 @@ turbo remove                    delete the hotel from this server, to start over
 turbo start|stop|restart [server|imager]
 turbo logs [server|imager|deploy|web]
 
-Parts: server panel site client imager. Without one, a command is for all of them.
+Parts: server panel site client imager. Without one, a command is for all of them. The server, the panel and
+the site are one version, so they are updated together.
+
+Players are warned with a countdown before the server restarts. To skip it, add --now to deploy, build or
+restart. With --anyway, deploy goes on when the new version would not load a plugin you have, or deletes data.
 HELP
 }
 
@@ -47,40 +52,49 @@ services() {
   done
 }
 
+# What the updater and the panel keep, read as its owner: it may be a link.
+updates_file() { as_turbo sh -c 'cat "$1" 2>/dev/null || true' _ "$TURBO_DIR/server/.deploy/updates/$1"; }
+
+# The name a part goes by there.
+group_of() { case "$1" in server | panel | site) echo hotel ;; *) echo "$1" ;; esac; }
+
 status() {
-  local part live newest runs auto deploying="" lock="$TURBO_DIR/state/deploy.lock"
+  local part live runs group said settings at auto deploying="" lock="$TURBO_DIR/state/deploy.lock"
 
   # A deploy holds the lock for as long as it runs.
   if [ -f "$lock" ] && ! flock --nonblock "$lock" true; then
     deploying="$(cat "$TURBO_DIR/state/deploying" 2>/dev/null || true)"
   fi
 
-  printf '%-8s %-10s %-22s %s\n' PART LIVE AUTO-DEPLOY STATE
+  printf '%-8s %-10s %s\n' PART LIVE STATE
   for part in $PARTS; do
     # The client's has the packet ids it was built with behind it.
     live="$(cut -d' ' -f1 "$TURBO_DIR/state/$part.live" 2>/dev/null || true)"
-    newest="$(as_turbo git -C "$TURBO_DIR/$part" rev-parse --verify --quiet '@{upstream}' || true)"
-
-    auto=off
-    if has "$part" "$AUTO" && systemctl is-active --quiet turbo-deploy.timer; then
-      auto=on
-      [ ! -f "$TIMER_AT" ] || auto="at $(sed -n 's/^OnCalendar=\*-\*-\* \(..:..\).*/\1/p' "$TIMER_AT")"
-    fi
-
     case "$part" in
       server | imager) runs="$(systemctl is-active "turbo-$part.service" || true)" ;;
       *) if [ -e "$TURBO_DIR/www/$part/current/index.html" ]; then runs="served"; else runs="not built"; fi ;;
     esac
+    printf '%-8s %-10s %s\n' "$part" "${live:0:9}" "$runs"
+  done
 
-    if [ "$part" = "$deploying" ]; then
-      runs="$runs; its newest is being deployed"
-    elif [ -f "$TURBO_DIR/state/$part.failed" ]; then
-      runs="$runs; its newest failed to deploy (turbo logs deploy)"
-    elif [ -n "$newest" ] && [ "$newest" != "$live" ]; then
-      runs="$runs; ${newest:0:9} is waiting"
+  settings="$(updates_file settings.json)" said="$(updates_file status.json)"
+  at="$(jq -r '.at // empty' <<<"$settings" 2>/dev/null || true)"
+
+  printf '\n%-8s %-10s %s\n' UPDATES AUTOMATIC STATE
+  for group in $ALL_GROUPS; do
+    if [ "$group" != hotel ] && ! has "$group" "$PARTS"; then continue; fi
+    auto=no
+    if is_automatic "$group" "$settings"; then auto="${at:+at $at}" auto="${auto:-yes}"; fi
+
+    if [ "$group" = "$deploying" ]; then
+      runs="being updated now"
+    else
+      runs="$(jq -r --arg group "$group" '.parts[]? | select(.part == $group)
+        | { current: "the newest version is live", available: "\(.newest[:9]) is ready: sudo turbo deploy",
+            waiting: "\(.newest[:9]) waits. \(.message)", postponed: "\(.newest[:9]) was put off. \(.message)",
+            failed: "\(.newest[:9]) failed. \(.message)" }[.state] // empty' <<<"$said" 2>/dev/null | tr -d '\033' || true)"
     fi
-
-    printf '%-8s %-10s %-22s %s\n' "$part" "${live:0:9}" "$auto" "$runs"
+    printf '%-8s %-10s %s\n' "$group" "$auto" "${runs:-not looked for yet}"
   done
 
   if [ -f "$TURBO_DIR/caddy/hotel.caddy" ]; then
@@ -124,48 +138,77 @@ cert() {
   esac
 }
 
+# is_automatic GROUP SETTINGS
+is_automatic() { jq -e --arg group "$1" 'any(.automatic[]?; . == $group)' <<<"$2" >/dev/null 2>&1; }
+
+# In the file the panel writes too, as the user they both belong to.
 auto() {
-  local part next=""
+  local part group settings named="" next="" at
+
+  # A hotel whose setup is older has neither the panel's part of it, nor a deploy.sh that reads the file.
+  [ -z "${1:-}" ] || [ -f /etc/systemd/system/turbo-deploy.path ] || fail "Finish the setup first: sudo turbo setup"
+  settings="$(updates_file settings.json)"
+  at="$(jq -r '.at // empty' <<<"$settings" 2>/dev/null || true)"
 
   case "${1:-}" in
     on | off)
-      local to="$1"
-      shift
-      for part in "$@"; do has "$part" "$PARTS" || fail "There is no part $part here. Installed: $PARTS"; done
-      for part in $PARTS; do
-        if has "$part" "${*:-$PARTS}"; then
-          [ "$to" = off ] || next="$next $part"
-        elif has "$part" "$AUTO"; then
-          next="$next $part"
+      for part in "${@:2}"; do
+        has "$part" "hotel $PARTS" || fail "There is no part $part here. Installed: $PARTS"
+        named="$named $(group_of "$part")"
+      done
+      for group in $ALL_GROUPS; do
+        if [ "$group" != hotel ] && ! has "$group" "$PARTS"; then continue; fi
+        if has "$group" "${named:-$ALL_GROUPS}"; then
+          [ "$1" = off ] || next="$next $group"
+        elif is_automatic "$group" "$settings"; then
+          next="$next $group"
         fi
       done
-      next="${next# }"
-      sed -i "s/^AUTO=.*/AUTO=\"$next\"/" "$CONF"
-      if [ -n "$next" ]; then
-        systemctl enable --quiet --now turbo-deploy.timer
-        echo "Deploys by itself: $next"
-      else
-        systemctl disable --quiet --now turbo-deploy.timer
-        echo "Nothing deploys by itself now."
-      fi
       ;;
     at)
       case "${2:-}" in
-        any) rm -f "$TIMER_AT" ;;
-        [01][0-9]:[0-5][0-9] | 2[0-3]:[0-5][0-9])
-          mkdir -p "$(dirname "$TIMER_AT")"
-          # An empty line takes the timer's own times of that kind away.
-          printf '[Timer]\nOnActiveSec=\nOnUnitInactiveSec=\nOnCalendar=*-*-* %s:00\nPersistent=yes\n' "$2" >"$TIMER_AT"
-          ;;
+        any) at="" ;;
+        [01][0-9]:[0-5][0-9] | 2[0-3]:[0-5][0-9]) at="$2" ;;
         *) fail "Use a time such as 05:00, or any." ;;
       esac
-      systemctl daemon-reload
-      if systemctl is-enabled --quiet turbo-deploy.timer; then systemctl restart turbo-deploy.timer; fi
-      if [ "$2" = any ]; then echo "Deploys whenever there is something new."; else echo "Deploys at $2 ($(date +%Z))."; fi
+      for group in $ALL_GROUPS; do if is_automatic "$group" "$settings"; then next="$next $group"; fi; done
       ;;
-    "") status ;;
+    "") status; return ;;
     *) fail "Use on, off or at. See: turbo help" ;;
   esac
+  next="${next# }"
+
+  jq --null-input --compact-output --arg parts "$next" --arg at "$at" \
+    '{ automatic: ($parts | split(" ")), at: (if $at == "" then null else $at end) }' \
+    | as_turbo sh -c 'mkdir -p "$1" && cat >"$1/settings.json.new" && mv -f "$1/settings.json.new" "$1/settings.json"' _ \
+      "$TURBO_DIR/server/.deploy/updates"
+
+  if [ -z "$next" ]; then
+    echo "Nothing updates by itself now."
+  elif [ -n "$at" ]; then
+    echo "Updates by itself at $at ($(date +%Z)): ${next/hotel/server panel site}"
+  else
+    echo "Updates by itself: ${next/hotel/server panel site}"
+  fi
+}
+
+# The server with the countdown players are warned by, unless --now is there or it doesn't run.
+restart() {
+  local now="" part named="" units
+
+  for part in "$@"; do
+    if [ "$part" = --now ]; then now=--now; else named="$named $part"; fi
+  done
+  # shellcheck disable=SC2086
+  units="$(services $named)"
+
+  if has turbo-server.service "$(paste -sd' ' <<<"$units")" && systemctl is-active --quiet turbo-server.service; then
+    # shellcheck disable=SC2086
+    as_turbo bash "$TURBO_DIR/server/scripts/ploi/restart.sh" $now || exit 1
+    units="$(grep -vxF turbo-server.service <<<"$units" || true)"
+  fi
+  # shellcheck disable=SC2086
+  [ -z "$units" ] || systemctl restart $units
 }
 
 boot() {
@@ -214,7 +257,8 @@ main() {
     auto) auto "$@" ;;
     cert) cert "$@" ;;
     boot) boot "${1:-}" ;;
-    start | stop | restart)
+    restart) restart "$@" ;;
+    start | stop)
       local units
       units="$(services "$@")"
       # shellcheck disable=SC2086

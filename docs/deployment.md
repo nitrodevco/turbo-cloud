@@ -5,7 +5,7 @@
 - [Deploying With Ploi](#deploying-with-ploi)
     - [Settings in the Environment](#settings-in-the-environment)
     - [Migrations on Deploy](#migrations-on-deploy)
-    - [Rolling Back](#rolling-back)
+    - [Going Back](#going-back)
 - [Restarts](#restarts)
 - [Plugins in Production](#plugins-in-production)
 - [Checklist](#checklist)
@@ -17,7 +17,7 @@ that starts it again when it stops. The repository ships scripts for two ways of
 
 - **A Linux server of your own**: one command asks what the hotel should be, installs everything on an empty
   Ubuntu or Debian server, web server and database included, and deploys what is new by itself. [Your Own Linux Server](linux-server.md)
-  is its guide.
+  is its guide. Its server, panel and site are updated as one, also from the admin panel.
 - **A server managed by [Ploi](https://ploi.io)**, below. Where another guide on this site talks about
   production and nginx, it assumes this one.
 
@@ -50,9 +50,26 @@ Nothing in Turbo depends on either: any host that can run .NET 11 and restart a 
 7. Put the WebSocket behind nginx with a certificate (`nginx-websocket.conf`), so the client
    connects to `wss://`.
 
-Each deploy publishes a new release into `.deploy/releases/`, migrates the database, points
-`.deploy/current` at it and restarts the daemon. Plugins, asset bundles, camera pictures and
-the [client's releases](client-releases.md) live in `.deploy/shared/` and are kept across releases.
+Each deploy:
+
+1. publishes a new release into `.deploy/releases/`, beside the one that runs;
+2. tries the installed plugins on it, and sees whether its migrations delete data. If a plugin would not load any more,
+   or data would go, the deploy ends there and says so: `bash scripts/ploi/deploy.sh --anyway` goes on;
+3. warns players with the restart countdown, for `Turbo:Updates:CountdownMinutes` (5), and not at all when nobody is
+   online. **Call it off** in the panel or `:shutdown cancel` ends the deploy; `--now` skips the countdown;
+4. backs up the database into `.deploy/backups/` once the hotel has closed, which keeps the last three;
+5. migrates the database, points `.deploy/current` at the new release and waits for the daemon to start it;
+6. puts the release before and the database back if the new one doesn't come up.
+
+Plugins, asset bundles, camera pictures and the [client's releases](client-releases.md) live in `.deploy/shared/` and
+are kept across releases.
+
+The panel and the site are Ploi sites of their own, which Ploi deploys by themselves. So the admin panel's
+**Updates** page doesn't update a hotel on Ploi. Deploy the server first when something needs all three.
+
+> [!NOTE]
+> The deploy script runs for as long as the build, the countdown and the backup take together. If your site has a limit on
+> how long a deploy may run, give it room for that.
 
 ### Settings in the Environment
 
@@ -70,32 +87,51 @@ TURBO__Logging__LogLevel__Turbo=Debug
 
 ### Migrations on Deploy
 
-`deploy.sh` runs the new release's `Turbo.Main migrate` after the publish and before the running
-server is touched. If a migration fails, the deploy stops and the old release keeps running.
-Plugins migrate their own tables as they load. Leave `TURBO_DB_MIGRATE` on `Auto` if you run
-plugins that have tables. [Database](database.md) explains each refusal.
+`deploy.sh` runs the new release's `Turbo.Main migrate` while the hotel is closed, right after the backup. MySQL
+cannot roll back a schema change, so if a migration fails, the backup is restored and the release before starts again.
+Plugins migrate their own tables as they load, which the backup covers too. Leave `TURBO_DB_MIGRATE` on `Auto` if you
+run plugins that have tables. [Database](database.md) explains each refusal.
 
-> [!WARNING]
-> MySQL cannot roll back a schema change. Back up before a deploy whose migration the log calls
-> destructive.
+### Going Back
 
-### Rolling Back
+A deploy that fails goes back by itself. To go back from one that went well:
 
-```shell
-cd /home/ploi/<site>/.deploy
-ln -sfn "$PWD/releases/<older-release>" current
-kill -TERM "$(cat turbo.pid)"
-```
+1. On a server of your own, switch automatic updates off: `sudo turbo auto off hotel`. Otherwise the next version goes
+   live as soon as it is there.
+2. Stop the server: `sudo turbo stop`, or stop the daemon in Ploi.
+3. As the hotel's user (`sudo -u turbo -H bash` on a server of your own), in the server's folder (`/srv/turbo/server`, or
+   `/home/ploi/<site>`), look which release and which backup it is. A backup is named after the release that came after it:
 
-This does not undo migrations: only roll back to a release whose code works with the current
-schema. A release from before 2026-12-24 is not one once a newer one has run
-([why](../scripts/ploi/README.md#rollback)); going back that far takes the database backup too.
+   ```shell
+   ls .deploy/releases .deploy/backups
+   ```
+
+4. Fill those in, and run:
+
+   ```shell
+   bash -ec '
+     . scripts/ploi/lib.sh; turbo_load_env; turbo_find_dotnet; turbo_export_app_env
+     turbo_run "$PWD/.deploy/releases/<newest release>" restore "$PWD/.deploy/backups/<backup>"
+     turbo_point .deploy/current "$PWD/.deploy/releases/<release before it>"
+   '
+   ```
+
+5. On a server of your own, the panel and the site go back the same way, each to the build from before:
+   `ln -sfn <build> /srv/turbo/www/panel/current`, and `site`.
+6. Start the server again.
+
+The backup is from right before that deploy, so **what players did since is lost**. `restore` puts back every table as
+the backup has it, and deletes the tables that came later. Without the restore, the release before only starts if the
+newer one brought no migration: a server refuses a database from a newer version.
 
 ## Restarts
 
 Turbo expects its supervisor to start it again whenever it exits. The admin panel's **Restart**
 stops the server, which exits with `Turbo:Operations:RestartExitCode` (75); `:shutdown` exits with 0.
 Ploi runs daemons under Supervisor with auto-restart, which starts it again either way.
+
+Restarting the daemon in Ploi, or the service with `systemctl`, warns nobody. To restart with the countdown, run
+`sudo turbo restart` on a server of your own, or `bash scripts/ploi/restart.sh` on Ploi.
 
 ## Plugins in Production
 
@@ -118,4 +154,5 @@ Hot reload on file changes is a Development feature; a live hotel reloads a plug
 - The WebSocket served as `wss://` behind your web server.
 - If the sites are behind Cloudflare, nginx told the visitors' real addresses:
   [Behind Cloudflare](cloudflare.md).
-- A database backup before every deploy that migrates.
+- Backups of the database somewhere other than this server. Each deploy makes one, but only keeps the last three, and
+  on the same disk.

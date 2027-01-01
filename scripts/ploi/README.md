@@ -4,7 +4,8 @@ These scripts run Turbo on a Ploi-managed Ubuntu server:
 
 | File | Purpose |
 | --- | --- |
-| `deploy.sh` | Called by Ploi's deploy script. Publishes a release, applies migrations, switches releases and restarts the daemon. |
+| `deploy.sh` | Called by Ploi's deploy script. Publishes a release, checks plugins and the database against it, warns players, backs up and migrates the database, switches releases and restarts the daemon. Goes back if the new one doesn't come up. |
+| `restart.sh` | Restarts the daemon with the countdown players are warned by. `--now` skips it. |
 | `start.sh` | The Ploi daemon command. Runs the current release with the `.env` settings applied. |
 | `setup.sh` | Run by hand, once: fills in what a new hotel starts with and hands out the link its owner makes their account on. |
 | `lib.sh` | Shared helpers. Loads `.env` and maps it onto Turbo's configuration keys. |
@@ -20,6 +21,9 @@ These scripts run Turbo on a Ploi-managed Ubuntu server:
 /home/ploi/<site>/.deploy/
     releases/<timestamp>-<sha>/    one publish per deploy (last TURBO_KEEP_RELEASES kept)
     current -> releases/...        what the daemon runs
+    backups/                       the database before each deploy (last TURBO_KEEP_BACKUPS kept)
+    updates/                       where the scripts and the server leave each other word
+    undo                           how to go back, while a deploy is changing the database
     shared/plugins/                plugin folder, kept across releases
     shared/assets/                 asset bundles (Turbo:Assets:Directory), kept across releases
     shared/camera/                 camera photos, room thumbnails, starter room pictures, kept across releases
@@ -65,7 +69,7 @@ These scripts run Turbo on a Ploi-managed Ubuntu server:
    - User: `ploi`
    - Processes: `1`
 
-   Ploi runs daemons under Supervisor with auto-restart. `deploy.sh` depends on that: it stops the process with `SIGTERM` and Supervisor starts the new release. The admin panel's **Restart** depends on it too: the server stops itself and exits with `Turbo:Operations:RestartExitCode` (75), and Supervisor starts it again. A shutdown (`:shutdown`) exits with 0, which `autorestart=true` restarts as well. The daemon's log in Ploi shows Turbo's console output.
+   Ploi runs daemons under Supervisor with auto-restart. `deploy.sh` depends on that: it asks the server to warn players and stop, and Supervisor starts the new release. While a deploy changes the database, `start.sh` waits for it; and when one was cut off half-way, by a power cut for instance, `start.sh` goes back before it starts. The admin panel's **Restart** depends on it too: the server stops itself and exits with `Turbo:Operations:RestartExitCode` (75), and Supervisor starts it again. A shutdown (`:shutdown`) exits with 0, which `autorestart=true` restarts as well. The daemon's log in Ploi shows Turbo's console output.
 
 7. **WebSocket over TLS.** Issue a certificate in the site's SSL tab. Then, in Site > Manage > Edit NGINX configuration, replace the `location / { ... }` block with the one in `nginx-websocket.conf`. The client then connects to `wss://ws.example.com/`, so set the socket URL (`socket.url`) in the Nitro client's `nitro-config.json` to that address.
 
@@ -122,9 +126,9 @@ from Cloudflare, for each site on the server.
 
 ## Migrations
 
-`deploy.sh` runs the new release's own `Turbo.Main migrate` against the configured database after the publish succeeds and before the running server is touched. It needs the .NET runtime only, not the `ef` tool. If a migration fails, the deploy stops and the old release keeps running. MySQL does not roll back schema changes, so a migration that fails part-way may leave some of its changes applied; the output names the migration, and the next run resumes there.
+`deploy.sh` runs the new release's own `Turbo.Main migrate` against the configured database, once the hotel is closed and the database backed up. It needs the .NET runtime only, not the `ef` tool. MySQL does not roll back schema changes, so if a migration fails, the backup is restored and the old release starts again; the output names the migration.
 
-It is the same code the server runs when it starts (see [docs/database.md](../../docs/database.md)): one lock per database, a refusal if the database was made by a newer version, and a refusal to drop a table or a column from a database that has data unless `TURBO_DB_ALLOW_DESTRUCTIVE_MIGRATIONS=true`. Back up first when it says a migration is destructive.
+It is the same code the server runs when it starts (see [docs/database.md](../../docs/database.md)): one lock per database, a refusal if the database was made by a newer version, and a refusal to drop a table or a column from a database that has data unless `TURBO_DB_ALLOW_DESTRUCTIVE_MIGRATIONS=true`. `deploy.sh` sees that before the hotel closes, names what would be dropped and ends there; `--anyway` goes on.
 
 Because the deploy has migrated already, the server finds nothing to do for its own tables when it starts. `TURBO_DB_MIGRATE=Check` would make the server refuse to start on a database that is behind instead of migrating it, but it also stops a plugin from loading while its own tables are behind, and `migrate` does only the emulator's tables. So leave it on `Auto` (the default) if you run plugins that have tables.
 
@@ -132,13 +136,7 @@ Plugins are not part of `migrate`. Each plugin applies its own migrations when i
 
 ## Rollback
 
-```bash
-cd /home/ploi/<site>/.deploy
-ls releases
-ln -sfn "$PWD/releases/<older-release>" current
-kill -TERM "$(cat turbo.pid)"
-```
+A deploy that fails goes back by itself, database included. To go back from one that went well, follow
+[Going Back](../../docs/deployment.md#going-back).
 
-This does not undo migrations. Only roll back to a release whose code works with the current schema.
-
-A release from before 2026-12-24 is not one, once a newer one has run: it still has migrations that wrote rows, which the newer release took out of the database's history, so it would apply them again, and one of them (`SeedHabboClubOffers`) names columns that are gone and stops it. To go back that far, restore the database backup from before the upgrade too.
+Without restoring the backup, only go back to a release whose code works with the current schema. A release from before 2026-12-24 is not one, once a newer one has run: it still has migrations that wrote rows, which the newer release took out of the database's history, so it would apply them again, and one of them (`SeedHabboClubOffers`) names columns that are gone and stops it.

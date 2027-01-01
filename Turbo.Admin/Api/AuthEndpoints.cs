@@ -108,6 +108,9 @@ internal sealed class AuthEndpoints(IGrainFactory grainFactory)
                 await identity
                     .HoldsAsync(grainFactory, PermissionNodes.Admin.DATABASE_BACKUP, ct)
                     .ConfigureAwait(false),
+                await identity
+                    .HoldsAsync(grainFactory, PermissionNodes.Admin.SERVER_UPDATE, ct)
+                    .ConfigureAwait(false),
                 PermissionViews.PreviewOf(identity.Permissions.Preview)
             )
         );

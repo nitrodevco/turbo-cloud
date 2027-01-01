@@ -5,7 +5,6 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -39,7 +38,6 @@ internal sealed class AdminDatabaseBackups(
     /// <summary>What every backup's file is named, so clearing the folder takes only those.</summary>
     private const string FILE_PREFIX = "turbo-backup-";
     private const string FILE_EXTENSION = ".sql";
-    private const string PARTIAL_EXTENSION = ".partial";
     private const string DEFAULT_FOLDER = "turbo-backups";
 
     private readonly ConcurrentDictionary<Guid, AdminDatabaseBackup> _backups = new();
@@ -85,41 +83,22 @@ internal sealed class AdminDatabaseBackups(
 
             var id = Guid.NewGuid();
             var path = Path.Combine(CreateFolder(), $"{FILE_PREFIX}{id:N}{FILE_EXTENSION}");
-            var partial = path + PARTIAL_EXTENSION;
             var builtAt = time.GetUtcNow().UtcDateTime;
-            string database;
-            long rows;
+            var db = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+            await using var dbScope = db.ConfigureAwait(false);
 
-            try
-            {
-                var db = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-                await using var dbScope = db.ConfigureAwait(false);
-
-                database = db.Database.GetDbConnection().Database;
-
-                // The writer closes the file before it is moved into place.
-                var writer = new StreamWriter(
-                    new FileStream(partial, PrivateFile()),
-                    new UTF8Encoding(false)
-                );
-                await using (writer.ConfigureAwait(false))
-                    rows = await dump.WriteAsync(
-                            db,
-                            tables,
-                            $"A backup of {tables.Count.ToString(CultureInfo.InvariantCulture)} tables of the database {database}, built in the admin panel by {byName}.",
-                            writer,
-                            ct
-                        )
-                        .ConfigureAwait(false);
-
-                File.Move(partial, path);
-            }
-            finally
-            {
-                // Built whole or not at all: there is never a cut-off backup to download.
-                if (File.Exists(partial))
-                    TryDelete(partial);
-            }
+            var database = db.Database.GetDbConnection().Database;
+            var rows = await BackupFile
+                .WriteAsync(path, logger, writer =>
+                    dump.WriteAsync(
+                        db,
+                        tables,
+                        $"A backup of {tables.Count.ToString(CultureInfo.InvariantCulture)} tables of the database {database}, built in the admin panel by {byName}.",
+                        writer,
+                        ct
+                    )
+                )
+                .ConfigureAwait(false);
 
             var backup = new AdminDatabaseBackup(
                 id,
@@ -273,30 +252,13 @@ internal sealed class AdminDatabaseBackups(
         return folder;
     }
 
-    /// <summary>A new file only the server's user may read: it holds the whole of the tables.</summary>
-    private static FileStreamOptions PrivateFile()
-    {
-        var options = new FileStreamOptions
-        {
-            Mode = FileMode.CreateNew,
-            Access = FileAccess.Write,
-            Share = FileShare.None,
-            Options = FileOptions.Asynchronous,
-        };
-
-        if (!OperatingSystem.IsWindows())
-            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-
-        return options;
-    }
-
     /// <summary>A backup's file or one being written, by its name: the prefix, an id, and the extension.</summary>
     private static bool IsBackupFile(string file)
     {
         var name = Path.GetFileName(file);
 
-        if (name.EndsWith(PARTIAL_EXTENSION, StringComparison.Ordinal))
-            name = name[..^PARTIAL_EXTENSION.Length];
+        if (name.EndsWith(BackupFile.PARTIAL_EXTENSION, StringComparison.Ordinal))
+            name = name[..^BackupFile.PARTIAL_EXTENSION.Length];
 
         return name.StartsWith(FILE_PREFIX, StringComparison.Ordinal)
             && name.EndsWith(FILE_EXTENSION, StringComparison.Ordinal)

@@ -5,7 +5,7 @@
 # something else here may use it. What is installed is forgotten last, so one that was cut off can be run again.
 
 HOTEL_FOLDERS="server panel site client imager www caddy proof state home"
-HOTEL_UNITS="turbo-deploy.timer turbo-deploy.service turbo-server.service turbo-imager.service"
+HOTEL_UNITS="turbo-deploy.timer turbo-deploy.path turbo-deploy.service turbo-server.service turbo-imager.service"
 
 # Only returns when everything is kept.
 remove_hotel() {

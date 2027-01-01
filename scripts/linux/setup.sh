@@ -59,11 +59,10 @@ write_conf() {
   local part repo branch
 
   {
-    say "# What is installed here (sudo turbo setup). \`turbo auto\` changes AUTO."
+    say "# What is installed here, and where it comes from (sudo turbo setup)."
     say "TURBO_DIR=\"$DIR\""
     say "TURBO_USER=\"$RUN_AS\""
     say "PARTS=\"$PARTS\""
-    say "AUTO=\"$AUTO\""
     for part in server panel site client imager; do
       repo="${part^^}_REPO" branch="${part^^}_BRANCH"
       say "$repo=\"${!repo}\""
@@ -96,11 +95,20 @@ save() {
   save_secrets
 }
 
-# What was changed since with `turbo auto` and `turbo boot`. A hotel that isn't all there has neither yet.
+# What was changed since with `turbo auto`, in the panel and with `turbo boot`. A hotel that isn't all there has
+# none of it yet.
 read_state() {
-  [ "$INSTALLED" = yes ] && [ -f /etc/systemd/system/turbo-server.service ] || return 0
+  local file="$DIR/server/.deploy/updates/settings.json"
+
+  if [ "$INSTALLED" = no ] || [ ! -f /etc/systemd/system/turbo-server.service ]; then answered_updates; return; fi
+  # AUTO is from its turbo.conf when that is from before the panel could change it, with the server for all three.
+  if [ -f /etc/systemd/system/turbo-deploy.path ]; then
+    AUTO="$(as_turbo sh -c 'cat "$1" 2>/dev/null || true' _ "$file" | jq -r '.automatic // [] | join(" ")' 2>/dev/null || true)"
+  else
+    AUTO="$(sed -e 's/\(panel\|site\)//g' -e 's/server/hotel/' -e 's/  */ /g' -e 's/^ //' -e 's/ $//' <<<"$AUTO")"
+  fi
   AUTO_HOTEL=no AUTO_CLIENT=no BOOT=no
-  if has server "$AUTO"; then AUTO_HOTEL=yes; fi
+  if has hotel "$AUTO"; then AUTO_HOTEL=yes; fi
   if has client "$AUTO"; then AUTO_CLIENT=yes; elif ! has client "$PARTS"; then AUTO_CLIENT=""; fi
   if systemctl is-enabled --quiet turbo-server; then BOOT=yes; fi
 }
@@ -255,6 +263,8 @@ main() {
     # shellcheck disable=SC1090
     . "$CONF"
     DIR="$TURBO_DIR" RUN_AS="$TURBO_USER" was_parts="$PARTS"
+    # From before there was `stable` (install.sh).
+    if grep -q '^AUTO=' "$CONF" && [ "$SERVER_REPO $SERVER_BRANCH" = "$(repo_of server) main" ]; then SERVER_BRANCH=stable; fi
   fi
   if [ -r "$ANSWERS" ]; then
     # shellcheck disable=SC1090
@@ -295,7 +305,7 @@ main() {
 
   for name in server panel site client; do
     given="${name^^}_REPO"; [ -n "${!given:-}" ] || printf -v "$given" '%s' "$(repo_of "$name")"
-    given="${name^^}_BRANCH"; [ -n "${!given:-}" ] || printf -v "$given" main
+    given="${name^^}_BRANCH"; [ -n "${!given:-}" ] || printf -v "$given" "$([ "$name" = server ] && say stable || say main)"
   done
   IMAGER_REPO="$CLIENT_REPO" IMAGER_BRANCH="$CLIENT_BRANCH"
 

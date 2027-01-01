@@ -282,6 +282,7 @@ public sealed class AdminApiServerTests : IDisposable
                 typeof(ISessionGateway),
                 typeof(IHotelAvailability),
                 typeof(IHotelCountdownNotice),
+                typeof(Turbo.Primitives.Updates.IHotelUpdates),
                 typeof(IPermissionEditService),
                 typeof(IPermissionRegistryProvider),
                 typeof(IPlayerNoticeService),
