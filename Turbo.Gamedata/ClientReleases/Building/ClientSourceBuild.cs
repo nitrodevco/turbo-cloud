@@ -6,20 +6,23 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Turbo.Gamedata.ClientReleases.Imager;
 using Turbo.Gamedata.Configuration;
 using Turbo.Runtime.Jobs;
 
 namespace Turbo.Gamedata.ClientReleases.Building;
 
 /// <summary>
-/// Builds the client from its repository on this server, in one folder that is kept between builds
-/// so its packages are installed once. No packet ids are in what comes out: the deploy that follows
-/// writes the hotel's ids and key into it (<see cref="StampedClient"/>).
+/// Builds the client from its repository on this server, and its imager where the hotel has one, in
+/// one folder that is kept between builds so their packages are installed once. No packet ids are in
+/// what comes out: the deploy that follows writes the hotel's ids and key into it
+/// (<see cref="StampedClient"/>).
 /// </summary>
 internal sealed class ClientSourceBuild(
     BuildCommands commands,
     ClientGit git,
     ClientReleaseStore store,
+    ClientImager imager,
     IOptionsMonitor<ClientUpdateConfig> config,
     TimeProvider time,
     ILogger<ClientSourceBuild> logger
@@ -39,6 +42,9 @@ internal sealed class ClientSourceBuild(
 
     private const string CLIENT_PACKAGE = "@nitrodevco/nitro-react";
     private const string CLIENT_FOLDER = "packages/nitro-react";
+    private const string CLIENT_CONFIG = "public/config/nitro-config.json";
+    private const string IMAGER_PACKAGE = "@nitrodevco/nitro-imager";
+    private const string IMAGER_FOLDER = "packages/nitro-imager";
 
     // Two at once would write the same folder.
     private readonly SemaphoreSlim _history = new(1, 1);
@@ -48,6 +54,8 @@ internal sealed class ClientSourceBuild(
     private string HistoryFolder => Path.Combine(store.Root, HISTORY_FOLDER);
 
     private string ClientFolder => Path.Combine(Folder, CLIENT_FOLDER);
+
+    private string ImagerFolder => Path.Combine(Folder, IMAGER_FOLDER);
 
     /// <summary>What this server lacks to build a client, in words; null when it can.</summary>
     public string? Problem =>
@@ -145,25 +153,41 @@ internal sealed class ClientSourceBuild(
             );
     }
 
-    /// <summary>Builds the commit fetched; the caller keeps what comes out, or drops it.</summary>
-    public async Task<ClientReleaseStore.Packed> BuildAsync(
+    /// <summary>
+    /// Builds the commit fetched, and with <paramref name="withImager"/> its imager. The caller keeps
+    /// the client that comes out, or drops it.
+    /// </summary>
+    public async Task<Built> BuildAsync(
         GitCommit commit,
+        bool withImager,
         IHostJobProgress progress,
         CancellationToken ct
     )
     {
         var output = Path.Combine(ClientFolder, "dist");
 
+        if (withImager && !File.Exists(Path.Combine(ImagerFolder, "package.json")))
+        {
+            progress.Log($"{commit.Name} has no imager, so the one before stays.");
+            withImager = false;
+        }
+
         // So that a build which leaves nothing is not taken for the one before it.
-        if (Directory.Exists(output))
-            Directory.Delete(output, recursive: true);
+        foreach (var folder in new[] { output, Path.Combine(ImagerFolder, "dist") })
+            if (Directory.Exists(folder))
+                Directory.Delete(folder, recursive: true);
 
         await WithinTimeAsync(
                 async token =>
                 {
                     progress.Step("Installing the client's packages", 0);
                     await YarnAsync(
-                            ["workspaces", "focus", CLIENT_PACKAGE],
+                            [
+                                "workspaces",
+                                "focus",
+                                CLIENT_PACKAGE,
+                                .. withImager ? [IMAGER_PACKAGE] : Array.Empty<string>(),
+                            ],
                             commit,
                             "The client's packages could not be installed",
                             progress,
@@ -181,6 +205,19 @@ internal sealed class ClientSourceBuild(
                         )
                         .ConfigureAwait(false);
 
+                    if (!withImager)
+                        return true;
+
+                    progress.Step("Building the imager", 0);
+                    await YarnAsync(
+                            ["workspace", IMAGER_PACKAGE, "build"],
+                            commit,
+                            "The imager did not build",
+                            progress,
+                            token
+                        )
+                        .ConfigureAwait(false);
+
                     return true;
                 },
                 ct
@@ -190,7 +227,9 @@ internal sealed class ClientSourceBuild(
         if (!Directory.Exists(output))
             throw new InvalidOperationException($"The build left nothing in {CLIENT_FOLDER}/dist.");
 
-        return await store.PackAsync(output, ct).ConfigureAwait(false);
+        var kept = withImager ? KeepImager(commit, progress) : null;
+
+        return new Built(await store.PackAsync(output, ct).ConfigureAwait(false), kept);
     }
 
     /// <summary>Deletes the client's code with everything installed for it, and the branch's commits.</summary>
@@ -233,6 +272,22 @@ internal sealed class ClientSourceBuild(
         {
             logger.LogWarning(ex, "The client's code is still in {Path}", folder);
         }
+    }
+
+    private ImagerBuild? KeepImager(GitCommit commit, IHostJobProgress progress)
+    {
+        var kept = imager.Keep(
+            commit.Name,
+            ImagerFolder,
+            Path.Combine(ClientFolder, CLIENT_CONFIG)
+        );
+
+        if (kept is null)
+            progress.Log(
+                $"The imager of {commit.Name} is from before the hotel could run one, so the one before stays."
+            );
+
+        return kept;
     }
 
     private async Task YarnAsync(
@@ -291,4 +346,7 @@ internal sealed class ClientSourceBuild(
             );
         }
     }
+
+    /// <summary>What a build left: the client, packed, and its imager when one was asked for and kept.</summary>
+    internal sealed record Built(ClientReleaseStore.Packed Client, ImagerBuild? Imager);
 }

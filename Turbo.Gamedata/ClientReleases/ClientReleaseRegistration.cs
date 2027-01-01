@@ -2,6 +2,7 @@ using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Turbo.Gamedata.ClientReleases.Building;
+using Turbo.Gamedata.ClientReleases.Imager;
 using Turbo.Gamedata.Configuration;
 using Turbo.Primitives.ClientReleases;
 
@@ -29,6 +30,7 @@ internal static class ClientReleaseRegistration
         services.AddSingleton<ClientGit>();
         services.AddSingleton<ClientRepositorySealer>();
         services.AddSingleton<ClientRepositories>();
+        services.AddSingleton<ClientImager>();
         services.AddSingleton<ClientSourceBuild>();
         services.AddSingleton<ClientReleaseService>();
         services.AddSingleton<IClientReleaseService>(sp =>

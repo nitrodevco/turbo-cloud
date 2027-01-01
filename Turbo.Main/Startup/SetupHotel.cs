@@ -29,8 +29,6 @@ internal static class SetupHotel
     /// <summary>What the panel finds the asset host under.</summary>
     private const string ASSET_HOST = "Asset host";
 
-    private const string BADGES = "/badge/";
-
     /// <summary>The server's own changes, in the histories the hotel keeps: there may be no player yet.</summary>
     private static readonly PlayerId SERVER = new(0);
 
@@ -186,12 +184,8 @@ internal static class SetupHotel
         }
 
         if (admin.ImagerUrl.Length > 0)
-        {
-            var badges = admin.ImagerUrl.TrimEnd('/') + BADGES;
-
-            values[ClientAddressVariables.GROUP_BADGE] = Json($"{badges}%badgedata%.gif");
-            values[ClientAddressVariables.GROUP_BADGE_IMAGE] = Json($"{badges}%imagerdata%.gif");
-        }
+            foreach (var (key, value) in ClientAddressVariables.GroupBadgesFrom(admin.ImagerUrl))
+                values[key] = value;
 
         if (values.Count == 0)
             return;

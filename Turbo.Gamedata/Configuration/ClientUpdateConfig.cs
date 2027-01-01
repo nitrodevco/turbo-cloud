@@ -12,8 +12,8 @@ public sealed class ClientUpdateConfig
     public const string SECTION_NAME = "Turbo:ClientUpdate";
 
     /// <summary>
-    /// The folder the live client's files are kept in, and the code it is built from. A relative
-    /// path is under the server's own folder.
+    /// The folder the live client's files are kept in, the code it is built from and its imagers. A
+    /// relative path is under the server's own folder.
     /// </summary>
     public string Directory { get; init; } = "client-releases";
 
@@ -39,6 +39,14 @@ public sealed class ClientUpdateConfig
     /// </summary>
     [LiveSetting]
     public bool DeployOnPush { get; init; }
+
+    /// <summary>
+    /// Whether each build of the client also makes its imager, which draws avatars, badges, pets and
+    /// furniture, and hands it to the service that runs it on this server
+    /// (<c>scripts/imager/serve.mjs</c>).
+    /// </summary>
+    [LiveSetting]
+    public bool BuildImager { get; init; }
 
     /// <summary>How often the client's repository is asked for a push, in seconds; 0 never asks.</summary>
     [LiveSetting]

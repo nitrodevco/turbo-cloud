@@ -64,7 +64,7 @@ write_conf() {
     say "TURBO_USER=\"$RUN_AS\""
     say "PARTS=\"$PARTS\""
     say "AUTO=\"$AUTO\""
-    for part in server panel site client imager; do
+    for part in server panel site client; do
       repo="${part^^}_REPO" branch="${part^^}_BRANCH"
       say "$repo=\"${!repo}\""
       say "$branch=\"${!branch}\""
@@ -101,8 +101,10 @@ read_state() {
   [ "$INSTALLED" = yes ] && [ -f /etc/systemd/system/turbo-server.service ] || return 0
   AUTO_HOTEL=no AUTO_CLIENT=no BOOT=no
   if has server "$AUTO"; then AUTO_HOTEL=yes; fi
+  # Its imager was a part of its own, from before the hotel built both.
+  AUTO="${AUTO/ imager/}"
   # The client's own is the panel's from its first build on.
-  if has imager "$AUTO"; then AUTO_CLIENT=yes; elif ! has client "$PARTS"; then AUTO_CLIENT=""; fi
+  if has client "$AUTO"; then AUTO_CLIENT=yes; elif ! has client "$PARTS"; then AUTO_CLIENT=""; fi
   if systemctl is-enabled --quiet turbo-server; then BOOT=yes; fi
 }
 
@@ -298,7 +300,6 @@ main() {
     given="${name^^}_REPO"; [ -n "${!given:-}" ] || printf -v "$given" '%s' "$(repo_of "$name")"
     given="${name^^}_BRANCH"; [ -n "${!given:-}" ] || printf -v "$given" main
   done
-  IMAGER_REPO="$CLIENT_REPO" IMAGER_BRANCH="$CLIENT_BRANCH"
 
   if [ -n "$was_parts" ] && has_user; then
     [ "${HOTEL_USER:-$RUN_AS}" = "$RUN_AS" ] || fail "The hotel runs as the user $RUN_AS already."

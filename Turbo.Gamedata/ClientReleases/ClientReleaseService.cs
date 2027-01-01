@@ -14,6 +14,7 @@ using Turbo.Database.Entities.ClientReleases;
 using Turbo.Database.Extensions;
 using Turbo.Gamedata.Assets.Publishing;
 using Turbo.Gamedata.ClientReleases.Building;
+using Turbo.Gamedata.ClientReleases.Imager;
 using Turbo.Gamedata.Configuration;
 using Turbo.Primitives.ClientReleases;
 using Turbo.Primitives.ClientReleases.Enums;
@@ -33,7 +34,8 @@ namespace Turbo.Gamedata.ClientReleases;
 /// <see cref="IClientReleaseService"/>: the live release in <c>client_releases</c>, with its zip in
 /// a folder (<see cref="ClientReleaseStore"/>), and one job at a time that builds the client
 /// from the hotel's repository (<see cref="ClientSourceBuild"/>) and publishes it
-/// (<see cref="ClientDeployRun"/>). As the server starts it publishes the live release again when
+/// (<see cref="ClientDeployRun"/>), with the imager built beside it (<see cref="ClientImager"/>). As
+/// the server starts it publishes the live release again when
 /// an update gave the server other packets than the client players load.
 /// </summary>
 internal sealed class ClientReleaseService(
@@ -45,6 +47,7 @@ internal sealed class ClientReleaseService(
     ClientDeployRun run,
     ClientRepositories repositories,
     ClientSourceBuild builder,
+    ClientImager imager,
     IAssetBundleStore assets,
     IServerSettings settings,
     IOptionsMonitor<ClientUpdateConfig> config,
@@ -91,6 +94,7 @@ internal sealed class ClientReleaseService(
             Encrypts = keyPairs.GivenToClients,
             ShuffleOnRelease = options.ShuffleOnRelease,
             DeployOnPush = options.DeployOnPush,
+            BuildImager = options.BuildImager,
             BuildProblem = builder.Problem,
             Job = _jobs.Current is { } job ? Snapshot(job) : null,
         };
@@ -164,7 +168,7 @@ internal sealed class ClientReleaseService(
 
                 try
                 {
-                    var release = await BuildReleaseAsync(
+                    var (release, drawing) = await BuildReleaseAsync(
                             repository,
                             from,
                             chosen,
@@ -176,7 +180,13 @@ internal sealed class ClientReleaseService(
 
                     job.ReleaseId = release.Id;
 
-                    return await DeployBuiltAsync(release, progress, token).ConfigureAwait(false);
+                    var outcome = await DeployBuiltAsync(release, progress, token)
+                        .ConfigureAwait(false);
+
+                    // Last: players have the client by now, whatever becomes of its imager.
+                    return drawing is null
+                        ? outcome
+                        : $"{outcome} {await imager.HandOverAsync(drawing, progress, token).ConfigureAwait(false)}";
                 }
                 catch (OperationCanceledException)
                     when (lifetime.ApplicationStopping.IsCancellationRequested)
@@ -188,8 +198,22 @@ internal sealed class ClientReleaseService(
 
                     throw;
                 }
+                finally
+                {
+                    await imager.TidyAsync().ConfigureAwait(false);
+                }
             }
         );
+    }
+
+    public Task<ClientImagerSnapshot> GetImagerAsync(CancellationToken ct) => imager.GetAsync();
+
+    public Task RestartImagerAsync(CancellationToken ct)
+    {
+        // The job hands over the imager it built, which this would ask for the one before over.
+        RefuseWhileRunning();
+
+        return imager.RestartAsync();
     }
 
     public async Task AskForBuildAsync(CancellationToken ct)
@@ -359,6 +383,7 @@ internal sealed class ClientReleaseService(
         {
             TidyAsync(lifetime.ApplicationStopping)
                 .LogAndForget(logger, "let go of the client releases no longer needed");
+            imager.TidyAsync().LogAndForget(logger, "let go of the imagers no longer needed");
             RepublishStaleAsync(lifetime.ApplicationStopping)
                 .LogAndForget(logger, "publish the client again for this server's packets");
         });
@@ -439,6 +464,10 @@ internal sealed class ClientReleaseService(
         if (commit == repository.SeenCommit)
             return null;
 
+        // Asked for by the setup, another process, which may have just saved what to build too.
+        if (repository.SeenCommit is null)
+            await settings.CheckAsync(ct).ConfigureAwait(false);
+
         if (config.CurrentValue.DeployOnPush || repository.SeenCommit is null)
         {
             try
@@ -470,7 +499,7 @@ internal sealed class ClientReleaseService(
             ? id
             : null;
 
-    private async Task<ClientReleaseEntity> BuildReleaseAsync(
+    private async Task<(ClientReleaseEntity Release, ImagerBuild? Imager)> BuildReleaseAsync(
         ClientRepositoryEntity repository,
         ClientRepositoryAccess from,
         ChosenCommit? chosen,
@@ -498,14 +527,15 @@ internal sealed class ClientReleaseService(
         if (chosen is null)
             await repositories.SawAsync(repository, commit.Hash, ct).ConfigureAwait(false);
 
-        return await KeepAsync(
-                await builder.BuildAsync(commit, progress, ct).ConfigureAwait(false),
-                player,
-                repository.Branch,
-                commit.Title,
-                ct
-            )
+        var built = await builder
+            .BuildAsync(commit, config.CurrentValue.BuildImager, progress, ct)
             .ConfigureAwait(false);
+
+        return (
+            await KeepAsync(built.Client, player, repository.Branch, commit.Title, ct)
+                .ConfigureAwait(false),
+            built.Imager
+        );
     }
 
     /// <summary>Makes a build a release.</summary>

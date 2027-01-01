@@ -46,6 +46,18 @@ public interface IClientReleaseService
     /// <summary>The newest commits of the repository's branch, to choose one to build from.</summary>
     Task<IReadOnlyList<ClientCommitSnapshot>> ListCommitsAsync(CancellationToken ct);
 
+    /// <summary>
+    /// The imager built with the client, while <c>Turbo:ClientUpdate:BuildImager</c> says so, and run by
+    /// a service of its own.
+    /// </summary>
+    Task<ClientImagerSnapshot> GetImagerAsync(CancellationToken ct);
+
+    /// <summary>
+    /// Has the service start the imager it was last given anew, with the hotel's settings as they are
+    /// now; the one that runs goes on until the new one answers.
+    /// </summary>
+    Task RestartImagerAsync(CancellationToken ct);
+
     /// <summary>The repository the server builds the client from; null when none is set.</summary>
     Task<ClientRepositorySnapshot?> GetRepositoryAsync(CancellationToken ct);
 

@@ -76,7 +76,7 @@ settle() {
 }
 
 show_answers() {
-  local without client
+  local without client hotel
 
   answer 1 Database "${DB_NAME:-the one it has}${DB_HOST:+ on $DB_HOST}"
   answer 2 "Your hotel" "$HOTEL_NAME, with furniture, clothing and texts from habbo.$HABBO"
@@ -91,13 +91,22 @@ show_answers() {
   answer 5 Discord "$([ -n "$DISCORD_ID" ] && say "players can sign in to the website" || say "not set up yet, so nobody can sign in to the website")"
   without="${DATA//,-/, }" without="${without#-}"
   answer 6 "Starting data" "$([ "$DATA" = all ] && say everything || say "everything but $without")$([ "$FILL" != yes ] || say ", and what the hotel downloads from Habbo")"
-  # The client's own is the panel's once it is there, so the imager speaks for both.
-  client="$([ -f "$DIR/www/client/current/index.html" ] && say "the imager" || say "the game client")"
-  case "${AUTO/client /}" in
-    "") answer 7 Updates "manual, with: sudo turbo deploy" ;;
-    "server panel site imager") answer 7 Updates automatic ;;
-    "server panel site") answer 7 Updates "automatic$(! has client "$PARTS" || say ", but manual for $client")" ;;
-    imager) answer 7 Updates "manual, but automatic for $client" ;;
+  # The client's are the panel's once it is there.
+  if ! has client "$PARTS"; then
+    client=none
+  elif [ -f "$DIR/www/client/current/index.html" ]; then
+    client=panel
+  else
+    client="$(has client "$AUTO" && say automatic || say manual)"
+  fi
+  hotel="${AUTO/client/}" hotel="${hotel% }"
+  case "$hotel:$client" in
+    "server panel site:none" | "server panel site:automatic") answer 7 Updates automatic ;;
+    "server panel site:manual") answer 7 Updates "automatic, but manual for the game client" ;;
+    "server panel site:panel") answer 7 Updates "automatic; the game client's are in the admin panel" ;;
+    ":automatic") answer 7 Updates "manual, but automatic for the game client" ;;
+    ":panel") answer 7 Updates "manual, with: sudo turbo deploy; the game client's are in the admin panel" ;;
+    :*) answer 7 Updates "manual, with: sudo turbo deploy" ;;
     *) answer 7 Updates "automatic for: $AUTO" ;;
   esac
   answer "" Startup "$([ "$BOOT" = yes ] && say "when this server starts" || say "manual, with: sudo turbo start")"

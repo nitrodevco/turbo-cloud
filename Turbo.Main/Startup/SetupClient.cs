@@ -65,18 +65,15 @@ internal static class SetupClient
             console.Say($"The client is built from {source.Repository}, branch {source.Branch}");
 
             if (source.DeployOnPush)
-                await services
-                    .GetRequiredService<IServerSettings>()
-                    .SaveAsync(
-                        ConfigurationPath.Combine(
-                            ClientUpdateConfig.SECTION_NAME,
-                            nameof(ClientUpdateConfig.DeployOnPush)
-                        ),
-                        JsonSerializer.Serialize(true),
-                        SERVER,
-                        ct
-                    )
+                await TurnOnAsync(services, nameof(ClientUpdateConfig.DeployOnPush), ct)
                     .ConfigureAwait(false);
+        }
+
+        if (source.Imager)
+        {
+            await TurnOnAsync(services, nameof(ClientUpdateConfig.BuildImager), ct)
+                .ConfigureAwait(false);
+            console.Say("Its imager is built with it");
         }
 
         await client.AskForBuildAsync(ct).ConfigureAwait(false);
@@ -84,6 +81,20 @@ internal static class SetupClient
             $"The running server builds the client from the branch {repository?.Branch ?? source.Branch} within a minute or so, and publishes it. Follow it in the admin panel, under Client."
         );
     }
+
+    private static Task TurnOnAsync(
+        IServiceProvider services,
+        string option,
+        CancellationToken ct
+    ) =>
+        services
+            .GetRequiredService<IServerSettings>()
+            .SaveAsync(
+                ConfigurationPath.Combine(ClientUpdateConfig.SECTION_NAME, option),
+                JsonSerializer.Serialize(true),
+                SERVER,
+                ct
+            );
 
     private static async Task SaveRepositoryAsync(
         IClientReleaseService client,

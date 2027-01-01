@@ -68,6 +68,13 @@ public interface IServerSettings
     /// <summary>Removes the panel's override, so the files' value applies; false when there was none.</summary>
     public Task<bool> ResetAsync(string path, PlayerId player, CancellationToken ct);
 
+    /// <summary>
+    /// Reads the panel's overrides again when the database holds others than those read last here: one
+    /// saved by another process, which tells only its own configuration. The server does so every few
+    /// seconds; ask for it where a change must not be missed until then. True when they were read again.
+    /// </summary>
+    public Task<bool> CheckAsync(CancellationToken ct);
+
     /// <summary>A page of the changes made in the panel, newest first.</summary>
     public Task<ServerSettingHistoryPage> HistoryAsync(int page, CancellationToken ct);
 }

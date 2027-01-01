@@ -92,6 +92,23 @@ public sealed class SetupClientTests : IAsyncLifetime
         _settings.Should().BeEmpty();
     }
 
+    /// <summary>A hotel whose client is the panel's already takes its imager over from the scripts.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ItsImager_IsBuiltWithItFromThenOn(bool hasClient)
+    {
+        if (hasClient)
+        {
+            await _hotel.AddTargetAsync("play", Ct);
+            await _hotel.Service.SaveRepositoryAsync(_git.Edit(), Ct);
+        }
+
+        await ApplyAsync(Source() with { Imager = true });
+
+        _settings.Should().Equal(("Turbo:ClientUpdate:BuildImager", "true"));
+    }
+
     [Fact]
     public async Task ARepositoryThatCannotBeRead_IsSaid_AndTheFolderIsKept()
     {

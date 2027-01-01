@@ -25,8 +25,8 @@ turbo remove                    delete the hotel from this server, to start over
 turbo start|stop|restart [server|imager]
 turbo logs [server|imager|deploy|web]
 
-Parts: server panel site client imager. Without one, a command is for all of them. The client is built by
-the hotel itself: deploy asks it to, and the admin panel shows how that goes, under Client.
+Parts: server panel site client. Without one, a command is for all of them. The client is built by the hotel
+itself, and its imager with it: deploy asks it to, and the admin panel shows how that goes, under Client.
 HELP
 }
 
@@ -65,6 +65,13 @@ status() {
       continue
     fi
 
+    # That one too, with the client. Its service says which one runs.
+    if [ "$part" = imager ]; then
+      live="$(as_turbo jq -r '.running.commit // empty' "$TURBO_DIR/server/.deploy/shared/client-releases/imager/state.json" 2>/dev/null || true)"
+      printf '%-8s %-10s %-22s %s\n' imager "${live:0:9}" "with the client" "$(systemctl is-active turbo-imager.service || true)"
+      continue
+    fi
+
     live="$(cat "$TURBO_DIR/state/$part.live" 2>/dev/null || true)"
     newest="$(as_turbo git -C "$TURBO_DIR/$part" rev-parse --verify --quiet '@{upstream}' || true)"
 
@@ -75,7 +82,7 @@ status() {
     fi
 
     case "$part" in
-      server | imager) runs="$(systemctl is-active "turbo-$part.service" || true)" ;;
+      server) runs="$(systemctl is-active turbo-server.service || true)" ;;
       *) if [ -e "$TURBO_DIR/www/$part/current/index.html" ]; then runs="served"; else runs="not built"; fi ;;
     esac
 
@@ -140,10 +147,10 @@ auto() {
       shift
       for part in "$@"; do
         has "$part" "$PARTS" || fail "There is no part $part here. Installed: $PARTS"
-        [ "$part" != client ] || fail "The hotel updates its client itself: in the admin panel, under Client, turn Auto deploy $to."
+        ! has "$part" "client imager" || fail "The hotel updates its client and the imager itself: in the admin panel, under Client, turn Auto deploy $to."
       done
       for part in $PARTS; do
-        if [ "$part" = client ]; then
+        if has "$part" "client imager"; then
           continue
         elif has "$part" "${*:-$PARTS}"; then
           [ "$to" = off ] || next="$next $part"

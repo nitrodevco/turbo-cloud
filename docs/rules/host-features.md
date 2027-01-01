@@ -158,6 +158,11 @@ one of these uses it, and does not copy a neighbour.
   a hook at another host, the Linux scripts' own build), and each had to learn again when the ids may
   change. Another process that wants a client asks the running server for one
   (`Turbo.Main setup --client`, `AskForBuildAsync`); it does not publish.
+- **What has to go on while the hotel restarts is a service of its own**, never a child of the host: the
+  imager (`scripts/imager/serve.mjs`). It and the hotel (`ClientImager`) meet only in a folder, each writing its
+  own file whole (beside it, then moved): what is wanted with a request id, and what became of it with the
+  time. A name changed on one side is changed on the other, and in both tests
+  (`scripts/tests/test_imager_service.py`, `ImagerServiceStub`).
 - **What happens when somewhere else changes is polled** (`ClientRepositoryWatcher`,
   `PluginUpdateWatcher`): a hotel need not be reachable from there, and no secret has to be set up at
   the other end. What was found is marked as seen *before* it is acted on, and the mark is taken back

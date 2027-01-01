@@ -10,6 +10,13 @@
     - [Build and deploy](#build-and-deploy)
     - [Building a certain commit](#building-a-certain-commit)
     - [Auto deploy](#auto-deploy)
+- [The imager](#the-imager)
+    - [1. Start its service](#1-start-its-service)
+    - [2. Turn it on](#2-turn-it-on)
+    - [3. Give it an address](#3-give-it-an-address)
+    - [What the service does](#what-the-service-does)
+    - [Its settings](#its-settings)
+    - [Moving from an imager you run already](#moving-from-an-imager-you-run-already)
 - [What a deploy does](#what-a-deploy-does)
 - [New ids with every deploy](#new-ids-with-every-deploy)
 - [Going back](#going-back)
@@ -25,6 +32,8 @@ loads to play. From top to bottom it has:
 
 - **Release**: the one that is live, with its [packet ids](packet-ids.md), and the
   [git repository](#building-from-a-repository) the server builds the next one from.
+- **Imager**, once that is on: the service that draws avatars, badges, pets and furniture as pictures, of
+  [the same commit](#the-imager) as the client.
 - **Targets**: where the client is published to: a folder on this server, or a web host over SFTP,
   FTPS or FTP.
 
@@ -135,6 +144,92 @@ host can't reach. What it finds it builds and deploys.
 - Whoever can push to that branch decides what players run, and runs code on this server. Protect it.
 - [Building a certain commit](#building-a-certain-commit) turns it off.
 
+## The imager
+
+The imager (`packages/nitro-imager` in the client's repository) draws avatars, group badges, pets and furniture as
+pictures: the group badges in the client, and the avatars in the panel and on the public site. The hotel builds
+it with the client, from the same commit. It **runs as a service of its own**, so it goes on drawing while the
+hotel restarts or is deployed.
+
+It takes about 1 GB of memory, and for a moment twice that while a new one takes over.
+
+### 1. Start its service
+
+On the server the hotel runs on, as the same user, something has to keep this running:
+
+```shell
+node scripts/imager/serve.mjs
+```
+
+- **Installed with `scripts/linux`**: the setup did this, as `turbo-imager`.
+- **On Ploi**: add a daemon ([`scripts/ploi`](../scripts/ploi/README.md#the-imager)).
+- **Elsewhere**: a systemd service, or whatever runs your daemons. It has to start the service again when that
+  ends: an update of the server that changes the service ends it, to have the new one started.
+
+It needs the Node.js the client is built with, 24. It looks for the imagers where `scripts/ploi` and `scripts/linux` keep them. With another
+[`Directory`](#settings), name the folder `imager` in that: `node scripts/imager/serve.mjs /path/to/client-releases/imager`.
+
+### 2. Turn it on
+
+**Release → Imager** (`BuildImager`). From then on every **Build and deploy** and every
+[auto deploy](#auto-deploy) builds the imager too. Press **Build and deploy** for the first one.
+
+### 3. Give it an address
+
+The service listens at `127.0.0.1:3030`. Have your web server send an address on to it, with the path in front taken
+off. For `/imager` at the client's own address, so that it needs no domain or certificate of its own:
+
+| Web server | |
+| --- | --- |
+| nginx | [`scripts/ploi/nginx-imager.conf`](../scripts/ploi/nginx-imager.conf) |
+| Caddy | `handle_path /imager/* { reverse_proxy 127.0.0.1:3030 }` |
+
+Then give that address under **Imager → Address**, such as `https://play.example.com/imager`. A head drawn from it
+shows that it works. Saving sets `Turbo:Admin:ImagerUrl`, for the panel, and the external variables
+`badge.asset.group.url` and `group.badge.url`, for the client, so it takes `gamedata.manage` too.
+
+The public site has a setting of its own, `Turbo:Web:AvatarImageUrl`:
+`https://play.example.com/imager/avatar?figure={figure}&size=l`.
+
+### What the service does
+
+- It finds a new build by itself, starts it beside the one that runs, and lets it take over once it answers. No
+  picture is missed.
+- If the new one doesn't start, the one before goes on. The client is live all the same. The deploy's result and the
+  page say why.
+- If the imager ends, it is started again.
+- It starts with the clothing, furniture and badges the hotel has then. **Restart** on the page starts the same build anew,
+  after you published clothing for example.
+- If the imager can't be *built*, nothing of that commit goes live, as with a client that can't.
+
+The hotel keeps the build that runs, the one to go back to and the newest, in `imager` in the
+[release folder](#settings). The service and the hotel meet only there: `wanted.json` is what the hotel asks for, and
+`state.json` what the service says, every 5 seconds.
+
+### Its settings
+
+The service asks the hotel for them each time it starts an imager: where clothing, effects, pets, furniture, figure
+data and badge parts are, from the client's own configuration with the hotel's
+[external variables](gamedata.md) over it. So there is nothing to fill in.
+
+To set something by hand, put it in a file `.env` in the folder `imager`, and press **Restart**. It takes every setting
+of nitro-imager's
+[`.env.example`](https://github.com/nitrodevco/nitro-next/blob/main/packages/nitro-imager/.env.example), and wins over
+what the hotel says:
+
+```shell
+IMAGER_PORT=3031
+IMAGER_MAX_LIBRARIES=150
+```
+
+### Moving from an imager you run already
+
+1. Stop the old one, or give the new one another `IMAGER_PORT` for now: both listen at 3030.
+2. Follow the steps above. Keep the old address if you like: have its web server send it on to the new one.
+3. Delete the old one's site, daemon and folder once the page shows the new one running.
+
+A hotel `scripts/linux` installed moves by itself ([Linux server](linux-server.md#the-client-and-the-imager)).
+
 ## What a deploy does
 
 Players notice nothing until everything that can go wrong has been tried:
@@ -146,7 +241,8 @@ Players notice nothing until everything that can go wrong has been tried:
 5. Replaces the page at every target, and looks at the public address again.
 6. Speaks the new ids and closes every connection. Clients reload by themselves, into the new release.
 
-So the new ids are in use only once every target has the whole client.
+So the new ids are in use only once every target has the whole client. [The imager](#the-imager) is handed to its service
+after that.
 
 If one target fails at any of these, every target gets its page from before back and the hotel goes
 on with its ids. **Stop** does the same up to step 5.
@@ -186,10 +282,11 @@ the release shows the problem. Build a client made for the new server.
 
 | Option | Default | What it is |
 | --- | --- | --- |
-| `Directory` | `client-releases` | The folder the live client's files are kept in, and the code it is built from. Relative to the server's folder; `scripts/ploi` and `scripts/linux` keep it outside the server's own releases. |
+| `Directory` | `client-releases` | The folder the live client's files are kept in, the code it is built from and its imagers. Relative to the server's folder; `scripts/ploi` and `scripts/linux` keep it outside the server's own releases. |
 | `KeepOldFilesDays` | `7` | How long a target keeps files its client no longer uses. |
 | `ShuffleOnRelease` | `true` | Whether every deploy draws new ids and a new key. |
 | `DeployOnPush` | `false` | Whether a push to the repository's branch is built and goes live by itself. Building a chosen commit turns it off. |
+| `BuildImager` | `false` | Whether each build of the client makes [its imager](#the-imager) too. |
 | `RepositoryCheckSeconds` | `60` | How often the repository is asked for a push. `0`: never. |
 | `BuildMinutes` | `20` | How long fetching the client's code may take, and building it. |
 | `SecretKey` | empty | The base64 AES-256 key the repository's access token is sealed with. Empty: one is made and kept in `Directory` as `.repository-key`. A secret. |
@@ -207,13 +304,15 @@ the whole page's data.
 
 | Route | What |
 | --- | --- |
-| `GET /client` | The ids, the job, the repository, the live release and the targets. |
+| `GET /client` | The ids, the job, the repository, the live release, the targets, and the imager as its service last said: its `status` is `absent` (no service), `waiting` (for a first build), `starting`, `running` or `down`. |
 | `PUT /client/repository` | `{ "url": "...", "branch": "main", "user": "", "token": "..." }`. Without a `token`, the saved one; with an empty one, none. 400 for an address or branch that isn't one, 409 when it can't be read. |
 | `DELETE /client/repository` | Forgets it, its token and its code here. |
 | `POST /client/repository/branches` | The same body without a `branch`. Answers `{ "branches": ["main"], "default": "main" }`. |
 | `GET /client/repository/commits` | The branch's last 30: `[{ "hash": "...", "title": "...", "committedAt": "..." }]`. Asks for `settings.manage` alone. 409 without a repository, or when it can't be read. |
 | `POST /client/build` | `{ "commit": "9b51c387d15a" }`. Builds that commit, by its hash or the first 7 or more digits of it, and deploys it; `DeployOnPush` is turned off. Without a `commit`, the branch's newest. 400 when the branch has no such commit. 409 while another job runs, without a repository or a target, or when the server has no git or Node.js. |
 | `POST /client/job/cancel` | Stops the build or the deploy. |
+| `POST /client/imager/restart` | Starts the last imager built anew. 409 while a job runs, before one was built, or when its service doesn't run. |
+| `PUT /client/imager/address` | `{ "url": "https://play.example.com/imager" }`, for the panel and the client; an empty one is for the panel alone. Asks for `gamedata.manage` too. 400 for what is no web address, or when the server's environment sets it. |
 | `POST /client/targets`, `PUT` and `DELETE /client/targets/{id}` | A target. |
 | `POST /client/targets/{id}/test`, `/forget-host-key` | Signs in to it; forgets its SFTP key. |
 

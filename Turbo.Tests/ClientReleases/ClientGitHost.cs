@@ -15,7 +15,8 @@ namespace Turbo.Tests.ClientReleases;
 /// <summary>
 /// A git host on this machine with one repository, the client's, served by git itself
 /// (<c>git upload-pack</c>) over the web as GitHub does. A build of it needs no packages: a shell
-/// script stands in for <c>corepack</c>, and copies the client the commit holds ready made.
+/// script stands in for <c>corepack</c>, and copies the client the commit holds ready made, and its
+/// imager where it has one (<see cref="AddImager"/>).
 /// </summary>
 internal sealed class ClientGitHost : IWebApiRoutes, IAsyncDisposable
 {
@@ -42,6 +43,11 @@ internal sealed class ClientGitHost : IWebApiRoutes, IAsyncDisposable
                 #!/bin/sh
                 echo "$*" >> "$HOME/corepack.txt"
                 [ "$4" = build ] || exit 0
+                if [ "$3" = @nitrodevco/nitro-imager ]; then
+                    [ -f broken-imager ] && { echo "main.ts(1,1): that is no imager" >&2; exit 1; }
+                    cp -r built-imager packages/nitro-imager/dist
+                    exit
+                fi
                 env > "$HOME/environment.txt"
                 [ -f slow ] && { touch "$HOME/slow.txt"; sleep 60; }
                 [ -f broken ] && { echo "client.tsx(1,1): that is no client" >&2; exit 1; }
@@ -106,11 +112,11 @@ internal sealed class ClientGitHost : IWebApiRoutes, IAsyncDisposable
     {
         if (!Directory.Exists(Path.Combine(Repository, "built")))
         {
-            Write("packages/nitro-react/package.json", "{}");
-            Write(".gitignore", "dist/");
+            Write(Repository, "packages/nitro-react/package.json", "{}");
+            Write(Repository, ".gitignore", "dist/");
 
             foreach (var (path, content) in ClientReleaseHotel.Files(BUILD))
-                Write($"built/{path}", content);
+                Write(Repository, $"built/{path}", content);
         }
 
         change?.Invoke(Repository);
@@ -118,6 +124,25 @@ internal sealed class ClientGitHost : IWebApiRoutes, IAsyncDisposable
         Git("commit", "--quiet", "--allow-empty", "--message", title);
 
         return Git("rev-parse", "HEAD").Trim();
+    }
+
+    /// <summary>An imager in the client's repository, for <see cref="Push"/>.</summary>
+    /// <param name="alone">Whether it runs by itself once built, as it does since the hotel builds it.</param>
+    public static void AddImager(string repository, bool alone = true)
+    {
+        var files = new Dictionary<string, string>
+        {
+            ["packages/nitro-react/public/config/nitro-config.json"] = """{"of":"the client"}""",
+            ["packages/nitro-imager/package.json"] = """{"type":"module"}""",
+            ["packages/nitro-imager/data/badge-parts.json"] = "{}",
+            ["built-imager/main.js"] = "draws()",
+        };
+
+        if (alone)
+            files["built-imager/node_modules/@napi-rs/canvas/index.js"] = "canvas";
+
+        foreach (var (path, content) in files)
+            Write(repository, path, content);
     }
 
     public void Branch(string name) => Git("branch", name);
@@ -201,9 +226,9 @@ internal sealed class ClientGitHost : IWebApiRoutes, IAsyncDisposable
         await git.WaitForExitAsync();
     }
 
-    private void Write(string path, string content)
+    private static void Write(string repository, string path, string content)
     {
-        var file = Path.Combine(Repository, path);
+        var file = Path.Combine(repository, path);
 
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file, content);

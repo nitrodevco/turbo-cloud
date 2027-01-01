@@ -1,24 +1,26 @@
 #!/usr/bin/env bash
-# What the imager's service runs (systemd/turbo-imager.service): the build in the imager's folder,
-# with the settings of the hotel (imager-env.mjs). A line in the folder's own .env wins over them.
+# What the imager's service runs (systemd/turbo-imager.service), with the Node.js of the hotel's user:
+# scripts/imager/serve.mjs, which draws with the imager the hotel builds with its client.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/../../.." && pwd)"
-tree="$root/imager"
-imager="$tree/packages/nitro-imager"
+folder="$root/server/.deploy/shared/client-releases/imager"
+before="$root/imager/packages/nitro-imager"
 
 HOME="$(getent passwd "$(id -un)" | cut -d: -f6)"
 export HOME PATH="$HOME/.node/bin:/usr/bin:/bin"
 
-[ -f "$imager/dist/main.js" ] || { echo "The imager isn't built. Run: sudo turbo deploy imager" >&2; exit 1; }
+# An imager these scripts built, before the hotel did: it draws until the hotel's first takes over, and what
+# was set for it goes along.
+if [ -f "$before/dist/main.js" ] && [ ! -f "$folder/wanted.json" ]; then
+  mkdir -p "$folder"
+  cp "$root/imager/packages/nitro-react/public/config/nitro-config.json" "$before/"
+  [ ! -f "$root/imager/.env" ] || cp "$root/imager/.env" "$folder/.env"
+  web="$(jq -r '.Turbo.WebApi.Url // empty' "$root/server/appsettings.Production.json")"
+  jq --null-input --arg request before --arg build "$before" --arg hotel "${web:-http://127.0.0.1:8090}" \
+    --arg commit "$(git -C "$root/imager" rev-parse --short=12 HEAD)" '$ARGS.named' >"$folder/wanted.json.new"
+  mv -f "$folder/wanted.json.new" "$folder/wanted.json"
+fi
 
-# Where the server's web host listens.
-web="$(node -p "JSON.parse(fs.readFileSync(process.argv[1], 'utf8')).Turbo?.WebApi?.Url ?? ''" "$root/server/appsettings.Production.json")"
-hotel="$root/state/imager.env"
-
-node "$here/imager-env.mjs" "$tree/packages/nitro-react/public/config/nitro-config.json" "${web:-http://127.0.0.1:8090}" >"$hotel.new"
-mv -f "$hotel.new" "$hotel"
-
-cd "$imager"
-exec node --enable-source-maps --env-file="$hotel" --env-file="$tree/.env" "$imager/dist/main.js"
+exec node "$here/../imager/serve.mjs" "$folder"

@@ -10,6 +10,7 @@ using Turbo.Crypto.Configuration;
 using Turbo.Database.Entities.ClientReleases;
 using Turbo.Gamedata.ClientReleases;
 using Turbo.Gamedata.ClientReleases.Building;
+using Turbo.Gamedata.ClientReleases.Imager;
 using Turbo.Gamedata.Configuration;
 using Turbo.Primitives.ClientReleases.Enums;
 using Turbo.Primitives.ClientReleases.Snapshots;
@@ -25,6 +26,7 @@ using Turbo.Protocol;
 using Turbo.Runtime.Jobs;
 using Turbo.Tests.Assets;
 using Turbo.Tests.Support;
+using Turbo.WebApi.Configuration;
 
 namespace Turbo.Tests.ClientReleases;
 
@@ -38,6 +40,9 @@ internal sealed class ClientReleaseHotel : IDisposable
 {
     public const int PLAYER = 20;
     public const string GAMEDATA = "https://hotel.test/gamedata";
+
+    /// <summary>Where the hotel's web host listens: on every address the machine has.</summary>
+    public const string WEB_HOST = "http://0.0.0.0:8090";
 
     /// <summary>The file a build has for a hotel's ids, before it is any hotel's.</summary>
     public const string BUILT_HOTEL_FILE = "assets/hotel-0000000000000000.js";
@@ -316,6 +321,12 @@ internal sealed class ClientReleaseHotel : IDisposable
             NullLogger<Turbo.Gamedata.Assets.Publishing.PublishTargetAccess>.Instance
         );
         var git = new ClientGit(_commands, time);
+        var imager = new ClientImager(
+            store,
+            Options.Create(new WebApiConfig { Url = WEB_HOST }),
+            time,
+            NullLogger<ClientImager>.Instance
+        );
 
         lifetime.Handlers["get_ApplicationStopping"] = _ => stopping;
 
@@ -357,10 +368,12 @@ internal sealed class ClientReleaseHotel : IDisposable
                 _commands,
                 git,
                 store,
+                imager,
                 Config,
                 time,
                 NullLogger<ClientSourceBuild>.Instance
             ),
+            imager,
             _assets.Store,
             Fakes.Create<IServerSettings>(),
             Config,

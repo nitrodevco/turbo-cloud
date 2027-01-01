@@ -1,32 +1,42 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Orleans;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Commands;
+using Turbo.Admin.Configuration;
 using Turbo.Primitives.ClientReleases;
 using Turbo.Primitives.ClientReleases.Snapshots;
 using Turbo.Primitives.Commands;
+using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Permissions;
+using Turbo.Primitives.Settings;
 
 namespace Turbo.Admin.Api;
 
 /// <summary>
 /// The hotel's client from the panel (<c>docs/client-releases.md</c>): building it from its
 /// repository, the release that is live and where it is published, for staff who may see and change
-/// the server's settings; and the repository itself, which takes a permission of its own to choose.
+/// the server's settings; the repository itself, which takes a permission of its own to choose; and
+/// the imager that is built with it.
 /// Every change is in the command log as <c>client ...</c>.
 /// </summary>
 internal sealed class ClientReleaseEndpoints(
     IClientReleaseService client,
+    IServerSettings settings,
+    IGamedataVariableService variables,
+    IOptionsMonitor<AdminConfig> config,
     IGrainFactory grainFactory,
     AdminActionLog audit,
     ILogger<ClientReleaseEndpoints> logger
@@ -37,8 +47,15 @@ internal sealed class ClientReleaseEndpoints(
     private const string NO_REPOSITORY_CHANGE =
         "You can't choose the repository the client is built from.";
     private const string NO_REPOSITORY = "No repository is set.";
+    private const string NO_IMAGER_ADDRESS =
+        "The imager's address is in the client's variables too, and you can't change the gamedata.";
     private const string NO_TARGET = "There is no such target.";
     private const string UNKNOWN_PROTOCOL = "The protocol is folder, ftp, ftps or sftp.";
+
+    private static readonly string IMAGER_URL = ConfigurationPath.Combine(
+        AdminConfig.SECTION_NAME,
+        nameof(AdminConfig.ImagerUrl)
+    );
 
     public void Map(RouteGroupBuilder secured)
     {
@@ -62,6 +79,10 @@ internal sealed class ClientReleaseEndpoints(
             .MapPost("/repository/branches", BranchesAsync)
             .RequirePermission(PermissionNodes.Admin.CLIENT_REPOSITORY, NO_REPOSITORY_CHANGE);
         group.MapPost("/job/cancel", CancelAsync);
+        group.MapPost("/imager/restart", RestartImagerAsync);
+        group
+            .MapPut("/imager/address", SaveImagerAddressAsync)
+            .RequirePermission(PermissionNodes.Gamedata.MANAGE, NO_IMAGER_ADDRESS);
         group.MapPost("/targets", CreateTargetAsync);
         group.MapPut("/targets/{id:int}", UpdateTargetAsync);
         group.MapDelete("/targets/{id:int}", DeleteTargetAsync);
@@ -161,6 +182,55 @@ internal sealed class ClientReleaseEndpoints(
                 client.CancelJob();
 
                 return Task.FromResult<string?>(null);
+            },
+            ct
+        );
+
+    private Task<IResult> RestartImagerAsync(HttpContext http, CancellationToken ct) =>
+        ChangeAsync(
+            http,
+            "restart imager",
+            async () =>
+            {
+                await client.RestartImagerAsync(ct).ConfigureAwait(false);
+
+                return null;
+            },
+            ct
+        );
+
+    /// <summary>
+    /// Points the panel at the imager, and the client, which draws groups' badges from it. Taken away,
+    /// the client's variables stay: they may name another by now.
+    /// </summary>
+    private Task<IResult> SaveImagerAddressAsync(
+        ClientImagerAddressInput input,
+        HttpContext http,
+        CancellationToken ct
+    ) =>
+        ChangeAsync(
+            http,
+            "set imager address",
+            async () =>
+            {
+                var player = AdminIdentity.Of(http).PlayerId;
+                var url = (input.Url ?? "").Trim().TrimEnd('/');
+
+                await settings
+                    .SaveAsync(IMAGER_URL, JsonSerializer.Serialize(url), player, ct)
+                    .ConfigureAwait(false);
+
+                if (url.Length > 0)
+                    await variables
+                        .SetAsync(
+                            ClientAddressVariables.GroupBadgesFrom(url),
+                            "The imager's address",
+                            player,
+                            ct
+                        )
+                        .ConfigureAwait(false);
+
+                return null;
             },
             ct
         );
@@ -303,6 +373,11 @@ internal sealed class ClientReleaseEndpoints(
                 : null,
             [.. targets.Select(ClientTargetResponse.From)],
             repository is not null ? ClientRepositoryResponse.From(repository) : null,
+            status.BuildImager,
+            ClientImagerResponse.From(
+                await client.GetImagerAsync(ct).ConfigureAwait(false),
+                config.CurrentValue.ImagerUrl.TrimEnd('/')
+            ),
             status.BuildProblem,
             await grainFactory
                 .HoldsAsync(http, PermissionNodes.Settings.MANAGE, ct)

@@ -154,6 +154,8 @@ public sealed class ClientReleaseEndpointsTests : IAsyncDisposable
                 (HttpMethod.Post, "build"),
                 (HttpMethod.Get, "repository/commits"),
                 (HttpMethod.Post, "job/cancel"),
+                (HttpMethod.Post, "imager/restart"),
+                (HttpMethod.Put, "imager/address"),
                 (HttpMethod.Post, "targets"),
                 (HttpMethod.Put, "targets/1"),
                 (HttpMethod.Delete, "targets/1"),
@@ -164,6 +166,48 @@ public sealed class ClientReleaseEndpointsTests : IAsyncDisposable
             (await SendAsync(method, $"{PANEL}/{path}", new { }))
                 .StatusCode.Should()
                 .Be(HttpStatusCode.Forbidden, path);
+    }
+
+    [Fact]
+    public async Task The_imagers_address_is_the_panels_and_the_clients_at_once()
+    {
+        const string ADDRESS = "https://play.test/imager";
+        await _server.StartAsync(Ct);
+
+        var status = await JsonAsync(
+            await SendAsync(HttpMethod.Put, $"{PANEL}/imager/address", new { url = $"{ADDRESS}/" })
+        );
+
+        _hotel
+            .Fakes.Log.Calls.Single(x => x.Method == "SaveAsync")
+            .Args.Take(2)
+            .Should()
+            .Equal("Turbo:Admin:ImagerUrl", $"\"{ADDRESS}\"");
+        _hotel
+            .Fakes.Log.Calls.Single(x => x.Method == "SetAsync")
+            .Args[0]
+            .Should()
+            .BeAssignableTo<IReadOnlyDictionary<string, string>>()
+            .Which.Should()
+            .Equal(
+                new Dictionary<string, string>
+                {
+                    ["badge.asset.group.url"] = $"\"{ADDRESS}/badge/%badgedata%.gif\"",
+                    ["group.badge.url"] = $"\"{ADDRESS}/badge/%imagerdata%.gif\"",
+                }
+            );
+        status.GetProperty("imager").GetProperty("status").GetString().Should().Be("absent");
+
+        // It changes the client's variables, which is the gamedata's permission.
+        _holds = node => node != PermissionNodes.Gamedata.MANAGE;
+        (await SendAsync(HttpMethod.Put, $"{PANEL}/imager/address", new { url = ADDRESS }))
+            .StatusCode.Should()
+            .Be(HttpStatusCode.Forbidden);
+
+        (await SendAsync(HttpMethod.Post, $"{PANEL}/imager/restart"))
+            .StatusCode.Should()
+            .Be(HttpStatusCode.Conflict, "none was built");
+        Log().Should().Equal(("set imager address", "completed"), ("restart imager", "failed"));
     }
 
     [Fact]

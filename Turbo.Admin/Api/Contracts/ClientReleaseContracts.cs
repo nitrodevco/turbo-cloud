@@ -6,8 +6,8 @@ namespace Turbo.Admin.Api.Contracts;
 
 /// <summary>
 /// The hotel's client as the panel shows it (<c>ClientOverview</c>): the packet ids spoken, what a
-/// deploy does by itself, the job, the release that is live, the targets and the
-/// repository it is built from, and whether the caller may change any of it.
+/// deploy does by itself, the job, the release that is live, the targets, the repository it is
+/// built from and its imager, and whether the caller may change any of it.
 /// <c>buildProblem</c> says what the server lacks to build a client; <c>canChangeRepository</c> is
 /// whether the caller may choose what it builds.
 /// </summary>
@@ -20,6 +20,8 @@ public sealed record ClientOverviewResponse(
     ClientReleaseResponse? Release,
     ClientTargetResponse[] Targets,
     ClientRepositoryResponse? Repository,
+    bool BuildImager,
+    ClientImagerResponse Imager,
     string? BuildProblem,
     bool CanManage,
     bool CanChangeRepository
@@ -198,6 +200,47 @@ public sealed record ClientJobResponse(
             job.FinishedAt
         );
 }
+
+/// <summary>
+/// The service that draws avatars, badges, pets and furniture (<c>ClientImager</c>). <c>status</c> is
+/// <c>absent</c> (it does not run on this server), <c>waiting</c> (for a first build), <c>starting</c>,
+/// <c>running</c> or <c>down</c>; <c>wanted</c> and <c>running</c> are commits, <c>problem</c> why the one
+/// wanted does not run, and <c>address</c> where browsers find it, empty when none is set.
+/// </summary>
+public sealed record ClientImagerResponse(
+    string Status,
+    string? Wanted,
+    string? Running,
+    DateTime? RunningSince,
+    string? ListensAt,
+    string? Problem,
+    string[] Log,
+    string Address
+)
+{
+    public static ClientImagerResponse From(ClientImagerSnapshot imager, string address) =>
+        new(
+            imager.Status switch
+            {
+                ClientImagerStatus.Absent => "absent",
+                ClientImagerStatus.Waiting => "waiting",
+                ClientImagerStatus.Starting => "starting",
+                ClientImagerStatus.Running => "running",
+                ClientImagerStatus.Down => "down",
+                _ => throw new ArgumentOutOfRangeException(nameof(imager)),
+            },
+            imager.Wanted,
+            imager.Running,
+            imager.RunningSinceUtc,
+            imager.ListensAt,
+            imager.Problem,
+            [.. imager.Log],
+            address
+        );
+}
+
+/// <summary>Where browsers find the imager, for the client and the panel; empty for nowhere.</summary>
+public sealed record ClientImagerAddressInput(string? Url);
 
 /// <summary>A commit to build from (<c>ClientCommit</c>).</summary>
 public sealed record ClientCommitResponse(string Hash, string Title, DateTime CommittedAt)

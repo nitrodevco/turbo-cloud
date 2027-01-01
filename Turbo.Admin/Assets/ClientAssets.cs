@@ -76,7 +76,7 @@ public sealed class ClientAssets(
             var read = _read;
 
             if (current.File.Hash == read.Hash && options.ClientLoginUrl == read.Page)
-                return read.Assets with { Preview = PreviewUrl(options) };
+                return WithSettings(read.Assets, options);
 
             using var content = new GZipStream(
                 new MemoryStream(current.Gzipped),
@@ -93,12 +93,15 @@ public sealed class ClientAssets(
             // Pictures are a convenience: the panel works without them, so keep what was read last.
             logger.LogWarning(ex, "Could not read the client's external variables");
 
-            return _read.Assets with
-            {
-                Preview = PreviewUrl(options),
-            };
+            return WithSettings(_read.Assets, options);
         }
     }
+
+    /// <summary>What was read, with the addresses that are settings of the panel's as they are now.</summary>
+    private static ClientAssetsResponse WithSettings(
+        ClientAssetsResponse read,
+        AdminConfig options
+    ) => read with { Imager = options.ImagerUrl.TrimEnd('/'), Preview = PreviewUrl(options) };
 
     /// <summary>Each furniture's revision by class name, from the furnidata the hotel serves; the last read when it can't be.</summary>
     private async Task<IReadOnlyDictionary<string, int>> RevisionsAsync(CancellationToken ct)

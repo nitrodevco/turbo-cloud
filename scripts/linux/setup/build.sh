@@ -117,17 +117,6 @@ write_hotel_file() {
     }' | write_as_turbo "$HOTEL_FILE"
 }
 
-write_imager_settings() {
-  has imager "$PARTS" && ! as_turbo test -f "$DIR/imager/.env" || return 0
-
-  write_as_turbo "$DIR/imager/.env" <<ENV
-# Where the imager listens, and anything else of packages/nitro-imager/.env.example to set by hand.
-# What it draws from comes from the hotel (scripts/linux/imager-env.mjs); a line here wins.
-IMAGER_HOST=${IMAGER_HOST%:*}
-IMAGER_PORT=${IMAGER_HOST#*:}
-ENV
-}
-
 install_services() {
   local unit
 
@@ -145,13 +134,13 @@ build() {
   quietly as_turbo bash "$DIR/server/scripts/linux/deploy.sh" "$1"
 }
 
-# The hotel builds its client itself, once it is asked to. One that can't be built doesn't keep the rest
+# The hotel builds its client and the imager itself, once it is asked to. One that can't be built doesn't keep the rest
 # from being installed: the panel is where it is put right (check_client says so).
 build_client() {
   local began i
 
   has client "$PARTS" && { ! has_client || [ -f "$DIR/state/client.live" ]; } || return 0
-  now "$1" 180 "Building nitro-react"
+  now "$1" 200 "Building nitro-react and nitro-imager"
   began="$(date +%s)"
   if ! as_turbo bash "$DIR/server/scripts/linux/deploy.sh" client >>"$LOG" 2>&1; then return 0; fi
 
@@ -209,7 +198,6 @@ install_hotel() {
   if [ "$TELL_ALL" = no ] && knows_addresses; then tell=--addresses; fi
   MOVED="$(moved_addresses)"
   write_settings
-  write_imager_settings
   install_services
   if [ "$CADDY" = yes ]; then
     systemctl enable --quiet caddy
@@ -234,14 +222,14 @@ The full log is in $LOG. Once it is fixed, continue with: sudo turbo setup"; }
 
   build panel 74 20 "Building turbo-admin"
   build site 79 10 "Building turbo-web"
-  build_client 92
-  build imager 98 20 "Building nitro-imager"
-
-  now 100 5 "Starting everything"
+  # Before its first build: it waits for what the hotel hands it.
   if has imager "$PARTS"; then
     if [ "$BOOT" = yes ]; then systemctl enable --quiet turbo-imager; else systemctl disable --quiet turbo-imager; fi
     systemctl restart turbo-imager
   fi
+  build_client 98
+
+  now 100 5 "Starting everything"
   if [ -n "$AUTO" ]; then
     systemctl enable --quiet --now turbo-deploy.timer
   else
@@ -290,7 +278,7 @@ check_hotel() {
   check_client
   answers "$GAMEDATA_URL" 200 /external_variables/0
   answers "$GAME_URL" 101
-  if has imager "$PARTS"; then answers "$IMAGER_URL" "200 400 404" /avatar; fi
+  if has imager "$PARTS" && has_client; then answers "$IMAGER_URL" "200 400 404" /avatar; fi
   if [ "$ASSETS" = here ]; then
     answers "$ASSETS_URL" 200 /turbo-check.txt
     as_turbo rm -f "$DIR/www/assets/turbo-check.txt"

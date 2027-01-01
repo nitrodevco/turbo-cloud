@@ -336,13 +336,11 @@ internal sealed class ServerSettingsService : IServerSettings, IPluginSettingSec
     }
 
     /// <summary>
-    /// Reads the panel's overrides again when the database holds others than those read last
-    /// here: one saved or put back on another silo, which tells only its own configuration.
-    /// <see cref="ServerSettingsWatcher"/> asks every <see cref="ServerSettingsConfig.CheckSeconds"/>,
+    /// <inheritdoc/> <see cref="ServerSettingsWatcher"/> asks every <see cref="ServerSettingsConfig.CheckSeconds"/>,
     /// so the change reaches this silo's live settings, the Settings page and the external
-    /// variables that follow a setting within that. True when they were read again.
+    /// variables that follow a setting within that.
     /// </summary>
-    internal async Task<bool> CheckAsync(CancellationToken ct)
+    public async Task<bool> CheckAsync(CancellationToken ct)
     {
         if (ServerSettingsConfiguration.Find(_configuration) is not { } provider)
             return false;

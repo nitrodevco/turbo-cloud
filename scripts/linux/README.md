@@ -14,7 +14,7 @@ curl -fsSL https://get.nitrodev.co/install.sh | sudo bash
 | `answers.example` | Every question, for an install that asks nothing | |
 | `turbo` | The command for afterwards, linked from `/usr/local/bin` | root, which hands the hotel's work to its user |
 | `deploy.sh` | Builds the parts from their repositories and puts them live, and asks the hotel to do so with its client | the hotel's user |
-| `imager-start.sh`, `imager-env.mjs` | Start the imager with the hotel's own addresses | the hotel's user |
+| `imager-start.sh` | Starts the imager's service, [`scripts/imager`](../../docs/client-releases.md#the-imager) | the hotel's user |
 | `systemd/` | The services, with `@DIR@` and `@USER@` for the folder and the user | |
 | `site/` | What the install address says besides `install.sh` ([below](#the-install-address)) | |
 | `try.ps1` | Tries all of it in Docker, on a Windows computer | you |
@@ -91,9 +91,8 @@ It was set up once:
   repositories: a path, limit or header that changes in one changes in the other.
 - Each script is one `main` called on its last line, so that it is read whole before any of it runs: a
   deploy replaces the file it is running from, and `install.sh` may come through a pipe.
-- The client and the imager are one repository, cloned once, in two folders (`git worktree`), of which only the
-  imager's is built in. The client is the server's to build and publish (`docs/client-releases.md`), so that there
-  is one way to do it: `deploy.sh` tells it from where and to where, once, and asks for a build.
+- The client and its imager are the server's to build and publish (`docs/client-releases.md`), so that there is one way to
+  do it: `deploy.sh` tells it from where and to where, once, and asks for a build. Nothing of them is cloned here.
 - The panel and the site go live by moving a link to a finished build, never by building where it is served from.
 - Check them with `shellcheck -S warning`, and try an install on a clean Ubuntu
   (above).

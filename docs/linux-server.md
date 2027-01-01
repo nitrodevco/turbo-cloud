@@ -373,8 +373,8 @@ sudo turbo auto at 05:00     # only at five in the morning, by the server's cloc
 sudo turbo auto at any       # whenever there is something new
 ```
 
-The client isn't one of these parts: the hotel looks for its updates itself, each minute, and **Auto deploy** in the
-panel turns that on and off ([below](#building-the-client)).
+The client and the imager aren't among these parts: the hotel looks for their updates itself, each minute, and **Auto
+deploy** in the panel turns that on and off ([below](#building-the-client)).
 
 The `turbo` command and the services belong to the server's administrator, so a deploy leaves them alone. Run
 the installer again now and then to bring those up to date too.
@@ -397,17 +397,16 @@ A folder you changed something in is not deployed over: keep your changes in a f
 
 ## The Client and the Imager
 
-Both come from [nitro-next](https://github.com/nitrodevco/nitro-next). The imager's folder is a second
-[working tree](https://git-scm.com/docs/git-worktree) of the clone in `/srv/turbo/client`. The hotel builds the client
-from a clone of its own, so a build of the one never touches the other while it runs.
+Both come from [nitro-next](https://github.com/nitrodevco/nitro-next), and the hotel builds both from the same commit.
 
-- **The client** (`nitro-react`) is built to plain files, by the hotel ([below](#building-the-client)). Its page reads the configuration it ships
-  with, and over that your hotel's [external variables](gamedata.md), at its own address: change one in the
-  panel, and the client has it the next time it is opened, without a build.
-- **The imager** (`nitro-imager`) draws avatars and group badges, and takes about 1 GB of memory. It
-  reads where the hotel's clothing and furniture are each time it starts, so restart it after you publish to an
-  asset host for the first time: `sudo turbo restart imager`. Anything else it can be told goes in
-  `/srv/turbo/imager/.env`.
+- **The client** (`nitro-react`) is built to plain files ([below](#building-the-client)). Its page reads the
+  configuration it ships with, and over that your hotel's [external variables](gamedata.md), at its own address: change
+  one in the panel, and the client has it the next time it is opened, without a build.
+- **The imager** (`nitro-imager`) draws avatars, badges, pets and furniture, and takes about 1 GB of memory. It is a
+  service of its own, `turbo-imager`, which takes up each new build by itself: [The Imager](client-releases.md#the-imager).
+  It reads where the hotel's clothing and furniture are each time it starts, so restart it after you publish to an
+  asset host for the first time, in the panel or with `sudo turbo restart imager`. Anything else it can be told goes in
+  `/srv/turbo/server/.deploy/shared/client-releases/imager/.env`.
 
 ### Building the Client
 
@@ -429,6 +428,10 @@ A hotel whose client was built by an earlier version of this installer hands it 
 again, or `sudo turbo deploy client` once the server is up to date. The old client stays live until the new one is
 there.
 
+Its imager goes along: the old one draws until the hotel's first takes over, and the settings in its `.env` are kept.
+The folders `/srv/turbo/client` and `/srv/turbo/imager` are of no use after that, and can be deleted. The service itself
+is brought up to date by running the installer again.
+
 ## Every Day
 
 | Command | |
@@ -447,9 +450,9 @@ there.
 
 | | |
 | --- | --- |
-| `/srv/turbo/server`, `panel`, `site`, `client`, `imager` | The repositories |
+| `/srv/turbo/server`, `panel`, `site` | The repositories |
 | `/srv/turbo/server/appsettings.Production.json` | The hotel's settings, with the database's password |
-| `/srv/turbo/server/.deploy` | The server's releases, and the plugins, artwork and camera pictures they share |
+| `/srv/turbo/server/.deploy` | The server's releases, and the plugins, artwork, camera pictures and client they share |
 | `/srv/turbo/www` | The built panel, site and client, and `assets` for published artwork |
 | `/srv/turbo/caddy` | The hotel's addresses, for Caddy |
 | `/etc/turbo/certs` | A certificate and its key for each name, from what certbot keeps in `/etc/letsencrypt` |

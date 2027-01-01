@@ -8,7 +8,8 @@
 #   deploy.sh --auto      only the parts that deploy themselves, and only what is new
 #   deploy.sh --tools     only .NET and Node.js, which the builds need
 #
-# The client is the hotel's own to build and publish: this only asks it to (docs/client-releases.md).
+# The client and its imager are the hotel's own to build and publish: this only asks it to
+# (docs/client-releases.md).
 # A part goes live once it has built whole. One that fails leaves what is live as it is, ends the
 # round, as the parts after it may need it, and is not tried again by itself until its repository
 # has something newer.
@@ -17,7 +18,7 @@ set -euo pipefail
 CONF="${TURBO_CONF:-/etc/turbo/turbo.conf}"
 # In this order: the panel and the site may need what the new server answers, and the client is asked
 # of it.
-ALL_PARTS="server panel site client imager"
+ALL_PARTS="server panel site client"
 NODE_MAJOR=24
 KEEP_BUILDS=3
 
@@ -116,9 +117,9 @@ deploy_site() {
 }
 
 # The hotel is told what its client is built from and where it goes, unless the panel has that already,
-# and builds and publishes what is newest within a minute or so.
+# and builds and publishes what is newest within a minute or so, with its imager where that is installed.
 ask_for_client() {
-  local auto="$1" only="$2" state="$TURBO_DIR/state/client" folder="$TURBO_DIR/www/client/current" pushes=false said
+  local auto="$1" only="$2" state="$TURBO_DIR/state" folder="$TURBO_DIR/www/client/current" pushes=false imager=false said
 
   if [ "$only" = pull ]; then
     log "The hotel pulls the client itself when it builds it. To have that done: sudo turbo deploy client"
@@ -126,29 +127,33 @@ ask_for_client() {
   fi
   # Each push is the hotel's own to deploy. Only a client that an earlier version of this script built is
   # handed to it, once, when its server can take it.
-  [ "$auto" = no ] || { [ -f "$state.live" ] && [ ! -f "$TURBO_DIR/state/server.failed" ]; } || return 0
-  rm -f "$state.live" "$state.failed"
+  [ "$auto" = no ] || { [ -f "$state/client.live" ] && [ ! -f "$state/server.failed" ]; } || return 0
+  rm -f "$state/client.live" "$state/client.failed"
 
   log "Asking the hotel for its client"
   ensure_tools
   # There may be a link there, to a build from before.
   mkdir -p "$folder"
   if has client "$AUTO"; then pushes=true; fi
-  jq --null-input --arg repository "$CLIENT_REPO" --arg branch "$CLIENT_BRANCH" --arg folder "$folder" --argjson deployOnPush "$pushes" \
-    '$ARGS.named' >"$state.json"
+  # Once: whether it is built with the client is the panel's from then on.
+  if has imager "$PARTS" && [ ! -f "$state/imager.given" ]; then imager=true; fi
+  jq --null-input --arg repository "$CLIENT_REPO" --arg branch "$CLIENT_BRANCH" --arg folder "$folder" \
+    --argjson deployOnPush "$pushes" --argjson imager "$imager" '$ARGS.named' >"$state/client.json"
 
-  if ! said="$(bash "$TURBO_DIR/server/scripts/ploi/setup.sh" --data none --no-owner --client "$state.json" 2>&1)"; then
+  if ! said="$(bash "$TURBO_DIR/server/scripts/ploi/setup.sh" --data none --no-owner --client "$state/client.json" 2>&1)"; then
     printf '%s\n' "$said" >&2
     fail "The hotel was not asked for its client."
   fi
-  rm -f "$state.json"
+  rm -f "$state/client.json"
   # A server from before this has no such option.
   grep "^The running server builds the client" <<<"$said" || fail "This server can't build its client yet. Update it first: sudo turbo deploy server"
-}
 
-# It restarts the running one itself.
-deploy_imager() {
-  bash "$1/packages/nitro-imager/deploy/ploi-deploy.sh"
+  if [ "$imager" = true ]; then
+    touch "$state/imager.given"
+    rm -f "$state/imager.live" "$state/imager.failed"
+    # One that these scripts built, started again as what the hotel can hand another to (imager-start.sh).
+    pkill -TERM -u "$(id -u)" -f "$TURBO_DIR/imager/packages/nitro-imager/dist/main.js" || true
+  fi
 }
 
 # Copies a built site to where the web server has it, under a name of its own, then points
@@ -271,6 +276,8 @@ main() {
 
   if [ "$auto" = yes ]; then wanted="$AUTO"; fi
   [ -n "$wanted" ] || wanted="$PARTS"
+  # It comes with the client.
+  if has imager "$wanted"; then wanted="$wanted client"; fi
 
   mkdir -p "$TURBO_DIR/state"
   exec 9>"$TURBO_DIR/state/deploy.lock"
