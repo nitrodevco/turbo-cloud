@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 
 namespace Turbo.Habbo.Libraries;
@@ -38,19 +39,30 @@ public static class HabboAssetUrls
                 StringComparison.Ordinal
             );
 
-    public static string File(HabboUrls urls, AssetBundleKind kind, string domain, string name) =>
-        (
-            kind switch
-            {
-                AssetBundleKind.Badge => urls.BadgeFile,
-                AssetBundleKind.CatalogIcon or AssetBundleKind.CatalogImage => urls.CatalogFile,
-                AssetBundleKind.LibraryImage => urls.LibraryFile,
-                AssetBundleKind.Sound => urls.SoundFile,
-                _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
-            }
-        )
+    /// <summary>
+    /// Where a file kept as Habbo serves it is. The Habbicons' sheets, which a hotel keeps in its
+    /// image library (<see cref="ImageLibraryPaths.HABBICONS"/>), are beside Habbo's.
+    /// </summary>
+    public static string File(HabboUrls urls, AssetBundleKind kind, string domain, string name)
+    {
+        var (address, path) = kind switch
+        {
+            AssetBundleKind.Badge => (urls.BadgeFile, name),
+            AssetBundleKind.CatalogIcon or AssetBundleKind.CatalogImage => (urls.CatalogFile, name),
+            AssetBundleKind.LibraryImage
+                when name.StartsWith(ImageLibraryPaths.HABBICONS, StringComparison.Ordinal) => (
+                urls.HabbiconFile,
+                name[ImageLibraryPaths.HABBICONS.Length..]
+            ),
+            AssetBundleKind.LibraryImage => (urls.LibraryFile, name),
+            AssetBundleKind.Sound => (urls.SoundFile, name),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+        };
+
+        return address
             .Replace("{domain}", domain, StringComparison.Ordinal)
-            .Replace("{name}", PathOf(name), StringComparison.Ordinal);
+            .Replace("{name}", PathOf(path), StringComparison.Ordinal);
+    }
 
     /// <summary>Whether Habbo answered with a page (its filter's refusal) rather than a file.</summary>
     public static bool IsPage(ReadOnlySpan<byte> data)
@@ -65,14 +77,6 @@ public static class HabboAssetUrls
 
         return false;
     }
-
-    /// <summary>
-    /// Where Habbo's image library is on <paramref name="domain"/>'s hotel:
-    /// <see cref="HabboUrls.LibraryFile"/> without a picture's path
-    /// (<c>https://images.habbo.com/c_images/</c>).
-    /// </summary>
-    public static string Library(HabboUrls urls, string domain) =>
-        File(urls, AssetBundleKind.LibraryImage, domain, "");
 
     /// <summary>A file's name in an address; an image library's picture is named with its folders.</summary>
     private static string PathOf(string name) =>

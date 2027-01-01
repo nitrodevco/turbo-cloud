@@ -65,6 +65,8 @@ internal static class AssetServiceRegistration
             sp.GetRequiredService<AssetBundleService>()
         );
         services.AddSingleton<IImageLibraryCopies, ImageLibraryCopies>();
+        // First: the others read the folders it puts in order.
+        services.AddHostedService<ImageLibraryMove>();
         services.AddSingleton<AssetDiscoveryCatalog>();
         services.AddHostedService(sp => sp.GetRequiredService<AssetDiscoveryCatalog>());
         // Stop jobs before their discovery catalog; transfers and final saves outlive discovery.

@@ -15,8 +15,10 @@ using Turbo.Admin.Assets;
 using Turbo.Admin.Catalog;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Assets;
+using Turbo.Primitives.Catalog;
 using Turbo.Primitives.ClientModules;
 using Turbo.Primitives.Furniture;
+using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Players;
@@ -26,8 +28,8 @@ namespace Turbo.Admin.Media;
 
 /// <summary>
 /// One index of every image the hotel can show (<c>docs/media-library.md</c>), whatever keeps it:
-/// the client's image library (<c>c_images</c>) and the catalog's pictures and icons
-/// in the asset folder (each from Habbo, an upload or put there by hand), the client's own images
+/// the client's image library (<c>c_images</c>) with the catalog's pictures and icons in it
+/// (<c>c_images/catalogue</c>), each from Habbo, an upload or put there by hand, the client's own images
 /// (the window manager's, which notices name), and each plugin's <c>wwwroot/src/styles/</c> images.
 /// Each image says what each kind of field stores to show it, and where the hotel shows it:
 /// notices and other variables, hotel view articles, catalog pages, icons and front page,
@@ -54,10 +56,10 @@ public sealed class MediaLibrary(
     /// <summary>The folder under the image library an upload goes to when none is chosen.</summary>
     public const string UPLOAD_FOLDER = "uploads";
 
-    /// <summary>The kind of a catalog picture (<c>images/catalog</c>, and the image library's <c>catalogue/</c>).</summary>
+    /// <summary>The kind of a catalog picture (<c>c_images/catalogue</c>).</summary>
     public const string KIND_CATALOG_PICTURE = "catalogue-picture";
 
-    /// <summary>The kind of a catalog page's icon (<c>images/catalog-icons</c>).</summary>
+    /// <summary>The kind of a catalog page's icon (<c>c_images/catalogue/icon_&lt;n&gt;.png</c>).</summary>
     public const string KIND_CATALOG_ICON = "catalogue-icon";
 
     public const string SOURCE_LIBRARY = "library";
@@ -69,6 +71,9 @@ public sealed class MediaLibrary(
 
     // The client library whose PNGs a notice names (`static_bitmap.assetUri` without a `/`).
     private const string WINDOW_LIBRARY = "habbo-window-manager-com";
+
+    /// <summary>The area of a use by a catalog page's <c>image_data</c>.</summary>
+    private const string CATALOG_PAGE = "catalog-page";
 
     private const string NOTICE_PREFIX = "notifications.new_feature.";
     private const string NOTICE_IMAGE = NOTICE_PREFIX + "image.";
@@ -177,6 +182,33 @@ public sealed class MediaLibrary(
         return index.Find(id) is { } entry ? ImageOf(entry, index, withUses: true) : null;
     }
 
+    /// <summary>
+    /// What shows each catalog picture besides the catalog's pages - the front page's items,
+    /// notices, a wallpaper for sale - by its file; one nothing else shows is not in it.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, string[]>> CatalogPicturesElsewhereAsync(
+        CancellationToken ct
+    )
+    {
+        var index = await IndexAsync(ct).ConfigureAwait(false);
+
+        return index
+            .Entries.Where(x => x.StoreKind == AssetBundleKind.CatalogImage)
+            .Select(x =>
+                (
+                    File: x.Path,
+                    Titles: index
+                        .UsesOf(x.Id)
+                        .Where(use => use.Area != CATALOG_PAGE)
+                        .Select(use => use.Title)
+                        .Distinct(StringComparer.Ordinal)
+                        .ToArray()
+                )
+            )
+            .Where(x => x.Titles.Length > 0)
+            .ToDictionary(x => x.File, x => x.Titles, StringComparer.Ordinal);
+    }
+
     /// <summary>An image's bytes and content type; null for no image with the id, or one whose file went.</summary>
     public async Task<(byte[] Data, string ContentType)?> ReadAsync(string id, CancellationToken ct)
     {
@@ -226,6 +258,12 @@ public sealed class MediaLibrary(
             try
             {
                 var path = $"{under}/{name}";
+
+                if (KeptElsewhere(path) is { } where)
+                {
+                    refused.Add(new(fileName, where));
+                    continue;
+                }
 
                 if (!store.IsValidName(AssetBundleKind.LibraryImage, path))
                 {
@@ -332,6 +370,9 @@ public sealed class MediaLibrary(
                 != Path.GetExtension(entry.Path).ToLowerInvariant()
             )
                 return MediaEditOutcome.Refused("A new name keeps the file's type.");
+
+            if (KeptElsewhere(path) is { } where)
+                return MediaEditOutcome.Refused(where);
 
             if (!store.IsValidName(AssetBundleKind.LibraryImage, path))
                 return MediaEditOutcome.Refused(
@@ -686,7 +727,6 @@ public sealed class MediaLibrary(
                 var top when top.StartsWith("web_promo", StringComparison.Ordinal) => "promo",
                 "reception" or "hotelview" or "hotel_view" => "reception",
                 var top when top.StartsWith("quest", StringComparison.Ordinal) => "quest",
-                "catalogue" => KIND_CATALOG_PICTURE,
                 _ => "other",
             },
         };
@@ -710,15 +750,19 @@ public sealed class MediaLibrary(
                 assets.ImageLibrary.Length > 0 ? assets.ImageLibrary + name : ""
             ),
             AssetBundleKind.CatalogImage => new(
+                ImageLibraryPaths.CATALOGUE + name,
+                // The client puts .gif after the name a page gives, so a page shows no other.
+                IsGif(name) ? AdminCatalogImages.NameOf(name) : null,
                 null,
-                AdminCatalogImages.NameOf(name),
                 null,
                 null,
-                null,
-                Fill(assets.CatalogImage, "%name%", AdminCatalogImages.NameOf(name))
+                IsGif(name) ? Fill(assets.CatalogImage, "%name%", AdminCatalogImages.NameOf(name))
+                    : assets.ImageLibrary.Length > 0
+                        ? assets.ImageLibrary + ImageLibraryPaths.CATALOGUE + name
+                    : ""
             ),
             AssetBundleKind.CatalogIcon => new(
-                null,
+                ImageLibraryPaths.CATALOGUE + name,
                 null,
                 bare.StartsWith("icon_", StringComparison.Ordinal)
                 && int.TryParse(bare["icon_".Length..], out var icon)
@@ -733,6 +777,19 @@ public sealed class MediaLibrary(
             _ => new(null, null, null, null, null, ""),
         };
     }
+
+    /// <summary>Where staff upload the file a path under the library is of, when that isn't here; null for the library's own.</summary>
+    private static string? KeptElsewhere(string path) =>
+        ImageLibraryPaths.OwnerOf(path).Kind switch
+        {
+            AssetBundleKind.LibraryImage => null,
+            AssetBundleKind.Badge =>
+                "A .gif in album1584 is a badge's picture, which the badges keep: put this one in another folder.",
+            _ => "The catalog's pictures and icons are uploaded on Catalog > Images.",
+        };
+
+    private static bool IsGif(string name) =>
+        name.EndsWith(".gif", StringComparison.OrdinalIgnoreCase);
 
     private static string Fill(string template, string placeholder, string value) =>
         template.Contains(placeholder, StringComparison.Ordinal)
@@ -1007,15 +1064,15 @@ public sealed class MediaLibrary(
                 if (picture.Trim().Length > 0)
                     Use(
                         [
-                            $"images/catalog/{AdminCatalogImages.FileOf(picture)}",
+                            ImageLibraryPaths.CATALOGUE + AdminCatalogImages.FileOf(picture),
                             .. KeysOf(picture),
                         ],
-                        new("catalog-page", page.Id.ToString(), page.Localization, "picture", link)
+                        new(CATALOG_PAGE, page.Id.ToString(), page.Localization, "picture", link)
                     );
 
             if (page.Icon > 0)
                 Use(
-                    [$"images/catalog-icons/icon_{page.Icon}.png"],
+                    [ImageLibraryPaths.CATALOGUE + CatalogIconFile(page.Icon)],
                     new("catalog-icon", page.Id.ToString(), page.Localization, "icon", link)
                 );
         }
@@ -1036,6 +1093,34 @@ public sealed class MediaLibrary(
                 KeysOf(item.Image),
                 new("catalog-featured", item.Id.ToString(), item.Title, "image", "/catalog")
             );
+
+        foreach (
+            var product in await db
+                .CatalogProducts.AsNoTracking()
+                .Where(x =>
+                    x.ExtraParam != null
+                    && (
+                        x.FurnitureDefinition!.FurniCategory == FurnitureCategory.WallPaper
+                        || x.FurnitureDefinition!.FurniCategory == FurnitureCategory.Floor
+                        || x.FurnitureDefinition!.FurniCategory == FurnitureCategory.Landscape
+                    )
+                )
+                .Select(x => new { Category = x.FurnitureDefinition!.FurniCategory, x.ExtraParam })
+                .Distinct()
+                .ToListAsync(ct)
+                .ConfigureAwait(false)
+        )
+            if (WallProductPictures.FileOf(product.Category, product.ExtraParam) is { } wall)
+                Use(
+                    [ImageLibraryPaths.CATALOGUE + wall],
+                    new(
+                        "catalog-product",
+                        wall,
+                        $"{product.Category} {product.ExtraParam}",
+                        "picture",
+                        "/catalog"
+                    )
+                );
 
         foreach (
             var calendar in await db
@@ -1243,10 +1328,17 @@ public sealed class MediaLibrary(
             var stream = File.OpenRead(TagsFile);
             await using var streamScope = stream.ConfigureAwait(false);
 
-            return await JsonSerializer
+            var tags = await JsonSerializer
                 .DeserializeAsync<Dictionary<string, string[]>>(stream, cancellationToken: ct)
                 .ConfigureAwait(false)
                 ?? [];
+
+            return tags.GroupBy(x => KeptAs(x.Key), x => x.Value, StringComparer.Ordinal)
+                .ToDictionary(
+                    x => x.Key,
+                    x => x.SelectMany(y => y).Distinct(StringComparer.Ordinal).ToArray(),
+                    StringComparer.Ordinal
+                );
         }
         catch (Exception ex) when (ex is IOException or JsonException)
         {
@@ -1258,6 +1350,25 @@ public sealed class MediaLibrary(
 
             return [];
         }
+    }
+
+    /// <summary>
+    /// The id an image has now: one of the library's <c>catalogue/</c>, tagged while the library
+    /// kept that folder's pictures itself, is the catalog's.
+    /// </summary>
+    private static string KeptAs(string id)
+    {
+        const string library = "library:";
+
+        if (!id.StartsWith(library, StringComparison.Ordinal))
+            return id;
+
+        var (kind, name) = ImageLibraryPaths.OwnerOf(id[library.Length..]);
+
+        // A badge is in no search here, so its tags stay under the id they were given.
+        return StoreKinds.FirstOrDefault(x => x.Kind == kind).Prefix is { } prefix
+            ? $"{prefix}:{name}"
+            : id;
     }
 
     private Task SetTagsAsync(string id, IReadOnlyList<string> tags, CancellationToken ct) =>

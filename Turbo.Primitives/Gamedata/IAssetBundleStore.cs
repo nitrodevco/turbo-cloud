@@ -29,7 +29,8 @@ public interface IAssetBundleStore
 
     /// <summary>
     /// Whether a name can be one of the kind's: as <see cref="IsValidName(string)"/>, and for an
-    /// <see cref="AssetBundleKind.LibraryImage"/> such names joined by <c>/</c>, its folders.
+    /// <see cref="AssetBundleKind.LibraryImage"/> such names joined by <c>/</c>, its folders. A
+    /// path another kind keeps (<see cref="ImageLibraryPaths.OwnerOf"/>) is not one of the kind's.
     /// </summary>
     bool IsValidName(AssetBundleKind kind, string name);
 

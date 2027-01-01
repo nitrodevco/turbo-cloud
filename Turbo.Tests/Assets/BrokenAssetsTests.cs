@@ -81,14 +81,20 @@ public sealed class BrokenAssetsTests : IDisposable
         );
 
         await HearAsync($"{ASSETS}/bundled/furniture/chair.nitro");
-        await HearAsync($"{ASSETS}/images/catalog/summer_header.gif", issue: 12);
-        await HearAsync($"{ASSETS}/images/catalog/summer_header.gif", issue: 13);
+        await HearAsync($"{ASSETS}/c_images/catalogue/summer_header.gif", issue: 12);
+        await HearAsync($"{ASSETS}/c_images/catalogue/summer_header.gif", issue: 13);
+        // A picture of the image library, which a sync takes.
+        await HearAsync($"{ASSETS}/c_images/Quests/ach_category_explore.png");
         await HearAsync("https://elsewhere.example.com/x.png");
 
         var list = await ListAsync();
         var client = list.Items.Where(x => x.Source == AdminBrokenAssets.CLIENT).ToList();
 
-        client.Should().HaveCount(3);
+        client.Should().HaveCount(4);
+        client
+            .Single(x => x.Name == "Quests/ach_category_explore.png")
+            .Actions.Should()
+            .Equal(AdminBrokenAssets.TAKE_FROM_HABBO);
 
         var chair = client.Single(x => x.Key.EndsWith("chair.nitro", StringComparison.Ordinal));
 
@@ -110,7 +116,7 @@ public sealed class BrokenAssetsTests : IDisposable
             .Single(x => x.Key.StartsWith("https://elsewhere", StringComparison.Ordinal))
             .Actions.Should()
             .BeEmpty();
-        list.Sources.Single(x => x.Id == AdminBrokenAssets.CLIENT).Count.Should().Be(3);
+        list.Sources.Single(x => x.Id == AdminBrokenAssets.CLIENT).Count.Should().Be(4);
 
         // Without the plugin loaded, that source is not read and says so.
         _plugins = [Plugin(PluginStateType.Disabled)];
@@ -210,7 +216,7 @@ public sealed class BrokenAssetsTests : IDisposable
         Badge(1, 1, "ACH_Lost1_HHCA");
         Badge(2, 1, "CA1_HHCA");
         Badge(3, 1, "ACH_Lost1");
-        await HearAsync($"{ASSETS}/images/badges/CA1_HHCA.gif");
+        await HearAsync($"{ASSETS}/c_images/album1584/CA1_HHCA.gif");
 
         var list = await ListAsync();
 
@@ -256,7 +262,7 @@ public sealed class BrokenAssetsTests : IDisposable
         (await ListAsync()).Items.Should().NotContain(x => x.Source == AdminBrokenAssets.BADGE);
         (await _hotel.Store.ListFilesAsync(Ct))
             .Should()
-            .Contain(x => x.Path == "images/badges/ACH_Lost1.gif");
+            .Contain(x => x.Path == "c_images/album1584/ACH_Lost1.gif");
     }
 
     [Fact]

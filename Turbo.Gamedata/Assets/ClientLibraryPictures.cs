@@ -17,9 +17,10 @@ namespace Turbo.Gamedata.Assets;
 /// (<see cref="ClientImageVariables.IMAGE_LIBRARY"/>) outside the reception, by their path under it:
 /// what its code names (<see cref="FIXED"/>), what the hotel's variables and window templates
 /// address (<c>${image.library.url}catalogue/icon_80.png</c>), and the hotel's featured catalog
-/// items' and calendar gifts' pictures. With the reception's (<c>HotelViewPictures.Shown</c>) it is
-/// every picture a client is shown from the library, so a hotel that hosts its library has them
-/// all: the client has no other host to fall back on.
+/// items' and calendar gifts' pictures. With the reception's (<c>HotelViewPictures.Shown</c>) and
+/// those named after what the hotel has (<see cref="ClientGamePictures"/>) it is every picture a
+/// client is shown from the library, so a hotel that hosts its library has them all: the client has
+/// no other host to fall back on.
 /// </summary>
 internal static partial class ClientLibraryPictures
 {
@@ -86,8 +87,9 @@ internal static partial class ClientLibraryPictures
     /// <summary>
     /// What the client's code names itself: room plans, camera effects, notification pictures, a
     /// group's type icons (<c>NavigatorRoomInfoPopup</c>, <c>GuildType</c> 0 to 4), the targeted
-    /// offers' defaults, the talent show's notices, a love lock's two states and the wired chests'
-    /// icon.
+    /// offers' defaults, the talent show's notices, a love lock's two states, the wired chests'
+    /// icon and the stars that twinkle over a completed campaign (<c>QuestTwinkleView</c>); and the
+    /// pictures the server's wired notices name (<c>WiredConfig.ErrorNoticeImage</c>).
     /// </summary>
     internal static readonly IReadOnlyList<string> FIXED =
     [
@@ -103,7 +105,21 @@ internal static partial class ClientLibraryPictures
         "furniextras/locked_image.png",
         "furniextras/unlocked_image.png",
         "catalogue/icon_80.png",
+        .. Enumerable.Range(1, 6).Select(x => $"{ImageLibraryPaths.QUESTS}ach_twinkle{x}.png"),
+        .. Enumerable.Range(0, 3).Select(x => $"{ImageLibraryPaths.BADGES}WIRD{x}.png"),
     ];
+
+    /// <summary>The library's folders with a variable of their own, by the variable's name between <c>image.library.</c> and <c>.url</c>.</summary>
+    private static readonly IReadOnlyDictionary<string, string> FOLDERS = new Dictionary<
+        string,
+        string
+    >(StringComparer.Ordinal)
+    {
+        ["catalogue"] = ImageLibraryPaths.CATALOGUE,
+        ["questing"] = ImageLibraryPaths.QUESTS,
+        ["dailytasks"] = ImageLibraryPaths.DAILY_TASKS,
+        ["badgepart"] = ImageLibraryPaths.BADGE_PARTS,
+    };
 
     private const string NOTIFICATION = "notification.";
 
@@ -155,10 +171,21 @@ internal static partial class ClientLibraryPictures
 
     /// <summary>
     /// The paths a text addresses under the library, <c>${image.library.url}&lt;path&gt;</c>, wherever
-    /// it is in the text: a JSON value's, a window's, inside another value's JSON.
+    /// it is in the text: a JSON value's, a window's, inside another value's JSON. One of a folder
+    /// with a variable of its own (<c>${image.library.questing.url}quest_done.png</c>) is the
+    /// library's under that folder.
     /// </summary>
     internal static IEnumerable<string> Addressed(string text) =>
-        LibraryAddress().Matches(text).Select(x => x.Groups[1].Value);
+        LibraryAddress()
+            .Matches(text)
+            .Where(x =>
+                !x.Groups["folder"].Success || FOLDERS.ContainsKey(x.Groups["folder"].Value)
+            )
+            .Select(x =>
+                x.Groups["folder"].Success
+                    ? FOLDERS[x.Groups["folder"].Value] + x.Groups["path"].Value.TrimStart('/')
+                    : x.Groups["path"].Value
+            );
 
     /// <summary>
     /// Whether a notification variable names its picture: the client lays the object its text holds
@@ -201,6 +228,9 @@ internal static partial class ClientLibraryPictures
     }
 
     // Up to where a value, an attribute or a JSON string around it ends.
-    [GeneratedRegex(@"\$\{image\.library\.url\}([^""'\s,;<>\\]+)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(
+        @"\$\{image\.library\.(?:(?<folder>\w+)\.)?url\}(?<path>[^""'\s,;<>\\]+)",
+        RegexOptions.CultureInvariant
+    )]
     private static partial Regex LibraryAddress();
 }

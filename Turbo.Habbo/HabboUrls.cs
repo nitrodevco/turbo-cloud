@@ -17,6 +17,7 @@ public sealed record HabboUrls
     public const string BADGE_FILE = "https://images.habbo.{domain}/c_images/album1584/{name}";
     public const string CATALOG_FILE = "https://images.habbo.{domain}/c_images/catalogue/{name}";
     public const string LIBRARY_FILE = "https://images.habbo.{domain}/c_images/{name}";
+    public const string HABBICON_FILE = "https://images.habbo.{domain}/habbicons/{name}";
     public const string SOUND_FILE = "https://images.habbo.{domain}/dcr/hof_furni/mp3/{name}";
 
     public static readonly HabboUrls DEFAULT = new();
@@ -41,6 +42,9 @@ public sealed record HabboUrls
 
     /// <summary>A picture of the client's image library, by its path under it.</summary>
     public string LibraryFile { get; init; } = LIBRARY_FILE;
+
+    /// <summary>A file of the Habbicons' sheets, by its path under their folder: its release, then its name.</summary>
+    public string HabbiconFile { get; init; } = HABBICON_FILE;
 
     /// <summary>A trax sample.</summary>
     public string SoundFile { get; init; } = SOUND_FILE;

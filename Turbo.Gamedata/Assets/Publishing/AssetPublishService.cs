@@ -570,8 +570,12 @@ internal sealed class AssetPublishService(
             return;
         }
 
-        // Apart, as the bundles' may need Habbo to answer and the pictures' never do.
+        // Apart, as the folders' and the bundles' may need Habbo to answer and the rest never do.
         await PointAsync("picture", () => addresses.ApplyAsync(target, player, ct))
+            .ConfigureAwait(false);
+        await PointAsync("named picture", () => addresses.PointPicturesAsync(player, ct))
+            .ConfigureAwait(false);
+        await PointAsync("picture folder", () => addresses.PointFoldersAsync(target, player, ct))
             .ConfigureAwait(false);
         await PointAsync("bundle", () => addresses.AddBundlesAsync(target, ct))
             .ConfigureAwait(false);

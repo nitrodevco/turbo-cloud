@@ -525,9 +525,11 @@ public sealed class NewUserOnboardingTests : IDisposable
         await directory.RemoveAsync(new RoomId(70), OTHER_PLAYER, Ct);
         await directory.RemoveAsync(new RoomId(72), OTHER_PLAYER, Ct);
 
-        // None left: the built-in room and Habbo's picture again.
+        // None left: the built-in room and its picture in the client's library again.
         variables["new.user.flow.roomTypes"].Should().Be("\"10\"");
-        variables["new.user.flow.room.image.url"].Should().Contain("images.habbo.com");
+        variables["new.user.flow.room.image.url"]
+            .Should()
+            .Be("\"${image.library.url}nux/nux_room_%type%_round.png\"");
     }
 
     [Fact]
