@@ -151,9 +151,14 @@ Login's `AuthenticationOK` carries a list of *suggested login actions*. The Flas
 Habbo sent `[5, 6, 0, 1]`; 5 and 6 are not read by this flow and Turbo does not send them.
 
 A player created while the switch is on gets both steps (`players.onboarding_name_pending`,
-`players.onboarding_room_pending`, migration `AddPlayerOnboardingSteps`). Each step stays until the
-player finishes it, so a player who closes the client mid-flow sees it again at their next login.
-Players created while the switch was off never see it.
+`players.onboarding_room_pending`, migration `AddPlayerOnboardingSteps`), except that one who typed
+their own name as they were made gets the starter room alone: a player who signed up on
+[the public site](public-site.md), or another avatar of an account. The client draws the look editor
+only with the name box, so they start in the look for the gender they picked and change it in the
+avatar editor.
+
+Each step stays until the player finishes it, so a player who closes the client mid-flow sees it
+again at their next login. Players created while the switch was off never see it.
 
 ## Look and name
 
@@ -168,9 +173,9 @@ any look is). The name box asks `CheckUserName` as the player types and `ChangeU
 | `4` | Taken, with free suggestions made from it (`HutchCyclone`, `PurpleBill`); also a name the rules, the blocked names or the word filter refuse |
 | `6` | The player has already chosen their name, and has nothing else to take one for |
 
-Turbo's sign-up already asks for a name, so a player may keep it: checking their own name answers
-`0`. The name can be changed once, during the flow; afterwards every free name answers `6`, as on
-Habbo, unless the player may buy a [name change](client-features.md#paid_name_change) or make
+A player made by staff or a plugin already has a name and may keep it: checking their own name
+answers `0`. The name can be changed once, during the flow; afterwards every free name answers `6`,
+as on Habbo, unless the player may buy a [name change](client-features.md#paid_name_change) or make
 [another avatar](client-features.md#avatar_management), whose windows ask with the same check.
 
 ## Starter room

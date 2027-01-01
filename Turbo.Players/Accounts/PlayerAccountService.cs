@@ -125,10 +125,11 @@ public sealed class PlayerAccountService(
         };
 
         // Made while the new user flow is on: its steps wait for their first login. Another
-        // avatar's name was chosen as it was made.
+        // avatar's name was chosen as it was made, and so was one typed on the site.
         if (onboarding.Value.Enabled)
         {
-            entity.OnboardingNamePending = player.Account is null;
+            entity.OnboardingNamePending =
+                player.Account is null && player.Source != RegistrationSource.Site;
             entity.OnboardingRoomPending = true;
         }
 

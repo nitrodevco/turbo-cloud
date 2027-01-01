@@ -17,7 +17,8 @@ from the admin panel. People:
 1. **sign in with Discord.** Anyone with a Discord account can sign in.
 2. **choose their name the first time.** The site suggests their Discord name, fitted to Turbo's
    name rules, and checks names as they type. They also pick a gender, and get that gender's
-   default look. This makes their player.
+   default look. This makes their player. With the [new user flow](onboarding.md) on, the client
+   then offers only the starter room, as they have a name already.
 3. **press Play.** The client opens inside the page, from its own subdomain (for example
    `play.example.com`), logged in with a fresh login ticket.
 
