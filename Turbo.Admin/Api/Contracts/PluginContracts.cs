@@ -35,7 +35,7 @@ public sealed record PluginsResponse(
 /// <see cref="Policies"/> are the game policies it registered; one with another owner in its
 /// <c>SharedWith</c> is a conflict to show (both plugins decide that kind, in order).
 /// <see cref="WaitingVersion"/> is the version on disk that starts when the server restarts (a
-/// plugin with grains), null when none waits.
+/// plugin that requires a restart), null when none waits.
 /// </summary>
 public sealed record PluginView(
     string Key,

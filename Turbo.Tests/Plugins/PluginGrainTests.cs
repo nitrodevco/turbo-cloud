@@ -40,7 +40,7 @@ public sealed class PluginGrainTests : IAsyncDisposable
     [Fact]
     public async Task A_grain_runs_over_the_plugins_services_and_saves_as_the_plugin_stops()
     {
-        PluginBuilder.WriteWithGrains(_folder, "count", PluginGrainServer.Counter("Count"));
+        PluginBuilder.WriteRequiringRestart(_folder, "count", PluginGrainServer.Counter("Count"));
 
         var server = await StartAsync();
 
@@ -78,13 +78,13 @@ public sealed class PluginGrainTests : IAsyncDisposable
     [Fact]
     public async Task Changed_code_waits_for_a_restart_while_the_version_running_goes_on()
     {
-        PluginBuilder.WriteWithGrains(_folder, "count", PluginGrainServer.Counter("Count"));
+        PluginBuilder.WriteRequiringRestart(_folder, "count", PluginGrainServer.Counter("Count"));
 
         var server = await StartAsync();
 
         (await server.AddAsync("count", "a")).Should().Be(1);
 
-        PluginBuilder.WriteWithGrains(
+        PluginBuilder.WriteRequiringRestart(
             _folder,
             "count",
             PluginGrainServer.Counter("Count", step: 10),
@@ -112,14 +112,14 @@ public sealed class PluginGrainTests : IAsyncDisposable
     [Fact]
     public async Task What_is_not_code_reloads_without_a_restart()
     {
-        PluginBuilder.WriteWithGrains(_folder, "count", PluginGrainServer.Counter("Count"));
+        PluginBuilder.WriteRequiringRestart(_folder, "count", PluginGrainServer.Counter("Count"));
 
         var server = await StartAsync();
 
         (await server.AddAsync("count", "a")).Should().Be(1);
 
         // The same sources under another version, as a release that changes texts is.
-        PluginBuilder.WriteWithGrains(
+        PluginBuilder.WriteRequiringRestart(
             _folder,
             "count",
             PluginGrainServer.Counter("Count"),
@@ -135,13 +135,50 @@ public sealed class PluginGrainTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task New_code_that_does_not_compile_says_so_at_once_and_leaves_the_plugin_running()
+    public async Task The_setting_is_what_waits_for_a_restart_with_or_without_grains()
     {
-        PluginBuilder.WriteWithGrains(_folder, "count", PluginGrainServer.Counter("Count"));
+        PluginBuilder.Write(_folder, "plain", Plain(1));
 
         var server = await StartAsync();
 
-        PluginBuilder.WriteWithGrains(
+        // Without it, changed code is swapped in.
+        PluginBuilder.Write(_folder, "plain", Plain(2));
+        await server.Plugins.LoadChangedAsync(Ct);
+        server.Loaded("plain").WaitingVersion.Should().BeNull();
+
+        // Saying it is a change that waits, and so is changed code from then on.
+        PluginBuilder.WriteRequiringRestart(_folder, "plain", Plain(2), "2.0.0");
+        await server.Plugins.LoadChangedAsync(Ct);
+        server.Loaded("plain").Version.Should().Be("1.0.0");
+        server.Plugins.WaitingForRestart.Should().Equal("plain 2.0.0");
+
+        await server.DisposeAsync();
+        server = await StartAsync();
+        server.Loaded("plain").Version.Should().Be("2.0.0");
+
+        PluginBuilder.WriteRequiringRestart(_folder, "plain", Plain(3), "3.0.0");
+        await server.Plugins.LoadChangedAsync(Ct);
+        server.Loaded("plain").Version.Should().Be("2.0.0");
+        server.Plugins.WaitingForRestart.Should().Equal("plain 3.0.0");
+
+        // So is taking it out again: the server holds the code it started with.
+        PluginBuilder.Write(_folder, "plain", Plain(2));
+        await server.Plugins.LoadChangedAsync(Ct);
+        server.Loaded("plain").Version.Should().Be("2.0.0");
+        server.Plugins.WaitingForRestart.Should().Equal("plain 1.0.0");
+
+        static string Plain(int value) =>
+            $"public static class Plain {{ public const int VALUE = {value}; }}";
+    }
+
+    [Fact]
+    public async Task New_code_that_does_not_compile_says_so_at_once_and_leaves_the_plugin_running()
+    {
+        PluginBuilder.WriteRequiringRestart(_folder, "count", PluginGrainServer.Counter("Count"));
+
+        var server = await StartAsync();
+
+        PluginBuilder.WriteRequiringRestart(
             _folder,
             "count",
             "public class Broken { int x = ; }",
@@ -165,7 +202,7 @@ public sealed class PluginGrainTests : IAsyncDisposable
             "base",
             "public static class Base { public const int A = 1; }"
         );
-        PluginBuilder.WriteWithGrains(
+        PluginBuilder.WriteRequiringRestart(
             _folder,
             "count",
             PluginGrainServer.Counter("Count"),
@@ -196,8 +233,12 @@ public sealed class PluginGrainTests : IAsyncDisposable
     public async Task Two_plugins_and_the_hotel_may_have_grains_of_one_name()
     {
         typeof(Turbo.Players.PlayerModule).Assembly.Should().NotBeNull("its grains are loaded");
-        PluginBuilder.WriteWithGrains(_folder, "one", PluginGrainServer.Counter("Player"));
-        PluginBuilder.WriteWithGrains(_folder, "two", PluginGrainServer.Counter("Player", step: 5));
+        PluginBuilder.WriteRequiringRestart(_folder, "one", PluginGrainServer.Counter("Player"));
+        PluginBuilder.WriteRequiringRestart(
+            _folder,
+            "two",
+            PluginGrainServer.Counter("Player", step: 5)
+        );
 
         var server = await StartAsync();
 
@@ -225,13 +266,14 @@ public sealed class PluginGrainTests : IAsyncDisposable
             .Error.Should()
             .Contain("server/Plugin.cs(1,")
             .And.Contain("TPP007")
+            .And.Contain("\"RequiresRestart\": true")
             .And.Contain(reason);
     }
 
     [Fact]
     public async Task A_grain_of_one_of_the_hotels_interfaces_is_refused()
     {
-        PluginBuilder.WriteWithGrains(
+        PluginBuilder.WriteRequiringRestart(
             _folder,
             "sample",
             "public abstract class MineGrain : Orleans.Grain, Turbo.Primitives.Players.Grains.IPlayerGrain;"
@@ -247,7 +289,7 @@ public sealed class PluginGrainTests : IAsyncDisposable
     [Fact]
     public async Task A_grain_that_does_not_deactivate_in_time_is_left_behind()
     {
-        PluginBuilder.WriteWithGrains(
+        PluginBuilder.WriteRequiringRestart(
             _folder,
             "count",
             PluginGrainServer.Counter("Count", deactivateMs: 5000)
@@ -269,7 +311,7 @@ public sealed class PluginGrainTests : IAsyncDisposable
     [Fact]
     public async Task The_panel_is_told_what_starts_at_the_restart()
     {
-        PluginBuilder.WriteWithGrains(_folder, "off", PluginGrainServer.Counter("Off"));
+        PluginBuilder.WriteRequiringRestart(_folder, "off", PluginGrainServer.Counter("Off"));
         new PluginStateFile(_folder).SetDisabled("off", true);
 
         var server = await StartAsync();
@@ -277,7 +319,7 @@ public sealed class PluginGrainTests : IAsyncDisposable
 
         on!.Ok.Should().BeTrue();
         on.Message.Should()
-            .Be("Turned off on. It has grains, so 1.0.0 starts when the server restarts.");
+            .Be("Turned off on. It requires a restart, so 1.0.0 starts when the server restarts.");
         on.Plugin!.State.Should().Be(PluginStateType.NotLoaded);
 
         // Installed while the server runs, then again before the restart.
@@ -291,7 +333,9 @@ public sealed class PluginGrainTests : IAsyncDisposable
         installed.Ok.Should().BeTrue();
         installed
             .Message.Should()
-            .Be("Installed count 1.0.0. It has grains, so 1.0.0 starts when the server restarts.");
+            .Be(
+                "Installed count 1.0.0. It requires a restart, so 1.0.0 starts when the server restarts."
+            );
 
         await server.DisposeAsync();
         server = await StartAsync();
@@ -308,11 +352,11 @@ public sealed class PluginGrainTests : IAsyncDisposable
         updated
             .Message.Should()
             .Be(
-                "Installed count 2.0.0. It has grains, so 2.0.0 starts when the server restarts; 1.0.0 runs until then."
+                "Installed count 2.0.0. It requires a restart, so 2.0.0 starts when the server restarts; 1.0.0 runs until then."
             );
         (await server.Administration.RescanAsync(Ct))
             .Message.Should()
-            .Contain("count: It has grains, so 2.0.0 starts when the server restarts");
+            .Contain("count: It requires a restart, so 2.0.0 starts when the server restarts");
 
         // The version running can be gone back to: its code is still what the silo has.
         server.Administration.VersionsOf("count").Should().Equal("1.0.0");
@@ -343,12 +387,12 @@ public sealed class PluginGrainTests : IAsyncDisposable
         var adders = new ConcurrentDictionary<string, Func<string, Task<int>>>();
 
         hotel.Replace(adders).Replace(_saved);
-        PluginBuilder.WriteWithGrains(_folder, "count", PluginGrainServer.Counter("Count"));
+        PluginBuilder.WriteRequiringRestart(_folder, "count", PluginGrainServer.Counter("Count"));
         await hotel.LoadAsync(Path.Combine(_folder, "count"), ct: Ct);
 
         (await adders["count"]("a")).Should().Be(1);
 
-        PluginBuilder.WriteWithGrains(
+        PluginBuilder.WriteRequiringRestart(
             _folder,
             "count",
             PluginGrainServer.Counter("Count", step: 10),
@@ -369,18 +413,22 @@ public sealed class PluginGrainTests : IAsyncDisposable
     [Fact]
     public async Task Two_silos_in_one_process_each_run_their_own_copy_of_a_plugin()
     {
-        PluginBuilder.WriteWithGrains(_folder, "copied", PluginGrainServer.Counter("Copied"));
+        PluginBuilder.WriteRequiringRestart(_folder, "copied", PluginGrainServer.Counter("Copied"));
 
         PluginGrainServer? second = null;
         var first = await StartAsync(whileStarting: async () =>
         {
-            PluginBuilder.WriteWithGrains(
+            PluginBuilder.WriteRequiringRestart(
                 _folder,
                 "copied",
                 PluginGrainServer.Counter("Copied", step: 10)
             );
             second = await StartAsync();
-            PluginBuilder.WriteWithGrains(_folder, "copied", PluginGrainServer.Counter("Copied"));
+            PluginBuilder.WriteRequiringRestart(
+                _folder,
+                "copied",
+                PluginGrainServer.Counter("Copied")
+            );
         });
 
         (await first.AddAsync("copied", "a")).Should().Be(1);
@@ -416,7 +464,7 @@ public sealed class PluginGrainTests : IAsyncDisposable
 
         try
         {
-            PluginBuilder.WriteWithGrains(made, key, source, version);
+            PluginBuilder.WriteRequiringRestart(made, key, source, version);
 
             using var package = new MemoryStream();
 

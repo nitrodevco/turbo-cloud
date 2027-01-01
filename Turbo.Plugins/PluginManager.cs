@@ -386,8 +386,8 @@ public sealed class PluginManager(
     /// Loads or replaces one plugin, holding its key gate. Its live dependents are unloaded first
     /// (dependents of dependents before them); the caller loads them again after it. A failure
     /// marks the plugin Failed with the reason the panel shows, is logged, and is answered rather
-    /// than thrown. A plugin with grains whose code is not what the silo started with is left as it
-    /// is, to start with the server (<see cref="WaitsForRestartAsync"/>).
+    /// than thrown. A plugin that requires a restart and whose code is not what the silo started with
+    /// is left as it is, to start with the server (<see cref="WaitsForRestartAsync"/>).
     /// </summary>
     private async Task<Exception?> TryLoadAsync(
         PluginManifest m,
@@ -487,10 +487,10 @@ public sealed class PluginManager(
     }
 
     /// <summary>
-    /// Whether the plugin's code can only start with the server: it has grains, or had them as the
-    /// silo started, and is not the code the silo has. It is compiled all the same, so one that is
-    /// refused or does not compile says so now and not at the restart; then the version running, if
-    /// any, is left running, and the status names the one that waits.
+    /// Whether the plugin's code can only start with the server: its manifest says it requires a
+    /// restart, or said so as the silo started, and it is not the code the silo has. It is compiled
+    /// all the same, so one that is refused or does not compile says so now and not at the restart;
+    /// then the version running, if any, is left running, and the status names the one that waits.
     /// </summary>
     private async Task<bool> WaitsForRestartAsync(
         PluginManifest m,
@@ -500,7 +500,7 @@ public sealed class PluginManager(
     {
         var started = _grains?.Find(m.Key);
 
-        if (!m.Grains && started is null)
+        if (!m.RequiresRestart && started is null)
             return false;
 
         if (PluginApi.Refusal(m) is { } refusal)
@@ -529,7 +529,7 @@ public sealed class PluginManager(
 
         _rejected.TryRemove(m.Key, out _);
         _logger.LogInformation(
-            "{Name}@{Version} has grains, so it starts when the server restarts{Running}",
+            "{Name}@{Version} requires a restart, so it starts when the server restarts{Running}",
             m.Name,
             m.Version,
             live is null ? "" : $"; {live.Manifest.Version} runs until then"
@@ -710,7 +710,7 @@ public sealed class PluginManager(
         // It is compiled before the live version stops: one that is refused or does not compile
         // leaves that version running.
         // A test host runs its own build of the sources that just compiled, so its types are the plugin's.
-        // A plugin with grains runs the code the silo started with, which is these sources'.
+        // A plugin that requires a restart runs the code the silo started with, which is these sources'.
         var code = _grains?.Find(m.Key) is { } grains
             ? grains.Code
             : await _compiler

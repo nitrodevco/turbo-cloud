@@ -37,7 +37,7 @@ public interface IPluginAdministration
 
     /// <summary>
     /// Loads the plugin again from its folder, then the plugins that depend on it; the others keep
-    /// running. New code of a plugin with grains waits for the server to restart
+    /// running. New code of a plugin that requires a restart waits for one
     /// (<see cref="PluginSnapshot.WaitingVersion"/>), which the message says, as it does of an
     /// install or turning one on. Null when no plugin has the key.
     /// </summary>
@@ -180,8 +180,9 @@ public enum PluginStateType
 /// another plugin's of the same kind (both run, in order).
 /// </param>
 /// <param name="WaitingVersion">
-/// The version on disk whose code starts as the server restarts, as a plugin with grains does
-/// (docs/grains.md); null when none waits. <c>Version</c> runs until then when the plugin is loaded.
+/// The version on disk whose code starts as the server restarts, as that of a plugin that requires
+/// a restart does (docs/plugin-loading.md); null when none waits. <c>Version</c> runs until then
+/// when the plugin is loaded.
 /// </param>
 public sealed record PluginSnapshot(
     string Key,

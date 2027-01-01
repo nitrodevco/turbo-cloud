@@ -388,7 +388,7 @@ public sealed class TestHotel : IAsyncDisposable
     /// compiled and held to the policy as the server does, so a plugin the server would refuse or
     /// that does not compile fails here with the server's reasons (<see cref="PluginLoadException"/>).
     /// It then runs as the test's build of the same sources, so the test shares its types. A plugin
-    /// with grains (<see cref="PluginManifest.Grains"/>) gets a silo that starts with them, as a
+    /// with grains (<see cref="PluginManifest.RequiresRestart"/>) gets a silo that starts with them, as a
     /// server started with the plugin does (<see cref="Grains"/>).
     /// </summary>
     public Task<TestPlugin> LoadAsync<TPlugin>(
@@ -422,7 +422,7 @@ public sealed class TestHotel : IAsyncDisposable
 
         try
         {
-            if (manifest.Grains)
+            if (manifest.RequiresRestart)
                 replaced = await StartGrainsAsync(manifest, staged, build, ct)
                     .ConfigureAwait(false);
 

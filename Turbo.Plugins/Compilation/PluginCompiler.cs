@@ -261,7 +261,7 @@ internal sealed class PluginCompiler(
         Add(PluginReferences.Hash);
         Add(PluginGenerators.Hash);
         Add(PluginPolicyAnalyzer.VERSION.ToString(CultureInfo.InvariantCulture));
-        Add(GrainsProperty(manifest));
+        Add(RestartProperty(manifest));
 
         foreach (var (path, bytes) in files)
         {
@@ -274,8 +274,8 @@ internal sealed class PluginCompiler(
     }
 
     /// <summary>What the policy reads of the manifest: whether the plugin may declare grains.</summary>
-    private static string GrainsProperty(PluginManifest manifest) =>
-        manifest.Grains ? "true" : "false";
+    private static string RestartProperty(PluginManifest manifest) =>
+        manifest.RequiresRestart ? "true" : "false";
 
     private static async Task<CompiledPlugin> CompileAsync(
         PluginManifest manifest,
@@ -339,8 +339,8 @@ internal sealed class PluginCompiler(
         );
         var options = new BuildOptions(
             PluginGenerators.BUILD_PROPERTIES.SetItem(
-                PluginPolicyAnalyzer.GRAINS_PROPERTY,
-                GrainsProperty(manifest)
+                PluginPolicyAnalyzer.RESTART_PROPERTY,
+                RestartProperty(manifest)
             )
         );
         _ = CSharpGeneratorDriver

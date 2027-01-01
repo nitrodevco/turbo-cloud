@@ -936,9 +936,9 @@ internal sealed partial class PluginAdministration(
             : new PluginActionResult(false, plugin?.Error ?? "The plugin did not load.", plugin);
     }
 
-    /// <summary>When the code of a plugin with grains starts, and what runs until then.</summary>
+    /// <summary>When the code of a plugin that requires a restart starts, and what runs until then.</summary>
     private static string WaitingNote(PluginSnapshot plugin) =>
-        $"It has grains, so {plugin.WaitingVersion} starts when the server restarts"
+        $"It requires a restart, so {plugin.WaitingVersion} starts when the server restarts"
         + (plugin.State == PluginStateType.Loaded ? $"; {plugin.Version} runs until then." : ".");
 
     /// <summary>

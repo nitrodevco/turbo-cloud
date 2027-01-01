@@ -122,8 +122,9 @@ Assert.True(await auction.BidAsync(alice.Id, 50, ct));
 ```
 
 The hotel's own grains are stand-ins there, as below. Loading changed sources starts them at once,
-where a server waits for its restart; `hotel.UnloadAsync` deactivates the grains as turning the
-plugin off does. Grain timers run in real time, not by `hotel.Clock`.
+where a server [waits for its restart](plugin-loading.md#what-waits-for-a-restart);
+`hotel.UnloadAsync` deactivates the grains as turning the plugin off does. Grain timers
+run in real time, not by `hotel.Clock`.
 
 ### What the plugin is given
 
