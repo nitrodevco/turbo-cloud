@@ -132,7 +132,7 @@ A plugin made before the server compiled plugins (one that ships a `.dll`): `doc
 Every change that affects plugin authors, newest first: `docs/plugin-changelog.md`.
 
 ### Plugin hot-reload limitations
-- A plugin declares no grains of its own: Orleans registers grain types once, as the server starts (`docs/grains.md`).
+- A plugin with grains of its own says `"RequiresRestart": true` in its manifest, and its changed C# waits for a restart: Orleans registers grain types once, as the server starts (`docs/plugin-loading.md`, "Plugins That Require a Restart").
 - Memory may grow over many reloads if assembly references are retained; restart periodically during long sessions.
 
 ## Orleans Notes

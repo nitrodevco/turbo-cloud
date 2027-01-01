@@ -15,9 +15,11 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\Turbo.Achievements\Turbo.Achievements.csproj" />
     <ProjectReference Include="..\Turbo.Contracts\Turbo.Contracts.csproj" />
     <ProjectReference Include="..\Turbo.Ai\Turbo.Ai.csproj" />
     <ProjectReference Include="..\Turbo.Primitives\Turbo.Primitives.csproj" />
+    <ProjectReference Include="..\Turbo.Catalog\Turbo.Catalog.csproj" />
     <ProjectReference Include="..\Turbo.Commands\Turbo.Commands.csproj" />
     <ProjectReference Include="..\Turbo.Database\Turbo.Database.csproj" />
     <ProjectReference Include="..\Turbo.Events\Turbo.Events.csproj" />

@@ -1,17 +1,25 @@
+using System.Collections.Immutable;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Orleans;
+using Turbo.Catalog;
 using Turbo.Catalog.Configuration;
 using Turbo.Catalog.Vault;
+using Turbo.Database.Context;
 using Turbo.Database.Entities.Players;
+using Turbo.Primitives.Catalog.Marketplace;
 using Turbo.Primitives.Messages.Outgoing.Vault;
 using Turbo.Primitives.Movements;
 using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Players.Grains;
 using Turbo.Primitives.Players.Wallet;
 using Turbo.Primitives.Rooms.Enums;
+using Turbo.Primitives.Vault;
 using Turbo.Primitives.Vault.Enums;
+using Turbo.Runtime.AssemblyProcessing;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -60,7 +68,7 @@ public sealed class IncomeRewardVaultTests : IDisposable
             return Task.FromResult(WalletCreditResult.Applied);
         };
         _vault = new IncomeRewardService(
-            [],
+            new IncomeRewardSourceRegistry(),
             _db,
             _fakes.Create<IGrainFactory>(),
             _timers,
@@ -83,6 +91,38 @@ public sealed class IncomeRewardVaultTests : IDisposable
                 (x.RewardCategory, x.RewardType, x.Amount)
             ),
         ];
+
+    /// <summary>
+    /// The marketplace's sales reach the vault the way a plugin's earnings do, by the scan of
+    /// their assembly the hotel makes as it starts, and are listed once.
+    /// </summary>
+    [Fact]
+    public async Task The_marketplaces_sales_are_listed_once_in_the_server_as_it_starts()
+    {
+        _fakes.Handlers[nameof(IMarketplaceService.GetUnredeemedRevenueAsync)] = _ =>
+            Task.FromResult<ImmutableArray<int>>([97]);
+        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        new CatalogModule().ConfigureServices(builder.Services, builder);
+        builder.Services.AddLogging();
+        builder.Services.AddSingleton<IDbContextFactory<TurboDbContext>>(_db);
+        builder.Services.AddSingleton(_fakes.Create<IGrainFactory>());
+        builder.Services.AddSingleton(_fakes.Create<IMarketplaceService>());
+        await using var hotel = builder.Services.BuildServiceProvider();
+
+        // As the hotel starts: every module's assembly is scanned (PluginBootstrapper).
+        using var scanned = await new AssemblyProcessor(
+            hotel.GetServices<IAssemblyFeatureProcessor>()
+        ).ProcessAsync(typeof(CatalogModule).Assembly, hotel, Ct);
+
+        var rewards = await hotel
+            .GetRequiredService<IIncomeRewardService>()
+            .GetRewardsAsync(PLAYER, Ct);
+
+        Assert.Equal(
+            [(VaultRewardCategoryType.Marketplace, VaultRewardType.Credits, 97)],
+            rewards.Select(x => (x.RewardCategory, x.RewardType, x.Amount))
+        );
+    }
 
     [Fact]
     public async Task Deposits_wait_per_category_and_a_claim_pays_its_category_into_the_purse()

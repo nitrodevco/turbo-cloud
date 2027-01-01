@@ -1,12 +1,11 @@
 using System.Diagnostics;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
-using Orleans.Serialization;
 using Turbo.Main.Extensions;
 using Turbo.Primitives.Rooms.Snapshots;
+using Turbo.Tests.Support;
 using Xunit;
 
 namespace Turbo.Tests.Networking;
@@ -83,10 +82,6 @@ public class TelemetryHostingTests
     [InlineData(638950000000000000L)]
     public void RoomStreamSnapshot_RetainsOptionalPublicationTime(long timestamp)
     {
-        var services = new ServiceCollection();
-        services.AddSerializer();
-        using var provider = services.BuildServiceProvider();
-        var serializer = provider.GetRequiredService<Serializer>();
         var original = new RoomOutboundSnapshot
         {
             RoomId = 1,
@@ -94,9 +89,7 @@ public class TelemetryHostingTests
             PublishedAtUtcTicks = timestamp,
         };
 
-        var decoded = serializer.Deserialize<RoomOutboundSnapshot>(
-            serializer.SerializeToArray(original)
-        );
+        var decoded = HostSerializer.RoundTrip(original);
 
         Assert.NotNull(decoded);
         Assert.Equal(timestamp, decoded.PublishedAtUtcTicks);

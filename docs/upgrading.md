@@ -1,6 +1,7 @@
 # Upgrading a Plugin
 
 - [Introduction](#introduction)
+- [RequiresRestart (2027-01-01)](#requiresrestart-2027-01-01)
 - [Purchases (2026-12-26)](#purchases-2026-12-26)
 - [The gamedata's address (2026-12-25)](#the-gamedatas-address-2026-12-25)
 - [Wired chest withdrawals (2026-12-25)](#wired-chest-withdrawals-2026-12-25)
@@ -32,6 +33,13 @@ What a plugin author does when Turbo changes what plugins are. Each change, with
 whether it breaks a plugin, is in `docs/plugin-changelog.md` (one file per change in
 `docs/changelog/`); this page is the work, in order. A pull request with a breaking change adds its
 changelog entry and its steps here together.
+
+## RequiresRestart (2027-01-01)
+
+Only a plugin whose `manifest.json` says `"Grains": true` has anything to do.
+
+1. Write `"RequiresRestart": true` in its place. What it does is the same. Left as it was, the plugin
+   is refused with `TPP007`, as its grains are no longer declared.
 
 ## Purchases (2026-12-26)
 

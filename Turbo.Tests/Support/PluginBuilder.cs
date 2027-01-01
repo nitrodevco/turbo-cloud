@@ -31,12 +31,15 @@ internal static class PluginBuilder
     {
         var folder = Path.Combine(pluginsFolder, key);
 
-        WriteManifest(folder, key, "1.0.0", apiVersion, grains: null, dependsOn);
+        WriteManifest(folder, key, "1.0.0", apiVersion, requiresRestart: null, dependsOn);
         WriteSources(folder, sources);
     }
 
-    /// <summary>A plugin with grains of its own (docs/grains.md): its manifest says so.</summary>
-    public static void WriteWithGrains(
+    /// <summary>
+    /// A plugin whose manifest says it requires a restart (docs/plugin-loading.md), as one with
+    /// grains of its own has to.
+    /// </summary>
+    public static void WriteRequiringRestart(
         string pluginsFolder,
         string key,
         string source,
@@ -46,7 +49,7 @@ internal static class PluginBuilder
     {
         var folder = Path.Combine(pluginsFolder, key);
 
-        WriteManifest(folder, key, version, apiVersion: null, grains: true, dependsOn);
+        WriteManifest(folder, key, version, apiVersion: null, requiresRestart: true, dependsOn);
         WriteSources(folder, [source]);
     }
 
@@ -55,7 +58,7 @@ internal static class PluginBuilder
         string key,
         string version,
         int? apiVersion,
-        bool? grains,
+        bool? requiresRestart,
         string[] dependsOn
     )
     {
@@ -71,7 +74,7 @@ internal static class PluginBuilder
                     Author = "Staff",
                     ApiVersion = apiVersion ?? PluginApi.VERSION,
                     Dependencies = dependsOn.Select(k => new { Key = k }).ToArray(),
-                    Grains = grains ?? false,
+                    RequiresRestart = requiresRestart ?? false,
                 }
             )
         );

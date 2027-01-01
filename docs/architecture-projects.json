@@ -2,7 +2,8 @@
   "Turbo.Achievements": [
     "Turbo.Contracts",
     "Turbo.Database",
-    "Turbo.Primitives"
+    "Turbo.Primitives",
+    "Turbo.Runtime"
   ],
   "Turbo.Admin": [
     "Turbo.Commands",
@@ -29,7 +30,8 @@
     "Turbo.Database",
     "Turbo.Furniture",
     "Turbo.Players",
-    "Turbo.Primitives"
+    "Turbo.Primitives",
+    "Turbo.Runtime"
   ],
   "Turbo.Commands": [
     "Turbo.Contracts",
@@ -198,7 +200,9 @@
   ],
   "Turbo.Runtime": [],
   "Turbo.Testing": [
+    "Turbo.Achievements",
     "Turbo.Ai",
+    "Turbo.Catalog",
     "Turbo.Commands",
     "Turbo.Contracts",
     "Turbo.Database",

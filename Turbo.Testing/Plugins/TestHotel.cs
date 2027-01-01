@@ -16,6 +16,8 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Orleans;
+using Turbo.Achievements;
+using Turbo.Catalog.Vault;
 using Turbo.Commands;
 using Turbo.Contracts.Approvals;
 using Turbo.Contracts.Hotel;
@@ -36,6 +38,7 @@ using Turbo.Plugins.Approvals;
 using Turbo.Plugins.Compilation;
 using Turbo.Plugins.Configuration;
 using Turbo.Plugins.Grains;
+using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Commands;
 using Turbo.Primitives.Events;
 using Turbo.Primitives.Networking;
@@ -50,6 +53,7 @@ using Turbo.Primitives.Policies;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Providers;
 using Turbo.Primitives.Texts;
+using Turbo.Primitives.Vault;
 using Turbo.Rooms;
 using Turbo.Rooms.Object.Logic;
 using Turbo.Runtime.AssemblyProcessing;
@@ -148,6 +152,10 @@ public sealed class TestHotel : IAsyncDisposable
             .AddSingleton<IPermissionRegistryProvider>(_ => Host.Of<IPermissionRegistryProvider>())
             .AddSingleton<IRoomObjectLogicProvider>(_ => Host.Of<IRoomObjectLogicProvider>())
             .AddSingleton<IRoomEventListenerRegistry>(_ => Host.Of<IRoomEventListenerRegistry>())
+            .AddSingleton<IAchievementFactListenerRegistry>(_ =>
+                Host.Of<IAchievementFactListenerRegistry>()
+            )
+            .AddSingleton<IIncomeRewardSourceRegistry>(_ => Host.Of<IIncomeRewardSourceRegistry>())
             .AddSingleton(sp => new GamePolicies(sp.GetRequiredService<ILogger<GamePolicies>>()))
             .AddSingleton<IGamePolicies>(sp => sp.GetRequiredService<GamePolicies>())
             .AddSingleton<ICommandRegistryProvider>(sp => new CommandRegistryProvider(
@@ -253,6 +261,12 @@ public sealed class TestHotel : IAsyncDisposable
             ),
             new RoomEventListenerFeatureProcessor(
                 sp.GetRequiredService<IRoomEventListenerRegistry>()
+            ),
+            new AchievementFactListenerFeatureProcessor(
+                sp.GetRequiredService<IAchievementFactListenerRegistry>()
+            ),
+            new IncomeRewardSourceFeatureProcessor(
+                sp.GetRequiredService<IIncomeRewardSourceRegistry>()
             ),
             new ScheduledTaskFeatureProcessor(Schedules),
             new GamePolicyFeatureProcessor(Policies),
@@ -374,7 +388,7 @@ public sealed class TestHotel : IAsyncDisposable
     /// compiled and held to the policy as the server does, so a plugin the server would refuse or
     /// that does not compile fails here with the server's reasons (<see cref="PluginLoadException"/>).
     /// It then runs as the test's build of the same sources, so the test shares its types. A plugin
-    /// with grains (<see cref="PluginManifest.Grains"/>) gets a silo that starts with them, as a
+    /// with grains (<see cref="PluginManifest.RequiresRestart"/>) gets a silo that starts with them, as a
     /// server started with the plugin does (<see cref="Grains"/>).
     /// </summary>
     public Task<TestPlugin> LoadAsync<TPlugin>(
@@ -408,7 +422,7 @@ public sealed class TestHotel : IAsyncDisposable
 
         try
         {
-            if (manifest.Grains)
+            if (manifest.RequiresRestart)
                 replaced = await StartGrainsAsync(manifest, staged, build, ct)
                     .ConfigureAwait(false);
 

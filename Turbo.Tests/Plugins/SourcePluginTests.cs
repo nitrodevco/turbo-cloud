@@ -375,10 +375,8 @@ public sealed class SourcePluginTests : IDisposable
             .CurrentDomain.GetAssemblies()
             .Last(a => a.GetName().Name == "TurboPlugin.sample");
         var score = plugin.GetType("Score")!;
-        var serializer = new ServiceCollection()
-            .AddSerializer(b => b.AddAssembly(plugin))
-            .BuildServiceProvider()
-            .GetRequiredService<Serializer>();
+        using var services = HostSerializer.Create(plugin);
+        var serializer = services.GetRequiredService<Serializer>();
         var value = Activator.CreateInstance(score, 7, "Ann")!;
         var bytes = Generic(serializer, "SerializeToArray", score, value);
         var copy = Generic(serializer, "Deserialize", score, bytes);

@@ -167,6 +167,17 @@ one of these uses it, and does not copy a neighbour.
   newest, the commit a branch is at, and the source archive of either. It takes the API address
   from the caller's config class and holds nothing plugin-specific.
 
+And one rule for a host service that takes several implementations of an interface:
+
+- **What a plugin should be able to add to is not read as `IEnumerable<T>` from the container.** A
+  plugin's container is its own and loads later, so a service holding the host's list never sees
+  it: quests could not be a plugin because the fact recorder kept the listeners it was built with,
+  and the earnings vault kept its sources the same way. Give the interface a registry over
+  `CopyOnWriteList<T>` that is asked at each use, filled by an `AssigneeFeatureProcessor<T>` (both in
+  `Turbo.Runtime`; `IncomeRewardSourceRegistry` is the shortest example), and log and skip one that
+  throws. Drop core's own `AddSingleton` lines: the scan covers core's modules too, so both would
+  register each twice.
+
 ## Web routes
 
 The hotel has one web host, `WebApiHost` in `Turbo.WebApi`, on one address (`Turbo:WebApi:Url`).

@@ -20,5 +20,5 @@ TPP006 | TurboPluginPolicy | Error | Plugins may not use the compiler
 
 Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
-TPP007 | TurboPluginPolicy | Error | A plugin with grains says so in its manifest
+TPP007 | TurboPluginPolicy | Error | A plugin with grains requires a restart, and says so in its manifest
 TPP008 | TurboPluginPolicy | Error | A plugin's grains have interfaces of their own

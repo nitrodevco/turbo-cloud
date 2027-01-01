@@ -28,11 +28,12 @@ public sealed class PluginPolicyAnalyzer : DiagnosticAnalyzer
     public const int VERSION = 2;
 
     /// <summary>
-    /// The build property saying whether the plugin's manifest has <c>"Grains": true</c>: the server
-    /// gives it from the manifest, a plugin's own project from <c>Turbo.Plugin.props</c>. A build
-    /// that does not say is not held to <see cref="UNDECLARED_GRAIN"/>.
+    /// The build property saying whether the plugin's manifest has <c>"RequiresRestart": true</c>,
+    /// which a plugin with grains needs: the server gives it from the manifest, a plugin's own
+    /// project from <c>Turbo.Plugin.props</c>. A build that does not say is not held to
+    /// <see cref="UNDECLARED_GRAIN"/>.
     /// </summary>
-    public const string GRAINS_PROPERTY = "build_property.TurboPluginGrains";
+    public const string RESTART_PROPERTY = "build_property.TurboPluginRequiresRestart";
 
     private const string CATEGORY = "TurboPluginPolicy";
 
@@ -74,8 +75,8 @@ public sealed class PluginPolicyAnalyzer : DiagnosticAnalyzer
 
     public static readonly DiagnosticDescriptor UNDECLARED_GRAIN = Rule(
         "TPP007",
-        "A plugin with grains says so in its manifest",
-        "{0} is a grain, and the plugin's manifest.json does not say \"Grains\": true: grains are registered only as the server starts"
+        "A plugin with grains requires a restart, and says so in its manifest",
+        "{0} is a grain, and the plugin's manifest.json does not say \"RequiresRestart\": true: the server takes a plugin's grains only as it starts"
     );
 
     public static readonly DiagnosticDescriptor SERVER_GRAIN = Rule(
@@ -283,7 +284,7 @@ public sealed class PluginPolicyAnalyzer : DiagnosticAnalyzer
 
         if (
             context.Options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue(
-                GRAINS_PROPERTY,
+                RESTART_PROPERTY,
                 out var declared
             ) && declared.Equals("false", StringComparison.OrdinalIgnoreCase)
         )

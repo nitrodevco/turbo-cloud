@@ -1298,8 +1298,10 @@ public sealed partial class MarketplaceTests : IDisposable
     [Fact]
     public async Task A_sale_waits_in_the_earnings_vault_and_its_claim_pays_the_seller()
     {
+        var sources = new IncomeRewardSourceRegistry();
+        sources.Register([new MarketplaceIncomeRewardSource(_marketplace)]);
         var vault = new IncomeRewardService(
-            [new MarketplaceIncomeRewardSource(_marketplace)],
+            sources,
             _catalog.Db,
             _catalog.Fakes.Create<IGrainFactory>(),
             _time,

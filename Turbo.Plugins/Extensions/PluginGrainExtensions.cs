@@ -15,8 +15,8 @@ namespace Turbo.Plugins.Extensions;
 public static class PluginGrainExtensions
 {
     /// <summary>
-    /// Compiles and loads the plugins whose manifest says <see cref="PluginManifest.Grains"/>, and
-    /// gives the silo their grains: called before Orleans is added, as its grain types are fixed
+    /// Compiles and loads the plugins whose manifest says <see cref="PluginManifest.RequiresRestart"/>,
+    /// and gives the silo their grains: called before Orleans is added, as its grain types are fixed
     /// once it is built. The plugins themselves start with the others, over this code. One that is
     /// turned off, refused or does not compile is left out, and the plugin manager says why when
     /// it loads the plugins; nothing here keeps the hotel from opening.
@@ -37,7 +37,7 @@ public static class PluginGrainExtensions
         foreach (var (manifest, folder) in PluginDiscovery.Find(config, logger).Plugins)
         {
             if (
-                !manifest.Grains
+                !manifest.RequiresRestart
                 || disabled.Contains(manifest.Key)
                 || PluginApi.Refusal(manifest) is not null
             )

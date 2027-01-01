@@ -63,6 +63,8 @@ What already works (each with its guide):
 | Commands | `ICommand<TArgs>` | `commands.md` |
 | Furni and wired logic | `FurniLogic` + `[FurniLogic]` (walk-to with arrival, user actions, forward with an entry extension, linked pairs (a forward to the other half's room passes its door as a teleporter does), messages from the plugin's handlers), `WiredEffect`/`WiredTrigger<TEvent>`/`WiredCondition`/`WiredSelector` + `[WiredBox]`, `IHotel.Wired` (contracts only) | `plugin-wired.md` |
 | Observe rooms | `IRoomEventListener` | `plugin-room-events.md` |
+| Count what players do (quests, streaks) | `IAchievementFactListener` | `achievements.md`, "For plugins" |
+| Earnings a player claims in the earnings window | `IIncomeRewardService.DepositAsync`, `IIncomeRewardSource` | `hotel-api.md`, "Earnings a player collects" |
 | Games | `IRoomGame`, `IGameAccessPolicy` | `plugin-games.md` |
 | Permissions | `IPermissionNodeSource`, `[RequiresPermission]` | `permissions.md` |
 | Admin pages | `IPluginAdmin` (schema-driven, no code in the panel) | `admin-panel.md` |
@@ -84,8 +86,7 @@ each forces on an author.
 2. **Name and figure changes cannot be vetoed or adjusted.** Purchase, room entry, placement,
    registration and play have plugin policies, and trade a replaceable host service
    (`IPlayerTradePolicy`, §4.2); a name or figure change has neither.
-3. **A plugin cannot take part in host multi-registrations** (`IAchievementFactListener`,
-   `IIncomeRewardSource`, word filter, name/figure policy): its container is separate and
+3. **A plugin cannot add to the word filter or replace it**: its container is separate and
    `IHostServices` only resolves.
 4. **Lifecycle edges**: `MinVersion` is ignored; exports are never unbound; a plugin overriding a
    core logic key leaves no logic behind on unload.
@@ -246,8 +247,8 @@ another plugin's or the host's. A replacement adds to the one it replaced throug
 `IServiceSlot<T>.Under(this)`, or through `Host<T>()`, which gives a plugin the one under its own
 replacement, never itself (a plugin that called itself overflowed the stack and took the server
 down); one that takes its own contract by constructor fails the load. A host service a plugin registers that is not replaceable stays in the
-plugin's container, and the load logs it. Adding to host multi-registrations
-(`IAchievementFactListener`, `IIncomeRewardSource`, §2.3) is still to come.
+plugin's container, and the load logs it. What the host takes several of (earnings, achievement
+fact listeners) a plugin adds to by declaring its class, which the assembly scan finds (§4.4).
 
 The contract a plugin *calls* is the hotel API (`docs/hotel-api.md`): `IHotel` with `Players`,
 `Rooms`, `Bots`, `Wallet`, `Inventory`, `Catalog`, `Notify`, `Navigator`, `Wired`, `Status` and
@@ -260,11 +261,11 @@ run on both. It is DI only, never a static facade: plugins load in their own con
 
 ### 4.4 Registries
 
-The assembly scan (commands, logic, listeners, games, permission nodes, wired variables) is the
-Laravel auto-discovery equivalent and stays the default. New registrations follow it: implement the
-public interface, get found, get removed on unload. Scheduled tasks are one (`IScheduledTask` with a
-cron or interval, run once per cluster, or on every server with `PerServer = true`:
-`docs/plugin-scheduler.md`). MCP tools are another (`McpTool<TInput>`: a name, a description, an
+The assembly scan (commands, logic, room and achievement fact listeners, income reward sources,
+games, permission nodes, wired variables) is the Laravel auto-discovery equivalent and stays the default. New registrations
+follow it: implement the public interface, get found, get removed on unload. Scheduled tasks are one
+(`IScheduledTask` with a cron or interval, run once per cluster, or on every server with
+`PerServer = true`: `docs/plugin-scheduler.md`). MCP tools are another (`McpTool<TInput>`: a name, a description, an
 input record whose schema is generated, hints, a required permission node; listed for the MCP server
 plugin through `IMcpTools`, which offers each staff member the tools their nodes allow and a
 read-only token the read-only ones: `docs/plugin-mcp-tools.md`).

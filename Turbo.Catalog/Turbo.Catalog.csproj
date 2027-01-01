@@ -14,6 +14,8 @@
     <ProjectReference Include="..\Turbo.Furniture\Turbo.Furniture.csproj" />
     <ProjectReference Include="..\Turbo.Primitives\Turbo.Primitives.csproj" />
     <ProjectReference Include="..\Turbo.Players\Turbo.Players.csproj" />
+    <ProjectReference Include="..\Turbo.Runtime\Turbo.Runtime.csproj" />
     <InternalsVisibleTo Include="Turbo.Tests" />
+    <InternalsVisibleTo Include="Turbo.Testing" />
   </ItemGroup>
 </Project>

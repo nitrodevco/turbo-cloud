@@ -9,7 +9,7 @@ when the plugin unloads. Write against the plugin surface only; never against th
 
 | Path | What |
 | --- | --- |
-| `manifest.json` | `Name`, `Key` (lower case: the prefix of everything the plugin names), `Version`, `Dependencies`, `TablePrefix`, `ApiVersion: 1`, `Sources` (default `server/**/*.cs`) |
+| `manifest.json` | `Name`, `Key` (lower case: the prefix of everything the plugin names), `Version`, `Dependencies`, `TablePrefix`, `ApiVersion: 1`, `Sources` (default `server/**/*.cs`), `RequiresRestart` (only with grains of its own) |
 | `server/*.cs` | the server half: `npm run make` puts each kind in its folder (`Commands/`, `Messages/`, `Logic/`, `Wired/`, `Policies/`, `Routes/`, `Mcp/`, `Tasks/`, `Listeners/`, `Database/`) |
 | `client/src/index.tsx` | the client module (`defineModule` from `@nitrodevco/client-module-sdk`); imports only its own files, the SDK, `react`, `zustand` |
 | `wwwroot/src/` | every file clients load (icons, images, fonts, windows), at `/gamedata/plugins/<key>/<path>`; never JavaScript or an assembly |
@@ -25,9 +25,10 @@ when the plugin unloads. Write against the plugin surface only; never against th
   `using Turbo.Rooms`, `Turbo.Players`, `Turbo.Catalog`... fails with CS0234: use the contracts.
 - **Refused calls** (`TPP` errors, file and line): TPP001 loading assemblies, TPP002 native code,
   TPP003 `unsafe`/pointers, TPP004 `Reflection.Emit`, TPP005 `Process.Start`, TPP006 Roslyn,
-  TPP007 a grain without `"Grains": true` in `manifest.json`, TPP008 implementing a hotel grain interface.
-- **Grains of its own** need `"Grains": true`, and then changed C# waits for a server restart: use one
-  only for keyed state many calls change at once; else a singleton service or a table (`docs/grains.md`).
+  TPP007 a grain without `"RequiresRestart": true` in `manifest.json`, TPP008 implementing a hotel grain interface.
+- **Grains of its own** need `"RequiresRestart": true`, and then changed C# waits for a server restart:
+  use one only for keyed state many calls change at once; else a singleton service or a table
+  (`docs/grains.md`). Without grains, leave the setting out: it only costs the plugin its hot reload.
 - C# 15, nullable on, no unsafe. Generators available: `[GenerateSerializer]`, `[LoggerMessage]`,
   `[JsonSerializable]`, `[GeneratedRegex]`.
 - **Found, not registered.** Public, concrete, top-level classes are found as the plugin loads:
@@ -52,7 +53,7 @@ when the plugin unloads. Write against the plugin surface only; never against th
 | Need | Use | Skill |
 | --- | --- | --- |
 | everyday hotel actions (players, rooms, wallet, furni, badges, notices, clock) | `IHotel` by constructor; `FakeHotel` in tests | turbo-plugin-basics |
-| a chat command, a permission node, a setting, a scheduled task, a room listener, tables | `ICommand<TArgs>`, `IPermissionNodeSource`, `[PluginSettings]`, `IScheduledTask`, `IRoomEventListener`, `PluginDbContextBase<T>` | turbo-plugin-basics |
+| a chat command, a permission node, a setting, a scheduled task, a room or achievement fact listener, tables | `ICommand<TArgs>`, `IPermissionNodeSource`, `[PluginSettings]`, `IScheduledTask`, `IRoomEventListener`, `IAchievementFactListener`, `PluginDbContextBase<T>` | turbo-plugin-basics |
 | furni that does something | `FurniLogic` + `[FurniLogic("key")]`, `IFurniContext`/`IRoomTurn` | turbo-furni-logic |
 | wired boxes | `WiredEffect`/`WiredTrigger<T>`/`WiredCondition`/`WiredSelector` + `[WiredBox]` | turbo-wired-boxes |
 | allow, refuse or change a hotel action | `IPurchasePolicy`, `IRoomEntryPolicy`, `IRoomArrivalPolicy`, `IPlacementPolicy`, ...; `IEventHandler<T>` after it | turbo-policies |

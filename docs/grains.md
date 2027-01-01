@@ -9,7 +9,6 @@
 - [Reaching a Grain Directly](#reaching-a-grain-directly)
 - [Keeping State in a Plugin](#keeping-state-in-a-plugin)
 - [Grains of a Plugin](#grains-of-a-plugin)
-    - [What Waits for a Restart](#what-waits-for-a-restart)
     - [What a Plugin's Grain Can Take](#what-a-plugins-grain-can-take)
     - [When the Plugin Stops](#when-the-plugin-stops)
     - [What to Know Before You Ship One](#what-to-know-before-you-ship-one)
@@ -113,11 +112,19 @@ its state as you would any shared object.
 ## Grains of a Plugin
 
 A plugin may declare grains when its state belongs to one thing at a time (a match, an auction, a
-player's progress) and many calls change it at once. It says so in its `manifest.json`:
+player's progress) and many calls change it at once. Orleans is told every kind of grain as the server
+starts, so the plugin's code is loaded then and changes only with a restart. Its `manifest.json` says
+so with `RequiresRestart`:
 
 ```json
-{ "Name": "Auctions", "Key": "auctions", "Version": "1.0.0", "Author": "you", "Grains": true }
+{ "Name": "Auctions", "Key": "auctions", "Version": "1.0.0", "Author": "you", "RequiresRestart": true }
 ```
+
+New C# then waits for the next restart, while texts, settings and the client module still apply at
+once. [Plugins That Require a Restart](plugin-loading.md#plugins-that-require-a-restart) has the whole
+list of what waits and what doesn't.
+
+A grain is an interface and a class:
 
 ```csharp
 public interface IAuctionGrain : IGrainWithIntegerKey
@@ -153,28 +160,8 @@ reach core's, through `IGrainFactory`: `grains.GetGrain<IAuctionGrain>(id)`. Its
 are in the plugin's own sources; a type a call carries has `[GenerateSerializer]` and an `[Id(n)]` on
 each member, as core's do.
 
-Code that declares a grain without `"Grains": true` is refused (`TPP007`), and so is a class that
+Code that declares a grain without `"RequiresRestart": true` is refused (`TPP007`), and so is a class that
 implements one of the hotel's own grain interfaces (`TPP008`).
-
-### What Waits for a Restart
-
-Orleans takes its grain types once, as the server starts. So the server code of a plugin with grains
-is loaded then, and stays until the server stops:
-
-| What you do | When it applies |
-| --- | --- |
-| install the plugin, or turn on one that was off as the server started | at the next restart |
-| change its C# sources, or update to a version that does | at the next restart; the version running goes on until then |
-| change its texts, settings, client module, theme or only its version | at once |
-| turn off and on again, or uninstall, one the server started with | at once |
-| reload a plugin it depends on | at once, unless changed code of its own waits: then it stops until the restart |
-
-The new code is compiled as it arrives, so a mistake in it is reported then, not at the restart. What
-waits is said by the panel's Plugins page, the console and `:reload plugins`. Putting the old sources
-back takes the wait away. While a version waits, the files in `wwwroot/src/` are already the new
-version's.
-
-A plugin without grains keeps loading and reloading as it always has.
 
 ### What a Plugin's Grain Can Take
 
@@ -200,8 +187,6 @@ plugin's from its `OnDeactivateAsync`.
 
 ### What to Know Before You Ship One
 
-- **Static fields outlive the plugin.** Its code stays loaded, so a static keeps its value when the
-  plugin is turned off and on. Keep state in a service or a grain.
 - **Names are yours alone.** The hotel registers a grain as `plugin.<key>.<type name>`, so it may be
   called what a grain of the hotel's or another plugin's is. An `[Alias]` is shared by the whole
   hotel: start it with your key. A plugin whose alias is taken is left out as the server starts, and

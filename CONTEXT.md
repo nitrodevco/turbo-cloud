@@ -36,7 +36,7 @@
   removes its entry in the same change.
 - Keep grain lifecycle/state logic within grain modules; do not bypass grain boundaries with direct cross-layer shortcuts.
 - Keep plugin lifecycle operations inside `Turbo.Plugins`; do not duplicate plugin loading logic in unrelated modules.
-- A plugin's own grains (`"Grains": true`) are registered once, before `AddOrleans`, and run only while
+- A plugin's own grains (`"RequiresRestart": true`) are registered once, before `AddOrleans`, and run only while
   the plugin does (`Turbo.Plugins/Grains`); its changed code waits for a restart (`docs/orleans.md`).
 - One web host serves every HTTP route (`WebApiHost`, `Turbo:WebApi:Url`): the panel's under
   `/api/admin`, the public API's under `/api/public`, plugins' under `/api/plugins/<key>`, the

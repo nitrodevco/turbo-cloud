@@ -164,7 +164,8 @@ Plugin lifecycle note:
 
 A plugin may declare grains of its own (`docs/grains.md`, "Grains of a Plugin"). Orleans fixes its
 grain types as the silo is built, so `AddTurboPluginGrainsAsync` loads the code of every enabled
-plugin whose manifest says `"Grains": true` before `AddOrleans`, and `Turbo.Plugins/Grains` registers it:
+plugin whose manifest says `"RequiresRestart": true` before `AddOrleans`, and `Turbo.Plugins/Grains`
+registers it:
 `PluginGrainRegistration` (which types, and refusing a plugin the silo could not start with),
 `PluginGrainNames` (`plugin.<key>.<type>`) and `PluginGrainActivation` (building them over the
 plugin's services). `PluginManager` opens and closes a plugin's grains as it starts and stops, and

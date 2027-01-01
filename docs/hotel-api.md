@@ -6,6 +6,7 @@
 - [The areas](#the-areas)
     - [Identity links](#identity-links)
     - [Wallet rules](#wallet-rules)
+    - [Earnings a player collects](#earnings-a-player-collects)
 - [FakeHotel](#fakehotel)
 - [Why the fake cannot drift](#why-the-fake-cannot-drift)
 - [Adding to it](#adding-to-it)
@@ -128,6 +129,59 @@ claim, a reward a retry may ask for again): the item and its receipt (`furniture
 per player and reference) are written in one transaction, so a repeat makes nothing and answers
 `AlreadyGranted`, and the reference is the movement's cause ref in the movement log. The grant
 without a reference stays for things given once per call.
+
+### Earnings a player collects
+
+`Wallet.CreditAsync` pays into the purse at once. What should wait in the client's earnings window
+until the player claims it goes into the earnings vault, in one of two ways:
+
+- **Deposit it** as it is earned: `IIncomeRewardService.DepositAsync(player, category, type, amount,
+  reference, ct)` (a host service, taken by constructor). The hotel keeps it, tells an online player
+  and pays it when claimed, also once the plugin is gone. Prefer this.
+- **Declare an `IIncomeRewardSource`** for earnings the plugin keeps itself: a table of its own, or a
+  share worked out when asked. There is nothing to register: the class is found as the plugin loads,
+  built with the plugin's services, and removed as it unloads. It must be public, concrete and top
+  level.
+
+```csharp
+public sealed class ArcadeEarnings(IHotel hotel, ArcadeWins wins) : IIncomeRewardSource
+{
+    public VaultRewardCategoryType Category => VaultRewardCategoryType.Games;
+
+    public async Task<ImmutableArray<IncomeRewardSnapshot>> GetRewardsAsync(PlayerId player, CancellationToken ct) =>
+        [.. (await wins.UnpaidAsync(player, ct)).Select(win => new IncomeRewardSnapshot
+        {
+            RewardCategory = Category,
+            RewardType = VaultRewardType.Credits,
+            Amount = win.Credits,
+            ProductCode = "",
+        })];
+
+    public async Task<bool> ClaimAsync(PlayerId player, CancellationToken ct)
+    {
+        foreach (var win in await wins.UnpaidAsync(player, ct))
+        {
+            // One reference per win: a claim made twice, or again after a crash, pays it once.
+            if (await hotel.Wallet.CreditAsync(player, "credits", win.Credits, $"arcade:win:{win.Id}", "arcade.win", ct)
+                == WalletOutcome.Refused)
+                return false;
+
+            await wins.MarkPaidAsync(win.Id, ct);
+        }
+
+        return true;
+    }
+}
+```
+
+- The categories are the window's own (`VaultRewardCategoryType`). Several sources may share one: a
+  claim asks each of them. Every row is of its source's category, or its claim button does not pay it.
+- Two claims may run at once (Claim All and a category's button), and the player may try a failed one
+  again: pay each earning under a reference of its own, as above.
+- A source that throws is logged. The player still sees and is paid every other earning, and the claim
+  is answered as failed, so the client lets them try again.
+- When the plugin unloads its rows leave the window. They are the plugin's to keep, and are back when
+  it is.
 
 ## FakeHotel
 

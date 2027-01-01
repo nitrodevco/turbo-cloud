@@ -122,8 +122,9 @@ Assert.True(await auction.BidAsync(alice.Id, 50, ct));
 ```
 
 The hotel's own grains are stand-ins there, as below. Loading changed sources starts them at once,
-where a server waits for its restart; `hotel.UnloadAsync` deactivates the grains as turning the
-plugin off does. Grain timers run in real time, not by `hotel.Clock`.
+where a server [waits for its restart](plugin-loading.md#what-waits-for-a-restart);
+`hotel.UnloadAsync` deactivates the grains as turning the plugin off does. Grain timers
+run in real time, not by `hotel.Clock`.
 
 ### What the plugin is given
 
@@ -407,6 +408,10 @@ The `FakeHotel`'s own assertions (`hotel.Wallet.AssertCredited(bob, "credits", 5
 - A room's own simulation (walking, rolling, wired stacks): a furni's walk arrives at once, and a
   wired event a plugin fires is recorded, not run through the room's boxes.
 - Plain chat reaching plugin code (chat policies, room event listeners): `SaysAsync` runs commands only.
+- Achievement facts: a plugin's `IAchievementFactListener` is built as it loads, but nothing records a
+  fact here. Test it by calling its `OnFactRecorded`.
+- The earnings window: a plugin's `IIncomeRewardSource` is built as it loads, but no player opens or
+  claims here. Test it by calling its `GetRewardsAsync` and `ClaimAsync`.
 - The client module build (`client/src/index.tsx`): the client module's own tests cover it.
 - An MCP tool's call that needs approval: `McpToolTester` runs the tool; test its approval as a
   request of its own with `hotel.Approvals`.

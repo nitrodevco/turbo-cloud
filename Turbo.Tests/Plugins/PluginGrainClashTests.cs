@@ -25,12 +25,12 @@ public sealed class PluginGrainClashTests : IDisposable
     [Fact]
     public async Task A_plugin_the_silo_could_not_start_with_is_left_out_and_says_why()
     {
-        PluginBuilder.WriteWithGrains(
+        PluginBuilder.WriteRequiringRestart(
             _folder,
             "clash-one",
             PluginGrainServer.Counter("One") + ALIASED
         );
-        PluginBuilder.WriteWithGrains(
+        PluginBuilder.WriteRequiringRestart(
             _folder,
             "clash-two",
             PluginGrainServer.Counter("Two") + ALIASED
