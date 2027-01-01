@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -17,8 +18,20 @@ internal sealed class ClientGit(BuildCommands commands, TimeProvider time)
 
     private const string HEADS = "refs/heads/";
 
+    /// <summary>What a commit is asked for as: its hash, when it was made and its title.</summary>
+    private const string COMMIT_FORMAT = "--format=%H%x09%cI%x09%s";
+
+    /// <summary>Where the history folder has the branch.</summary>
+    private const string HISTORY = "refs/client/branch";
+
+    /// <summary>How many commits may come on top of the branch between choosing one and fetching it.</summary>
+    private const int PUSHED_MEANWHILE = 50;
+
     /// <summary>How long a host may take to say which branches it has.</summary>
     private static readonly TimeSpan ASK_TIMEOUT = TimeSpan.FromSeconds(30);
+
+    /// <summary>How long a host may take to give a branch's commits, of which it may send the files too.</summary>
+    private static readonly TimeSpan HISTORY_TIMEOUT = TimeSpan.FromMinutes(2);
 
     /// <summary>
     /// Nobody is there to enter a password, git's own messages are looked for in English, and a
@@ -51,29 +64,18 @@ internal sealed class ClientGit(BuildCommands commands, TimeProvider time)
     /// <summary>The repository's branches and where each is.</summary>
     public async Task<GitBranches> ReadAsync(ClientRepositoryAccess from, CancellationToken ct)
     {
-        using var timeout = new CancellationTokenSource(ASK_TIMEOUT, time);
-        using var either = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
-
-        List<string> lines;
-
-        try
-        {
-            lines = await RunAsync(
-                    from,
-                    Path.GetTempPath(),
-                    ["ls-remote", "--symref", "--", from.Url, "HEAD", $"{HEADS}*"],
-                    either.Token
-                )
-                .ConfigureAwait(false);
-        }
-        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
-        {
-            throw new InvalidOperationException(
-                $"The repository's host did not answer within {ASK_TIMEOUT.TotalSeconds:0} seconds.",
-                ex
-            );
-        }
-
+        var lines = await WithinAsync(
+                ASK_TIMEOUT,
+                token =>
+                    RunAsync(
+                        from,
+                        Path.GetTempPath(),
+                        ["ls-remote", "--symref", "--", from.Url, "HEAD", $"{HEADS}*"],
+                        token
+                    ),
+                ct
+            )
+            .ConfigureAwait(false);
         const string SYMBOLIC = "ref: ";
         var commits = new SortedDictionary<string, string>(StringComparer.Ordinal);
         string? start = null;
@@ -97,16 +99,63 @@ internal sealed class ClientGit(BuildCommands commands, TimeProvider time)
     }
 
     /// <summary>
-    /// Makes <paramref name="folder"/> the newest commit of the branch, without its history. What
-    /// git ignores there stays, the packages a build installed among it.
+    /// The branch's commits, newest first. <paramref name="folder"/> keeps them without their
+    /// files, so the next time only the new ones are sent.
     /// </summary>
-    public async Task<GitCommit> CheckOutAsync(
+    public async Task<IReadOnlyList<GitCommit>> ReadHistoryAsync(
         ClientRepositoryAccess from,
         string branch,
         string folder,
         CancellationToken ct
     )
     {
+        Directory.CreateDirectory(folder);
+        DropLocks(folder);
+
+        await RunAsync(from, folder, ["init", "--quiet", "--bare"], ct).ConfigureAwait(false);
+        await WithinAsync(
+                HISTORY_TIMEOUT,
+                token =>
+                    RunAsync(
+                        from,
+                        folder,
+                        [
+                            "fetch",
+                            "--quiet",
+                            "--force",
+                            "--filter=tree:0",
+                            "--no-tags",
+                            "--",
+                            from.Url,
+                            $"+{HEADS}{branch}:{HISTORY}",
+                        ],
+                        token
+                    ),
+                ct
+            )
+            .ConfigureAwait(false);
+
+        var commits = await RunAsync(from, folder, ["log", COMMIT_FORMAT, HISTORY, "--"], ct)
+            .ConfigureAwait(false);
+
+        return [.. commits.Select(CommitOf)];
+    }
+
+    /// <summary>
+    /// Makes <paramref name="folder"/> the newest commit of the branch, or the one chosen. That one
+    /// is reached from the newest, as not every host gives out a commit by its hash. What git
+    /// ignores there stays, the packages a build installed among it.
+    /// </summary>
+    public async Task<GitCommit> CheckOutAsync(
+        ClientRepositoryAccess from,
+        string branch,
+        ChosenCommit? chosen,
+        string folder,
+        CancellationToken ct
+    )
+    {
+        var depth = chosen is null ? 1 : chosen.Behind + 1 + PUSHED_MEANWHILE;
+
         Directory.CreateDirectory(folder);
         DropLocks(Path.Combine(folder, ".git"));
 
@@ -118,7 +167,7 @@ internal sealed class ClientGit(BuildCommands commands, TimeProvider time)
                     "fetch",
                     "--quiet",
                     "--force",
-                    "--depth=1",
+                    $"--depth={depth}",
                     "--no-tags",
                     "--",
                     from.Url,
@@ -130,16 +179,50 @@ internal sealed class ClientGit(BuildCommands commands, TimeProvider time)
         await RunAsync(
                 from,
                 folder,
-                ["checkout", "--quiet", "--force", "--detach", "FETCH_HEAD"],
+                ["checkout", "--quiet", "--force", "--detach", chosen?.Commit.Hash ?? "FETCH_HEAD"],
                 ct
             )
             .ConfigureAwait(false);
         await RunAsync(from, folder, ["clean", "--quiet", "-ffd"], ct).ConfigureAwait(false);
 
-        var commit = await RunAsync(from, folder, ["log", "-1", "--format=%H%n%s"], ct)
+        var head = await RunAsync(from, folder, ["log", "-1", COMMIT_FORMAT], ct)
             .ConfigureAwait(false);
 
-        return new GitCommit(commit[0], commit.ElementAtOrDefault(1) ?? "");
+        return CommitOf(head[0]);
+    }
+
+    private static GitCommit CommitOf(string line)
+    {
+        var parts = line.Split('\t', 3);
+
+        return new GitCommit(
+            parts[0],
+            DateTimeOffset.Parse(parts[1], CultureInfo.InvariantCulture).UtcDateTime,
+            parts.ElementAtOrDefault(2) ?? ""
+        );
+    }
+
+    /// <summary>What the host is asked, given up in words once it takes longer than that.</summary>
+    private async Task<T> WithinAsync<T>(
+        TimeSpan limit,
+        Func<CancellationToken, Task<T>> ask,
+        CancellationToken ct
+    )
+    {
+        using var timeout = new CancellationTokenSource(limit, time);
+        using var either = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
+
+        try
+        {
+            return await ask(either.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            throw new InvalidOperationException(
+                $"The repository's host did not answer within {limit.TotalSeconds:0} seconds.",
+                ex
+            );
+        }
     }
 
     /// <summary>Runs git and gives its answer, without its warnings; throws in words when it failed.</summary>

@@ -2016,11 +2016,10 @@ only in the files and the environment. `docs/settings.md` has the details.
 ## The client
 
 The **Client** page (Server → Client) builds and publishes the hotel's client. **Releases** has the git
-repository and branch the server builds it from, when you press **Build and deploy** or at every push; the
-packet ids the hotel speaks now, and whether every release gets new ones and a new encryption key; and the
-builds the hotel has, to deploy one or go back to an earlier one. **Targets** is where they go: a folder on
-this server, or a web host over SFTP, FTPS or FTP, and the hook and build token of a client that is built
-somewhere else. `admin.settings.view` to see it, `settings.manage` to change anything, and
+repository and branch the server builds it from, when you press **Build and deploy** or at every push, and the
+last releases that were published, with the packet ids of each, to build one of them again. **Targets** is
+where they go: a folder on this server, or a web host over SFTP, FTPS or FTP, and the hook, build token and
+packet ids of a client that is built somewhere else. `admin.settings.view` to see it, `settings.manage` to change anything, and
 `admin.client.repository` too to choose the repository. [Client Releases](client-releases.md) has the steps, the settings
 and the routes; [Packet Ids](packet-ids.md) what the ids are.
 

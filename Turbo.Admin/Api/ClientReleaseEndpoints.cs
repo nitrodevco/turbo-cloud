@@ -24,10 +24,10 @@ using Turbo.Primitives.Players.Permissions;
 namespace Turbo.Admin.Api;
 
 /// <summary>
-/// The hotel's client from the panel (<c>docs/client-releases.md</c>): its releases, where they
-/// are published, and shuffling the packet ids and key, for staff who may see and change the
-/// server's settings; and the repository it is built from, which takes a permission of its own to
-/// choose. And what a client build calls with the hotel's build token instead of a
+/// The hotel's client from the panel (<c>docs/client-releases.md</c>): building it from its
+/// repository, the releases that were published and where to, and shuffling the packet ids and key,
+/// for staff who may see and change the server's settings; and the repository itself, which takes a
+/// permission of its own to choose. And what a client build calls with the hotel's build token instead of a
 /// staff session: the manifest to build with, "the build is published", and sending a release.
 /// Every change is in the command log as <c>client ...</c>.
 /// </summary>
@@ -64,10 +64,12 @@ internal sealed class ClientReleaseEndpoints(
             .RequirePermissionToChange(PermissionNodes.Settings.MANAGE, NO_MANAGE);
 
         group.MapGet("", OverviewAsync);
-        group.MapPost("/releases", UploadAsync);
         group.MapDelete("/releases/{id:int}", DeleteReleaseAsync);
         group.MapPost("/deploy", DeployAsync);
         group.MapPost("/build", BuildAsync);
+        group
+            .MapGet("/repository/commits", CommitsAsync)
+            .RequirePermission(PermissionNodes.Settings.MANAGE, NO_MANAGE);
         group
             .MapPut("/repository", SaveRepositoryAsync)
             .RequirePermission(PermissionNodes.Admin.CLIENT_REPOSITORY, NO_REPOSITORY_CHANGE);
@@ -99,25 +101,6 @@ internal sealed class ClientReleaseEndpoints(
 
     private async Task<IResult> OverviewAsync(HttpContext http, CancellationToken ct) =>
         Results.Ok(await ResponseAsync(http, ct).ConfigureAwait(false));
-
-    private Task<IResult> UploadAsync(HttpContext http, CancellationToken ct) =>
-        ChangeAsync(
-            http,
-            "upload",
-            async () =>
-            {
-                await TakeAsync(
-                        http,
-                        ClientReleaseSource.Upload,
-                        AdminIdentity.Of(http).PlayerId,
-                        ct
-                    )
-                    .ConfigureAwait(false);
-
-                return null;
-            },
-            ct
-        );
 
     private Task<IResult> DeleteReleaseAsync(int id, HttpContext http, CancellationToken ct) =>
         ChangeAsync(
@@ -158,11 +141,16 @@ internal sealed class ClientReleaseEndpoints(
     ) =>
         ChangeAsync(
             http,
-            $"build and deploy{(request.Shuffle ? " and shuffle" : "")}",
+            $"build and deploy{(request.Commit is null ? "" : $" commit {request.Commit}")}{(request.Shuffle ? " and shuffle" : "")}",
             async () =>
             {
                 await client
-                    .BuildAsync(request.Shuffle, AdminIdentity.Of(http).PlayerId, ct)
+                    .BuildAsync(
+                        request.Commit,
+                        request.Shuffle,
+                        AdminIdentity.Of(http).PlayerId,
+                        ct
+                    )
                     .ConfigureAwait(false);
 
                 return null;
@@ -196,14 +184,30 @@ internal sealed class ClientReleaseEndpoints(
             ct
         );
 
-    /// <summary>The branches to choose from; not in the command log, for it changes nothing.</summary>
-    private async Task<IResult> BranchesAsync(ClientRepositoryInput input, CancellationToken ct)
-    {
-        try
+    /// <summary>The branches to choose from.</summary>
+    private Task<IResult> BranchesAsync(ClientRepositoryInput input, CancellationToken ct) =>
+        AnswerAsync(async () =>
         {
             var found = await client.ListBranchesAsync(input.ToEdit(), ct).ConfigureAwait(false);
 
-            return Results.Ok(new ClientBranchesResponse([.. found.Branches], found.Default));
+            return new ClientBranchesResponse([.. found.Branches], found.Default);
+        });
+
+    /// <summary>The newest commits of the branch, to build one of them.</summary>
+    private Task<IResult> CommitsAsync(CancellationToken ct) =>
+        AnswerAsync(async () =>
+        {
+            var commits = await client.ListCommitsAsync(ct).ConfigureAwait(false);
+
+            return commits.Select(ClientCommitResponse.From).ToArray();
+        });
+
+    /// <summary>What the repository was asked; not in the command log, for it changes nothing.</summary>
+    private static async Task<IResult> AnswerAsync<T>(Func<Task<T>> ask)
+    {
+        try
+        {
+            return Results.Ok(await ask().ConfigureAwait(false));
         }
         catch (ArgumentException ex)
         {
@@ -429,8 +433,7 @@ internal sealed class ClientReleaseEndpoints(
 
         try
         {
-            var release = await TakeAsync(http, ClientReleaseSource.Build, NOBODY, ct)
-                .ConfigureAwait(false);
+            var release = await TakeAsync(http, ct).ConfigureAwait(false);
             var message = release.Problem
                 ?? await client.DeployArrivedAsync(release.Id, ct).ConfigureAwait(false);
 
@@ -447,12 +450,7 @@ internal sealed class ClientReleaseEndpoints(
     }
 
     /// <summary>The request's body as a release, which may be larger than the server takes otherwise.</summary>
-    private async Task<ClientReleaseSnapshot> TakeAsync(
-        HttpContext http,
-        ClientReleaseSource source,
-        PlayerId player,
-        CancellationToken ct
-    )
+    private async Task<ClientReleaseSnapshot> TakeAsync(HttpContext http, CancellationToken ct)
     {
         // One byte more, so that the service says in words what the server would only refuse.
         if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
@@ -460,9 +458,7 @@ internal sealed class ClientReleaseEndpoints(
 
         try
         {
-            return await client
-                .AddReleaseAsync(http.Request.Body, source, player, ct)
-                .ConfigureAwait(false);
+            return await client.AddReleaseAsync(http.Request.Body, ct).ConfigureAwait(false);
         }
         catch (BadHttpRequestException ex)
             when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
@@ -564,7 +560,6 @@ internal sealed class ClientReleaseEndpoints(
             [.. targets.Select(ClientTargetResponse.From)],
             repository is not null ? ClientRepositoryResponse.From(repository) : null,
             status.BuildProblem,
-            client.UploadMaxBytes,
             await grainFactory
                 .HoldsAsync(http, PermissionNodes.Settings.MANAGE, ct)
                 .ConfigureAwait(false),
@@ -574,7 +569,7 @@ internal sealed class ClientReleaseEndpoints(
         );
     }
 
-    /// <summary>The names of the staff who uploaded releases, by id.</summary>
+    /// <summary>The names of the staff who had releases built, by id.</summary>
     private async Task<IReadOnlyDictionary<int, string>?> NamesAsync(
         IReadOnlyList<ClientReleaseSnapshot> releases,
         CancellationToken ct

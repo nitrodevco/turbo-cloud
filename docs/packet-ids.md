@@ -51,17 +51,16 @@ can send anything else.
 
 ## Shuffling
 
-On the panel, under **Server → Client → Releases**, which shows the revision spoken now. A shuffle draws a
-new random id for every packet but the two pinned ones and, while the hotel encrypts, makes a new key
-pair. Both are stored as the **pending** manifest, and nothing changes for anyone online. Shuffling again
-replaces them; **Discard** forgets them.
+On the panel, under **Server → Client**. A shuffle draws a new random id for every packet but the two pinned
+ones and, while the hotel encrypts, makes a new key pair. Both are stored as the **pending** manifest, and
+nothing changes for anyone online. Shuffling again replaces them; **Discard**, on the Targets tab, forgets them.
 
 They come into use with the client that has them:
 
 - **The hotel publishes its client itself** ([Client Releases](client-releases.md)): tick **Shuffle** as you
-  deploy a release, or publish the live one again with it. **Shuffle on every release** does it with each
-  deploy, also of a client the server [builds from its repository](client-releases.md#building-from-a-repository).
-- **The client builds itself**: **Shuffle now**, and see [below](#a-client-that-builds-itself).
+  build and deploy, or publish the live release again with it. `Turbo:ClientUpdate:ShuffleOnRelease` does it with
+  each deploy, also of a client the server [builds from its repository](client-releases.md#building-from-a-repository).
+- **The client builds itself**: **Shuffle now** on the Targets tab, and see [below](#a-client-that-builds-itself).
 
 Either way everyone online is warned, the hotel changes over, and clients reload by themselves.
 
@@ -142,7 +141,7 @@ fresh ticket each time it is loaded.
 1. Build and publish the client once with the two keys set. Nothing waits, so it is given the
    current ids and the hotel answers its report with "nothing to do". The log line
    `Packet ids of revision ..., from the hotel` shows the fetch worked.
-2. On the panel, **Shuffle now**. The page shows the waiting revision.
+2. On the panel, **Client → Targets → Shuffle now**. The page shows the waiting revision.
 3. Start the client's build. When it reports back, the page shows the countdown; everyone online gets
    the alert, is disconnected, and comes back on the new build.
 

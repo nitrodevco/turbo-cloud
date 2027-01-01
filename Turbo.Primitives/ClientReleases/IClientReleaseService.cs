@@ -10,9 +10,9 @@ using Turbo.Primitives.Players;
 namespace Turbo.Primitives.ClientReleases;
 
 /// <summary>
-/// The hotel's client (<c>docs/client-releases.md</c>): the builds it was given or made from its
-/// repository, the places they are published to, and the change to other packet ids and another key. Publishing writes the
-/// hotel's ids and key into a build, so neither a shuffle nor a roll back needs a new one. What
+/// The hotel's client (<c>docs/client-releases.md</c>): the builds made from its repository or
+/// sent to it, the places they are published to, and the change to other packet ids and another
+/// key. Publishing writes the hotel's ids and key into a build, so a shuffle needs no new one. What
 /// changes the client runs as a job, one at a time. Bad input is refused with
 /// <see cref="System.ArgumentException"/>, and what can't be done now with
 /// <see cref="System.InvalidOperationException"/>; both carry words the panel can show.
@@ -39,24 +39,25 @@ public interface IClientReleaseService
 
     Task<ClientReleaseStatusSnapshot> GetStatusAsync(CancellationToken ct);
 
-    /// <summary>The releases, newest first.</summary>
+    /// <summary>
+    /// The last releases that were published, newest first, after the one a build sent that waits
+    /// to be. Only that one's files and those of the live one are here.
+    /// </summary>
     Task<IReadOnlyList<ClientReleaseSnapshot>> ListReleasesAsync(CancellationToken ct);
 
-    /// <summary>Keeps a build, a zip of what the client's build leaves in <c>dist</c>.</summary>
-    Task<ClientReleaseSnapshot> AddReleaseAsync(
-        Stream zip,
-        ClientReleaseSource source,
-        PlayerId player,
-        CancellationToken ct
-    );
+    /// <summary>
+    /// Keeps a build sent to the hotel, a zip of what the client's build leaves in <c>dist</c>, in
+    /// place of one that still waited to be published.
+    /// </summary>
+    Task<ClientReleaseSnapshot> AddReleaseAsync(Stream zip, CancellationToken ct);
 
-    /// <summary>Forgets a release that is not live; false when there is no such release.</summary>
+    /// <summary>Forgets a release that was never published; false when there is no such release.</summary>
     Task<bool> DeleteReleaseAsync(int releaseId, CancellationToken ct);
 
     /// <summary>
-    /// Starts publishing a release to every target and changing to the waiting ids, or to newly
-    /// shuffled ones with <paramref name="shuffle"/>. A null <paramref name="releaseId"/> publishes
-    /// the live one again. Null when there is no such release.
+    /// Starts publishing a release whose files are here to every target and changing to the waiting
+    /// ids, or to newly shuffled ones with <paramref name="shuffle"/>. A null
+    /// <paramref name="releaseId"/> publishes the live one again. Null when there is no such release.
     /// </summary>
     Task<ClientJobSnapshot?> DeployAsync(
         int? releaseId,
@@ -67,9 +68,19 @@ public interface IClientReleaseService
 
     /// <summary>
     /// Starts building the newest commit of the repository's branch, and deploying what comes out
-    /// to every target as <see cref="DeployAsync"/> does.
+    /// to every target as <see cref="DeployAsync"/> does. With a <paramref name="commit"/>, the
+    /// hash of one of the branch's or the start of it, that one is built, and pushes are deployed
+    /// by themselves no more: the next would replace it.
     /// </summary>
-    Task<ClientJobSnapshot> BuildAsync(bool shuffle, PlayerId player, CancellationToken ct);
+    Task<ClientJobSnapshot> BuildAsync(
+        string? commit,
+        bool shuffle,
+        PlayerId player,
+        CancellationToken ct
+    );
+
+    /// <summary>The newest commits of the repository's branch, to choose one to build from.</summary>
+    Task<IReadOnlyList<ClientCommitSnapshot>> ListCommitsAsync(CancellationToken ct);
 
     /// <summary>The repository the server builds the client from; null when none is set.</summary>
     Task<ClientRepositorySnapshot?> GetRepositoryAsync(CancellationToken ct);

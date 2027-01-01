@@ -4,7 +4,7 @@ namespace Turbo.Gamedata.Configuration;
 
 /// <summary>
 /// The hotel's client and how a new one reaches players (<c>Turbo:ClientUpdate</c>,
-/// <c>docs/client-releases.md</c>): the builds kept, what a deploy does, the repository the server
+/// <c>docs/client-releases.md</c>): the builds listed, what a deploy does, the repository the server
 /// builds it from, the token a build reaches the hotel with, and the hook that has a client built
 /// somewhere else.
 /// </summary>
@@ -13,17 +13,20 @@ public sealed class ClientUpdateConfig
     public const string SECTION_NAME = "Turbo:ClientUpdate";
 
     /// <summary>
-    /// The folder the client's releases are kept in, one zip each. A relative path is under the
-    /// server's own folder.
+    /// The folder the live client's files are kept in, and the code it is built from. A relative
+    /// path is under the server's own folder.
     /// </summary>
     public string Directory { get; init; } = "client-releases";
 
-    /// <summary>The largest release taken, in megabytes.</summary>
+    /// <summary>The largest client a build may send, in megabytes.</summary>
     public int UploadMaxMegabytes { get; init; } = 128;
 
-    /// <summary>How many releases are kept to roll back to; the oldest go first, never the live one.</summary>
+    /// <summary>
+    /// How many of the last published clients are listed under Client → Releases. Only the live
+    /// one's files are kept; an earlier one is built from its commit again.
+    /// </summary>
     [LiveSetting]
-    public int KeepReleases { get; init; } = 10;
+    public int KeepReleases { get; init; } = 5;
 
     /// <summary>
     /// How many days a target keeps the files its client no longer uses. A page that was open since
@@ -49,7 +52,7 @@ public sealed class ClientUpdateConfig
     /// <summary>
     /// Whether a push to the branch chosen under Client → Releases is built and deployed by itself,
     /// shuffled when <see cref="ShuffleOnRelease"/> is on. On, whoever can push to that branch
-    /// decides what players run, and runs code on this server.
+    /// decides what players run, and runs code on this server. Building a chosen commit turns it off.
     /// </summary>
     [LiveSetting]
     public bool DeployOnPush { get; init; }

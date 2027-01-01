@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -32,8 +33,9 @@ using Turbo.Runtime.Jobs;
 namespace Turbo.Gamedata.ClientReleases;
 
 /// <summary>
-/// <see cref="IClientReleaseService"/>: releases in <c>client_releases</c> with their zips in a
-/// folder (<see cref="ClientReleaseStore"/>), and one job at a time that changes the client
+/// <see cref="IClientReleaseService"/>: releases in <c>client_releases</c>, the live one and one
+/// that waits with their zips in a folder (<see cref="ClientReleaseStore"/>), and one job at a time
+/// that changes the client
 /// (<see cref="ClientDeployRun"/>), after building it from the hotel's repository when that is
 /// asked (<see cref="ClientSourceBuild"/>). As the server starts it publishes the live release again when
 /// an update gave the server other packets than the client players load.
@@ -61,9 +63,19 @@ internal sealed class ClientReleaseService(
     private const string NO_TARGET =
         "There is nowhere to publish the client to. Add a target first.";
 
+    private const string NO_REPOSITORY =
+        "There is no repository to build the client from. Set one first.";
+
     /// <summary>The setting a made token is saved as.</summary>
     private const string BUILD_TOKEN_PATH =
         $"{ClientUpdateConfig.SECTION_NAME}:{nameof(ClientUpdateConfig.BuildToken)}";
+
+    /// <summary>The setting building a chosen commit turns off.</summary>
+    private const string DEPLOY_ON_PUSH_PATH =
+        $"{ClientUpdateConfig.SECTION_NAME}:{nameof(ClientUpdateConfig.DeployOnPush)}";
+
+    /// <summary>How many of a branch's commits staff are shown to choose from; an older one is named by its hash.</summary>
+    private const int COMMITS_LISTED = 30;
 
     /// <summary>How many random bytes a made token holds; it is shown as twice as many hex digits.</summary>
     private const int BUILD_TOKEN_BYTES = 32;
@@ -105,16 +117,7 @@ internal sealed class ClientReleaseService(
     {
         var token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(BUILD_TOKEN_BYTES));
 
-        try
-        {
-            await settings
-                .SaveAsync(BUILD_TOKEN_PATH, JsonSerializer.Serialize(token), player, ct)
-                .ConfigureAwait(false);
-        }
-        catch (ArgumentException ex)
-        {
-            throw new InvalidOperationException(ex.Message, ex);
-        }
+        await SaveSettingAsync(BUILD_TOKEN_PATH, token, player, ct).ConfigureAwait(false);
 
         return token;
     }
@@ -145,24 +148,37 @@ internal sealed class ClientReleaseService(
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
+        // One the server built that is not published is the running job's, and goes with it.
         var rows = await dbCtx
             .ClientReleases.AsNoTracking()
-            .OrderByDescending(x => x.Id)
+            .Where(x => x.PublishedAt != null || x.Source != ClientReleaseSource.Repository)
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
-        return [.. rows.Select(x => x.ToSnapshot(ProblemOf(x.Id)))];
+        return
+        [
+            .. rows.OrderBy(x => x.PublishedAt is not null)
+                .ThenByDescending(x => x.PublishedAt)
+                .ThenByDescending(x => x.Id)
+                .Select(x => x.ToSnapshot(HasFiles(x) ? ProblemOf(x.Id) : null)),
+        ];
     }
 
-    public async Task<ClientReleaseSnapshot> AddReleaseAsync(
-        Stream zip,
-        ClientReleaseSource source,
-        PlayerId player,
-        CancellationToken ct
-    )
+    public async Task<ClientReleaseSnapshot> AddReleaseAsync(Stream zip, CancellationToken ct)
     {
         var arrived = await store.TakeAsync(zip, ct).ConfigureAwait(false);
-        var release = await KeepAsync(arrived, source, player, null, null, ct)
+        var release = await KeepAsync(arrived, ClientReleaseSource.Build, NOBODY, null, null, ct)
+            .ConfigureAwait(false);
+        var deploying = Deploying;
+
+        await DropAsync(
+                x =>
+                    x.PublishedAt == null
+                    && x.Source != ClientReleaseSource.Repository
+                    && x.Id != release.Id
+                    && x.Id != deploying,
+                ct
+            )
             .ConfigureAwait(false);
 
         return release.ToSnapshot(arrived.Record.ProblemWith(protocol.Manifest));
@@ -170,25 +186,18 @@ internal sealed class ClientReleaseService(
 
     public async Task<bool> DeleteReleaseAsync(int releaseId, CancellationToken ct)
     {
-        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
-
-        var release = await dbCtx
-            .ClientReleases.SingleOrDefaultAsync(x => x.Id == releaseId, ct)
-            .ConfigureAwait(false);
-
-        if (release is null)
+        if (await FindReleaseAsync(releaseId, ct).ConfigureAwait(false) is not { } release)
             return false;
 
-        if (release.Live)
-            throw new InvalidOperationException("Players load that release. Deploy another first.");
+        if (release.PublishedAt is not null)
+            throw new InvalidOperationException(
+                "That release was live. It stays in the list until newer ones take its place."
+            );
 
         if (Deploying == releaseId)
             throw new InvalidOperationException("That release is being deployed; stop that first.");
 
-        dbCtx.ClientReleases.Remove(release);
-        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
-        store.Delete(releaseId);
+        await DropAsync(x => x.Id == releaseId, ct).ConfigureAwait(false);
 
         return true;
     }
@@ -204,6 +213,11 @@ internal sealed class ClientReleaseService(
 
         if (release is null && releaseId is not null)
             return null;
+
+        if (release is not null && !HasFiles(release))
+            throw new InvalidOperationException(
+                "Only the live release's files are kept. Build that one from its commit again."
+            );
 
         var targets = await TargetsAsync(ct).ConfigureAwait(false);
 
@@ -224,16 +238,31 @@ internal sealed class ClientReleaseService(
         );
     }
 
+    public async Task<IReadOnlyList<ClientCommitSnapshot>> ListCommitsAsync(CancellationToken ct)
+    {
+        var repository = await repositories.FindAsync(ct).ConfigureAwait(false)
+            ?? throw new InvalidOperationException(NO_REPOSITORY);
+        var commits = await builder
+            .ReadHistoryAsync(repositories.AccessOf(repository), repository.Branch, ct)
+            .ConfigureAwait(false);
+
+        return
+        [
+            .. commits
+                .Take(COMMITS_LISTED)
+                .Select(x => new ClientCommitSnapshot(x.Hash, x.Title, x.CommittedAtUtc)),
+        ];
+    }
+
     public async Task<ClientJobSnapshot> BuildAsync(
+        string? commit,
         bool shuffle,
         PlayerId player,
         CancellationToken ct
     )
     {
         var repository = await repositories.FindAsync(ct).ConfigureAwait(false)
-            ?? throw new InvalidOperationException(
-                "There is no repository to build the client from. Set one first."
-            );
+            ?? throw new InvalidOperationException(NO_REPOSITORY);
 
         if (builder.Problem is { } problem)
             throw new InvalidOperationException(problem);
@@ -247,29 +276,46 @@ internal sealed class ClientReleaseService(
         RefuseUnreadable(targets);
 
         var from = repositories.AccessOf(repository);
+        ChosenCommit? chosen = null;
+        string? note = null;
+
+        if (commit is not null)
+        {
+            RefuseWhileRunning();
+            chosen = await builder
+                .FindAsync(from, repository.Branch, commit, ct)
+                .ConfigureAwait(false);
+
+            // Who chooses a commit wants to stay there, and the next push would replace it.
+            if (config.CurrentValue.DeployOnPush)
+                note = await StopDeployingPushesAsync(player, ct).ConfigureAwait(false);
+        }
 
         return Start(
-            $"Build and deploy {repository.Branch}",
+            $"Build and deploy {chosen?.Commit.Name ?? repository.Branch}",
             new ClientJob(),
             player,
             async (job, progress, token) =>
             {
+                if (note is not null)
+                    progress.Log(note);
+
                 try
                 {
-                    var release = await BuildReleaseAsync(repository, from, player, progress, token)
-                        .ConfigureAwait(false);
-
-                    job.ReleaseId = release.Id;
-
-                    var plan = await PlanDeployAsync(
-                            release,
-                            await TargetsAsync(token).ConfigureAwait(false),
-                            shuffle,
+                    var release = await BuildReleaseAsync(
+                            repository,
+                            from,
+                            chosen,
+                            player,
+                            progress,
                             token
                         )
                         .ConfigureAwait(false);
 
-                    return await RunAsync(plan, job, progress, token).ConfigureAwait(false);
+                    job.ReleaseId = release.Id;
+
+                    return await DeployBuiltAsync(release, shuffle, job, progress, token)
+                        .ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                     when (lifetime.ApplicationStopping.IsCancellationRequested)
@@ -326,7 +372,7 @@ internal sealed class ClientReleaseService(
         RefuseWhileRunning();
 
         if (await repositories.SaveAsync(edit, ct).ConfigureAwait(false) && !_jobs.Running)
-            builder.Clear();
+            await builder.ClearAsync(ct).ConfigureAwait(false);
     }
 
     public async Task<bool> ForgetRepositoryAsync(CancellationToken ct)
@@ -336,7 +382,7 @@ internal sealed class ClientReleaseService(
         if (!await repositories.ForgetAsync(ct).ConfigureAwait(false))
             return false;
 
-        builder.Clear();
+        await builder.ClearAsync(ct).ConfigureAwait(false);
 
         return true;
     }
@@ -495,9 +541,12 @@ internal sealed class ClientReleaseService(
         store.DropUnfinished();
         // Once everything runs: the server's packet ids are read as it starts.
         _started = lifetime.ApplicationStarted.Register(() =>
+        {
+            TidyAsync(lifetime.ApplicationStopping)
+                .LogAndForget(logger, "let go of the client releases no longer needed");
             RepublishStaleAsync(lifetime.ApplicationStopping)
-                .LogAndForget(logger, "publish the client again for this server's packets")
-        );
+                .LogAndForget(logger, "publish the client again for this server's packets");
+        });
 
         return Task.CompletedTask;
     }
@@ -580,7 +629,7 @@ internal sealed class ClientReleaseService(
         {
             try
             {
-                return await BuildAsync(config.CurrentValue.ShuffleOnRelease, NOBODY, ct)
+                return await BuildAsync(null, config.CurrentValue.ShuffleOnRelease, NOBODY, ct)
                     .ConfigureAwait(false);
             }
             catch (InvalidOperationException ex)
@@ -612,13 +661,15 @@ internal sealed class ClientReleaseService(
     private async Task<ClientReleaseEntity> BuildReleaseAsync(
         ClientRepositoryEntity repository,
         ClientRepositoryAccess from,
+        ChosenCommit? chosen,
         PlayerId player,
         IHostJobProgress progress,
         CancellationToken ct
     )
     {
         // Seen before it is built: one that fails is not tried again by itself, nor one that takes
-        // the server down with it.
+        // the server down with it. What was pushed meanwhile is not built with a chosen commit,
+        // and is let pass all the same.
         await repositories
             .SawAsync(
                 repository,
@@ -628,11 +679,12 @@ internal sealed class ClientReleaseService(
             .ConfigureAwait(false);
 
         var commit = await builder
-            .FetchAsync(from, repository.Branch, progress, ct)
+            .FetchAsync(from, repository.Branch, chosen, progress, ct)
             .ConfigureAwait(false);
 
         // Pushed since the look, it is this build's as well.
-        await repositories.SawAsync(repository, commit.Hash, ct).ConfigureAwait(false);
+        if (chosen is null)
+            await repositories.SawAsync(repository, commit.Hash, ct).ConfigureAwait(false);
 
         return await KeepAsync(
                 await builder.BuildAsync(commit, progress, ct).ConfigureAwait(false),
@@ -691,9 +743,51 @@ internal sealed class ClientReleaseService(
             release.Id,
             release.Build
         );
-        await DropOldestAsync(release.Id, ct).ConfigureAwait(false);
 
         return release;
+    }
+
+    /// <summary>Publishes what the server just built; one that does not go live is not kept.</summary>
+    private async Task<string> DeployBuiltAsync(
+        ClientReleaseEntity release,
+        bool shuffle,
+        ClientJob job,
+        IHostJobProgress progress,
+        CancellationToken ct
+    )
+    {
+        try
+        {
+            var plan = await PlanDeployAsync(
+                    release,
+                    await TargetsAsync(ct).ConfigureAwait(false),
+                    shuffle,
+                    ct
+                )
+                .ConfigureAwait(false);
+
+            return await RunAsync(plan, job, progress, ct).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            await DropUnpublishedAsync(release.Id).ConfigureAwait(false);
+
+            throw;
+        }
+    }
+
+    private async Task DropUnpublishedAsync(int releaseId)
+    {
+        try
+        {
+            await DropAsync(x => x.Id == releaseId && !x.Live, CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            // Why the deploy failed is what staff are told; the next start lets go of this one.
+            logger.LogError(ex, "The client release {ReleaseId} could not be dropped", releaseId);
+        }
     }
 
     private async Task<ClientJobSnapshot> StartChangeAsync(
@@ -773,12 +867,28 @@ internal sealed class ClientReleaseService(
         Func<ClientJob, IHostJobProgress, CancellationToken, Task<string>> work
     ) => Snapshot(_jobs.Start(job, title, player.Value, (progress, ct) => work(job, progress, ct)));
 
-    private Task<string> RunAsync(
+    private async Task<string> RunAsync(
         ClientDeployPlan plan,
         ClientJob job,
         IHostJobProgress progress,
         CancellationToken ct
-    ) => run.RunAsync(plan, change => job.Change = change, progress, ct);
+    )
+    {
+        var outcome = await run.RunAsync(plan, change => job.Change = change, progress, ct)
+            .ConfigureAwait(false);
+
+        try
+        {
+            await TrimAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            // The client is live: that is what the job was for. The next one trims for both.
+            logger.LogError(ex, "The client releases before the live one could not be trimmed");
+        }
+
+        return outcome;
+    }
 
     private void RefuseWhileRunning()
     {
@@ -826,26 +936,107 @@ internal sealed class ClientReleaseService(
             .ConfigureAwait(false);
     }
 
-    /// <summary>Lets go of the oldest releases past the number kept, never the live one or the one that just came.</summary>
-    private async Task DropOldestAsync(int arrivedId, CancellationToken ct)
+    /// <summary>Whether the release's files are here: it is live, or waits to be.</summary>
+    private static bool HasFiles(ClientReleaseEntity release) =>
+        release.Live || release.PublishedAt is null;
+
+    /// <summary>
+    /// What a server that stopped left: a build it was making a release of. And the files of the
+    /// releases before the live one, which a server from before kept.
+    /// </summary>
+    internal async Task TidyAsync(CancellationToken ct)
+    {
+        var deploying = Deploying;
+
+        await DropAsync(
+                x =>
+                    x.PublishedAt == null
+                    && x.Source == ClientReleaseSource.Repository
+                    && x.Id != deploying,
+                ct
+            )
+            .ConfigureAwait(false);
+        await TrimAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Keeps as many of the last published releases as the hotel lists, and of those that are not
+    /// live no files: one is built from its commit again.
+    /// </summary>
+    private async Task TrimAsync(CancellationToken ct)
     {
         var keep = Math.Max(1, config.CurrentValue.KeepReleases);
-        var deploying = Deploying;
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        var old = await dbCtx
-            .ClientReleases.OrderByDescending(x => x.Id)
-            .Skip(keep)
-            .Where(x => !x.Live && x.Id != arrivedId && x.Id != deploying)
+        var published = await dbCtx
+            .ClientReleases.Where(x => x.PublishedAt != null)
+            .OrderByDescending(x => x.Live)
+            .ThenByDescending(x => x.PublishedAt)
+            .ThenByDescending(x => x.Id)
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
-        dbCtx.ClientReleases.RemoveRange(old);
+        dbCtx.ClientReleases.RemoveRange(published.Skip(keep));
         await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
 
-        foreach (var release in old)
+        foreach (var release in published.Where(x => !x.Live))
             store.Delete(release.Id);
+    }
+
+    /// <summary>Forgets these releases and their files.</summary>
+    private async Task DropAsync(
+        Expression<Func<ClientReleaseEntity, bool>> which,
+        CancellationToken ct
+    )
+    {
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        var dropped = await dbCtx.ClientReleases.Where(which).ToListAsync(ct).ConfigureAwait(false);
+
+        dbCtx.ClientReleases.RemoveRange(dropped);
+        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
+
+        foreach (var release in dropped)
+            store.Delete(release.Id);
+    }
+
+    /// <summary>Turns auto deploy off, and says so or why it stays on.</summary>
+    private async Task<string> StopDeployingPushesAsync(PlayerId player, CancellationToken ct)
+    {
+        try
+        {
+            await SaveSettingAsync(DEPLOY_ON_PUSH_PATH, false, player, ct).ConfigureAwait(false);
+
+            return "Auto deploy was turned off: the next push would replace this commit.";
+        }
+        catch (InvalidOperationException ex)
+        {
+            logger.LogWarning(ex, "Auto deploy could not be turned off for a chosen commit");
+
+            return $"Auto deploy is still on, and the next push replaces this commit. {ex.Message}";
+        }
+    }
+
+    /// <summary>Saves one of the hotel's settings; refused in words while the environment sets it.</summary>
+    private async Task SaveSettingAsync<T>(
+        string path,
+        T value,
+        PlayerId player,
+        CancellationToken ct
+    )
+    {
+        try
+        {
+            await settings
+                .SaveAsync(path, JsonSerializer.Serialize(value), player, ct)
+                .ConfigureAwait(false);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new InvalidOperationException(ex.Message, ex);
+        }
     }
 
     private static ClientJobSnapshot Snapshot(HostJobSnapshot<ClientJob> job) =>

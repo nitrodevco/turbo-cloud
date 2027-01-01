@@ -23,10 +23,16 @@ internal sealed class ClientSourceBuild(
     IOptionsMonitor<ClientUpdateConfig> config,
     TimeProvider time,
     ILogger<ClientSourceBuild> logger
-)
+) : IDisposable
 {
     /// <summary>The folder among the releases the client's code is in.</summary>
     public const string FOLDER = "source";
+
+    /// <summary>The folder among the releases the branch's commits are in, without their files.</summary>
+    private const string HISTORY_FOLDER = "history";
+
+    /// <summary>The fewest digits of a hash a commit is found by.</summary>
+    private const int HASH_MIN_LENGTH = 7;
 
     /// <summary>Comes with Node.js, and runs the Yarn the client's repository names.</summary>
     public const string COREPACK = "corepack";
@@ -34,7 +40,12 @@ internal sealed class ClientSourceBuild(
     private const string CLIENT_PACKAGE = "@nitrodevco/nitro-react";
     private const string CLIENT_FOLDER = "packages/nitro-react";
 
+    // Two at once would write the same folder.
+    private readonly SemaphoreSlim _history = new(1, 1);
+
     private string Folder => Path.Combine(store.Root, FOLDER);
+
+    private string HistoryFolder => Path.Combine(store.Root, HISTORY_FOLDER);
 
     private string ClientFolder => Path.Combine(Folder, CLIENT_FOLDER);
 
@@ -48,28 +59,89 @@ internal sealed class ClientSourceBuild(
             ? $"This server can't build a client: it has no {string.Join(" and no ", missing)}. docs/client-releases.md says what to install."
             : null;
 
-    /// <summary>Gets the newest commit of the branch.</summary>
+    /// <summary>The branch's commits, newest first.</summary>
+    public async Task<IReadOnlyList<GitCommit>> ReadHistoryAsync(
+        ClientRepositoryAccess from,
+        string branch,
+        CancellationToken ct
+    )
+    {
+        await _history.WaitAsync(ct).ConfigureAwait(false);
+
+        try
+        {
+            return await git.ReadHistoryAsync(from, branch, HistoryFolder, ct)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            _history.Release();
+        }
+    }
+
+    /// <summary>
+    /// The commit of the branch that staff named by its hash, or the start of it. Only the
+    /// branch's own are found: a host such as GitHub gives out the commits of anybody's fork under
+    /// the repository's address, and a build runs what it is given.
+    /// </summary>
+    public async Task<ChosenCommit> FindAsync(
+        ClientRepositoryAccess from,
+        string branch,
+        string hash,
+        CancellationToken ct
+    )
+    {
+        hash = hash.Trim();
+
+        if (hash.Length < HASH_MIN_LENGTH || !hash.All(char.IsAsciiHexDigit))
+            throw new ArgumentException(
+                $"Give a commit by its hash, or the first {HASH_MIN_LENGTH} or more digits of it."
+            );
+
+        var commits = await ReadHistoryAsync(from, branch, ct).ConfigureAwait(false);
+        var found = commits
+            .Select((commit, behind) => new ChosenCommit(commit, behind))
+            .Where(x => x.Commit.Hash.StartsWith(hash, StringComparison.OrdinalIgnoreCase))
+            .Take(2)
+            .ToList();
+
+        return found.Count switch
+        {
+            1 => found[0],
+            0 => throw new ArgumentException($"There is no commit {hash} on {branch}."),
+            _ => throw new ArgumentException(
+                $"More than one commit starts with {hash}. Give more of its hash."
+            ),
+        };
+    }
+
+    /// <summary>Gets the commit, or the newest one of the branch when it is null.</summary>
     public async Task<GitCommit> FetchAsync(
         ClientRepositoryAccess from,
         string branch,
+        ChosenCommit? chosen,
         IHostJobProgress progress,
         CancellationToken ct
     )
     {
-        progress.Step($"Fetching {branch}", 0);
+        progress.Step($"Fetching {chosen?.Commit.Name ?? branch}", 0);
 
         var commit = await WithinTimeAsync(
-                token => git.CheckOutAsync(from, branch, Folder, token),
+                token => git.CheckOutAsync(from, branch, chosen, Folder, token),
                 ct
             )
             .ConfigureAwait(false);
 
-        progress.Log($"{branch} is at {commit.Name}: {commit.Title}");
+        progress.Log(
+            chosen is null
+                ? $"{branch} is at {commit.Name}: {commit.Title}"
+                : $"{commit.Name} of {branch}: {commit.Title}"
+        );
 
         return File.Exists(Path.Combine(ClientFolder, "package.json"))
             ? commit
             : throw new InvalidOperationException(
-                $"That branch is not the client: it has no {CLIENT_FOLDER}."
+                $"{chosen?.Commit.Name ?? branch} is not the client: it has no {CLIENT_FOLDER}."
             );
     }
 
@@ -121,10 +193,27 @@ internal sealed class ClientSourceBuild(
         return await store.PackAsync(output, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Deletes the client's code and everything installed for it.</summary>
-    public void Clear()
+    /// <summary>Deletes the client's code with everything installed for it, and the branch's commits.</summary>
+    public async Task ClearAsync(CancellationToken ct)
     {
-        if (!Directory.Exists(Folder))
+        await _history.WaitAsync(ct).ConfigureAwait(false);
+
+        try
+        {
+            Delete(Folder);
+            Delete(HistoryFolder);
+        }
+        finally
+        {
+            _history.Release();
+        }
+    }
+
+    public void Dispose() => _history.Dispose();
+
+    private void Delete(string folder)
+    {
+        if (!Directory.Exists(folder))
             return;
 
         try
@@ -133,16 +222,16 @@ internal sealed class ClientSourceBuild(
             if (OperatingSystem.IsWindows())
             {
                 foreach (
-                    var file in Directory.EnumerateFiles(Folder, "*", SearchOption.AllDirectories)
+                    var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
                 )
                     File.SetAttributes(file, FileAttributes.Normal);
             }
 
-            Directory.Delete(Folder, recursive: true);
+            Directory.Delete(folder, recursive: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            logger.LogWarning(ex, "The client's code is still in {Path}", Folder);
+            logger.LogWarning(ex, "The client's code is still in {Path}", folder);
         }
     }
 

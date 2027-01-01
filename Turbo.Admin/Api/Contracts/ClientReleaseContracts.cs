@@ -7,7 +7,8 @@ namespace Turbo.Admin.Api.Contracts;
 
 /// <summary>
 /// The hotel's client as the panel shows it (<c>ClientOverview</c>): the packet ids spoken and
-/// those waiting, what a deploy does by itself, the job, the releases (newest first), the targets
+/// those waiting, what a deploy does by itself, the job, the releases (one that waits, then the
+/// last published, newest first), the targets
 /// and the repository it is built from, and whether the caller may change any of it.
 /// <c>buildProblem</c> says what the server lacks to build a client; <c>canChangeRepository</c> is
 /// whether the caller may choose what it builds.
@@ -27,15 +28,15 @@ public sealed record ClientOverviewResponse(
     ClientTargetResponse[] Targets,
     ClientRepositoryResponse? Repository,
     string? BuildProblem,
-    long UploadMaxBytes,
     bool CanManage,
     bool CanChangeRepository
 );
 
 /// <summary>
 /// A release (<c>ClientRelease</c>): <c>source</c> is <c>upload</c>, <c>build</c> or
-/// <c>repository</c>, and only the last has a <c>branch</c> and <c>commitTitle</c>;
-/// <c>problem</c> says why this server can't publish it, and is null when it can.
+/// <c>repository</c>, and only the last has a <c>branch</c> and <c>commitTitle</c>. One without
+/// <c>publishedAt</c> waits to be deployed; one that is neither that nor <c>live</c> has no files
+/// any more. <c>problem</c> says why this server can't publish it, and is null when it can.
 /// </summary>
 public sealed record ClientReleaseResponse(
     int Id,
@@ -217,8 +218,19 @@ public sealed record ClientJobResponse(
 /// </summary>
 public sealed record ClientDeployRequest(int? ReleaseId, bool Shuffle);
 
-/// <summary>A build of the repository's branch to start, deployed once it is made; <c>shuffle</c> as in a deploy.</summary>
-public sealed record ClientBuildRequest(bool Shuffle);
+/// <summary>A commit to build from (<c>ClientCommit</c>).</summary>
+public sealed record ClientCommitResponse(string Hash, string Title, DateTime CommittedAt)
+{
+    public static ClientCommitResponse From(ClientCommitSnapshot commit) =>
+        new(commit.Hash, commit.Title, commit.CommittedAtUtc);
+}
+
+/// <summary>
+/// A build of the repository's branch to start, deployed once it is made; <c>shuffle</c> as in a
+/// deploy. With a <c>commit</c>, its hash or the start of it, that one is built in place of the
+/// newest, and auto deploy is turned off.
+/// </summary>
+public sealed record ClientBuildRequest(string? Commit, bool Shuffle);
 
 /// <summary>What became of a release a build sent, for that build's log.</summary>
 public sealed record ClientReleaseArrivedResponse(string Message);

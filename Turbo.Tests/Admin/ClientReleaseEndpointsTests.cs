@@ -110,11 +110,15 @@ public sealed class ClientReleaseEndpointsTests : IAsyncDisposable
         target.GetProperty("name").GetString().Should().Be("Play");
         target.GetProperty("revision").ValueKind.Should().Be(JsonValueKind.Null);
 
-        var uploaded = await JsonAsync(await UploadAsync($"{PANEL}/releases", "a-session"));
-        var release = uploaded.GetProperty("releases")[0];
+        var sent = await JsonAsync(await UploadAsync($"{BUILD}/release", TOKEN));
+
+        sent.GetProperty("message").GetString().Should().Contain("Deploy it in the panel");
+
+        var waiting = await JsonAsync(await SendAsync(HttpMethod.Get, PANEL));
+        var release = waiting.GetProperty("releases")[0];
 
         release.GetProperty("build").GetString().Should().Be("one");
-        release.GetProperty("source").GetString().Should().Be("upload");
+        release.GetProperty("source").GetString().Should().Be("build");
         release.GetProperty("live").GetBoolean().Should().BeFalse();
         release.GetProperty("problem").ValueKind.Should().Be(JsonValueKind.Null);
 
@@ -149,7 +153,7 @@ public sealed class ClientReleaseEndpointsTests : IAsyncDisposable
             .Should()
             .Equal(
                 ("add target", "completed", "panel"),
-                ("upload", "completed", "panel"),
+                ("release sent", "completed", "client-build"),
                 ($"deploy release {id} and shuffle", "completed", "panel")
             );
     }
@@ -275,9 +279,10 @@ public sealed class ClientReleaseEndpointsTests : IAsyncDisposable
         foreach (
             var (method, path) in new[]
             {
-                (HttpMethod.Post, "releases"),
                 (HttpMethod.Delete, "releases/1"),
                 (HttpMethod.Post, "deploy"),
+                (HttpMethod.Post, "build"),
+                (HttpMethod.Get, "repository/commits"),
                 (HttpMethod.Post, "job/cancel"),
                 (HttpMethod.Post, "shuffle"),
                 (HttpMethod.Post, "activate"),
@@ -588,6 +593,24 @@ public sealed class ClientReleaseEndpointsTests : IAsyncDisposable
 
         _holds = node => node != PermissionNodes.Admin.CLIENT_REPOSITORY;
 
+        var commit = (
+            await JsonAsync(await SendAsync(HttpMethod.Get, $"{PANEL}/repository/commits"))
+        )[0];
+
+        commit.GetProperty("hash").GetString().Should().Be(_git.Head);
+        commit.GetProperty("title").GetString().Should().Be("The first client");
+        commit
+            .GetProperty("committedAt")
+            .GetDateTime()
+            .Should()
+            .BeCloseTo(DateTime.UtcNow, TimeSpan.FromMinutes(5));
+
+        var unknown = new string('a', 40);
+
+        (await SendAsync(HttpMethod.Post, $"{PANEL}/build", new { commit = unknown }))
+            .StatusCode.Should()
+            .Be(HttpStatusCode.BadRequest);
+
         var started = await JsonAsync(
             await SendAsync(HttpMethod.Post, $"{PANEL}/build", new { shuffle = true })
         );
@@ -601,7 +624,11 @@ public sealed class ClientReleaseEndpointsTests : IAsyncDisposable
         Log()
             .Select(x => (x.Arguments, x.Outcome))
             .Should()
-            .Equal(("set repository", "completed"), ("build and deploy and shuffle", "completed"));
+            .Equal(
+                ("set repository", "completed"),
+                ($"build and deploy commit {unknown}", "failed"),
+                ("build and deploy and shuffle", "completed")
+            );
     }
 
     /// <summary>Kestrel refuses a body over 30 MB by itself; a client may be larger, up to the hotel's own limit.</summary>

@@ -144,8 +144,8 @@ public sealed class ClientReleaseTests : IAsyncLifetime
         var first = await _hotel.AddTargetAsync("a", Ct);
         var second = await _hotel.AddTargetAsync("b", Ct);
         var one = await _hotel.AddReleaseAsync("one", Ct);
-        var two = await _hotel.AddReleaseAsync("two", Ct);
         await _hotel.DeployAsync(one.Id, shuffle: false, Ct);
+        var two = await _hotel.AddReleaseAsync("two", Ct);
         var page = ClientReleaseHotel.Read(first);
         var spoken = _hotel.Protocol.Revision;
 
@@ -192,23 +192,35 @@ public sealed class ClientReleaseTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task An_earlier_release_goes_back_live_with_the_ids_spoken_now()
+    public async Task Only_the_live_release_keeps_its_files_and_one_before_it_stays_listed()
     {
-        var play = await _hotel.AddTargetAsync("play", Ct);
+        await _hotel.AddTargetAsync("play", Ct);
         var one = await _hotel.AddReleaseAsync("one", Ct);
-        var two = await _hotel.AddReleaseAsync("two", Ct);
         await _hotel.DeployAsync(one.Id, shuffle: false, Ct);
-        await _hotel.DeployAsync(two.Id, shuffle: true, Ct);
+        var two = await _hotel.AddReleaseAsync("two", Ct);
 
-        (await _hotel.DeployAsync(one.Id, shuffle: false, Ct)).Error.Should().BeNull();
+        _hotel.Stored.Should().Equal(one.Id, two.Id);
+        (await _hotel.DeployAsync(two.Id, shuffle: true, Ct)).Error.Should().BeNull();
 
-        ClientReleaseHotel.Read(play).Should().Contain("index-one.js");
-        ClientReleaseHotel.RevisionOf(play).Should().Be(_hotel.Protocol.Revision);
-        (await _hotel.Service.ListReleasesAsync(Ct)).Single(x => x.Live).Id.Should().Be(one.Id);
-        await _hotel
-            .Service.Invoking(x => x.DeleteReleaseAsync(one.Id, Ct))
+        _hotel.Stored.Should().Equal(two.Id);
+        (await _hotel.Service.ListReleasesAsync(Ct))
             .Should()
-            .ThrowAsync<InvalidOperationException>();
+            .SatisfyRespectively(
+                x => (x.Id, x.Live, x.Problem).Should().Be((two.Id, true, (string?)null)),
+                x => (x.Id, x.Live, x.Problem).Should().Be((one.Id, false, (string?)null))
+            );
+        (
+            await _hotel
+                .Service.Invoking(x => x.DeployAsync(one.Id, false, ClientReleaseHotel.STAFF, Ct))
+                .Should()
+                .ThrowAsync<InvalidOperationException>()
+        ).WithMessage("*Build that one from its commit*");
+
+        foreach (var published in new[] { one, two })
+            await _hotel
+                .Service.Invoking(x => x.DeleteReleaseAsync(published.Id, Ct))
+                .Should()
+                .ThrowAsync<InvalidOperationException>("the list is what was published");
     }
 
     [Fact]
@@ -295,8 +307,8 @@ public sealed class ClientReleaseTests : IAsyncLifetime
         var play = await _hotel.AddTargetAsync("play", Ct);
         await File.WriteAllTextAsync(Path.Combine(play, "robots.txt"), "staff's own", Ct);
         var one = await _hotel.AddReleaseAsync("one", Ct);
-        var two = await _hotel.AddReleaseAsync("two", Ct);
         await _hotel.DeployAsync(one.Id, shuffle: false, Ct);
+        var two = await _hotel.AddReleaseAsync("two", Ct);
         await _hotel.DeployAsync(two.Id, shuffle: false, Ct);
 
         // A page opened before still loads parts of its own build.
@@ -472,7 +484,7 @@ public sealed class ClientReleaseTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Only_the_newest_releases_are_kept_with_the_live_one()
+    public async Task As_many_published_releases_are_listed_as_the_hotel_says_and_one_that_waits()
     {
         await _hotel.AddTargetAsync("play", Ct);
         _hotel.Config.Set(
@@ -483,16 +495,55 @@ public sealed class ClientReleaseTests : IAsyncLifetime
                 PageCheckSeconds = 0,
             }
         );
-        var live = await _hotel.AddReleaseAsync("one", Ct);
-        await _hotel.DeployAsync(live.Id, shuffle: false, Ct);
 
-        foreach (var build in new[] { "two", "three", "four" })
-            await _hotel.AddReleaseAsync(build, Ct);
+        foreach (var build in new[] { "one", "two", "three" })
+            await _hotel.DeployAsync(
+                (await _hotel.AddReleaseAsync(build, Ct)).Id,
+                shuffle: false,
+                Ct
+            );
 
-        var kept = await _hotel.Service.ListReleasesAsync(Ct);
+        await _hotel.AddReleaseAsync("four", Ct);
+        var five = await _hotel.AddReleaseAsync("five", Ct);
+        var listed = await _hotel.Service.ListReleasesAsync(Ct);
 
-        kept.Select(x => x.Build).Should().Equal("four", "three", "one");
-        kept.Should().OnlyContain(x => x.Problem == null, "the files of each are still there");
+        listed.Select(x => x.Build).Should().Equal("five", "three", "two");
+        _hotel.Stored.Should().Equal(listed[1].Id, five.Id);
+
+        (await _hotel.Service.DeleteReleaseAsync(five.Id, Ct)).Should().BeTrue();
+
+        _hotel.Stored.Should().Equal(listed[1].Id);
+    }
+
+    [Fact]
+    public async Task A_server_that_starts_lets_go_of_what_an_earlier_one_kept()
+    {
+        await _hotel.AddTargetAsync("play", Ct);
+        var one = await _hotel.AddReleaseAsync("one", Ct);
+        await _hotel.DeployAsync(one.Id, shuffle: false, Ct);
+        var two = await _hotel.AddReleaseAsync("two", Ct);
+        await _hotel.DeployAsync(two.Id, shuffle: false, Ct);
+        var cutOff = await _hotel.AddReleaseAsync("cut-off", Ct);
+        await File.WriteAllTextAsync(
+            Path.Combine(_hotel.ReleaseFolder, $"{one.Id}.zip"),
+            "kept to roll back to",
+            Ct
+        );
+        await using (var db = await _hotel.Db.CreateDbContextAsync(Ct))
+            await db
+                .ClientReleases.Where(x => x.Id == cutOff.Id)
+                .ExecuteUpdateAsync(
+                    x => x.SetProperty(r => r.Source, ClientReleaseSource.Repository),
+                    Ct
+                );
+
+        await _hotel.Service.TidyAsync(Ct);
+
+        _hotel.Stored.Should().Equal(two.Id);
+        (await _hotel.Service.ListReleasesAsync(Ct))
+            .Select(x => x.Build)
+            .Should()
+            .Equal("two", "one");
     }
 
     [Fact]

@@ -87,6 +87,15 @@ internal sealed class ClientReleaseHotel : IDisposable
     /// <summary>The folder the releases, and the client's code, are in.</summary>
     public string ReleaseFolder => Path.Combine(_temp, "releases");
 
+    /// <summary>The releases whose files are here, by id.</summary>
+    public int[] Stored =>
+        [
+            .. Directory
+                .EnumerateFiles(ReleaseFolder, "*.zip")
+                .Select(x => int.Parse(Path.GetFileNameWithoutExtension(x)))
+                .Order(),
+        ];
+
     /// <summary>What the one connection was sent and told, by method.</summary>
     public string[] SessionCalls =>
         [.. Fakes.Log.Calls.Where(x => x.Key is "open").Select(x => x.Method)];
@@ -128,7 +137,7 @@ internal sealed class ClientReleaseHotel : IDisposable
         await AddReleaseAsync(Zip(Files(build)), ct);
 
     public Task<ClientReleaseSnapshot> AddReleaseAsync(byte[] zip, CancellationToken ct) =>
-        Service.AddReleaseAsync(new MemoryStream(zip), ClientReleaseSource.Upload, STAFF, ct);
+        Service.AddReleaseAsync(new MemoryStream(zip), ct);
 
     /// <summary>Deploys and waits for the job to end.</summary>
     public async Task<ClientJobSnapshot> DeployAsync(

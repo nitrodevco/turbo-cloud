@@ -148,6 +148,11 @@ one of these uses it, and does not copy a neighbour.
   needs by name, never the server's own, where `start.sh` puts the whole `.env` with the database's
   password. A token goes to the one program that needs it, in its environment and for one host; in an
   argument or an address every user of the machine can read it.
+- **A commit staff name is found on its branch, and reached from the branch's newest**
+  (`ClientSourceBuild.FindAsync`, `ClientGit.CheckOutAsync`), never asked of the host by its hash.
+  GitHub gives out the commits of every fork and pull request under the repository's own address, so a
+  hash alone would let whoever may press Build run a stranger's code, past the permission that choosing
+  the repository takes; and a plain git server gives out none that way.
 - **What happens when somewhere else changes is polled** (`ClientRepositoryWatcher`,
   `PluginUpdateWatcher`): a hotel need not be reachable from there, and no secret has to be set up at
   the other end. What was found is marked as seen *before* it is acted on, and the mark is taken back

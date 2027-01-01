@@ -122,6 +122,18 @@ internal sealed class ClientGitHost : IWebApiRoutes, IAsyncDisposable
 
     public void Branch(string name) => Git("branch", name);
 
+    /// <summary><see cref="Push"/> to another branch than <see cref="MAIN"/>.</summary>
+    public string PushTo(string branch, string title)
+    {
+        Git("checkout", "--quiet", branch);
+
+        var commit = Push(title);
+
+        Git("checkout", "--quiet", MAIN);
+
+        return commit;
+    }
+
     /// <summary>What the stand-in for corepack wrote in the home folder; empty before it did.</summary>
     public string Wrote(string file) =>
         Path.Combine(_temp, file) is var path && File.Exists(path) ? File.ReadAllText(path) : "";
