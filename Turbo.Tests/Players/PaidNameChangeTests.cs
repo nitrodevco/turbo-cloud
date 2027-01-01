@@ -14,10 +14,12 @@ using Turbo.Primitives.Inventory.Grains;
 using Turbo.Primitives.Movements;
 using Turbo.Primitives.Navigator;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Players.Avatars;
 using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Players.Enums.Wallet;
 using Turbo.Primitives.Players.Grains;
 using Turbo.Primitives.Players.NameChange;
+using Turbo.Primitives.Players.Onboarding;
 using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Players.Wallet;
 using Turbo.Primitives.Rooms;
@@ -306,19 +308,20 @@ public sealed class PaidNameChangeTests : IDisposable
             new PassThroughWordFilter(),
             Options.Create(new OnboardingConfig { Enabled = true }),
             new Turbo.Players.Accounts.PlayerNamePolicy(Options.Create(new PlayerConfig())),
-            service
+            service,
+            _world.Fakes.Create<IPlayerAvatarService>()
         );
 
-        (await onboarding.CheckNameAsync(PLAYER, "Hutchy", Ct))
+        (await onboarding.CheckNameAsync(PLAYER, "Hutchy", NameCheckPurpose.OwnName, Ct))
             .Result.Should()
             .Be(NameCheckResult.Available);
 
         await service.ChangeNameAsync(PLAYER, "Hutchy", Ct);
 
-        (await onboarding.CheckNameAsync(PLAYER, "Hutchier", Ct))
+        (await onboarding.CheckNameAsync(PLAYER, "Hutchier", NameCheckPurpose.OwnName, Ct))
             .Result.Should()
             .Be(NameCheckResult.ChangeNotAllowed, "the wait and the limit stand in the way now");
-        (await onboarding.CheckNameAsync(OTHER, "hutch", Ct))
+        (await onboarding.CheckNameAsync(OTHER, "hutch", NameCheckPurpose.OwnName, Ct))
             .Result.Should()
             .Be(NameCheckResult.Taken, "a reserved name is taken for everyone else");
     }

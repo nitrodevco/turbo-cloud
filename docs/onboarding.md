@@ -166,11 +166,12 @@ any look is). The name box asks `CheckUserName` as the player types and `ChangeU
 | `0` | Free (and, for us, the player's own name) |
 | `2` / `3` | Too short / too long |
 | `4` | Taken, with free suggestions made from it (`HutchCyclone`, `PurpleBill`); also a name the rules, the blocked names or the word filter refuse |
-| `6` | The player has already chosen their name |
+| `6` | The player has already chosen their name, and has nothing else to take one for |
 
 Turbo's sign-up already asks for a name, so a player may keep it: checking their own name answers
 `0`. The name can be changed once, during the flow; afterwards every free name answers `6`, as on
-Habbo.
+Habbo, unless the player may buy a [name change](client-features.md#paid_name_change) or make
+[another avatar](client-features.md#avatar_management), whose windows ask with the same check.
 
 ## Starter room
 

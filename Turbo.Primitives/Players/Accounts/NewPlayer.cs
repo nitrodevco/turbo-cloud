@@ -13,6 +13,11 @@ public sealed record NewPlayer(string Name, string? Motto, AvatarGenderType Gend
     /// it. Personal data: for the registration policies and events, not for logs.
     /// </summary>
     public string RemoteAddress { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The account they are another avatar of; null for a player who is an account of their own.
+    /// </summary>
+    public AvatarAccount? Account { get; init; }
 }
 
 /// <summary>Where a new account is asked for from.</summary>
@@ -26,4 +31,7 @@ public enum RegistrationSource
 
     /// <summary>Staff, in the admin panel.</summary>
     Panel,
+
+    /// <summary>A player making another avatar of their account in the client.</summary>
+    Avatar,
 }

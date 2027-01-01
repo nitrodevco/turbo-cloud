@@ -266,7 +266,8 @@ public sealed class NewUserLobbyTests : IDisposable
             new PassThroughWordFilter(),
             Options.Create(config),
             new Turbo.Players.Accounts.PlayerNamePolicy(Options.Create(new PlayerConfig())),
-            _fakes.Create<Turbo.Primitives.Players.NameChange.IPlayerNameChangeService>()
+            _fakes.Create<Turbo.Primitives.Players.NameChange.IPlayerNameChangeService>(),
+            _fakes.Create<Turbo.Primitives.Players.Avatars.IPlayerAvatarService>()
         );
 
     private static PlayerEntity Player(int id, string name, DateTime createdAt) =>

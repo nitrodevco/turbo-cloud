@@ -16,7 +16,7 @@ partial class TurboDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20270101080959_AddClientRepositories";
+    public override string LastMigrationId => "20270101112449_AddAccountAvatars";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -7128,6 +7128,10 @@ partial class TurboDbContextModelSnapshot : ModelSnapshot
 
                 MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
 
+                b.Property<int?>("AccountPlayerEntityId")
+                    .HasColumnType("int")
+                    .HasColumnName("account_player_id");
+
                 var createdAt = b.Property<DateTime>("CreatedAt")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("datetime(6)")
@@ -7235,6 +7239,8 @@ partial class TurboDbContextModelSnapshot : ModelSnapshot
                 MySqlPropertyBuilderExtensions.UseMySqlComputedColumn(updatedAt);
 
                 b.HasKey("Id");
+
+                b.HasIndex("AccountPlayerEntityId");
 
                 b.HasIndex("NameKey")
                     .IsUnique();
@@ -11670,6 +11676,16 @@ partial class TurboDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("PlayerEntity");
+            });
+
+        modelBuilder.Entity("Turbo.Database.Entities.Players.PlayerEntity", b =>
+            {
+                b.HasOne("Turbo.Database.Entities.Players.PlayerEntity", "AccountPlayerEntity")
+                    .WithMany()
+                    .HasForeignKey("AccountPlayerEntityId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.Navigation("AccountPlayerEntity");
             });
 
         modelBuilder.Entity("Turbo.Database.Entities.Players.PlayerFavoriteRoomsEntity", b =>

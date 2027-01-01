@@ -23,4 +23,11 @@ public sealed record UserObjectMessage : IComposer
     /// <summary><c>accountSafetyLocked</c>: the account is safety locked (IPlayerSafetyLockService).</summary>
     [Id(3)]
     public bool AccountSafetyLocked { get; init; }
+
+    /// <summary>
+    /// The player may use the avatar switcher (<c>IPlayerAvatarService.IsAvailableAsync</c>): a
+    /// client that named <c>avatar_management</c> is then sent the avatar's id, and shows it.
+    /// </summary>
+    [Id(4)]
+    public bool AvatarManagementAvailable { get; init; }
 }

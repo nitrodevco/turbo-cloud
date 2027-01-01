@@ -7,5 +7,9 @@ namespace Turbo.Protocol.Parsers.Avatar;
 internal class CheckUserNameMessageParser : IParser
 {
     public IMessageEvent Parse(IClientPacket packet) =>
-        new CheckUserNameMessage { Name = packet.PopString() };
+        new CheckUserNameMessage
+        {
+            Name = packet.PopString(),
+            IsPaidChange = packet.Remaining > 0 && packet.PopBoolean(),
+        };
 }

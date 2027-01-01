@@ -345,7 +345,7 @@ public sealed class ClientImagerTests : IAsyncLifetime
     }
 
     private void Turn(bool on) =>
-        _hotel.Config.Set(
+        _hotel.Config.Change(
             new ClientUpdateConfig
             {
                 RunImager = on,
