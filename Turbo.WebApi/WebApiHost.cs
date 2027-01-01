@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -66,6 +67,7 @@ internal sealed class WebApiHost(
                     | ForwardedHeaders.XForwardedHost,
             }
         );
+        app.Use(LetSenderFinishAsync);
         app.UseCors();
         app.UseRateLimiter();
         app.Use(HandleFailureAsync);
@@ -139,6 +141,24 @@ internal sealed class WebApiHost(
     {
         if (_app is { } app)
             await app.DisposeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A request refused before its body is read (too large, no session) has a sender
+    /// who may still be sending it, and many read no answer until they are done. Kestrel takes in
+    /// what is left, for a few seconds, but closes the connection on a body over the size limit, and
+    /// such a sender meets a broken pipe instead of why. Once the answer is made the limit has done
+    /// its work, so it is lifted for what nobody reads.
+    /// </summary>
+    private static async Task LetSenderFinishAsync(HttpContext http, RequestDelegate next)
+    {
+        await next(http).ConfigureAwait(false);
+
+        if (
+            http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit
+            && http.Request.ContentLength > limit.MaxRequestBodySize
+        )
+            limit.MaxRequestBodySize = null;
     }
 
     /// <summary>

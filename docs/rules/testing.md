@@ -60,6 +60,10 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
   starts with runs the files of `SqlFiles.FreshStart()` (on SQLite `SqlFiles.RunAsync` for one,
   `SqlFiles.GiveWhatAHotelStartsWithAsync` for all). A fixture that drives the real host `IHotel` builds it through
   `Turbo.Tests/Hotel/HostHotelServices.Build`.
+- Two servers sort punctuation differently, so a `MySql*` test expects no order that hangs on it: `_`
+  comes after the letters on MariaDB 10.11 and before them on MySQL 8. A migrated text column has the
+  server's default collation for `utf8mb4` unless the model names one; `collation_server` and the
+  collation the database was made with change nothing.
 - A test that reads a hotel's own git-ignored file (`appsettings.Development.json`,
   `appsettings.Production.json`) skips with `Assert.SkipUnless(File.Exists(...))` when the checkout
   has none, as CI's has neither; a file in the repository is read without one, so its absence fails.

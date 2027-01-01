@@ -217,7 +217,14 @@ needed a proxy rule per port.
   is added in `AddServices` under a name that says whose it is (`admin`, `gamedata`,
   `web-sign-in`) and put on the set's group with `RequireCors` / `RequireRateLimiting`; a session
   check is an endpoint filter on the group. The host has only what every set shares: forwarded
-  headers, the failure handler, `UseCors()` and `UseRateLimiter()` with no default policy.
+  headers, the failure handler, `UseCors()` and `UseRateLimiter()` with no default policy, and the
+  rest of a refused upload.
+- **A route refuses an upload without reading it, and its sender still reads why.** Kestrel closes the
+  connection on a body over the size limit, so a sender that writes it all before it reads (.NET's
+  `HttpClient`) got a broken pipe, not "larger than 64 MB" or the 401 of a session that had ended.
+  `WebApiHost.LetSenderFinishAsync` lifts the limit once the answer is made, for every route, so a
+  route does not read a refused body itself. It is Kestrel's five seconds: a sender like that who takes
+  longer still loses the answer. One that reads while it sends (curl, a browser) does not need it.
 - **Being on one address is not being reachable from one place.** Which domain reaches which
   prefix is the proxy's decision (`scripts/ploi/`, and each site's `nginx.conf`): the panel's
   domain forwards `/api/admin/`, the public site's `/api/public/` and `/api/plugins/`. A route
