@@ -102,7 +102,7 @@ A successful craft by a player records facts on `crafting.crafted`
 | `atcgsecret` | a secret recipe crafted | "For getting %roman% secret recipe items using a crafting table." |
 | the recipe's `achievement` | a recipe that names one | "For making %limit% clothing items using the Toolbot crafting table." (`Tokyo`) |
 
-The `habbo-achievements` pack ([Achievements](achievements.md#the-habbo-pack)) binds the 12 published records of the `crafting` category to that source by name.
+[Habbo's achievements](achievements.md#habbos-achievements) bind the 12 published records of the `crafting` category to that source by name.
 The ten campaign records are named by the stock recipes of the table their badge text names
 (`Chef` the Combi Stove, `victailor` the Tailor's Sewing Machine, `ffusion` the Fusion Jar,
 `Tokyo` the Toolbot, `wintercity` the Nutcracker, `Festival` the Artisan Sewing Box, `Suncity`

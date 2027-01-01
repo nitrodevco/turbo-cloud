@@ -1,11 +1,13 @@
 using System.Collections.Immutable;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Catalog;
 using Turbo.Catalog;
 using Turbo.Catalog.Configuration;
 using Turbo.Catalog.Providers;
+using Turbo.Database.Entities.Catalog;
 using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Catalog.Grains;
 using Turbo.Primitives.Catalog.Providers;
@@ -574,6 +576,41 @@ public sealed class RecyclerTests : IDisposable
             HasRentPeriodStarted = _held[id].Rented,
             RoomId = 0,
         };
+
+    /// <summary>The table a new hotel is offered (<c>fresh-start/recycler.sql</c>).</summary>
+    [Fact]
+    public async Task ANewHotelsTableIsFiveLevelsOfEcoFurni()
+    {
+        _fakes.Handlers["TryGetDefinitionByName"] = call =>
+            Definition(COMMON, (string)call.Args[0]!);
+
+        await SqlFiles.RunAsync(_db, "fresh-start/recycler.sql", Ct);
+        await _prizes.ReloadAsync(Ct);
+
+        var levels = _prizes.GetPrizeLevels();
+
+        levels
+            .Select(x => (x.Level, x.Odds, x.Prizes.Length))
+            .Should()
+            .Equal((1, 1, 5), (2, 5, 9), (3, 40, 6), (4, 200, 3), (5, 2000, 2));
+        levels
+            .SelectMany(x => x.Prizes)
+            .Should()
+            .OnlyContain(x => x.ProductCode.StartsWith("eco_", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AHotelWithALevelOfItsOwnGetsNothingAddedToIt()
+    {
+        _db.Insert(new RecyclerLevelEntity { Level = 1, Odds = 1 });
+
+        await SqlFiles.RunAsync(_db, "fresh-start/recycler.sql", Ct);
+
+        await using var db = await _db.CreateDbContextAsync(Ct);
+
+        (await db.RecyclerLevels.CountAsync(Ct)).Should().Be(1);
+        (await db.RecyclerPrizes.AnyAsync(Ct)).Should().BeFalse();
+    }
 
     private static FurnitureDefinitionSnapshot Definition(
         int id,

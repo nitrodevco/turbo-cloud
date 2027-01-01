@@ -100,7 +100,7 @@ public sealed class AchievementCatalog : IAchievementCatalog
         try
         {
             var next = await StoredAsync(ct).ConfigureAwait(false);
-            Validate(next, allowRetainedSources: true, HotelTexts.Empty);
+            Validate(next, [], HotelTexts.Empty);
             lock (_gate)
                 _current = next;
         }
@@ -252,7 +252,7 @@ public sealed class AchievementCatalog : IAchievementCatalog
                 .ToImmutableArray();
             await _badgeAssets
                 .CheckAsync(
-                    combined
+                    definitions
                         .Where(x => x.State == AchievementState.Enabled)
                         .SelectMany(x => x.Levels)
                         .Select(x => x.BadgeCode),
@@ -260,9 +260,9 @@ public sealed class AchievementCatalog : IAchievementCatalog
                 )
                 .ConfigureAwait(false);
             var badgeTexts = await _texts
-                .GetTextsAsync(BadgeNameKeys(combined), ct)
+                .GetTextsAsync(BadgeNameKeys(definitions), ct)
                 .ConfigureAwait(false);
-            Validate(combined, allowRetainedSources: false, badgeTexts);
+            Validate(combined, [.. definitions.Select(x => x.Id)], badgeTexts);
             foreach (var definition in definitions)
             {
                 var history = existing.Where(x => x.Id == definition.Id).ToArray();
@@ -331,9 +331,16 @@ public sealed class AchievementCatalog : IAchievementCatalog
         }
     }
 
+    /// <summary>
+    /// Throws for a catalog that is not sound. What the hotel has to have for an achievement (its
+    /// source, currencies, badge images and names) is asked only of the ones in
+    /// <paramref name="publishing"/>: one the hotel holds already may lack them, as Habbo's do on a
+    /// new hotel until its texts and badge images are in, and that stops no other from being
+    /// published, retired or turned off.
+    /// </summary>
     private void Validate(
         ImmutableArray<AchievementDefinition> definitions,
-        bool allowRetainedSources,
+        ImmutableHashSet<int> publishing,
         HotelTexts texts
     )
     {
@@ -353,6 +360,8 @@ public sealed class AchievementCatalog : IAchievementCatalog
         lock (_gate)
             foreach (var d in definitions)
             {
+                var isPublished = publishing.Contains(d.Id);
+
                 if (
                     d.Id < 1
                     || !ValidKey(d.Key)
@@ -383,13 +392,13 @@ public sealed class AchievementCatalog : IAchievementCatalog
                     );
                 if (!_sources.TryGetValue((d.Source, d.SourceVersion), out var source))
                 {
-                    if (!allowRetainedSources)
+                    if (isPublished)
                         throw new InvalidOperationException("Unknown achievement source/version.");
                 }
                 else if (!source.Allows(d.Reducer))
                     throw new InvalidOperationException("Source reducer mismatch.");
                 if (
-                    !allowRetainedSources
+                    isPublished
                     && d.State == AchievementState.Enabled
                     && d.Source == AchievementSources.UNHOOKED
                 )
@@ -441,7 +450,7 @@ public sealed class AchievementCatalog : IAchievementCatalog
                             "Invalid badge, score or cumulative requirements."
                         );
                     previous = level.Requirement;
-                    if (!allowRetainedSources && d.State == AchievementState.Enabled)
+                    if (isPublished && d.State == AchievementState.Enabled)
                     {
                         if (!_badgeAssets.Exists(level.BadgeCode))
                             throw new InvalidOperationException(
@@ -468,7 +477,7 @@ public sealed class AchievementCatalog : IAchievementCatalog
                                     || reward.Currency is not { } kind
                                     || reward.Amount <= 0
                                     || (
-                                        !allowRetainedSources
+                                        isPublished
                                         && !_currencies.TryGetCurrencyTypeId(kind, out _)
                                     )
                                 )

@@ -40,7 +40,14 @@ public sealed class StartingDataTests
             .Where(x => x.Optional)
             .Select(x => x.Name)
             .Should()
-            .Equal("campaigns", "daily-tasks", "quests", "reward-tracks");
+            .Equal(
+                "achievements",
+                "campaigns",
+                "daily-tasks",
+                "quests",
+                "recycler",
+                "reward-tracks"
+            );
     }
 
     [Theory]

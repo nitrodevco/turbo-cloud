@@ -321,6 +321,9 @@ hotel reads, saves and removes its rows.
   `MissingAsync` asks the domain's own check (`AchievementCatalog.LackingAsync` uses the lookups
   `Validate` uses) and never restates it. Installed at startup, the Habbo achievements were one
   import: a single missing badge text refused all 168 and logged a warning nobody saw.
+- **What the hotel has to have is asked of what is being published, not of all it holds.** The
+  catalog checked every achievement's badge image and text on each import, so on a hotel that
+  started with Habbo's and had no badge images yet, turning one off was refused over another's.
 - **A domain that has an audited write path is written through it, as one batch.** The
   achievements section publishes through `AchievementCatalog.ImportAsync`, which the panel and
   the console use: a new revision, never an edited row. `achievement sync` was a second way to

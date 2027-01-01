@@ -117,21 +117,22 @@ Export makes a pack of it. **Rooms → Import** still takes one file.
 
 ## The recycler's prizes are rows (2027-01-01)
 
-The recycler's prize table is two tables, `recycler_levels` and `recycler_prizes`, filled by a
-pack or on the panel (`docs/packs.md`, *The recycler*). Nothing of it is in the server or its
-config any more.
+The recycler's prize table is two tables, `recycler_levels` and `recycler_prizes`, filled by
+`recycler.sql`, by a pack or on the panel (`docs/packs.md`, *The recycler*). Nothing of it is in
+the server or its config any more.
 
 **The hotel:**
 
 1. After the upgrade both tables are empty, so **the recycler is closed** until the hotel has a
-   table. Install the `habbo-recycler` pack from the Plugins page: it is the table the server
-   used to fall back on, the Eco furni in five levels.
+   table. Run `scripts/sql/fresh-start/recycler.sql` with the server stopped (`docs/database.md`,
+   *A new hotel's rows*; `dotnet Turbo.Main.dll setup --data recycler --no-owner` does it too): it is
+   the table the server used to fall back on, the Eco furni in five levels.
 2. A hotel that set `Turbo:Catalog:Recycler:PrizeLevels` enters those levels on the **Recycler**
    tab of the Catalog page instead, and takes the key out of its settings: nothing reads it.
    `Enabled`, `NumberOfSlots`, `DucketCost`, `CooldownSeconds` and `PrizeBox` stay where they
    are.
 3. The table the server shipped named `eco_mushroom1` and `eco_mushroom2`, which Habbo calls
-   `eco_mush1` and `eco_mush2`, so no recycle gave them. The pack has Habbo's names.
+   `eco_mush1` and `eco_mush2`, so no recycle gave them. The file has Habbo's names.
 4. A level is numbered 1 to 8, the stars the client draws. A config table could name any
    number.
 
@@ -151,7 +152,8 @@ config any more.
 
 Achievement definitions reach a hotel as plugin content (`content/achievements.json`), installed
 by staff. The server installs none as it starts, the definitions compiled into it are gone, and
-an achievement's ID is the hotel's own (`docs/achievements.md`).
+an achievement's ID is the hotel's own (`docs/achievements.md`). Habbo's are in
+`scripts/sql/fresh-start/achievements.sql`, for a hotel that has none.
 
 **A plugin's code:**
 
@@ -170,11 +172,11 @@ an achievement's ID is the hotel's own (`docs/achievements.md`).
 
 4. Achievements a hotel already has stay, with their IDs, their progress and what players were
    awarded. No migration runs.
-5. `Turbo:Achievements:InstallDefaults` is read by nothing: remove it. To get what the server
-   used to install as it started, and Habbo's achievements from now on, install the
-   `habbo-achievements` pack from the Plugins page (`docs/achievements.md`, *The Habbo pack*).
-   It adopts the achievements that are equal to the hotel's and keeps the ones that differ as
-   the hotel's own.
+5. `Turbo:Achievements:InstallDefaults` is read by nothing: remove it. A hotel that had it off and has
+   no achievements can run `achievements.sql`. One that has Habbo's already, from a server that
+   installed them, needs nothing; the `habbo-achievements` pack gives it the ones it lacks. It
+   adopts the achievements that are equal to the hotel's and keeps the ones that differ as the
+   hotel's own (`docs/achievements.md`, *Habbo's achievements*).
 6. The console's `achievement export`, `defaults`, `import` and `sync` are gone. A file written
    for `achievement sync` becomes a pack as in step 1; to keep a copy of the catalog, make a pack
    of it (`docs/packs.md`, *Making a pack from a hotel*). `retire`, `unretire`, `disable`,

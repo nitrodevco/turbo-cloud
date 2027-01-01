@@ -74,6 +74,8 @@ no file needs another, and the order doesn't matter. Nothing installs them on it
 | `campaigns.sql` | The bonus rare in the hotel view | Optional: none is shown |
 | `reward-tracks.sql` | Habbo's reward tracks, with their tasks and prizes | Optional: none to follow |
 | `daily-tasks.sql` | Daily tasks | Optional: none are given |
+| `achievements.sql` | [Habbo's achievements](achievements.md#habbos-achievements), with their badges and rewards | Optional: none to earn |
+| `recycler.sql` | The recycler's prize table: five levels of Habbo's Eco furni | Optional: the recycler is closed until the hotel has levels of its own |
 
 With the server stopped:
 

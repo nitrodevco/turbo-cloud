@@ -14,9 +14,9 @@
 
 ## Introduction
 
-A new hotel has no achievements and no prizes in the recycler
-([The First Hotel](first-hotel.md)). A **pack** brings such data, and furni, catalog pages, chat
-bubbles and rooms beside. It is a plugin with
+A new hotel has what `setup` gave it and what it took in of Habbo's ([The First Hotel](first-hotel.md)).
+A **pack** brings more: furni, catalog pages, chat bubbles, rooms, achievements, recycler prizes. It is a
+plugin with
 a `content/` folder, installed, updated, rolled back and uninstalled from the Plugins page as any
 plugin is ([Admin panel](admin-panel.md#plugins)), from an upload or a GitHub link. There is no
 second package format and no second place to install from.
@@ -261,8 +261,9 @@ table, each with its odds, and the furni of each level.
 - **No table, no recycler.** With no level that has a furni the hotel can give, the client is
   told the recycler is closed.
 
-Nothing ships in the server: a hotel takes the `habbo-recycler` pack (below) or enters its own
-table on the panel's Recycler page, under Catalog.
+A new hotel is offered a table of Habbo's Eco furni as it is set up
+(`scripts/sql/fresh-start/recycler.sql`, [Database](database.md#a-new-hotels-rows)), and staff change
+it on the panel's Recycler page, under Catalog.
 
 ### Catalog pages
 
@@ -575,20 +576,20 @@ section.
 
 The official packs are in the `nitrodevco/turbo-packs` repository, one folder per pack. Link the
 repository on the Plugins page and name the pack's folder, or upload the folder as a zip. What every
-new hotel starts with (room layouts, the navigator, currencies, the catalog's root) is not a pack:
-`setup` fills it in from `scripts/sql/fresh-start/` ([Database](database.md)).
+new hotel starts with (room layouts, the navigator, currencies, Habbo's achievements, a table for the
+recycler) needs no pack: `setup` fills it in from `scripts/sql/fresh-start/` ([Database](database.md)).
 
-`habbo-achievements` is Habbo's achievement catalog
-([Achievements](achievements.md#the-habbo-pack)). Its level rewards are paid in duckets.
+`habbo-achievements` is the achievements of `achievements.sql`, for a hotel that has some already and wants
+the ones it lacks ([Achievements](achievements.md#habbos-achievements)). Its level rewards are paid in
+duckets.
 
 `habbo-reward-tracks` is Habbo's two reward tracks, Introduction and Habboween 2026, as its
 client was sent them on 2026-10-18 ([Reward tracks](reward-tracks.md#tracks-in-a-pack)). Install
 it at any time: a track is given once the hotel has the furni its prizes name.
 
-`habbo-recycler` is a prize table to start from: five levels, at one in 5, 40, 200 and 2,000
+`habbo-recycler` is the prize table of `recycler.sql`: five levels, at one in 5, 40, 200 and 2,000
 above the first, of Habbo's 25 Eco furni (`eco_fruits1` to `eco_tree2`). Habbo's client holds no
-table of its own, so this is not a record of Habbo's odds. Without it, or a table entered on the
-Recycler page, the recycler is closed.
+table of its own, so this is not a record of Habbo's odds.
 
 ## Writing a section
 

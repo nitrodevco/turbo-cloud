@@ -321,7 +321,7 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
         await RunFileAsync(db, SqlFiles.UPGRADE_OLD_ROWS);
         await db.GamedataThemes.ExecuteDeleteAsync(Ct);
 
-        first.Should().Equal(11, 3, 27, 440, 188, 2, 1, 0, 6, 36, 4, 17, 11);
+        first.Should().Equal(11, 3, 27, 440, 188, 2, 1, 0, 6, 36, 4, 17, 11, 168, 5, 25);
         (await CountsAsync()).Should().Equal(first);
 
         async Task<int[]> CountsAsync() =>
@@ -339,6 +339,9 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
                 await db.NavigatorTopLevelContexts.CountAsync(Ct),
                 await db.NavigatorFlatCategories.CountAsync(Ct),
                 await db.NavigatorEventCategories.CountAsync(Ct),
+                await db.AchievementDefinitions.CountAsync(Ct),
+                await db.RecyclerLevels.CountAsync(Ct),
+                await db.RecyclerPrizes.CountAsync(Ct),
             ];
     }
 

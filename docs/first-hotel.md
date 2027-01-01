@@ -36,7 +36,8 @@ fills it and how to tell it worked. Most of the time goes to downloads from Habb
 
 `setup`, run before the first start ([Set up the hotel](installation.md#3-set-up-the-hotel)), gives the
 hotel its permission groups, currencies, room models, navigator, pet breeds, group badge parts, call for
-help topics and an empty catalog's root, and Habbo's quests, reward tracks and daily tasks if you want them.
+help topics and an empty catalog's root, and Habbo's achievements, quests, reward tracks and daily tasks and a
+prize table for the recycler if you want them.
 Its link makes the owner: you. On a server the [install script](linux-server.md) set up, all of this is done, and the
 first two of these come by themselves.
 What is left:
@@ -46,8 +47,6 @@ What is left:
 | `furniture_definitions`, `gamedata_texts`, `gamedata_products`, `figure_sets` and `figure_colors` | [Taking Habbo's data in](#taking-habbos-data-in) | One furni, no clothing, no texts of its own |
 | `player_chat_styles` | The server itself, once it has downloaded Habbo's client ([Asset bundles](asset-bundles.md)) | Everyone talks in the normal bubble |
 | `catalog_pages`, `catalog_offers` | [The catalog](#the-catalog) | An empty shop: a root page, with no furniture or club membership to buy |
-| `achievement_definitions` | [The `habbo-achievements` pack](#achievements) | An empty achievements window, and nothing earned |
-| `recycler_levels`, `recycler_prizes` | [The `habbo-recycler` pack](#the-recycler) | A recycler that says it is closed |
 
 ## Getting In
 
@@ -72,8 +71,8 @@ player's page, and the [public site](public-site.md)'s Play button, which needs 
 ## Installing a Pack
 
 What Habbo's files don't say, a [content pack](packs.md) brings: a plugin with no code, only data for
-the hotel's own tables. Turbo's are in the `nitrodevco/turbo-packs` repository, one folder each, and the
-sections below say which to install for what.
+the hotel's own tables. Nothing below needs one. [Turbo's](packs.md#turbos-packs) are in the `nitrodevco/turbo-packs`
+repository, one folder each.
 
 1. Let the server take packages: `Turbo:Plugin:UploadEnabled` is `true`
    ([Plugins](admin-panel.md#plugins)).
@@ -86,8 +85,8 @@ sections below say which to install for what.
 
 ```bash
 B=http://127.0.0.1:8090/api/admin/plugins; A="Authorization: Bearer $TOKEN"
-curl -s -H "$A" -F file=@habbo-recycler.zip $B/install/plan     # what it would do, nothing installed
-curl -s -H "$A" -F file=@habbo-recycler.zip $B/install          # content.summary says what was added
+curl -s -H "$A" -F file=@my-pack.zip $B/install/plan     # what it would do, nothing installed
+curl -s -H "$A" -F file=@my-pack.zip $B/install          # content.summary says what was added
 ```
 
 It needs `admin.plugins.manage`, and the nodes for what it brings
@@ -234,15 +233,15 @@ currency cannot be charged.
 
 ## Achievements
 
-A new hotel has no achievements. Habbo's are the `habbo-achievements` pack:
-[install it](#installing-a-pack) from the folder `habbo-achievements` of `nitrodevco/turbo-packs`,
-after Habbo's texts are in (they hold the badge names). Put the badge images where the client loads them from, and set
-`Turbo:Achievements:BadgeAssetUrl` to that address or `BadgeAssetDirectory` to the folder.
+`scripts/sql/fresh-start/achievements.sql` gives a hotel with none Habbo's 168, from the first start
+([Achievements](achievements.md#habbos-achievements)). Their names are in Habbo's texts. Put the badge
+images where the client loads them from, and set `Turbo:Achievements:BadgeAssetUrl` to that address or
+`BadgeAssetDirectory` to the folder.
 
-The plan lists an achievement that still lacks something as waiting, with what it lacks: a badge
-image, a badge text, the currency. Give the hotel those and choose **Install its content again**
-on the plugin's Content tab. 113 of the 168 arrive disabled, because nothing in the hotel records
-what they count yet ([Achievements](achievements.md#the-habbo-pack)).
+Without its name text or badge image an achievement counts all the same, but a change to it that leaves it
+enabled is refused, saying what it lacks. 113 of the 168 arrive disabled, because nothing in the hotel
+records what they count yet. Some levels pay duckets, which the hotel has to have
+([Currencies and Credits](#currencies-and-credits)).
 
 ## Furniture That Does Something
 
@@ -275,12 +274,10 @@ load again.
 ## The Recycler
 
 The recycler gives a player a furni for the eight they put in, drawn from a prize table of
-levels and their furni. A new hotel has no table, so the client is told the recycler is closed.
-The `habbo-recycler` pack is one to start from: five levels of Habbo's Eco furni. [Install
-it](#installing-a-pack) from the folder `habbo-recycler` of `nitrodevco/turbo-packs`,
-before or after Habbo's furniture is in: a prize is given once the hotel has a furni of its
-classname. Or enter your own levels on the **Recycler** tab of the Catalog page
-([Admin panel](admin-panel.md#recycler)).
+levels and their furni. `scripts/sql/fresh-start/recycler.sql` gives a hotel with none a table to start
+from: five levels of Habbo's Eco furni, each given once the hotel has the furni. Change it, or enter your
+own, on the **Recycler** tab of the Catalog page ([Admin panel](admin-panel.md#recycler)). Without a table
+the client is told the recycler is closed.
 
 ## Checking the Result
 

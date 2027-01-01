@@ -9,9 +9,9 @@ namespace Turbo.Database.Migrations;
 /// <summary>
 /// The recycler's prize table as rows: its levels with their odds (<c>RecyclerLevelEntity</c>)
 /// and the furni of each (<c>RecyclerPrizeEntity</c>), where it was a list in the server's
-/// settings with a table in code behind it. Both start empty, so the recycler is closed until
-/// staff install the <c>habbo-recycler</c> pack or enter levels of the hotel's own; a hotel that
-/// had set <c>Turbo:Catalog:Recycler:PrizeLevels</c> enters them again
+/// settings with a table in code behind it. Both start empty, so the recycler is closed until the
+/// hotel has the table of <c>scripts/sql/fresh-start/recycler.sql</c> or levels of its own; a hotel
+/// that had set <c>Turbo:Catalog:Recycler:PrizeLevels</c> enters them again
 /// (<c>docs/upgrading.md</c>).
 /// </summary>
 public partial class AddRecyclerPrizes : Migration
