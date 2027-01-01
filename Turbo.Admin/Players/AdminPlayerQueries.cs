@@ -166,6 +166,7 @@ public sealed class AdminPlayerQueries(
                 x.LastLoginAt,
                 x.CreatedAt,
                 x.RespectPoints,
+                x.SafetyLocked,
                 x.IsSystemAccount,
                 RoomsOwned = x.Rooms!.Count,
             })
@@ -283,6 +284,7 @@ public sealed class AdminPlayerQueries(
                 ),
             RestrictionOf(restrictions, PermissionNodes.Chat.SPEAK, now),
             RestrictionOf(restrictions, PermissionNodes.TRADE, now),
+            player.SafetyLocked,
             player.IsSystemAccount
         );
     }

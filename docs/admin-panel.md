@@ -559,7 +559,7 @@ group rooms' rights, the settings' limits). Buttons only appear for what you may
 | Kick everyone (its owner and room moderators stay) | `command.roomkickall` | Yes |
 | Unload (sends everyone out) | `command.unloadroom` | Yes |
 | Room alert (a pop-up for everyone inside, up to 500 characters) | `command.roomalert` | Yes |
-| **Give to another player** (by name) | `admin.rooms.transfer` | No |
+| **Give to another player** (by name, in the danger zone) | `admin.rooms.transfer` | No |
 | Take a furniture item back to its owner's inventory (the **Furniture** tab) | Owning the room, or `room.furni.pickup_any` | No (the room loads its furniture to do it) |
 
 The settings are saved through the room itself, the same way the owner's settings dialog saves
@@ -696,8 +696,9 @@ acting on them with the matching command permissions.
     a filter, an **Add** button, and on each badge a button to take it.
   - **Account**: their profile (what holds on them now, the room they are in or when they last
     logged in, motto, when they joined, gender, figure) beside their
-    [login ticket](#login-tickets), for staff who may issue one, and their
-    [Discord account](#discord-accounts), when they have one.
+    [login ticket](#login-tickets), for staff who may issue one, their
+    [Discord account](#discord-accounts), when they have one, and whether they are a
+    [system account](#system-accounts).
 - People in a room link to their player pages.
 
 Looking at a player starts nothing for them: who is online comes from the open sessions, and only
@@ -706,8 +707,9 @@ an online player is asked which room they're in. Everything else is read from th
 ### Acting on a player
 
 A player's **Player controls**, like a room's controls, have a row each for muting and trade
-locking them (saying what holds, and opening a sheet for how long or to lift it), an alert, and a
-danger zone with banning (or lifting the ban) and disconnecting. Balances are given and taken on
+locking them (saying what holds, and opening a sheet for how long or to lift it) and for safety
+locking their account (on until it is lifted), an alert, and a danger zone with banning (or lifting
+the ban) and disconnecting. Balances are given and taken on
 the overview, and furniture and badges added on the inventory. Each action is the hotel's own operator command, run as
 you, exactly as if you typed it in the hotel: it needs that command's permission, the command's
 own guards apply (you can't ban or silence someone who outranks you), the player gets the same
@@ -719,6 +721,7 @@ notice, and it's written to the command log under your name. Only what you may d
 | Ban from the hotel (1 hour, 1 day, 7 days, for good, with a reason), lift a ban | `:ban`, `:unban` | `command.ban`, `command.unban` |
 | Mute everywhere (10 min to 7 days), unmute | `:silence`, `:unsilence` | `command.silence` |
 | Trade lock (1 day to for good), unlock | `:tradelock`, `:untradelock` | `command.tradelock` |
+| Safety lock their account (no buying, gifting, selling or trading), lift it | `:safetylock`, `:unsafetylock` | `command.safetylock` |
 | Give or take credits, duckets, diamonds, ... | `:give` | `command.give` |
 | Put furniture in their inventory (by class name, a count) | `:giveitem` | `command.giveitem` |
 | Send furniture as a gift: one present from the hotel, with a note on its tag and a badge inside if wanted | `:gift` | `command.gift` |
@@ -727,7 +730,8 @@ notice, and it's written to the command log under your name. Only what you may d
 
 A mute and a trade lock are denials of `chat.speak` and `trade` on the player, not sanctions, so
 the page reads them from the player's own permission rows: the one that holds now, and until
-when.
+when. The safety lock is Habbo's own ([commands.md](commands.md)), kept on the player
+(`players.safety_locked`), and has no end but being lifted.
 
 The command's answer is shown at the top of the page, as a room action's is. A command that asks to be confirmed gets a
 **Confirm** button. Messages need the player online, as in the hotel. A player whose name starts
@@ -1311,10 +1315,11 @@ logins race with it.
 ### System accounts
 
 An account the hotel or a plugin acts as (a host, a bot that owns rooms) is a **system account**:
-staff with `admin.players.system` mark it on its page (`PUT /api/admin/players/{id}/system-account`),
-for a player whose every permission they hold, and every change is in the
-[command log](#command-log) as `player system <id> on|off`. A system account is left out of what
-players are shown of other players: the online count (the hotel view's concurrent users goal),
+staff with `admin.players.system` mark it with the switch on its page's **Account** tab
+(`PUT /api/admin/players/{id}/system-account`), for a player whose every permission they hold, and
+every change is in the [command log](#command-log) as `player system <id> on|off`. Staff without
+the node see on that tab that an account is one. A system account is left out of what players are
+shown of other players: the online count (the hotel view's concurrent users goal),
 the friend search, and the badge and achievement leaderboards. It is still a player otherwise: it
 can own rooms, stand in them and be a friend of those it already is. Plugins ask
 `IPlayerDirectoryGrain.GetSystemAccountIdsAsync` for the list.
